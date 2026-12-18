@@ -54,7 +54,7 @@ final class CompanionTests: XCTestCase {
         var snapshot = pairedEmpty()
         snapshot.units = [ReadingRow(
             id: "unit-app", title: "Sample App Unit", detail: "failed", state: .attention,
-            source: "Reported by the server"
+            source: "Reported by the server", controls: [offer]
         )]
         guard case .success(let plan) = CompanionEngine.plan(offer: offer, snapshot: snapshot, inFlight: false) else {
             return XCTFail("Expected a plan")

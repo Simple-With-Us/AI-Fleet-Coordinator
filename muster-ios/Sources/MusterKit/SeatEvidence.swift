@@ -1,0 +1,201 @@
+import Foundation
+
+public enum SeatEvidenceKind: String, CaseIterable, Codable, Hashable, Sendable {
+    case instructions, hooks, mcp, skills, subagents, permissions
+
+    public var title: String {
+        switch self {
+        case .instructions: return "Instructions"
+        case .hooks: return "Hooks"
+        case .mcp: return "MCP"
+        case .skills: return "Skills"
+        case .subagents: return "Sub-Agents"
+        case .permissions: return "Permissions"
+        }
+    }
+}
+
+public enum SeatEvidenceState: String, CaseIterable, Codable, Hashable, Sendable {
+    case passed, drift, missing, unproven, unsupported, unknown, covered
+
+    public var title: String {
+        switch self {
+        case .passed: return "Passed"
+        case .drift: return "Drifted"
+        case .missing: return "Missing"
+        case .unproven: return "Unproven"
+        case .unsupported: return "Unsupported"
+        case .unknown: return "Unknown"
+        case .covered: return "Covered"
+        }
+    }
+}
+
+public enum SeatEvidenceLevel: String, CaseIterable, Codable, Hashable, Sendable {
+    case l0 = "L0"
+    case l1 = "L1"
+    case l2 = "L2"
+}
+
+public enum SeatEvidenceFreshness: Equatable, Sendable {
+    case current, stale, futureDated, unknown
+
+    public var title: String {
+        switch self {
+        case .current: return "Current"
+        case .stale: return "Out Of Date"
+        case .futureDated: return "Future-Dated"
+        case .unknown: return "Age Unknown"
+        }
+    }
+}
+
+/// A host-projected check. The observation time comes from the oldest evidence behind the check.
+public struct SeatEvidenceCheck: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { ruleID }
+    public let ruleID: String
+    public let title: String
+    public let kind: SeatEvidenceKind
+    public let state: SeatEvidenceState
+    public let source: String
+    public let observedAt: Date?
+    public let validThrough: Date?
+    public let required: SeatEvidenceLevel?
+    public let achieved: SeatEvidenceLevel?
+    public let explanation: String?
+
+    public init(
+        ruleID: String, title: String, kind: SeatEvidenceKind, state: SeatEvidenceState,
+        source: String, observedAt: Date? = nil, validThrough: Date? = nil,
+        required: SeatEvidenceLevel? = nil, achieved: SeatEvidenceLevel? = nil,
+        explanation: String? = nil
+    ) {
+        self.ruleID = ruleID
+        self.title = title
+        self.kind = kind
+        self.state = state
+        self.source = source
+        self.observedAt = observedAt
+        self.validThrough = validThrough
+        self.required = required
+        self.achieved = achieved
+        self.explanation = explanation
+    }
+
+    public func freshness(at now: Date) -> SeatEvidenceFreshness {
+        guard let observedAt else { return .unknown }
+        if observedAt > now { return .futureDated }
+        guard let validThrough, validThrough >= observedAt else { return .unknown }
+        return now <= validThrough ? .current : .stale
+    }
+}
+
+public struct SeatEvidenceSeat: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let name: String
+    public let host: String
+    public let checks: [SeatEvidenceCheck]
+
+    public init(id: String, name: String, host: String, checks: [SeatEvidenceCheck]) {
+        self.id = id
+        self.name = name
+        self.host = host
+        self.checks = checks
+    }
+
+    public func verifiedCount(at now: Date) -> Int {
+        checks.filter { $0.state == .passed && $0.freshness(at: now) == .current }.count
+    }
+}
+
+public enum SeatEvidenceFilter: String, CaseIterable, Identifiable, Sendable {
+    case all, drifted, needsEvidence
+
+    public var id: Self { self }
+
+    public var title: String {
+        switch self {
+        case .all: return "All Checks"
+        case .drifted: return "Drifted"
+        case .needsEvidence: return "Needs Evidence"
+        }
+    }
+
+    public func includes(_ check: SeatEvidenceCheck, at now: Date) -> Bool {
+        switch self {
+        case .all: return true
+        case .drifted: return check.state == .drift
+        case .needsEvidence:
+            switch check.state {
+            case .unproven, .missing, .unknown: return true
+            case .passed: return check.freshness(at: now) != .current
+            case .covered, .unsupported, .drift: return false
+            }
+        }
+    }
+}
+
+public struct SeatEvidenceMatch: Equatable, Identifiable, Sendable {
+    public struct ID: Hashable, Sendable {
+        public let seatID: String
+        public let kind: SeatEvidenceKind
+        public let ruleID: String
+    }
+
+    public let seat: SeatEvidenceSeat
+    public let check: SeatEvidenceCheck
+
+    public var id: ID {
+        ID(seatID: seat.id, kind: check.kind, ruleID: check.ruleID)
+    }
+
+    public init(seat: SeatEvidenceSeat, check: SeatEvidenceCheck) {
+        self.seat = seat
+        self.check = check
+    }
+}
+
+public struct SeatEvidenceSelection: Sendable {
+    public let seats: [SeatEvidenceSeat]
+
+    public init(seats: [SeatEvidenceSeat], selectedIDs: Set<String> = []) {
+        self.seats = seats.filter { selectedIDs.isEmpty || selectedIDs.contains($0.id) }
+    }
+
+    public func matches(
+        filter: SeatEvidenceFilter, at now: Date, orderedByRule: Bool = false
+    ) -> [SeatEvidenceMatch] {
+        let matches = seats.flatMap { seat in
+            SeatEvidenceKind.allCases.flatMap { kind in
+                seat.checks.filter { $0.kind == kind && filter.includes($0, at: now) }
+                    .map { SeatEvidenceMatch(seat: seat, check: $0) }
+            }
+        }
+        guard orderedByRule else { return matches }
+        return SeatEvidenceKind.allCases.flatMap { kind in
+            matches.filter { $0.check.kind == kind }.sorted { $0.check.ruleID < $1.check.ruleID }
+        }
+    }
+}
+
+/// A manually shared reference for locating a check in Muster on the Mac.
+public struct SeatEvidenceReviewReference: Equatable, Sendable {
+    public let subjectID: String
+    public let ruleID: String
+
+    public init?(subjectID: String, ruleID: String) {
+        guard Self.isIdentifier(subjectID), Self.isIdentifier(ruleID) else { return nil }
+        self.subjectID = subjectID
+        self.ruleID = ruleID
+    }
+
+    public var shareText: String {
+        "Seat: \(subjectID)\nRule: \(ruleID)"
+    }
+
+    private static func isIdentifier(_ value: String) -> Bool {
+        guard !value.isEmpty, value.utf8.count <= 100 else { return false }
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.")
+        return value.unicodeScalars.allSatisfy(allowed.contains)
+    }
+}

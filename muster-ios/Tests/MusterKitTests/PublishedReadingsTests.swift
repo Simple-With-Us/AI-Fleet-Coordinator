@@ -1,0 +1,147 @@
+import MusterKit
+import XCTest
+
+final class PublishedReadingsTests: XCTestCase {
+    private let timeText = "2026-12-17T12:00:00Z"
+    private var time: Date { ISO8601DateFormatter().date(from: timeText)! }
+
+    func testRealisticServerReportKeepsScopeAndProjectedEvidenceWithoutOfferingActions() throws {
+        var readings = PublishedReadings()
+        try readings.ingest(metadata("server-status"), payload: data("""
+        {
+          "schemaVersion": 1, "tool": "fleet-server-status", "generatedAt": "\(timeText)", "host": "server",
+          "hostMetrics": {"cpuCount": 8, "loadAverage": "1.25", "rebootRequired": false,
+            "memory": {"totalBytes": 1073741824, "availableBytes": 536870912},
+            "disks": [{"mount": "System Volume", "totalBytes": 1000, "freeBytes": 400, "usedBytes": 600}]},
+          "services": [
+            {"unit": "fleet-status.timer", "scope": "system", "activeState": "active", "subState": "waiting",
+              "description": "IGNORED_OUTPUT", "actions": ["restart"]},
+            {"unit": "fleet-status.timer", "scope": "user", "activeState": "failed", "subState": "failed"}
+          ],
+          "coolify": [{"uuid": "abbr123", "name": "Muster Hub", "state": "running", "cpu": 2, "memory": 1024}],
+          "processes": [{"name": "python3", "cpuPercent": 1, "memoryBytes": 1024, "owner": "IGNORE_OWNER"}],
+          "files": [{"path": "~/.config/fleet/setup.json", "drift": "changed"},
+                    {"path": "/private/path/NEVER_DISPLAY", "drift": "unchanged"}]
+        }
+        """), now: time)
+        try readings.ingest(metadata("ops-allowlist"), payload: data("""
+        {"schemaVersion": 1, "server": {"units": [{"unit":"fleet-status.timer","actions":["restart"]}]}}
+        """), now: time)
+
+        let snapshot = readings.snapshot(at: time)
+        XCTAssertEqual(snapshot.connection, .reported)
+        XCTAssertEqual(snapshot.server.state, .attention)
+        XCTAssertEqual(snapshot.mac.line, "No Mac Report")
+        let timers = snapshot.units.filter { $0.title == "fleet-status.timer" }
+        XCTAssertEqual(timers.map(\.state), [.healthy, .attention])
+        XCTAssertEqual(timers.map { $0.evidence.first?.value }, ["system", "user"])
+        XCTAssertEqual(Set(timers.map(\.id)).count, 2)
+        XCTAssertEqual(timers.first?.observation?.collectedAt, time)
+        XCTAssertEqual(snapshot.units.first { $0.title == "System Volume" }?.evidence.count, 3)
+        XCTAssertTrue(snapshot.units.contains { $0.title == "setup.json" && $0.state == .attention })
+        XCTAssertTrue(snapshot.drift.isEmpty)
+        XCTAssertEqual(snapshot.processes.map(\.title), ["python3"])
+        XCTAssertTrue(snapshot.allOffers.isEmpty)
+        let dump = String(reflecting: snapshot)
+        for excluded in ["IGNORED_OUTPUT", "IGNORE_OWNER", "NEVER_DISPLAY", "~/.config"] {
+            XCTAssertFalse(dump.contains(excluded))
+        }
+    }
+
+    func testReplaysAndBadPayloadsKeepLastGoodReadingWithoutRefreshingItsAge() throws {
+        var readings = PublishedReadings()
+        let report = data("""
+        {"schemaVersion": 1, "tool": "fleet-server-status", "generatedAt": "\(timeText)",
+         "services": [{"unit":"a.service","scope":"system","activeState":"active"}]}
+        """)
+        try readings.ingest(metadata("server-status"), payload: report, now: time)
+        let later = time.addingTimeInterval(60)
+        XCTAssertThrowsError(try readings.ingest(
+            metadata("server-status", publishedAt: later), payload: report, now: later
+        )) { XCTAssertEqual($0 as? PublishedReadingError, .superseded) }
+        XCTAssertThrowsError(try readings.ingest(
+            metadata("server-status", collectedAt: later), payload: report, now: later
+        )) { XCTAssertEqual($0 as? PublishedReadingError, .invalidTimestamp) }
+        XCTAssertThrowsError(try readings.ingest(
+            metadata("server-status", collectedAt: later), payload: data("[]"), now: later
+        )) { XCTAssertEqual($0 as? PublishedReadingError, .malformedProjection) }
+        XCTAssertEqual(readings.snapshot(at: later).server.state, .healthy)
+        let stale = readings.snapshot(at: time.addingTimeInterval(45 * 60 + 1))
+        XCTAssertEqual(stale.server.line, "Server Report Out Of Date")
+        XCTAssertEqual(stale.units.first?.title, "a.service")
+        XCTAssertEqual(stale.units.first?.observation?.collectedAt, time)
+        XCTAssertEqual(stale.units.first?.state, .unavailable)
+        XCTAssertNil(stale.units.first?.recovery)
+        XCTAssertTrue(stale.allOffers.isEmpty)
+    }
+
+    func testAncillarySourcesRetainTheirOwnPartitionsAgeAndProvenance() throws {
+        var readings = PublishedReadings()
+        for platform in ["mac", "server"] {
+            try readings.ingest(metadata("server-seat-inventory"), payload: data("""
+            {"contract":"muster-seat-inventory/1","generatedAt":"\(timeText)","platform":"\(platform)",
+             "seats":[{"seat":"CODEX","kind":"codex","holder":"\(platform)","version":"1.0","installed":true}]}
+            """), now: time)
+        }
+        try readings.ingest(metadata("eavesdropper-status"), payload: data("""
+        {"schema":1,"generated_at":"\(timeText)","operator_voice":{"available":true},
+         "pause":{"paused":true},"seats":[{"seat":"CODEX","connected":true,"wake":"inbox",
+            "held_back":3,"wakes_24h":7,"leases":[{"letter":"AB","platform":"server","alive":true,
+            "title":"IGNORE_TITLE"}]}]}
+        """), now: time)
+        try readings.ingest(metadata("doctor-report"), payload: data("""
+        {"generatedAt":"\(timeText)","tools":[{"tool":"git","state":"ok","version":"2.43","basis":"PATH"}]}
+        """), now: time)
+        try readings.ingest(metadata("resource-status"), payload: data("""
+        {"contract":"muster-resource-status/1","generatedAt":"\(timeText)",
+         "fields":[{"field":"maxSessions","limit":10,"value":4,"state":"ok"}]}
+        """), now: time)
+        try readings.ingest(metadata("fleet-view-lanes"), payload: data("""
+        {"generatedAt":"\(timeText)","lanes":[{"app":"AI-Fleet-Coordinator","seat":"CODEX",
+          "slug":"muster-parity","branch":"codex/muster-parity","changed":2}],"pullRequests":[1]}
+        """), now: time)
+        try readings.ingest(metadata("server-ops-audit-tail"), payload: data("""
+        {"rows":[{"time":"\(timeText)","verb":"restart","target":"a.service",
+          "result":"done","jobId":"abc123","via":"muster-ios","output":"IGNORE_OUTPUT"}]}
+        """), now: time)
+
+        let fresh = readings.snapshot(at: time)
+        XCTAssertEqual(fresh.server.line, "No Server Report")
+        XCTAssertEqual(fresh.seatSetup.count, 2)
+        XCTAssertEqual(fresh.seats.first?.seatID, "CODEX")
+        XCTAssertEqual(fresh.seats.first?.source, "Reported by the Operator")
+        XCTAssertTrue(fresh.operatorPaused)
+        XCTAssertEqual(fresh.tools.first?.title, "git")
+        XCTAssertEqual(fresh.resources.first?.evidence.map(\.value), ["4", "10"])
+        XCTAssertEqual(fresh.apps.count, 1)
+        XCTAssertEqual(fresh.history.first?.detail, "a.service · done · muster-ios")
+        XCTAssertFalse(String(reflecting: fresh).contains("IGNORE_"))
+        let later = readings.snapshot(at: time.addingTimeInterval(301))
+        XCTAssertEqual(later.seats.first?.state, .unavailable)
+        XCTAssertEqual(later.tools.count, 1)
+        XCTAssertTrue(later.tools.allSatisfy { $0.state == .healthy })
+        let doctorStale = readings.snapshot(at: time.addingTimeInterval(45 * 60 + 1))
+        XCTAssertEqual(doctorStale.tools.first?.state, .unavailable)
+    }
+
+    func testMissingAndUnrecognizedReadingsNeverRenderHealthy() throws {
+        var readings = PublishedReadings()
+        XCTAssertEqual(readings.snapshot(at: time).connection, .disconnected)
+        XCTAssertThrowsError(try readings.ingest(metadata("unprojected"), payload: data("{}"), now: time)) {
+            XCTAssertEqual($0 as? PublishedReadingError, .unsupported)
+        }
+        try readings.ingest(metadata("server-status"), payload: data("""
+        {"schemaVersion":1,"tool":"fleet-server-status","generatedAt":"\(timeText)","services":[]}
+        """), now: time)
+        XCTAssertEqual(readings.snapshot(at: time).server.state, .unavailable)
+    }
+
+    private func data(_ json: String) -> Data { Data(json.utf8) }
+
+    private func metadata(
+        _ source: String, collectedAt: Date? = nil, publishedAt: Date? = nil
+    ) -> PublishedReadingMetadata {
+        PublishedReadingMetadata(host: "server", source: source, schema: 1,
+                                 collectedAt: collectedAt ?? time, publishedAt: publishedAt ?? collectedAt ?? time)
+    }
+}

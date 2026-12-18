@@ -4,7 +4,7 @@ import Foundation
 ///
 /// Raw values match `MusterDestination` in the Mac app.  An iOS-only screen is not
 /// in this list, so a new Mac panel fails the parity test until the phone names it.
-public enum PhoneDestination: String, CaseIterable, Identifiable, Sendable {
+public enum PhoneDestination: String, CaseIterable, Identifiable, Codable, Sendable {
     case overview
     case services
     case macAgents
@@ -90,13 +90,15 @@ public enum PhoneDestination: String, CaseIterable, Identifiable, Sendable {
     /// The line under the title.  Server and Operator readings say who reported them.
     public var sourceLine: String {
         switch self {
-        case .serverStatus, .serverResourceLimits, .serverUpdates, .virtualMachines:
+        case .serverStatus, .serverResourceLimits, .serverUpdates:
             return "Reported by the server"
         case .operator:
             return "Reported by the Operator"
-        case .overview, .services, .macAgents, .complianceGrid, .driftHistory, .seatDetail,
-             .appsAndWork, .seats, .controls, .hosts, .appProcesses, .bearers, .actionHistory:
-            return "From the paired host"
+        case .services, .macAgents, .complianceGrid, .driftHistory:
+            return "On the Mac"
+        case .overview, .seatDetail, .appsAndWork, .seats, .controls, .hosts, .appProcesses,
+             .virtualMachines, .bearers, .actionHistory:
+            return "Sources shown per reading"
         }
     }
 

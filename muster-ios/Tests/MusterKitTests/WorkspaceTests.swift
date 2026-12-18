@@ -1,0 +1,98 @@
+import Foundation
+import MusterKit
+import XCTest
+
+final class WorkspaceTests: XCTestCase {
+    func testEveryMacDestinationMatchesTheVersionedWorkflowInventory() throws {
+        struct Inventory: Decodable {
+            struct Entry: Decodable {
+                let id, title, host, input, task, permission, proof: String
+            }
+            let version: Int
+            let panels: [Entry]
+        }
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let url = root.appendingPathComponent("muster/Muster/Model/MusterNavigation.swift")
+        let mac = try String(contentsOf: url, encoding: .utf8)
+        let content = try Data(contentsOf: root.appendingPathComponent("docs/muster-ios/workflows.json"))
+        let inventory = try JSONDecoder().decode(Inventory.self, from: content)
+        XCTAssertEqual(inventory.version, 1)
+        let definition = try XCTUnwrap(mac.components(separatedBy: "enum MusterDestination:").dropFirst().first)
+        let cases = definition.components(separatedBy: "var id:").first!.split(separator: "\n").compactMap { line -> String? in
+            let words = line.split(whereSeparator: \.isWhitespace)
+            guard words.first == "case", words.count >= 2 else { return nil }
+            return String(words[1]).replacingOccurrences(of: "`", with: "")
+        }
+        XCTAssertEqual(cases, PhoneDestination.allCases.map(\.rawValue))
+        XCTAssertEqual(cases, inventory.panels.map(\.id))
+        let titles = try XCTUnwrap(definition.components(separatedBy: "var title: String").dropFirst().first)
+            .components(separatedBy: "var systemImage").first!
+        for (panel, task) in zip(PhoneDestination.allCases, inventory.panels) {
+            XCTAssertTrue(titles.contains("case .\(panel.id): return \"\(panel.title)\""), panel.id)
+            XCTAssertEqual(task.title, panel.title)
+            XCTAssertTrue([task.host, task.input, task.task, task.permission, task.proof].allSatisfy { !$0.isEmpty })
+        }
+    }
+
+    func testControlPolicyRejectsUnrecognizedVerbsAndMalformedTargets() {
+        for id in ["listener/pause-everything", "refresh-any", "service/a/erase", "agent//start",
+                   "unit/../../logs", "unit/a/logs/extra", "resource/not-allowed", "unknown/a/logs"] {
+            guard case .notRemote = ControlPolicy.classify(id) else { return XCTFail(id) }
+        }
+        XCTAssertTrue(CompanionSnapshot.disconnected.search("wake").contains { $0.panel == .operator })
+    }
+
+    func testAgeAloneCannotAuthorizeARepairOrAnUnknownHost() {
+        let control = ControlPolicy.offer(id: "unit/unit-status/restart", title: "Repair", place: "Server", risk: "Test")
+        var row = ReadingRow(id: "unit-status", title: "Timer", detail: "Last time", state: .healthy,
+                             source: "Server", controls: [control])
+        let now = Date()
+        row.observation = ObservationStamp(collectedAt: now.addingTimeInterval(-2701), validFor: 2700, generation: "1")
+        XCTAssertFalse(row.mayOffer(control, at: now))
+        XCTAssertEqual(row.displayState(at: now), .unavailable)
+        for cause in [ReportRecovery.copyStale, .unreachable, .waitingForReport] {
+            row.recovery = cause
+            XCTAssertFalse(row.mayOffer(control, at: now))
+        }
+        row.recovery = .reporterStopped
+        XCTAssertTrue(row.mayOffer(control, at: now))
+        var reports = CompanionSnapshot.disconnected
+        reports.connection = .reported
+        reports.units = [row]
+        XCTAssertThrowsError(try CompanionEngine.plan(offer: control, snapshot: reports, inFlight: false).get())
+    }
+
+    #if DEBUG
+    func testSearchUsesRealKeysAndNeverActs() throws {
+        let snapshot = CompanionSnapshot.fixture
+        let hit = try XCTUnwrap(snapshot.search("restart reporting").first)
+        XCTAssertEqual(hit.panel, .serverStatus)
+        XCTAssertEqual(hit.rowID, "unit-status")
+        XCTAssertEqual(snapshot.search("fleet-server-status.timer").first?.rowID, hit.rowID)
+        XCTAssertNil(snapshot.reading(ReadingKey(.macAgents, "unit-status")))
+        XCTAssertTrue(snapshot.incidents(at: Date()).contains { $0.id == "serverStatus/unit-app" })
+        let refresh = try XCTUnwrap(snapshot.overviewOffers.first { $0.id == "refresh-server" })
+        XCTAssertEqual(try CompanionEngine.plan(offer: refresh, snapshot: snapshot, inFlight: false).get().host, "server")
+    }
+
+    func testRefusesChangedGenerationChangedRiskDuplicateOrMissingTarget() throws {
+        var snapshot = CompanionSnapshot.fixture
+        let row = try XCTUnwrap(snapshot.units.first)
+        let offer = try XCTUnwrap(row.controls.first)
+        let plan = try CompanionEngine.plan(offer: offer, snapshot: snapshot, inFlight: false).get()
+        var spent: Set<String> = []
+        let approval = Approval(offerID: plan.offerID, planHash: plan.planHash, host: plan.host, nonce: "demo", deviceID: "device")
+        snapshot.units[0].observation = ObservationStamp(collectedAt: Date(), validFor: 2700, generation: "206")
+        let outcome = CompanionEngine.apply(approval: approval, plan: plan, snapshot: snapshot, spent: &spent)
+        guard case .refused = outcome.1 else { return XCTFail("Must replan after a generation change") }
+        XCTAssertTrue(spent.isEmpty)
+        let edited = ControlPolicy.offer(id: offer.id, title: offer.title, place: offer.place, risk: "Different")
+        XCTAssertThrowsError(try CompanionEngine.plan(offer: edited, snapshot: snapshot, inFlight: false).get())
+        snapshot.units.append(row)
+        XCTAssertThrowsError(try CompanionEngine.plan(offer: offer, snapshot: snapshot, inFlight: false).get())
+        snapshot.units = []
+        XCTAssertThrowsError(try CompanionEngine.plan(offer: offer, snapshot: snapshot, inFlight: false).get())
+    }
+    #endif
+}
