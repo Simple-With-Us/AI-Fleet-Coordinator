@@ -1,516 +1,274 @@
-import CoreImage.CIFilterBuiltins
-import LocalAuthentication
 import MusterKit
 import SwiftUI
 import UIKit
 
-struct RootTabs: View {
-    @Bindable var store: CompanionStore
+private enum Space: String, CaseIterable, Identifiable {
+    case overview = "Overview", fleet = "Fleet", activity = "Activity", search = "Search"
+    var id: Self { self }
 
-    var body: some View {
-        TabView {
-            tab(.overview) { OverviewScreen(store: store) }
-            tab(.mac) { PlaceScreen(store: store, tab: .mac) }
-            tab(.server) { PlaceScreen(store: store, tab: .server) }
-            tab(.fleet) { PlaceScreen(store: store, tab: .fleet) }
-            tab(.actions) { ActionsScreen(store: store) }
-        }
-        .tabViewStyle(.sidebarAdaptable)
-        .sheet(item: planBinding) { plan in
-            PlanReviewSheet(plan: plan, store: store)
-        }
-        .alert("Result", isPresented: resultBinding) {
-            Button("OK", role: .cancel) { store.dismissResult() }
-        } message: {
-            Text(resultMessage)
-        }
-    }
-
-    private var planBinding: Binding<ActionPlan?> {
-        Binding(get: { store.plan }, set: { store.plan = $0 })
-    }
-
-    private var resultBinding: Binding<Bool> {
-        Binding(
-            get: { store.resultText != nil && store.plan == nil },
-            set: { if !$0 { store.dismissResult() } }
-        )
-    }
-
-    private var resultMessage: String {
-        var lines = [store.resultText ?? ""]
-        if let ephemeral = store.ephemeral, !ephemeral.isEmpty {
-            lines.append(ephemeral)
-        }
-        return lines.joined(separator: "\n")
-    }
-
-    private func tab<Content: View>(_ tab: PhoneTab, @ViewBuilder content: () -> Content) -> some View {
-        NavigationStack { content() }
-            .tabItem { Label(tab.title, systemImage: tab.systemImage) }
-    }
-}
-
-extension ActionPlan: Identifiable {
-    public var id: String { offerID + planHash }
-}
-
-struct OverviewScreen: View {
-    @Bindable var store: CompanionStore
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                BannerCard(text: store.snapshot.banner)
-                attentionGroup
-                CardGroup(title: "Health") {
-                    placeRow("The Mac", card: store.snapshot.mac)
-                    Divider()
-                    placeRow("The Server", card: store.snapshot.server)
-                }
-                CardGroup(title: "Verdict") {
-                    Text(store.snapshot.verdict)
-                        .padding(.vertical, 10)
-                        .frame(minHeight: 44, alignment: .leading)
-                    Text(store.snapshot.refreshedNote)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(.bottom, 10)
-                }
-                if let title = store.snapshot.inFlightTitle {
-                    BannerCard(text: "In flight: \(title)")
-                }
-                offers(store.snapshot.overviewOffers)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .frame(maxWidth: 720)
-            .frame(maxWidth: .infinity)
-        }
-        .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle("Muster")
-        .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(for: PhoneRoute.self) { route in
-            switch route {
-            case .settings:
-                SettingsScreen(store: store)
-            case .pairing:
-                #if DEBUG
-                PairingScreen(store: store)
-                #else
-                Text("The live bridge is not enabled in this build.")
-                #endif
-            case .about:
-                AboutScreen(store: store)
-            }
-        }
-        .toolbar {
-            NavigationLink(value: PhoneRoute.settings) {
-                Image(systemName: "gearshape")
-                    .accessibilityLabel("Settings")
-            }
-        }
-    }
-
-    private func placeRow(_ title: String, card: PlaceCard) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(title)
-                Spacer()
-                StatusLabel(state: card.state)
-            }
-            Text(card.line).font(.subheadline).foregroundStyle(.secondary)
-            Text(card.source).font(.caption).foregroundStyle(.tertiary)
-        }
-        .padding(.vertical, 10)
-        .frame(minHeight: 44, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private var attentionGroup: some View {
-        let items = store.snapshot.attentionItems
-        if !items.isEmpty {
-            CardGroup(title: "Needs Attention") {
-                ForEach(items) { item in
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(item.destination.title)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        ReadingLine(
-                            title: item.row.title, detail: item.row.detail,
-                            state: item.row.state, source: item.row.source
-                        )
-                    }
-                    if item.id != items.last?.id {
-                        Divider()
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func offers(_ rows: [ControlOffer]) -> some View {
-        if !rows.isEmpty {
-            CardGroup(title: "Checks") {
-                ForEach(rows) { offer in
-                    OfferButton(offer: offer) { store.begin(offer) }
-                }
-            }
-        }
-    }
-}
-
-struct PlaceScreen: View {
-    @Bindable var store: CompanionStore
-    let tab: PhoneTab
-
-    var body: some View {
-        List {
-            Section {
-                BannerCard(text: store.snapshot.banner)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-            }
-            ForEach(PhoneDestination.listed(in: tab)) { destination in
-                NavigationLink(value: destination) {
-                    HStack {
-                        Label(destination.title, systemImage: destination.systemImage)
-                        Spacer()
-                        if let worst = store.snapshot.worstState(for: destination), worst != .healthy {
-                            StatusLabel(state: worst)
-                        }
-                    }
-                }
-            }
-            if tab == .mac {
-                NavigationLink(value: PhoneRoute.about) {
-                    Label("About This Mac", systemImage: "info.circle")
-                }
-            }
-        }
-        .navigationTitle(tab.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(for: PhoneDestination.self) { destination in
-            PanelScreen(store: store, destination: destination)
-        }
-        .navigationDestination(for: PhoneRoute.self) { route in
-            switch route {
-            case .about:
-                AboutScreen(store: store)
-            case .settings:
-                SettingsScreen(store: store)
-            case .pairing:
-                EmptyView()
-            }
+    var symbol: String {
+        switch self {
+        case .overview: return "house"
+        case .fleet: return "rectangle.3.group"
+        case .activity: return "clock.arrow.circlepath"
+        case .search: return "magnifyingglass"
         }
     }
 }
 
 enum PhoneRoute: Hashable {
-    case about
-    case settings
-    case pairing
+    case panel(PhoneDestination)
+    case record(ReadingKey)
+    case receipt(String)
+    case settings, pairing, about
+    case checks(seat: String?, rule: String?, compare: Bool, drift: Bool)
 }
 
-struct PanelScreen: View {
-    @Bindable var store: CompanionStore
-    let destination: PhoneDestination
+private struct MasterAction: EnvironmentKey {
+    static let defaultValue: ((PhoneRoute) -> Void)? = nil
+}
+
+private extension EnvironmentValues {
+    var selectDetail: ((PhoneRoute) -> Void)? {
+        get { self[MasterAction.self] }
+        set { self[MasterAction.self] = newValue }
+    }
+}
+
+struct RouteLink<Content: View>: View {
+    @Environment(\.selectDetail) private var selectDetail
+    let route: PhoneRoute
+    @ViewBuilder let content: () -> Content
 
     var body: some View {
-        let rows = store.snapshot.rows(for: destination)
-        List {
-            Section {
-                Text(destination.sourceLine)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+        if let selectDetail {
+            Button { selectDetail(route) } label: {
+                HStack {
+                    content()
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.forward").font(.caption.bold())
+                        .foregroundStyle(.secondary).accessibilityHidden(true)
+                }
+                .frame(minHeight: 44).contentShape(Rectangle())
             }
-            if rows.isEmpty {
-                Section {
-                    ContentUnavailableView(
-                        store.snapshot.connection == .disconnected ? "No Readings" : "No Rows",
-                        systemImage: store.snapshot.connection == .disconnected ? "wifi.slash" : "tray",
-                        description: Text(
-                            store.snapshot.connection == .disconnected
-                                ? "No paired host has reported this panel yet."
-                                : "This panel has no rows in the current report."
-                        )
-                    )
+            .buttonStyle(.plain)
+        } else {
+            NavigationLink(value: route, label: content)
+        }
+    }
+}
+
+struct RootTabs: View {
+    @Bindable var store: CompanionStore
+    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var selected = Space.overview
+    @State private var initialReading: ReadingKey?
+    @State private var columns: NavigationSplitViewVisibility = .automatic
+    @State private var paths: [Space: [PhoneRoute]] = [:]
+    @State private var preferences: WorkspacePreferences
+    @State private var evidenceSessions = EvidenceSessions()
+    @State private var query = ""
+
+    init(store: CompanionStore) {
+        self.store = store
+        _preferences = State(initialValue: WorkspacePreferences(defaults: store.defaults))
+    }
+
+    var body: some View {
+        Group {
+            // The iPad's narrow list column truncates headings at the largest text sizes.
+            // Both layouts use the same paths, so switching preserves the current task.
+            if width == .regular && textSize < .accessibility3 {
+                GeometryReader { frame in
+                    split(narrow: frame.size.width < 950)
                 }
             } else {
-                ForEach(rows) { row in
-                    Section {
-                        ReadingLine(title: row.title, detail: row.detail, state: row.state, source: row.source)
-                        ForEach(row.controls) { offer in
-                            OfferButton(offer: offer) { store.begin(offer) }
+                TabView(selection: $selected) {
+                    ForEach(Space.allCases) { space in
+                        NavigationStack(path: path(space)) {
+                            root(space).navigationDestination(for: PhoneRoute.self) { destination($0) }
                         }
+                        .tabItem {
+                            Label(space.rawValue, systemImage: space.symbol)
+                                .accessibilityIdentifier("space.\(space.rawValue.lowercased())")
+                        }
+                        .badge(space == .activity ? followUps : 0)
+                        .tag(space)
                     }
                 }
             }
         }
-        .navigationTitle(destination.title)
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-struct ActionsScreen: View {
-    @Bindable var store: CompanionStore
-
-    var body: some View {
-        List {
-            Section("In Flight") {
-                Text(store.snapshot.inFlightTitle ?? "Nothing in flight")
-                    .foregroundStyle(store.snapshot.inFlightTitle == nil ? .secondary : .primary)
-            }
-            Section("Can Run On The Fixture") {
-                let runnable = store.snapshot.allOffers.filter(\.canRun)
-                if runnable.isEmpty {
-                    Text("No paired bridge.\u{00A0} Nothing can run.")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(runnable) { offer in
-                        OfferButton(offer: offer) { store.begin(offer) }
-                    }
-                }
-            }
-            Section("Stays Off The Phone") {
-                let held = store.snapshot.allOffers.filter { !$0.canRun }
-                if held.isEmpty {
-                    Text("None in this report")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(held) { offer in
-                        OfferButton(offer: offer) { store.begin(offer) }
-                    }
-                }
-            }
-            Section("Action History") {
-                if store.snapshot.history.isEmpty {
-                    Text("No actions")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(store.snapshot.history) { row in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(row.title)
-                            Text(row.detail).font(.subheadline).foregroundStyle(.secondary)
-                            Text(row.when).font(.caption).foregroundStyle(.tertiary)
-                        }
-                        .padding(.vertical, 6)
-                    }
-                }
+        .environment(preferences)
+        .environment(evidenceSessions)
+        .background(shortcuts)
+        .sheet(item: Binding(get: { store.plan }, set: { if $0 == nil { store.cancelPlan() } })) { plan in
+            PlanReviewSheet(plan: plan, store: store)
+                .interactiveDismissDisabled(store.isAuthenticating)
+                .privacySensitive()
+        }
+        .alert("Muster", isPresented: Binding(
+            get: { store.resultText != nil && store.plan == nil },
+            set: { if !$0 { store.dismissResult() } }
+        )) {
+            Button("Done", role: .cancel) { store.dismissResult() }
+        } message: {
+            Text([store.resultText, store.ephemeral].compactMap { $0 }.joined(separator: "\n\n"))
+        }
+        .onChange(of: store.openedReceiptID) { _, id in
+            guard let id else { return }
+            paths[.activity] = [.receipt(id)]
+            selected = .activity
+            store.openedReceiptID = nil
+        }
+        .onChange(of: store.receipts, initial: true) { _, _ in updateProgress() }
+        .onChange(of: store.snapshot.serverWidgetSummary) { _, _ in updateProgress() }
+        .onChange(of: store.snapshot.connection, initial: true) { previous, current in
+            initialReading = store.snapshot.incidents(at: Date()).first.map { ReadingKey($0.destination, $0.row.id) }
+            guard previous != current else { return }
+            updateProgress()
+            paths = [:]
+            query = ""
+            preferences.clearSession()
+            evidenceSessions.clear()
+            selected = .overview
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase != .active { store.dismissSensitiveResult() }
+            if phase == .background { store.invalidateApprovalForBackground() }
+            if phase == .active {
+                if UIApplication.shared.isProtectedDataAvailable { store.recoverInitialReceiptArchive() }
+                store.refreshReportAges(at: Date())
+                updateProgress()
             }
         }
-        .navigationTitle("Actions")
-        .navigationBarTitleDisplayMode(.inline)
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+            if scenePhase == .active { store.recoverInitialReceiptArchive() }
+        }
+        .privacySensitive()
+        .overlay {
+            if scenePhase == .background {
+                Color(uiColor: .systemBackground).ignoresSafeArea()
+                    .overlay { Label("Muster", systemImage: "lock.shield").font(.title2) }
+            }
+        }
     }
-}
 
-struct PlanReviewSheet: View {
-    let plan: ActionPlan
-    @Bindable var store: CompanionStore
+    private func updateProgress() {
+        ReceiptProgress.shared.update(receipts: store.receipts, snapshot: store.snapshot)
+    }
 
-    var body: some View {
-        NavigationStack {
+    private var followUps: Int { store.receipts.filter { $0.isPending || store.needsFollowUp($0) }.count }
+
+    private func path(_ space: Space) -> Binding<[PhoneRoute]> {
+        Binding(get: { paths[space] ?? [] }, set: { paths[space] = $0 })
+    }
+
+    private func detailPath(_ space: Space, root: PhoneRoute) -> Binding<[PhoneRoute]> {
+        Binding(get: { Array((paths[space] ?? []).dropFirst()) }, set: { next in
+            guard (paths[space]?.first ?? suggestedDetail(space)) == root else { return }
+            if paths[space]?.first == nil && next.isEmpty { return }
+            paths[space] = [root] + next
+        })
+    }
+
+    private func suggestedDetail(_ space: Space) -> PhoneRoute? {
+        switch space {
+        case .overview:
+            if let initialReading, store.snapshot.reading(initialReading) != nil { return .record(initialReading) }
+            if store.snapshot.connection == .disconnected { return .settings }
+            return store.snapshot.incidents(at: Date()).first.map { .record(ReadingKey($0.destination, $0.row.id)) }
+        case .fleet: return .panel(.seats)
+        case .activity: return store.receipts.first.map { .receipt($0.id) }
+        case .search: return nil
+        }
+    }
+
+    private func split(narrow: Bool) -> some View {
+        NavigationSplitView(columnVisibility: $columns) {
             List {
-                Section("Plan") {
-                    Text(plan.title).font(.headline)
-                    Text(plan.place).font(.subheadline).foregroundStyle(.secondary)
-                    Text(plan.risk)
-                    ForEach(plan.steps, id: \.self) { step in
-                        Text(step)
-                    }
-                    Text("Plan hash \(plan.planHash)")
-                        .font(.caption.monospaced())
-                        .textSelection(.enabled)
-                }
-                if plan.needsSecondTap && store.secondTapArmed {
-                    Section {
-                        Text("This is the second tap.\u{00A0} Approving now runs the fixture plan.")
-                    }
-                }
-                Section {
-                    Button(approveTitle) { approve() }
-                        .frame(minHeight: 44)
-                    Button("Cancel", role: .cancel) { store.cancelPlan() }
-                        .frame(minHeight: 44)
-                    #if DEBUG
-                    Button("Approve Fixture Without Face ID") { store.approve() }
-                        .frame(minHeight: 44)
-                    #endif
-                }
-            }
-            .navigationTitle("Plan Review")
-            .navigationBarTitleDisplayMode(.inline)
-        }
-        .presentationDetents([.medium, .large])
-    }
-
-    private var approveTitle: String {
-        if plan.needsSecondTap && !store.secondTapArmed {
-            return plan.offerID.hasPrefix("redeploy/") ? "Redeploy Needs A Second Tap" : "Stop Needs A Second Tap"
-        }
-        return "Approve With Face ID"
-    }
-
-    private func approve() {
-        if plan.needsSecondTap && !store.secondTapArmed {
-            store.armSecondTap()
-            return
-        }
-        let context = LAContext()
-        var error: NSError?
-        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
-            store.resultText = "Face ID is not available.\u{00A0} Nothing ran."
-            store.cancelPlan()
-            return
-        }
-        context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: plan.title) { ok, _ in
-            Task { @MainActor in
-                if ok {
-                    store.approve()
-                } else {
-                    store.resultText = "Face ID was not approved.\u{00A0} Nothing ran."
-                    store.cancelPlan()
-                }
-            }
-        }
-    }
-}
-
-struct SettingsScreen: View {
-    @Bindable var store: CompanionStore
-
-    var body: some View {
-        List {
-            Section("Theme") {
-                ForEach(CompanionStore.ThemeChoice.allCases) { choice in
+                ForEach(Space.allCases) { space in
                     Button {
-                        store.setTheme(choice)
+                        selected = space
+                        if narrow { columns = .doubleColumn }
                     } label: {
-                        HStack {
-                            Text(choice.title)
-                            Spacer()
-                            if store.theme == choice {
-                                Image(systemName: "checkmark")
-                            }
-                        }
+                        Label(space.rawValue, systemImage: space.symbol)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
-                    .frame(minHeight: 44)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(space.rawValue)
+                    .accessibilityIdentifier("space.\(space.rawValue.lowercased())")
+                    .accessibilityAddTraits(selected == space ? .isSelected : [])
+                    .badge(space == .activity ? followUps : 0)
+                    .listRowBackground(selected == space ? Color.accentColor.opacity(0.14) : Color.clear)
                 }
             }
-            Section("This Phone") {
-                LabeledContent("Bridge", value: store.snapshot.connection == .disconnected ? "Off" : "Fixture")
-                #if DEBUG
-                NavigationLink("Pair With Fixture", value: PhoneRoute.pairing)
-                #else
-                Text("The live bridge is not enabled in this build.")
-                    .foregroundStyle(.secondary)
-                #endif
-                if store.snapshot.connection != .disconnected {
-                    Button("Disconnect", role: .destructive) { store.disconnect() }
-                        .frame(minHeight: 44)
+            .listStyle(.sidebar)
+            .navigationTitle("Muster")
+            .navigationSplitViewColumnWidth(min: 155, ideal: 190, max: 260)
+        } content: {
+            let space = selected
+            root(space)
+                .environment(\.selectDetail, { paths[space] = [$0] })
+                .id(space)
+                .navigationSplitViewColumnWidth(min: 265, ideal: 350, max: 500)
+        } detail: {
+            if let first = paths[selected]?.first ?? suggestedDetail(selected) {
+                NavigationStack(path: detailPath(selected, root: first)) {
+                    destination(first)
+                        .navigationDestination(for: PhoneRoute.self) { destination($0) }
                 }
-            }
-            Section("This Build") {
-                Text("Muster for iPhone and iPad")
-                Text("Live machine control is not in this build.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                .id(first)
+            } else {
+                ContentUnavailableView("Select an Item", systemImage: selected.symbol,
+                    description: Text("Choose a reading, panel or receipt to see its details here."))
             }
         }
-        .navigationTitle("Settings")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-struct AboutScreen: View {
-    @Bindable var store: CompanionStore
-
-    var body: some View {
-        List {
-            ForEach(store.snapshot.about) { row in
-                ReadingLine(title: row.title, detail: row.detail, state: row.state, source: row.source)
-            }
-            if store.snapshot.about.isEmpty {
-                Text("No paired host")
-                    .foregroundStyle(.secondary)
-            }
-            Section("Kept On The Mac") {
-                Text("Folders, Keep Services Running, and Check For Updates stay on the Mac.")
-            }
+        .navigationSplitViewStyle(.balanced)
+        .onChange(of: narrow, initial: true) { _, isNarrow in
+            columns = isNarrow ? .doubleColumn : .all
         }
-        .navigationTitle("About This Mac")
-        .navigationBarTitleDisplayMode(.inline)
     }
-}
 
-#if DEBUG
-struct PairingScreen: View {
-    @Bindable var store: CompanionStore
-    @State private var refusal: String?
-
-    var body: some View {
-        List {
-            Section("Compare These Fingerprints") {
-                if let image = FixtureCodeImage.make(
-                    CompanionSnapshot.pairingCode(fingerprint: CompanionSnapshot.fixtureHostFingerprint)
-                ) {
-                    Image(uiImage: image)
-                        .interpolation(.none)
-                        .resizable()
-                        .frame(width: 180, height: 180)
-                        .accessibilityLabel("Fixture pairing code")
-                }
-                fingerprint("Fixture host", CompanionSnapshot.fixtureHostFingerprint)
-                fingerprint("This phone", CompanionSnapshot.fixtureDeviceFingerprint)
-            }
-            Section("Fixture Code") {
-                Text(CompanionSnapshot.pairingCode(fingerprint: CompanionSnapshot.fixtureHostFingerprint))
-                    .font(.caption.monospaced())
-                    .textSelection(.enabled)
-                TextField("Paste the code", text: $store.pairingDraft)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                Button("Fill Fixture Code") {
-                    store.pairingDraft = CompanionSnapshot.pairingCode(
-                        fingerprint: CompanionSnapshot.fixtureHostFingerprint
-                    )
-                }
-                .frame(minHeight: 44)
-                Button("Pair") {
-                    refusal = store.pairFixture()
-                }
-                .frame(minHeight: 44)
-            }
-            if let refusal {
-                Section {
-                    Text(refusal)
-                }
-            }
+    @ViewBuilder private func root(_ space: Space) -> some View {
+        switch space {
+        case .overview: OverviewScreen(store: store)
+        case .fleet: FleetScreen(store: store)
+        case .activity: ActivityScreen(store: store)
+        case .search: SearchScreen(store: store, query: $query)
         }
-        .navigationTitle("Pairing")
-        .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func fingerprint(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.headline)
-            Text(value)
-                .font(.caption.monospaced())
-                .textSelection(.enabled)
+    @ViewBuilder private func destination(_ route: PhoneRoute) -> some View {
+        switch route {
+        case .panel(.overview): OverviewScreen(store: store)
+        case .panel(.actionHistory): ActivityScreen(store: store)
+        case .panel(let panel): PanelScreen(store: store, destination: panel)
+        case .record(let key): ReadingScreen(store: store, key: key)
+        case .receipt(let id): ReceiptScreen(store: store, id: id)
+        case .settings: SettingsScreen(store: store)
+        case .about: AboutScreen(store: store)
+        case .pairing:
+            #if DEBUG
+            PairingScreen(store: store)
+            #else
+            ContentUnavailableView("Pairing Unavailable", systemImage: "lock")
+            #endif
+        case let .checks(seat, rule, compare, drift):
+            SeatEvidenceScreen(store: store, initialSeatID: seat, startsInComparison: compare,
+                               initialRuleID: rule, startsWithDrift: drift)
         }
-        .padding(.vertical, 6)
     }
-}
 
-enum FixtureCodeImage {
-    static func make(_ text: String) -> UIImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(text.utf8)
-        guard let output = filter.outputImage else { return nil }
-        let scaled = output.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
-        guard let cg = CIContext().createCGImage(scaled, from: scaled.extent) else { return nil }
-        return UIImage(cgImage: cg)
+    private var shortcuts: some View {
+        Group {
+            Button("Overview") { selected = .overview }.keyboardShortcut("1")
+            Button("Fleet") { selected = .fleet }.keyboardShortcut("2")
+            Button("Activity") { selected = .activity }.keyboardShortcut("3")
+            Button("Search") { selected = .search; paths[.search] = [] }.keyboardShortcut("k")
+        }
+        .hidden().accessibilityHidden(true)
     }
 }
-#endif

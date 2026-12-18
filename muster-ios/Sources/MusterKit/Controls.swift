@@ -74,12 +74,23 @@ public enum ControlPolicy {
         if id == "history/clear" { return .notRemote(reason: clearHistoryReason) }
         if id.hasPrefix("settings/") { return .notRemote(reason: settingsReason) }
         if id.hasPrefix("login-item/") { return .notRemote(reason: loginItemReason) }
-        if id.hasPrefix("refresh-") { return .readRequest }
-        if id.hasSuffix("/logs") { return .sensitiveRead }
-        if id.hasPrefix("listener/") { return .listenerChange }
-        if id.hasPrefix("service/") || id.hasPrefix("agent/") { return .macChange }
-        if id.hasPrefix("unit/") || id.hasPrefix("redeploy/") || id.hasPrefix("update/") || id.hasPrefix("resource/") {
+        if ["refresh-cheap", "refresh-server", "refresh-server-copy", "refresh-fleet-view", "refresh-seats"].contains(id) {
+            return .readRequest
+        }
+        if ["listener/pause-wakes", "listener/resume"].contains(id) { return .listenerChange }
+        let parts = id.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count >= 2, !parts[1].isEmpty,
+              parts[1].allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) }),
+              parts[1] != ".", parts[1] != ".." else { return .notRemote(reason: unknownReason) }
+        if id == "resource/cpu-weight" || (parts.count == 2 && ["redeploy", "update"].contains(parts[0])) {
             return .serverChange
+        }
+        if parts.count == 3 {
+            if parts[0] == "unit", parts[2] == "logs" { return .sensitiveRead }
+            if ["start", "stop", "restart"].contains(parts[2]) {
+                if parts[0] == "unit" { return .serverChange }
+                if parts[0] == "service" || parts[0] == "agent" { return .macChange }
+            }
         }
         return .notRemote(reason: unknownReason)
     }
@@ -89,7 +100,8 @@ public enum ControlPolicy {
     }
 }
 
-public struct ActionPlan: Equatable, Sendable {
+public struct ActionPlan: Equatable, Identifiable, Sendable {
+    public var id: String { offerID + planHash }
     public let offerID: String
     public let title: String
     public let place: String
@@ -98,10 +110,19 @@ public struct ActionPlan: Equatable, Sendable {
     public let planHash: String
     public let risk: String
     public let needsSecondTap: Bool
+    public let cpuWeight: Int?
+    /// Stable reading key for observations, independent of the approved display name.
+    public let subjectID: String
+    public let target: String
+    public let scope: String?
+    public let currentValue: String?
+    public let appliesTo: String?
 
     public init(
         offerID: String, title: String, place: String, host: String, steps: [String],
-        planHash: String, risk: String, needsSecondTap: Bool
+        planHash: String, risk: String, needsSecondTap: Bool, cpuWeight: Int? = nil,
+        target: String? = nil, scope: String? = nil, currentValue: String? = nil, appliesTo: String? = nil,
+        subjectID: String? = nil
     ) {
         self.offerID = offerID
         self.title = title
@@ -111,6 +132,12 @@ public struct ActionPlan: Equatable, Sendable {
         self.planHash = planHash
         self.risk = risk
         self.needsSecondTap = needsSecondTap
+        self.cpuWeight = cpuWeight
+        self.subjectID = subjectID ?? offerID
+        self.target = target ?? offerID
+        self.scope = scope
+        self.currentValue = currentValue
+        self.appliesTo = appliesTo
     }
 }
 
@@ -151,9 +178,10 @@ public enum CompanionEngine {
     public static func plan(
         offer: ControlOffer,
         snapshot: CompanionSnapshot,
-        inFlight: Bool
+        inFlight: Bool,
+        cpuWeight: Int? = nil
     ) -> Result<ActionPlan, PlanRefusal> {
-        guard snapshot.connection != .disconnected else { return .failure(PlanRefusal(noBridge)) }
+        guard snapshot.connection == .fixture else { return .failure(PlanRefusal(noBridge)) }
         guard !inFlight else { return .failure(PlanRefusal(oneAtATime)) }
         guard offer.canRun else {
             if case .notRemote(let reason) = offer.kind { return .failure(PlanRefusal(reason)) }
@@ -162,22 +190,72 @@ public enum CompanionEngine {
         guard offer.kind == ControlPolicy.classify(offer.id) else {
             return .failure(PlanRefusal("This action is not on the phone.\u{00A0} Nothing ran."))
         }
+        guard snapshot.allOffers.filter({ $0.id == offer.id }) == [offer] else {
+            return .failure(PlanRefusal("This control changed.  Review the current reading."))
+        }
+        if offer.id == "resource/cpu-weight" {
+            guard let cpuWeight, (1...10_000).contains(cpuWeight) else {
+                return .failure(PlanRefusal("Choose a CPU weight between 1 and 10,000."))
+            }
+        } else if cpuWeight != nil {
+            return .failure(PlanRefusal("This control does not accept a CPU weight."))
+        }
         let host = hostName(for: offer)
-        let steps = [
-            "The paired host made this plan.",
-            "The phone approves this plan hash and no other.",
-            "A fixture host changes only its sample.\u{00A0} It does not contact the Mac or the server.",
-        ]
-        let hash = fixtureHash(offerID: offer.id, host: host, title: offer.title)
+        let targets = PhoneDestination.allCases.flatMap { snapshot.rows(for: $0) }
+            .filter { $0.controls.contains(offer) }
+        var steps = [String]()
+        var context = [offer.title, offer.place, offer.risk]
+        var target = offer.id
+        var scope: String?
+        var current: String?
+        var appliesTo: String?
+        if let row = targets.first {
+            guard targets.count == 1, row.mayOffer(offer, at: Date()),
+                  matchesTarget(offer, row: row, snapshot: snapshot) else {
+                return .failure(PlanRefusal("The action is no longer available.  Check the current reading."))
+            }
+            // Only a systemd verb can address a Unit. A resource's unit of measure
+            // is evidence, never its target. The UI never parses formatted steps.
+            func evidence(_ label: String) -> String? {
+                row.evidence.first { $0.label == label }?.value
+            }
+            target = offer.id.hasPrefix("unit/") ? (evidence("Unit") ?? row.title) : row.title
+            scope = evidence("Scope")
+            if offer.kind == .listenerChange {
+                target = "Operator"
+                if offer.id == "listener/resume" { scope = "All paused Operator work" }
+            }
+            if cpuWeight != nil {
+                current = row.detail
+                appliesTo = evidence("Applies to")
+            }
+            steps.append("\(row.title) • \(row.detail)")
+            steps += row.evidence.compactMap { field in
+                if offer.id == "listener/resume" && ["Scope", "Unaffected"].contains(field.label) { return nil }
+                return "\(field.label) • \(field.value)"
+            }
+            context += [target, scope ?? "", current ?? "", appliesTo ?? ""]
+            context += [row.id, row.source, row.state.rawValue, row.observation?.generation ?? "",
+                        row.recovery?.rawValue ?? "", String(snapshot.operatorPaused)]
+        } else if !snapshot.overviewOffers.contains(offer) {
+            return .failure(PlanRefusal("No matching target was found."))
+        }
+        if let cpuWeight { steps.append("New CPU weight • \(cpuWeight)") }
+        steps.append("Only the sample changes.  No machine will be contacted.")
+        // This is a deterministic fixture comparison, never an authorization signature.
+        let binding = (context + steps).map { "\($0.utf8.count):\($0)" }.joined()
+        let hash = fixtureHash(offerID: offer.id, host: host, title: binding)
         return .success(ActionPlan(
             offerID: offer.id,
-            title: offer.title,
+            title: cpuWeight.map { "Set CPU Weight to \($0)" } ?? offer.title,
             place: offer.place,
             host: host,
             steps: steps,
             planHash: hash,
             risk: offer.risk,
-            needsSecondTap: offer.needsSecondTap
+            needsSecondTap: offer.needsSecondTap, cpuWeight: cpuWeight,
+            target: target, scope: scope, currentValue: current, appliesTo: appliesTo,
+            subjectID: targets.first?.id
         ))
     }
 
@@ -187,40 +265,61 @@ public enum CompanionEngine {
         snapshot: CompanionSnapshot,
         spent: inout Set<String>
     ) -> (CompanionSnapshot, ApplyOutcome) {
-        guard snapshot.connection != .disconnected else {
-            return (snapshot, .refused(noBridge))
+        var next = snapshot
+        let outcome = applyReviewedPlan(approval: approval, plan: plan, snapshot: &next, spent: &spent)
+        let id: String
+        let detail: String
+        let state: ReadingState
+        switch outcome {
+        case .applied(let summary, _):
+            // Activity matches this mirror to the receipt carrying the original nonce.
+            id = "audit-\(approval.nonce)"
+            detail = summary
+            state = .healthy
+        case .refused(let reason):
+            // A replay can reuse the receipt's nonce. Its audit attempt has its own identity.
+            id = "fixture-attempt-\(UUID().uuidString)"
+            detail = reason
+            state = .attention
+        case .notKnown:
+            id = "fixture-attempt-\(UUID().uuidString)"
+            detail = "The action outcome is unknown."
+            state = .unavailable
+        }
+        next.history.insert(AuditRow(
+            id: id, title: plan.title, detail: detail, state: state, when: "Just now"
+        ), at: 0)
+        return (next, outcome)
+    }
+
+    private static func applyReviewedPlan(
+        approval: Approval, plan: ActionPlan, snapshot: inout CompanionSnapshot, spent: inout Set<String>
+    ) -> ApplyOutcome {
+        guard snapshot.connection == .fixture else {
+            return .refused(noBridge)
         }
         guard approval.offerID == plan.offerID, approval.planHash == plan.planHash, approval.host == plan.host else {
-            return (snapshot, .refused("The approval does not match this plan.\u{00A0} Nothing ran."))
+            return .refused("The approval does not match this plan.\u{00A0} Nothing ran.")
         }
         guard !approval.nonce.isEmpty, !approval.deviceID.isEmpty else {
-            return (snapshot, .refused("The approval is incomplete.\u{00A0} Nothing ran."))
+            return .refused("The approval is incomplete.\u{00A0} Nothing ran.")
         }
         guard !spent.contains(approval.nonce) else {
-            return (snapshot, .refused("This approval was already used.\u{00A0} Nothing ran."))
+            return .refused("This approval was already used.\u{00A0} Nothing ran.")
         }
         let kind = ControlPolicy.classify(plan.offerID)
         if case .notRemote(let reason) = kind {
-            return (snapshot, .refused(reason))
+            return .refused(reason)
+        }
+        guard let current = snapshot.allOffers.first(where: { $0.id == plan.offerID }),
+              case .success(let proposed) = Self.plan(offer: current, snapshot: snapshot, inFlight: false, cpuWeight: plan.cpuWeight),
+              proposed == plan else {
+            return .refused("The target or plan changed.  Review it again.")
         }
         spent.insert(approval.nonce)
-        var next = snapshot
-        let applied = mutate(&next, offerID: plan.offerID, kind: kind)
-        let summary: String
-        if case .applied(let text, _) = applied {
-            summary = text
-        } else {
-            summary = "Recorded"
-        }
-        next.history.insert(AuditRow(
-            id: "audit-\(approval.nonce)",
-            title: plan.title,
-            detail: summary,
-            state: .healthy,
-            when: "Just now"
-        ), at: 0)
-        next.inFlightTitle = nil
-        return (next, applied)
+        let outcome = mutate(&snapshot, offerID: plan.offerID, kind: kind, cpuWeight: plan.cpuWeight)
+        snapshot.inFlightTitle = nil
+        return outcome
     }
 
     public static func fixtureHash(offerID: String, host: String, title: String) -> String {
@@ -233,21 +332,63 @@ public enum CompanionEngine {
         return String(format: "fixture-%016llx", hash)
     }
 
+    private static func matchesTarget(
+        _ offer: ControlOffer, row: ReadingRow, snapshot: CompanionSnapshot
+    ) -> Bool {
+        let parts = offer.id.split(separator: "/")
+        switch offer.kind {
+        case .readRequest: return true
+        case .listenerChange:
+            return row.id == "op-pause" && snapshot.operatorPaused == (offer.id == "listener/resume")
+        case .macChange, .serverChange, .sensitiveRead:
+            guard parts.count > 1 else { return false }
+            let expected = (parts.first == "resource" ? "resource-" : "") + String(parts[1])
+            let candidates = PhoneDestination.allCases.flatMap { snapshot.rows(for: $0) }
+            return row.id == expected && candidates.filter { $0.id == expected }.count == 1
+        case .notRemote: return false
+        }
+    }
+
     private static func hostName(for offer: ControlOffer) -> String {
         switch offer.kind {
         case .serverChange, .sensitiveRead, .listenerChange:
             return "server"
-        case .macChange, .readRequest:
-            return "mac"
+        case .readRequest: return offer.id == "refresh-server" ? "server" : "mac"
+        case .macChange: return "mac"
         case .notRemote:
             return "none"
         }
     }
 
     private static func mutate(
-        _ snapshot: inout CompanionSnapshot, offerID: String, kind: ControlClass
+        _ snapshot: inout CompanionSnapshot, offerID: String, kind: ControlClass, cpuWeight: Int?
     ) -> ApplyOutcome {
         if offerID.hasPrefix("refresh-") {
+            let now = Date()
+            let generation = "sample-\(UUID().uuidString)"
+            func refresh(_ rows: inout [ReadingRow]) {
+                for index in rows.indices where rows[index].recovery == nil {
+                    guard let prior = rows[index].observation else { continue }
+                    rows[index].observation = ObservationStamp(
+                        collectedAt: now, validFor: prior.validFor, generation: generation
+                    )
+                }
+            }
+            switch offerID {
+            case "refresh-cheap":
+                refresh(&snapshot.services)
+                refresh(&snapshot.agents)
+                refresh(&snapshot.grid)
+                refresh(&snapshot.knobs)
+            case "refresh-server":
+                refresh(&snapshot.units)
+                refresh(&snapshot.resources)
+                refresh(&snapshot.updates)
+                refresh(&snapshot.operatorRows)
+            case "refresh-seats": refresh(&snapshot.seats)
+            case "refresh-fleet-view": refresh(&snapshot.apps)
+            default: break
+            }
             snapshot.refreshedNote = "Fixture refresh.\u{00A0} No machine was contacted."
             return .applied(summary: "The fixture refreshed its sample.\u{00A0} No machine was contacted.", ephemeral: nil)
         }
@@ -259,12 +400,16 @@ public enum CompanionEngine {
         if offerID.hasPrefix("listener/") {
             let paused = offerID.hasSuffix("pause-wakes")
             snapshot.operatorPaused = paused
+            if let index = snapshot.operatorRows.firstIndex(where: { $0.id == "op-pause" }) {
+                snapshot.operatorRows[index].detail = paused ? "Wake delivery paused" : "Not paused"
+                snapshot.operatorRows[index].state = paused ? .attention : .healthy
+            }
             let summary = paused ? "Wakes are paused in the fixture." : "Wakes are resumed in the fixture."
             return .applied(summary: summary + "\u{00A0} The Operator was not contacted.", ephemeral: nil)
         }
-        if offerID.hasPrefix("resource/") {
+        if offerID.hasPrefix("resource/"), let cpuWeight {
             let field = offerID.split(separator: "/").dropFirst().first.map(String.init) ?? "field"
-            snapshot.touch(id: "resource-\(field)", state: .healthy, detail: "Fixture value updated")
+            snapshot.touch(id: "resource-\(field)", state: .healthy, detail: "Fixture value \(cpuWeight)")
             return .applied(summary: "The fixture updated \(field).\u{00A0} The server was not contacted.", ephemeral: nil)
         }
         if offerID.hasPrefix("update/") {

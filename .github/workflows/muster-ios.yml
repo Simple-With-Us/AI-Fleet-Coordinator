@@ -33,6 +33,7 @@ jobs:
         run: |
           swift test
           swift test -c release
+          MACOSX_DEPLOYMENT_TARGET=14.0 bash Tests/CompanionStoreHarness/run.sh
       - name: Build unsigned app for iPhone and iPad simulators
         working-directory: muster-ios
         run: |
@@ -43,3 +44,46 @@ jobs:
               -derivedDataPath "$RUNNER_TEMP/muster-ios-$configuration" \
               CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
           done
+      - name: Run Sample Journeys on iPhone and iPad
+        working-directory: muster-ios
+        run: bash Tests/run-simulator-journeys.sh
+      - name: Package the Tested Simulator App
+        run: |
+          shopt -s nullglob
+          apps=("$RUNNER_TEMP"/muster-journeys.*/DerivedData/Build/Products/Debug-iphonesimulator/MusterIOS.app)
+          if [[ ${#apps[@]} -ne 1 ]]; then
+            printf 'Expected exactly one tested Debug simulator app.\n' >&2
+            exit 1
+          fi
+          app=${apps[0]}
+          test -x "$app/MusterIOS"
+          test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Info.plist")" = iPhoneSimulator
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = services.jays.Muster.ios.ci
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/Muster-Simulator.zip"
+      - name: Keep the Tested Simulator App
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: muster-simulator-app
+          path: ${{ runner.temp }}/Muster-Simulator.zip
+          if-no-files-found: error
+          retention-days: 7
+      - name: Export Sample Screenshots
+        if: always()
+        run: |
+          for bundle in "$RUNNER_TEMP"/muster-journeys.*/*.xcresult; do
+            [ -d "$bundle" ] || continue
+            family=$(basename "$bundle" .xcresult)
+            if ! xcrun xcresulttool export attachments --path "$bundle" \
+                --output-path "$RUNNER_TEMP/muster-screens/$family"; then
+              printf '::warning::Could not export Muster screenshots for %s\n' "$family"
+            fi
+          done
+      - name: Keep Sample Screenshots
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: muster-simulator-screens
+          path: ${{ runner.temp }}/muster-screens/**/*.png
+          if-no-files-found: warn
+          retention-days: 7

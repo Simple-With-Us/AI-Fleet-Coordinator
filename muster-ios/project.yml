@@ -18,16 +18,43 @@ targets:
     sources: [App]
     dependencies:
       - package: MusterKit
+      - target: MusterWidgets
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: services.jays.Muster.ios.ci
+        CODE_SIGN_ENTITLEMENTS: Device/Muster.entitlements
         GENERATE_INFOPLIST_FILE: 'YES'
         INFOPLIST_KEY_CFBundleDisplayName: Muster
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: 'YES'
         INFOPLIST_KEY_UILaunchScreen_Generation: 'YES'
         INFOPLIST_KEY_NSFaceIDUsageDescription: Muster uses Face ID to approve one plan before anything runs.
+        INFOPLIST_KEY_NSSupportsLiveActivities: 'YES'
         TARGETED_DEVICE_FAMILY: '1,2'
         SUPPORTED_PLATFORMS: iphonesimulator
         MARKETING_VERSION: '0.1.0'
         CURRENT_PROJECT_VERSION: '1'
     scheme: {}
+  MusterWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [Widgets]
+    dependencies:
+      - package: MusterKit
+    info:
+      path: .build/MusterWidgets-Info.plist
+      properties:
+        CFBundleDisplayName: Muster
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: services.jays.Muster.ios.ci.Widgets
+        CODE_SIGN_ENTITLEMENTS: Device/Muster.entitlements
+        APPLICATION_EXTENSION_API_ONLY: 'YES'
+        TARGETED_DEVICE_FAMILY: '1,2'
+        SUPPORTED_PLATFORMS: iphonesimulator
+        MARKETING_VERSION: '0.1.0'
+        CURRENT_PROJECT_VERSION: '1'

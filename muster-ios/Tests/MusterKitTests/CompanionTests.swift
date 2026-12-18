@@ -14,6 +14,9 @@ final class CompanionTests: XCTestCase {
     }
 
     func testTabsCoverEveryPanelExceptOverviewAndHistory() {
+        XCTAssertEqual([PhoneTab.mac, .server, .fleet].map(\.title), [
+            "The Mac", "The Server", "Across The Fleet",
+        ])
         let listed = PhoneTab.allCases.flatMap { PhoneDestination.listed(in: $0) }
         XCTAssertEqual(Set(listed.map(\.rawValue)).count, listed.count)
         XCTAssertFalse(listed.contains(.overview))
@@ -54,7 +57,7 @@ final class CompanionTests: XCTestCase {
         var snapshot = pairedEmpty()
         snapshot.units = [ReadingRow(
             id: "unit-app", title: "Sample App Unit", detail: "failed", state: .attention,
-            source: "Reported by the server"
+            source: "Reported by the server", controls: [offer]
         )]
         guard case .success(let plan) = CompanionEngine.plan(offer: offer, snapshot: snapshot, inFlight: false) else {
             return XCTFail("Expected a plan")
@@ -66,18 +69,70 @@ final class CompanionTests: XCTestCase {
         let (after, outcome) = CompanionEngine.apply(
             approval: approval, plan: plan, snapshot: snapshot, spent: &spent
         )
-        guard case .applied = outcome else { return XCTFail("Expected the fixture to apply") }
+        guard case .applied(let summary, _) = outcome else { return XCTFail("Expected the fixture to apply") }
         XCTAssertEqual(after.units.first?.state, .unavailable)
+        XCTAssertEqual(Array(after.history.dropFirst()), snapshot.history)
+        XCTAssertEqual(after.history.count, snapshot.history.count + 1)
         XCTAssertEqual(after.history.first?.title, plan.title)
+        XCTAssertEqual(after.history.first?.id, "audit-n1")
+        XCTAssertEqual(after.history.first?.detail, summary)
+        XCTAssertEqual(after.history.first?.state, .healthy)
 
         let replay = CompanionEngine.apply(approval: approval, plan: plan, snapshot: after, spent: &spent)
-        guard case .refused = replay.1 else { return XCTFail("A spent approval must be refused") }
+        assertAuditedRefusal(replay, before: after, plan: plan, reason: "This approval was already used.")
+        let replayAgain = CompanionEngine.apply(approval: approval, plan: plan, snapshot: replay.0, spent: &spent)
+        assertAuditedRefusal(replayAgain, before: replay.0, plan: plan, reason: "This approval was already used.")
+        let history = replayAgain.0.history
+        let mirroredReceiptIDs: Set<String> = ["audit-\(approval.nonce)"]
+        let displayedAudits = history.filter { !mirroredReceiptIDs.contains($0.id) }
+        XCTAssertEqual(history.filter { mirroredReceiptIDs.contains($0.id) }.count, 1)
+        XCTAssertEqual(displayedAudits.map(\.state), [.attention, .attention])
+        XCTAssertEqual(Set(displayedAudits.map(\.id)).count, 2)
 
         let mismatch = Approval(
             offerID: plan.offerID, planHash: "other", host: plan.host, nonce: "n2", deviceID: "device"
         )
         let wrong = CompanionEngine.apply(approval: mismatch, plan: plan, snapshot: after, spent: &spent)
-        guard case .refused = wrong.1 else { return XCTFail("A different hash must be refused") }
+        assertAuditedRefusal(wrong, before: after, plan: plan, reason: "The approval does not match this plan.")
+
+        let incomplete = Approval(
+            offerID: plan.offerID, planHash: plan.planHash, host: plan.host, nonce: "", deviceID: "device"
+        )
+        let missing = CompanionEngine.apply(approval: incomplete, plan: plan, snapshot: after, spent: &spent)
+        assertAuditedRefusal(missing, before: after, plan: plan, reason: "The approval is incomplete.")
+        XCTAssertEqual(spent, [approval.nonce])
+    }
+
+    func testFixtureAndReplanRefusalsEachAddOneAuditRow() throws {
+        let offer = ControlPolicy.offer(
+            id: "unit/unit-app/start", title: "Start Sample App Unit", place: "On The Server", risk: "Fixture"
+        )
+        var fixture = pairedEmpty()
+        fixture.units = [ReadingRow(
+            id: "unit-app", title: "Sample App Unit", detail: "failed", state: .attention,
+            source: "Reported by the server", controls: [offer]
+        )]
+        let plan = try CompanionEngine.plan(offer: offer, snapshot: fixture, inFlight: false).get()
+        let approval = Approval(
+            offerID: plan.offerID, planHash: plan.planHash, host: plan.host, nonce: "n", deviceID: "device"
+        )
+        var spent: Set<String> = []
+        var reported = fixture
+        reported.connection = .reported
+        for unavailable in [CompanionSnapshot.disconnected, reported] {
+            let result = CompanionEngine.apply(approval: approval, plan: plan, snapshot: unavailable, spent: &spent)
+            assertAuditedRefusal(result, before: unavailable, plan: plan, reason: CompanionEngine.noBridge)
+        }
+
+        var changed = fixture
+        changed.units[0].detail = "State changed after review"
+        var missing = fixture
+        missing.units = []
+        for stalePlan in [changed, missing] {
+            let result = CompanionEngine.apply(approval: approval, plan: plan, snapshot: stalePlan, spent: &spent)
+            assertAuditedRefusal(result, before: stalePlan, plan: plan, reason: "The target or plan changed.")
+        }
+        XCTAssertTrue(spent.isEmpty)
     }
 
     func testNotRemoteOfferCannotApplyEvenIfACallerBuildsAPlan() {
@@ -94,8 +149,8 @@ final class CompanionTests: XCTestCase {
         )
         let approval = Approval(offerID: forged.offerID, planHash: forged.planHash, host: "mac", nonce: "n", deviceID: "d")
         var spent: Set<String> = []
-        let outcome = CompanionEngine.apply(approval: approval, plan: forged, snapshot: snapshot, spent: &spent).1
-        guard case .refused = outcome else { return XCTFail("A forged bearer plan must not run") }
+        let outcome = CompanionEngine.apply(approval: approval, plan: forged, snapshot: snapshot, spent: &spent)
+        assertAuditedRefusal(outcome, before: snapshot, plan: forged, reason: ControlPolicy.bearerReason)
         XCTAssertTrue(spent.isEmpty)
     }
 
@@ -145,6 +200,26 @@ final class CompanionTests: XCTestCase {
         let snapshot = CompanionSnapshot.disconnected
         XCTAssertTrue(snapshot.attentionItems.isEmpty)
         XCTAssertNil(snapshot.worstState(for: .services))
+    }
+
+    private func assertAuditedRefusal(
+        _ result: (CompanionSnapshot, ApplyOutcome), before: CompanionSnapshot, plan: ActionPlan,
+        reason: String, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        var snapshot = result.0
+        guard case .refused(let text) = result.1 else {
+            return XCTFail("Expected a refusal", file: file, line: line)
+        }
+        XCTAssertTrue(text.hasPrefix(reason), file: file, line: line)
+        XCTAssertEqual(snapshot.history.count, before.history.count + 1, file: file, line: line)
+        guard let refusal = snapshot.history.first else { return }
+        XCTAssertEqual(refusal.title, plan.title, file: file, line: line)
+        XCTAssertEqual(refusal.detail, text, file: file, line: line)
+        XCTAssertEqual(refusal.state, .attention, file: file, line: line)
+        XCTAssertTrue(refusal.id.hasPrefix("fixture-attempt-"), file: file, line: line)
+        XCTAssertFalse(before.history.contains { $0.id == refusal.id }, file: file, line: line)
+        snapshot.history.removeFirst()
+        XCTAssertEqual(snapshot, before, file: file, line: line)
     }
 
     private func pairedEmpty() -> CompanionSnapshot {

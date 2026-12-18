@@ -3,7 +3,17 @@ import SwiftUI
 
 @main
 struct MusterIOSApp: App {
-    @State private var store = CompanionStore()
+    @State private var store: CompanionStore = {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("--uitest-fixture"),
+           let defaults = UserDefaults(suiteName: "Muster.UI.\(UUID().uuidString)") {
+            let archive = FileManager.default.temporaryDirectory
+                .appendingPathComponent("Muster-UI-\(UUID().uuidString).json")
+            return CompanionStore(defaults: defaults, receiptArchiveURL: archive)
+        }
+        #endif
+        return CompanionStore()
+    }()
 
     var body: some Scene {
         WindowGroup {

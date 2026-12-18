@@ -3,6 +3,7 @@ import Foundation
 public enum Connection: String, Equatable, Sendable {
     case disconnected
     case fixture
+    case reported
 }
 
 public struct ReadingRow: Identifiable, Equatable, Sendable {
@@ -12,6 +13,12 @@ public struct ReadingRow: Identifiable, Equatable, Sendable {
     public var state: ReadingState
     public var source: String
     public var controls: [ControlOffer]
+    public var observation: ObservationStamp?
+    public var recovery: ReportRecovery?
+    public var evidence: [EvidenceField] = []
+    public var related: [ReadingKey] = []
+    public var seatID: String?
+    public var ruleID: String?
 
     public init(
         id: String, title: String, detail: String, state: ReadingState, source: String,
@@ -74,6 +81,7 @@ public struct CompanionSnapshot: Equatable, Sendable {
     public var banner: String
     public var mac: PlaceCard
     public var server: PlaceCard
+    public internal(set) var serverWidgetSummary: FleetWidgetSummary?
     public var verdict: String
     public var refreshedNote: String
     public var operatorPaused: Bool
@@ -96,6 +104,13 @@ public struct CompanionSnapshot: Equatable, Sendable {
     public var bearers: [ReadingRow]
     public var history: [AuditRow]
     public var about: [ReadingRow]
+    public var seatEvidence: [SeatEvidenceSeat] = []
+
+    /// Inventory supports item comparisons without a Mac compliance verdict.
+    public var showsInventoryOnly: Bool {
+        connection == .reported && !seatEvidence.isEmpty
+            && seatEvidence.allSatisfy { $0.checks.allSatisfy { $0.kind == .inventory } }
+    }
 
     public init(
         connection: Connection, banner: String, mac: PlaceCard, server: PlaceCard, verdict: String,
