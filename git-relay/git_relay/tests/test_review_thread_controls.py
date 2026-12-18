@@ -112,6 +112,35 @@ class Threads(unittest.TestCase):
             )
         self.assertEqual(len(c.calls), 2)
 
+    def test_malformed_pagination_metadata_refused(self):
+        for page_info in (
+            {"hasNextPage": "yes", "endCursor": "cursor-1"},
+            {"hasNextPage": True, "endCursor": None},
+        ):
+            c = Client(
+                {
+                    "data": {
+                        "repository": {
+                            "pullRequest": {
+                                "reviewThreads": {
+                                    "nodes": [{"id": "PRRT_other"}],
+                                    "pageInfo": page_info,
+                                }
+                            }
+                        }
+                    }
+                },
+            )
+            h = WorkflowVerbs(
+                c, Policy(), "swu-wise", "own", "swu-wise", "wf_review_thread_resolve", REPO
+            )
+            with self.assertRaises(Refused):
+                h.run(
+                    "wf_review_thread_resolve",
+                    {"repo": REPO, "number": 1, "thread_id": "PRRT_fixture"},
+                )
+            self.assertEqual(len(c.calls), 1)
+
     def test_graphql_mutation_errors_unknown(self):
         c = Client(
             {
