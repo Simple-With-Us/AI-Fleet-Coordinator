@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-17 16:55 CST · timezone America/Chicago_
+_Generated 2026-12-17 22:28 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-17
 
-*28 PRs merged · 7 issues opened · 3 issues closed*
+*50 PRs merged · 38 issues opened · 20 issues closed*
 
 ### Merged PRs
 
@@ -32,22 +32,61 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Z Code` [#3133](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3133): A reopened chat keeps its letter pair and generation _(by jaywedgeworth22)_
 - **AFC** `OpenCode` [#3134](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3134): AFC-1020: The OpenCode Guard Judges Its Built-In Tools And The Installer Links The Git Shim _(by jaywedgeworth22)_
 - **AFC** `Z Code` [#3135](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3135): Record that a chat keeps its letter pair and generation _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3136](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3136): AFC-983: Require nightly mode for Linear ingest status _(by jaywedgeworth22)_
+- **AFC** [#3138](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3138): [ROB] AFC-1017: an unseen credential source is a named refusal, never a crash _(by jaywedgeworth22)_
+- **AFC** `Muse Code` `Muse Assist` [#3139](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3139): AFC-1019: Track The — File Guard And The Code-Main-Sync Units _(by jaywedgeworth22)_
+- **AFC** [#3140](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3140): [ROB] AFC-1001: Wake/Listener Keys Infisical-Only — Remove the Worker-Secret Fallback for /wake _(by jaywedgeworth22)_
+- **AFC** `Muse Code` [#3141](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3141): AFC-1024: Hand Parked Wakes Over On Tool Use _(by jaywedgeworth22)_
+- **AFC** [#3143](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3143): [ROB] Deterministic Measurement Script for the Workers Paid Downgrade Decision _(by jaywedgeworth22)_
+- **AFC** `Codex` [#3144](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3144): AFC-1026 Keep Server CLI Validation Consistent During Updates _(by jaywedgeworth22)_
+- **AFC** `Codex` [#3145](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3145): Restore — Server Wake Registry Rechecks _(by jaywedgeworth22)_
+- **AFC** `Codex` [#3146](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3146): AFC-1027 Show Existing Branch Work and Record Verified Merge Evidence _(by jaywedgeworth22)_
+- **AFC** [#3147](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3147): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Instinct` [#2462](https://github.com/Simple-With-Us/BotFleet/pull/2462): Tag BotFleet driver and benchmark requests in OpenRouter _(by jaywedgeworth22)_
 - **BF** `Instinct` [#2463](https://github.com/Simple-With-Us/BotFleet/pull/2463): Refresh the BotFleet website for Mac, web, and iPhone _(by jaywedgeworth22)_
 - **BF** `Instinct` [#2464](https://github.com/Simple-With-Us/BotFleet/pull/2464): Install pinned pnpm before Vercel catch-up build _(by jaywedgeworth22)_
 - **BF** `Instinct` [#2465](https://github.com/Simple-With-Us/BotFleet/pull/2465): Simplify BotFleet site footer and TestFlight CTA _(by jaywedgeworth22)_
+- **BF** `Codex` [#2466](https://github.com/Simple-With-Us/BotFleet/pull/2466): BF-2823 Cover Native Cost Ledger USD Overflow _(by jaywedgeworth22)_
+- **BF** `Codex` [#2467](https://github.com/Simple-With-Us/BotFleet/pull/2467): Align Placement Evidence With the Native Mac Client _(by jaywedgeworth22)_
 - **CT** `Instinct` [#3320](https://github.com/Simple-With-Us/Congress.Trade/pull/3320): Tag Congress.Trade vision requests in OpenRouter _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3321](https://github.com/Simple-With-Us/Congress.Trade/pull/3321): Fix st_peer_prices ETF coverage and ST 502 stale handling _(by jaywedgeworth22)_
+- **HH** `Codex` [#486](https://github.com/Simple-With-Us/HogHunter/pull/486): Prioritize Disk Reclaim and Identify Rewritten Main History (HH-287) _(by jaywedgeworth22)_
+- **HH** `Codex` [#487](https://github.com/Simple-With-Us/HogHunter/pull/487): Keep Mac Cleanup Within the Original Watchdog Deadline (HH-288) _(by jaywedgeworth22)_
 - **ST** `Instinct` [#5609](https://github.com/Simple-With-Us/Socratic-Trade/pull/5609): Tag Socratic.Trade OpenRouter calls by app and feature _(by jaywedgeworth22)_
 - **ST** `Z Code` [#5610](https://github.com/Simple-With-Us/Socratic-Trade/pull/5610): ST-4741: halt Kalshi execution — information-only venue _(by jaywedgeworth22)_
+- **ST** `Z Code` [#5611](https://github.com/Simple-With-Us/Socratic-Trade/pull/5611): ST-4741: web polish batch — error boundary, 404, share images, admin races, honesty caps, sorting _(by jaywedgeworth22)_
+- **ST** `Grok Bot` [#5615](https://github.com/Simple-With-Us/Socratic-Trade/pull/5615): Fix ST peer EOD cascade stale 502s for ADR/OTC tickers _(by jaywedgeworth22)_
 - **UM** `Z Code` `DeepSeek` [#2166](https://github.com/Simple-With-Us/Usage-Monitor/pull/2166): UM-1706: fix injector hub bearer delivery, add — and fx profiles _(by jaywedgeworth22)_
 - **UM** `Z Code` [#2167](https://github.com/Simple-With-Us/Usage-Monitor/pull/2167): UM-1706: record the Dec 16 telemetry audit in the producer coverage matrix _(by jaywedgeworth22)_
 - **UM** `Z Code` `DeepSeek` [#2168](https://github.com/Simple-With-Us/Usage-Monitor/pull/2168): UM-1706: stream — archive decompression past the pipe cap _(by jaywedgeworth22)_
+- **UM** `Z Code` [#2169](https://github.com/Simple-With-Us/Usage-Monitor/pull/2169): UM-1706: hub snapshots can opt a deployment into Usage Monitor delivery _(by jaywedgeworth22)_
+- **UM** `Muse Assist` [#2170](https://github.com/Simple-With-Us/Usage-Monitor/pull/2170): [ROB] Add Deterministic Runner Script for the — Usage Collector _(by jaywedgeworth22)_
+- **UM** `Z Code` [#2171](https://github.com/Simple-With-Us/Usage-Monitor/pull/2171): hub image: stop COPYing the removed fleet-secrets helper _(by jaywedgeworth22)_
+- **UM** `Muse Code` `Muse Assist` [#2172](https://github.com/Simple-With-Us/Usage-Monitor/pull/2172): CC-218: Prove Direct And Injected — Collector Runs Agree _(by jaywedgeworth22)_
 - **CC** `ChatGPT` [#616](https://github.com/Simple-With-Us/codecaps/pull/616): Keep the weekly quota bar at the five-hour cap _(by jaywedgeworth22)_
+- **CC** [#617](https://github.com/Simple-With-Us/codecaps/pull/617): Show compact 24h and 7d history in Mac Glance rows _(by jaywedgeworth22)_
 
 ### Issues closed
 
+- **AFC** `Instinct` [AFC-983](https://linear.app/simple-with-us/issue/AFC-983/nightly-linear-ingest-project-same-run-result-and-observed-seat-into): Nightly Linear ingest: project same-run result and observed seat into server status
+- **AFC** `Muse Assist` [AFC-1001](https://linear.app/simple-with-us/issue/AFC-1001/remove-worker-secret-fallback-path-for-wakelistener-keys-code-deploymd): Remove Worker-secret fallback path for wake/listener keys (code + DEPLOY.md) - Infisical-only per owner
+- **AFC** `Muse Assist` [AFC-1002](https://linear.app/simple-with-us/issue/AFC-1002/gr-workflow-dispatch-replay-reports-dispatchedtrue-without-contacting): gr_workflow_dispatch replay reports dispatched:true without contacting GitHub
 - **AFC** `Claude` `OpenCode` [AFC-1012](https://linear.app/simple-with-us/issue/AFC-1012/skill-packs-must-not-appoint-claude-when-another-harness-loads-them): Skill packs must not appoint — when another harness loads them
+- **AFC** `Muse Assist` [AFC-1017](https://linear.app/simple-with-us/issue/AFC-1017/deploy-reviewed-alert-workers-fails-on-the-schedule-since-dec-16-1240): Deploy reviewed alert Workers fails on the schedule since Dec 16 12:40 AM: git diff against a deployed source commit from November says bad object
+- **AFC** `Muse Code` [AFC-1019](https://linear.app/simple-with-us/issue/AFC-1019/fleet-deadweight-hook-health-and-auto-deploy-parity-across-mac-and): deadweight, hook health, and auto-deploy parity across Mac and server
 - **AFC** `OpenCode` [AFC-1021](https://linear.app/simple-with-us/issue/AFC-1021/standing-policy-verify-kody-reviews-with-the-kodus-cli-fleet-tools): Standing policy: verify Kody reviews with the Kodus CLI; fleet tools carry all GitHub, Linear, Zulip and FleetLink work
+- **AFC** `Muse Code` [AFC-1024](https://linear.app/simple-with-us/issue/AFC-1024/wake-router-hand-parked-wakes-over-on-tool-use-so-held-muse-code-chats): Wake Router: Hand Parked Wakes Over On Tool Use So Held — Chats Wake Without A Typed Prompt
+- **AFC** `Codex` [AFC-1026](https://linear.app/simple-with-us/issue/AFC-1026/keep-server-cli-validation-consistent-during-an-automatic-update): Keep Server CLI Validation Consistent During an Automatic Update
+- **AFC** `Codex` [AFC-1027](https://linear.app/simple-with-us/issue/AFC-1027/hand-off-verified-merged-pr-evidence-for-hog-hunter-branch-recovery): Hand Off Verified Merged PR Evidence for Hog Hunter Branch Recovery
+- **BF** `Instinct` [BF-2820](https://linear.app/simple-with-us/issue/BF-2820/tag-botfleet-driver-and-benchmark-requests-in-openrouter): Tag BotFleet driver and benchmark requests in OpenRouter
+- **BF** `Codex` [BF-2823](https://linear.app/simple-with-us/issue/BF-2823/cover-native-cost-ledger-overflow-across-totals-rolling-spend-and): Cover Native Cost Ledger Overflow Across Totals, Rolling Spend, and Admission
+- **BF** `Codex` [BF-2827](https://linear.app/simple-with-us/issue/BF-2827/align-the-native-placement-verification-guide-with-the-shipped-checker): Align the Native Placement Verification Guide With the Shipped Checker
+- **BF** `Codex` [BF-2830](https://linear.app/simple-with-us/issue/BF-2830/verify-kernel-limit-classification-through-the-real-job-wrapper): Verify Kernel Limit Classification Through the Real Job Wrapper
+- **CT** `Instinct` [CT-2527](https://linear.app/simple-with-us/issue/CT-2527/tag-congresstrade-vision-requests-in-openrouter): Tag Congress.Trade vision requests in OpenRouter
+- **CT** `Grok Bot` [CT-2528](https://linear.app/simple-with-us/issue/CT-2528/fix-st-peer-prices-daily-stall-st-stale-cascade-502s-and-etf-not): Fix st_peer_prices daily stall, ST stale-cascade 502s, and ETF not_covered misclassification
+- **HH** `Codex` [HH-287](https://linear.app/simple-with-us/issue/HH-287/recover-superseded-lane-work-and-verify-autonomous-maintenance-on-both): Recover Superseded Lane Work and Verify Autonomous Maintenance on Both Hosts
+- **HH** `Codex` [HH-288](https://linear.app/simple-with-us/issue/HH-288/keep-mac-maintenance-within-the-actual-watchdog-deadline-under-load): Keep Mac maintenance within the actual watchdog deadline under load
+- **ST** `Instinct` [ST-4742](https://linear.app/simple-with-us/issue/ST-4742/tag-socratictrade-openrouter-calls-by-app-and-feature): Tag Socratic.Trade OpenRouter calls by app and feature
 - **UM** `Z Code` [UM-1706](https://linear.app/simple-with-us/issue/UM-1706/coding-platform-telemetry-completeness-sweep-dec-2026): Coding-platform telemetry completeness sweep — Dec 2026
 
 ### Issues opened
@@ -59,6 +98,37 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `OpenCode` [AFC-1021](https://linear.app/simple-with-us/issue/AFC-1021/standing-policy-verify-kody-reviews-with-the-kodus-cli-fleet-tools): Standing policy: verify Kody reviews with the Kodus CLI; fleet tools carry all GitHub, Linear, Zulip and FleetLink work
 - **AFC** `Muse Assist` `Grok` `Z Code` [AFC-1022](https://linear.app/simple-with-us/issue/AFC-1022/wake-routing-with-a-shared-letter-pair-bare-pair-and-reply-linked): Wake routing with a shared letter pair: bare-pair and reply-linked wakes are held as ambiguous, and an exact KK.5 wake is refused on the Mac route, — and
 - **AFC** `OpenCode` [AFC-1023](https://linear.app/simple-with-us/issue/AFC-1023/opencode-worktree-remove-can-still-take-another-seats-clean-lane-when): OpenCode worktree_remove Can Still Take Another Seat's Clean Lane When The Lane Predates The fleet-lane Strategy
+- **AFC** `Muse Code` [AFC-1024](https://linear.app/simple-with-us/issue/AFC-1024/wake-router-hand-parked-wakes-over-on-tool-use-so-held-muse-code-chats): Wake Router: Hand Parked Wakes Over On Tool Use So Held — Chats Wake Without A Typed Prompt
+- **AFC** `Codex` [AFC-1025](https://linear.app/simple-with-us/issue/AFC-1025/complete-muster-companion-workflows-and-recover-interrupted-actions): Complete Muster Companion Workflows and Recover Interrupted Actions
+- **AFC** `Codex` [AFC-1026](https://linear.app/simple-with-us/issue/AFC-1026/keep-server-cli-validation-consistent-during-an-automatic-update): Keep Server CLI Validation Consistent During an Automatic Update
+- **AFC** `Codex` [AFC-1027](https://linear.app/simple-with-us/issue/AFC-1027/hand-off-verified-merged-pr-evidence-for-hog-hunter-branch-recovery): Hand Off Verified Merged PR Evidence for Hog Hunter Branch Recovery
+- **AFC** `Codex` [AFC-1028](https://linear.app/simple-with-us/issue/AFC-1028/keep-large-github-compare-reads-bounded-and-actionable): Keep Large GitHub Compare Reads Bounded And Actionable
+- **AFC** `Codex` [AFC-1029](https://linear.app/simple-with-us/issue/AFC-1029/keep-slow-python-startup-from-stranding-the-mac-housekeeper-lock): Keep Slow Python Startup From Stranding the Mac Housekeeper Lock
+- **AFC** `Codex` [AFC-1030](https://linear.app/simple-with-us/issue/AFC-1030/refresh-the-codex-fleet-tools-connector-catalog): Refresh The — Fleet Tools Connector Catalog
+- **AFC** `Codex` [AFC-1031](https://linear.app/simple-with-us/issue/AFC-1031/enable-file-upload-in-the-hosted-zulip-cli): Enable File Upload In The Hosted Zulip CLI
+- **AFC** `Codex` [AFC-1032](https://linear.app/simple-with-us/issue/AFC-1032/verify-exact-wake-generations-in-the-router-canary): Verify Exact Wake Generations In The Router Canary
+- **BF** `Codex` [BF-2821](https://linear.app/simple-with-us/issue/BF-2821/opt-in-to-linux-delivery-of-native-mac-approvals-on-a-dual-paired): Opt In to Linux Delivery of Native Mac Approvals on a Dual-Paired iPhone
+- **BF** `Codex` [BF-2822](https://linear.app/simple-with-us/issue/BF-2822/keep-room-pins-and-unpins-on-the-displayed-conversation): Keep Room Pins and Unpins on the Displayed Conversation
+- **BF** `Codex` [BF-2823](https://linear.app/simple-with-us/issue/BF-2823/cover-native-cost-ledger-overflow-across-totals-rolling-spend-and): Cover Native Cost Ledger Overflow Across Totals, Rolling Spend, and Admission
+- **BF** `Codex` [BF-2824](https://linear.app/simple-with-us/issue/BF-2824/save-one-reply-as-markdown-on-mac-and-iphone): Save One Reply as Markdown on Mac and iPhone
+- **BF** `Codex` [BF-2825](https://linear.app/simple-with-us/issue/BF-2825/pause-and-resume-iphone-replies-and-read-a-draft-aloud): Pause and Resume iPhone Replies and Read a Draft Aloud
+- **BF** `Codex` [BF-2826](https://linear.app/simple-with-us/issue/BF-2826/keep-plugins-open-while-escape-cancels-text-composition): Keep Plugins Open While Escape Cancels Text Composition
+- **BF** `Codex` [BF-2827](https://linear.app/simple-with-us/issue/BF-2827/align-the-native-placement-verification-guide-with-the-shipped-checker): Align the Native Placement Verification Guide With the Shipped Checker
+- **BF** `Codex` [BF-2828](https://linear.app/simple-with-us/issue/BF-2828/save-the-selected-mac-conversation-as-markdown-or-json): Save the Selected Mac Conversation as Markdown or JSON
+- **BF** `Codex` [BF-2829](https://linear.app/simple-with-us/issue/BF-2829/preview-a-chat-pdf-with-quick-look-on-mac): Preview a Chat PDF With Quick Look on Mac
+- **BF** `Codex` [BF-2830](https://linear.app/simple-with-us/issue/BF-2830/verify-kernel-limit-classification-through-the-real-job-wrapper): Verify Kernel Limit Classification Through the Real Job Wrapper
+- **BF** `Codex` [BF-2831](https://linear.app/simple-with-us/issue/BF-2831/restore-the-desktop-quick-switcher-on-native-mac): Restore the Desktop Quick Switcher on Native Mac
+- **BF** `Codex` [BF-2832](https://linear.app/simple-with-us/issue/BF-2832/recover-from-a-stalled-first-chat-load): Recover From a Stalled First Chat Load
+- **BF** `Codex` [BF-2833](https://linear.app/simple-with-us/issue/BF-2833/draw-and-save-simple-mermaid-flowcharts-on-mac-and-iphone): Draw and Save Simple Mermaid Flowcharts on Mac and iPhone
+- **BF** `Codex` [BF-2834](https://linear.app/simple-with-us/issue/BF-2834/preserve-large-untracked-files-during-checkpoint-and-undo): Preserve Large Untracked Files During Checkpoint and Undo
+- **BF** `Codex` [BF-2835](https://linear.app/simple-with-us/issue/BF-2835/keep-iphone-edit-retry-and-regenerate-on-the-selected-hosted-branch): Keep iPhone Edit, Retry and Regenerate on the Selected Hosted Branch
+- **CT** `Grok Bot` [CT-2528](https://linear.app/simple-with-us/issue/CT-2528/fix-st-peer-prices-daily-stall-st-stale-cascade-502s-and-etf-not): Fix st_peer_prices daily stall, ST stale-cascade 502s, and ETF not_covered misclassification
+- **HH** `Codex` [HH-287](https://linear.app/simple-with-us/issue/HH-287/recover-superseded-lane-work-and-verify-autonomous-maintenance-on-both): Recover Superseded Lane Work and Verify Autonomous Maintenance on Both Hosts
+- **HH** `Codex` [HH-288](https://linear.app/simple-with-us/issue/HH-288/keep-mac-maintenance-within-the-actual-watchdog-deadline-under-load): Keep Mac maintenance within the actual watchdog deadline under load
+- **HH** `Codex` [HH-289](https://linear.app/simple-with-us/issue/HH-289/recover-unattached-branch-work-and-archive-verified-squash-merges): Recover Unattached Branch Work and Archive Verified Squash Merges Automatically
+- **HH** `Codex` [HH-290](https://linear.app/simple-with-us/issue/HH-290/recover-the-live-sqlite-alert-fix-left-on-the-linux-companion-branch): Recover the Live SQLite Alert Fix Left on the Linux Companion Branch
+- **HH** `Codex` [HH-291](https://linear.app/simple-with-us/issue/HH-291/protect-reflog-only-work-before-mac-lane-retirement): Protect Reflog-Only Work Before Mac Lane Retirement
+- **ST** `Codex` [ST-4743](https://linear.app/simple-with-us/issue/ST-4743/cover-usage-monitor-rollup-batch-limits-and-retry-idempotency): Cover Usage Monitor Rollup Batch Limits and Retry Idempotency
 
 ## 2026-12-16
 
