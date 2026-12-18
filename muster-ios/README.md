@@ -1,19 +1,30 @@
 # Muster for iPhone and iPad
 
-This is the iPhone and iPad companion.  It shows the same panels as the Mac app, in the same names, and it can plan and approve the same guarded actions against a fixture host.
+Muster shares the Mac’s 18 destination identifiers and titles.  The workflow inventory in `docs/muster-ios/workflows.json` describes the target behavior, inputs, host, permission and evidence for each task.  The Swift tests read the actual Mac sidebar source and fail on missing, reordered or renamed panels.
 
-It does not contact the Mac, the server, or the live fleet.  The live bridge, the hub, and real machine controls stay off until the owner decisions in `docs/muster-ios/design.md` are answered.  Release shows a disconnected phone and does not compile the fixture.  Debug shows a labeled fixture, a pairing code, and controls that change only that fixture.
+## Try the Companion
 
-The target lives outside `muster/` so this work does not trigger the signed Mac release.  `services.jays.Muster.ios.ci` is an unregistered simulator identifier, not a production App ID.  There is no TestFlight workflow in this target.
+Debug starts on a clearly labeled sample host.  Release starts disconnected.  Neither configuration contacts or changes a live machine.  The unsigned simulator targets use CI identifiers.  They do not provision devices, enable a push service or distribute the app.
 
-## What the phone can do
+- **Overview** opens the exact affected record.  Mark an observation reviewed without clearing the condition.  Pin any panel to return to it quickly.  An independent new reading or a changed status brings the alert back.
+- **Fleet** groups the panels by Mac, server and fleet.  Follow a process to its owner or a drift entry to its rule.  Check CPU weight, enter a value from 1 to 10,000 and inspect the old value, proposed value and affected jobs before approving.
+- **Activity** retains the request ID, reviewed plan reference, outcome and follow-up observation.  Search history by name, host, ID or state.  Logs disappear on dismissal or loss of focus.
+- **Search** accepts panel names, familiar verbs, evidence and receipts.  A match opens a destination.  It cannot run an operation.
+- On a wide iPad, use the sidebar, list and detail together.  Command-1 through Command-3 open Overview, Fleet and Activity.  Command-K opens Search.  Narrow windows use a stack per tab.  Dynamic Type and VoiceOver have text alternatives to the visual status cues.
 
-- Overview, The Mac, The Server, The Fleet, and Actions, including every Mac panel.
-- Overview leads with a Needs Attention queue: every non-healthy reading across the panels, worst first, each labelled with its panel.  Each panel in a place list carries a badge with its own worst state when it is not healthy.
-- Read-only rows for services, agents, the grid, drift, seat setup, server status, the Operator, resource limits, updates, apps and work, seats, controls, tools, processes, virtual machines, and bearers.
-- Plan review for actions the design allows on the phone.  Stop and Redeploy need a second tap.  Face ID is required when the device has it.  A declined approval runs nothing.
-- Mac-only actions stay visible and cannot run: Hog Hunter, knob writes, bearer rotation, compliance fixes, Test Wake, Clear History, and Operator settings.
-- Fixture pairing compares the full host fingerprint with the code.  A wrong code is refused.
+## Acceptance Walkthroughs
+
+1. Open **Server Status Timer** from Overview.  The report is 53 minutes old and a separate sample probe says the user timer stopped.  Review its scope and restart.  Simulate approval in Debug.  On **Outcome Unknown**, leave and reopen Muster.  **Check Status** retrieves the same sample request.  **Check Unit** separately establishes the next report generation.  The other failed unit must remain visible.
+2. Open **Seats**, then **Compare Seats**.  Review differences, switch to all checks and inspect a rule.  Rotate or resize while filtered.  Review the next drift without losing the selection.  The sample does not share seat data.  A permitted manual handoff contains the seat ID and rule ID only.
+3. Submit an update, leave the app, and recover the same request in Activity.  A submitted request must never appear as an observed successful update.  Disconnecting clears the report session and keeps the receipt archive.  Disconnecting does not revoke a trusted device.
+
+## Integration Boundaries
+
+The phone accepts an in-memory stream of authenticated projections through `CompanionStore.startReportSession` and `receiveVerifiedReport`.  The caller must authenticate the device, verify and decrypt each envelope and enforce durable replay protection before admission.  The adapter rejects late sessions and regressing collection times, preserves each reading’s origin, and never enables actions.  No caller to the live bridge is installed here.
+
+The opt-in Hub delivery API is documented in `scripts/muster_hub/README.md`.  Production callers must persist the original sealed request before sending, verify the approval at execution, and verify an exact signed result before settling a receipt.  The fixture plan comparison and simulated approval have no authority over a host.  One-time bearer values, policy changes, group power, login items, direct BotFleet operations, compliance fixes, Test Wake and operator settings remain local to the owning application.
+
+The widget extension and Live Activity show only redacted sample progress when available.  Signed reports, paired transport, production entitlements, live approval keys, device revocation and trust-list recovery are separate acceptance requirements.  No account or signing changes are made by this target.
 
 ## Build
 
@@ -23,6 +34,7 @@ The workflow is `.github/workflows/muster-ios.yml`.  Locally, with Xcode and Xc
 cd muster-ios
 swift test
 swift test -c release
+bash Tests/CompanionStoreHarness/run.sh
 xcodegen generate
 xcodebuild -project MusterIOS.xcodeproj -scheme MusterIOS \
   -destination 'generic/platform=iOS Simulator' \

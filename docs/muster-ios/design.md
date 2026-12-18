@@ -21,6 +21,14 @@ What follows:
 
 Build a small owner-only service, the Muster Hub, as the one thing the phone talks to, and treat it as hostile:  it stores and relays messages that are sealed to the owner's devices and signed by the process that made them, each bound to its job and approval.  The trust root is an owner key in the Mac's Secure Enclave, usable only by Muster and only with Touch ID, pinned on the phone from the pairing QR code and on the server in a root-owned file whose full fingerprint the owner compares at the server console.  Every verifier applies the same written rules for accepting a new list of trusted keys, and the server also checks a permanent root-owned owner-key history.  Reopening a closed list (after losing the last phone) is OPEN and arrives no earlier than Milestone 5, when the phone first gains any control.  The server's helper gets a separate entry for the phone's executor that plans for it, checks the Face ID approval before taking its lock, then the plan hash and a durable nonce ledger under the lock, rate-limits every request, and signs its own answers.  Pushes go through a relay that can send only two fixed shapes.  Mac readings are signed by Muster;  server readings are labelled as the server's own claims.  Both apps decode through one shared Swift package, extracted in the first milestone.  The first milestone is a read-only iPhone app showing health, services and seats, with no executor installed anywhere.
 
+## Current Companion Implementation · AFC-1025
+
+The current native shell uses the four destinations below.  The preceding five-tab design is recorded as revision history.  The task inventory in `workflows.json` covers all Mac destinations, menu surfaces, Settings, local operations and the evidence expected for each.  The implemented flows are described in `muster-ios/README.md`.  These changes leave the live route and all owner decisions in place.
+
+The Hub now also supports opt-in leased delivery with deduplication and sealed result lookup by original request.  Its existing delivery path is unchanged.  The executor must durably admit the verified action before effects and the phone must verify its signed answer independently.  A lease, transport acknowledgment, observed state or replay refusal cannot establish the command outcome.  Section 17A of the server route specification still governs recovery of a closed trust list.
+
+Only the sample permits review of Pause Wakes and Resume.  Numeric caps, full pause, Test Wake and Operator settings stay unavailable for remote execution pending explicit scope.  The Mac can prepare a nonsecret setting change or reset.  This is separate from verifying write permission at deployment.
+
 ## What Changed In Revision 11
 
 Revision 11 reconciles this design with what has since landed, checked against `origin/main` on December 17, 2026.  It changes no architecture, threat model, milestone gate, or owner question.
@@ -469,13 +477,12 @@ Each row:  time, device id, request or job id, host, class (read request, read j
 
 ### Tabs And Navigation
 
-1. **Overview**:  both place cards, the verdict, counts, recent drift, action in flight, revocation delivery state;  a gear opens Settings.
-2. **The Mac**:  Services, Background Agents, Compliance Grid, Drift History, Seat Setup, About This Mac.
-3. **The Server**:  Server Status, Operator, Resource Limits, Server Updates.
-4. **The Fleet**:  Apps & Work, Seats, Controls, Tools And Worker Health, App Processes, Virtual Machines, Bearers.
-5. **Actions**:  in flight, approvals waiting, trust changes waiting, Action History.
+1. **Overview** links directly to the affected item, separates open receipts from independent follow-up evidence and keeps reviewed readings distinct from recovered ones.
+2. **Fleet** groups the Mac’s panel names under The Mac, The Server and The Fleet.
+3. **Activity** brings open requests, receipts, drift and reported history together.
+4. **Search** resolves a name, verb or receipt to a destination.  It never approves or dispatches a change.
 
-Each tab is a `NavigationStack`;  every screen carries the Mac's place badge and source line, with "Reported by the server", "Reported by the Operator" or "Reported by the hub" where it applies.  On iPad, `TabView` with `.sidebarAdaptable`.  Screens arrive by milestone (section 1).
+Each compact tab owns a navigation path.  Regular-width windows use a sidebar, a list and a detail stack with the same record identifiers.  Source and freshness belong to each observation.
 
 ### Screens
 
@@ -538,7 +545,7 @@ Server logs are jay-writable, so they are records, not evidence, against server 
 
 - **Project:**  `muster/ios/project.yml` (XcodeGen):  `MusterIOS`, `MusterIOSWidgets`, `MusterIOSNotifications`, `MusterIOSTests`, and `MusterKit`.  iOS 18.0.  Entitlements only through `project.yml`.  `ITSAppUsesNonExemptEncryption` (whether sealing changes the export answer is not verified), `PrivacyInfo.xcprivacy`.
 - **The Mac app** gains the XPC service, a `keychain-access-groups` entitlement and a Developer ID provisioning profile (not verified).  `muster-release.yml` gains a launch check before it publishes the appcast:  the signed, notarized build is launched on the runner with a flag that exits after it confirms it started and can create and delete a test keychain item in its group.  The entitlement lands alone, ahead of the bridge.
-- **Bundle ids (proposed):**  `services.jays.Muster.ios`, `.ios.widgets`, `.ios.notifications`, app group `group.services.jays.Muster`, team `CC8UTF7ATG`.
+- **Registered identifiers.**  The iOS app uses `com.simplewithus.muster.ios` and the widget uses `com.simplewithus.muster.ios.widgets`.  Both have `group.com.simplewithus.muster` assigned.  This registration does not establish signing, distribution or a notification extension.  Simulator CI retains its separate identifiers.
 - **CI:**  `.github/workflows/muster-ios.yml` on GitHub-hosted `macos-latest`, never a local Mac runner:  `swift test`, the spec's vectors in Swift and Python, a stale-project check, an unsigned simulator build, unit tests, screenshots.
 - **Screenshots:**  a Screenshots configuration (never Release) loads `MusterTests/Fixtures/`;  a test asserts Release has no fixture path.  `xcrun simctl io booted screenshot` on discovered iPhone and iPad simulators, light theme, baselines.
 - **TestFlight:**  `.github/workflows/muster-ios-ship.yml` on CodeCaps' pattern, `scripts/ios-fleet/ship-testflight.sh` vendored byte-identical, rows in `apps.json` and `testflight-apps.json`, internal testers only.
