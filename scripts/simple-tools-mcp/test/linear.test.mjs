@@ -764,7 +764,7 @@ test("a claim post over 12 hours old with no follow-up inside 2 hours is unowned
   fake.addIssue({ id: "issue-340", identifier: "AFC-340", team: "AFC", labels: ["claimed:CLAUDE", "seat:CLAUDE"] });
   seedComment(fake, "issue-340", { id: "comment-340-claim", body: "CLAIMED", createdAt: "2026-10-06T10:00:00Z", user: claudeApp });
   seedComment(fake, "issue-340", { id: "comment-340-note", body: "halfway there", createdAt: "2026-10-07T10:00:00Z", user: claudeApp });
-  const result = toolResult(await tools.call("linear_claim", { id: "AFC-340" }));
+  const result = ok(await tools.call("linear_claim", { id: "AFC-340" }), "linear_claim");
   assert.equal(result.stale_claim_from, "CLAUDE");
   assert.equal(result.label, "claimed:GROK-WEB");
   const update = fake.mutations().find((e) => opOf(e.body?.query)?.name === "BoardIssueUpdate");
@@ -786,13 +786,14 @@ test("a board-shaped claim post (bracketed seat header) is read as a claim post"
   const { fake, tools } = harness();
   fake.addIssue({ id: "issue-342", identifier: "AFC-342", team: "AFC", labels: ["claimed:CLAUDE", "seat:CLAUDE"] });
   seedComment(fake, "issue-342", { id: "comment-342-claim", body: "[CLAUDE·cse01xbh] CLAIMED", createdAt: "2026-10-05T10:00:00Z", user: claudeApp });
-  const result = toolResult(await tools.call("linear_claim", { id: "AFC-342" }));
+  const result = ok(await tools.call("linear_claim", { id: "AFC-342" }), "linear_claim");
   assert.equal(result.stale_claim_from, "CLAUDE");
 });
 
 test("a claim label with no claim post behind it is unverifiable, never silently passed", async () => {
   const { fake, tools } = harness();
   fake.addIssue({ id: "issue-343", identifier: "AFC-343", team: "AFC", labels: ["claimed:CLAUDE", "seat:CLAUDE"] });
+  seedComment(fake, "issue-343", { id: "comment-343-note", body: "picked this up from the board", createdAt: "2026-10-06T10:00:00Z", user: claudeApp });
   const error = toolError(await tools.call("linear_claim", { id: "AFC-343" }), "claim_unverifiable");
   assert.match(error.message, /no CLAIMED post by CLAUDE/);
   assert.equal(fake.mutations().length, 0);
@@ -811,22 +812,22 @@ test("a stale delegate hold is displaced and the delegate moves to the caller", 
   const { fake, tools } = harness();
   fake.addIssue({ id: "issue-345", identifier: "AFC-345", team: "AFC", delegate: { id: "user-claude", name: "Claude", app: true } });
   seedComment(fake, "issue-345", { id: "comment-345-claim", body: "CLAIMED", createdAt: "2026-10-06T10:00:00Z", user: claudeApp });
-  const result = toolResult(await tools.call("linear_claim", { id: "AFC-345" }));
+  const result = ok(await tools.call("linear_claim", { id: "AFC-345" }), "linear_claim");
   assert.equal(result.stale_claim_from, "Claude");
   assert.equal(fake.findIssue("issue-345").delegate?.id, fake.viewer.id);
 });
 
 test("a seat that claims by label alone takes a stale label hold and names it", async () => {
-  const { fake, tools } = maHarness();
+  const { fake, tools } = await maHarness();
   fake.addIssue({ id: "issue-346", identifier: "AFC-346", team: "AFC", labels: ["claimed:CLAUDE", "seat:CLAUDE"] });
   seedComment(fake, "issue-346", { id: "comment-346-claim", body: "CLAIMED", createdAt: "2026-10-06T10:00:00Z", user: claudeApp });
-  const result = toolResult(await tools.call("linear_claim", { id: "AFC-346" }));
+  const result = ok(await tools.call("linear_claim", { id: "AFC-346" }), "linear_claim");
   assert.equal(result.stale_claim_from, "CLAUDE");
   assert.equal(result.label, "claimed:MA");
 });
 
 test("a stale delegate hold a label-only seat cannot clear refuses before any change", async () => {
-  const { fake, tools } = maHarness();
+  const { fake, tools } = await maHarness();
   fake.addIssue({ id: "issue-347", identifier: "AFC-347", team: "AFC", delegate: { id: "user-claude", name: "Claude", app: true } });
   seedComment(fake, "issue-347", { id: "comment-347-claim", body: "CLAIMED", createdAt: "2026-10-06T10:00:00Z", user: claudeApp });
   const error = toolError(await tools.call("linear_claim", { id: "AFC-347" }), "not_authorized");
