@@ -4834,7 +4834,7 @@ class MusePlanApplyVerifyTests(World):
             T.verify_muse(self.paths, timeout=TIMEOUT)  # the default: an empty environment
         hook_runs = [s for s in seen if s[0][:1] == ["/bin/sh"]]
         self.assertEqual(
-            len(hook_runs), len(T._muse_cases())
+            len(hook_runs), len(T._muse_cases(T._probe_integration_dir(self.paths.registry)))
         )  # nine: two deny, a ps, an allow, two other tools, three file tools
         self.assertEqual(len(hook_runs), 9)
         for argv, env, cwd in hook_runs:

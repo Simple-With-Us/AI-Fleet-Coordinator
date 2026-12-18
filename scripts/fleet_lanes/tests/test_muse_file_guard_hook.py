@@ -185,16 +185,17 @@ class AdapterTests(unittest.TestCase):
         body = json.loads(out.getvalue())
         self.assertEqual(body["hookSpecificOutput"]["permissionDecision"], "deny")
         self.assertIn("Muse file tool", body["hookSpecificOutput"]["permissionDecisionReason"])
-        for raw in ("invalid", "[]", "null"):
+        for raw in ("[]", "null"):
             with self.subTest(raw=raw):
                 out = io.StringIO()
                 self.assertEqual(muse_file.main(stdin=io.StringIO(raw), stdout=out), 0)
-                body = json.loads(out.getvalue())
-                self.assertEqual(body["hookSpecificOutput"]["permissionDecision"], "deny")
-                self.assertIn(
-                    "could not check this call",
-                    body["hookSpecificOutput"]["permissionDecisionReason"],
-                )
+                self.assertEqual(out.getvalue(), "")
+        out, err = io.StringIO(), io.StringIO()
+        self.assertEqual(
+            muse_file.main(stdin=io.StringIO("invalid"), stdout=out, stderr=err), 0
+        )
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("fail-open (JSONDecodeError)", err.getvalue())
 
 
 class FleetWiringTests(unittest.TestCase):
@@ -263,20 +264,28 @@ class FleetWiringTests(unittest.TestCase):
         self.assertEqual(fleet.decide(payload), (None, ""))
         self.assertIsNotNone(fleet.decide(payload, fmt="muse")[0])
 
-    def test_muse_format_fails_closed_on_unreadable_input(self):
+    def test_muse_format_traces_unreadable_input_and_keeps_the_lane_guards_answer(self):
+        # The wrapper may add work but never change the guard's answer, so
+        # unreadable input stays an allow; it is no longer silent, though.
         out, err = io.StringIO(), io.StringIO()
         code = fleet.main(
             ["--format", "muse"], stdin=io.StringIO("invalid"), stdout=out, stderr=err
         )
-        self.assertEqual(code, 0)
-        body = json.loads(out.getvalue())
-        self.assertEqual(body["hookSpecificOutput"]["permissionDecision"], "deny")
-        self.assertIn(
-            "could not check this call",
-            body["hookSpecificOutput"]["permissionDecisionReason"],
-        )
-        # Any other format keeps the historical allow on unreadable input.
+        self.assertEqual((code, out.getvalue()), (0, ""))
+        self.assertIn("fail-open (JSONDecodeError)", err.getvalue())
+        # Readable JSON that is not a call object allows silently, both formats.
+        self.assertEqual(self.run_hook("[]", "muse"), (0, "", ""))
         self.assertEqual(self.run_hook("invalid", "claude"), (0, "", ""))
+
+    def test_the_muse_adapters_main_fails_closed_when_judging_a_file_call_raises(self):
+        with mock.patch.object(muse_file, "decide", side_effect=RuntimeError("boom")):
+            out = io.StringIO()
+            code = muse_file.main(
+                stdin=io.StringIO(json.dumps(self.file_payload("write_file", "/tmp/probe"))),
+                stdout=out,
+            )
+            self.assertEqual(code, 0)
+            self.assertIn("could not check this call", out.getvalue())
 
     def test_muse_format_fails_closed_when_the_adapter_itself_raises(self):
         with mock.patch.object(muse_file, "decide", side_effect=RuntimeError("boom")):

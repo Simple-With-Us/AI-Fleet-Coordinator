@@ -7897,7 +7897,25 @@ def apply_muse(paths: Paths) -> Result:
     )
 
 
-def _muse_cases() -> list[tuple[str, dict, bool, str]]:
+def _probe_integration_dir(registry_path: str) -> str:
+    """One integration directory name from the registry `verify` checks, for the file-write probe:
+    the first app's `codeDir` (else its repo name).  "" when the registry names none; the registry
+    check already fails then, so the probe case is skipped rather than probed against a guess."""
+    try:
+        reg = json.loads(_read_bytes(registry_path).decode("utf-8"))
+    except Exception:
+        return ""
+    apps = reg.get("apps") if isinstance(reg, dict) else None
+    for app in apps or []:
+        if isinstance(app, dict):
+            for key in ("codeDir", "repo"):
+                value = app.get(key)
+                if isinstance(value, str) and value.strip():
+                    return value.strip()
+    return ""
+
+
+def _muse_cases(integration_dir: str) -> list[tuple[str, dict, bool, str]]:
     """(check name, hook payload, must deny, text the deny reason must hold).  The payloads a Muse hook runner could
     send: its shell tool in lower case, the same tool spelled Bash, a `ps` (the secret guard's rule), two tools that
     are not shell calls (one of them carrying the denied command as plain text, which must never be judged as a
@@ -7943,17 +7961,23 @@ def _muse_cases() -> list[tuple[str, dict, bool, str]]:
             False,
             "",
         ),
-        (
-            "file-write-integration/hook-env",
-            {
-                "hook_event_name": "PreToolUse",
-                "session_id": "lane-verify",
-                "cwd": cwd,
-                "tool_name": "muse.write_file",
-                "tool_input": {"path": "~/Code/AI-Fleet-Coordinator/lane-verify-probe.txt"},
-            },
-            True,
-            "integration tree",
+        *(
+            [
+                (
+                    "file-write-integration/hook-env",
+                    {
+                        "hook_event_name": "PreToolUse",
+                        "session_id": "lane-verify",
+                        "cwd": cwd,
+                        "tool_name": "muse.write_file",
+                        "tool_input": {"path": f"~/Code/{integration_dir}/lane-verify-probe.txt"},
+                    },
+                    True,
+                    "integration tree",
+                )
+            ]
+            if integration_dir
+            else []
         ),
         (
             "file-write-tmp/hook-env",
@@ -8140,7 +8164,9 @@ def verify_muse(
             Check(t, "hook-env probes", "FAIL", "not run: no usable hook command in the manifest")
         )
     else:
-        for name, payload, must_deny, marker in _muse_cases():
+        for name, payload, must_deny, marker in _muse_cases(
+            _probe_integration_dir(paths.registry)
+        ):
             res = run_argv(argv, json.dumps(payload).encode("utf-8"), hook_env, timeout, cwd="/")
             problem: str | None = None
             if res.error:

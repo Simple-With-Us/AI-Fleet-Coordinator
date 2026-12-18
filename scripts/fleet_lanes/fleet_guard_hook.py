@@ -148,16 +148,16 @@ def main(argv: Optional[Sequence[str]] = None, stdin: Optional[IO] = None, stdou
         fmt, exit2 = lgh._parse_args(sys.argv[1:] if argv is None else argv)
         payload = json.loads(lgh._read_stdin(stdin))
         if not isinstance(payload, dict):
-            raise ValueError("payload is not an object")
+            return 0  # readable JSON that is not a call object, as the lane guard answers
         reason, destination = decide(payload, fmt=fmt)
     except Exception as exc:
         if fmt == "muse":
-            # The muse file guard fails closed:  a call it could not even read
-            # cannot be shown not to be a file tool.
-            if lgh is not None:
-                return lgh.emit_deny(muse_could_not_check(exc), fmt, "", exit2, stdout, stderr)
-            stderr.write(muse_could_not_check(exc) + "\n")
-            return 2
+            # Not silent, but never a different answer than the lane guard's
+            # own fail-open:  the wrapper may add work, never change a verdict.
+            try:
+                stderr.write("fleet_guard_hook: fail-open (%s)\n" % type(exc).__name__)
+            except Exception:
+                pass
         return 0
     if not reason:
         return 0

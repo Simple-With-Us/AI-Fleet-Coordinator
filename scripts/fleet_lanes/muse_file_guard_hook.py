@@ -30,8 +30,8 @@ names no identity (file_guard.trusted_seat).
 Shell commands are not judged here:  fleet_guard_hook's lane and secret guards own the
 shell, and they call this adapter only for `--format muse`.  A payload that names no
 Muse file tool allows without a look.  An exception inside the policy for a known Muse
-file tool refuses it (fail closed, like the Claude adapter), and input that cannot be read
-as a call at all refuses too, because it cannot be shown not to be one;  anything else allows.
+file tool refuses it (fail closed, like the Claude adapter);  anything else allows, and input
+that cannot be read as a call at all fails open with a one-line trace, like the lane guard.
 """
 
 from __future__ import annotations
@@ -164,17 +164,29 @@ def main(
 ) -> int:
     out = sys.stdout if stdout is None else stdout
     err = sys.stderr if stderr is None else stderr
+    payload = None
     try:
         payload = json.loads(lane_guard_hook._read_stdin(sys.stdin if stdin is None else stdin))
         if not isinstance(payload, dict):
-            raise ValueError("payload is not an object")
+            return 0  # readable JSON that is not a call object cannot be a file tool
         reason, destination = decide(payload)
         if reason:
             return lane_guard_hook.emit_deny(reason, "muse", destination, False, out, err)
     except Exception as exc:
-        # Fail closed:  input this adapter cannot read as a call cannot be shown not
-        # to be a Muse file tool, so it is refused like a policy crash is.
-        return lane_guard_hook.emit_deny(could_not_check(exc), "muse", "", False, out, err)
+        # A judgeable call whose judging failed refuses, like a policy crash in
+        # decide().  Input that cannot be read as a call at all is not one this
+        # adapter can judge:  it fails open with a one-line trace, the lane
+        # guard's own contract, so the wrapper never changes that answer.
+        try:
+            ours = isinstance(payload, dict) and canonical_tool(payload) is not None
+        except Exception:
+            ours = False
+        if ours:
+            return lane_guard_hook.emit_deny(could_not_check(exc), "muse", "", False, out, err)
+        try:
+            err.write("muse_file_guard_hook: fail-open (%s)\n" % type(exc).__name__)
+        except Exception:
+            pass
     return 0
 
 
