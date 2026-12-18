@@ -142,6 +142,9 @@ import {
   linearEnvelope,
   mapLinearError,
   seatAppNames,
+  appNameOk,
+  assessClaimHold,
+  seatForAppName,
   seatTagForSeat,
   teamForSlug,
   routeApp,
@@ -232,6 +235,12 @@ export const LINEAR_WORKSPACE_TTL_MS = 60 * 60 * 1000;
 // short list could miss a claim label the workspace has.
 export const LINEAR_LABEL_PAGE_SIZE = 250;
 export const LINEAR_LABEL_MAX_PAGES = 40;
+// The comment record a claim hold is judged from reads 100 comments a page
+// and gives up after this many pages (2,500 comments), for the same reason:
+//  a partial record could hide the holder's fresh post, or invent a hold the
+// record does not support, so giving up is an error, never a short list.
+export const LINEAR_COMMENT_PAGE_SIZE = 100;
+export const LINEAR_COMMENT_MAX_PAGES = 25;
 // One issue-label page, checked before anything reads it.  A page that does
 // not match (no connection, a node with no id or name, a next page with no
 // cursor) is refused rather than read as fewer labels, for the same reason.
@@ -247,6 +256,33 @@ const LinearLabelPage = z.looseObject({
     pageInfo: z.looseObject({
       hasNextPage: z.boolean(),
       endCursor: z.string().min(1).nullish(),
+    }),
+  }),
+});
+
+// One comment page, checked before the claim check reads it, for the same
+// reason:  a node with no id is refused rather than read as fewer comments.
+// Body, timestamp and author fields stay nullish here — assessClaimHold
+// names the exact post that cannot be read, which a page-level refusal
+// could not.
+const LinearCommentPage = z.looseObject({
+  issue: z.looseObject({
+    comments: z.looseObject({
+      nodes: z.array(z.looseObject({
+        id: z.string().min(1),
+        body: z.string().nullish(),
+        createdAt: z.string().nullish(),
+        user: z.looseObject({
+          id: z.string().nullish(),
+          name: z.string().nullish(),
+          displayName: z.string().nullish(),
+          app: z.boolean().nullish(),
+        }).nullish(),
+      })),
+      pageInfo: z.looseObject({
+        hasNextPage: z.boolean(),
+        endCursor: z.string().min(1).nullish(),
+      }),
     }),
   }),
 });
@@ -2211,6 +2247,62 @@ export class HostedTools {
     return issue;
   }
 
+  /**
+   * Every comment on one issue, paged to the end — the record a claim hold
+   * is judged from.  The walk fails closed exactly like the label walk in
+   * linearWorkspace:  a read Linear refuses, a page this server cannot read,
+   * a next page with no cursor, a repeated cursor, or more than
+   * LINEAR_COMMENT_MAX_PAGES pages all refuse as claim_unverifiable, because
+   * a partial record could hide the holder's fresh post — or invent a hold
+   * the record does not support.
+   */
+  async linearIssueComments(issueId) {
+    const client = this.requireLinear();
+    const nodes = [];
+    const seen = new Set();
+    let after = null;
+    for (let page = 0; page < LINEAR_COMMENT_MAX_PAGES; page += 1) {
+      let data;
+      try {
+        data = await this.linearCall(() => client.call(Q_COMMENTS, { id: issueId, first: LINEAR_COMMENT_PAGE_SIZE, after }));
+      } catch (error) {
+        throw new ToolError("claim_unverifiable", `the issue's comment record could not be read (${error?.code ?? "linear_error"}), so the claim on it cannot be verified from the record`);
+      }
+      const parsed = LinearCommentPage.safeParse(data);
+      if (!parsed.success) throw new ToolError("claim_unverifiable", "Linear answered the comment read in a shape this server could not use, so the claim on the issue cannot be verified from the record");
+      const { nodes: pageNodes, pageInfo } = parsed.data.issue.comments;
+      nodes.push(...pageNodes);
+      if (!pageInfo.hasNextPage) return nodes;
+      const cursor = pageInfo.endCursor;
+      if (!cursor) throw new ToolError("claim_unverifiable", "Linear said more comments follow but gave no cursor for them, so the record cannot be read to the end");
+      if (seen.has(cursor)) throw new ToolError("claim_unverifiable", "Linear repeated a comment cursor, so the record cannot be read to the end");
+      seen.add(cursor);
+      after = cursor;
+    }
+    throw new ToolError("claim_unverifiable", `Linear has more than ${LINEAR_COMMENT_MAX_PAGES} pages of comments on this issue;  this server reads at most ${LINEAR_COMMENT_MAX_PAGES * LINEAR_COMMENT_PAGE_SIZE}, so the record cannot be verified completely`);
+  }
+
+  /**
+   * The verdict on every foreign claim hold on an issue, each judged from
+   * the issue's comment record by assessClaimHold.  A delegate hold naming
+   * the same seat as a label hold is judged once, with both signals (the
+   * app user id and the seat's app names) counting as that holder's.
+   */
+  async claimHoldVerdicts(issue, labelSeats, foreignDelegate) {
+    const comments = await this.linearIssueComments(issue.id);
+    const now = this.now();
+    const verdicts = [];
+    const delegateSeat = foreignDelegate ? labelSeats.find((s) => appNameOk(foreignDelegate.name, s)) ?? seatForAppName(foreignDelegate.name) : null;
+    for (const seat of labelSeats) {
+      const userId = foreignDelegate && delegateSeat === seat ? foreignDelegate.id : null;
+      verdicts.push({ heldBy: seat, ...assessClaimHold({ comments, seat, userId, holder: seat, now }) });
+    }
+    if (foreignDelegate && !(delegateSeat && labelSeats.includes(delegateSeat))) {
+      verdicts.push({ heldBy: foreignDelegate.name || "another seat", ...assessClaimHold({ comments, seat: delegateSeat, userId: foreignDelegate.id, holder: foreignDelegate.name || "another seat", now }) });
+    }
+    return verdicts;
+  }
+
   async tool_linear_schema(args, audit) { return apiSchema(this, args, audit); }
   async tool_linear_query(args, audit) { return apiQuery(this, args, audit); }
   async tool_linear_mutation(args, audit) { return apiMutation(this, args, audit); }
@@ -2414,20 +2506,45 @@ export class HostedTools {
     if (steal_reason) {
       this.scanLinearText(steal_reason, args.session, { field: "reason" });
     }
-    // Any foreign claim label is a hold, not just the first `claimed:` label on the
-    // issue:  an issue carrying the caller's own label first and another seat's
-    // behind it (the same-second double-claim shape) is still another seat's claim.
+    // Any foreign claim label is a hold candidate, not just the first
+    // `claimed:` label on the issue:  an issue carrying the caller's own
+    // label first and another seat's behind it (the same-second double-claim
+    // shape) still carries another seat's claim.
     const foreignClaimKey = keys.find((n) => n.startsWith(CLAIM_PREFIX) && n !== claimName);
-    if (foreignClaimKey && !stealing) {
-      throw new ToolError("claim_held", `${issue.identifier} is already claimed by ${foreignClaimKey.slice(CLAIM_PREFIX.length)}.  Do not take it;  ask the owner in #Work-In-Progress, or set steal with reason to take it anyway.`, { extra: { held_by: foreignClaimKey.slice(CLAIM_PREFIX.length) } });
-    }
     const delegate = issue?.delegate ?? null;
     // Only an app delegate is a fleet claim marker, exactly as on the release
     // path:  a human delegation (Jay's triage, a colleague's) never holds a
     // claim, and claiming the issue delegates it to this seat's app user.
-    if (delegate?.id && delegate.app === true && delegate.id !== viewerId && !stealing) {
-      const heldBy = delegate.name || "another seat";
-      throw new ToolError("claim_held", `${issue.identifier} is already claimed by ${heldBy}.  Do not take it;  ask the owner in #Work-In-Progress, or set steal with reason to take it anyway.`, { extra: { held_by: heldBy } });
+    const foreignDelegateHold = delegate?.id && delegate.app === true && delegate.id !== viewerId ? delegate : null;
+    // A hold is a post, not a marker (Jay 2026-12-14):  the claim labels and
+    // the delegate outlive the work they named, so before any refusal the
+    // hold is judged from the issue's own comment record under the 12-hour /
+    // 2-hour rule.  A verifiably active holder still refuses claim_held;  a
+    // hold the record cannot settle refuses claim_unverifiable — never a
+    // silent pass, never a phantom hold;  a stale hold is displaced by this
+    // claim, which drops the foreign claim labels below as it always has.
+    // A steal is the caller's explicit, reasoned override and skips the
+    // record check, as it skipped the refusal before.
+    let staleClaimFrom = null;
+    if (!stealing && (foreignClaimKey || foreignDelegateHold)) {
+      const labelSeats = [...new Set(keys.filter((n) => n.startsWith(CLAIM_PREFIX) && n !== claimName).map((n) => n.slice(CLAIM_PREFIX.length)))];
+      const verdicts = await this.claimHoldVerdicts(issue, labelSeats, foreignDelegateHold);
+      const active = verdicts.find((v) => v.state === "active");
+      if (active) {
+        throw new ToolError("claim_held", `${issue.identifier} is already claimed by ${active.heldBy}.  Do not take it;  ask the owner in #Work-In-Progress, or set steal with reason to take it anyway.`, { extra: { held_by: active.heldBy } });
+      }
+      const unverifiable = verdicts.find((v) => v.state === "unverifiable");
+      if (unverifiable) {
+        throw new ToolError("claim_unverifiable", `${issue.identifier} carries a claim by ${unverifiable.heldBy} that this server cannot verify from the issue's Linear record:  ${unverifiable.reason}.  Nothing was changed.  Ask the holder in #Work-In-Progress, or set steal with reason to take it anyway.`);
+      }
+      staleClaimFrom = verdicts.map((v) => v.heldBy).join(", ");
+      audit.stale_claim_from = staleClaimFrom;
+      // The displaced delegate needs clearing, and a seat whose app cannot
+      // set a delegate cannot clear one either (the release path's rule):
+      // refuse before any change rather than claim halfway.
+      if (foreignDelegateHold && !(viewerId && delegating)) {
+        throw new ToolError("not_authorized", `${issue.identifier}'s claim by ${foreignDelegateHold.name || "another seat"} is stale under the 12-hour / 2-hour rule, but ${seat}'s Linear app cannot clear an app delegate, so the claim cannot complete from this seat and nothing was changed.  Ask a seat that can delegate, or the owner, to take it or clear the delegate.`);
+      }
     }
     const workspace = await this.linearWorkspace();
     // A claim is In Progress plus the claimed:<seat> and seat:<seat> labels
@@ -2487,7 +2604,7 @@ export class HostedTools {
       if (updated?.issueUpdate?.success !== true) throw new ToolError("linear_error", "Linear did not set the claim.");
       const commented = await this.linearCall(() => this.linear.call(M_COMMENT, { input: linearCommentCreateInput(issue.id, commentId, body) }), { write: true });
       if (commented?.commentCreate?.success !== true) throw new ToolError("linear_error", "Linear did not record the CLAIMED comment.");
-      return { id: issue.id, identifier: issue.identifier, label: claimHit ? claimName : null, delegate: delegating ? viewerName : null, held_by: null };
+      return { id: issue.id, identifier: issue.identifier, label: claimHit ? claimName : null, delegate: delegating ? viewerName : null, held_by: null, stale_claim_from: staleClaimFrom };
     });
     return this.writeResult(result);
   }
