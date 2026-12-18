@@ -90,6 +90,7 @@ import argparse
 import calendar
 import concurrent.futures
 import errno
+import fcntl
 import hashlib
 import json
 import os
@@ -102,6 +103,7 @@ import sys
 import time
 import urllib.request
 from collections.abc import Callable
+from contextlib import ExitStack
 from pathlib import Path
 
 HOME = Path(os.environ.get("HOME", str(Path.home())))
@@ -1299,9 +1301,67 @@ def check_git_runtime(
 ) -> dict:
     """Check that `current` points to a clean server checkout at the validated tip."""
     expected = expected if expected is not None else read_tip(network, runner)
+    with ExitStack() as opened:
+        try:
+            runtime = os.open(RUNTIME, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            opened.callback(os.close, runtime)
+            info = os.fstat(runtime)
+            if info.st_uid != os.getuid() or info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+                raise OSError("unsafe runtime directory")
+            lock = os.open(
+                "update.lock",
+                os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                dir_fd=runtime,
+            )
+            opened.callback(os.close, lock)
+            info = os.fstat(lock)
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+                raise OSError("unsafe updater lock")
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            why = "the server runtime updater is active"
+        except OSError:
+            why = "the server runtime updater lock is unavailable"
+        else:
+            return check_locked_git_runtime(report, checkout, runner, expected)
+
+    tip = expected.get("rev")
+    report.add(
+        "runtime",
+        "WARN",
+        why,
+        state="unknown",
+        category="fleet-tool",
+        tool=None,
+        installed=None,
+        expectedRev=tip,
+        behindCommits=None,
+        grace=None,
+        reason=why,
+    )
+    return {
+        "head": None,
+        "tip": tip,
+        "behind": None,
+        "grace": None,
+        "state": "unknown",
+        "status": "WARN",
+        "reason": why,
+    }
+
+
+def check_locked_git_runtime(
+    report: Report, checkout: Path, runner: Callable, expected: dict
+) -> dict:
+    """Observe the checkout and receipt while the updater cannot move either."""
+
+    def local_git(argv, **kwargs):
+        # A partial clone must not fetch objects while holding the updater lock.
+        return runner(argv, env={**os.environ, "GIT_ALLOW_PROTOCOL": ""}, **kwargs)
+
     tip = expected.get("rev")
     symlinked_checkout = checkout.is_symlink()
-    head = None if symlinked_checkout else git_try(checkout, "rev-parse", "HEAD", runner=runner)
+    head = None if symlinked_checkout else git_try(checkout, "rev-parse", "HEAD", runner=local_git)
     rt = {"head": head or None, "tip": tip, "behind": None, "grace": None}
     fields = {"category": "fleet-tool", "tool": None, "installed": head or None, "expectedRev": tip}
 
@@ -1349,7 +1409,7 @@ def check_git_runtime(
             "status",
             "--porcelain",
             "--untracked-files=no",
-            runner=runner,
+            runner=local_git,
         )
         if tracked is None:
             why = f"git status failed for the active checkout at {short(head)}"
@@ -1360,7 +1420,7 @@ def check_git_runtime(
         return finish(
             "OK", f"running from git at the tip of main {short(tip)}", "current", "at the tip"
         )
-    rt["behind"] = commits_between(checkout, head, tip, runner)
+    rt["behind"] = commits_between(checkout, head, tip, local_git)
     count = "count unknown" if rt["behind"] is None else f"{rt['behind']} commits behind"
     on_schedule, timer_why = timer_on_schedule(systemd_timer(SERVER_TIMERS[0], runner))
     reasons = []

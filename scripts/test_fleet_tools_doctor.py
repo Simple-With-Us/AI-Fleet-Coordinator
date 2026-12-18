@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import fcntl
 import http.server
 import importlib.util
 import io
@@ -3036,7 +3037,10 @@ class ServerTests(HomeCase):
         super().setUp()
         self.fleet_cli = self.home / ".local/share/fleet-cli"
         (self.fleet_cli / "repo/.git").mkdir(parents=True)
+        self.fleet_cli.chmod(0o700)
         (self.fleet_cli / "current").symlink_to(self.fleet_cli / "repo")
+        self.update_lock = self.fleet_cli / "update.lock"
+        self.update_lock.touch(mode=0o600)
 
     def timer(self, active="active", minutes=10, load="loaded"):
         last = f"@{int(time.time()) - minutes * 60}" if minutes is not None else "n/a"
@@ -3073,6 +3077,69 @@ class ServerTests(HomeCase):
         self.assertEqual(row["status"], "FAIL")
         self.assertIn("smoke test", row["reason"])
         self.assertNotIn("private test output", row["detail"])
+
+    def test_runtime_reads_remote_tip_before_locking_a_shared_local_snapshot(self):
+        state_path = self.fleet_cli / "git-state.json"
+        state_path.write_text(json.dumps({"commit": TIP}))
+        read_state = doctor.read_git_runtime_state
+
+        def verify_shared_lock():
+            with self.update_lock.open("rb") as reader, self.update_lock.open("rb+") as writer:
+                fcntl.flock(reader, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(writer, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        def read_locked_state(path):
+            verify_shared_lock()
+            return read_state(path)
+
+        def runner(argv, **kwargs):
+            if "ls-remote" in argv:
+                with self.update_lock.open("rb+") as writer:
+                    fcntl.flock(writer, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                output = f"{TIP}\trefs/heads/main\n"
+            else:
+                verify_shared_lock()
+                self.assertEqual(kwargs["env"]["GIT_ALLOW_PROTOCOL"], "")
+                output = f"{TIP}\n" if "rev-parse" in argv else ""
+            return subprocess.CompletedProcess(argv, 0, output, "")
+
+        report = doctor.Report()
+        with mock.patch.object(doctor, "read_git_runtime_state", side_effect=read_locked_state):
+            doctor.check_runtime(report, True, runner)
+        row = report.row("runtime")
+        self.assertEqual((row["state"], row["status"]), ("current", "OK"))
+        with self.update_lock.open("rb+") as writer:
+            fcntl.flock(writer, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_runtime_is_unknown_with_an_update_in_progress(self):
+        (self.fleet_cli / "git-state.json").write_text(json.dumps({"commit": TIP}))
+        runner = mock.Mock()
+        report = doctor.Report()
+        with self.update_lock.open("rb+") as writer:
+            fcntl.flock(writer, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            result = doctor.check_runtime(report, True, runner, {"rev": TIP})
+        runner.assert_not_called()
+        row = report.row("runtime")
+        self.assertEqual((row["state"], row["status"], result["head"]), ("unknown", "WARN", None))
+        self.assertIn("updater is active", row["reason"])
+        self.assertEqual(self.runtime(self.timer(), head=TIP)["status"], "OK")
+
+    def test_runtime_is_unknown_without_a_safe_lock(self):
+        real_lock = self.fleet_cli / "elsewhere"
+        self.update_lock.rename(real_lock)
+        for kind in ("missing", "symlink", "fifo"):
+            with self.subTest(kind=kind):
+                if kind == "symlink":
+                    self.update_lock.symlink_to(real_lock)
+                if kind == "fifo":
+                    os.mkfifo(self.update_lock)
+                row = self.runtime(self.timer(), head=TIP)
+                self.assertEqual((row["state"], row["status"]), ("unknown", "WARN"))
+                self.assertIn("lock is unavailable", row["reason"])
+                if kind == "missing":
+                    self.assertFalse(self.update_lock.exists())
+                self.update_lock.unlink(missing_ok=True)
 
     def test_main_tip_requires_a_matching_validation_receipt(self):
         state_path = self.fleet_cli / "git-state.json"
@@ -3114,8 +3181,7 @@ class ServerTests(HomeCase):
 
         valid.rename(state_path)
         with mock.patch.object(doctor.os, "getuid", return_value=state_path.stat().st_uid + 1):
-            row = self.runtime(self.timer(), head=TIP)
-        self.assertEqual((row["state"], row["status"]), ("stale", "FAIL"))
+            self.assertEqual(doctor.read_git_runtime_state(state_path), {})
 
     def test_validation_receipt_read_is_bounded(self):
         state_path = self.fleet_cli / "git-state.json"
