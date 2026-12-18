@@ -153,6 +153,21 @@ _REGISTRY_KEY = _REGISTRY + (
 )
 
 REGISTRY: tuple[Spec, ...] = (
+    _S(
+        "FLEET_TOOLS_DOCTOR_PROBE_SEATS",
+        "list",
+        "AFC-1000",
+        default=(),
+        local="deny",
+        note="seats approved for hourly read-only probes through their assigned hosted adapters.  "
+        "An empty list disables probes.  The doctor requires a fresh value and probes up to four "
+        "seats at a time within its shared runtime budget",
+        group="Fleet Tools Doctor",
+        label="Scheduled Probe Seats",
+        hosts="server",
+        consumers=(("the hourly fleet tools doctor", "scripts/fleet-tools-doctor.py"),),
+        folder="/fleet-tools-doctor",
+    ),
     # C1 fleet-autopush
     _S(
         "FLEET_AUTOPUSH_MODE",

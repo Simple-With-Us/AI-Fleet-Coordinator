@@ -305,6 +305,7 @@ Until a key is set in Infisical, a job runs on the Default column, which is the 
 
 | Key | Owner | Kind | Default | Secret | Local files may | What it does |
 |---|---|---|---|---|---|---|
+| `FLEET_TOOLS_DOCTOR_PROBE_SEATS` | AFC-1000 | list | empty | no | nothing | in folder `/fleet-tools-doctor`;  seats approved for hourly read-only probes through their assigned hosted adapters.  An empty list disables probes.  The doctor requires a fresh value and probes up to four seats at a time within its shared runtime budget |
 | `FLEET_AUTOPUSH_MODE` | C1 | enum: off < report < snapshot < full | `off` | no | only move toward `off` | what the autopush hooks may do;  full also needs FLEET_AUTOPUSH_IDLE_COMMIT |
 | `FLEET_AUTOPUSH_REPOS` | C1 | list | empty | no | only remove entries | allowlist of owner/repo names the hooks may touch |
 | `FLEET_AUTOPUSH_IDLE_COMMIT` | C1 | bool | `false` | no | only set it to `false` | true lets the idle backstop commit on its own (mode full only) |

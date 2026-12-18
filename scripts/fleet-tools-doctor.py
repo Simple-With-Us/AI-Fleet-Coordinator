@@ -6,7 +6,7 @@ One OK / WARN / FAIL line per check, for the Mac and the Hetzner server alike
 commits, versions and booleans only:  never a credential value.
 
   python3 scripts/fleet-tools-doctor.py [--seats CLAUDE,CODEX [--probe-families]] [--json] [--no-network]
-                                        [--remote ALIAS] [--vms] [--write PATH|-] [--post]
+                                        [--probe-enrolled] [--remote ALIAS] [--vms] [--write PATH|-] [--post]
 
 Every row also carries a `state` (AFC-461), the answer Muster shows:
   current   observed equal to the expected revision or version in this run
@@ -60,13 +60,13 @@ Checks:
   mcp:codex   Codex registers the fleet's stdio server (simple-chat) and FleetLink when a
               token exists
   mcp:claude  Claude Code registers the same two (the stdio server, FleetLink)
-  probe:<S>:<family>  only with --probe-families, which needs --seats:  one harmless read call per
-              tool family as each named seat, through that seat's own route (its assigned hosted
-              adapter, else the stdio server), because a registration NAME proves nothing.  Each row
+  probe:<S>:<family>  with --probe-families for manually named seats or --probe-enrolled for seats
+              enrolled in Infisical:  one harmless read call per family through the seat's own route.
+              Scheduled probes require an assigned hosted adapter.  Each row
               is ok (the call answered), policy (a deliberate exclusion for that seat:  information,
               not a failure), config (a credential or installation gap on the route:  red) or
               dispatch (the route is broken, or there is none:  red)
-  probe:<S>:tools     the same flag:  whether the seat's route answered tools/list with zero tools
+  probe:<S>:tools     whether the seat's route answered tools/list with zero tools
               (an events-only seat lists none, and a cached list then fails every call)
   tool:<T>    each fleet tool's currency (simple-chat, simple-notes, simple-board, recall, lane, fleet-mode,
               fleetlink), then each registry tool's install and version
@@ -976,7 +976,9 @@ def unique_receipt_fields(pairs: list) -> dict:
     return fields
 
 
-def read_lifecycle_metadata(path: Path, writer_uid: int | None) -> dict | None:
+def read_private_metadata(
+    path: Path, writer_uid: int | None, limit: int = LIFECYCLE_MAX_BYTES
+) -> dict | None:
     """Read an allowlisted writer's bounded receipt through a protected directory chain."""
     if (
         type(writer_uid) is not int
@@ -1009,13 +1011,13 @@ def read_lifecycle_metadata(path: Path, writer_uid: int | None) -> dict | None:
             or info.st_uid != writer_uid
             or info.st_nlink != 1
             or info.st_mode & 0o027
-            or info.st_size > LIFECYCLE_MAX_BYTES
+            or info.st_size > limit
         ):
             return None
         with os.fdopen(descriptor, "rb") as stream:
             descriptor = None
-            raw = stream.read(LIFECYCLE_MAX_BYTES + 1)
-        if len(raw) > LIFECYCLE_MAX_BYTES:
+            raw = stream.read(limit + 1)
+        if len(raw) > limit:
             return None
         obj = json.loads(raw, object_pairs_hook=unique_receipt_fields)
         return obj if isinstance(obj, dict) else None
@@ -1081,7 +1083,7 @@ def evaluate_credential_lifecycle(row, now: float) -> tuple[str, str, str]:
 
 def check_credential_lifecycle(report: Report, host: str, path: Path, now=None) -> None:
     writer_uid = LIFECYCLE_WRITER_UIDS.get(host)
-    document = read_lifecycle_metadata(path, writer_uid) if writer_uid is not None else None
+    document = read_private_metadata(path, writer_uid) if writer_uid is not None else None
     rows = None
     if (
         document
@@ -2510,6 +2512,14 @@ PROBE_FIRST_ID = 100  # tools/list keeps the startup probe's own id 2
 FAMILY_HOSTED_TIMEOUT = 150  # one process:  the handshake, tools/list and seven live calls
 FAMILY_STDIO_TIMEOUT = 150  # a seat with no adapter:  the handshake, tools/list and six live calls
 FAMILY_WORKERS = 4  # seats are probed at the same time;  rows still come out in seat order
+PROBE_ENROLLMENT_KNOB = "FLEET_TOOLS_DOCTOR_PROBE_SEATS"
+PROBE_ENROLLMENT_TOKEN = "FLEET_KNOBS_INFISICAL_TOKEN"
+SCHEDULED_PROBE_BUDGET = 360  # Leave four minutes of the 600-second unit for other doctor checks.
+PROBE_SNAPSHOT_RELATIVE = ".local/state/fleet-tools/scheduled-probes.json"
+PROBE_SNAPSHOT_MAX_BYTES = 512 * 1024
+PROBE_SNAPSHOT_MAX_AGE = 2 * 60 * 60  # The hourly timer can run late or miss one run.
+PROBE_RESULT_NAME = re.compile(r"probe:[A-Z][A-Z0-9-]{0,39}:([a-z]+)")
+PROBE_SNAPSHOT_CODE = re.compile(r"[a-z][a-z0-9_]{0,39}(?:/[a-z][a-z0-9_]{0,39})?")
 
 PROBE_OK = "ok"
 PROBE_POLICY = "policy"
@@ -2686,7 +2696,7 @@ def adapter_path(seat: str) -> Path:
     return HOME / ADAPTER_DIR / f"{seat.lower()}-simple-tools"
 
 
-def no_hosted_route(seat: str) -> dict | None:
+def no_hosted_route(seat: str, *, assigned_only: bool = False) -> dict | None:
     """Why `seat` has no assigned hosted adapter on this host, as a route that was never started, or
     None when it has one.  The seat name becomes a path here, so it is a seat tag or nothing:  a
     name with a slash or a dot in it must never point the doctor at a file to run."""
@@ -2707,16 +2717,24 @@ def no_hosted_route(seat: str) -> dict | None:
             f"no assigned hosted adapter at {shown} on this host",
             FAMILY_HOSTED_TIMEOUT,
         )
+    if assigned_only and (info.st_uid != os.geteuid() or info.st_mode & 0o022):
+        return _unstarted(
+            "adapter_custody",
+            "the scheduled adapter must be owned by this user and cannot be writable by others",
+            FAMILY_HOSTED_TIMEOUT,
+        )
     return None
 
 
-def start_hosted_route(seat: str, calls, runner: Callable = subprocess.run) -> dict:
+def start_hosted_route(
+    seat: str, calls, runner: Callable = subprocess.run, *, timeout: int = FAMILY_HOSTED_TIMEOUT
+) -> dict:
     """Start the seat's assigned hosted adapter, with no arguments, as its client starts it."""
     return run_probe_server(
         [str(adapter_path(seat))],
         family_probe_input(seat, calls),
         probe_env(os.environ),
-        FAMILY_HOSTED_TIMEOUT,
+        timeout,
         runner,
     )
 
@@ -2930,21 +2948,33 @@ def tools_probe_row(seat: str, routes: dict, listed: dict) -> dict:
     }
 
 
-def probe_seat(seat: str, runner: Callable = subprocess.run) -> list[dict]:
+def probe_seat(
+    seat: str,
+    runner: Callable = subprocess.run,
+    *,
+    assigned_only: bool = False,
+    timeout: int = FAMILY_HOSTED_TIMEOUT,
+) -> list[dict]:
     """Probe one seat through its own route:  all seven families through its assigned hosted adapter
     when it has one, and otherwise six through the stdio server and none for the Git relay.  Returns
     the seat's rows' data:  `tools` first, then one per family in FAMILY_PROBES order."""
     calls = list(enumerate(FAMILY_PROBES))
-    no_adapter = no_hosted_route(seat)
-    if no_adapter is None:
-        routes = {ROUTE_HOSTED: start_hosted_route(seat, calls, runner)}
+    no_adapter = no_hosted_route(seat, assigned_only=assigned_only)
+    hosted = assigned_only or no_adapter is None
+    if hosted:
+        result = (
+            no_adapter
+            if no_adapter is not None
+            else start_hosted_route(seat, calls, runner, timeout=timeout)
+        )
+        routes = {ROUTE_HOSTED: result}
     else:
         stdio = [(index, probe) for index, probe in calls if probe[1] not in HOSTED_ONLY]
         routes = {ROUTE_STDIO: start_stdio_route(seat, stdio, runner)}
     listed = {route: listed_tools(result) for route, result in routes.items()}
     rows = [tools_probe_row(seat, routes, listed)]
     for index, (family, tool, _) in enumerate(FAMILY_PROBES):
-        if no_adapter is None:
+        if hosted:
             route = ROUTE_HOSTED
         elif tool in HOSTED_ONLY:
             route = None  # the Git relay is hosted only, and this seat has no adapter
@@ -3060,6 +3090,9 @@ def check_families(
     seats,
     runner: Callable = subprocess.run,
     workers: int = FAMILY_WORKERS,
+    *,
+    assigned_only: bool = False,
+    timeout: int = FAMILY_HOSTED_TIMEOUT,
 ) -> None:
     """`probe:<seat>:tools` and `probe:<seat>:<family>` for each named seat, in seat order however
     the probes finish.  A seat named twice is probed once:  a row's label is its identity."""
@@ -3070,7 +3103,7 @@ def check_families(
 
     def one(seat: str) -> list[dict]:
         try:
-            return probe_seat(seat, runner)
+            return probe_seat(seat, runner, assigned_only=assigned_only, timeout=timeout)
         except Exception as exc:  # one seat's accident must not end the doctor
             return crashed_probe_rows(seat, exc)
 
@@ -3082,6 +3115,186 @@ def check_families(
     for seat_rows in results:
         for row in seat_rows:
             add_probe_row(report, row)
+
+
+def read_probe_enrollment(report: Report) -> tuple[str, ...]:
+    """Resolve scheduled enrollment before other checks can inherit the reader binding."""
+    check = "probe:enrollment"
+    if not os.environ.get(PROBE_ENROLLMENT_TOKEN):
+        os.environ.pop(PROBE_ENROLLMENT_TOKEN, None)
+        report.add(
+            check,
+            "OK",
+            "Scheduled probes are not configured",
+            state="absent",
+            category=PROBE_CATEGORY,
+            code="reader_unbound",
+        )
+        return ()
+    scripts = str(Path(__file__).resolve().parent)
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)  # The hourly unit runs Python in isolated mode.
+    try:
+        from fleet_knobs import knobs
+
+        enrollment = knobs.resolve(PROBE_ENROLLMENT_KNOB)
+    except ImportError:
+        report.add(
+            check,
+            "FAIL",
+            "The fleet knobs client is unavailable",
+            state="missing",
+            category=PROBE_CATEGORY,
+            code="reader_missing",
+        )
+        return ()
+    finally:
+        # This token belongs to the enrollment reader, even when the read fails.
+        os.environ.pop(PROBE_ENROLLMENT_TOKEN, None)
+
+    seats = enrollment.value
+    if enrollment.stale:
+        report.add(
+            check,
+            "FAIL",
+            f"{PROBE_ENROLLMENT_KNOB} could not be read from Infisical",
+            state="stale",
+            category=PROBE_CATEGORY,
+            code="enrollment_unavailable",
+        )
+    elif enrollment.reason == "invalid" or any(not PROBE_SEAT_RE.fullmatch(seat) for seat in seats):
+        report.add(
+            check,
+            "FAIL",
+            f"{PROBE_ENROLLMENT_KNOB} requires seat tags",
+            state="stale",
+            category=PROBE_CATEGORY,
+            code="enrollment_invalid",
+        )
+    elif seats:
+        return seats
+    else:
+        report.add(
+            check,
+            "OK",
+            "No seats enrolled for scheduled probes",
+            state="absent",
+            category=PROBE_CATEGORY,
+            code="no_enrollment",
+        )
+    return ()
+
+
+def scheduled_probe_timeout(seat_count: int) -> int:
+    """Share the unit's probe budget across the estimated waves of adapter processes."""
+    waves = (seat_count + FAMILY_WORKERS - 1) // FAMILY_WORKERS
+    return min(FAMILY_HOSTED_TIMEOUT, SCHEDULED_PROBE_BUDGET // max(1, waves))
+
+
+def keep_scheduled_probe_snapshot(report: Report) -> None:
+    """Persist only check identifiers and closed outcomes, with the time they were observed."""
+    rows = []
+    for row in report.rows:
+        if not row["check"].startswith("probe:"):
+            continue
+        code = safe_line(row.get("code") or "", limit=80)
+        rows.append(
+            [
+                row["check"],
+                row["status"],
+                row["state"],
+                code if PROBE_SNAPSHOT_CODE.fullmatch(code) else "",
+            ]
+        )
+    snapshot = {"schemaVersion": 1, "generatedAt": utc_now(), "rows": rows}
+    try:
+        if len(json.dumps(snapshot, indent=2).encode("utf-8")) >= PROBE_SNAPSHOT_MAX_BYTES:
+            raise ValueError("scheduled probe report is too large")
+        write_report(HOME / PROBE_SNAPSHOT_RELATIVE, snapshot)
+    except (OSError, ValueError):
+        report.add(
+            "probe:snapshot",
+            "FAIL",
+            "Could not save the scheduled probe report",
+            state="missing",
+            category=PROBE_CATEGORY,
+        )
+
+
+def scheduled_probe_rows(snapshot: dict) -> list | None:
+    rows = snapshot.get("rows")
+    if snapshot.get("schemaVersion") != 1 or not isinstance(rows, list) or not rows:
+        return None
+    if len(rows) > 4001:  # At most eight rows per enrolled seat, plus enrollment.
+        return None
+    permitted_states = set(PROBE_ROW_STATE.values())
+    families = {probe[0] for probe in FAMILY_PROBES} | {"tools"}
+    seen = set()
+    for row in rows:
+        if not isinstance(row, list) or len(row) != 4 or any(not isinstance(x, str) for x in row):
+            return None
+        name, status, state, code = row
+        match = PROBE_RESULT_NAME.fullmatch(name)
+        if (
+            name in seen
+            or (name != "probe:enrollment" and (match is None or match[1] not in families))
+            or (status, state) not in permitted_states
+            or (
+                code
+                and (not PROBE_SNAPSHOT_CODE.fullmatch(code) or code != safe_line(code, limit=80))
+            )
+        ):
+            return None
+        seen.add(name)
+    return rows
+
+
+def read_scheduled_probe_snapshot(report: Report, now: Callable = time.time) -> None:
+    """Expose the hourly outcome to the existing read-only Muster route without making calls."""
+    path = HOME / PROBE_SNAPSHOT_RELATIVE
+    snapshot = read_private_metadata(path, os.geteuid(), PROBE_SNAPSHOT_MAX_BYTES)
+    if snapshot is None:
+        unreadable = os.path.lexists(path)
+        report.add(
+            "probe:snapshot",
+            "WARN" if unreadable else "OK",
+            "Scheduled probe report is unreadable" if unreadable else "No scheduled probe report",
+            state="unknown" if unreadable else "absent",
+            category=PROBE_CATEGORY,
+        )
+        return
+    generated = parse_utc(snapshot.get("generatedAt"))
+    rows = scheduled_probe_rows(snapshot)
+    age = now() - generated if generated is not None else -1
+    if rows is None or age < 0:
+        report.add(
+            "probe:snapshot",
+            "WARN",
+            "Scheduled probe report is invalid",
+            state="unknown",
+            category=PROBE_CATEGORY,
+        )
+        return
+    if age > PROBE_SNAPSHOT_MAX_AGE:
+        report.add(
+            "probe:snapshot",
+            "WARN",
+            "Scheduled probe report is older than two hours",
+            state="stale",
+            category=PROBE_CATEGORY,
+        )
+        return
+    report.add(
+        "probe:snapshot",
+        "OK",
+        "Scheduled probe report is current",
+        state="current",
+        category=PROBE_CATEGORY,
+        observedAt=snapshot["generatedAt"],
+    )
+    for name, status, state, code in rows:
+        detail = f"Scheduled probe {state}" + (f" ({code})" if code else "")
+        report.add(name, status, detail, state=state, category=PROBE_CATEGORY, code=code or None)
 
 
 # --- AFC-461:  fleet tool currency ------------------------------------------------------------
@@ -5047,18 +5260,29 @@ def run(
         action="store_true",
         help="show report-only credential lifecycle findings from a verified local metadata writer",
     )
-    parser.add_argument(
+    probe_modes = parser.add_mutually_exclusive_group()
+    probe_modes.add_argument(
         "--probe-families",
         action="store_true",
         help="with --seats:  start each named seat's own route (its assigned hosted adapter, else the stdio server) and make one harmless read call per tool family as that seat (probe:<seat>:<family> is ok, policy, config or dispatch;  a credential gap or a broken route is red), and record whether tools/list returned zero tools (probe:<seat>:tools).  Live calls, so opt-in:  off, this run is unchanged",
+    )
+    probe_modes.add_argument(
+        "--probe-enrolled",
+        action="store_true",
+        help="probe only seats enrolled for this doctor in Infisical through assigned hosted adapters",
     )
     args = parser.parse_args(argv)
     if args.probe_families and not args.seats.strip():
         parser.error(
             "--probe-families needs --seats:  name the seats whose routes are to be probed"
         )
-    env = dict(os.environ if env is None else env)
+    if args.probe_enrolled and args.seats:
+        parser.error("--seats is for manual checks; --probe-enrolled reads Infisical")
     report = Report()
+    enrolled = read_probe_enrollment(report) if args.probe_enrolled else ()
+    env = dict(os.environ if env is None else env)
+    if args.probe_enrolled:
+        env.pop(PROBE_ENROLLMENT_TOKEN, None)
     network = not args.no_network
     host = host_kind()
     report_path = Path(args.write).expanduser() if args.write and args.write != "-" else None
@@ -5123,6 +5347,14 @@ def run(
         check_mcp_startup(report, seat)
     if args.probe_families:
         check_families(report, seats, runner)
+    elif enrolled:
+        check_families(
+            report,
+            enrolled,
+            runner,
+            assigned_only=True,
+            timeout=scheduled_probe_timeout(len(enrolled)),
+        )
     check_mcp(
         report,
         {seat: fleetlink_tokens[seat] for seat in ("CODEX", "CLAUDE")},
@@ -5131,6 +5363,10 @@ def run(
     check_agent_config(report)
     if args.credential_lifecycle and host in LIFECYCLE_PATHS:
         check_credential_lifecycle(report, host, LIFECYCLE_PATHS[host])
+    if host == "server" and args.probe_enrolled and args.post:
+        keep_scheduled_probe_snapshot(report)
+    elif host == "server" and args.json and not (args.probe_enrolled or args.probe_families):
+        read_scheduled_probe_snapshot(report)
     finalize_rows(report, host)
     doc = host_document(report, host, expected, network, updater)
     if args.post:

@@ -154,6 +154,8 @@ class SystemdUnitTemplates(unittest.TestCase):
             command,
         )
         self.assertIn("--post", command)
+        self.assertIn("--probe-enrolled", command)
+        self.assertNotIn("--seats", command)
         self.assertNotIn("--home", command)
 
     def test_compliance_inventory_quotes_the_current_exec_start(self):

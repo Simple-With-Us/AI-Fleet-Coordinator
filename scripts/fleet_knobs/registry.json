@@ -3,6 +3,43 @@
  "generated_by": "python3 -m fleet_knobs inventory --write-json fleet_knobs/registry.json",
  "knobs": [
   {
+   "name": "FLEET_TOOLS_DOCTOR_PROBE_SEATS",
+   "label": "Scheduled Probe Seats",
+   "group": "Fleet Tools Doctor",
+   "owner": "AFC-1000",
+   "kind": "list",
+   "kind_text": "list",
+   "choices": [],
+   "minimum": null,
+   "maximum": null,
+   "unit": "",
+   "step": 1,
+   "secret": false,
+   "default": "",
+   "default_text": "empty",
+   "cap_names": [],
+   "safe": null,
+   "narrower": null,
+   "local": "deny",
+   "local_rule": "A local file cannot change this.",
+   "hosts": "server",
+   "consumers": [
+    {
+     "name": "the hourly fleet tools doctor",
+     "path": "scripts/fleet-tools-doctor.py"
+    }
+   ],
+   "requires": [],
+   "consequences": [],
+   "pattern": "",
+   "format": "",
+   "example": "",
+   "once": false,
+   "requires_explicit": false,
+   "note": "seats approved for hourly read-only probes through their assigned hosted adapters.  An empty list disables probes.  The doctor requires a fresh value and probes up to four seats at a time within its shared runtime budget",
+   "folder": "/fleet-tools-doctor"
+  },
+  {
    "name": "FLEET_AUTOPUSH_MODE",
    "label": "Autopush Mode",
    "group": "Autopush",
