@@ -163,7 +163,7 @@ private func row(
         fields(("Host", "Server"), ("Inventory", "Installed"), ("Sessions", "Unknown"), ("Quota", "Not reported"))
     case "unit-status":
         item.recovery = .reporterStopped
-        fields(("Unit", "fleet-server-status.timer"), ("Scope", "User"), ("Report deadline", "45 minutes"),
+        fields(("Unit", "sample-reporting.timer"), ("Scope", "User"), ("Report deadline", "45 minutes"),
                ("Affected readings", "Host metrics, disks and processes"))
         item.related = [ReadingKey(.serverStatus, "unit-app")]
     case "unit-app":

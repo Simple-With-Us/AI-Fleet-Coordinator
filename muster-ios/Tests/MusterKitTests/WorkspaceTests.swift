@@ -119,7 +119,7 @@ final class WorkspaceTests: XCTestCase {
         var snapshot = CompanionSnapshot.fixture
         let restart = try XCTUnwrap(snapshot.units[0].controls.first { $0.id == "unit/unit-status/restart" })
         let timer = try CompanionEngine.plan(offer: restart, snapshot: snapshot, inFlight: false).get()
-        XCTAssertEqual(timer.target, "fleet-server-status.timer")
+        XCTAssertEqual(timer.target, "sample-reporting.timer")
         XCTAssertEqual(timer.scope, "User")
         let weight = try XCTUnwrap(snapshot.resources[0].controls.first)
         snapshot.resources[0].evidence.insert(EvidenceField("Unit", "system.timer • wrong target"), at: 0)
@@ -139,7 +139,7 @@ final class WorkspaceTests: XCTestCase {
         let hit = try XCTUnwrap(snapshot.search("restart reporting").first)
         XCTAssertEqual(hit.panel, .serverStatus)
         XCTAssertEqual(hit.rowID, "unit-status")
-        XCTAssertEqual(snapshot.search("fleet-server-status.timer").first?.rowID, hit.rowID)
+        XCTAssertEqual(snapshot.search("sample-reporting.timer").first?.rowID, hit.rowID)
         XCTAssertNil(snapshot.reading(ReadingKey(.macAgents, "unit-status")))
         XCTAssertEqual(snapshot.incidents(at: Date()).first?.id, "serverStatus/unit-status")
         XCTAssertTrue(snapshot.incidents(at: Date()).contains { $0.id == "serverStatus/unit-app" })

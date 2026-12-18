@@ -34,7 +34,7 @@ final class FixtureJourneyTests: XCTestCase {
         let scope = element("plan.scope.value", in: app)
         XCTAssertTrue(target.waitForExistence(timeout: 12))
         XCTAssertTrue(scope.exists)
-        XCTAssertEqual(target.value as? String, "fleet-server-status.timer")
+        XCTAssertEqual(target.value as? String, "sample-reporting.timer")
         XCTAssertEqual(scope.value as? String, "User")
         XCTAssertFalse(app.textFields.matching(identifier: "plan.scope.value").firstMatch.exists)
         XCTAssertFalse(app.alerts.firstMatch.exists)
