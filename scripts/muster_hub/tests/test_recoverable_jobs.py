@@ -88,7 +88,36 @@ class RecoverableJobTests(HubTestCase):
             status, _, reply = self.enqueue()
         self.assertEqual((status, reply), (500, {"error": "internal_error"}))
         self.assertIn("RuntimeError", str(logs.output))
-        self.assertNotIn("private detail", str(logs.output))
+        self.assertEqual(len(logs.records), 1)
+        record = logs.records[0]
+        self.assertEqual(record.name, "muster_hub.app.diagnostics")
+        self.assertIsNone(record.exc_info)
+        self.assertRegex(record.getMessage(), r"app\._dispatch:\d+ -> app\._route:\d+")
+        self.assertRegex(record.getMessage(), r"app\.add_recoverable_job:\d+")
+        for value in (
+            "private detail",
+            self.device,
+            self.result_token(),
+            self.REQUEST,
+            "mock.py",
+            __file__,
+        ):
+            self.assertNotIn(value, str(logs.output))
+
+    def test_result_lookup_hides_malformed_and_missing_identifiers(self) -> None:
+        self.assertEqual(self.enqueue()[0], 200)
+        for suffix in (
+            f"{self.REQUEST}/result",
+            f"{self.REQUEST}/result?device-id=bad",
+            f"bad/result?device-id={self.device}",
+        ):
+            for headers in ({}, {RESULT_TOKEN_HEADER: self.result_token()}):
+                with self.subTest(suffix=suffix, has_token=bool(headers)):
+                    status, response_headers, reply = self.harness.json_request(
+                        "GET", f"{self.ROOT}/{suffix}", headers=headers
+                    )
+                    self.assertEqual((status, reply), (404, {"error": "unknown_request"}))
+                    self.assertEqual(response_headers["Cache-Control"], "no-store")
 
     def test_durable_commit_scope_restores_legacy_policy_on_commit_and_rollback(self) -> None:
         db = self.harness.db

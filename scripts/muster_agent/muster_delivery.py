@@ -419,6 +419,7 @@ class DeliveryLedger:
                     return Receipt(ReceiptState.REQUEST_TOO_LARGE)
                 refused = self._clock_refusal(binding.expires_at)
                 if refused is ReceiptState.CLOCK_UNSAFE:
+                    # This binding has no accepted attempt or recorded outcome yet.
                     return Receipt(refused)
                 state = "expired" if refused is ReceiptState.EXPIRED else "accepted"
                 # Autocommit persists acceptance before effects, or remembers expiry if the
@@ -488,9 +489,11 @@ class DeliveryLedger:
             if not request_fits:
                 return Receipt(ReceiptState.REQUEST_TOO_LARGE)
             refused = self._clock_refusal(row["expires_at"])
-            if refused is not None:
-                if refused is ReceiptState.EXPIRED:
-                    self._set_state(db, key, "expired")
+            if refused is ReceiptState.CLOCK_UNSAFE:
+                # The exact prior attempt already carries durable proof of no effect.
+                return Receipt(refused, outcome=ExecutionOutcome.RETRYABLE)
+            if refused is ReceiptState.EXPIRED:
+                self._set_state(db, key, "expired")
                 return Receipt(refused)
             self._set_state(db, key, "accepted")
             return self._execute_accepted(db, key, row["expires_at"], execute)

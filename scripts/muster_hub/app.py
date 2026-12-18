@@ -21,6 +21,7 @@ import math
 import re
 import threading
 import time
+import traceback
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import audit
@@ -495,10 +496,13 @@ class HubApp:
         device_id: str | None,
         result_read_digest: bytes | None,
     ) -> dict:
-        request_id = _recoverable_id(request_id, "bad_request_id")
-        device_id = _required_device_id(device_id)
         if result_read_digest is None:
             raise ApiError(404, "unknown_request")
+        try:
+            request_id = _recoverable_id(request_id, "bad_request_id")
+            device_id = _required_device_id(device_id)
+        except ApiError:
+            raise ApiError(404, "unknown_request") from None
         row = self.db.recoverable_result(device_id, request_id, result_read_digest)
         result = {"device_id": device_id, "request_id": request_id, "delivery": "pending"}
         if row["cancelled"]:
@@ -611,6 +615,16 @@ ROUTES = (
 )
 
 
+def _operator_trace(error: Exception) -> str:
+    """Keep only Hub function names and line numbers. Never format exception text or locals."""
+    locations = []
+    for frame, line in traceback.walk_tb(error.__traceback__):
+        if frame.f_globals.get("__package__") == __package__:
+            module = frame.f_globals["__name__"].rsplit(".", 1)[-1]
+            locations.append(f"{module}.{frame.f_code.co_name}:{line}")
+    return " -> ".join(locations[-12:]) or "unavailable"
+
+
 class HubHandler(http.server.BaseHTTPRequestHandler):
     server_version = "MusterHub"
     sys_version = ""
@@ -649,9 +663,9 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             self.close_connection = True
         except Exception as error:  # noqa: BLE001 - handle failures at the HTTP boundary
-            # The exception text may include untrusted request or storage details.
-            logging.getLogger(__name__).error(
-                "Muster Hub request failed (%s)", type(error).__name__
+            # Use server diagnostics only. Neither request logs nor clients receive this trace.
+            logging.getLogger(__name__ + ".diagnostics").error(
+                "Muster Hub request failed (%s) at %s", type(error).__name__, _operator_trace(error)
             )
             self._send_api_error(ApiError(500, "internal_error"))
 

@@ -16,7 +16,7 @@ import os
 import secrets
 import sqlite3
 import threading
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import datetime, timezone
 
 SCHEMA_VERSION = 3
@@ -181,7 +181,9 @@ class Database:
             raise ValueError(f"database parent directory does not exist: {parent}")
         self.path = path
         self._lock = threading.RLock()
-        self._conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        self._connection: sqlite3.Connection | None = sqlite3.connect(
+            path, check_same_thread=False, isolation_level=None
+        )
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.execute("PRAGMA synchronous=NORMAL")
@@ -189,9 +191,18 @@ class Database:
         self._conn.execute("PRAGMA foreign_keys=ON")
         self.migrate()
 
+    @property
+    def _conn(self) -> sqlite3.Connection:
+        if self._connection is None:
+            raise sqlite3.ProgrammingError("database connection is closed")
+        return self._connection
+
     def close(self) -> None:
         with self._lock:
-            self._conn.close()
+            connection = self._connection
+            self._connection = None
+            if connection is not None:
+                connection.close()
 
     # Migrations.
 
@@ -398,17 +409,29 @@ class Database:
         with self._lock:
             # This is connection state. Keep the lock until the normal policy is
             # restored, including on an unsuccessful BEGIN or a rolled back claim.
-            self._conn.execute("PRAGMA synchronous=FULL")
+            connection = self._conn
+            connection.execute("PRAGMA synchronous=FULL")
+            failed = False
             try:
-                self._conn.execute("BEGIN IMMEDIATE")
+                connection.execute("BEGIN IMMEDIATE")
                 yield
-                self._conn.execute("COMMIT")
+                connection.execute("COMMIT")
             except BaseException:
-                if self._conn.in_transaction:
-                    self._conn.execute("ROLLBACK")
+                failed = True
                 raise
             finally:
-                self._conn.execute("PRAGMA synchronous=NORMAL")
+                try:
+                    if failed and connection.in_transaction:
+                        connection.execute("ROLLBACK")
+                    if connection.in_transaction:
+                        raise sqlite3.OperationalError("database transaction remained open")
+                    connection.execute("PRAGMA synchronous=NORMAL")
+                except BaseException:
+                    # The setting and transaction state are no longer safe to share.
+                    with suppress(BaseException):
+                        self.close()
+                    if not failed:
+                        raise
 
     def _require_active_device(self, device_id: str) -> None:
         row = self._conn.execute(

@@ -430,6 +430,49 @@ class DeliveryLedgerTests(unittest.TestCase):
         )
         run.assert_called_once_with()
 
+    def test_clock_fault_without_admission_has_no_outcome_and_revocation_checks_first(self):
+        run = Mock(return_value=_SUCCESS)
+        clock = Mock(return_value=float("nan"))
+        unsafe = DeliveryLedger(self.directory, clock=clock)
+        denied = unsafe.execute_once(_BINDING, _REQUEST, _revoked, run)
+        self.assertEqual((denied.state, denied.outcome), (ReceiptState.REVOKED, None))
+        clock.assert_not_called()
+
+        blocked = unsafe.execute_once(_BINDING, _REQUEST, _authorize, run)
+        self.assertEqual((blocked.state, blocked.outcome), (ReceiptState.CLOCK_UNSAFE, None))
+        self.assertEqual(unsafe.lookup(_BINDING, _REQUEST, _authorize).state, ReceiptState.MISSING)
+        run.assert_not_called()
+
+    def test_clock_fault_before_readmission_preserves_the_existing_retryable_outcome(self):
+        no_effect = ExecutionResult(ExecutionOutcome.RETRYABLE)
+        first = self.ledger.execute_once(_BINDING, _REQUEST, _authorize, lambda: no_effect)
+        self.assertEqual(first.outcome, ExecutionOutcome.RETRYABLE)
+
+        run = Mock(return_value=_SUCCESS)
+        clock = Mock(return_value=float("nan"))
+        unsafe = DeliveryLedger(self.directory, clock=clock)
+        blocked = unsafe.execute_once(_BINDING, _REQUEST, _authorize, run)
+        self.assertEqual(
+            (blocked.state, blocked.outcome),
+            (ReceiptState.CLOCK_UNSAFE, ExecutionOutcome.RETRYABLE),
+        )
+        clock.assert_called_once_with()
+        self.assertEqual(unsafe.lookup(_BINDING, _REQUEST, _authorize), first)
+        run.assert_not_called()
+
+    def test_unsafe_clock_does_not_replace_an_unknown_outcome_with_retryability(self):
+        run = Mock(return_value=ExecutionResult(ExecutionOutcome.UNKNOWN))
+        unknown = self.ledger.execute_once(_BINDING, _REQUEST, _authorize, run)
+        self.assertEqual(
+            (unknown.state, unknown.outcome), (ReceiptState.QUARANTINED, ExecutionOutcome.UNKNOWN)
+        )
+
+        clock = Mock(return_value=float("nan"))
+        unsafe = DeliveryLedger(self.directory, clock=clock)
+        self.assertEqual(unsafe.execute_once(_BINDING, _REQUEST, _authorize, run), unknown)
+        clock.assert_not_called()
+        run.assert_called_once_with()
+
     def test_clock_fault_after_retryable_admission_preserves_retryability_but_rechecks_expiry(self):
         no_effect = ExecutionResult(ExecutionOutcome.RETRYABLE)
         self.assertEqual(
