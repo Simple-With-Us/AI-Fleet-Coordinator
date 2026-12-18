@@ -79,12 +79,12 @@ extension CompanionSnapshot {
             ]),
         ],
         apps: [
-            row("app-afc", "AI Fleet Coordinator", "1 fixture lane, no live pull request", .healthy, "From the paired host", [
+            row("app-diagnostics", "Sample Diagnostics", "1 fixture lane, no live pull request", .healthy, "From the paired host", [
                 offer("refresh-fleet-view", "Refresh Apps And Work", "On The Mac", "Refreshes the fixture only."),
             ]),
         ],
         seats: [
-            row("seat-1", "Sample Seat", "Letter EE, platform OpenCode, alive", .healthy, "From the paired host", [
+            row("seat-1", "Sample Seat", "Letter EE, platform Sample Platform, alive", .healthy, "From the paired host", [
                 offer("refresh-seats", "Refresh Seats", "On The Mac", "Refreshes the fixture only."),
             ]),
             row("seat-2", "Sample Server Seat", "No session title leaves the machine", .unavailable, "Reported by the server", []),
@@ -156,7 +156,7 @@ private func row(
     case "grid-open", "drift-1", "seat-1", "setup-mac":
         item.seatID = "seat-1"
         if id == "drift-1" || id == "grid-open" { item.ruleID = "sample-subagents" }
-        fields(("Host", "Mac"), ("Platform", "OpenCode"), ("Sessions", "1 live"), ("Quota", "Not reported"))
+        fields(("Host", "Mac"), ("Platform", "Sample Platform"), ("Sessions", "1 live"), ("Quota", "Not reported"))
     case "grid-red", "seat-2", "setup-server":
         item.seatID = "seat-2"
         if id == "grid-red" { item.ruleID = "sample-instructions" }
@@ -178,8 +178,8 @@ private func row(
     case "resource-cpu-weight": fields(("Range", "1–10,000"), ("Unit", "Relative weight"), ("Applies to", "2 worker jobs"))
     case "resource-ram": fields(("Consumption", "5.2 GiB"), ("Applies to", "Worker group"))
     case "update-cli": fields(("Installed", "1.5"), ("Available", "1.6"), ("Scope", "Server CLI"))
-    case "app-afc":
-        fields(("Repository", "AI-Fleet-Coordinator"), ("Host", "Mac"), ("Seat", "Sample Seat"),
+    case "app-diagnostics":
+        fields(("Repository", "Fixture-App"), ("Host", "Mac"), ("Seat", "Sample Seat"),
                ("Branch", "sample/diagnostics"), ("Claim", "Sample work"), ("Pull request", "None"))
         item.related = [ReadingKey(.seats, "seat-1")]
     case "knob-theme": fields(("Origin", "Override"), ("Default", "30 minutes"), ("Consumer", "Diagnostics worker"))

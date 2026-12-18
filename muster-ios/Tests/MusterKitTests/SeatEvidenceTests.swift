@@ -63,11 +63,11 @@ final class SeatEvidenceTests: XCTestCase {
     }
 
     func testHandoffSharesOnlyValidatedSubjectAndRule() {
-        let reference = SeatEvidenceReviewReference(subjectID: "CODEX.S", ruleID: "skills-installed")
-        XCTAssertEqual(reference?.shareText, "Seat: CODEX.S\nRule: skills-installed")
-        XCTAssertNil(SeatEvidenceReviewReference(subjectID: "CODEX", ruleID: "rule\nextra"))
+        let reference = SeatEvidenceReviewReference(subjectID: "EXAMPLE.S", ruleID: "skills-installed")
+        XCTAssertEqual(reference?.shareText, "Seat: EXAMPLE.S\nRule: skills-installed")
+        XCTAssertNil(SeatEvidenceReviewReference(subjectID: "EXAMPLE", ruleID: "rule\nextra"))
         XCTAssertNil(SeatEvidenceReviewReference(subjectID: "Mac/Alpha", ruleID: "rule"))
-        XCTAssertNil(SeatEvidenceReviewReference(subjectID: "CODEX", ruleID: ""))
+        XCTAssertNil(SeatEvidenceReviewReference(subjectID: "EXAMPLE", ruleID: ""))
         XCTAssertNil(SeatEvidenceReviewReference(subjectID: ".", ruleID: "rule"))
     }
 

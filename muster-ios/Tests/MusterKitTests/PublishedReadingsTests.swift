@@ -80,12 +80,12 @@ final class PublishedReadingsTests: XCTestCase {
         for platform in ["mac", "server"] {
             try readings.ingest(metadata("server-seat-inventory"), payload: data("""
             {"contract":"muster-seat-inventory/1","generatedAt":"\(timeText)","platform":"\(platform)",
-             "seats":[{"seat":"CODEX","kind":"codex","holder":"\(platform)","version":"1.0","installed":true}]}
+             "seats":[{"seat":"FIXTURE-SEAT","kind":"fixture","holder":"\(platform)","version":"1.0","installed":true}]}
             """), now: time)
         }
         try readings.ingest(metadata("eavesdropper-status"), payload: data("""
         {"schema":1,"generated_at":"\(timeText)","operator_voice":{"available":true},
-         "pause":{"paused":true},"seats":[{"seat":"CODEX","connected":true,"wake":"inbox",
+         "pause":{"paused":true},"seats":[{"seat":"FIXTURE-SEAT","connected":true,"wake":"inbox",
             "held_back":3,"wakes_24h":7,"leases":[{"letter":"AB","platform":"server","alive":true,
             "title":"IGNORE_TITLE"}]}]}
         """), now: time)
@@ -97,8 +97,8 @@ final class PublishedReadingsTests: XCTestCase {
          "fields":[{"field":"maxSessions","limit":10,"value":4,"state":"ok"}]}
         """), now: time)
         try readings.ingest(metadata("fleet-view-lanes"), payload: data("""
-        {"generatedAt":"\(timeText)","lanes":[{"app":"AI-Fleet-Coordinator","seat":"CODEX",
-          "slug":"muster-parity","branch":"codex/muster-parity","changed":2}],"pullRequests":[1]}
+        {"generatedAt":"\(timeText)","lanes":[{"app":"Fixture-App","seat":"FIXTURE-SEAT",
+          "slug":"fixture-parity","branch":"fixture/parity","changed":2}],"pullRequests":[1]}
         """), now: time)
         try readings.ingest(metadata("server-ops-audit-tail"), payload: data("""
         {"rows":[{"time":"\(timeText)","verb":"restart","target":"a.service",
@@ -108,7 +108,7 @@ final class PublishedReadingsTests: XCTestCase {
         let fresh = readings.snapshot(at: time)
         XCTAssertEqual(fresh.server.line, "No Server Report")
         XCTAssertEqual(fresh.seatSetup.count, 2)
-        XCTAssertEqual(fresh.seats.first?.seatID, "CODEX")
+        XCTAssertEqual(fresh.seats.first?.seatID, "FIXTURE-SEAT")
         XCTAssertEqual(fresh.seats.first?.source, "Reported by the Operator")
         XCTAssertTrue(fresh.operatorPaused)
         XCTAssertEqual(fresh.tools.first?.title, "git")
