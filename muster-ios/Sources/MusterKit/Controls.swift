@@ -111,6 +111,8 @@ public struct ActionPlan: Equatable, Identifiable, Sendable {
     public let risk: String
     public let needsSecondTap: Bool
     public let cpuWeight: Int?
+    /// Stable reading key for observations, independent of the approved display name.
+    public let subjectID: String
     public let target: String
     public let scope: String?
     public let currentValue: String?
@@ -119,7 +121,8 @@ public struct ActionPlan: Equatable, Identifiable, Sendable {
     public init(
         offerID: String, title: String, place: String, host: String, steps: [String],
         planHash: String, risk: String, needsSecondTap: Bool, cpuWeight: Int? = nil,
-        target: String? = nil, scope: String? = nil, currentValue: String? = nil, appliesTo: String? = nil
+        target: String? = nil, scope: String? = nil, currentValue: String? = nil, appliesTo: String? = nil,
+        subjectID: String? = nil
     ) {
         self.offerID = offerID
         self.title = title
@@ -130,6 +133,7 @@ public struct ActionPlan: Equatable, Identifiable, Sendable {
         self.risk = risk
         self.needsSecondTap = needsSecondTap
         self.cpuWeight = cpuWeight
+        self.subjectID = subjectID ?? offerID
         self.target = target ?? offerID
         self.scope = scope
         self.currentValue = currentValue
@@ -250,7 +254,8 @@ public enum CompanionEngine {
             planHash: hash,
             risk: offer.risk,
             needsSecondTap: offer.needsSecondTap, cpuWeight: cpuWeight,
-            target: target, scope: scope, currentValue: current, appliesTo: appliesTo
+            target: target, scope: scope, currentValue: current, appliesTo: appliesTo,
+            subjectID: targets.first?.id
         ))
     }
 

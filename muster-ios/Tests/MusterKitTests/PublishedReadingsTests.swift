@@ -114,6 +114,56 @@ final class PublishedReadingsTests: XCTestCase {
         XCTAssertTrue(stale.allOffers.isEmpty)
     }
 
+    func testOffsetsAndFractionsCanRepresentTheExactSignedInstant() throws {
+        let precise = time.addingTimeInterval(0.123456)
+        let timestamps = [
+            ("2026-12-17T06:00:00-06:00", time),
+            ("2026-12-17T13:30:00+0130", time),
+            ("2026-12-17T12:00:00.000000Z", time),
+            ("2026-12-17T13:30:00.123456+01:30", precise)
+        ]
+        for (generatedAt, collectedAt) in timestamps {
+            var readings = PublishedReadings()
+            try readings.ingest(
+                metadata("server-status", collectedAt: collectedAt),
+                payload: timestampedReport(generatedAt), now: collectedAt
+            )
+            XCTAssertEqual(readings.snapshot(at: collectedAt).units.first?.observation?.collectedAt, collectedAt)
+        }
+    }
+
+    func testTimestampValidationRejectsRolloverAmbiguityAndSubmillisecondMismatch() throws {
+        let march = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-03-01T12:00:00Z"))
+        let invalid = [
+            ("2026-02-29T12:00:00Z", march),
+            ("2026-12-17T11:59:60Z", time),
+            ("2026-12-17T12:00:00-00:00", time),
+            ("2026-12-17T12:00:00", time),
+            ("2026-12-17T12:00:00Z\n", time),
+            ("2026-12-17T13:00:00+00:60", time),
+            ("2026-12-17T12:00:00.000001Z", time),
+            ("2026-12-17T12:00:00.123457Z", time.addingTimeInterval(0.123456))
+        ]
+        for (generatedAt, collectedAt) in invalid {
+            var readings = PublishedReadings()
+            XCTAssertThrowsError(try readings.ingest(
+                metadata("server-status", collectedAt: collectedAt),
+                payload: timestampedReport(generatedAt), now: collectedAt
+            ), generatedAt) { XCTAssertEqual($0 as? PublishedReadingError, .invalidTimestamp) }
+            XCTAssertEqual(readings.snapshot(at: collectedAt).connection, .disconnected)
+        }
+    }
+
+    func testAuditRowsUseExplicitOffsetsAndRetainTheSignedCutoff() throws {
+        var readings = PublishedReadings()
+        try readings.ingest(metadata("resource-policy-audit-tail"), payload: data("""
+        {"rows":[{"time":"2026-12-17T05:59:59.999999-06:00","verb":"applied","result":"ok"},
+                 {"time":"2026-12-17T12:00:00.000001Z","verb":"future","result":"ok"},
+                 {"time":"2026-12-17T12:00:00","verb":"ambiguous","result":"ok"}]}
+        """), now: time)
+        XCTAssertEqual(readings.snapshot(at: time).history.map(\.title), ["applied"])
+    }
+
     func testAncillarySourcesRetainTheirOwnPartitionsAgeAndProvenance() throws {
         var readings = PublishedReadings()
         for platform in ["mac", "server"] {
@@ -176,6 +226,14 @@ final class PublishedReadingsTests: XCTestCase {
     }
 
     private func data(_ json: String) -> Data { Data(json.utf8) }
+
+    private func timestampedReport(_ value: String) -> Data {
+        let report: [String: Any] = [
+            "schemaVersion": 1, "tool": "fleet-server-status", "generatedAt": value,
+            "services": [["unit": "a.service", "scope": "system", "activeState": "active"]]
+        ]
+        return try! JSONSerialization.data(withJSONObject: report)
+    }
 
     private func metadata(
         _ source: String, collectedAt: Date? = nil, publishedAt: Date? = nil

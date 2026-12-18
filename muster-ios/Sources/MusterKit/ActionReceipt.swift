@@ -113,6 +113,9 @@ public struct ActionReceipt: Codable, Equatable, Identifiable, Sendable {
     public let binding: ActionReceiptBinding
     public let title: String
     public let subjectID: String
+    /// Older archives only contain the stable subject ID.
+    public let target: String?
+    public let scope: String?
     public let source: Source
     public let createdAt: Date
     /// A receipt without an explicit policy is retained, including receipts from older archives.
@@ -128,11 +131,13 @@ public struct ActionReceipt: Codable, Equatable, Identifiable, Sendable {
 
     public init(
         binding: ActionReceiptBinding, title: String, subjectID: String, source: Source, createdAt: Date,
-        fixtureRetention: FixtureRetention? = nil
+        fixtureRetention: FixtureRetention? = nil, target: String? = nil, scope: String? = nil
     ) {
         self.binding = binding
         self.title = title
         self.subjectID = subjectID
+        self.target = target
+        self.scope = scope
         self.source = source
         self.createdAt = createdAt
         self.fixtureRetention = source == .fixture ? fixtureRetention : nil
@@ -173,7 +178,7 @@ public struct ActionReceipt: Codable, Equatable, Identifiable, Sendable {
 
     public func matches(_ query: String) -> Bool {
         let terms = query.split(whereSeparator: \.isWhitespace)
-        let searchable = [title, offerID, binding.host, statusLabel, source.title]
+        let searchable = [title, offerID, subjectID, target ?? "", scope ?? "", binding.host, statusLabel, source.title]
         return terms.allSatisfy { term in
             searchable.contains { $0.localizedStandardContains(String(term)) }
         }

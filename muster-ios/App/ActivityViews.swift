@@ -239,7 +239,10 @@ struct ReceiptScreen: View {
                 DisclosureGroup("Request Details") {
                     LabeledContent("Requested", value: ReceiptClock.string(receipt.createdAt))
                     receiptIdentifier("Request ID", value: receipt.id)
-                    receiptIdentifier("Target", value: receipt.subjectID)
+                    receiptIdentifier("Target", value: receipt.target ?? receipt.subjectID)
+                    if let scope = receipt.scope {
+                        receiptIdentifier("Scope", value: scope)
+                    }
                     receiptIdentifier("Plan Hash", value: receipt.binding.planHash)
                 }
                 .frame(minHeight: 44)

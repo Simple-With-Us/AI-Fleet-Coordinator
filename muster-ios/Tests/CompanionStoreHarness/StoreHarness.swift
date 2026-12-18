@@ -80,6 +80,8 @@ struct CompanionStoreHarness {
         store.begin(restart)
         store.approve()
         let interrupted = receipt(reporterOffer, from: store)
+        expect(interrupted.target == reviewed.target && interrupted.scope == reviewed.scope
+               && interrupted.subjectID == timer(store).id, "Receipt binds the reviewed unit, scope and stable reading ID.")
         expect(interrupted.outcome == .unknown && interrupted.observation == nil, "Simulates a lost command result.")
         expect(store.openedReceiptID == interrupted.id, "The original receipt opens after interruption.")
         expect(timer(store).observation == oldReport, "The restart keeps the previous observation.")
@@ -109,6 +111,10 @@ struct CompanionStoreHarness {
         let interrupted = receipt(reporterOffer, from: store)
         let submittedUpdate = receipt(updateOffer, from: store)
         let submittedRedeploy = receipt(redeployOffer, from: store)
+        expect(interrupted.target == "sample-reporting.timer" && interrupted.scope == "User"
+               && interrupted.matches("sample-reporting.timer User"), "Reviewed details survive a relaunch and are searchable.")
+        expect(submittedUpdate.subjectID == "update-cli" && submittedUpdate.target == "Fleet CLI Update"
+               && submittedUpdate.scope == "Server CLI", "The update target is independent of its offer path.")
         let restoredGeneration = timer(store).observation?.generation
         expect(interrupted.outcome == .unknown && timer(store).recovery == .waitingForReport,
                "Relaunch restores the interrupted action and report context.")
@@ -133,6 +139,10 @@ struct CompanionStoreHarness {
         expect(completed.observation == nil && timer(store).observation == oldReport,
                "Command completion does not make the old observation fresh.")
         expect(store.needsFollowUp(completed), "The resolved command remains actionable without fresh proof.")
+        store.openedReceiptID = nil
+        store.begin(offer(reporterOffer, from: store))
+        expect(store.plan == nil && store.openedReceiptID == completed.id && store.receipts.count == 3,
+               "Restart must reopen a completed receipt until the separate observation is attached.")
 
         store.checkUnit(for: completed.id)
         let observed = receipt(reporterOffer, from: store)

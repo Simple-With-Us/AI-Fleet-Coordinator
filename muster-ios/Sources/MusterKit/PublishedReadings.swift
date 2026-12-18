@@ -622,9 +622,42 @@ private func label(_ value: String?) -> String? {
     return value.unicodeScalars.allSatisfy(allowed.contains) ? value : nil
 }
 
+private let publishedTimePattern = try! NSRegularExpression(
+    pattern: #"\A([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\.([0-9]{1,6}))?(Z|[+-]([0-9]{2}):?([0-9]{2}))\z"#
+)
+
 private func parseTime(_ value: String) -> Date? {
-    guard value.utf8.count == 20, value.hasSuffix("Z") else { return nil }
-    return ISO8601DateFormatter().date(from: value)
+    let text = value as NSString
+    guard let parts = publishedTimePattern.firstMatch(in: value, range: NSRange(location: 0, length: text.length))
+    else { return nil }
+
+    let whole = text.substring(with: parts.range(at: 1)) + "Z"
+    let formatter = ISO8601DateFormatter()
+    // The round trip rejects impossible dates that Foundation may normalize.
+    guard !whole.hasPrefix("0000-"), let local = formatter.date(from: whole), formatter.string(from: local) == whole
+    else { return nil }
+
+    let zone = text.substring(with: parts.range(at: 3))
+    var offset = 0
+    if zone != "Z" {
+        guard let hours = Int(text.substring(with: parts.range(at: 4))), hours < 24,
+              let minutes = Int(text.substring(with: parts.range(at: 5))), minutes < 60 else { return nil }
+        offset = hours * 3_600 + minutes * 60
+        if zone.hasPrefix("-") {
+            guard offset != 0 else { return nil }
+            offset = -offset
+        }
+    }
+
+    let wholeSecond = local.addingTimeInterval(-TimeInterval(offset))
+    let fractionRange = parts.range(at: 2)
+    if fractionRange.location == NSNotFound { return wholeSecond }
+    guard let fraction = TimeInterval("0." + text.substring(with: fractionRange)) else { return nil }
+    let instant = wholeSecond.addingTimeInterval(fraction)
+    // Preserve the publisher's microseconds even where Date has less precision.
+    guard (instant.timeIntervalSince(wholeSecond) * 1_000_000).rounded() == (fraction * 1_000_000).rounded()
+    else { return nil }
+    return instant
 }
 
 private func formatTime(_ date: Date) -> String {

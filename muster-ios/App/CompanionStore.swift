@@ -125,7 +125,7 @@ final class CompanionStore {
     func begin(_ offer: ControlOffer, cpuWeight: Int? = nil) {
         guard plan == nil, !inFlight, !isAuthenticating else { return }
         guard checkArchive() else { return }
-        if let unresolved = receipts.first(where: { $0.offerID == offer.id && $0.isPending }) {
+        if let unresolved = receipts.first(where: { $0.offerID == offer.id && ($0.isPending || needsFollowUp($0)) }) {
             openedReceiptID = unresolved.id
             return
         }
@@ -239,7 +239,7 @@ final class CompanionStore {
               canCheckUnit(receipts[index]) else { return }
         let receipt = receipts[index]
         let reading = ActionObservation(
-            receiptID: id, host: receipt.binding.host, subjectID: receipt.subjectID,
+            receiptID: id, host: receipt.binding.host, subjectID: Self.reporterID,
             generation: "fixture-\(id)", observedAt: Date(), state: reporter.state
         )
         var archive = currentArchive
@@ -368,10 +368,9 @@ final class CompanionStore {
 
     private func makePendingReceipt(_ plan: ActionPlan, id: String, startedAt: Date) -> ActionReceipt {
         let binding = ActionReceiptBinding(id: id, offerID: plan.offerID, host: plan.host, planHash: plan.planHash)
-        let subject = plan.offerID.split(separator: "/").dropFirst().first.map(String.init) ?? plan.offerID
         var receipt = ActionReceipt(
-            binding: binding, title: plan.title, subjectID: subject, source: .fixture, createdAt: startedAt,
-            fixtureRetention: .recentHistory
+            binding: binding, title: plan.title, subjectID: plan.subjectID, source: .fixture, createdAt: startedAt,
+            fixtureRetention: .recentHistory, target: plan.target, scope: plan.scope
         )
         // A quit during execution must reopen this action as unresolved. Only a
         // separately committed outcome may replace the original receipt.
