@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-18 06:43 CST · timezone America/Chicago_
+_Generated 2026-12-18 07:15 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-18
 
-*54 PRs merged · 30 issues opened · 36 issues closed*
+*56 PRs merged · 31 issues opened · 39 issues closed*
 
 ### Merged PRs
 
@@ -32,6 +32,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#3164](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3164): [ROB] Judge Linear Claim Holds From the Comment Record _(by jaywedgeworth22)_
 - **AFC** [#3165](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3165): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** [#3166](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3166): [ROB] Re-key the MusterRemote gitleaks ignore fingerprints to the 3124 squash commit _(by jaywedgeworth22)_
+- **AFC** [#3167](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3167): chore: net.dealdex 0.1.0 _(by jaywedgeworth22)_
 - **AFC** [#3168](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3168): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
 - **AFC** [#3169](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3169): [ROB] Let the Large Blob Read Pass the Response Validator's Body Bound _(by jaywedgeworth22)_
 - **AFC** [#3170](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3170): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
@@ -64,6 +65,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [#2501](https://github.com/Simple-With-Us/BotFleet/pull/2501): Show the Last Authenticated Contact for Each Saved Host _(by jaywedgeworth22)_
 - **BF** `Codex` [#2502](https://github.com/Simple-With-Us/BotFleet/pull/2502): Pin Messages in Native Mac Bot Chats From Mac and iPhone _(by jaywedgeworth22)_
 - **BF** `Codex` [#2503](https://github.com/Simple-With-Us/BotFleet/pull/2503): Show Waiting and Interrupted Messages Across Mac Conversations _(by jaywedgeworth22)_
+- **BF** `Codex` [#2504](https://github.com/Simple-With-Us/BotFleet/pull/2504): Rename and Organize Rooms on This Mac _(by jaywedgeworth22)_
 - **C** `Codex` [#458](https://github.com/Simple-With-Us/Clutch/pull/458): C-137 Show Usage by Thread, Compare Latency and Improve Empty Thread Lists _(by jaywedgeworth22)_
 - **DD** [#653](https://github.com/Simple-With-Us/DealDex/pull/653): [ROB] DealDex Ship: Canonical-Only ASC Credentials and a Key-Verification Preflight _(by jaywedgeworth22)_
 - **ST** `Z Code` [#5614](https://github.com/Simple-With-Us/Socratic-Trade/pull/5614): ST-4741: backend reliability — notifications off the mutation lease, reconcile escalation, cap columns _(by jaywedgeworth22)_
@@ -107,6 +109,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2855](https://linear.app/simple-with-us/issue/BF-2855/show-when-each-saved-computer-last-answered-on-mac-and-iphone): Show When Each Saved Computer Last Answered on Mac and iPhone
 - **BF** `Codex` [BF-2856](https://linear.app/simple-with-us/issue/BF-2856/pin-a-message-in-a-native-mac-bot-chat-from-mac-or-iphone): Pin a Message in a Native Mac Bot Chat From Mac or iPhone
 - **BF** `Codex` [BF-2857](https://linear.app/simple-with-us/issue/BF-2857/show-waiting-messages-and-queue-problems-in-the-mac-sidebar): Show Waiting Messages and Queue Problems in the Mac Sidebar
+- **BF** `Codex` [BF-2858](https://linear.app/simple-with-us/issue/BF-2858/rename-and-organize-rooms-on-this-mac): Rename and Organize Rooms on This Mac
+- **BF** `Codex` [BF-2859](https://linear.app/simple-with-us/issue/BF-2859/save-bot-organization-changes-on-this-mac): Save Bot Organization Changes on This Mac
+- **BF** `Codex` [BF-2860](https://linear.app/simple-with-us/issue/BF-2860/browse-imported-conversation-versions-on-this-mac): Browse Imported Conversation Versions on This Mac
 - **HH** `Codex` [HH-289](https://linear.app/simple-with-us/issue/HH-289/recover-unattached-branch-work-and-archive-verified-squash-merges): Recover Unattached Branch Work and Archive Verified Squash Merges Automatically
 
 ### Issues opened
@@ -141,6 +146,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2861](https://linear.app/simple-with-us/issue/BF-2861/follow-reply-links-within-the-current-mac-and-iphone-conversation): Follow Reply Links Within the Current Mac and iPhone Conversation
 - **BF** `Codex` [BF-2862](https://linear.app/simple-with-us/issue/BF-2862/keep-hosted-replies-on-the-selected-conversation-branch): Keep Hosted Replies on the Selected Conversation Branch
 - **BF** `Codex` [BF-2863](https://linear.app/simple-with-us/issue/BF-2863/reply-to-a-specific-message-in-hosted-mac-and-iphone-chats): Reply to a Specific Message in Hosted Mac and iPhone Chats
+- **BF** `Codex` [BF-2864](https://linear.app/simple-with-us/issue/BF-2864/reply-to-an-earlier-message-in-this-mac-bot-chats): Reply to an Earlier Message in This Mac Bot Chats
 
 ## 2026-12-17
 
