@@ -6,7 +6,7 @@ Muster shares the Mac’s 18 destination identifiers and titles.  The workflow 
 
 Debug starts on a clearly labeled sample host.  Release starts disconnected.  Neither configuration contacts or changes a live machine.  The default simulator targets use CI identifiers.  They do not provision devices, enable a push service or distribute the app.
 
-- **Overview** opens the exact affected record.  Mark an observation reviewed without clearing the condition.  Pin any panel to return to it quickly.  An independent new reading or a changed status brings the alert back.
+- **Overview** opens the exact affected record.  Mark an observation reviewed without clearing the condition.  Pin any panel to return to it quickly.  An independent new reading or a changed status brings the alert back.  During a scroll, the alert order holds until you stop.  Opening a row always resolves the latest reading.  When the queue is quiet, the latest reported action links to Activity.
 - **Fleet** groups the panels by Mac, server and fleet.  Follow a process to its owner or a drift entry to its rule.  Check CPU weight, enter a value from 1 to 10,000 and inspect the old value, proposed value and affected jobs before approving.
 - **Activity** retains the request ID, reviewed plan reference, outcome and follow-up observation.  Search history by name, host, ID or state.  Logs disappear on dismissal or loss of focus.  An unreadable or externally changed receipt file locks controls.  The original request must be saved before a change can begin.  A refusal stays in Activity and a failed final save leaves the original request unresolved.
 - **Search** accepts panel names, familiar verbs, evidence and receipts.  A match opens a destination.  It cannot run an operation.
@@ -18,7 +18,7 @@ Debug starts on a clearly labeled sample host.  Release starts disconnected.  
 2. Open **Seats**, then **Compare Seats**.  Review differences, switch to all checks and inspect a rule.  Rotate or resize while filtered.  Review the next drift without losing the selection.  The sample does not share seat data.  A permitted manual handoff contains the seat ID and rule ID only.
 3. Submit an update, leave the app, and recover the same request in Activity.  Check Status uses the completion time saved with the original sample result.  An older submission with no matching result stays unresolved.  A submitted request must never appear as an observed successful update.  Disconnecting clears the report session and keeps the receipt archive.  Disconnecting does not revoke a trusted device.
 
-The archive retains 100 recent resolved sample actions, plus pending requests, the active reporting job and the most recent reporter proof.  This limit does not remove host receipts.  Activity shows one entry per matching receipt and separates reported actions from drift.
+The archive retains the latest 100 resolved sample actions marked for recent history.  It also keeps unmarked legacy records, host receipts, pending requests, reporter follow-ups and the most recent reporter proof.  Activity shows one entry per matching receipt and separates reported actions from drift.
 
 ## Integration Boundaries
 
@@ -26,7 +26,7 @@ The phone accepts an in-memory stream of authenticated projections through `Comp
 
 The opt-in Hub delivery API is documented in `scripts/muster_hub/README.md`.  Production callers must persist the original sealed request before sending, verify the approval at execution, and verify an exact signed result before settling a receipt.  The fixture plan comparison and simulated approval have no authority over a host.  One-time bearer values, policy changes, group power, login items, direct BotFleet operations, compliance fixes, Test Wake and operator settings remain local to the owning application.
 
-The widget extension and Live Activity show only redacted sample progress when available.  Signed reports, paired transport, production entitlements, live approval keys, device revocation and trust-list recovery are separate acceptance requirements.  No account or signing changes are made by this target.
+The widget shows the status and collection time of an accepted server report for up to 15 minutes.  Refreshing the app cannot extend that window.  The summary excludes names, paths, action results and IDs.  Debug and Release use separate protected files in the App Group.  Release cannot decode the Debug pending count.  A disconnect clears the local summary and requests a timeline reload.  Live Activity progress remains a Debug sample.  Signed reports, paired transport, production entitlements, live approval keys, device revocation and trust-list recovery are separate acceptance requirements.  No account or signing changes are made by this target.
 
 ## Build
 

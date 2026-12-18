@@ -81,6 +81,7 @@ public struct CompanionSnapshot: Equatable, Sendable {
     public var banner: String
     public var mac: PlaceCard
     public var server: PlaceCard
+    public internal(set) var serverWidgetSummary: FleetWidgetSummary?
     public var verdict: String
     public var refreshedNote: String
     public var operatorPaused: Bool

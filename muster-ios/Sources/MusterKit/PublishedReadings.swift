@@ -78,6 +78,15 @@ public struct PublishedReadings: Sendable {
         snapshot.banner = "Read-Only Reports"
         snapshot.mac = PlaceCard(state: .unavailable, line: "No Mac Report", source: "No reading")
         snapshot.server = serverCard(at: now)
+        if let status = readings[SourceKey(source: .status, partition: "")] {
+            let state: FleetWidgetSummary.Status
+            switch snapshot.server.state {
+            case .healthy: state = .reported
+            case .attention: state = .attention
+            case .unavailable: state = .incomplete
+            }
+            snapshot.serverWidgetSummary = FleetWidgetSummary(status: state, collectedAt: status.context.collected)
+        }
         snapshot.verdict = "No Fleet Verdict"
         snapshot.refreshedNote = "Report times are shown with each reading."
         snapshot.units = rows(.serverStatus)

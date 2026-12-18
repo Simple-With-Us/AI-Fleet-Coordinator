@@ -79,6 +79,10 @@ public struct ActionReceipt: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
+    public enum FixtureRetention: String, Codable, Equatable, Sendable {
+        case recentHistory
+    }
+
     public enum Outcome: String, Codable, Equatable, Sendable {
         case inFlight
         case submitted
@@ -111,6 +115,8 @@ public struct ActionReceipt: Codable, Equatable, Identifiable, Sendable {
     public let subjectID: String
     public let source: Source
     public let createdAt: Date
+    /// A receipt without an explicit policy is retained, including receipts from older archives.
+    public let fixtureRetention: FixtureRetention?
     public private(set) var outcome: Outcome
     public private(set) var reportedResultAt: Date?
     public private(set) var observation: ActionObservation?
@@ -120,12 +126,16 @@ public struct ActionReceipt: Codable, Equatable, Identifiable, Sendable {
     public var isPending: Bool { outcome.isPending }
     public var statusLabel: String { outcome.title }
 
-    public init(binding: ActionReceiptBinding, title: String, subjectID: String, source: Source, createdAt: Date) {
+    public init(
+        binding: ActionReceiptBinding, title: String, subjectID: String, source: Source, createdAt: Date,
+        fixtureRetention: FixtureRetention? = nil
+    ) {
         self.binding = binding
         self.title = title
         self.subjectID = subjectID
         self.source = source
         self.createdAt = createdAt
+        self.fixtureRetention = source == .fixture ? fixtureRetention : nil
         outcome = .inFlight
     }
 

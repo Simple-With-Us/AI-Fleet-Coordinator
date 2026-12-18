@@ -160,8 +160,10 @@ def _check_json_limits(text: str, opaque_field: str | None) -> None:
     escaped_at = -1
     opaque_value_at = -1
     nodes = 0
-    for token in _JSON_SHAPE_TOKEN.finditer(text):
+    cursor = 0
+    while (token := _JSON_SHAPE_TOKEN.search(text, cursor)) is not None:
         index = token.start()
+        cursor = token.end()
         char = text[index]
         if quoted_at is not None:
             if quoted_at != opaque_value_at and index - quoted_at - 1 > MAX_JSON_SCALAR_CHARS:
@@ -197,6 +199,12 @@ def _check_json_limits(text: str, opaque_field: str | None) -> None:
                 raise ApiError(413, "payload_too_large")
         elif char == '"':
             quoted_at = index
+            if index == opaque_value_at:
+                # Large base64 strings normally contain no JSON escapes. Jump to
+                # the closing quote without matching each character of the body.
+                end = text.find('"', cursor)
+                if end >= 0 and text.find("\\", cursor, end) < 0:
+                    cursor = end
         elif token.end() - index > MAX_JSON_SCALAR_CHARS:
             raise ApiError(413, "payload_too_large")
         nodes += 1

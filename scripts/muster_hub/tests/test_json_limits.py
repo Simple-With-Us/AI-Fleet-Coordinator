@@ -96,3 +96,17 @@ class JSONLimitsTests(HubTestCase):
         self.assertEqual(status, 200, reply)
         status, _, reply = self.harness.json_request("POST", "/v1/heartbeats", {"blob": opaque})
         self.assertEqual((status, reply), (413, {"error": "payload_too_large"}))
+
+    @patch("muster_hub.app.MAX_JSON_DEPTH", 2)
+    def test_scanner_checks_metadata_after_opaque_content_and_accepts_escaped_base64(self) -> None:
+        opaque = b64(b"\xff" * 8_000)
+        payload = {"executor_id": "test-executor", "blob": opaque}
+        body = json.dumps(payload).replace("/", r"\/", 1).encode()
+        status, _, reply = self.harness.raw_request("POST", "/v1/read-requests", body)
+        self.assertEqual(status, 200, reply)
+
+        payload["details"] = {"sections": [{"name": "sample"}]}
+        with patch("muster_hub.app.json", wraps=json) as server_json:
+            status, _, reply = self.harness.json_request("POST", "/v1/read-requests", payload)
+            self.assertEqual((status, reply), (413, {"error": "payload_too_large"}))
+            server_json.loads.assert_not_called()

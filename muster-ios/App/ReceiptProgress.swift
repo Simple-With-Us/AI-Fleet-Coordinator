@@ -15,18 +15,26 @@ final class ReceiptProgress {
     private var needsUpdate = false
     private var reconciling = false
 
-    func update(receipts: [ActionReceipt], fixtureConnected: Bool) {
+    func update(receipts: [ActionReceipt], snapshot: CompanionSnapshot) {
+        var summary: FleetWidgetSummary? = snapshot.connection == .reported ? snapshot.serverWidgetSummary : nil
         #if DEBUG
         pendingUntil.removeAll()
-        if fixtureConnected {
+        if snapshot.connection == .fixture {
             for receipt in receipts where receipt.source == .fixture && receipt.isPending {
                 pendingUntil[receipt.id] = receipt.createdAt.addingTimeInterval(30 * 60)
             }
-        }
-        if FixtureWidgetSummary.publish(pendingCount: fixtureConnected ? pendingUntil.count : nil) {
-            WidgetCenter.shared.reloadTimelines(ofKind: FixtureWidgetSummary.kind)
+            let now = Date()
+            if let current = FleetWidgetSummary.read(), current.status == .sample(pending: pendingUntil.count),
+               current.isCurrent(at: now) {
+                summary = current
+            } else {
+                summary = .sample(pending: pendingUntil.count, at: now)
+            }
         }
         #endif
+        if FleetWidgetSummary.publish(summary) {
+            WidgetCenter.shared.reloadTimelines(ofKind: FleetWidgetSummary.kind)
+        }
 
         needsUpdate = true
         guard !reconciling else { return }

@@ -115,6 +115,7 @@ struct RootTabs: View {
             store.openedReceiptID = nil
         }
         .onChange(of: store.receipts, initial: true) { _, _ in updateProgress() }
+        .onChange(of: store.snapshot.serverWidgetSummary) { _, _ in updateProgress() }
         .onChange(of: store.snapshot.connection, initial: true) { previous, current in
             initialReading = store.snapshot.incidents(at: Date()).first.map { ReadingKey($0.destination, $0.row.id) }
             guard previous != current else { return }
@@ -128,7 +129,10 @@ struct RootTabs: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { store.dismissSensitiveResult() }
             if phase == .background { store.invalidateApprovalForBackground() }
-            if phase == .active { store.refreshReportAges(at: Date()) }
+            if phase == .active {
+                store.refreshReportAges(at: Date())
+                updateProgress()
+            }
         }
         .privacySensitive()
         .overlay {
@@ -140,7 +144,7 @@ struct RootTabs: View {
     }
 
     private func updateProgress() {
-        ReceiptProgress.shared.update(receipts: store.receipts, fixtureConnected: store.snapshot.connection == .fixture)
+        ReceiptProgress.shared.update(receipts: store.receipts, snapshot: store.snapshot)
     }
 
     private var followUps: Int { store.receipts.filter { $0.isPending || store.needsFollowUp($0) }.count }

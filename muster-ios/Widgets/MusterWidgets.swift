@@ -13,24 +13,25 @@ struct MusterWidgets: WidgetBundle {
 
 private struct FleetGlance: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "MusterFleetGlance", provider: FleetGlanceProvider()) { entry in
+        StaticConfiguration(kind: FleetWidgetSummary.kind, provider: FleetGlanceProvider()) { entry in
             VStack(alignment: .leading, spacing: 8) {
                 Label("Fleet Status", systemImage: "rectangle.3.group")
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
                 switch entry.status {
                 case .unavailable:
-                    Label("No Live Connection", systemImage: "wifi.slash")
+                    Label("No Server Report", systemImage: "wifi.slash")
                         .font(.subheadline)
                     helper("Open Muster to check your fleet.")
                 case .expired:
                     Label("Summary Expired", systemImage: "clock.badge.exclamationmark")
                         .font(.subheadline)
                     helper("Open Muster for a current summary.")
-                case .fixture(let count, let collectedAt):
-                    Label(count == 1 ? "1 Pending Action" : "\(count) Pending Actions", systemImage: "clock")
+                case .summary(let summary):
+                    summaryLabel(summary)
                         .font(.subheadline)
-                    (Text("Fixture · ") + Text(collectedAt, style: .relative))
+                        .privacySensitive()
+                    Text(summary.collectedAt, style: .relative)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -43,6 +44,22 @@ private struct FleetGlance: Widget {
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 
+    @ViewBuilder
+    private func summaryLabel(_ summary: FleetWidgetSummary) -> some View {
+        switch summary.status {
+        case .reported:
+            Label("Server Report Received", systemImage: "doc.badge.clock")
+        case .attention:
+            Label("Server Reported Issues", systemImage: "exclamationmark.triangle")
+        case .incomplete:
+            Label("Server Report Incomplete", systemImage: "doc.badge.ellipsis")
+        #if DEBUG
+        case .sample(let count):
+            Label("Sample · \(count) Pending", systemImage: "clock")
+        #endif
+        }
+    }
+
     private func helper(_ message: String) -> some View {
         Text(message).font(.caption).foregroundStyle(.secondary)
     }
@@ -52,7 +69,7 @@ private struct FleetGlanceProvider: TimelineProvider {
     enum Status {
         case unavailable
         case expired
-        case fixture(Int, Date)
+        case summary(FleetWidgetSummary)
     }
 
     struct Entry: TimelineEntry {
@@ -71,17 +88,15 @@ private struct FleetGlanceProvider: TimelineProvider {
     }
 
     private func entries(at date: Date) -> [Entry] {
-        #if DEBUG
-        if let summary = FixtureWidgetSummary.read(), summary.collectedAt <= date {
+        if let summary = FleetWidgetSummary.read(), summary.collectedAt <= date {
             if summary.isCurrent(at: date) {
                 return [
-                    Entry(date: date, status: .fixture(summary.pendingCount, summary.collectedAt)),
+                    Entry(date: date, status: .summary(summary)),
                     Entry(date: summary.expiresAt, status: .expired),
                 ]
             }
             return [Entry(date: date, status: .expired)]
         }
-        #endif
         return [Entry(date: date, status: .unavailable)]
     }
 }

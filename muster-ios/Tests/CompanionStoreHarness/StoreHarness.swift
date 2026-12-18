@@ -359,28 +359,51 @@ struct CompanionStoreHarness {
         let retentionURL = directory.appendingPathComponent("retention-receipts.json")
 
         let closed = (0..<105).map {
-            sampleReceipt("closed-\($0)", offerID: bridgeRestart, outcome: .completed, at: start)
+            sampleReceipt(
+                "closed-\($0)", offerID: bridgeRestart, outcome: .completed, at: start, fixtureRetention: .recentHistory
+            )
         }
-        let open = sampleReceipt("open-fixture", offerID: redeployOffer, outcome: .inFlight, at: start)
-        let unknown = sampleReceipt("unknown-fixture", offerID: updateOffer, outcome: .unknown, at: start)
-        var submitted = sampleReceipt("saved-submission", offerID: redeployOffer, outcome: .inFlight, at: start)
+        let legacyClosed = (0..<105).map {
+            sampleReceipt("legacy-closed-\($0)", offerID: bridgeRestart, outcome: .completed, at: start)
+        }
+        let open = sampleReceipt(
+            "open-fixture", offerID: redeployOffer, outcome: .inFlight, at: start, fixtureRetention: .recentHistory
+        )
+        let unknown = sampleReceipt(
+            "unknown-fixture", offerID: updateOffer, outcome: .unknown, at: start, fixtureRetention: .recentHistory
+        )
+        var submitted = sampleReceipt(
+            "saved-submission", offerID: redeployOffer, outcome: .inFlight, at: start, fixtureRetention: .recentHistory
+        )
         expect(submitted.recordFixtureOutcome(.submitted, at: acknowledgedAt), "Seed includes a pending submitted receipt.")
         let result = ReceiptProbe.Submission(binding: submitted.binding, completedAt: completedAt)
-        let host = sampleReceipt("host-evidence", offerID: bridgeRestart, outcome: .completed, source: .host, at: start)
-        let followUp = sampleReceipt("reporter-follow-up", offerID: reporterOffer, outcome: .completed, at: start)
+        let host = sampleReceipt(
+            "host-evidence", offerID: bridgeRestart, outcome: .completed, source: .host, at: start,
+            fixtureRetention: .recentHistory
+        )
+        let followUp = sampleReceipt(
+            "reporter-follow-up", offerID: reporterOffer, outcome: .completed, at: start, fixtureRetention: .recentHistory
+        )
         let reporter = ReceiptProbe.Reporter(jobID: followUp.id, completedAt: start, state: .running)
-        let earlierFollowUp = sampleReceipt("earlier-report-without-proof", offerID: reporterOffer, outcome: .completed, at: start)
+        let earlierFollowUp = sampleReceipt(
+            "earlier-report-without-proof", offerID: reporterOffer, outcome: .completed, at: start,
+            fixtureRetention: .recentHistory
+        )
         let olderProof = reporterProof("older-proof", at: start, observedAt: completedAt)
         let latestProof = reporterProof("latest-proof", at: start, observedAt: completedAt.addingTimeInterval(1))
 
         let archive = ReceiptProbe(
-            receipts: closed + [open, unknown, submitted, host, followUp, olderProof, latestProof, earlierFollowUp],
+            receipts: legacyClosed + closed + [open, unknown, submitted, host, followUp, olderProof, latestProof, earlierFollowUp],
             fixtureReporter: reporter, submittedFixtureResults: [submitted.id: result], submittedFixtureJobs: nil
         )
         try writeProbe(archive, to: retentionURL)
         let retained = CompanionStore(defaults: defaults, receiptArchiveURL: retentionURL)
-        expect(retained.receipts.count == 107, "The cap retains 100 ordinary closed fixtures and each protected receipt.")
-        expect(retained.receipts.contains { $0.id == host.id }, "Old completed host evidence survives retention.")
+        expect(retained.receipts.count == 212, "The cap applies to eligible closed fixtures and preserves all other receipts.")
+        expect(retained.receipts.filter { $0.id.hasPrefix("legacy-closed-") } == legacyClosed,
+               "More than 100 unmarked legacy fixtures remain intact and use none of the eligible window.")
+        expect(host.fixtureRetention == nil && retained.receipts.contains(host), "Host evidence stays outside fixture retention.")
+        expect(retained.receipts.contains(open) && retained.receipts.contains(unknown),
+               "Eligible receipts are protected while their outcomes are unresolved.")
         expect(retained.receipts.contains { $0.id == latestProof.id } && !retained.receipts.contains { $0.id == olderProof.id },
                "The most recent reporter observation is retained even beyond the ordinary fixture limit.")
         expect(timer(retained).observation?.generation == latestProof.id,
@@ -393,21 +416,26 @@ struct CompanionStoreHarness {
         retained.begin(offer(bridgeRestart, from: retained))
         retained.approve()
         expect(Array(retained.snapshot.history.dropFirst()) == history, "Retention does not trim the engine audit rows.")
-        expect(retained.receipts.count == 107 && !retained.receipts.contains { $0.id == "closed-99" },
+        expect(retained.receipts.first?.fixtureRetention == .recentHistory,
+               "A newly generated fixture receipt is explicitly marked for retention.")
+        expect(retained.receipts.count == 212 && !retained.receipts.contains { $0.id == "closed-99" },
                "New terminal receipts rotate older ordinary fixtures out of the committed history.")
         let persisted = try JSONDecoder().decode(ReceiptProbe.self, from: Data(contentsOf: retentionURL))
         expect(persisted.receipts == retained.receipts && persisted.submittedFixtureResults?[submitted.id]?.binding == submitted.binding,
                "The bounded archive is durable and still carries the original submitted job.")
 
         let legacyURL = directory.appendingPathComponent("legacy-submitted.json")
+        var legacySubmitted = sampleReceipt(submitted.id, offerID: redeployOffer, outcome: .inFlight, at: start)
+        expect(legacySubmitted.recordFixtureOutcome(.submitted, at: acknowledgedAt), "Seed includes an unmarked legacy submission.")
         let legacy = ReceiptProbe(
-            receipts: [submitted], fixtureReporter: nil, submittedFixtureResults: nil, submittedFixtureJobs: [submitted.id]
+            receipts: [legacySubmitted], fixtureReporter: nil, submittedFixtureResults: nil, submittedFixtureJobs: [submitted.id]
         )
         try writeProbe(legacy, to: legacyURL)
         let upgraded = CompanionStore(defaults: defaults, receiptArchiveURL: legacyURL)
         let ambiguous = receipt(redeployOffer, from: upgraded)
         expect(ambiguous.id == submitted.id && ambiguous.outcome == .unknown
-               && ambiguous.reportedResultAt == acknowledgedAt && !upgraded.canCheckStatus(ambiguous),
+               && ambiguous.fixtureRetention == nil && ambiguous.reportedResultAt == acknowledgedAt
+               && !upgraded.canCheckStatus(ambiguous),
                "An old submitted ID without a matching result remains unknown and retains its acknowledgement.")
         upgraded.checkStatus(for: ambiguous.id)
         upgraded.begin(offer(redeployOffer, from: upgraded))
@@ -456,8 +484,10 @@ struct CompanionStoreHarness {
     private static func recoverRetentionAndUpgrade(_ defaults: UserDefaults, in directory: URL) throws {
         let retainedURL = directory.appendingPathComponent("retention-receipts.json")
         let retained = CompanionStore(defaults: defaults, receiptArchiveURL: retainedURL)
-        expect(retained.receipts.count == 107 && timer(retained).observation?.generation == "latest-proof",
+        expect(retained.receipts.count == 212 && timer(retained).observation?.generation == "latest-proof",
                "Relaunch preserves the capped fixture history and the pinned reporter proof.")
+        expect(retained.receipts.filter { $0.id.hasPrefix("legacy-closed-") && $0.fixtureRetention == nil }.count == 105,
+               "Relaunch preserves every legacy receipt without opting it into trimming.")
         let bound = try JSONDecoder().decode(ReceiptProbe.self, from: Data(contentsOf: retainedURL))
         guard let submittedTime = bound.submittedFixtureResults?["saved-submission"]?.completedAt else {
             fatalError("The matching submitted fixture result did not survive pruning.")
@@ -470,16 +500,19 @@ struct CompanionStoreHarness {
                "The surviving submitted job settles with the originally saved completion time.")
         let upgraded = CompanionStore(defaults: defaults, receiptArchiveURL: directory.appendingPathComponent("legacy-submitted.json"))
         let old = receipt(redeployOffer, from: upgraded)
-        expect(old.outcome == .unknown && !upgraded.canCheckStatus(old), "Legacy unresolved history stays quarantined after relaunch.")
+        expect(old.outcome == .unknown && old.fixtureRetention == nil && !upgraded.canCheckStatus(old),
+               "Legacy unresolved history stays quarantined and unmarked after relaunch.")
     }
 
     private static func sampleReceipt(
         _ id: String, offerID: String, outcome: ActionReceipt.Outcome,
-        source: ActionReceipt.Source = .fixture, at date: Date
+        source: ActionReceipt.Source = .fixture, at date: Date,
+        fixtureRetention: ActionReceipt.FixtureRetention? = nil
     ) -> ActionReceipt {
         let binding = ActionReceiptBinding(id: id, offerID: offerID, host: "server", planHash: "sample-\(id)")
         var receipt = ActionReceipt(
-            binding: binding, title: id, subjectID: "unit-status", source: source, createdAt: date
+            binding: binding, title: id, subjectID: "unit-status", source: source, createdAt: date,
+            fixtureRetention: fixtureRetention
         )
         if outcome == .unknown {
             receipt.markOutcomeUnknown()
@@ -495,7 +528,7 @@ struct CompanionStoreHarness {
     }
 
     private static func reporterProof(_ id: String, at date: Date, observedAt: Date) -> ActionReceipt {
-        var proof = sampleReceipt(id, offerID: reporterOffer, outcome: .completed, at: date)
+        var proof = sampleReceipt(id, offerID: reporterOffer, outcome: .completed, at: date, fixtureRetention: .recentHistory)
         expect(proof.recordObservation(ActionObservation(
             receiptID: id, host: proof.binding.host, subjectID: "unit-status", generation: id,
             observedAt: observedAt, state: .running

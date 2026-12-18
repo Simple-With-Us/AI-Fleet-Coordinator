@@ -89,12 +89,17 @@ struct OverviewScreen: View {
     let store: CompanionStore
     @Environment(WorkspacePreferences.self) private var preferences
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.scenePhase) private var scenePhase
     @State private var includeReviewed = false
+    @State private var scrollingIssues: [AttentionItem]?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { tick in
             let snapshot = store.snapshot
-            let issues = snapshot.incidents(at: tick.date)
+            // Hold the list during a gesture. Tapping still resolves the stable key
+            // against the latest snapshot, including when a reading disappeared.
+            let issues = (snapshot.connection == .reported ? scrollingIssues : nil)
+                ?? snapshot.incidents(at: tick.date)
             let remaining = issues.filter { !preferences.hasSeen(ReadingKey($0.destination, $0.row.id), row: $0.row) }
             List {
                 Section {
@@ -124,6 +129,13 @@ struct OverviewScreen: View {
                     }
                 }
                 followUps
+                if issues.isEmpty, let change = snapshot.history.first {
+                    Section("Last Reported Action") {
+                        RouteLink(route: .panel(.actionHistory)) {
+                            ReadingLine(title: change.title, detail: change.detail, state: change.state, source: change.when)
+                        }
+                    }
+                }
                 pins(snapshot, at: tick.date)
                 if !issues.isEmpty {
                     Section {
@@ -164,8 +176,23 @@ struct OverviewScreen: View {
                 }
             }
             .accessibilityIdentifier("overview.list")
+            .onScrollPhaseChange { _, phase in
+                if phase == .idle {
+                    scrollingIssues = nil
+                } else if scrollingIssues == nil && snapshot.connection == .reported {
+                    scrollingIssues = issues
+                }
+            }
         }
         .navigationTitle("Overview")
+        .onChange(of: store.snapshot.connection) { _, _ in
+            scrollingIssues = nil
+            includeReviewed = false
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { scrollingIssues = nil }
+        }
+        .onDisappear { scrollingIssues = nil }
     }
 
     @ViewBuilder private var followUps: some View {

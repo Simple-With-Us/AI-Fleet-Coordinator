@@ -370,7 +370,8 @@ final class CompanionStore {
         let binding = ActionReceiptBinding(id: id, offerID: plan.offerID, host: plan.host, planHash: plan.planHash)
         let subject = plan.offerID.split(separator: "/").dropFirst().first.map(String.init) ?? plan.offerID
         var receipt = ActionReceipt(
-            binding: binding, title: plan.title, subjectID: subject, source: .fixture, createdAt: startedAt
+            binding: binding, title: plan.title, subjectID: subject, source: .fixture, createdAt: startedAt,
+            fixtureRetention: .recentHistory
         )
         // A quit during execution must reopen this action as unresolved. Only a
         // separately committed outcome may replace the original receipt.
@@ -537,7 +538,8 @@ final class CompanionStore {
         let reporterID = archive.fixtureReporter?.jobID
         var remaining = 100
         archive.receipts = archive.receipts.filter { receipt in
-            if receipt.source == .host || receipt.isPending || awaitsReporterObservation(receipt)
+            if receipt.source == .host || receipt.fixtureRetention != .recentHistory
+                || receipt.isPending || awaitsReporterObservation(receipt)
                 || receipt.id == proofID || receipt.id == reporterID {
                 return true
             }

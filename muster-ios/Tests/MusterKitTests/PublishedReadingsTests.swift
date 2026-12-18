@@ -5,6 +5,45 @@ final class PublishedReadingsTests: XCTestCase {
     private let timeText = "2026-12-17T12:00:00Z"
     private var time: Date { ISO8601DateFormatter().date(from: timeText)! }
 
+    func testWidgetSharesOnlyServerReportStatusAndOriginalTime() throws {
+        var readings = PublishedReadings()
+        XCTAssertNil(readings.snapshot(at: time).serverWidgetSummary)
+        try readings.ingest(metadata("ops-allowlist"), payload: data(#"{"schemaVersion":1}"#), now: time)
+        XCTAssertNil(readings.snapshot(at: time).serverWidgetSummary)
+        try readings.ingest(metadata("server-status"), payload: data("""
+        {"schemaVersion":1,"tool":"fleet-server-status","generatedAt":"\(timeText)",
+         "services":[{"unit":"private.service","scope":"user","activeState":"failed"}]}
+        """), now: time)
+        let summary = try XCTUnwrap(readings.snapshot(at: time).serverWidgetSummary)
+        XCTAssertEqual(summary.status, .attention)
+        XCTAssertFalse(summary.isCurrent(at: time.addingTimeInterval(-1)))
+        XCTAssertTrue(summary.isCurrent(at: time.addingTimeInterval(899)))
+        XCTAssertFalse(summary.isCurrent(at: time.addingTimeInterval(900)))
+        XCTAssertEqual(readings.snapshot(at: time.addingTimeInterval(1200)).serverWidgetSummary, summary)
+        let bytes = try JSONEncoder().encode(summary)
+        let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        XCTAssertEqual(Set(fields.keys), ["status", "collectedAt"])
+        XCTAssertFalse(String(decoding: bytes, as: UTF8.self).contains("private.service"))
+        XCTAssertEqual(try JSONDecoder().decode(FleetWidgetSummary.self, from: bytes), summary)
+    }
+
+    func testWidgetSeparatesSampleAndIncompleteServerStatus() throws {
+        let sample = data(#"{"collectedAt":10,"status":{"sample":{"pending":7}}}"#)
+        #if DEBUG
+        let value = try JSONDecoder().decode(FleetWidgetSummary.self, from: sample)
+        XCTAssertEqual(value.status, .sample(pending: 7))
+        XCTAssertNil(FleetWidgetSummary.sample(pending: -1, at: time))
+        #else
+        XCTAssertThrowsError(try JSONDecoder().decode(FleetWidgetSummary.self, from: sample))
+        #endif
+        var readings = PublishedReadings()
+        try readings.ingest(metadata("server-status"), payload: data("""
+        {"schemaVersion":1,"tool":"fleet-server-status","generatedAt":"\(timeText)"}
+        """), now: time)
+        XCTAssertEqual(readings.snapshot(at: time).serverWidgetSummary?.status, .incomplete)
+        XCTAssertNil(CompanionSnapshot.disconnected.serverWidgetSummary)
+    }
+
     func testRealisticServerReportKeepsScopeAndProjectedEvidenceWithoutOfferingActions() throws {
         var readings = PublishedReadings()
         try readings.ingest(metadata("server-status"), payload: data("""

@@ -2,7 +2,11 @@
 
 import contextlib
 import io
+import json
+import os
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -42,3 +46,76 @@ class DestinationTests(unittest.TestCase):
             with contextlib.redirect_stdout(output), self.assertRaisesRegex(SystemExit, "Cannot select Muster"):
                 main(path)
             self.assertEqual(output.getvalue(), "")
+
+
+class JourneyRunnerTests(unittest.TestCase):
+    def run_journeys(self, *, fail_destination="", selector_output=None):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tests = root / "Tests"
+            tests.mkdir()
+            commands = root / "bin"
+            commands.mkdir()
+            original = Path(__file__).parent
+            runner = tests / "run-simulator-journeys.sh"
+            selector = tests / "simulator_destinations.py"
+            # Keep the runner's preflight successful without recursively running this fixture.
+            shutil.copyfile(original / runner.name, runner)
+            (tests / "test_simulator_destinations.py").write_text(
+                "import unittest\n"
+                "class FixturePreflight(unittest.TestCase):\n"
+                "    def test_preflight(self):\n"
+                "        pass\n",
+                encoding="utf-8",
+            )
+            if selector_output is None:
+                shutil.copyfile(original / selector.name, selector)
+            else:
+                selector.write_text(f"print({selector_output!r}, end='')\n", encoding="utf-8")
+
+            for name, body in {
+                "xcodegen": 'test "$*" = "generate --spec project-ui-tests.yml"\n',
+                "xcrun": 'test "$*" = "simctl list devices available --json" || exit 2\n'
+                         'cat "$MOCK_DEVICES"\n',
+                "xcodebuild": 'cat >> "$MOCK_STDIN"\n'
+                              'while [ "$#" -gt 1 ] && [ "$1" != "-destination" ]; do shift; done\n'
+                              'test "$1" = "-destination" && [ "$#" -gt 1 ] || exit 2\n'
+                              'destination=${2##*,id=}\n'
+                              'printf "%s\\n" "$destination" >> "$MOCK_BUILDS"\n'
+                              'test "$destination" != "$MOCK_FAIL_DESTINATION"\n',
+            }.items():
+                command = commands / name
+                command.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+                command.chmod(0o700)
+
+            devices = root / "devices.json"
+            devices.write_text(json.dumps({"devices": {IOS + "26": [PHONE, TABLET]}}), encoding="utf-8")
+            stdin_log, builds = root / "stdin", root / "builds"
+            stdin_log.touch()
+            builds.touch()
+            result = subprocess.run(
+                ["/bin/bash", str(runner)],
+                env={**os.environ, "PATH": f"{commands}{os.pathsep}{os.environ['PATH']}", "RUNNER_TEMP": directory,
+                     "MOCK_DEVICES": str(devices), "MOCK_STDIN": str(stdin_log), "MOCK_BUILDS": str(builds),
+                     "MOCK_FAIL_DESTINATION": fail_destination},
+                capture_output=True, text=True, timeout=15,
+            )
+            return result, builds.read_text().splitlines(), stdin_log.read_bytes()
+
+    def test_build_reading_stdin_cannot_consume_the_next_family(self):
+        result, builds, stdin = self.run_journeys()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(builds, [PHONE["udid"], TABLET["udid"]], result.stderr)
+        self.assertEqual(stdin, b"")
+
+    def test_attempts_ipad_even_when_iphone_build_fails(self):
+        result, builds, stdin = self.run_journeys(fail_destination=PHONE["udid"])
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(builds, [PHONE["udid"], TABLET["udid"]], result.stderr)
+        self.assertEqual(stdin, b"")
+
+    def test_missing_family_cannot_return_success(self):
+        result, builds, _ = self.run_journeys(selector_output=f"iPhone {PHONE['udid']}\n")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(builds, [PHONE["udid"]], result.stderr)
+        self.assertIn("must attempt both iPhone and iPad", result.stderr)
