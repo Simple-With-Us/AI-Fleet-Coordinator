@@ -198,13 +198,13 @@ test("optional read: fallback mode counts a fallback when a binding serves the a
   mockFetch([]);
   const env = { ...ENV, INFISICAL_MODE: "fallback", LEGACY: "v0" };
   const lines = await warnings(async () => {
-    assert.equal(await resolveSecret(env, { name: "S", path: "/wake", envName: "LEGACY", optional: true }), "v0");
+    assert.equal(await resolveSecret(env, { name: "S", path: "/tools", envName: "LEGACY", optional: true }), "v0");
   });
   assert.equal(infisicalStats().fallbacks, 1);
   assert.equal(infisicalStats().absent, 0);
   assert.equal(lines.length, 1);
   // One structured, allow-listed event (kody 4366922553):  names and a fixed code, never a value or a message.
-  assert.deepEqual(JSON.parse(lines[0]), { event: "infisical_fallback", path: "/wake", name: "S", binding: "LEGACY", served: true, code: "not_found", status: 404 });
+  assert.deepEqual(JSON.parse(lines[0]), { event: "infisical_fallback", path: "/tools", name: "S", binding: "LEGACY", served: true, code: "not_found", status: 404 });
   assert.ok(!lines[0].includes("v0"), "the served value is never logged");
 });
 
@@ -213,21 +213,44 @@ test("optional read: an undeclared name set nowhere is capability-off in fallbac
   mockFetch([]);
   const env = { ...ENV, INFISICAL_MODE: "fallback" };
   const lines = await warnings(async () => {
-    assert.equal(await resolveSecret(env, { name: "WAKE_HMAC_KEY_ECHO", path: "/wake", envName: "WAKE_HMAC_KEY_ECHO", optional: true }), "");
+    assert.equal(await resolveSecret(env, { name: "WAKE_HMAC_KEY_ECHO", path: "/tools", envName: "WAKE_HMAC_KEY_ECHO", optional: true }), "");
   });
   assert.deepEqual([infisicalStats().fallbacks, infisicalStats().absent], [0, 1], "the same answer required mode gives:  not a fallback");
   assert.deepEqual(lines, [], "no fallback line for an intentionally-off capability");
-  // A DECLARED name set nowhere is drift, not a capability that is off:  still a fallback (required mode throws on it).
-  const declared = await warnings(async () => {
-    assert.equal(await resolveSecret(env, { name: "WAKE_HMAC_KEY_JET", path: "/wake", envName: "WAKE_HMAC_KEY_JET", optional: true }), "");
-  });
-  assert.equal(infisicalStats().fallbacks, 1);
-  assert.deepEqual(JSON.parse(declared[0]), { event: "infisical_fallback", path: "/wake", name: "WAKE_HMAC_KEY_JET", binding: "WAKE_HMAC_KEY_JET", served: false, code: "not_found", status: 404 });
   // An outage is a fallback too, binding or not.
   _resetInfisicalForTests();
   mockFetch([["/api/v3/secrets/raw/S", { body: {}, status: 500 }]]);
-  assert.equal(await resolveSecret(env, { name: "S", path: "/wake", envName: "NONE", optional: true }), "");
+  assert.equal(await resolveSecret(env, { name: "S", path: "/tools", envName: "NONE", optional: true }), "");
   assert.deepEqual([infisicalStats().fallbacks, infisicalStats().absent], [1, 0]);
+});
+
+test("wake keys are Infisical-only in fallback mode:  a binding never serves a /wake read (AFC-1001)", async () => {
+  _resetInfisicalForTests();
+  mockFetch([]);
+  const env = { ...ENV, INFISICAL_MODE: "fallback", LEGACY: "v0" };
+  const lines = await warnings(async () => {
+    assert.equal(await resolveSecret(env, { name: "S", path: "/wake", envName: "LEGACY", optional: true }), "", "an undeclared absent wake name is capability-off, never the binding");
+  });
+  assert.deepEqual([infisicalStats().fallbacks, infisicalStats().absent], [0, 0], "a /wake read in fallback mode counts neither a fallback nor a fallback-mode absence");
+  assert.deepEqual(lines, [], "no fallback line for a /wake read");
+  // A DECLARED name set nowhere is drift, not a capability that is off:  it throws, exactly as in required mode.
+  await assert.rejects(() => resolveSecret(env, { name: "WAKE_HMAC_KEY_JET", path: "/wake", envName: "WAKE_HMAC_KEY_JET", optional: true }), InfisicalError);
+  // A non-optional read never serves the binding either.
+  await assert.rejects(() => resolveSecret(env, { name: "S", path: "/wake", envName: "LEGACY" }), InfisicalError);
+  // An outage on an optional /wake read is capability-off - never the
+  // binding, never a 500 for the caller - while a non-optional read of the
+  // same name fails loud.
+  _resetInfisicalForTests();
+  mockFetch([["/api/v3/secrets/raw/S", { body: {}, status: 500 }]]);
+  assert.equal(await resolveSecret(env, { name: "S", path: "/wake", envName: "LEGACY", optional: true }), "");
+  await assert.rejects(() => resolveSecret(env, { name: "S", path: "/wake", envName: "LEGACY" }), InfisicalError);
+  // The key-reuse guard set never contains a binding either:  an unreadable
+  // name is absent from the set, and building the set does not throw.
+  const { resolveWakeKeys } = await import("../src/infisical.js");
+  _resetInfisicalForTests();
+  mockFetch([["/api/v3/secrets/raw/WAKE_HMAC_KEY_JET", { body: {}, status: 500 }]]);
+  const guardEnv = { ...ENV, INFISICAL_MODE: "fallback", WAKE_HMAC_KEY_JET: "wk-bound" };
+  assert.deepEqual(await resolveWakeKeys(guardEnv, ["WAKE_HMAC_KEY_JET"]), [], "the binding is not in the guard set, even as a fallback");
 });
 
 test("fallback mode reaches zero fallbacks when Infisical holds every declared name (the proof gate in DEPLOY.md)", async () => {
@@ -252,8 +275,8 @@ test("fallback mode reaches zero fallbacks when Infisical holds every declared n
     assert.equal(tokens.seatTokens.size, 17, "every declared seat token served by Infisical");
     assert.deepEqual(await resolveWakeKeys(env, Object.values(WAKE_SECRETS)), ["v-WAKE_HMAC_KEY_JET"]);
   });
-  assert.equal(infisicalStats().fallbacks, 0, "MA's, JET-CHAT's, CODEX's and DUET's tokens and three seats' wake keys are set nowhere:  off, not fallbacks");
-  assert.equal(infisicalStats().absent, 7);
+  assert.equal(infisicalStats().fallbacks, 0, "MA's, JET-CHAT's, CODEX's and DUET's tokens are set nowhere:  off, not fallbacks;  three seats' wake keys are likewise absent and, being Infisical-only (AFC-1001), count as neither");
+  assert.equal(infisicalStats().absent, 4);
   assert.deepEqual(lines, []);
 });
 

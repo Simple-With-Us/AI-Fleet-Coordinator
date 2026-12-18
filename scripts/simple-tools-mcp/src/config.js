@@ -144,14 +144,14 @@ export const WAKE_SECRETS = Object.freeze({
 // the wake table:  /internal/wake/<SEAT>, the spike route and MCP Events all consult it, and MA
 // must never gain a wake route (test/ma-seat.test.mjs pins that).  A seat listed here instead
 // gets only a listener read key:  the name resolves like a wake key (Infisical /wake, with the
-// Worker secret of the same name as fallback) but is consulted solely when a ListenerClient is
+// Infisical only since AFC-1001 - no Worker-secret fallback) but is consulted solely when a ListenerClient is
 // built (src/eavesdropper.js listenerSecretName, called from src/index.js).  MA's daemon side
 // reads the same value as MA_ROUTINE_KEY (listener_api_keys:  a seat with no hmac routine falls
 // back to <CODE>_ROUTINE_KEY), so it is the existing per-seat read-key mechanism, not a new
 // credential family.
 // Owner, Nov 10 2026 ("make the wake key for everyone"):  every hosted seat gets a read key.  CLAUDE, CODEX and CURSOR have
 // no wake route either (their wake is `inbox`), so they are listed here like MA.  Each is the same value as the listener's
-// <CODE>_ROUTINE_KEY (Infisical AI Fleet Coordinator, prod, /zulip) and is installed as a Worker secret of this name.
+// <CODE>_ROUTINE_KEY (Infisical AI Fleet Coordinator, prod, /zulip) and is held for the Worker in Infisical Fleet-OPS prod /wake under this name (AFC-1001:  the Worker reads it there only;  no Worker secret of this name is read).
 // Nov 27, 2026:  every remaining live seat becomes a read-key seat,  so its eavesdropper_*
 // tools sign /listener/v1/<SEAT> with the listener's own <CODE>_ROUTINE_KEY value (Fleet-OPS
 // prod /wake, resolved Infisical-first).  Seats in WAKE_SECRETS keep their wake keys.

@@ -310,13 +310,23 @@ async function refreshFolder(env, path, m) {
 /**
  * Resolve one secret.  `path` is the Fleet-OPS folder the read-tools token
  * may read ("/tools", "/wake", "/fleetlink", ...).  `envName` is the legacy
- * Worker binding used in "off" mode and as the bounded transitional fallback.
+ * Worker binding used in "off" mode and as the bounded transitional fallback
+ * (never read for the /wake family in fallback mode - wake and listener keys
+ * are Infisical-only there, AFC-1001).
  * `legacy`, when given, is that legacy value itself, for a secret whose
  * legacy source is not one binding (a FleetLink seat token's entry in the
  * FLEETLINK_SEAT_TOKENS bundle);  `envName` then only labels it in the log.
  */
 export async function resolveSecret(env, { name, path, envName, optional = false, legacy }) {
-  const m = mode(env);
+  const configuredMode = mode(env);
+  // AFC-1001 (owner, 2026-12-12):  wake and listener keys resolve only from
+  // Infisical.  In fallback mode the /wake family runs with required
+  // semantics - the env binding is never served for it, a non-optional read
+  // fails loud on an Infisical failure, and an optional read degrades to
+  // capability-off (see the catch below).  Off mode predates Infisical
+  // reads entirely and is unchanged;  the Worker WAKE_HMAC_KEY_* secrets
+  // were deleted on 2026-12-12, so no binding exists to serve in any case.
+  const m = path === "/wake" && configuredMode === "fallback" ? "required" : configuredMode;
   const legacyValue = () => {
     const raw = legacy !== undefined ? legacy : env[envName];
     return typeof raw === "string" ? raw.trim() : "";
@@ -332,7 +342,7 @@ export async function resolveSecret(env, { name, path, envName, optional = false
   // A fresh folder listing is authoritative for absence: no subrequest.
   const listed = fresh(folderWarm.get(path), ttl);
   // Fallback mode, folder listing just failed:  no per-name subrequest either.
-  const unusable = m === "fallback" && !listed && fresh(folderFailed.get(path));
+  const unusable = configuredMode === "fallback" && !listed && fresh(folderFailed.get(path));
   try {
     if (listed || fresh(missed.get(cacheKey), ttl)) throw new InfisicalError(`Infisical has no ${name} at ${path}`, { code: "not_found", status: 404 });
     if (unusable) throw new InfisicalError(`Infisical listing for ${path} failed recently`, { code: "infisical_unavailable" });
@@ -353,6 +363,14 @@ export async function resolveSecret(env, { name, path, envName, optional = false
     // 500.  Token/outage/scope failures still throw.  This is not a fallback:
     // the env binding is never read for it.
     const capabilityOff = optional && error instanceof InfisicalError && error.code === "not_found" && !expectedSet(env).has(`${path}:${name}`);
+    // AFC-1001, fallback mode only:  an optional /wake read Infisical cannot
+    // serve (token unbound, outage, scope) is capability-off - never the
+    // binding, and never a 500 for the caller.  A seat whose wake key
+    // cannot be read is offered no events and its wake route refuses,
+    // which is a refusal, not a stale-key authentication.  A genuine 404
+    // keeps the required semantics below (a declared absence still
+    // throws), and a non-optional read still throws.
+    if (path === "/wake" && configuredMode === "fallback" && optional && !(error instanceof InfisicalError && error.code === "not_found")) return "";
     if (m === "required") {
       if (capabilityOff) return "";
       throw error instanceof InfisicalError ? error : new InfisicalError(String(error));
@@ -373,12 +391,25 @@ export async function resolveSecret(env, { name, path, envName, optional = false
 }
 
 /** Every wake key Infisical serves for `names` (in "off" mode, every Worker
- * binding), after one /wake listing.  A key-reuse guard compares against this
+ * binding;  in "fallback" mode Infisical only, because the Worker-secret
+ * fallback branch never serves a wake key - AFC-1001), after one /wake
+ * listing.  A key-reuse guard compares against this
  * set:  in "required" mode the wake keys need not be Worker bindings, so an
  * env-only read would see none of them (sentry 4364275301). */
 export async function resolveWakeKeys(env, names) {
   await prefetchFolder(env, "/wake");
-  const keys = await Promise.all(names.map((name) => resolveSecret(env, { name, path: "/wake", envName: name, optional: true })));
+  const keys = await Promise.all(names.map(async (name) => {
+    try {
+      return await resolveSecret(env, { name, path: "/wake", envName: name, optional: true });
+    } catch (error) {
+      // AFC-1001:  a wake key Infisical cannot serve is simply not in the
+      // set - the env binding is never served for it, and one unreadable
+      // name must not take down the guard or the request carrying it.  The
+      // failure stays observable:  one log line per name and code.
+      logOnce(`${name}:${errorCode(error)}`, "infisical_wake_key_unreadable", { path: "/wake", name, code: errorCode(error), status: error?.status ?? null });
+      return "";
+    }
+  }));
   return keys.map((key) => key.trim()).filter(Boolean);
 }
 // ---------------------------------------------------------------- isolated custody reads
