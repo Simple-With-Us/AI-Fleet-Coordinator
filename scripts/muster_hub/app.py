@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import hmac
 import http.server
 import json
@@ -34,10 +35,15 @@ MAX_ID_LEN = 128
 MAX_FINGERPRINT_LEN = 256
 MAX_JSON_DEPTH = 32
 MAX_JSON_NODES = 4_096
+MAX_JSON_NAME_CHARS = 256
+MAX_JSON_SCALAR_CHARS = 8_192
+RESULT_TOKEN_RE = re.compile(r"[0-9a-f]{64}")
+RESULT_TOKEN_HEADER = "X-Muster-Result-Token"
 JOB_CLASSES = ("read job", "change job")
 READ_REQUEST_CLASS = "read request"
 _WAKE_SLICE_SECONDS = 1.0
 _JSON_SHAPE_TOKEN = re.compile(r'["\\{}\[\]]|[^ \t\r\n"\\{}\[\],:]+')
+_JSON_WHITESPACE = re.compile(r"[ \t\r\n]*")
 
 
 class ApiError(Exception):
@@ -147,26 +153,39 @@ def _decode_blob_body(body: bytes) -> bytes:
     return _decode_b64(text)
 
 
-def _check_json_limits(text: str) -> None:
-    """Bound containers, scalar values and member names before decoding the object.
-
-    The scanner skips separators and quoted content. The decoder still validates
-    JSON syntax and handles duplicate member names as before.
-    """
+def _check_json_limits(text: str, opaque_field: str | None) -> None:
+    """Bound the JSON shape before decoding while honoring the opaque byte cap."""
     closing = []
-    quoted = False
+    quoted_at = None
     escaped_at = -1
+    opaque_value_at = -1
     nodes = 0
     for token in _JSON_SHAPE_TOKEN.finditer(text):
         index = token.start()
         char = text[index]
-        if quoted:
+        if quoted_at is not None:
+            if quoted_at != opaque_value_at and index - quoted_at - 1 > MAX_JSON_SCALAR_CHARS:
+                raise ApiError(413, "payload_too_large")
             if index == escaped_at:
                 continue
             if char == "\\":
                 escaped_at = index + 1
             elif char == '"':
-                quoted = False
+                following = _JSON_WHITESPACE.match(text, index + 1).end()
+                member = bool(closing and closing[-1] == "}" and text.startswith(":", following))
+                limit = MAX_JSON_NAME_CHARS if member else MAX_JSON_SCALAR_CHARS
+                if index - quoted_at - 1 > limit and (member or quoted_at != opaque_value_at):
+                    raise ApiError(413, "payload_too_large")
+                if member and len(closing) == 1 and opaque_field is not None:
+                    try:
+                        name, _ = json.decoder.scanstring(text, quoted_at + 1)
+                    except ValueError:
+                        raise ApiError(400, "bad_json") from None
+                    if name == opaque_field:
+                        opaque_value_at = _JSON_WHITESPACE.match(text, following + 1).end()
+                quoted_at = None
+            elif quoted_at != opaque_value_at and token.end() - quoted_at - 1 > MAX_JSON_SCALAR_CHARS:
+                raise ApiError(413, "payload_too_large")
             continue
         if char in "}]":
             if not closing or char != closing.pop():
@@ -177,20 +196,22 @@ def _check_json_limits(text: str) -> None:
             if len(closing) > MAX_JSON_DEPTH:
                 raise ApiError(413, "payload_too_large")
         elif char == '"':
-            quoted = True
+            quoted_at = index
+        elif token.end() - index > MAX_JSON_SCALAR_CHARS:
+            raise ApiError(413, "payload_too_large")
         nodes += 1
         if nodes > MAX_JSON_NODES:
             raise ApiError(413, "payload_too_large")
 
 
-def _json_object(body: bytes) -> dict:
+def _json_object(body: bytes, *, opaque_field: str | None = None) -> dict:
     if not body:
         raise ApiError(400, "empty_body")
     try:
         text = body.decode("utf-8")
     except UnicodeDecodeError:
         raise ApiError(400, "bad_utf8") from None
-    _check_json_limits(text)
+    _check_json_limits(text, opaque_field)
     try:
         parsed = json.loads(text)
     except RecursionError:
@@ -401,15 +422,20 @@ class HubApp:
 
     # Opt-in recoverable delivery. The hub handles transport state only.
 
-    def add_recoverable_job(self, payload: dict, host: str) -> dict:
+    def add_recoverable_job(self, payload: dict, host: str, result_read_digest: bytes | None) -> dict:
         klass = payload.get("class")
         if klass not in JOB_QUEUE_CLASSES:
             raise ApiError(400, "bad_job_class")
         executor_id = _clean_id(payload.get("executor_id"), "bad_executor_id")
         device_id = _required_device_id(payload.get("device_id"))
         request_id = _recoverable_id(payload.get("request_id"), "bad_request_id")
+        if result_read_digest is None:
+            raise ApiError(400, "bad_result_read_token")
         blob = _b64_field(payload, "blob")
-        created = self.db.enqueue_recoverable(klass, executor_id, device_id, request_id, blob, utc_now(), host=host)
+        created = self.db.enqueue_recoverable(
+            klass, executor_id, device_id, request_id, blob, utc_now(),
+            result_read_digest=result_read_digest, host=host,
+        )
         if created:
             self.waiters.notify(f"job:{executor_id}")
         return {"ok": True, "request_id": request_id, "device_id": device_id}
@@ -441,13 +467,19 @@ class HubApp:
         self.db.refuse_recoverable(device_id, request_id, executor_id, claim_token, host=host)
         return {"ok": True, "request_id": request_id, "device_id": device_id}
 
-    def fetch_recoverable_result(self, request_id: str, device_id: str | None) -> dict:
+    def fetch_recoverable_result(
+        self, request_id: str, device_id: str | None, result_read_digest: bytes | None,
+    ) -> dict:
         request_id = _recoverable_id(request_id, "bad_request_id")
         device_id = _required_device_id(device_id)
-        row = self.db.recoverable_result(device_id, request_id)
+        if result_read_digest is None:
+            raise ApiError(404, "unknown_request")
+        row = self.db.recoverable_result(device_id, request_id, result_read_digest)
         result = {"device_id": device_id, "request_id": request_id, "delivery": "pending"}
         if row["cancelled"]:
             result["delivery"] = "cancelled"
+        elif row["result_expired"]:
+            result.update(delivery="expired", completed_at=row["completed_at"])
         elif row["result_blob"] is not None:
             result.update(
                 delivery="available", completed_at=row["completed_at"],
@@ -581,6 +613,7 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             status = {
                 "unknown_device": 404, "unknown_request": 404, "device_revoked": 403,
                 "device_queue_full": 429, "queue_full": 503,
+                "recoverable_capacity_exhausted": 503, "payload_too_large": 413,
             }.get(code, 409)
             self._send_api_error(ApiError(status, code))
         except (BrokenPipeError, ConnectionResetError):
@@ -640,10 +673,10 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             else:
                 self._send_json(status, payload, headers)
         elif name == "read_requests_post":
-            payload = _json_object(self._read_body())
+            payload = _json_object(self._read_body(), opaque_field="blob")
             self._send_json(200, app.add_read_request(payload, host))
         elif name == "jobs_post":
-            payload = _json_object(self._read_body())
+            payload = _json_object(self._read_body(), opaque_field="blob")
             self._send_json(200, app.add_job(payload, host))
         elif name == "jobs_next":
             executor_id = _q1(query, "executor-id")
@@ -652,19 +685,20 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             wait = _parse_wait(query)
             self._send_json(200, app.next_job(executor_id, wait, host))
         elif name == "recoverable_post":
-            self._send_json(200, app.add_recoverable_job(_json_object(self._read_body()), host))
+            payload = _json_object(self._read_body(), opaque_field="blob")
+            self._send_json(200, app.add_recoverable_job(payload, host, self._result_read_digest()))
         elif name == "recoverable_claim":
             wait = _parse_wait(query)
             self._send_json(200, app.claim_recoverable_job(_json_object(self._read_body()), wait, host))
         elif name == "recoverable_ack":
-            payload = _json_object(self._read_body())
+            payload = _json_object(self._read_body(), opaque_field="result_blob")
             self._send_json(200, app.acknowledge_recoverable_job(match.group(1), payload, host))
         elif name == "recoverable_refuse":
             payload = _json_object(self._read_body())
             self._send_json(200, app.refuse_recoverable_job(match.group(1), payload, host))
         elif name == "recoverable_result":
             self._send_json(
-                200, app.fetch_recoverable_result(match.group(1), _q1(query, "device-id")),
+                200, app.fetch_recoverable_result(match.group(1), _q1(query, "device-id"), self._result_read_digest()),
                 {"Cache-Control": "no-store"},
             )
         elif name == "heartbeats_post":
@@ -686,6 +720,12 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(200, app.list_devices())
         else:
             raise ApiError(404, "not_found")
+
+    def _result_read_digest(self) -> bytes | None:
+        values = self.headers.get_all(RESULT_TOKEN_HEADER, [])
+        if len(values) != 1 or not RESULT_TOKEN_RE.fullmatch(values[0]):
+            return None
+        return hashlib.sha256(bytes.fromhex(values[0])).digest()
 
     def _read_body(self) -> bytes:
         if self.headers.get("Transfer-Encoding"):

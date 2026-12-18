@@ -125,7 +125,19 @@ struct SeatEvidenceScreen: View {
         }
         return NavigationStack {
             List {
-                Button("All Seats") { session.selectedSeats.removeAll() }
+                Button {
+                    session.selectedSeats.removeAll()
+                } label: {
+                    HStack {
+                        Text("All Seats")
+                        Spacer()
+                        if session.selectedSeats.isEmpty {
+                            Image(systemName: "checkmark").accessibilityHidden(true)
+                        }
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .accessibilityAddTraits(session.selectedSeats.isEmpty ? .isSelected : [])
                 Section(selectionTitle) {
                     ForEach(visible) { seat in
                         let selected = session.selectedSeats.contains(seat.id)
@@ -162,7 +174,7 @@ struct SeatEvidenceScreen: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .privacySensitive()
     }
 
@@ -234,7 +246,10 @@ struct SeatEvidenceScreen: View {
                 }
             }
         case .byRule, .compare:
-            if session.mode == .compare && width == .regular && !textSize.isAccessibilitySize {
+            if session.mode == .compare && width == .regular && !textSize.isAccessibilitySize
+                && selection.seats.count == 2 {
+                pairedChecks(seats: selection.seats, rules: rules, now: now)
+            } else if session.mode == .compare && width == .regular && !textSize.isAccessibilitySize {
                 comparisonMatrix(seats: selection.seats, rules: rules, now: now)
             } else {
                 ForEach(rules) { rule in
@@ -254,7 +269,7 @@ struct SeatEvidenceScreen: View {
                             }
                         }
                     } header: {
-                        Text("\(rule.kind.title) · \(rule.title)")
+                        Text(ruleHeading(rule))
                             .accessibilityIdentifier(ruleIdentifier(rule))
                     }
                 }
@@ -264,6 +279,40 @@ struct SeatEvidenceScreen: View {
 
     private func ruleIdentifier(_ rule: SeatEvidenceComparisonRule) -> String {
         showsSample ? "comparison.rule.\(rule.id.ruleID)" : "comparison.rule"
+    }
+
+    private func ruleHeading(_ rule: SeatEvidenceComparisonRule) -> String {
+        rule.title.localizedCaseInsensitiveContains(rule.kind.title) ? rule.title : "\(rule.kind.title) · \(rule.title)"
+    }
+
+    // The detail column of a portrait iPad can be narrower than three fixed grid cells.
+    // Give the rule its own heading and keep both results visible without panning.
+    private func pairedChecks(
+        seats: [SeatEvidenceSeat], rules: [SeatEvidenceComparisonRule], now: Date
+    ) -> some View {
+        ForEach(rules) { rule in
+            Section {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(seats) { seat in
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(seat.name).font(.subheadline.weight(.semibold))
+                            Text(seat.host).font(.caption).foregroundStyle(.secondary)
+                            if let match = rule.matches.first(where: { $0.seat.id == seat.id }) {
+                                checkButton(match, leading: nil, now: now)
+                            } else {
+                                noReading()
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.vertical, 4)
+            } header: {
+                Text(ruleHeading(rule))
+                    .accessibilityIdentifier(ruleIdentifier(rule))
+            }
+        }
     }
 
     private func seatMatrix(
@@ -366,7 +415,7 @@ struct SeatEvidenceScreen: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if session.mode != .bySeat, let observedAt = match.check.observedAt {
-                    Text("Observed \(observedAt, style: .relative)")
+                    Text("Observed \(observedAt.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -438,12 +487,24 @@ private struct SeatEvidenceBadge: View {
             if freshness != .current && check.state == .passed {
                 Label("Last Report Passed", systemImage: "clock")
             } else {
-                Label(check.state.title, systemImage: symbol)
-                .foregroundStyle(freshness == .current && check.state == .passed ? Color.green : Color.primary)
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Image(systemName: symbol).foregroundStyle(symbolColor).accessibilityHidden(true)
+                    Text(check.state.title)
+                }
+                .accessibilityElement(children: .combine)
             }
             if freshness != .current {
                 Text(freshness.title).font(.caption).foregroundStyle(.secondary)
             }
+        }
+    }
+
+    private var symbolColor: Color {
+        switch check.state {
+        case .passed: return .green
+        case .drift, .missing: return .orange
+        case .covered: return .indigo
+        case .unproven, .unsupported, .unknown: return .secondary
         }
     }
 

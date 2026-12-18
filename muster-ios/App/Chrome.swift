@@ -5,8 +5,14 @@ struct StatusLabel: View {
     let state: ReadingState
 
     var body: some View {
-        Label(state.title, systemImage: state.systemImage)
-            .foregroundStyle(color)
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: state.systemImage)
+                .foregroundStyle(color)
+                .accessibilityHidden(true)
+            Text(state.title)
+                .foregroundStyle(.primary)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private var color: Color {
@@ -26,17 +32,8 @@ struct ReadingLine: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(title).font(.headline).fixedSize()
-                    Spacer(minLength: 8)
-                    StatusLabel(state: state).font(.subheadline.weight(.medium)).fixedSize()
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.headline)
-                    StatusLabel(state: state).font(.subheadline.weight(.medium))
-                }
-            }
+            Text(title).font(.headline)
+            StatusLabel(state: state).font(.subheadline.weight(.medium))
             Text(detail)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -46,6 +43,7 @@ struct ReadingLine: View {
         }
         .padding(.vertical, 4)
         .frame(minHeight: 44, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
     }
 }
@@ -57,7 +55,7 @@ struct OfferButton: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(offer.title)
+                Text(offer.title).foregroundStyle(.tint)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(reason)
                     .font(.caption)
@@ -67,7 +65,8 @@ struct OfferButton: View {
             .padding(.vertical, 8)
             .frame(minHeight: 44, alignment: .leading)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.plain)
+        .contentShape(Rectangle())
         .accessibilityIdentifier("offer." + offer.id.replacingOccurrences(of: "/", with: "."))
         .disabled(!offer.canRun)
     }

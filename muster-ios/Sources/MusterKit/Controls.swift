@@ -82,7 +82,7 @@ public enum ControlPolicy {
         guard parts.count >= 2, !parts[1].isEmpty,
               parts[1].allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) }),
               parts[1] != ".", parts[1] != ".." else { return .notRemote(reason: unknownReason) }
-        if parts.count == 2, ["redeploy", "update"].contains(parts[0]) || id == "resource/cpu-weight" {
+        if id == "resource/cpu-weight" || (parts.count == 2 && ["redeploy", "update"].contains(parts[0])) {
             return .serverChange
         }
         if parts.count == 3 {
@@ -227,45 +227,59 @@ public enum CompanionEngine {
         snapshot: CompanionSnapshot,
         spent: inout Set<String>
     ) -> (CompanionSnapshot, ApplyOutcome) {
+        var next = snapshot
+        let outcome = applyReviewedPlan(approval: approval, plan: plan, snapshot: &next, spent: &spent)
+        let id: String
+        let detail: String
+        let state: ReadingState
+        switch outcome {
+        case .applied(let summary, _):
+            id = "audit-\(approval.nonce)"
+            detail = summary
+            state = .healthy
+        case .refused(let reason):
+            id = "audit-\(UUID().uuidString)"
+            detail = reason
+            state = .attention
+        case .notKnown:
+            id = "audit-\(UUID().uuidString)"
+            detail = "The action outcome is unknown."
+            state = .unavailable
+        }
+        next.history.insert(AuditRow(
+            id: id, title: plan.title, detail: detail, state: state, when: "Just now"
+        ), at: 0)
+        return (next, outcome)
+    }
+
+    private static func applyReviewedPlan(
+        approval: Approval, plan: ActionPlan, snapshot: inout CompanionSnapshot, spent: inout Set<String>
+    ) -> ApplyOutcome {
         guard snapshot.connection == .fixture else {
-            return (snapshot, .refused(noBridge))
+            return .refused(noBridge)
         }
         guard approval.offerID == plan.offerID, approval.planHash == plan.planHash, approval.host == plan.host else {
-            return (snapshot, .refused("The approval does not match this plan.\u{00A0} Nothing ran."))
+            return .refused("The approval does not match this plan.\u{00A0} Nothing ran.")
         }
         guard !approval.nonce.isEmpty, !approval.deviceID.isEmpty else {
-            return (snapshot, .refused("The approval is incomplete.\u{00A0} Nothing ran."))
+            return .refused("The approval is incomplete.\u{00A0} Nothing ran.")
         }
         guard !spent.contains(approval.nonce) else {
-            return (snapshot, .refused("This approval was already used.\u{00A0} Nothing ran."))
+            return .refused("This approval was already used.\u{00A0} Nothing ran.")
         }
         let kind = ControlPolicy.classify(plan.offerID)
         if case .notRemote(let reason) = kind {
-            return (snapshot, .refused(reason))
+            return .refused(reason)
         }
         guard let current = snapshot.allOffers.first(where: { $0.id == plan.offerID }),
               case .success(let proposed) = Self.plan(offer: current, snapshot: snapshot, inFlight: false, cpuWeight: plan.cpuWeight),
               proposed == plan else {
-            return (snapshot, .refused("The target or plan changed.  Review it again."))
+            return .refused("The target or plan changed.  Review it again.")
         }
         spent.insert(approval.nonce)
-        var next = snapshot
-        let applied = mutate(&next, offerID: plan.offerID, kind: kind, cpuWeight: plan.cpuWeight)
-        let summary: String
-        if case .applied(let text, _) = applied {
-            summary = text
-        } else {
-            summary = "Recorded"
-        }
-        next.history.insert(AuditRow(
-            id: "audit-\(approval.nonce)",
-            title: plan.title,
-            detail: summary,
-            state: .healthy,
-            when: "Just now"
-        ), at: 0)
-        next.inFlightTitle = nil
-        return (next, applied)
+        let outcome = mutate(&snapshot, offerID: plan.offerID, kind: kind, cpuWeight: plan.cpuWeight)
+        snapshot.inFlightTitle = nil
+        return outcome
     }
 
     public static func fixtureHash(offerID: String, host: String, title: String) -> String {

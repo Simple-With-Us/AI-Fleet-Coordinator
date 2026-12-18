@@ -99,9 +99,14 @@ final class WorkspaceTests: XCTestCase {
         let approval = Approval(offerID: first.offerID, planHash: first.planHash, host: first.host,
                                 nonce: "weight-review", deviceID: "device")
         var spent: Set<String> = []
-        let (unchanged, _) = CompanionEngine.apply(approval: approval, plan: second, snapshot: snapshot, spent: &spent)
-        XCTAssertEqual(unchanged, snapshot)
-        let (applied, _) = CompanionEngine.apply(approval: approval, plan: first, snapshot: snapshot, spent: &spent)
+        let (refused, outcome) = CompanionEngine.apply(approval: approval, plan: second, snapshot: snapshot, spent: &spent)
+        guard case .refused = outcome else { return XCTFail("The approval must remain bound to the reviewed weight") }
+        XCTAssertEqual(refused.history.count, snapshot.history.count + 1)
+        XCTAssertEqual(refused.history.first?.state, .attention)
+        var readings = refused
+        readings.history = snapshot.history
+        XCTAssertEqual(readings, snapshot)
+        let (applied, _) = CompanionEngine.apply(approval: approval, plan: first, snapshot: refused, spent: &spent)
         XCTAssertEqual(applied.resources.first?.detail, "Fixture value 250")
     }
 

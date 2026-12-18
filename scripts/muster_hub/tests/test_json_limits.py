@@ -77,3 +77,22 @@ class JSONLimitsTests(HubTestCase):
             server_json.loads.side_effect = RecursionError
             status, _, reply = self.harness.raw_request("POST", self.RECOVERABLE[-1], b"{}")
         self.assertEqual((status, reply), (413, {"error": "payload_too_large"}))
+
+    @patch("muster_hub.app.MAX_JSON_NAME_CHARS", 24)
+    @patch("muster_hub.app.MAX_JSON_SCALAR_CHARS", 32)
+    def test_long_quoted_fields_are_bounded_except_for_the_route_opaque_field(self) -> None:
+        for path in self.RECOVERABLE + self.BASELINE:
+            for payload in (
+                {"K" * 25: "value"}, {"description": "x" * 33},
+                {"description": '"' * 17}, {"notes": {"blob": "a" * 33}},
+            ):
+                with self.subTest(path=path, payload=payload):
+                    status, _, reply = self.harness.json_request("POST", path, payload)
+                    self.assertEqual((status, reply), (413, {"error": "payload_too_large"}))
+        opaque = b64(b"sealed sample" * 200)
+        payload = json.dumps({"executor_id": "test-executor", "blob": opaque})
+        escaped_name = payload.replace('"blob"', r'"bl\u006fb"', 1)
+        status, _, reply = self.harness.raw_request("POST", "/v1/read-requests", escaped_name.encode())
+        self.assertEqual(status, 200, reply)
+        status, _, reply = self.harness.json_request("POST", "/v1/heartbeats", {"blob": opaque})
+        self.assertEqual((status, reply), (413, {"error": "payload_too_large"}))

@@ -219,6 +219,7 @@ struct OverviewScreen: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
                     Label(label, systemImage: symbol).font(.headline)
+                        .fixedSize(horizontal: true, vertical: false)
                     Spacer(minLength: 4)
                     hostStatus(affected, total: rows.count, oldest: oldest, now: now)
                         .fixedSize(horizontal: true, vertical: true)

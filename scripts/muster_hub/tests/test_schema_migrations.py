@@ -1,5 +1,6 @@
 """Schema migration from an empty database file."""
 
+import hashlib
 import os
 import unittest
 import unittest.mock
@@ -46,7 +47,7 @@ class MigrationTests(unittest.TestCase):
 
         current = hub_db.Database(self.db_path)
         self.addCleanup(current.close)
-        self.assertEqual(current.schema_version(), 2)
+        self.assertEqual(current.schema_version(), hub_db.SCHEMA_VERSION)
         self.assertIsNone(current.claim_recoverable("executor", now, 0, 1000))
         self.assertEqual(current.get_job(claimed_id)["state"], "claimed")
         self.assertEqual(current.claim_next_job("executor", now)["id"], queued_id)
@@ -66,6 +67,41 @@ class MigrationTests(unittest.TestCase):
         device = second.get_device(support.device_id("persist"))
         self.assertIsNotNone(device)
         self.assertEqual(device["public_key_fingerprint"], "fp")
+
+    def test_v2_terminal_rows_keep_their_reservations_without_a_read_capability(self) -> None:
+        now = "2026-12-17T00:00:00Z"
+        device = support.device_id("v2")
+        request_id, claim_token = "1" * 32, "2" * 32
+        migration_two = {key: hub_db.MIGRATIONS[key] for key in (1, 2)}
+        with unittest.mock.patch.dict(hub_db.MIGRATIONS, migration_two, clear=True):
+            old = hub_db.Database(self.db_path)
+            try:
+                old.add_device(device, "fixture", now)
+                old._conn.execute(
+                    "INSERT INTO recoverable_jobs "
+                    "(device_id, request_id, executor_id, class, blob, created_at, "
+                    "claim_token, completed_at, result_blob) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (device, request_id, "executor", "change job", b"sealed request", now,
+                     claim_token, now, b"sealed result"),
+                )
+            finally:
+                old.close()
+        current = hub_db.Database(self.db_path)
+        self.addCleanup(current.close)
+        digest = hashlib.sha256(b"example test input").digest()
+        with self.assertRaisesRegex(hub_db.DeliveryError, "^unknown_request$"):
+            current.recoverable_result(device, request_id, digest)
+        with self.assertRaisesRegex(hub_db.DeliveryError, "^request_conflict$"):
+            current.enqueue_recoverable(
+                "change job", "executor", device, request_id, b"sealed request", now, result_read_digest=digest,
+            )
+        self.assertIsNone(current.acknowledge_recoverable(device, request_id, "executor", claim_token, b"sealed result", now))
+        with self.assertRaisesRegex(hub_db.DeliveryError, "^result_conflict$"):
+            current.acknowledge_recoverable(device, request_id, "executor", claim_token, b"changed", now)
+        row = current._conn.execute(
+            "SELECT blob, result_blob, result_expired FROM recoverable_jobs WHERE request_id = ?", (request_id,),
+        ).fetchone()
+        self.assertEqual(tuple(row), (b"", b"", 1))
 
     def test_init_db_command(self) -> None:
         env = support.base_env(self.tmpdir)

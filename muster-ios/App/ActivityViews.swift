@@ -27,18 +27,21 @@ struct ActivityScreen: View {
     @State private var filter = ActivityFilter.all
 
     private enum ActivityFilter: String, CaseIterable {
-        case all = "All", actions = "Actions", changes = "Changes"
+        case all = "All", actions = "Actions", drift = "Drift"
+
+        var includesActions: Bool { self == .all || self == .actions }
+        var includesDrift: Bool { self == .all || self == .drift }
     }
 
     var body: some View {
-        let matches = store.receipts.filter { filter != .changes && ($0.matches(query) ||
+        let matches = store.receipts.filter { filter.includesActions && ($0.matches(query) ||
             $0.id.localizedCaseInsensitiveContains(query)) }
         let audits = store.snapshot.history.filter { row in
-            filter != .changes && !store.receipts.contains(where: { row.id == "audit-" + $0.id }) &&
+            filter.includesActions && !store.receipts.contains(where: { row.id == "audit-" + $0.id }) &&
                 (query.isEmpty || [row.title, row.detail].joined(separator: " ").localizedCaseInsensitiveContains(query))
         }
         let drift = store.snapshot.drift.filter { row in
-            filter != .actions &&
+            filter.includesDrift &&
                 (query.isEmpty || [row.title, row.detail].joined(separator: " ").localizedCaseInsensitiveContains(query))
         }
         let pending = matches.filter { $0.isPending || store.needsFollowUp($0) }
@@ -54,7 +57,7 @@ struct ActivityScreen: View {
                 if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     ContentUnavailableView(
                         "No Activity", systemImage: "list.bullet.clipboard",
-                        description: Text("Operations you approve appear here.")
+                        description: Text(filter == .drift ? "No drift has been reported." : "Operations you approve appear here.")
                     )
                 } else {
                     ContentUnavailableView.search(text: query)
@@ -80,7 +83,7 @@ struct ActivityScreen: View {
                 }
             }
             if !audits.isEmpty {
-                Section("Reported History") {
+                Section("Reported Actions") {
                     ForEach(audits) { row in
                         ReadingLine(title: row.title, detail: row.detail, state: row.state, source: row.when)
                     }
@@ -91,7 +94,7 @@ struct ActivityScreen: View {
         .sensoryFeedback(.success, trigger: store.receipts.compactMap(\.observation)) { before, after in
             after.contains { reading in reading.state == .running && !before.contains(reading) }
         }
-        .searchable(text: $query, prompt: "Search Action Receipts")
+        .searchable(text: $query, prompt: "Search Activity")
     }
 
     private func receiptLink(_ receipt: ActionReceipt) -> some View {
@@ -151,7 +154,7 @@ struct ReceiptScreen: View {
                     .accessibilityAddTraits(.isHeader)
                 Text(hostTitle(receipt.binding.host))
                 if receipt.source == .fixture {
-                    Label("Fixture Action", systemImage: "testtube.2")
+                    Label("Sample Action", systemImage: "testtube.2")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -167,7 +170,7 @@ struct ReceiptScreen: View {
                         .foregroundStyle(.secondary)
                 }
                 if receipt.outcome == .submitted {
-                    Text(receipt.source == .fixture ? "The fixture accepted the request.  Its final result is still pending." : "The request was accepted.  Its final result is still pending.")
+                    Text(receipt.source == .fixture ? "The sample host accepted the request.  Its final result is still pending." : "The request was accepted.  Its final result is still pending.")
                         .foregroundStyle(.secondary)
                 }
                 if receipt.isPending && !store.canCheckStatus(receipt) && store.receiptStorageWarning == nil {
@@ -203,7 +206,7 @@ struct ReceiptScreen: View {
                 if store.canCheckUnit(receipt) {
                     Button("Check Unit") { store.checkUnit(for: id) }
                         .frame(minHeight: 44)
-                        .accessibilityHint("Reads a new fixture report for this unit.")
+                        .accessibilityHint("Reads a new sample report for this unit.")
                 }
             }
             Section("Details") {
@@ -323,7 +326,7 @@ struct PlanReviewSheet: View {
     }
 
     private var simulateTitle: String {
-        needsConfirmation ? "Review Fixture Confirmation" : "Simulate Fixture Approval"
+        needsConfirmation ? "Review Sample Confirmation" : "Simulate Approval"
     }
 
     private func planValue(_ label: String) -> String? {

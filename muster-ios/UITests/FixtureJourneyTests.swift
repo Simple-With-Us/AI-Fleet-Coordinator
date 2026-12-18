@@ -11,6 +11,8 @@ final class FixtureJourneyTests: XCTestCase {
         let app = launchFixture()
         let timer = element("reading.serverStatus.unit-status", in: app)
         seek(timer, in: element("overview.list", in: app))
+        XCTAssertLessThan(timer.frame.height, app.frame.height * 0.4,
+                          "The default alert row should keep the diagnosis in view.")
         timer.tap()
 
         let recovery = element("report.recovery", in: app)
@@ -69,10 +71,10 @@ final class FixtureJourneyTests: XCTestCase {
         XCTAssertTrue(sharedRule.label.localizedCaseInsensitiveContains("Shared Instructions"))
         capture("All Checks")
 
-        let seatFilter = element("comparison.seats", in: app)
+        let seatFilter = app.buttons.matching(identifier: "comparison.seats").firstMatch
         seek(seatFilter, in: list, direction: .earlier)
         waitForValue("2 Selected", on: seatFilter)
-        toggleServerSeat(in: app)
+        toggleServerSeat(in: app, selecting: false)
         waitForValue("1 Selected", on: seatFilter)
         XCTAssertTrue(app.staticTexts["Select Two Or More Seats"].waitForExistence(timeout: 12))
 
@@ -84,7 +86,7 @@ final class FixtureJourneyTests: XCTestCase {
         waitForValue("1 Selected", on: seatFilter)
         XCTAssertTrue(app.staticTexts["Select Two Or More Seats"].exists)
 
-        toggleServerSeat(in: app)
+        toggleServerSeat(in: app, selecting: true)
         waitForValue("2 Selected", on: seatFilter)
         seek(sharedRule, in: list)
     }
@@ -110,15 +112,19 @@ final class FixtureJourneyTests: XCTestCase {
     }
 
     @MainActor
-    private func toggleServerSeat(in app: XCUIApplication) {
+    private func toggleServerSeat(in app: XCUIApplication, selecting: Bool) {
         element("comparison.seats", in: app).tap()
-        let option = element("comparison.seat.seat-2", in: app)
+        let option = app.buttons.matching(identifier: "comparison.seat.seat-2").firstMatch
         XCTAssertTrue(option.waitForExistence(timeout: 12))
+        XCTAssertTrue(option.wait(for: \.isHittable, toEqual: true, timeout: 12))
+        XCTAssertEqual(option.isSelected, !selecting)
         option.tap()
+        XCTAssertTrue(option.wait(for: \.isSelected, toEqual: selecting, timeout: 15), option.debugDescription)
+        if !selecting { capture("Filter Seats") }
         let done = element("comparison.done", in: app)
         XCTAssertTrue(done.waitForExistence(timeout: 8))
         done.tap()
-        XCTAssertTrue(done.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(done.waitForNonExistence(timeout: 15))
     }
 
     @MainActor
@@ -152,8 +158,11 @@ final class FixtureJourneyTests: XCTestCase {
     ) {
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value),
                                                     object: element)
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 5), .completed,
-                       "Expected accessibility value '\(value)'.", file: file, line: line)
+        if XCTWaiter.wait(for: [expectation], timeout: 20) != .completed {
+            capture("Unexpected Selection State")
+            XCTFail("Expected accessibility value '\(value)'.  Observed \(element.debugDescription)",
+                    file: file, line: line)
+        }
     }
 
     private enum ScrollDirection {

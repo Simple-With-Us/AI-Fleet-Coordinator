@@ -1,10 +1,12 @@
 """Recoverable delivery through the opt-in HTTP routes and durable database."""
 
+import hashlib
 import http.client
+import secrets
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
-from muster_hub.app import HubHandler
+from muster_hub.app import HubHandler, RESULT_TOKEN_HEADER
 from muster_hub.db import Database
 
 from .support import HubTestCase, b64, device_id
@@ -20,14 +22,20 @@ class RecoverableJobTests(HubTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.device = self.harness.register_device()
+        self.tokens = {}
 
-    def enqueue(self, **overrides):
+    def result_token(self, device=None, request_id=None):
+        return self.tokens.setdefault((device or self.device, request_id or self.REQUEST), secrets.token_hex(32))
+
+    def enqueue(self, *, headers=None, **overrides):
         payload = {
             "class": "change job", "executor_id": self.EXECUTOR, "device_id": self.device,
             "request_id": self.REQUEST, "blob": b64(self.REQUEST_BLOB),
         }
         payload.update(overrides)
-        return self.harness.json_request("POST", self.ROOT, payload)
+        if headers is None:
+            headers = {RESULT_TOKEN_HEADER: self.result_token(payload["device_id"], payload["request_id"])}
+        return self.harness.json_request("POST", self.ROOT, payload, headers)
 
     def claim(self, executor=None):
         status, _, body = self.harness.json_request(
@@ -49,10 +57,103 @@ class RecoverableJobTests(HubTestCase):
         payload.update(overrides)
         return self.harness.json_request("POST", f"{self.ROOT}/{self.REQUEST}/refuse", payload)
 
-    def fetch(self, device=None):
+    def fetch(self, device=None, request_id=None, *, headers=None):
+        request_id = request_id or self.REQUEST
+        if headers is None:
+            headers = {RESULT_TOKEN_HEADER: self.result_token(device, request_id)}
         return self.harness.json_request(
-            "GET", f"{self.ROOT}/{self.REQUEST}/result?device-id={device or self.device}",
+            "GET", f"{self.ROOT}/{request_id}/result?device-id={device or self.device}", headers=headers,
         )
+
+    def test_lost_admission_response_recovers_with_the_saved_capability(self) -> None:
+        token = self.result_token()
+        saved = {RESULT_TOKEN_HEADER: token}
+        send_json = HubHandler._send_json
+
+        def drop_admission_response(handler, status, payload, extra_headers=None):
+            if handler.path == self.ROOT and status == 200:
+                handler.close_connection = True
+                return
+            send_json(handler, status, payload, extra_headers)
+
+        with patch.object(HubHandler, "_send_json", drop_admission_response):
+            with self.assertRaises(http.client.RemoteDisconnected):
+                self.enqueue(headers=saved)
+        self.assertEqual(self.fetch(headers=saved)[2]["delivery"], "pending")
+        self.assertEqual(self.enqueue(headers=saved)[0], 200)
+        self.assertEqual(self.enqueue(headers={})[2], {"error": "bad_result_read_token"})
+        self.assertEqual(self.enqueue(headers=saved, request_id="3" * 32)[2], {"error": "result_token_reused"})
+        different = {RESULT_TOKEN_HEADER: secrets.token_hex(32)}
+        self.assertEqual(self.enqueue(headers=different)[2], {"error": "request_conflict"})
+        self.assertEqual(self.acknowledge(self.claim()["claim_token"])[0], 200)
+        self.assertIsNone(self.claim())
+        self.assertEqual(self.fetch(headers=saved)[2]["result_blob"], b64(self.RESULT_BLOB))
+        for headers in ({}, {RESULT_TOKEN_HEADER: "invalid"}, different):
+            status, response_headers, reply = self.fetch(headers=headers)
+            self.assertEqual((status, reply), (404, {"error": "unknown_request"}))
+            self.assertEqual(response_headers["Cache-Control"], "no-store")
+        self.assertEqual(self.fetch(request_id="4" * 32, headers=saved)[2], {"error": "unknown_request"})
+        with self.harness.db._lock:
+            row = self.harness.db._conn.execute("SELECT * FROM recoverable_jobs").fetchone()
+        self.assertEqual(row["result_read_digest"], hashlib.sha256(bytes.fromhex(token)).digest())
+        self.assertNotIn(token, repr(dict(row)))
+        self.assertNotIn(token, repr(self.harness.db.audit_rows()))
+
+    @patch("muster_hub.db.MAX_RECOVERABLE_RECORDS", 2)
+    @patch("muster_hub.db.MAX_RETAINED_RESULTS", 1)
+    def test_retained_record_cap_fails_closed_without_reopening_expired_requests(self) -> None:
+        second = "2" * 32
+        self.assertEqual(self.enqueue()[0], 200)
+        first_claim = self.claim()
+        self.assertEqual(self.acknowledge(first_claim["claim_token"])[0], 200)
+        self.assertEqual(self.enqueue(request_id=second)[0], 200)
+        second_claim = self.claim()
+        self.assertEqual(
+            self.harness.json_request("POST", f"{self.ROOT}/{second}/ack", {
+                "device_id": self.device, "executor_id": self.EXECUTOR,
+                "claim_token": second_claim["claim_token"], "result_blob": b64(b"second"),
+            })[0], 200,
+        )
+        expired = self.fetch()[2]
+        self.assertEqual(expired["delivery"], "expired")
+        self.assertIn("completed_at", expired)
+        self.assertNotIn("result_blob", expired)
+        self.assertEqual(self.fetch(request_id=second)[2]["result_blob"], b64(b"second"))
+        self.assertEqual(self.enqueue()[0], 200)
+        self.assertEqual(self.enqueue(blob=b64(b"different"))[2], {"error": "request_conflict"})
+        self.assertEqual(self.acknowledge(first_claim["claim_token"])[0], 200)
+        self.assertEqual(self.acknowledge(first_claim["claim_token"], result_blob=b64(b"different"))[2],
+                         {"error": "result_conflict"})
+        self.assertEqual(self.fetch()[2], expired)
+        self.assertEqual(self.enqueue(request_id="3" * 32)[2], {"error": "recoverable_capacity_exhausted"})
+        self.assertIsNone(self.claim())
+        with self.harness.db._lock:
+            rows = self.harness.db._conn.execute("SELECT blob, result_blob FROM recoverable_jobs ORDER BY id").fetchall()
+        self.assertEqual([tuple(row) for row in rows], [(b"", b""), (b"", b"second")])
+
+    @patch("muster_hub.db.MAX_RETAINED_RESULT_BYTES", 200)
+    def test_retained_byte_cap_is_independent_of_pending_and_result_count_caps(self) -> None:
+        for request_id in (self.REQUEST, "2" * 32, "3" * 32):
+            self.assertEqual(self.enqueue(request_id=request_id)[0], 200)
+            claim = self.claim()
+            status, _, reply = self.harness.json_request(
+                "POST", f"{self.ROOT}/{request_id}/ack", {
+                    "device_id": self.device, "executor_id": self.EXECUTOR,
+                    "claim_token": claim["claim_token"], "result_blob": b64(b"sealed sample" * 8),
+                },
+            )
+            self.assertEqual(status, 200, reply)
+        self.assertEqual(self.fetch()[2]["delivery"], "expired")
+        self.assertEqual(self.fetch(request_id="2" * 32)[2]["delivery"], "expired")
+        self.assertEqual(self.fetch(request_id="3" * 32)[2]["delivery"], "available")
+
+    def test_sealed_acknowledgment_keeps_the_opaque_byte_contract(self) -> None:
+        self.assertEqual(self.enqueue()[0], 200)
+        claim = self.claim()
+        opaque = b64(b"sealed sample" * 1_000)
+        status, _, reply = self.acknowledge(claim["claim_token"], result_blob=opaque)
+        self.assertEqual(status, 200, reply)
+        self.assertEqual(self.fetch()[2]["result_blob"], opaque)
 
     def test_retry_uses_the_original_request_and_only_recovers_exact_bytes(self) -> None:
         original = self.enqueue()
@@ -124,10 +225,13 @@ class RecoverableJobTests(HubTestCase):
         self.assertNotEqual(replacement["claim_token"], lost["claim_token"])
         self.assertEqual(self.acknowledge(lost["claim_token"])[2], {"error": "claim_conflict"})
         self.assertEqual(self.acknowledge(replacement["claim_token"])[0], 200)
-        self.assertEqual([row["state"] for row in self.harness.db.audit_rows()], ["queued", "claimed", "stored"])
+        self.assertEqual(
+            [row["state"] for row in self.harness.db.audit_rows()], ["queued", "claimed", "reclaimed", "stored"],
+        )
         reopened = Database(self.harness.config.db_path)
         try:
-            self.assertEqual(reopened.recoverable_result(self.device, self.REQUEST)["result_blob"], self.RESULT_BLOB)
+            digest = hashlib.sha256(bytes.fromhex(self.result_token())).digest()
+            self.assertEqual(reopened.recoverable_result(self.device, self.REQUEST, digest)["result_blob"], self.RESULT_BLOB)
             self.assertIsNone(reopened.claim_recoverable(self.EXECUTOR, "later", expiry * 10, 30_000))
         finally:
             reopened.close()
@@ -194,7 +298,10 @@ class RecoverableJobTests(HubTestCase):
         args = (self.device, self.REQUEST, self.EXECUTOR)
         with patch.object(db, "record_audit", side_effect=RuntimeError("test storage unavailable")):
             with self.assertRaises(RuntimeError):
-                db.enqueue_recoverable("change job", self.EXECUTOR, self.device, self.REQUEST, self.REQUEST_BLOB, "now")
+                db.enqueue_recoverable(
+                    "change job", self.EXECUTOR, self.device, self.REQUEST, self.REQUEST_BLOB, "now",
+                    result_read_digest=hashlib.sha256(bytes.fromhex(self.result_token())).digest(),
+                )
         self.assertEqual(self.fetch()[0], 404)
         self.assertEqual(self.enqueue()[0], 200)
         with patch.object(db, "record_audit", side_effect=RuntimeError("test storage unavailable")):
@@ -202,6 +309,8 @@ class RecoverableJobTests(HubTestCase):
                 db.claim_recoverable(self.EXECUTOR, "now", 10**14, 30_000)
         token = self.claim()["claim_token"]
         with patch.object(db, "record_audit", side_effect=RuntimeError("test storage unavailable")):
+            with self.assertRaises(RuntimeError):
+                db.claim_recoverable(self.EXECUTOR, "now", 10**14, 30_000)
             with self.assertRaises(RuntimeError):
                 db.acknowledge_recoverable(*args, token, self.RESULT_BLOB, "now")
             with self.assertRaises(RuntimeError):
@@ -232,7 +341,7 @@ class RecoverableJobTests(HubTestCase):
 
         self.assertTrue(self.harness.db.set_device_revoked(self.device, False))
         self.assertEqual(self.fetch()[2]["delivery"], "cancelled")
-        _, _, queued = self.harness.json_request("GET", f"{self.ROOT}/{second}/result?device-id={self.device}")
+        _, _, queued = self.fetch(request_id=second)
         self.assertEqual(queued["delivery"], "cancelled")
         self.assertEqual(self.acknowledge(claimed["claim_token"])[2], {"error": "claim_conflict"})
         self.assertEqual(self.enqueue()[0], 200)

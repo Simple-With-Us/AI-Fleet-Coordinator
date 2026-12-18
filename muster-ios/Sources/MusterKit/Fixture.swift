@@ -14,18 +14,18 @@ extension CompanionSnapshot {
         inFlightTitle: nil,
         services: [
             row("svc-core", "Sample Core Service", "Running, keep-running", .healthy, "On The Mac", [
-                offer("service/svc-core/start", "Start Sample Core Service", "On The Mac", "Starts the fixture row only."),
-                offer("service/svc-core/stop", "Stop Sample Core Service", "On The Mac", "Stops the fixture row only."),
-                offer("service/svc-core/restart", "Restart Sample Core Service", "On The Mac", "Restarts the fixture row only."),
+                offer("service/svc-core/start", "Start Sample Core Service", "On The Mac", "Starts the sample only."),
+                offer("service/svc-core/stop", "Stop Sample Core Service", "On The Mac", "Stops the sample only."),
+                offer("service/svc-core/restart", "Restart Sample Core Service", "On The Mac", "Restarts the sample only."),
             ]),
             row("svc-bridge", "Sample Platform Bridge", "Exited", .attention, "On The Mac", [
-                offer("service/svc-bridge/restart", "Restart Sample Platform Bridge", "On The Mac", "Restarts the fixture row only."),
+                offer("service/svc-bridge/restart", "Restart Sample Platform Bridge", "On The Mac", "Restarts the sample only."),
             ]),
         ],
         agents: [
             row("agent-launch", "Sample LaunchAgent", "Running", .healthy, "On The Mac", [
-                offer("agent/agent-launch/stop", "Stop Sample LaunchAgent", "On The Mac", "Stops the fixture row only."),
-                offer("agent/agent-launch/restart", "Restart Sample LaunchAgent", "On The Mac", "Restarts the fixture row only."),
+                offer("agent/agent-launch/stop", "Stop Sample LaunchAgent", "On The Mac", "Stops the sample only."),
+                offer("agent/agent-launch/restart", "Restart Sample LaunchAgent", "On The Mac", "Restarts the sample only."),
             ]),
             row("hog-hunter", "Sample Hog Hunter", "Read-only on the phone", .attention, "On The Mac", [
                 offer("agent/hog-hunter/stop", "Stop Hog Hunter", "On The Mac", "Not available on the phone."),
@@ -44,25 +44,25 @@ extension CompanionSnapshot {
         ],
         seatSetup: [
             row("setup-mac", "Sample Seat On The Mac", "Engine files present", .healthy, "On The Mac", []),
-            row("setup-server", "Sample Server Seat", "Inventory from the fixture spool", .healthy, "Reported by the server", []),
+            row("setup-server", "Sample Server Seat", "Sample inventory from the server", .healthy, "Reported by the server", []),
         ],
         units: [
             row("unit-status", "Server Status Timer", "Last report is overdue", .attention, "Reported by the server", [
-                offer("unit/unit-status/restart", "Restart Reporting Timer", "On The Server", "Changes the fixture row only."),
+                offer("unit/unit-status/restart", "Restart Reporting Timer", "On The Server", "Restarts the sample timer.  Check for a new report afterward."),
                 offer("unit/unit-status/logs", "Read Logs", "On The Server", "Shown once, then discarded."),
             ]),
             row("unit-app", "Sample App Unit", "failed", .attention, "Reported by the server", [
-                offer("unit/unit-app/start", "Start Sample App Unit", "On The Server", "Changes the fixture row only."),
-                offer("unit/unit-app/stop", "Stop Sample App Unit", "On The Server", "Needs a second tap.\u{00A0} Changes the fixture row only."),
+                offer("unit/unit-app/start", "Start Sample App Unit", "On The Server", "Changes the sample only."),
+                offer("unit/unit-app/stop", "Stop Sample App Unit", "On The Server", "Needs a second tap.\u{00A0} Changes the sample only."),
                 offer("redeploy/unit-app", "Redeploy Sample App", "On The Server", "Needs a second tap.\u{00A0} No application is redeployed."),
             ]),
         ],
         operatorRows: [
-            row("op-router", "Wake Router", "OK in the fixture", .healthy, "Reported by the Operator", []),
-            row("op-letters", "Letter Registry", "2 live chats in the fixture", .healthy, "Reported by the Operator", []),
+            row("op-router", "Wake Router", "OK in the sample", .healthy, "Reported by the Operator", []),
+            row("op-letters", "Letter Registry", "2 live chats in the sample", .healthy, "Reported by the Operator", []),
             row("op-pause", "Pause", "Not paused", .healthy, "Reported by the Operator", [
-                offer("listener/pause-wakes", "Pause Wakes", "On The Server", "Pauses the fixture only."),
-                offer("listener/resume", "Resume", "On The Server", "Resumes the fixture only."),
+                offer("listener/pause-wakes", "Pause Wakes", "On The Server", "Pauses sample wake delivery.  Other Operator work continues."),
+                offer("listener/resume", "Resume", "On The Server", "Resumes all paused sample Operator work."),
                 offer("test-wake/sample", "Test Wake", "On The Server", "Stays on the Mac."),
                 offer("settings/operator", "Edit Operator Settings", "On The Server", "Stays on the Mac."),
             ]),
@@ -74,18 +74,18 @@ extension CompanionSnapshot {
             row("resource-ram", "Pressure RAM Limit", "8 GiB", .healthy, "Reported by the server", []),
         ],
         updates: [
-            row("update-cli", "Fleet CLI Update", "Idle in the fixture", .healthy, "Reported by the server", [
-                offer("update/update-cli", "Run Update", "On The Server", "Marks the fixture only.\u{00A0} Nothing is upgraded."),
+            row("update-cli", "Fleet CLI Update", "Idle in the sample", .healthy, "Reported by the server", [
+                offer("update/update-cli", "Run Update", "On The Server", "Updates the sample only.\u{00A0} Nothing is upgraded."),
             ]),
         ],
         apps: [
-            row("app-diagnostics", "Sample Diagnostics", "1 fixture lane, no live pull request", .healthy, "From the paired host", [
-                offer("refresh-fleet-view", "Refresh Apps And Work", "On The Mac", "Refreshes the fixture only."),
+            row("app-diagnostics", "Sample Diagnostics", "1 sample lane, no live pull request", .healthy, "From the paired host", [
+                offer("refresh-fleet-view", "Refresh Apps And Work", "On The Mac", "Refreshes the sample only."),
             ]),
         ],
         seats: [
             row("seat-1", "Sample Seat", "Letter EE, platform Sample Platform, alive", .healthy, "From the paired host", [
-                offer("refresh-seats", "Refresh Seats", "On The Mac", "Refreshes the fixture only."),
+                offer("refresh-seats", "Refresh Seats", "On The Mac", "Refreshes the sample only."),
             ]),
             row("seat-2", "Sample Server Seat", "No session title leaves the machine", .unavailable, "Reported by the server", []),
         ],

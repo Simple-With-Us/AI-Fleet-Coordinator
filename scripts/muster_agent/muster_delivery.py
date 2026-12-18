@@ -11,6 +11,7 @@ import fcntl
 import hashlib
 import os
 import re
+import secrets
 import sqlite3
 import stat
 import time
@@ -21,13 +22,15 @@ from pathlib import Path
 from typing import Callable
 
 _DB_NAME = "delivery.sqlite3"
+_INIT_NAME = re.compile(r"\.delivery-init-[0-9a-f]{32}\.sqlite3(?:-journal)?")
 _APPLICATION_ID = 0x4D44524C
-_SCHEMA_VERSION = 1
-_MAX_SEALED_BYTES = 4 * 1024 * 1024
+_SCHEMA_VERSION = 2
+_MAX_STORED_RESULT_BYTES = 4 * 1024 * 1024
 _DEFAULT_HUB_BODY_BYTES = 4 * 1024 * 1024
-# ACK JSON has fixed fields and an executor ID of at most 128 characters, which
-# can take up to 12 bytes each when escaped. Reserve space before base64 encoding.
-_ACK_JSON_OVERHEAD_BYTES = 2 * 1024
+_MAX_HUB_BODY_BYTES = 64 * 1024 * 1024
+# Enqueue and ACK have bounded metadata, including a 128-character executor ID
+# that can take 12 bytes per character when escaped. Reserve space before base64.
+_WIRE_JSON_OVERHEAD_BYTES = 2 * 1024
 _NONCE = re.compile(r"[0-9a-f]{32}")
 _DIGEST = re.compile(r"[0-9a-f]{64}")
 
@@ -39,12 +42,36 @@ CREATE TABLE receipts (
     approval_digest TEXT NOT NULL,
     expires_at INTEGER NOT NULL,
     request_digest TEXT NOT NULL,
-    state TEXT NOT NULL CHECK (state IN ('accepted', 'quarantined', 'expired', 'result')),
+    state TEXT NOT NULL CHECK (state IN ('accepted', 'quarantined', 'expired', 'result', 'retryable')),
     sealed_result BLOB,
+    outcome TEXT,
     PRIMARY KEY (issuer, request_nonce),
-    CHECK ((sealed_result IS NOT NULL) = (state = 'result'))
+    CHECK ((sealed_result IS NOT NULL) = (state = 'result')),
+    CHECK (
+        (state = 'result' AND (outcome IS NULL OR outcome IN ('ok', 'refused', 'unknown')))
+        OR (state = 'quarantined' AND outcome IS 'unknown')
+        OR (state = 'retryable' AND outcome IS 'retryable')
+        OR (state IN ('accepted', 'expired') AND outcome IS NULL)
+    )
 )
 """
+
+
+def _upgrade_v1(db: sqlite3.Connection) -> None:
+    # Version 1 sealed outcomes were opaque and unclassified. Preserve the bytes and
+    # terminal replay barrier. Only the trust layer can determine the signed outcome.
+    db.execute("BEGIN IMMEDIATE")
+    db.execute("ALTER TABLE receipts RENAME TO receipts_v1")
+    db.execute(_SCHEMA)
+    db.execute(
+        "INSERT INTO receipts (issuer, request_nonce, approval_nonce, approval_digest, expires_at, "
+        "request_digest, state, sealed_result, outcome) SELECT issuer, request_nonce, approval_nonce, "
+        "approval_digest, expires_at, request_digest, state, sealed_result, "
+        "CASE WHEN state = 'quarantined' THEN 'unknown' END FROM receipts_v1"
+    )
+    db.execute("DROP TABLE receipts_v1")
+    db.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
+    db.execute("COMMIT")
 
 
 @dataclass(frozen=True, repr=False)
@@ -66,14 +93,33 @@ class ReceiptState(str, Enum):
     EXPIRED = "expired"
     CLOCK_UNSAFE = "clock_unsafe"
     QUARANTINED = "quarantined"
+    RETRYABLE = "retryable"
+    REQUEST_TOO_LARGE = "request_too_large"
     RESULT_TOO_LARGE = "result_too_large"
     AVAILABLE = "available"
+
+
+class ExecutionOutcome(str, Enum):
+    OK = "ok"
+    REFUSED = "refused"
+    # The verified executor can prove the attempt made no effect. No other outcome can retry.
+    RETRYABLE = "retryable"
+    UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True)
+class ExecutionResult:
+    """An authoritative callback classification, with only signed and sealed bytes if any."""
+
+    outcome: ExecutionOutcome
+    sealed_result: bytes | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
 class Receipt:
     state: ReceiptState
     sealed_result: bytes | None = field(default=None, repr=False)
+    outcome: ExecutionOutcome | None = None
 
 
 class ReceiptStoreError(Exception):
@@ -97,12 +143,10 @@ def _validate(binding: VerifiedBinding, sealed_request: bytes) -> None:
         raise ValueError("invalid receipt binding")
     if type(binding.expires_at) is not int or not 0 < binding.expires_at < 2**53:
         raise ValueError("invalid receipt expiry")
-    if not _valid_sealed_bytes(sealed_request):
+    # This is the protocol-wide bound. New execution has a separate bound based on
+    # the configured Hub, so a previously accepted request can still be looked up.
+    if type(sealed_request) is not bytes or not 0 < len(sealed_request) <= _MAX_HUB_BODY_BYTES * 3 // 4:
         raise ValueError("invalid sealed request")
-
-
-def _valid_sealed_bytes(blob: object) -> bool:
-    return type(blob) is bytes and 0 < len(blob) <= _MAX_SEALED_BYTES
 
 
 class DeliveryLedger:
@@ -115,17 +159,23 @@ class DeliveryLedger:
         self._directory = Path(directory)
         if not self._directory.is_absolute():
             raise ValueError("receipt directory must be absolute")
-        if type(hub_max_body_bytes) is not int or hub_max_body_bytes < _ACK_JSON_OVERHEAD_BYTES + 4:
-            raise ValueError("Hub body limit cannot carry a sealed result")
+        if (
+            type(hub_max_body_bytes) is not int
+            or not _WIRE_JSON_OVERHEAD_BYTES + 4 <= hub_max_body_bytes <= _MAX_HUB_BODY_BYTES
+        ):
+            raise ValueError("Hub body limit is outside the supported range")
         self._clock = clock
-        self._max_sealed_result_bytes = min(
-            _MAX_SEALED_BYTES, 3 * ((hub_max_body_bytes - _ACK_JSON_OVERHEAD_BYTES) // 4),
-        )
+        self._max_sealed_wire_bytes = 3 * ((hub_max_body_bytes - _WIRE_JSON_OVERHEAD_BYTES) // 4)
+
+    @property
+    def max_sealed_request_bytes(self) -> int:
+        """Maximum opaque request size before base64 and submission JSON."""
+        return self._max_sealed_wire_bytes
 
     @property
     def max_sealed_result_bytes(self) -> int:
         """Maximum opaque result size before base64 and acknowledgment JSON."""
-        return self._max_sealed_result_bytes
+        return min(_MAX_STORED_RESULT_BYTES, self._max_sealed_wire_bytes)
 
     def initialize(self) -> None:
         """Provision a new ledger explicitly. Existing storage is never replaced."""
@@ -133,28 +183,59 @@ class DeliveryLedger:
             if fd is None:
                 raise ReceiptStoreError("receipt store is busy")
             try:
+                self._discard_initializers(fd)
+                try:
+                    os.stat(_DB_NAME, dir_fd=fd, follow_symlinks=False)
+                except FileNotFoundError:
+                    pass
+                else:
+                    raise ReceiptStoreError("receipt store already exists")
+                name = f".delivery-init-{secrets.token_hex(16)}.sqlite3"
                 file_fd = os.open(
-                    _DB_NAME, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
+                    name, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
                     0o600, dir_fd=fd,
                 )
                 try:
                     os.fchmod(file_fd, 0o600)
-                    with closing(self._connect(fd)) as db:
+                    with closing(self._connect(fd, name)) as db:
                         db.execute("BEGIN IMMEDIATE")
                         db.execute(_SCHEMA)
                         db.execute(f"PRAGMA application_id = {_APPLICATION_ID}")
                         db.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
                         db.execute("COMMIT")
-                    # Publish durability of the initialized file before its directory entry.
-                    # Sync the descriptor returned by the exclusive creation, without reopening it.
+                    # Publish an already initialized inode without replacing an existing name.
                     os.fsync(file_fd)
-                    os.fsync(fd)
+                    os.link(name, _DB_NAME, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
                 finally:
                     os.close(file_fd)
+                    self._discard_initializers(fd)
             except (OSError, sqlite3.Error) as exc:
                 if isinstance(exc, FileExistsError):
                     raise ReceiptStoreError("receipt store already exists") from None
                 raise ReceiptStoreError("receipt store initialization failed") from None
+
+    @staticmethod
+    def _discard_initializers(fd: int) -> None:
+        """Sweep private initialization artifacts under the directory's kernel lock."""
+        try:
+            published = os.stat(_DB_NAME, dir_fd=fd, follow_symlinks=False)
+        except FileNotFoundError:
+            published = None
+        removed = False
+        for name in os.listdir(fd):
+            if not _INIT_NAME.fullmatch(name):
+                continue
+            info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600:
+                continue
+            # A crash after link and before unlink leaves two names for the published inode.
+            # Do not touch the final name or any other multiply-linked file.
+            same_as_published = published is not None and os.path.samestat(info, published)
+            if info.st_nlink == 1 or (info.st_nlink == 2 and same_as_published and name.endswith(".sqlite3")):
+                os.unlink(name, dir_fd=fd)
+                removed = True
+        if removed:
+            os.fsync(fd)
 
     @contextmanager
     def _directory_lock(self):
@@ -167,6 +248,8 @@ class DeliveryLedger:
             if info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o700:
                 raise ReceiptStoreError("receipt directory must be owned and private")
             try:
+                # The kernel releases this lock on process death. A lock-directory marker
+                # would survive SIGKILL and would need a separate, unsafe takeover decision.
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 yield None
@@ -177,9 +260,9 @@ class DeliveryLedger:
         finally:
             os.close(fd)
 
-    def _connect(self, directory_fd: int) -> sqlite3.Connection:
+    def _connect(self, directory_fd: int, name: str = _DB_NAME) -> sqlite3.Connection:
         try:
-            info = os.stat(_DB_NAME, dir_fd=directory_fd, follow_symlinks=False)
+            info = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
         except OSError:
             raise ReceiptStoreError("receipt database is unavailable") from None
         if (
@@ -187,7 +270,7 @@ class DeliveryLedger:
             or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1
         ):
             raise ReceiptStoreError("receipt database must be an owned private file")
-        path = (self._directory / _DB_NAME).as_uri()
+        path = (self._directory / name).as_uri()
         db = sqlite3.connect(f"{path}?mode=rw", uri=True, isolation_level=None, timeout=0)
         try:
             if db.execute("PRAGMA journal_mode").fetchone()[0] != "delete":
@@ -211,21 +294,24 @@ class DeliveryLedger:
                 yield None
                 return
             try:
+                self._discard_initializers(fd)
                 with closing(self._connect(fd)) as db:
-                    if (
-                        db.execute("PRAGMA application_id").fetchone()[0] != _APPLICATION_ID
-                        or db.execute("PRAGMA user_version").fetchone()[0] != _SCHEMA_VERSION
-                    ):
+                    if db.execute("PRAGMA application_id").fetchone()[0] != _APPLICATION_ID:
+                        raise ReceiptStoreError("unknown receipt database format")
+                    version = db.execute("PRAGMA user_version").fetchone()[0]
+                    if version == 1:
+                        _upgrade_v1(db)
+                    elif version != _SCHEMA_VERSION:
                         raise ReceiptStoreError("unknown receipt database format")
                     yield db
-            except sqlite3.Error:
+            except (OSError, sqlite3.Error):
                 raise ReceiptStoreError("receipt database is unavailable") from None
 
     def execute_once(
         self, binding: VerifiedBinding, sealed_request: bytes, authorize: AuthorizationGuard,
-        execute: Callable[[], bytes],
+        execute: Callable[[], ExecutionResult],
     ) -> Receipt:
-        """Persist first acceptance, then invoke a synchronous callback exactly once at most."""
+        """Persist admission before execution. Only a proven no-effect attempt can retry."""
         return self._access(binding, sealed_request, authorize, execute=execute)
 
     def lookup(
@@ -236,21 +322,22 @@ class DeliveryLedger:
 
     def record_reconciled_result(
         self, binding: VerifiedBinding, sealed_request: bytes, authorize: AuthorizationGuard,
-        sealed_result: bytes,
+        result: ExecutionResult,
     ) -> Receipt:
         """Store a caller-verified result for a quarantined request, without executing it."""
-        if not self._valid_result(sealed_result):
-            raise ValueError("invalid sealed result")
-        return self._access(binding, sealed_request, authorize, reconciled_result=sealed_result)
+        if not self._valid_execution_result(result) or result.sealed_result is None:
+            raise ValueError("invalid sealed reconciliation result")
+        return self._access(binding, sealed_request, authorize, reconciled_result=result)
 
     def _access(
         self, binding: VerifiedBinding, sealed_request: bytes, authorize: AuthorizationGuard, *,
-        execute: Callable[[], bytes] | None = None, reconciled_result: bytes | None = None,
+        execute: Callable[[], ExecutionResult] | None = None, reconciled_result: ExecutionResult | None = None,
     ) -> Receipt:
         _validate(binding, sealed_request)
         key = (binding.issuer, binding.request_nonce)
         identity = (*key, binding.approval_nonce, binding.approval_digest, binding.expires_at,
                     hashlib.sha256(sealed_request).hexdigest())
+        request_fits = len(sealed_request) <= self.max_sealed_request_bytes
         with self._database() as db:
             if db is None:
                 return Receipt(ReceiptState.BUSY)
@@ -259,16 +346,18 @@ class DeliveryLedger:
                     return Receipt(ReceiptState.REVOKED)
                 rows = db.execute(
                     "SELECT issuer, request_nonce, approval_nonce, approval_digest, expires_at, "
-                    "request_digest, state, sealed_result FROM receipts "
+                    "request_digest, state, sealed_result, outcome FROM receipts "
                     "WHERE (issuer = ? AND request_nonce = ?) OR approval_nonce = ?",
                     (*key, binding.approval_nonce),
                 ).fetchall()
                 if rows:
                     if len(rows) != 1 or tuple(rows[0])[:6] != identity:
                         return Receipt(ReceiptState.CONFLICT)
-                    return self._existing(db, key, rows[0], reconciled_result)
+                    return self._existing(db, key, rows[0], reconciled_result, execute, request_fits)
                 if execute is None:
                     return Receipt(ReceiptState.MISSING)
+                if not request_fits:
+                    return Receipt(ReceiptState.REQUEST_TOO_LARGE)
                 refused = self._clock_refusal(binding.expires_at)
                 if refused is ReceiptState.CLOCK_UNSAFE:
                     return Receipt(refused)
@@ -288,7 +377,7 @@ class DeliveryLedger:
         now = self._clock()
         if type(now) not in (int, float) or not 0 < now < 2**53:
             return ReceiptState.CLOCK_UNSAFE
-        if now > expires_at:
+        if now >= expires_at:
             return ReceiptState.EXPIRED
         return None
 
@@ -296,44 +385,80 @@ class DeliveryLedger:
         # A slow durable commit can use the last of the signed approval's window.
         refused = self._clock_refusal(expires_at)
         if refused is not None:
-            state = "expired" if refused is ReceiptState.EXPIRED else "quarantined"
-            self._set_state(db, key, state)
-            return Receipt(refused)
+            if refused is ReceiptState.EXPIRED:
+                self._set_state(db, key, "expired")
+                return Receipt(refused)
+            self._set_state(db, key, "quarantined", outcome=ExecutionOutcome.UNKNOWN)
+            return Receipt(refused, outcome=ExecutionOutcome.UNKNOWN)
         try:
-            sealed = execute()
+            result = execute()
         except Exception:
             # Callback errors may contain private detail. They never enter receipts or logs.
-            sealed = None
-        if not self._valid_result(sealed):
-            self._set_state(db, key, "quarantined")
-            return Receipt(ReceiptState.QUARANTINED)
-        self._set_state(db, key, "result", sealed)
-        return Receipt(ReceiptState.AVAILABLE, sealed)
+            result = ExecutionResult(ExecutionOutcome.UNKNOWN)
+        if not self._valid_execution_result(result):
+            result = ExecutionResult(ExecutionOutcome.UNKNOWN)
+        return self._store_execution_result(db, key, result)
 
-    def _existing(self, db, key, row, reconciled_result) -> Receipt:
+    def _existing(self, db, key, row, reconciled_result, execute, request_fits) -> Receipt:
         if row["state"] == "result":
             existing = row["sealed_result"]
-            if reconciled_result is not None and reconciled_result != existing:
+            outcome = ExecutionOutcome(row["outcome"]) if row["outcome"] is not None else None
+            if reconciled_result is not None and (
+                reconciled_result.sealed_result != existing
+                or (outcome is not None and reconciled_result.outcome is not outcome)
+            ):
                 return Receipt(ReceiptState.CONFLICT)
             if not self._valid_result(existing):
                 # The receipt may predate this limit or come from a larger Hub. Preserve it.
-                return Receipt(ReceiptState.RESULT_TOO_LARGE)
-            return Receipt(ReceiptState.AVAILABLE, existing)
+                return Receipt(ReceiptState.RESULT_TOO_LARGE, outcome=outcome)
+            return Receipt(ReceiptState.AVAILABLE, existing, outcome)
         if row["state"] == "expired":
             return Receipt(ReceiptState.EXPIRED)
+        if row["state"] == "retryable":
+            if reconciled_result is not None:
+                return Receipt(ReceiptState.CONFLICT)
+            if execute is None:
+                return Receipt(ReceiptState.RETRYABLE, outcome=ExecutionOutcome.RETRYABLE)
+            if not request_fits:
+                return Receipt(ReceiptState.REQUEST_TOO_LARGE)
+            refused = self._clock_refusal(row["expires_at"])
+            if refused is not None:
+                if refused is ReceiptState.EXPIRED:
+                    self._set_state(db, key, "expired")
+                return Receipt(refused)
+            self._set_state(db, key, "accepted")
+            return self._execute_accepted(db, key, row["expires_at"], execute)
         if reconciled_result is not None:
-            self._set_state(db, key, "result", reconciled_result)
-            return Receipt(ReceiptState.AVAILABLE, reconciled_result)
+            return self._store_execution_result(db, key, reconciled_result)
         if row["state"] == "accepted":
-            self._set_state(db, key, "quarantined")
-        return Receipt(ReceiptState.QUARANTINED)
+            self._set_state(db, key, "quarantined", outcome=ExecutionOutcome.UNKNOWN)
+        return Receipt(ReceiptState.QUARANTINED, outcome=ExecutionOutcome.UNKNOWN)
+
+    def _store_execution_result(self, db, key, result: ExecutionResult) -> Receipt:
+        if result.outcome is ExecutionOutcome.RETRYABLE:
+            self._set_state(db, key, "retryable", outcome=result.outcome)
+            return Receipt(ReceiptState.RETRYABLE, outcome=result.outcome)
+        if result.sealed_result is None:
+            self._set_state(db, key, "quarantined", outcome=result.outcome)
+            return Receipt(ReceiptState.QUARANTINED, outcome=result.outcome)
+        self._set_state(db, key, "result", result.sealed_result, result.outcome)
+        return Receipt(ReceiptState.AVAILABLE, result.sealed_result, result.outcome)
+
+    def _valid_execution_result(self, result: object) -> bool:
+        if not isinstance(result, ExecutionResult) or not isinstance(result.outcome, ExecutionOutcome):
+            return False
+        if result.outcome is ExecutionOutcome.RETRYABLE:
+            return result.sealed_result is None
+        if result.outcome is ExecutionOutcome.UNKNOWN and result.sealed_result is None:
+            return True
+        return self._valid_result(result.sealed_result)
 
     def _valid_result(self, blob: object) -> bool:
-        return type(blob) is bytes and 0 < len(blob) <= self._max_sealed_result_bytes
+        return type(blob) is bytes and 0 < len(blob) <= self.max_sealed_result_bytes
 
     @staticmethod
-    def _set_state(db, key, state, result=None) -> None:
+    def _set_state(db, key, state, result=None, outcome=None) -> None:
         db.execute(
-            "UPDATE receipts SET state = ?, sealed_result = ? WHERE issuer = ? AND request_nonce = ?",
-            (state, result, *key),
+            "UPDATE receipts SET state = ?, sealed_result = ?, outcome = ? WHERE issuer = ? AND request_nonce = ?",
+            (state, result, outcome.value if outcome is not None else None, *key),
         )

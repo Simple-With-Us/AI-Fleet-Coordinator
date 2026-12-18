@@ -1,6 +1,7 @@
 """An overlapping transport lease must never issue an overlapping execution."""
 
 import base64
+import secrets
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
@@ -8,7 +9,8 @@ from pathlib import Path
 from threading import Event
 from unittest.mock import Mock, patch
 
-from muster_agent.muster_delivery import DeliveryLedger, ReceiptState, VerifiedBinding
+from muster_agent.muster_delivery import DeliveryLedger, ExecutionOutcome, ExecutionResult, ReceiptState, VerifiedBinding
+from muster_hub.app import RESULT_TOKEN_HEADER
 
 from .support import HubTestCase, b64
 
@@ -19,9 +21,10 @@ class ExecutorDeliveryTests(HubTestCase):
         root = "/v1/recoverable-jobs"
         executor = {"executor_id": "test-executor"}
         request_id = "1" * 32
+        result_headers = {RESULT_TOKEN_HEADER: secrets.token_hex(32)}
         body = {"device_id": device, "request_id": request_id, **executor,
                 "class": "change job", "blob": b64(b"sealed request")}
-        self.assertEqual(self.harness.json_request("POST", root, body)[0], 200)
+        self.assertEqual(self.harness.json_request("POST", root, body, result_headers)[0], 200)
 
         def claim():
             status, _, reply = self.harness.json_request("POST", root + "/claim", executor)
@@ -43,7 +46,7 @@ class ExecutorDeliveryTests(HubTestCase):
             entered.set()
             if not finish.wait(10):
                 raise RuntimeError("test timed out")
-            return result
+            return ExecutionResult(ExecutionOutcome.OK, result)
 
         with tempfile.TemporaryDirectory() as path, ThreadPoolExecutor(max_workers=1) as pool:
             Path(path).chmod(0o700)
@@ -75,6 +78,8 @@ class ExecutorDeliveryTests(HubTestCase):
             duplicate.assert_not_called()
             self.assertEqual(recovered.sealed_result, result)
             self.assertEqual(ack(replacement, recovered.sealed_result), 200)
-            reply = self.harness.json_request("GET", f"{root}/{request_id}/result?device-id={device}")
+            reply = self.harness.json_request(
+                "GET", f"{root}/{request_id}/result?device-id={device}", headers=result_headers,
+            )
             self.assertEqual(reply[2]["result_blob"], b64(result))
             self.assertIsNone(claim())
