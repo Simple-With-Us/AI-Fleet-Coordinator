@@ -474,7 +474,8 @@ const shaValue=z.string().regex(/^[0-9a-f]{40}$/),positive=z.number().int().posi
 // A JSON value:  a string, a finite number, a boolean, null, or an array or plain object of JSON values.
 // A walk, not the recursive zod union this replaced, which cost most of a response's validation CPU
 // (AFC-617);  it accepts exactly the same values.  validWfV1Response already bounds the whole body to
-// depth 12, 50000 nodes and 1 MiB before any schema runs, and the walk keeps the first two as its own
+// depth 12, 50000 nodes and 1 MiB (the large blob read's 2 MiB plus headroom under its opt-in) before
+// any schema runs, and the walk keeps the first two as its own
 // limits (the byte cap belongs to that caller), so it is bounded wherever it is used.
 export function isJsonValue(value,{maxDepth=12,maxNodes=50000}={}){
   const values=[value], depths=[0]; let nodes=0;
@@ -649,7 +650,8 @@ export function validWfV1Response(action, body, args) {
  if(isHookAction(action)&&action!=='wf_environment_put')return validHookResponse(action,body,args);
 
  if(typeof action!=='string')return false;
- if(!boundedWorkflowInput(body,{maxDepth:12,maxNodes:50000,maxBytes:1048576,maxString:1048576,maxKeys:1000}))return false;
+ const largeBlobRead=action==='wf_git_blob_get'&&args&&args.allow_large_text===true;
+ if(!boundedWorkflowInput(body,{maxDepth:12,maxNodes:50000,maxBytes:largeBlobRead?2097152+4096:1048576,maxString:largeBlobRead?2097152:1048576,maxKeys:1000}))return false;
  if(action==='wf_collaborator_permission'){
   const user=z.object({id:z.number().int().positive().max(Number.MAX_SAFE_INTEGER),login:z.string().regex(/^[A-Za-z0-9_-]{1,100}(?:\[bot\])?$/).refine(v=>!metadataCredential.test(v)),type:z.enum(['User','Bot','Organization'])}).strict();
   const schema=z.object({user,permission:z.enum(['admin','write','read','none']),role_name:metadataText(100).refine(v=>v.trim().length>0).refine(v=>!metadataCredential.test(v))}).strict();
