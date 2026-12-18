@@ -1130,13 +1130,16 @@ def encode_params(params: Mapping[str, Any] | None) -> str:
 _UPLOAD_NAME_RE = re.compile(r"^[A-Za-z0-9._ -]{1,100}$")
 
 
-def multipart_body(filename: str, data: bytes, content_type: str) -> tuple[bytes, str]:
-    """A multipart/form-data body with one file part, and its Content-Type.  The file name is
-    checked against a plain-character pattern so it can never break the part header."""
+def validate_upload_name(filename: str) -> None:
     if not _UPLOAD_NAME_RE.fullmatch(filename) or filename.strip(" .") == "":
         raise UsageError(
             "the upload file name may use letters, digits, '.', '_', '-' and spaces only (1 to 100)"
         )
+
+
+def multipart_body(filename: str, data: bytes, content_type: str) -> tuple[bytes, str]:
+    """A multipart/form-data body with one file part, and its Content-Type."""
+    validate_upload_name(filename)
     if not re.fullmatch(r"[A-Za-z0-9.+-]{1,60}/[A-Za-z0-9.+-]{1,60}", content_type):
         content_type = "application/octet-stream"
     boundary = "simple-tools-" + base64.b16encode(os.urandom(12)).decode("ascii").lower()

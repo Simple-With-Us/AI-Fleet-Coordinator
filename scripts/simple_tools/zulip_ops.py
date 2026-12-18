@@ -39,6 +39,7 @@ FLAG_IDS_MAX = 20
 FLAG_NARROW_MAX = 1000
 STATUS_TEXT_MAX = 60
 UPLOAD_MAX_BYTES = 25 * 1024 * 1024  # Zulip Cloud's default max_file_upload_size_mib
+UPLOAD_MCP_MAX_BYTES = 1024 * 1024
 PRESENCE_ACTIVE_S = (
     140  # Zulip's own thresholds:  active within 140 seconds, idle within 15 minutes
 )
@@ -697,11 +698,21 @@ def upload(
     if not data:
         raise UsageError("the file is empty")
     result = agent.client.upload(filename, data, content_type)
-    url = str(result.get("url") or result.get("uri") or "")
+    return upload_result(
+        filename,
+        str(result.get("url") or result.get("uri") or ""),
+        len(data),
+        returned_filename=result.get("filename"),
+    )
+
+
+def upload_result(
+    filename: str, url: str, size: int, *, returned_filename: str | None = None
+) -> dict[str, Any]:
     return {
         "url": url,
-        "filename": result.get("filename") or filename,
-        "bytes": len(data),
+        "filename": returned_filename or filename,
+        "bytes": size,
         "markdown": "[%s](%s)" % (filename, url),
     }
 
