@@ -139,15 +139,18 @@ class DeliveryLedger:
                 )
                 try:
                     os.fchmod(file_fd, 0o600)
+                    with closing(self._connect(fd)) as db:
+                        db.execute("BEGIN IMMEDIATE")
+                        db.execute(_SCHEMA)
+                        db.execute(f"PRAGMA application_id = {_APPLICATION_ID}")
+                        db.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
+                        db.execute("COMMIT")
+                    # Publish durability of the initialized file before its directory entry.
+                    # Sync the descriptor returned by the exclusive creation, without reopening it.
+                    os.fsync(file_fd)
+                    os.fsync(fd)
                 finally:
                     os.close(file_fd)
-                with closing(self._connect(fd)) as db:
-                    db.execute("BEGIN IMMEDIATE")
-                    db.execute(_SCHEMA)
-                    db.execute(f"PRAGMA application_id = {_APPLICATION_ID}")
-                    db.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
-                    db.execute("COMMIT")
-                os.fsync(fd)
             except (OSError, sqlite3.Error) as exc:
                 if isinstance(exc, FileExistsError):
                     raise ReceiptStoreError("receipt store already exists") from None
@@ -189,6 +192,9 @@ class DeliveryLedger:
         try:
             if db.execute("PRAGMA journal_mode").fetchone()[0] != "delete":
                 raise ReceiptStoreError("unexpected receipt database journal mode")
+            # EXTRA retains SQLite's FULL commit sync and, in DELETE mode, also syncs
+            # the directory after SQLite unlinks the rollback journal. Ordinary receipt
+            # writes rely on SQLite's transaction boundaries and this connection setting.
             db.execute("PRAGMA synchronous = EXTRA")
             if db.execute("PRAGMA synchronous").fetchone()[0] != 3:
                 raise ReceiptStoreError("receipt database could not enable durable commits")

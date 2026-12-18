@@ -9,12 +9,13 @@ struct CompanionStoreHarness {
     private static let redeployOffer = "redeploy/unit-app"
 
     @MainActor
-    static func main() {
+    static func main() throws {
         let arguments = CommandLine.arguments
         guard arguments.count == 4, let defaults = UserDefaults(suiteName: arguments[2]) else {
             fatalError("Run using the harness script.")
         }
-        let store = CompanionStore(defaults: defaults, receiptArchiveURL: URL(fileURLWithPath: arguments[3]))
+        let archive = URL(fileURLWithPath: arguments[3])
+        let store = CompanionStore(defaults: defaults, receiptArchiveURL: archive)
         switch arguments[1] {
         case "prepare":
             prepare(store)
@@ -22,6 +23,10 @@ struct CompanionStoreHarness {
         case "recover": recover(store)
         case "verify":
             verify(store)
+        case "archive-prepare":
+            try prepareArchiveFailures(defaults, in: archive.deletingLastPathComponent())
+        case "archive-recover":
+            recoverArchiveFailures(defaults, in: archive.deletingLastPathComponent())
             defaults.removePersistentDomain(forName: arguments[2])
         default: fatalError("Unknown harness phase.")
         }
@@ -190,6 +195,125 @@ struct CompanionStoreHarness {
             fatalError("Missing fixture offer \(id).")
         }
         return offer
+    }
+
+    private static let bridgeRestart = "service/svc-bridge/restart"
+
+    private struct ReceiptProbe: Decodable {
+        let receipts: [ActionReceipt]
+    }
+
+    @MainActor
+    private static func prepareArchiveFailures(_ defaults: UserDefaults, in directory: URL) throws {
+        let malformed = Data("invalid fixture receipt file".utf8)
+        let corruptURL = directory.appendingPathComponent("corrupt-receipts.json")
+        try malformed.write(to: corruptURL, options: .atomic)
+        let corrupt = CompanionStore(defaults: defaults, receiptArchiveURL: corruptURL)
+        let original = corrupt.snapshot
+        corrupt.begin(offer(bridgeRestart, from: corrupt))
+        corrupt.approve()
+        expect(corrupt.plan == nil && corrupt.receipts.isEmpty && corrupt.snapshot == original,
+               "An invalid receipt archive prevents plan review and fixture changes.")
+        expect(corrupt.resultText?.contains(corruptURL.lastPathComponent) == true
+               && corrupt.resultText?.contains(directory.path) == false,
+               "The diagnostic identifies only the archive's filename.")
+        let preserved = try Data(contentsOf: corruptURL)
+        expect(preserved == malformed, "The malformed archive is preserved.")
+
+        let unreadableURL = directory.appendingPathComponent("unreadable-receipts.json")
+        try FileManager.default.createDirectory(at: unreadableURL, withIntermediateDirectories: false)
+        let unreadable = CompanionStore(defaults: defaults, receiptArchiveURL: unreadableURL)
+        unreadable.begin(offer(bridgeRestart, from: unreadable))
+        expect(unreadable.plan == nil && unreadable.resultText?.contains(unreadableURL.lastPathComponent) == true,
+               "A nonmissing receipt read error locks action controls.")
+
+        let unavailable = CompanionStore(defaults: defaults, receiptArchiveURL: nil)
+        unavailable.begin(offer(bridgeRestart, from: unavailable))
+        expect(unavailable.plan == nil && unavailable.resultText != nil, "A missing archive location locks actions.")
+
+        let changedURL = directory.appendingPathComponent("changed-receipts.json")
+        let changed = CompanionStore(defaults: defaults, receiptArchiveURL: changedURL)
+        let beforeChange = changed.snapshot
+        changed.begin(offer(bridgeRestart, from: changed))
+        guard let reviewed = changed.plan, let token = changed.beginAuthentication(for: reviewed) else {
+            fatalError("The initial archive permits plan review and exact-plan authentication.")
+        }
+        try malformed.write(to: changedURL, options: .atomic)
+        changed.finishAuthentication(for: reviewed, session: token, approved: true)
+        expect(changed.plan == nil && changed.receipts.isEmpty && changed.snapshot == beforeChange,
+               "Execution rechecks the archive after authentication and preserves the fixture.")
+        let unmodified = try Data(contentsOf: changedURL)
+        expect(unmodified == malformed, "Execution preserves the changed file.")
+
+        let initialFailureURL = directory.appendingPathComponent("initial-write-failure.json")
+        let noWrite = CompanionStore(defaults: defaults, receiptArchiveURL: initialFailureURL) { _, _ in
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
+        let beforeFailedSave = noWrite.snapshot
+        noWrite.begin(offer(bridgeRestart, from: noWrite))
+        noWrite.approve()
+        expect(noWrite.receipts.isEmpty && noWrite.snapshot == beforeFailedSave
+               && noWrite.resultText?.contains("did not run") == true,
+               "A failure to persist the original request prevents any fixture effect.")
+        expect(!FileManager.default.fileExists(atPath: initialFailureURL.path), "No unsuccessful write is treated as durable.")
+
+        let refusedURL = directory.appendingPathComponent("refused-receipts.json")
+        let refused = CompanionStore(defaults: defaults, receiptArchiveURL: refusedURL)
+        refused.begin(offer(bridgeRestart, from: refused))
+        guard let plan = refused.plan, let index = refused.snapshot.services.firstIndex(where: { $0.id == "svc-bridge" }) else {
+            fatalError("The mutating sample has a review and a service.")
+        }
+        refused.snapshot.services[index].detail = "State changed after review"
+        let beforeRefusal = refused.snapshot
+        refused.approve()
+        let recordedRefusal = receipt(bridgeRestart, from: refused)
+        expect(recordedRefusal.outcome == .refused && !recordedRefusal.isPending
+               && recordedRefusal.binding.planHash == plan.planHash && refused.snapshot == beforeRefusal,
+               "A refused mutation preserves its approved binding and has no effect.")
+
+        let finalFailureURL = directory.appendingPathComponent("final-write-failure.json")
+        var stagedID: String?
+        let finalFailure = CompanionStore(defaults: defaults, receiptArchiveURL: finalFailureURL) { data, url in
+            let candidate = try JSONDecoder().decode(ReceiptProbe.self, from: data).receipts
+            guard let receipt = candidate.first, candidate.count == 1 else {
+                fatalError("The original and final writes must use exactly one receipt.")
+            }
+            if let stagedID {
+                expect(receipt.id == stagedID && receipt.outcome == .completed,
+                       "The engine produced a terminal result on the original ID.")
+                throw CocoaError(.fileWriteOutOfSpace)
+            }
+            expect(receipt.outcome == .unknown, "Before the effect the original outcome is durably unresolved.")
+            stagedID = receipt.id
+            try data.write(to: url, options: .atomic)
+        }
+        let beforeFinalLoss = finalFailure.snapshot
+        finalFailure.begin(offer(bridgeRestart, from: finalFailure))
+        finalFailure.approve()
+        let unresolved = receipt(bridgeRestart, from: finalFailure)
+        expect(unresolved.id == stagedID && unresolved.outcome == .unknown && finalFailure.snapshot == beforeFinalLoss,
+               "A lost final write preserves the original unresolved ID and publishes no success.")
+        expect(finalFailure.resultText?.contains("outcome remains unknown") == true,
+               "A lost final write explains the uncertain result.")
+        finalFailure.begin(offer(bridgeRestart, from: finalFailure))
+        expect(finalFailure.plan == nil && finalFailure.openedReceiptID == unresolved.id,
+               "A retry opens the unresolved receipt without sending a second command.")
+    }
+
+    @MainActor
+    private static func recoverArchiveFailures(_ defaults: UserDefaults, in directory: URL) {
+        let refusedURL = directory.appendingPathComponent("refused-receipts.json")
+        let refused = CompanionStore(defaults: defaults, receiptArchiveURL: refusedURL)
+        expect(receipt(bridgeRestart, from: refused).outcome == .refused, "A committed refusal stays refused after relaunch.")
+        let lostURL = directory.appendingPathComponent("final-write-failure.json")
+        let missingFinal = CompanionStore(defaults: defaults, receiptArchiveURL: lostURL)
+        let unresolved = receipt(bridgeRestart, from: missingFinal)
+        expect(unresolved.outcome == .unknown && unresolved.reportedResultAt == nil && unresolved.observation == nil,
+               "Relaunch preserves only the original pending receipt when the final write was lost.")
+        expect(!missingFinal.canCheckStatus(unresolved), "Recovery cannot invent a result for the pending receipt.")
+        missingFinal.begin(offer(bridgeRestart, from: missingFinal))
+        expect(missingFinal.plan == nil && missingFinal.openedReceiptID == unresolved.id && missingFinal.receipts.count == 1,
+               "Relaunch quarantines the same action and cannot issue a retry.")
     }
 
     @MainActor

@@ -189,6 +189,28 @@ class RecoverableJobTests(HubTestCase):
             self.assertIsNone(self.claim())
         self.assertEqual(self.enqueue(request_id="2" * 32)[0], 200)
 
+    def test_audit_failure_rolls_back_each_transport_transition(self) -> None:
+        db = self.harness.db
+        args = (self.device, self.REQUEST, self.EXECUTOR)
+        with patch.object(db, "record_audit", side_effect=RuntimeError("test storage unavailable")):
+            with self.assertRaises(RuntimeError):
+                db.enqueue_recoverable("change job", self.EXECUTOR, self.device, self.REQUEST, self.REQUEST_BLOB, "now")
+        self.assertEqual(self.fetch()[0], 404)
+        self.assertEqual(self.enqueue()[0], 200)
+        with patch.object(db, "record_audit", side_effect=RuntimeError("test storage unavailable")):
+            with self.assertRaises(RuntimeError):
+                db.claim_recoverable(self.EXECUTOR, "now", 10**14, 30_000)
+        token = self.claim()["claim_token"]
+        with patch.object(db, "record_audit", side_effect=RuntimeError("test storage unavailable")):
+            with self.assertRaises(RuntimeError):
+                db.acknowledge_recoverable(*args, token, self.RESULT_BLOB, "now")
+            with self.assertRaises(RuntimeError):
+                db.refuse_recoverable(*args, token)
+        self.assertEqual(self.fetch()[2]["delivery"], "pending")
+        self.assertEqual(self.refuse(token)[0], 200)
+        self.assertEqual(self.refuse(token)[0], 200)
+        self.assertEqual([row["state"] for row in db.audit_rows()], ["queued", "claimed", "refused"])
+
     def test_refusal_cannot_overwrite_a_result_or_act_after_revocation(self) -> None:
         self.assertEqual(self.enqueue()[0], 200)
         token = self.claim()["claim_token"]

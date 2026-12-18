@@ -347,8 +347,18 @@ class Database:
         if row["revoked"]:
             raise DeliveryError("device_revoked")
 
+    def _audit_transition(
+        self, klass: str, state: str, device_id: str, request_id: str, host: str | None,
+    ) -> None:
+        # record_audit reenters the same RLock and uses this transaction's connection.
+        from . import audit
+
+        audit.record(self, klass=klass, state=state, device_id=device_id,
+                     request_or_job_id=request_id, host=host)
+
     def enqueue_recoverable(
-        self, klass: str, executor_id: str, device_id: str, request_id: str, blob: bytes, created_at: str
+        self, klass: str, executor_id: str, device_id: str, request_id: str, blob: bytes, created_at: str,
+        *, host: str | None = None,
     ) -> bool:
         """Return False for a byte-identical retry of the original request."""
         with self._transaction():
@@ -368,6 +378,7 @@ class Database:
                 "VALUES (?, ?, ?, ?, ?, ?)",
                 (klass, executor_id, device_id, request_id, blob, created_at),
             )
+            self._audit_transition(klass, "queued", device_id, request_id, host)
             return True
 
     def _require_pending_capacity(self, device_id: str, byte_count: int) -> None:
@@ -392,7 +403,7 @@ class Database:
             raise DeliveryError("queue_full")
 
     def claim_recoverable(
-        self, executor_id: str, claimed_at: str, now_ms: int, lease_ms: int
+        self, executor_id: str, claimed_at: str, now_ms: int, lease_ms: int, *, host: str | None = None,
     ) -> dict | None:
         with self._transaction():
             row = self._conn.execute(
@@ -411,14 +422,13 @@ class Database:
                 "WHERE id = ?",
                 (claim_token, claimed_at, expires_at, row["id"]),
             )
-            return dict(
-                row, claim_token=claim_token, claimed_at=claimed_at, lease_expires_at_ms=expires_at,
-                first_claim=row["claim_token"] is None,
-            )
+            if row["claim_token"] is None:
+                self._audit_transition(row["class"], "claimed", row["device_id"], row["request_id"], host)
+            return dict(row, claim_token=claim_token, claimed_at=claimed_at, lease_expires_at_ms=expires_at)
 
     def acknowledge_recoverable(
         self, device_id: str, request_id: str, executor_id: str, claim_token: str,
-        result_blob: bytes, completed_at: str,
+        result_blob: bytes, completed_at: str, *, host: str | None = None,
     ) -> str | None:
         """Store the sealed result with the acknowledgment. Return the class on the first write."""
         with self._transaction():
@@ -441,10 +451,12 @@ class Database:
                 "WHERE device_id = ? AND request_id = ?",
                 (result_blob, completed_at, device_id, request_id),
             )
+            self._audit_transition(row["class"], "stored", device_id, request_id, host)
             return row["class"]
 
     def refuse_recoverable(
         self, device_id: str, request_id: str, executor_id: str, claim_token: str,
+        *, host: str | None = None,
     ) -> str | None:
         """Stop redelivery of an unreadable envelope without recording an execution result."""
         with self._transaction():
@@ -466,6 +478,7 @@ class Database:
                 "UPDATE recoverable_jobs SET cancelled = 1 WHERE device_id = ? AND request_id = ?",
                 (device_id, request_id),
             )
+            self._audit_transition(row["class"], "refused", device_id, request_id, host)
             return row["class"]
 
     def recoverable_result(self, device_id: str, request_id: str) -> dict:

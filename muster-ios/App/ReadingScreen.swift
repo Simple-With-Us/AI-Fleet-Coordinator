@@ -76,6 +76,7 @@ struct ReadingScreen: View {
                 List {
                     ConnectionLine(snapshot: store.snapshot)
                     subject(row, at: tick.date)
+                    ReceiptStorageNotice(store: store)
                     if row.id == "knob-theme" && store.snapshot.connection == .fixture {
                         Section("Preview on This Device") {
                             Stepper("Interval • \(interval) minutes", value: $interval, in: 5...60, step: 5)
@@ -147,7 +148,7 @@ struct ReadingScreen: View {
                     RouteLink(route: .receipt(receipt.id)) {
                         VStack(alignment: .leading) {
                             Text(receipt.title)
-                            Text(store.needsFollowUp(receipt) ? "Check Unit" : receipt.statusLabel)
+                            Text(store.needsFollowUp(receipt) ? store.unitCheckLabel(receipt) : receipt.statusLabel)
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
@@ -173,11 +174,13 @@ struct ReadingScreen: View {
                             TextField("New CPU Weight", text: $weight)
                                 .keyboardType(.numberPad)
                             Button("Review CPU Weight") { store.begin(offer, cpuWeight: proposed) }
-                                .disabled(!(1...10_000).contains(proposed ?? 0) || row.detail == "Fixture value \(proposed ?? 0)")
+                                .disabled(store.receiptStorageWarning != nil || !(1...10_000).contains(proposed ?? 0)
+                                    || row.detail == "Fixture value \(proposed ?? 0)")
                             Text("Use 1 through 10,000.  Higher weights give busy workers a larger CPU share.")
                                 .font(.footnote).foregroundStyle(.secondary)
                         } else {
                             OfferButton(offer: offer) { store.begin(offer) }
+                                .disabled(store.receiptStorageWarning != nil)
                         }
                     } else if relevant(offer) {
                         VStack(alignment: .leading) {

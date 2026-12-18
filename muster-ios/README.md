@@ -8,7 +8,7 @@ Debug starts on a clearly labeled sample host.  Release starts disconnected.  
 
 - **Overview** opens the exact affected record.  Mark an observation reviewed without clearing the condition.  Pin any panel to return to it quickly.  An independent new reading or a changed status brings the alert back.
 - **Fleet** groups the panels by Mac, server and fleet.  Follow a process to its owner or a drift entry to its rule.  Check CPU weight, enter a value from 1 to 10,000 and inspect the old value, proposed value and affected jobs before approving.
-- **Activity** retains the request ID, reviewed plan reference, outcome and follow-up observation.  Search history by name, host, ID or state.  Logs disappear on dismissal or loss of focus.
+- **Activity** retains the request ID, reviewed plan reference, outcome and follow-up observation.  Search history by name, host, ID or state.  Logs disappear on dismissal or loss of focus.  An unreadable or externally changed receipt file locks controls.  The original request must be saved before a change can begin.  A refusal stays in Activity and a failed final save leaves the original request unresolved.
 - **Search** accepts panel names, familiar verbs, evidence and receipts.  A match opens a destination.  It cannot run an operation.
 - On a wide iPad, use the sidebar, list and detail together.  Command-1 through Command-3 open Overview, Fleet and Activity.  Command-K opens Search.  Narrow windows use a stack per tab.  Dynamic Type and VoiceOver have text alternatives to the visual status cues.
 

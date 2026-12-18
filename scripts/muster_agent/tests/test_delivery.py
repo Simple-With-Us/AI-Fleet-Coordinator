@@ -5,12 +5,13 @@ import json
 import multiprocessing
 import os
 import sqlite3
+import stat
 import tempfile
 import unittest
-from contextlib import contextmanager, nullcontext
+from contextlib import closing, contextmanager, nullcontext
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from scripts.muster_agent.muster_delivery import (
     DeliveryLedger, ReceiptState, ReceiptStoreError, VerifiedBinding,
@@ -84,6 +85,69 @@ class DeliveryLedgerTests(unittest.TestCase):
         self.addCleanup(cleanup)
         self.assertTrue(entered.wait(10), "executor never reached the durable effect")
         return process, release, outcome, effect_file
+
+    def test_initialization_syncs_committed_database_before_directory(self):
+        directory = self.directory / "new-store"
+        directory.mkdir(mode=0o700)
+        database = directory / "delivery.sqlite3"
+        ledger = DeliveryLedger(directory, clock=lambda: _NOW)
+        synced = []
+        real_sync = os.fsync
+
+        def verify_sync(fd):
+            info = os.fstat(fd)
+            if stat.S_ISREG(info.st_mode):
+                self.assertEqual((info.st_dev, info.st_ino), (database.stat().st_dev, database.stat().st_ino))
+                # Another connection sees the initialized schema at the explicit file sync.
+                with closing(sqlite3.connect(database)) as connection:
+                    self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 1)
+                    self.assertEqual(connection.execute("SELECT COUNT(*) FROM receipts").fetchone()[0], 0)
+                synced.append("database")
+            else:
+                self.assertTrue(stat.S_ISDIR(info.st_mode))
+                self.assertEqual((info.st_dev, info.st_ino), (directory.stat().st_dev, directory.stat().st_ino))
+                synced.append("directory")
+            real_sync(fd)
+
+        with patch("scripts.muster_agent.muster_delivery.os.fsync", side_effect=verify_sync):
+            ledger.initialize()
+        self.assertEqual(synced, ["database", "directory"])
+        with ledger._database() as connection:
+            self.assertEqual(connection.execute("PRAGMA journal_mode").fetchone()[0], "delete")
+            self.assertEqual(connection.execute("PRAGMA synchronous").fetchone()[0], 3)
+
+    def test_interrupted_schema_commit_leaves_unusable_file_and_never_replaces_it(self):
+        directory = self.directory / "new-store"
+        directory.mkdir(mode=0o700)
+        database = directory / "delivery.sqlite3"
+        ledger = DeliveryLedger(directory, clock=lambda: _NOW)
+        real_connect = sqlite3.connect
+
+        class FailCommit(sqlite3.Connection):
+            def execute(self, sql, parameters=()):
+                if sql == "COMMIT":
+                    raise sqlite3.OperationalError("simulated interruption before commit")
+                return super().execute(sql, parameters)
+
+        def connect(*args, **kwargs):
+            return real_connect(*args, **kwargs, factory=FailCommit)
+
+        with patch("scripts.muster_agent.muster_delivery.sqlite3.connect", side_effect=connect):
+            with self.assertRaisesRegex(ReceiptStoreError, "initialization failed"):
+                ledger.initialize()
+
+        inode = database.stat().st_ino
+        with closing(sqlite3.connect(database)) as connection:
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 0)
+            self.assertEqual(connection.execute("PRAGMA application_id").fetchone()[0], 0)
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()[0], 0)
+        run = Mock(return_value=_RESULT)
+        with self.assertRaisesRegex(ReceiptStoreError, "unknown receipt database format"):
+            ledger.execute_once(_BINDING, _REQUEST, _authorize, run)
+        with self.assertRaisesRegex(ReceiptStoreError, "already exists"):
+            ledger.initialize()
+        self.assertEqual(database.stat().st_ino, inode)
+        run.assert_not_called()
 
     def test_competing_process_cannot_execute_or_reconcile_active_receipt(self):
         process, release, outcome, effect_file = self._start_executor()

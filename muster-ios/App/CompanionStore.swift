@@ -20,6 +20,8 @@ final class CompanionStore {
     private var reportSession: UUID?
     private let defaults: UserDefaults
     private let receiptArchiveURL: URL?
+    private let writeReceiptArchive: (Data, URL) throws -> Void
+    private var persistedArchiveData: Data?
     private var archiveReadFailed = false
     private var authenticationSession: UUID?
     private var spent: Set<String> = []
@@ -27,9 +29,14 @@ final class CompanionStore {
     private var submittedFixtureJobs: Set<String>
 
     private struct ReceiptArchive: Codable {
-        let receipts: [ActionReceipt]
-        let fixtureReporter: FixtureReporter?
-        let submittedFixtureJobs: Set<String>
+        var receipts: [ActionReceipt]
+        var fixtureReporter: FixtureReporter?
+        var submittedFixtureJobs: Set<String>
+    }
+
+    private enum ReceiptArchiveError: Error {
+        case invalid
+        case changed
     }
 
     /// State of the sample remote, separate from the phone's last report and receipt list.
@@ -40,6 +47,9 @@ final class CompanionStore {
     }
 
     var isAuthenticating: Bool { authenticationSession != nil }
+    var receiptStorageWarning: String? {
+        archiveReadFailed ? Self.unreadableArchiveMessage(receiptArchiveURL) : nil
+    }
 
     enum ThemeChoice: String, CaseIterable, Identifiable {
         case light
@@ -57,25 +67,29 @@ final class CompanionStore {
         }
     }
 
-    init(defaults: UserDefaults = .standard, receiptArchiveURL: URL? = CompanionStore.defaultReceiptArchiveURL) {
+    init(
+        defaults: UserDefaults = .standard, receiptArchiveURL: URL? = CompanionStore.defaultReceiptArchiveURL,
+        writeReceiptArchive: @escaping (Data, URL) throws -> Void = CompanionStore.writeAtomically
+    ) {
         self.defaults = defaults
         self.receiptArchiveURL = receiptArchiveURL
+        self.writeReceiptArchive = writeReceiptArchive
         let stored = defaults.string(forKey: Self.themeKey)
         theme = ThemeChoice(rawValue: stored ?? "") ?? .light
         let archive: ReceiptArchive?
         if let receiptArchiveURL {
             do {
-                let data = try Data(contentsOf: receiptArchiveURL)
-                archive = try JSONDecoder().decode(ReceiptArchive.self, from: data)
-            } catch where Self.archiveIsMissing(error) {
-                archive = nil
+                let data = try Self.readArchive(at: receiptArchiveURL)
+                archive = try data.map { try Self.decodeArchive($0) }
+                persistedArchiveData = data
             } catch {
                 archive = nil
                 archiveReadFailed = true
-                resultText = "Saved action receipts could not be opened."
+                resultText = Self.unreadableArchiveMessage(receiptArchiveURL)
             }
         } else {
             archive = nil
+            archiveReadFailed = true
         }
         #if DEBUG
         receipts = archive?.receipts ?? []
@@ -98,6 +112,7 @@ final class CompanionStore {
 
     func begin(_ offer: ControlOffer, cpuWeight: Int? = nil) {
         guard plan == nil, !inFlight, !isAuthenticating else { return }
+        guard checkArchive() else { return }
         if let unresolved = receipts.first(where: { $0.offerID == offer.id && $0.isPending }) {
             openedReceiptID = unresolved.id
             return
@@ -171,7 +186,7 @@ final class CompanionStore {
     }
 
     func canCheckStatus(_ receipt: ActionReceipt) -> Bool {
-        guard snapshot.connection == .fixture, receipt.source == .fixture else { return false }
+        guard !archiveReadFailed, snapshot.connection == .fixture, receipt.source == .fixture else { return false }
         if receipt.offerID == Self.reporterRestartOffer, receipt.outcome == .unknown {
             return fixtureReporter?.jobID == receipt.id
         }
@@ -182,14 +197,15 @@ final class CompanionStore {
         guard let index = receipts.firstIndex(where: { $0.id == id }), canCheckStatus(receipts[index]) else { return }
         // The interrupted fixture job already ran. This reads its result by its original ID.
         let completionTime = fixtureReporter.flatMap { $0.jobID == id ? $0.completedAt : nil } ?? Date()
-        if receipts[index].recordFixtureOutcome(.completed, at: completionTime) {
-            submittedFixtureJobs.remove(id)
-            saveReceipts()
+        var archive = currentArchive
+        if archive.receipts[index].recordFixtureOutcome(.completed, at: completionTime) {
+            archive.submittedFixtureJobs.remove(id)
+            _ = commitArchive(archive)
         }
     }
 
     func canCheckUnit(_ receipt: ActionReceipt) -> Bool {
-        snapshot.connection == .fixture && needsFollowUp(receipt)
+        !archiveReadFailed && snapshot.connection == .fixture && needsFollowUp(receipt)
     }
 
     func checkUnit(for id: String) {
@@ -200,8 +216,8 @@ final class CompanionStore {
             receiptID: id, host: receipt.binding.host, subjectID: receipt.subjectID,
             generation: "fixture-\(id)", observedAt: Date(), state: reporter.state
         )
-        guard receipts[index].recordObservation(reading, source: .fixture) else { return }
-        saveReceipts()
+        var archive = currentArchive
+        guard archive.receipts[index].recordObservation(reading, source: .fixture), commitArchive(archive) else { return }
         applyReporterObservation(reading)
     }
 
@@ -264,8 +280,12 @@ final class CompanionStore {
     private func execute(_ reviewed: ActionPlan) {
         guard plan == reviewed, !inFlight, !isAuthenticating,
               !reviewed.needsSecondTap || secondTapArmed else { return }
-        inFlight = true
-        snapshot.inFlightTitle = reviewed.title
+        guard checkArchive() else {
+            cancelPlan()
+            return
+        }
+
+        let kind = ControlPolicy.classify(reviewed.offerID)
         let startedAt = Date()
         let approval = Approval(
             offerID: reviewed.offerID,
@@ -275,108 +295,194 @@ final class CompanionStore {
             deviceID: deviceID
         )
         let before = snapshot
+        let receipt: ActionReceipt?
+        if kind == .readRequest {
+            receipt = nil
+        } else {
+            let pending = makePendingReceipt(reviewed, id: approval.nonce, startedAt: startedAt)
+            var archive = currentArchive
+            archive.receipts.insert(pending, at: 0)
+            guard commitArchive(archive) else {
+                if let failure = resultText { resultText = failure + "\u{00A0} The action did not run." }
+                cancelPlan()
+                return
+            }
+            receipt = pending
+        }
+
+        inFlight = true
+        snapshot.inFlightTitle = reviewed.title
+        defer {
+            snapshot.inFlightTitle = nil
+            inFlight = false
+            cancelPlan()
+        }
+
         let (next, outcome) = CompanionEngine.apply(
             approval: approval, plan: reviewed, snapshot: snapshot, spent: &spent
         )
-
-        snapshot = next
-        let submitted = reviewed.offerID.hasPrefix("update/") || reviewed.offerID.hasPrefix("redeploy/")
-        let interrupted: Bool
-        if reviewed.offerID == Self.reporterRestartOffer, case .applied = outcome,
-           let unit = next.units.first(where: { $0.id == Self.reporterID }) {
-            interrupted = true
-            let state: ActionObservation.State
-            switch unit.state {
-            case .healthy: state = .running
-            case .unavailable: state = .stopped
-            case .attention: state = .needsAttention
-            }
-            fixtureReporter = FixtureReporter(jobID: approval.nonce, completedAt: Date(), state: state)
-            // The engine changed the sample host's state. The old report stays visible
-            // until the phone separately asks for and observes a new report generation.
-            snapshot.units = before.units
-            markReporterWaiting()
+        if let receipt {
+            finishRecordedAction(receipt, kind: kind, outcome: outcome, before: before, next: next)
         } else {
-            interrupted = false
-        }
-        if interrupted || submitted {
-            // These need their receipt before the phone can show a terminal result.
-            snapshot.history = before.history
-        }
-        snapshot.inFlightTitle = nil
-        snapshot.reconcileCards()
-        inFlight = false
-        plan = nil
-        secondTapArmed = false
-
-        switch outcome {
-        case .applied(let summary, let content):
-            switch ControlPolicy.classify(reviewed.offerID) {
-            case .readRequest:
+            switch outcome {
+            case .applied(let summary, _):
+                snapshot = next
+                snapshot.reconcileCards()
                 resultText = summary
-            case .sensitiveRead:
-                appendReceipt(reviewed, id: approval.nonce, startedAt: startedAt, outcome: .completed, open: false)
-                resultText = summary
-                ephemeral = content
-            default:
-                let receiptOutcome: ActionReceipt.Outcome
-                if interrupted {
-                    receiptOutcome = .unknown
-                } else if submitted {
-                    submittedFixtureJobs.insert(approval.nonce)
-                    receiptOutcome = .submitted
-                } else {
-                    receiptOutcome = .completed
-                }
-                appendReceipt(
-                    reviewed, id: approval.nonce, startedAt: startedAt,
-                    outcome: receiptOutcome, open: true
-                )
+            case .refused(let reason): resultText = reason
+            case .notKnown: resultText = "The refresh result is unknown."
             }
-        case .refused(let reason):
-            resultText = reason
-        case .notKnown:
-            appendReceipt(reviewed, id: approval.nonce, startedAt: startedAt, outcome: .unknown, open: true)
         }
     }
 
-    private func appendReceipt(
-        _ plan: ActionPlan, id: String, startedAt: Date, outcome: ActionReceipt.Outcome, open: Bool
-    ) {
+    private func makePendingReceipt(_ plan: ActionPlan, id: String, startedAt: Date) -> ActionReceipt {
         let binding = ActionReceiptBinding(id: id, offerID: plan.offerID, host: plan.host, planHash: plan.planHash)
         let subject = plan.offerID.split(separator: "/").dropFirst().first.map(String.init) ?? plan.offerID
         var receipt = ActionReceipt(
             binding: binding, title: plan.title, subjectID: subject, source: .fixture, createdAt: startedAt
         )
-        if outcome == .unknown {
-            receipt.markOutcomeUnknown()
-        } else {
-            receipt.recordFixtureOutcome(outcome, at: Date())
-        }
-        receipts.insert(receipt, at: 0)
-        saveReceipts()
-        if open { openedReceiptID = receipt.id }
+        // A quit during execution must reopen this action as unresolved. Only a
+        // separately committed outcome may replace the original receipt.
+        receipt.markOutcomeUnknown()
+        return receipt
     }
 
-    private func saveReceipts() {
-        let archive = ReceiptArchive(
-            receipts: receipts, fixtureReporter: fixtureReporter, submittedFixtureJobs: submittedFixtureJobs
-        )
-        guard let receiptArchiveURL, !archiveReadFailed else {
-            resultText = "Action receipts could not be saved.  They are available for this session."
+    private func finishRecordedAction(
+        _ pending: ActionReceipt, kind: ControlClass, outcome: ApplyOutcome,
+        before: CompanionSnapshot, next: CompanionSnapshot
+    ) {
+        var archive = currentArchive
+        var receipt = pending
+        var next = next
+        var waitsForReporter = false
+        let reportedAt = max(Date(), pending.createdAt)
+
+        switch outcome {
+        case .applied:
+            if pending.offerID == Self.reporterRestartOffer,
+               let unit = next.units.first(where: { $0.id == Self.reporterID }) {
+                let state: ActionObservation.State
+                switch unit.state {
+                case .healthy: state = .running
+                case .unavailable: state = .stopped
+                case .attention: state = .needsAttention
+                }
+                archive.fixtureReporter = FixtureReporter(jobID: pending.id, completedAt: reportedAt, state: state)
+                // Keep the old report until a separately saved observation proves that a new report appeared.
+                next.units = before.units
+                next.history = before.history
+                waitsForReporter = true
+            } else if pending.offerID.hasPrefix("update/") || pending.offerID.hasPrefix("redeploy/") {
+                archive.submittedFixtureJobs.insert(pending.id)
+                receipt.recordFixtureOutcome(.submitted, at: reportedAt)
+                next.history = before.history
+            } else {
+                receipt.recordFixtureOutcome(.completed, at: reportedAt)
+            }
+        case .refused:
+            receipt.recordFixtureOutcome(.refused, at: reportedAt)
+        case .notKnown:
+            openedReceiptID = pending.id
             return
         }
-        do {
-            try FileManager.default.createDirectory(at: receiptArchiveURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(archive)
-            #if os(iOS)
-            try data.write(to: receiptArchiveURL, options: [.atomic, .completeFileProtection])
-            #else
-            try data.write(to: receiptArchiveURL, options: .atomic)
-            #endif
-        } catch {
-            resultText = "Action receipts could not be saved.  They are available for this session."
+
+        guard let index = archive.receipts.firstIndex(where: { $0.id == pending.id }) else { return }
+        archive.receipts[index] = receipt
+        guard commitArchive(archive) else {
+            if let failure = resultText { resultText = failure + "\u{00A0} The action outcome remains unknown." }
+            openedReceiptID = pending.id
+            return
         }
+
+        if case .applied = outcome {
+            snapshot = next
+            if waitsForReporter { markReporterWaiting() }
+            snapshot.reconcileCards()
+        }
+
+        if case .applied(let summary, let content) = outcome, kind == .sensitiveRead {
+            resultText = summary
+            ephemeral = content
+        } else {
+            if case .refused(let reason) = outcome { resultText = reason }
+            openedReceiptID = receipt.id
+        }
+    }
+
+    private var currentArchive: ReceiptArchive {
+        ReceiptArchive(receipts: receipts, fixtureReporter: fixtureReporter, submittedFixtureJobs: submittedFixtureJobs)
+    }
+
+    private func checkArchive() -> Bool {
+        guard let receiptArchiveURL, !archiveReadFailed else {
+            resultText = Self.unreadableArchiveMessage(receiptArchiveURL)
+            return false
+        }
+        do {
+            guard try Self.readArchive(at: receiptArchiveURL) == persistedArchiveData else {
+                throw ReceiptArchiveError.changed
+            }
+            return true
+        } catch {
+            archiveReadFailed = true
+            resultText = Self.unreadableArchiveMessage(receiptArchiveURL)
+            return false
+        }
+    }
+
+    private func commitArchive(_ archive: ReceiptArchive) -> Bool {
+        guard checkArchive(), let receiptArchiveURL else { return false }
+        do {
+            let data = try JSONEncoder().encode(archive)
+            try writeReceiptArchive(data, receiptArchiveURL)
+            persistedArchiveData = data
+            receipts = archive.receipts
+            fixtureReporter = archive.fixtureReporter
+            submittedFixtureJobs = archive.submittedFixtureJobs
+            return true
+        } catch {
+            resultText = "Muster could not save \(receiptArchiveURL.lastPathComponent)."
+            return false
+        }
+    }
+
+    private static func readArchive(at url: URL) throws -> Data? {
+        do {
+            return try Data(contentsOf: url)
+        } catch where archiveIsMissing(error) {
+            return nil
+        }
+    }
+
+    private static func decodeArchive(_ data: Data) throws -> ReceiptArchive {
+        let archive = try JSONDecoder().decode(ReceiptArchive.self, from: data)
+        let ids = Set(archive.receipts.map(\.id))
+        guard !ids.contains(""), ids.count == archive.receipts.count else { throw ReceiptArchiveError.invalid }
+        if let reporter = archive.fixtureReporter {
+            guard archive.receipts.contains(where: {
+                $0.id == reporter.jobID && $0.source == .fixture && $0.offerID == reporterRestartOffer
+                    && ($0.outcome == .unknown || $0.outcome == .completed)
+            }) else { throw ReceiptArchiveError.invalid }
+        }
+        let submittedIDs = Set(archive.receipts.filter {
+            $0.source == .fixture && $0.outcome == .submitted
+        }.map(\.id))
+        guard archive.submittedFixtureJobs.isSubset(of: submittedIDs) else { throw ReceiptArchiveError.invalid }
+        return archive
+    }
+
+    private static func unreadableArchiveMessage(_ url: URL?) -> String {
+        guard let url else { return "The action receipt file is unavailable.  Action controls are locked." }
+        return "Muster could not read \(url.lastPathComponent).  Action controls are locked."
+    }
+
+    nonisolated private static func writeAtomically(_ data: Data, to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        #if os(iOS)
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        #else
+        try data.write(to: url, options: .atomic)
+        #endif
     }
 
     private func restoreReporterReading() {

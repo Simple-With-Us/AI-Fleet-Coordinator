@@ -55,6 +55,20 @@ final class ActionReceiptTests: XCTestCase {
         XCTAssertEqual(try roundTrip(receipt), receipt)
     }
 
+    func testDurableRefusalSettlesTheOriginalPendingReceipt() throws {
+        var receipt = makeReceipt(source: .fixture)
+        receipt.markOutcomeUnknown()
+        receipt = try roundTrip(receipt)
+        XCTAssertTrue(receipt.recordFixtureOutcome(.refused, at: approvedAt.addingTimeInterval(1)))
+        receipt = try roundTrip(receipt)
+        XCTAssertEqual(receipt.id, binding.id)
+        XCTAssertEqual(receipt.outcome, .refused)
+        XCTAssertFalse(receipt.isPending)
+        XCTAssertNil(receipt.observation)
+        XCTAssertFalse(receipt.recordFixtureOutcome(.completed, at: approvedAt.addingTimeInterval(2)))
+        XCTAssertEqual(receipt.outcome, .refused)
+    }
+
     func testObservationRejectsStaleWrongSourceOrWrongSubjectEvidence() {
         var receipt = makeReceipt(source: .fixture)
         XCTAssertFalse(receipt.recordObservation(observation(generation: "204", offset: -3), source: .fixture))

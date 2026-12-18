@@ -33,6 +33,7 @@ jobs:
         run: |
           swift test
           swift test -c release
+          MACOSX_DEPLOYMENT_TARGET=14.0 bash Tests/CompanionStoreHarness/run.sh
       - name: Build unsigned app for iPhone and iPad simulators
         working-directory: muster-ios
         run: |

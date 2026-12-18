@@ -2,6 +2,25 @@ import LocalAuthentication
 import MusterKit
 import SwiftUI
 
+extension CompanionStore {
+    func unitCheckLabel(_ receipt: ActionReceipt) -> String {
+        if receiptStorageWarning != nil { return "Check Unavailable" }
+        return canCheckUnit(receipt) ? "Check Unit" : "Reconnect to Check Unit"
+    }
+}
+
+struct ReceiptStorageNotice: View {
+    let store: CompanionStore
+
+    var body: some View {
+        if let warning = store.receiptStorageWarning {
+            Label(warning, systemImage: "lock.trianglebadge.exclamationmark")
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 struct ActivityScreen: View {
     @Bindable var store: CompanionStore
     @State private var query = ""
@@ -26,11 +45,12 @@ struct ActivityScreen: View {
         let history = matches.filter { !$0.isPending && !store.needsFollowUp($0) }
 
         List {
+            ReceiptStorageNotice(store: store)
             Picker("Show Activity", selection: $filter) {
                 ForEach(ActivityFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
-            if matches.isEmpty && audits.isEmpty && drift.isEmpty {
+            if matches.isEmpty && audits.isEmpty && drift.isEmpty && store.receiptStorageWarning == nil {
                 if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     ContentUnavailableView(
                         "No Activity", systemImage: "list.bullet.clipboard",
@@ -81,7 +101,7 @@ struct ActivityScreen: View {
                 ReceiptOutcomeLabel(receipt: receipt)
                     .font(.subheadline)
                 if store.needsFollowUp(receipt) {
-                    Label(store.canCheckUnit(receipt) ? "Check Unit" : "Reconnect to Check Unit", systemImage: "eye")
+                    Label(store.unitCheckLabel(receipt), systemImage: "eye")
                         .font(.subheadline)
                 }
                 Text(receipt.source.title + " · " + ReceiptClock.string(receipt.createdAt))
@@ -124,6 +144,7 @@ struct ReceiptScreen: View {
 
     private func receiptBody(_ receipt: ActionReceipt) -> some View {
         List {
+            ReceiptStorageNotice(store: store)
             Section {
                 Text(receipt.title)
                     .font(.title2.bold())
@@ -142,15 +163,20 @@ struct ReceiptScreen: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 } else if receipt.outcome == .unknown {
-                    Text("The result did not reach this phone.  Check the original request before trying again.")
+                    Text("Muster has no saved result for this request.  Check the original request before trying again.")
                         .foregroundStyle(.secondary)
                 }
                 if receipt.outcome == .submitted {
                     Text(receipt.source == .fixture ? "The fixture accepted the request.  Its final result is still pending." : "The request was accepted.  Its final result is still pending.")
                         .foregroundStyle(.secondary)
                 }
-                if receipt.isPending && !store.canCheckStatus(receipt) {
-                    Text("Reconnect to check this request.").foregroundStyle(.secondary)
+                if receipt.isPending && !store.canCheckStatus(receipt) && store.receiptStorageWarning == nil {
+                    if store.snapshot.connection == .disconnected {
+                        Text("Reconnect to check this request.").foregroundStyle(.secondary)
+                    } else {
+                        Text("No status lookup is available.  Keep the request ID for review on the host.")
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 if store.canCheckStatus(receipt) {
                     Button("Check Status") { store.checkStatus(for: id) }
@@ -171,7 +197,7 @@ struct ReceiptScreen: View {
                     Text("No follow-up observation has been recorded.")
                         .foregroundStyle(.secondary)
                 }
-                if store.needsFollowUp(receipt) && !store.canCheckUnit(receipt) {
+                if store.needsFollowUp(receipt) && !store.canCheckUnit(receipt) && store.receiptStorageWarning == nil {
                     Text("Reconnect to check this unit.").foregroundStyle(.secondary)
                 }
                 if store.canCheckUnit(receipt) {

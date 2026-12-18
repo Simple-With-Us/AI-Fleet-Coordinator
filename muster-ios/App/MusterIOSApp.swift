@@ -7,7 +7,9 @@ struct MusterIOSApp: App {
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("--uitest-fixture"),
            let defaults = UserDefaults(suiteName: "Muster.UI.\(UUID().uuidString)") {
-            return CompanionStore(defaults: defaults, receiptArchiveURL: nil)
+            let archive = FileManager.default.temporaryDirectory
+                .appendingPathComponent("Muster-UI-\(UUID().uuidString).json")
+            return CompanionStore(defaults: defaults, receiptArchiveURL: archive)
         }
         #endif
         return CompanionStore()

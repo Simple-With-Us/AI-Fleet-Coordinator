@@ -91,6 +91,7 @@ struct OverviewScreen: View {
             List {
                 Section {
                     ConnectionLine(snapshot: snapshot)
+                    ReceiptStorageNotice(store: store)
                     if snapshot.connection == .disconnected {
                         ContentUnavailableView("No Paired Host", systemImage: "desktopcomputer.trianglebadge.exclamationmark",
                             description: Text("Connect a trusted host to see fleet readings."))
@@ -147,6 +148,7 @@ struct OverviewScreen: View {
                         Section("Check Again") {
                             ForEach(snapshot.overviewOffers) { offer in
                                 Button(offer.title) { store.begin(offer) }
+                                    .disabled(store.receiptStorageWarning != nil)
                             }
                         }
                     }
@@ -169,7 +171,8 @@ struct OverviewScreen: View {
                         Label {
                             VStack(alignment: .leading) {
                                 Text(receipt.title)
-                                Text(store.needsFollowUp(receipt) ? (store.canCheckUnit(receipt) ? "Check Unit" : "Reconnect to Check Unit") : receipt.statusLabel).font(.subheadline).foregroundStyle(.secondary)
+                                Text(store.needsFollowUp(receipt) ? store.unitCheckLabel(receipt) : receipt.statusLabel)
+                                    .font(.subheadline).foregroundStyle(.secondary)
                             }
                         } icon: { Image(systemName: "clock") }
                     }

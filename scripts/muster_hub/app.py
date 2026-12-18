@@ -32,9 +32,12 @@ RECOVERABLE_LEASE_MS = 30_000
 MAX_ENVELOPES_PER_FETCH = 500
 MAX_ID_LEN = 128
 MAX_FINGERPRINT_LEN = 256
+MAX_JSON_DEPTH = 32
+MAX_JSON_NODES = 4_096
 JOB_CLASSES = ("read job", "change job")
 READ_REQUEST_CLASS = "read request"
 _WAKE_SLICE_SECONDS = 1.0
+_JSON_SHAPE_TOKEN = re.compile(r'["\\{}\[\]]|[^ \t\r\n"\\{}\[\],:]+')
 
 
 class ApiError(Exception):
@@ -144,6 +147,42 @@ def _decode_blob_body(body: bytes) -> bytes:
     return _decode_b64(text)
 
 
+def _check_json_limits(text: str) -> None:
+    """Bound containers, scalar values and member names before decoding the object.
+
+    The scanner skips separators and quoted content. The decoder still validates
+    JSON syntax and handles duplicate member names as before.
+    """
+    closing = []
+    quoted = False
+    escaped_at = -1
+    nodes = 0
+    for token in _JSON_SHAPE_TOKEN.finditer(text):
+        index = token.start()
+        char = text[index]
+        if quoted:
+            if index == escaped_at:
+                continue
+            if char == "\\":
+                escaped_at = index + 1
+            elif char == '"':
+                quoted = False
+            continue
+        if char in "}]":
+            if not closing or char != closing.pop():
+                raise ApiError(400, "bad_json")
+            continue
+        if char in "{[":
+            closing.append("}" if char == "{" else "]")
+            if len(closing) > MAX_JSON_DEPTH:
+                raise ApiError(413, "payload_too_large")
+        elif char == '"':
+            quoted = True
+        nodes += 1
+        if nodes > MAX_JSON_NODES:
+            raise ApiError(413, "payload_too_large")
+
+
 def _json_object(body: bytes) -> dict:
     if not body:
         raise ApiError(400, "empty_body")
@@ -151,9 +190,12 @@ def _json_object(body: bytes) -> dict:
         text = body.decode("utf-8")
     except UnicodeDecodeError:
         raise ApiError(400, "bad_utf8") from None
+    _check_json_limits(text)
     try:
         parsed = json.loads(text)
-    except json.JSONDecodeError:
+    except RecursionError:
+        raise ApiError(413, "payload_too_large") from None
+    except ValueError:
         raise ApiError(400, "bad_json") from None
     if not isinstance(parsed, dict):
         raise ApiError(400, "not_an_object")
@@ -332,7 +374,7 @@ class HubApp:
             job = claim(executor_id, utc_now())
         if job is None:
             return {"job": None}
-        if job.get("first_claim", True):
+        if "request_id" not in job:  # Recoverable transitions are audited in their DB transaction.
             handle_ms = int((time.perf_counter() - started) * 1000)
             audit.record(
                 self.db,
@@ -367,12 +409,8 @@ class HubApp:
         device_id = _required_device_id(payload.get("device_id"))
         request_id = _recoverable_id(payload.get("request_id"), "bad_request_id")
         blob = _b64_field(payload, "blob")
-        created = self.db.enqueue_recoverable(klass, executor_id, device_id, request_id, blob, utc_now())
+        created = self.db.enqueue_recoverable(klass, executor_id, device_id, request_id, blob, utc_now(), host=host)
         if created:
-            audit.record(
-                self.db, klass=klass, state="queued", device_id=device_id,
-                request_or_job_id=request_id, host=host,
-            )
             self.waiters.notify(f"job:{executor_id}")
         return {"ok": True, "request_id": request_id, "device_id": device_id}
 
@@ -380,7 +418,7 @@ class HubApp:
         executor_id = _clean_id(payload.get("executor_id"), "bad_executor_id")
 
         def claim(executor: str, claimed_at: str) -> dict | None:
-            return self.db.claim_recoverable(executor, claimed_at, _now_ms(), RECOVERABLE_LEASE_MS)
+            return self.db.claim_recoverable(executor, claimed_at, _now_ms(), RECOVERABLE_LEASE_MS, host=host)
 
         return self._next_job(executor_id, wait, host, claim)
 
@@ -390,12 +428,7 @@ class HubApp:
         device_id = _required_device_id(payload.get("device_id"))
         claim_token = _recoverable_id(payload.get("claim_token"), "bad_claim_token")
         blob = _b64_field(payload, "result_blob")
-        klass = self.db.acknowledge_recoverable(device_id, request_id, executor_id, claim_token, blob, utc_now())
-        if klass is not None:
-            audit.record(
-                self.db, klass=klass, state="stored", device_id=device_id,
-                request_or_job_id=request_id, host=host,
-            )
+        self.db.acknowledge_recoverable(device_id, request_id, executor_id, claim_token, blob, utc_now(), host=host)
         return {"ok": True, "request_id": request_id, "device_id": device_id}
 
     def refuse_recoverable_job(self, request_id: str, payload: dict, host: str) -> dict:
@@ -405,12 +438,7 @@ class HubApp:
         claim_token = _recoverable_id(payload.get("claim_token"), "bad_claim_token")
         if set(payload) != {"device_id", "executor_id", "claim_token"}:
             raise ApiError(400, "bad_refusal")
-        klass = self.db.refuse_recoverable(device_id, request_id, executor_id, claim_token)
-        if klass is not None:
-            audit.record(
-                self.db, klass=klass, state="refused", device_id=device_id,
-                request_or_job_id=request_id, host=host,
-            )
+        self.db.refuse_recoverable(device_id, request_id, executor_id, claim_token, host=host)
         return {"ok": True, "request_id": request_id, "device_id": device_id}
 
     def fetch_recoverable_result(self, request_id: str, device_id: str | None) -> dict:
