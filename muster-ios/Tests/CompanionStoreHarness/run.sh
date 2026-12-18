@@ -25,7 +25,7 @@ swiftc -D DEBUG -I "$harness_build" -L "$harness_build" -lMusterKit \
   "$muster_ios_root/Tests/CompanionStoreHarness/StoreHarness.swift" \
   -o "$harness_build/store-harness"
 
-for phase in prepare recover verify archive-prepare archive-recover; do
+for phase in prepare recover verify archive-prepare archive-recover retention-prepare retention-recover; do
   "$harness_build/store-harness" "$phase" "$harness_suite" "$harness_build/receipts.json"
 done
 

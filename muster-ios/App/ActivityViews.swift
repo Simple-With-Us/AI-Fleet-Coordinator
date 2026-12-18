@@ -33,19 +33,42 @@ struct ActivityScreen: View {
         var includesDrift: Bool { self == .all || self == .drift }
     }
 
+    private struct ReceiptSections {
+        var auditIDs: Set<String> = []
+        var observedRunning: Set<String> = []
+        var pending: [ActionReceipt] = []
+        var history: [ActionReceipt] = []
+    }
+
+    private var receiptSections: ReceiptSections {
+        var sections = ReceiptSections()
+        for receipt in store.receipts {
+            if receipt.observation?.state == .running { sections.observedRunning.insert(receipt.id) }
+            guard filter.includesActions else { continue }
+            // Index every receipt before search so a hidden match never reappears as an audit row.
+            sections.auditIDs.insert("audit-" + receipt.id)
+            guard receipt.matches(query) || receipt.id.localizedCaseInsensitiveContains(query) else { continue }
+            if receipt.isPending || store.needsFollowUp(receipt) {
+                sections.pending.append(receipt)
+            } else {
+                sections.history.append(receipt)
+            }
+        }
+        return sections
+    }
+
     var body: some View {
-        let matches = store.receipts.filter { filter.includesActions && ($0.matches(query) ||
-            $0.id.localizedCaseInsensitiveContains(query)) }
+        let sections = receiptSections
         let audits = store.snapshot.history.filter { row in
-            filter.includesActions && !store.receipts.contains(where: { row.id == "audit-" + $0.id }) &&
+            filter.includesActions && !sections.auditIDs.contains(row.id) &&
                 (query.isEmpty || [row.title, row.detail].joined(separator: " ").localizedCaseInsensitiveContains(query))
         }
         let drift = store.snapshot.drift.filter { row in
             filter.includesDrift &&
                 (query.isEmpty || [row.title, row.detail].joined(separator: " ").localizedCaseInsensitiveContains(query))
         }
-        let pending = matches.filter { $0.isPending || store.needsFollowUp($0) }
-        let history = matches.filter { !$0.isPending && !store.needsFollowUp($0) }
+        let pending = sections.pending
+        let history = sections.history
 
         List {
             ReceiptStorageNotice(store: store)
@@ -53,7 +76,7 @@ struct ActivityScreen: View {
                 ForEach(ActivityFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
-            if matches.isEmpty && audits.isEmpty && drift.isEmpty && store.receiptStorageWarning == nil {
+            if pending.isEmpty && history.isEmpty && audits.isEmpty && drift.isEmpty && store.receiptStorageWarning == nil {
                 if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     ContentUnavailableView(
                         "No Activity", systemImage: "list.bullet.clipboard",
@@ -91,8 +114,8 @@ struct ActivityScreen: View {
             }
         }
         .navigationTitle("Activity")
-        .sensoryFeedback(.success, trigger: store.receipts.compactMap(\.observation)) { before, after in
-            after.contains { reading in reading.state == .running && !before.contains(reading) }
+        .sensoryFeedback(.success, trigger: sections.observedRunning) { before, after in
+            !after.isSubset(of: before)
         }
         .searchable(text: $query, prompt: "Search Activity")
     }
@@ -162,11 +185,14 @@ struct ReceiptScreen: View {
                 ReceiptOutcomeLabel(receipt: receipt)
                     .accessibilityFocused($focus, equals: .outcome)
                 if let time = receipt.reportedResultAt {
-                    Text("Reported " + ReceiptClock.string(time))
+                    let acknowledgement = receipt.outcome == .submitted ||
+                        (receipt.source == .fixture && receipt.outcome == .unknown)
+                    Text((acknowledgement ? "Accepted " : "Reported ") + ReceiptClock.string(time))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                } else if receipt.outcome == .unknown {
-                    Text("Muster has no saved result for this request.  Check the original request before trying again.")
+                }
+                if receipt.outcome == .unknown && (receipt.source == .fixture || receipt.reportedResultAt == nil) {
+                    Text("Muster has no confirmed final result.  Check the original request before trying again.")
                         .foregroundStyle(.secondary)
                 }
                 if receipt.outcome == .submitted {

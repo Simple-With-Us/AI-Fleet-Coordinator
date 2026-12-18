@@ -129,9 +129,9 @@ public struct ActionReceipt: Codable, Equatable, Identifiable, Sendable {
         outcome = .inFlight
     }
 
-    /// The client lost its answer. This local transition sets no host result timestamp.
+    /// The result is unconfirmed. This local transition preserves a prior acknowledgement time.
     public mutating func markOutcomeUnknown() {
-        guard outcome == .inFlight else { return }
+        guard outcome == .inFlight || outcome == .submitted else { return }
         outcome = .unknown
     }
 
@@ -171,7 +171,12 @@ public struct ActionReceipt: Codable, Equatable, Identifiable, Sendable {
 
     private mutating func record(_ newOutcome: Outcome, at date: Date) -> Bool {
         guard outcome.isPending, newOutcome != .inFlight, date >= createdAt else { return false }
-        if let reportedResultAt, date <= reportedResultAt { return false }
+        if let reportedResultAt {
+            // The synchronous sample executor may submit and complete within one clock tick.
+            let simultaneousFixtureCompletion = source == .fixture && outcome == .submitted
+                && newOutcome == .completed && date == reportedResultAt
+            guard date > reportedResultAt || simultaneousFixtureCompletion else { return false }
+        }
         outcome = newOutcome
         reportedResultAt = date
         return true

@@ -26,12 +26,19 @@ final class CompanionStore {
     private var authenticationSession: UUID?
     private var spent: Set<String> = []
     private var fixtureReporter: FixtureReporter?
-    private var submittedFixtureJobs: Set<String>
+    private var submittedFixtureResults: [String: FixtureSubmissionResult]
 
     private struct ReceiptArchive: Codable {
         var receipts: [ActionReceipt]
         var fixtureReporter: FixtureReporter?
-        var submittedFixtureJobs: Set<String>
+        var submittedFixtureResults: [String: FixtureSubmissionResult]?
+        // The old schema recorded IDs without a host result. Decode it for validation only.
+        var submittedFixtureJobs: Set<String>? = nil
+
+        var results: [String: FixtureSubmissionResult] {
+            get { submittedFixtureResults ?? [:] }
+            set { submittedFixtureResults = newValue }
+        }
     }
 
     private enum ReceiptArchiveError: Error {
@@ -44,6 +51,11 @@ final class CompanionStore {
         let jobID: String
         let completedAt: Date
         let state: ActionObservation.State
+    }
+
+    private struct FixtureSubmissionResult: Codable {
+        let binding: ActionReceiptBinding
+        let completedAt: Date
     }
 
     var isAuthenticating: Bool { authenticationSession != nil }
@@ -94,13 +106,13 @@ final class CompanionStore {
         #if DEBUG
         receipts = archive?.receipts ?? []
         fixtureReporter = archive?.fixtureReporter
-        submittedFixtureJobs = archive?.submittedFixtureJobs ?? []
+        submittedFixtureResults = archive?.results ?? [:]
         snapshot = .fixture
         restoreReporterReading()
         #else
         receipts = archive?.receipts.filter { $0.source == .host } ?? []
         fixtureReporter = nil
-        submittedFixtureJobs = []
+        submittedFixtureResults = [:]
         snapshot = .disconnected
         #endif
     }
@@ -186,28 +198,36 @@ final class CompanionStore {
     }
 
     func needsFollowUp(_ receipt: ActionReceipt) -> Bool {
-        receipt.source == .fixture && receipt.offerID == Self.reporterRestartOffer
-            && receipt.outcome == .completed && receipt.observation == nil
-            && fixtureReporter?.jobID == receipt.id
+        Self.awaitsReporterObservation(receipt) && fixtureReporter?.jobID == receipt.id
     }
 
     func canCheckStatus(_ receipt: ActionReceipt) -> Bool {
-        guard !archiveReadFailed, snapshot.connection == .fixture, receipt.source == .fixture else { return false }
-        if receipt.offerID == Self.reporterRestartOffer, receipt.outcome == .unknown {
-            return fixtureReporter?.jobID == receipt.id
-        }
-        return receipt.outcome == .submitted && submittedFixtureJobs.contains(receipt.id)
+        fixtureCompletionTime(for: receipt) != nil
     }
 
     func checkStatus(for id: String) {
-        guard let index = receipts.firstIndex(where: { $0.id == id }), canCheckStatus(receipts[index]) else { return }
-        // The interrupted fixture job already ran. This reads its result by its original ID.
-        let completionTime = fixtureReporter.flatMap { $0.jobID == id ? $0.completedAt : nil } ?? Date()
+        guard let index = receipts.firstIndex(where: { $0.id == id }),
+              let completionTime = fixtureCompletionTime(for: receipts[index]) else { return }
         var archive = currentArchive
-        if archive.receipts[index].recordFixtureOutcome(.completed, at: completionTime) {
-            archive.submittedFixtureJobs.remove(id)
-            _ = commitArchive(archive)
+        var receipt = archive.receipts[index]
+        guard receipt.recordFixtureOutcome(.completed, at: completionTime) else { return }
+        // A newly settled receipt belongs in the retention window even when the host
+        // completed it long ago. Its source timestamp remains the original one.
+        archive.receipts.remove(at: index)
+        archive.receipts.insert(receipt, at: 0)
+        archive.results.removeValue(forKey: id)
+        _ = commitArchive(archive)
+    }
+
+    private func fixtureCompletionTime(for receipt: ActionReceipt) -> Date? {
+        guard !archiveReadFailed, snapshot.connection == .fixture, receipt.source == .fixture else { return nil }
+        if receipt.offerID == Self.reporterRestartOffer, receipt.outcome == .unknown,
+           let reporter = fixtureReporter, reporter.jobID == receipt.id {
+            return reporter.completedAt
         }
+        guard receipt.outcome == .submitted, let result = submittedFixtureResults[receipt.id],
+              Self.matchesSubmission(result, receipt: receipt) else { return nil }
+        return result.completedAt
     }
 
     func canCheckUnit(_ receipt: ActionReceipt) -> Bool {
@@ -324,11 +344,16 @@ final class CompanionStore {
             cancelPlan()
         }
 
+        let submittedAt = Date()
         let (next, outcome) = CompanionEngine.apply(
             approval: approval, plan: reviewed, snapshot: snapshot, spent: &spent
         )
+        let completedAt = Date()
         if let receipt {
-            finishRecordedAction(receipt, kind: kind, outcome: outcome, before: before, next: next)
+            finishRecordedAction(
+                receipt, kind: kind, outcome: outcome, before: before, next: next,
+                submittedAt: submittedAt, completedAt: completedAt
+            )
         } else {
             switch outcome {
             case .applied(let summary, _):
@@ -355,13 +380,16 @@ final class CompanionStore {
 
     private func finishRecordedAction(
         _ pending: ActionReceipt, kind: ControlClass, outcome: ApplyOutcome,
-        before: CompanionSnapshot, next: CompanionSnapshot
+        before: CompanionSnapshot, next: CompanionSnapshot, submittedAt: Date, completedAt: Date
     ) {
         var archive = currentArchive
         var receipt = pending
         var next = next
         var waitsForReporter = false
-        let reportedAt = max(Date(), pending.createdAt)
+        guard completedAt >= pending.createdAt else {
+            openedReceiptID = pending.id
+            return
+        }
 
         switch outcome {
         case .applied:
@@ -373,20 +401,23 @@ final class CompanionStore {
                 case .unavailable: state = .stopped
                 case .attention: state = .needsAttention
                 }
-                archive.fixtureReporter = FixtureReporter(jobID: pending.id, completedAt: reportedAt, state: state)
+                archive.fixtureReporter = FixtureReporter(jobID: pending.id, completedAt: completedAt, state: state)
                 // Keep the old report until a separately saved observation proves that a new report appeared.
                 next.units = before.units
                 next.history = before.history
                 waitsForReporter = true
             } else if pending.offerID.hasPrefix("update/") || pending.offerID.hasPrefix("redeploy/") {
-                archive.submittedFixtureJobs.insert(pending.id)
-                receipt.recordFixtureOutcome(.submitted, at: reportedAt)
+                // The sample executor has produced a result. The phone exposes it only
+                // when checking the original submission, with the time recorded here.
+                if completedAt >= submittedAt, receipt.recordFixtureOutcome(.submitted, at: submittedAt) {
+                    archive.results[pending.id] = FixtureSubmissionResult(binding: pending.binding, completedAt: completedAt)
+                }
                 next.history = before.history
             } else {
-                receipt.recordFixtureOutcome(.completed, at: reportedAt)
+                receipt.recordFixtureOutcome(.completed, at: completedAt)
             }
         case .refused:
-            receipt.recordFixtureOutcome(.refused, at: reportedAt)
+            receipt.recordFixtureOutcome(.refused, at: completedAt)
         case .notKnown:
             openedReceiptID = pending.id
             return
@@ -416,7 +447,9 @@ final class CompanionStore {
     }
 
     private var currentArchive: ReceiptArchive {
-        ReceiptArchive(receipts: receipts, fixtureReporter: fixtureReporter, submittedFixtureJobs: submittedFixtureJobs)
+        ReceiptArchive(
+            receipts: receipts, fixtureReporter: fixtureReporter, submittedFixtureResults: submittedFixtureResults
+        )
     }
 
     private func checkArchive() -> Bool {
@@ -438,13 +471,14 @@ final class CompanionStore {
 
     private func commitArchive(_ archive: ReceiptArchive) -> Bool {
         guard checkArchive(), let receiptArchiveURL else { return false }
+        let archive = Self.retainingRecentFixtureReceipts(in: archive)
         do {
             let data = try JSONEncoder().encode(archive)
             try writeReceiptArchive(data, receiptArchiveURL)
             persistedArchiveData = data
             receipts = archive.receipts
             fixtureReporter = archive.fixtureReporter
-            submittedFixtureJobs = archive.submittedFixtureJobs
+            submittedFixtureResults = archive.results
             return true
         } catch {
             resultText = "Muster could not save \(receiptArchiveURL.lastPathComponent)."
@@ -461,7 +495,7 @@ final class CompanionStore {
     }
 
     private static func decodeArchive(_ data: Data) throws -> ReceiptArchive {
-        let archive = try JSONDecoder().decode(ReceiptArchive.self, from: data)
+        var archive = try JSONDecoder().decode(ReceiptArchive.self, from: data)
         let ids = Set(archive.receipts.map(\.id))
         guard !ids.contains(""), ids.count == archive.receipts.count else { throw ReceiptArchiveError.invalid }
         if let reporter = archive.fixtureReporter {
@@ -470,11 +504,58 @@ final class CompanionStore {
                     && ($0.outcome == .unknown || $0.outcome == .completed)
             }) else { throw ReceiptArchiveError.invalid }
         }
-        let submittedIDs = Set(archive.receipts.filter {
+        let submitted = Dictionary(uniqueKeysWithValues: archive.receipts.filter {
             $0.source == .fixture && $0.outcome == .submitted
-        }.map(\.id))
-        guard archive.submittedFixtureJobs.isSubset(of: submittedIDs) else { throw ReceiptArchiveError.invalid }
+        }.map { ($0.id, $0) })
+        guard archive.submittedFixtureJobs?.isSubset(of: submitted.keys) != false else {
+            throw ReceiptArchiveError.invalid
+        }
+        archive.submittedFixtureJobs = nil
+        for (id, result) in archive.results {
+            guard let receipt = submitted[id], result.binding == receipt.binding else { throw ReceiptArchiveError.invalid }
+            if !matchesSubmission(result, receipt: receipt) {
+                archive.results.removeValue(forKey: id)
+            }
+        }
+        for index in archive.receipts.indices {
+            let receipt = archive.receipts[index]
+            if submitted[receipt.id] != nil && archive.results[receipt.id] == nil {
+                archive.receipts[index].markOutcomeUnknown()
+            }
+        }
+        return retainingRecentFixtureReceipts(in: archive)
+    }
+
+    private static func matchesSubmission(_ result: FixtureSubmissionResult, receipt: ActionReceipt) -> Bool {
+        guard result.binding == receipt.binding, let acknowledgedAt = receipt.reportedResultAt else { return false }
+        return acknowledgedAt >= receipt.createdAt && result.completedAt >= acknowledgedAt
+    }
+
+    private static func retainingRecentFixtureReceipts(in archive: ReceiptArchive) -> ReceiptArchive {
+        var archive = archive
+        let proofID = latestReporterProof(in: archive.receipts)?.id
+        let reporterID = archive.fixtureReporter?.jobID
+        var remaining = 100
+        archive.receipts = archive.receipts.filter { receipt in
+            if receipt.source == .host || receipt.isPending || awaitsReporterObservation(receipt)
+                || receipt.id == proofID || receipt.id == reporterID {
+                return true
+            }
+            guard remaining > 0 else { return false }
+            remaining -= 1
+            return true
+        }
         return archive
+    }
+
+    private static func awaitsReporterObservation(_ receipt: ActionReceipt) -> Bool {
+        receipt.source == .fixture && receipt.offerID == reporterRestartOffer
+            && receipt.outcome == .completed && receipt.observation == nil
+    }
+
+    private static func latestReporterProof(in receipts: [ActionReceipt]) -> ActionReceipt? {
+        receipts.filter { $0.source == .fixture && $0.offerID == reporterRestartOffer && $0.observation != nil }
+            .max { ($0.observation?.observedAt ?? .distantPast) < ($1.observation?.observedAt ?? .distantPast) }
     }
 
     private static func unreadableArchiveMessage(_ url: URL?) -> String {
@@ -493,7 +574,7 @@ final class CompanionStore {
 
     private func restoreReporterReading() {
         let reporterReceipts = receipts.filter { $0.source == .fixture && $0.offerID == Self.reporterRestartOffer }
-        if let observation = reporterReceipts.lazy.compactMap(\.observation).first {
+        if let observation = Self.latestReporterProof(in: reporterReceipts)?.observation {
             applyReporterObservation(observation)
         }
         if let receipt = reporterReceipts.first, receipt.observation == nil,

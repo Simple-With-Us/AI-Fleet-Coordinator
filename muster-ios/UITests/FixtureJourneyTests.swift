@@ -9,6 +9,11 @@ final class FixtureJourneyTests: XCTestCase {
     @MainActor
     func testReporterIssueOpensReviewWithTheReportedUnitAndScope() {
         let app = launchFixture()
+        for (panel, title) in [("services", "Mac"), ("serverStatus", "Server")] {
+            let host = element("overview.host." + panel, in: app)
+            XCTAssertTrue(host.waitForExistence(timeout: 30))
+            XCTAssertTrue(host.label.contains(title), host.label)
+        }
         let timer = element("reading.serverStatus.unit-status", in: app)
         seek(timer, in: element("overview.list", in: app))
         XCTAssertLessThan(timer.frame.height, app.frame.height * 0.4,
@@ -156,11 +161,20 @@ final class FixtureJourneyTests: XCTestCase {
     private func waitForValue(
         _ value: String, on element: XCUIElement, file: StaticString = #filePath, line: UInt = #line
     ) {
-        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value),
-                                                    object: element)
-        if XCTWaiter.wait(for: [expectation], timeout: 20) != .completed {
+        // A single remote accessibility snapshot can outlast XCTWaiter's deadline.
+        // Inspect the value returned by the snapshot, including the final one.
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(45))
+        var observed: String?
+        repeat {
+            observed = element.value as? String
+            if observed == value { return }
+            if clock.now >= deadline { break }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.25))
+        } while clock.now < deadline
+        if observed != value {
             capture("Unexpected Selection State")
-            XCTFail("Expected accessibility value '\(value)'.  Observed \(element.debugDescription)",
+            XCTFail("Expected accessibility value '\(value)'.  Observed '\(observed ?? "missing")'.",
                     file: file, line: line)
         }
     }

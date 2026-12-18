@@ -16,7 +16,9 @@ Debug starts on a clearly labeled sample host.  Release starts disconnected.  
 
 1. Open **Server Status Timer** from Overview.  The report is 53 minutes old and a separate sample probe says the user timer stopped.  Review its scope and restart.  Simulate approval in Debug.  On **Outcome Unknown**, leave and reopen Muster.  **Check Status** retrieves the same sample request.  **Check Unit** separately establishes the next report generation.  The other failed unit must remain visible.
 2. Open **Seats**, then **Compare Seats**.  Review differences, switch to all checks and inspect a rule.  Rotate or resize while filtered.  Review the next drift without losing the selection.  The sample does not share seat data.  A permitted manual handoff contains the seat ID and rule ID only.
-3. Submit an update, leave the app, and recover the same request in Activity.  A submitted request must never appear as an observed successful update.  Disconnecting clears the report session and keeps the receipt archive.  Disconnecting does not revoke a trusted device.
+3. Submit an update, leave the app, and recover the same request in Activity.  Check Status uses the completion time saved with the original sample result.  An older submission with no matching result stays unresolved.  A submitted request must never appear as an observed successful update.  Disconnecting clears the report session and keeps the receipt archive.  Disconnecting does not revoke a trusted device.
+
+The archive retains 100 recent resolved sample actions, plus pending requests, the active reporting job and the most recent reporter proof.  This limit does not remove host receipts.  Activity shows one entry per matching receipt and separates reported actions from drift.
 
 ## Integration Boundaries
 

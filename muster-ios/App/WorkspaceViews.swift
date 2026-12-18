@@ -88,6 +88,7 @@ struct Timestamp: View {
 struct OverviewScreen: View {
     let store: CompanionStore
     @Environment(WorkspacePreferences.self) private var preferences
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var includeReviewed = false
 
     var body: some View {
@@ -216,22 +217,25 @@ struct OverviewScreen: View {
         let oldest = rows.compactMap(\.observation).min { $0.collectedAt < $1.collectedAt }
         let affected = rows.filter { $0.displayState(at: now) != .healthy }.count
         return RouteLink(route: .panel(panel)) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    Label(label, systemImage: symbol).font(.headline)
-                        .fixedSize(horizontal: true, vertical: false)
-                    Spacer(minLength: 4)
-                    hostStatus(affected, total: rows.count, oldest: oldest, now: now)
-                        .fixedSize(horizontal: true, vertical: true)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Label(label, systemImage: symbol).font(.headline)
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .frame(width: 26).foregroundStyle(.tint).accessibilityHidden(true)
+                if textSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(label).font(.headline)
+                        hostStatus(affected, total: rows.count, oldest: oldest, now: now)
+                    }
+                } else {
+                    Text(label).font(.headline).layoutPriority(1)
+                    Spacer(minLength: 0)
                     hostStatus(affected, total: rows.count, oldest: oldest, now: now)
                 }
             }
-            .frame(minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
         }
+        .accessibilityIdentifier("overview.host.\(panel.id)")
     }
 
     private func hostStatus(_ affected: Int, total: Int, oldest: ObservationStamp?, now: Date) -> some View {
