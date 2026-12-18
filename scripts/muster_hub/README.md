@@ -75,41 +75,13 @@ Refusal statuses: 400 bad input, 403 revoked device, 404 unknown device or missi
 
 ## Jobs, Read Requests And The Pull Queue
 
-Legacy read requests and server jobs share one pull queue, differentiated by class (`read request`, `read job`, `change job`) and addressed to an executor id.  `GET /v1/jobs/next` claims exactly one job per call, oldest first, and marks it claimed.  Legacy claimants have no completion endpoint.  Replay protection and job state live inside the sealed blobs and in the executors' own ledgers.
-
-## Recoverable Delivery
-
-The opt-in `/v1/recoverable-jobs` queue uses a separate SQLite table.  Legacy submissions and claims stay in the legacy queue across schema upgrades.  Use these routes only with executors that durably deduplicate each signed request and can recover or replay a sealed result after restart.
-
-| Route | Request And Response |
-| --- | --- |
-| `POST /v1/recoverable-jobs` | JSON `device_id`, `request_id`, `executor_id`, `class`, `blob` (sealed bytes as base64) and the separate `X-Muster-Result-Token` header.  Each client-generated `request_id` is 32 lowercase hex characters, unique for that device and transport submission.  Generate 32 independent random bytes per job with the operating system CSPRNG and send them as 64 lowercase hex characters in the header.  Save the original ciphertext, id and token before submitting so a lost response can be retried exactly.  A matching retry returns the same acknowledgment and creates no second job.  Changing the class, executor, ciphertext or token under that id returns `409 request_conflict`.  Reusing a token for a different request returns `409 result_token_reused`. |
-| `POST /v1/recoverable-jobs/claim?wait=<seconds>` | JSON `executor_id`.  Returns `job: null` or the oldest available request, with its `request_id`, `device_id`, `class`, `blob`, `claim_token`, `created_at`, `claimed_at` and `lease_expires_at_ms` (Unix milliseconds).  One claim token is current at a time.  After 30 seconds the same request is eligible for another claim with a new token. |
-| `POST /v1/recoverable-jobs/<request_id>/ack` | JSON `device_id`, `executor_id`, `claim_token`, `result_blob` (signed result sealed to the requesting device, as base64).  Stores the result and ends delivery in one durable transaction.  Retry with the same token and identical bytes after a lost response.  A replacement claim invalidates the old token (`409 claim_conflict`).  An acknowledgment using the current token can still land after its lease expires if no replacement claim has won.  An already stored result cannot be replaced (`409 result_conflict`). |
-| `POST /v1/recoverable-jobs/<request_id>/refuse` | JSON `device_id`, `executor_id`, `claim_token` only.  Use the current claim to stop redelivery of a permanently unreadable envelope that cannot produce a signed result.  The same token can retry.  A stale token cannot stop a later claim and a refusal cannot replace a stored result.  Delivery becomes `cancelled` and the outcome remains unknown. |
-| `GET /v1/recoverable-jobs/<request_id>/result?device-id=<device_id>` | Supply the original `X-Muster-Result-Token` header.  Returns `device_id`, `request_id`, and `delivery` (`pending`, `available`, `expired`, or `cancelled`).  `available` includes the original `result_blob` and `completed_at`.  `expired` includes only the completion time as transport metadata.  The caller can check with its saved id and token after a lost response.  Missing and incorrect capabilities get the same `404 unknown_request` as a missing request. |
-
-Use refusal only for an envelope that cannot be authenticated or decoded with the correct keys.  Leave a transient verification failure pending.  If execution could have started, reconcile the original request in the executor ledger and return a signed result, including an unknown outcome when necessary.  Never use cancellation as proof of nonexecution.
-
-Set `DeliveryLedger(hub_max_body_bytes=...)` to the Hub’s HTTP request limit.  The default permits 3,144,192 sealed result bytes after reserving 2 KiB for the acknowledgment metadata and allowing for base64 expansion.  A larger new result puts the request in quarantine.  An existing result above a reduced limit stays intact and returns `result_too_large` until the original bytes can be delivered.
-
-Lease expiry can overlap an executor's work.  Verify the sealed request and record first acceptance of its verified identity durably under the executor's execution lock before any mutation can start.  On redelivery, return the previously recorded signed result or reconcile using the same acceptance record.  If the result is still ambiguous, return a signed unknown outcome under the executor's own protocol.  A fresh lease grants no new authority to execute the mutation.  Persist the final sealed result before acknowledgment so it can be posted again after restart.  The phone verifies that the response belongs to its original signed request and approval before displaying any outcome.  HTTP status, claim tokens and the Hub's `delivery` field prove only transport state.  The Hub stores and returns the signed ciphertext without parsing or verifying it, and its shared transport bearer does not authenticate device or executor identities.
-
-A registered, active device is required to submit or fetch a result.  Local Hub revocation atomically cancels its pending and leased requests, and blocks further claims, acknowledgments and result reads for that device.  Re-enabling the row does not requeue cancelled requests.  A cancelled delivery does not establish whether an executor already acted.  Hosts still enforce signed trust-list revocation and approval expiry independently.
-
-The Hub commits the queued, first claimed, reclaimed, stored and refused audit rows in the same SQLite transaction as the corresponding delivery change.  If an audit insert fails, that change rolls back.  Identical retries add no audit row.  Before decoding, JSON requests are capped at 32 container levels, 4,096 nodes, 256 characters per member name and 8,192 characters per scalar in the JSON text.  Each route’s top-level opaque base64 field uses the whole-request byte limit.
-
-Pending delivery has a limit of 32 jobs and 16 MiB of sealed request bytes per registered device, and 256 jobs and 64 MiB Hub-wide.  Both queued and leased requests count.  Acknowledgment, permanent transport refusal or revocation releases pending capacity.  Exact retries still return the original submission acknowledgment at capacity, and conflicting retries still return `409 request_conflict`.  A new request past the device limit gets `429 device_queue_full`.  A new request past the Hub-wide limit gets `503 queue_full`.  The HTTP body limit also applies to every call.
-
-Completed and cancelled requests release their request bodies.  The Hub retains up to 256 result bodies and 64 MiB total, preferring the newly acknowledged result and evicting older bodies when needed.  Permanent reservations retain the device and request id plus digests for deduplication and exact acknowledgment retries.  At 65,536 allocated records the Hub returns `503 recoverable_capacity_exhausted` for new requests and continues to accept matching retries.  An expired result stays expired on retry.  Schema version 3 preserves older reservations and blocks result reads for jobs that never established a capability.  The Hub persists only a SHA-256 digest of the result token and keeps it out of delivery responses and audit rows.
-
-The shared bearer still permits callers to consume pending capacity using metadata for an active registered device.  The result capability protects result lookup.  The executor and requester still verify the signed request and result independently.
+Read requests and server jobs share one pull queue, differentiated by class (`read request`, `read job`, `change job`) and addressed to an executor id.  `GET /v1/jobs/next` claims exactly one job per call, oldest first, and marks it claimed;  this build has no hub-side completion endpoint.  Replay protection and job state live inside the sealed blobs and in the executors' own ledgers, which is where the design puts them.
 
 ## Hub Audit Rows
 
 Exactly the design's fields: time, device id, request or job id, host, class (read request | read job | change job | trust list), state, and durations.  Never an action, a target, a plan or a result.  `muster_hub/audit.py` validates every row against that contract and refuses anything else, and the schema itself carries only those seven columns.  Envelope movements, heartbeats, device registrations and health checks are deliberately not audited: the audit exists for Action History's request, job and trust rows, and the less the hostile hub stores about sealed traffic, the better.
 
-States include `queued` and `claimed` for requests and jobs, `reclaimed` for a replacement recoverable lease, `stored` for a result or trust list, and `refused` for an identified refusal.
+States: `queued` and `claimed` for requests and jobs, `stored` for trust lists, `refused` reserved for refusals that carry an id.
 
 ## Devices, Pairing And Revocation
 
@@ -118,7 +90,7 @@ Device ids follow the design's shape: `d-` followed by 24 lowercase hex characte
 ## Decisions (ambiguities resolved fail-closed)
 
 - **Read-request delivery.** The endpoint list has no read-request fetch, so read requests ride the same pull queue as jobs, addressed to the publisher's executor id.  Any other reading left them permanently undeliverable.
-- **Legacy claims are final.** Legacy callers keep their original claim behavior.  Recoverable delivery requires both the sender and executor to use the opt-in routes.
+- **Claims are final.** With no completion endpoint in the list, a claim is final at the hub.  Executors deduplicate by the nonces inside the sealed blobs, where the design puts replay protection.
 - **Recipients must exist.** Envelope store and fetch refuse unknown and revoked devices instead of storing into the void.
 - **Device id format enforced.** `d-` plus 24 hex, per the spec;  anything else is a 400.
 - **The long-poll ceiling can be lowered, never raised.** `MUSTER_HUB_WAIT_CAP_SECONDS` is capped at 25, so no deployment can quietly widen the wait surface.
