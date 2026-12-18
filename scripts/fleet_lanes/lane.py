@@ -1193,7 +1193,7 @@ def _head_sha(run: Runner, cwd: Path, rev: str) -> str | None:
 
 def _related_branches(ctx: Ctx, run: Runner, tree: Path, branch: str, board: str | None) -> None:
     """Warn before repeating work across seats, even when the previous checkout is gone."""
-    issue = re.compile(r"(?<![a-z0-9])[a-z][a-z0-9]{0,11}-[1-9]\d*(?![a-z0-9])", re.I)
+    issue = re.compile(r"(?<![a-z0-9])[a-z][a-z0-9]{0,11}-[1-9]\d*(?![a-z0-9])", re.IGNORECASE)
     tasks = set(issue.findall((board or "").upper() + " " + branch.upper()))
     if not tasks:
         return
