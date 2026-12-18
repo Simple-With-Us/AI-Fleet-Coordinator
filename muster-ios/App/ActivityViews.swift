@@ -274,15 +274,15 @@ struct PlanReviewSheet: View {
                     LabeledContent("Host", value: hostTitle(plan.host))
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Target")
-                        Text(planValue("Unit") ?? plan.offerID)
+                        Text(plan.target)
                             .font(.callout.monospaced())
                             .textSelection(.enabled)
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Target")
-                    .accessibilityValue(planValue("Unit") ?? plan.offerID)
+                    .accessibilityValue(plan.target)
                     .accessibilityIdentifier("plan.target.value")
-                    if let scope = planValue("Scope") {
+                    if let scope = plan.scope {
                         LabeledContent("Scope", value: scope)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel("Scope")
@@ -290,9 +290,9 @@ struct PlanReviewSheet: View {
                             .accessibilityIdentifier("plan.scope.value")
                     }
                     if let weight = plan.cpuWeight {
-                        LabeledContent("Current", value: planValue("CPU Weight") ?? "Unknown")
+                        LabeledContent("Current", value: plan.currentValue ?? "Unknown")
                         LabeledContent("Proposed", value: weight.formatted())
-                        LabeledContent("Applies To", value: planValue("Applies to") ?? "Unknown")
+                        LabeledContent("Applies To", value: plan.appliesTo ?? "Unknown")
                     }
                     Text(plan.risk)
                 }
@@ -353,11 +353,6 @@ struct PlanReviewSheet: View {
 
     private var simulateTitle: String {
         needsConfirmation ? "Review Sample Confirmation" : "Simulate Approval"
-    }
-
-    private func planValue(_ label: String) -> String? {
-        let prefix = label + " • "
-        return plan.steps.first(where: { $0.hasPrefix(prefix) }).map { String($0.dropFirst(prefix.count)) }
     }
 
     private func approveWithBiometrics() {

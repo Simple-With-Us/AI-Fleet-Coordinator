@@ -95,6 +95,11 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertThrowsError(try plan(0))
         XCTAssertThrowsError(try plan(10_001))
         let first = try plan(250), second = try plan(350)
+        XCTAssertEqual(first.target, "CPU Weight")
+        XCTAssertEqual(first.currentValue, snapshot.resources.first?.detail)
+        XCTAssertEqual(first.appliesTo, "2 worker jobs")
+        XCTAssertTrue(first.steps.contains("Unit • Relative weight"))
+        XCTAssertNotEqual(first.target, "Relative weight")
         XCTAssertNotEqual(first.planHash, second.planHash)
         let approval = Approval(offerID: first.offerID, planHash: first.planHash, host: first.host,
                                 nonce: "weight-review", deviceID: "device")
@@ -108,6 +113,25 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(readings, snapshot)
         let (applied, _) = CompanionEngine.apply(approval: approval, plan: first, snapshot: refused, spent: &spent)
         XCTAssertEqual(applied.resources.first?.detail, "Fixture value 250")
+    }
+
+    func testReviewFieldsDoNotInterpretFormattedStepsAsActionTargets() throws {
+        var snapshot = CompanionSnapshot.fixture
+        let restart = try XCTUnwrap(snapshot.units[0].controls.first { $0.id == "unit/unit-status/restart" })
+        let timer = try CompanionEngine.plan(offer: restart, snapshot: snapshot, inFlight: false).get()
+        XCTAssertEqual(timer.target, "fleet-server-status.timer")
+        XCTAssertEqual(timer.scope, "User")
+        let weight = try XCTUnwrap(snapshot.resources[0].controls.first)
+        snapshot.resources[0].evidence.insert(EvidenceField("Unit", "system.timer • wrong target"), at: 0)
+        let resource = try CompanionEngine.plan(offer: weight, snapshot: snapshot, inFlight: false, cpuWeight: 130).get()
+        XCTAssertEqual(resource.target, "CPU Weight")
+        XCTAssertNil(resource.scope)
+        let resume = try XCTUnwrap(snapshot.allOffers.first { $0.id == "listener/resume" })
+        snapshot.operatorPaused = true
+        let operatorPlan = try CompanionEngine.plan(offer: resume, snapshot: snapshot, inFlight: false).get()
+        XCTAssertEqual(operatorPlan.target, "Operator")
+        XCTAssertEqual(operatorPlan.scope, "All paused Operator work")
+        XCTAssertFalse(operatorPlan.steps.contains { $0.hasPrefix("Unaffected • ") })
     }
 
     func testSearchUsesRealKeysAndNeverActs() throws {

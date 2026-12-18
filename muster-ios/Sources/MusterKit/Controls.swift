@@ -111,10 +111,15 @@ public struct ActionPlan: Equatable, Identifiable, Sendable {
     public let risk: String
     public let needsSecondTap: Bool
     public let cpuWeight: Int?
+    public let target: String
+    public let scope: String?
+    public let currentValue: String?
+    public let appliesTo: String?
 
     public init(
         offerID: String, title: String, place: String, host: String, steps: [String],
-        planHash: String, risk: String, needsSecondTap: Bool, cpuWeight: Int? = nil
+        planHash: String, risk: String, needsSecondTap: Bool, cpuWeight: Int? = nil,
+        target: String? = nil, scope: String? = nil, currentValue: String? = nil, appliesTo: String? = nil
     ) {
         self.offerID = offerID
         self.title = title
@@ -125,6 +130,10 @@ public struct ActionPlan: Equatable, Identifiable, Sendable {
         self.risk = risk
         self.needsSecondTap = needsSecondTap
         self.cpuWeight = cpuWeight
+        self.target = target ?? offerID
+        self.scope = scope
+        self.currentValue = currentValue
+        self.appliesTo = appliesTo
     }
 }
 
@@ -192,13 +201,36 @@ public enum CompanionEngine {
             .filter { $0.controls.contains(offer) }
         var steps = [String]()
         var context = [offer.title, offer.place, offer.risk]
+        var target = offer.id
+        var scope: String?
+        var current: String?
+        var appliesTo: String?
         if let row = targets.first {
             guard targets.count == 1, row.mayOffer(offer, at: Date()),
                   matchesTarget(offer, row: row, snapshot: snapshot) else {
                 return .failure(PlanRefusal("The action is no longer available.  Check the current reading."))
             }
+            // Only a systemd verb can address a Unit. A resource's unit of measure
+            // is evidence, never its target. The UI never parses formatted steps.
+            func evidence(_ label: String) -> String? {
+                row.evidence.first { $0.label == label }?.value
+            }
+            target = offer.id.hasPrefix("unit/") ? (evidence("Unit") ?? row.title) : row.title
+            scope = evidence("Scope")
+            if offer.kind == .listenerChange {
+                target = "Operator"
+                if offer.id == "listener/resume" { scope = "All paused Operator work" }
+            }
+            if cpuWeight != nil {
+                current = row.detail
+                appliesTo = evidence("Applies to")
+            }
             steps.append("\(row.title) • \(row.detail)")
-            steps += row.evidence.map { "\($0.label) • \($0.value)" }
+            steps += row.evidence.compactMap { field in
+                if offer.id == "listener/resume" && ["Scope", "Unaffected"].contains(field.label) { return nil }
+                return "\(field.label) • \(field.value)"
+            }
+            context += [target, scope ?? "", current ?? "", appliesTo ?? ""]
             context += [row.id, row.source, row.state.rawValue, row.observation?.generation ?? "",
                         row.recovery?.rawValue ?? "", String(snapshot.operatorPaused)]
         } else if !snapshot.overviewOffers.contains(offer) {
@@ -217,7 +249,8 @@ public enum CompanionEngine {
             steps: steps,
             planHash: hash,
             risk: offer.risk,
-            needsSecondTap: offer.needsSecondTap, cpuWeight: cpuWeight
+            needsSecondTap: offer.needsSecondTap, cpuWeight: cpuWeight,
+            target: target, scope: scope, currentValue: current, appliesTo: appliesTo
         ))
     }
 
