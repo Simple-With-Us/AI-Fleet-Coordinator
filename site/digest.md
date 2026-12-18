@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-18 16:37 CST · timezone America/Chicago_
+_Generated 2026-12-18 16:54 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-18
 
-*95 PRs merged · 62 issues opened · 64 issues closed*
+*95 PRs merged · 65 issues opened · 64 issues closed*
 
 ### Merged PRs
 
@@ -242,6 +242,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2893](https://linear.app/simple-with-us/issue/BF-2893/cancel-only-the-selected-hosted-routine-run-from-mac): Cancel Only the Selected Hosted Routine Run From Mac
 - **BF** `Codex` [BF-2894](https://linear.app/simple-with-us/issue/BF-2894/isolate-the-native-mac-control-socket-admission-test-from-request): Isolate the Native Mac Control Socket Admission Test From Request Timing
 - **BF** `Codex` [BF-2895](https://linear.app/simple-with-us/issue/BF-2895/restore-searchable-conversation-steps-and-timing-on-mac): Restore Searchable Conversation Steps and Timing on Mac
+- **BF** `Codex` [BF-2896](https://linear.app/simple-with-us/issue/BF-2896/keep-iphone-recording-corrections-until-the-host-confirms-the-save): Keep iPhone Recording Corrections Until the Host Confirms the Save
+- **BF** `Codex` [BF-2897](https://linear.app/simple-with-us/issue/BF-2897/save-the-original-attached-image-from-a-mac-or-iphone-preview): Save the Original Attached Image From a Mac or iPhone Preview
+- **BF** `Codex` [BF-2898](https://linear.app/simple-with-us/issue/BF-2898/restore-mac-bot-navigation-shortcuts-and-quick-switcher-toggle): Restore Mac Bot Navigation Shortcuts and Quick Switcher Toggle
 
 ## 2026-12-17
 
