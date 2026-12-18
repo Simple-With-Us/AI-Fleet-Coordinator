@@ -32,7 +32,8 @@ struct SeatEvidenceScreen: View {
             let selection = SeatEvidenceSelection(seats: seats, selectedIDs: session.selectedSeats)
             let comparing = session.mode == .compare
             let matches = selection.matches(filter: comparing ? .all : session.filter, at: now)
-            let rules = SeatEvidenceComparisonRule.group(matches).filter { rule in
+            let grouped = SeatEvidenceComparisonRule.group(matches)
+            let rules = grouped.filter { rule in
                 !comparing || !session.differencesOnly
                     || rule.showsDifference(selectedSeatCount: selection.seats.count, at: now)
             }
@@ -44,7 +45,7 @@ struct SeatEvidenceScreen: View {
                 if seats.isEmpty {
                     emptyEvidence
                 } else {
-                    filters
+                    filters(visible: rules.count, total: grouped.count, canCompare: selection.seats.count >= 2)
                     if selection.seats.isEmpty {
                         ContentUnavailableView {
                             Label("No Evidence For Selected Seats", systemImage: "checklist")
@@ -178,8 +179,11 @@ struct SeatEvidenceScreen: View {
         .privacySensitive()
     }
 
-    private var filters: some View {
-        Section {
+    private func filters(visible: Int, total: Int, canCompare: Bool) -> some View {
+        let mode = session.differencesOnly ? "Showing Differences" : "Showing All Checks"
+        let count = total == 1 ? "\(visible) of 1 Check" : "\(visible) of \(total) Checks"
+        let summary = canCompare && total > 0 ? "\(mode) · \(count)" : mode
+        return Section {
             Picker("View", selection: Binding(get: { session.mode }, set: { session.mode = $0 })) {
                 ForEach(EvidenceSessions.Mode.allCases) { mode in Text(mode.rawValue).tag(mode) }
             }
@@ -190,7 +194,7 @@ struct SeatEvidenceScreen: View {
                     Label(session.differencesOnly ? "Show All Checks" : "Show Differences",
                           systemImage: session.differencesOnly ? "list.bullet" : "arrow.left.arrow.right")
                 }
-                .accessibilityValue(session.differencesOnly ? "Showing Differences" : "Showing All Checks")
+                .accessibilityValue(summary)
                 .accessibilityIdentifier("comparison.toggle")
             } else {
                 Picker("Checks", selection: Binding(get: { session.filter }, set: { session.filter = $0 })) {
@@ -210,7 +214,7 @@ struct SeatEvidenceScreen: View {
             .sheet(isPresented: $choosingSeats) { seatPicker }
         } footer: {
             if session.mode == .compare {
-                Text(session.differencesOnly ? "Showing Differences" : "Showing All Checks")
+                Text(summary)
             }
         }
     }

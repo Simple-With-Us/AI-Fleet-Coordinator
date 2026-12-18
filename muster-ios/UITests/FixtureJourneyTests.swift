@@ -58,20 +58,16 @@ final class FixtureJourneyTests: XCTestCase {
         let firstRule = element("comparison.rule.sample-instructions", in: app)
         let sharedRule = element("comparison.rule.sample-shared-instructions", in: app)
         XCTAssertTrue(comparison.waitForExistence(timeout: 12))
-        waitForValue("Showing Differences", on: comparison)
+        waitForValue("Showing Differences · 6 of 7 Checks", on: comparison)
         seek(firstRule, in: list)
         capture("Seat Differences")
-        // SwiftUI can defer accessibility elements below the viewport.
-        // Check the whole short sample comparison before asserting the common rule is absent.
-        for _ in 0..<4 {
-            XCTAssertFalse(sharedRule.exists)
-            list.swipeUp()
-        }
+        // The count covers the whole data set, including rows SwiftUI has not
+        // materialized. The second instructions check is the single matching pair.
         XCTAssertFalse(sharedRule.exists)
 
         seek(comparison, in: list, direction: .earlier)
         comparison.tap()
-        waitForValue("Showing All Checks", on: comparison)
+        waitForValue("Showing All Checks · 7 of 7 Checks", on: comparison)
         seek(sharedRule, in: list)
         XCTAssertTrue(sharedRule.label.localizedCaseInsensitiveContains("Shared Instructions"))
         capture("All Checks")
@@ -93,6 +89,7 @@ final class FixtureJourneyTests: XCTestCase {
 
         toggleServerSeat(in: app, selecting: true)
         waitForValue("2 Selected", on: seatFilter)
+        waitForValue("Showing All Checks · 7 of 7 Checks", on: comparison)
         seek(sharedRule, in: list)
     }
 
@@ -190,14 +187,21 @@ final class FixtureJourneyTests: XCTestCase {
         file: StaticString = #filePath, line: UInt = #line
     ) {
         XCTAssertTrue(list.waitForExistence(timeout: 12), "The expected scrollable column exists.", file: file, line: line)
+        func reachable() -> Bool {
+            guard item.exists else { return false }
+            let frame = item.frame
+            guard !frame.isEmpty, !frame.isInfinite,
+                  list.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return false }
+            return item.isHittable
+        }
         for _ in 0..<10 {
-            if item.exists && item.isHittable { return }
+            if reachable() { return }
             switch direction {
             case .later: list.swipeUp()
             case .earlier: list.swipeDown()
             }
         }
-        XCTAssertTrue(item.exists && item.isHittable, "The expected item is reachable in its list.",
+        XCTAssertTrue(reachable(), "The expected item is reachable in its list.",
                       file: file, line: line)
     }
 }
