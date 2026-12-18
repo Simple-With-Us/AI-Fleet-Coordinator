@@ -6,6 +6,9 @@ description: >-
 
 # Secret safety
 
+> **Runtime (Z Code).**  Z Code desktop IDE (`/Applications/ZCode.app`) with config in `~/.zcode`.  Skills installed here (`~/.zcode/skills`) are loaded by Z Code.  Start Z Code inside a lane (`~/apps/lanes/<Repo>/zc-<slug>` for new lanes or `~/apps/lanes/<Repo>/zcode-<slug>` for legacy lanes).  A seat a launcher assigned beats the ZC default.
+
+
 ## Why this exists
 
 Two real incidents happened back to back in one conversation.  A masking script redacted a config's `env` object correctly but missed a bearer token sitting in that same config's `args` array — printed a GitHub PAT, a Render API key, a Twilio SID+token, and a Langfuse basic-auth header in full.  Then, minutes later, a diagnostic command's own debug logging echoed back a `--header "Authorization: Bearer <token>"` argument on stderr, and that stderr got displayed without a second look — exposing another key.

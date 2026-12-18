@@ -6,7 +6,7 @@ description: >-
 
 # Secret safety
 
-> **Runtime (Z Code).**  Z Code desktop IDE (`/Applications/ZCode.app`) with config in `~/.zcode`.  Skills installed here (`~/.zcode/skills`) are loaded by Z Code.  Start Z Code inside a lane (`~/apps/lanes/<Repo>/zc-<slug>` for new lanes or `~/apps/lanes/<Repo>/zcode-<slug>` for legacy lanes).  A seat a launcher assigned beats the ZC default.
+> **Runtime (OpenCode).**  OpenCode also discovers `.claude/skills` and `.agents/skills`.  This pack is registered later and overrides those skill ids.  A skill whose stamp names another seat is not yours.  Do not become that seat.
 
 
 ## Why this exists

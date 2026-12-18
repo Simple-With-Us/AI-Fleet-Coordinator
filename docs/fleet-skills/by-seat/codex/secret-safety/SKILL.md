@@ -6,9 +6,6 @@ description: >-
 
 # Secret safety
 
-> **Runtime fork (Cursor).**  Local Cursor IDE / Auto on this Mac is `[CURSOR]`.  If this session is a **Cursor cloud agent spawned as Grok Bot**, your chat tag is `[GB-<NAME>]` (GB-DIRECTOR, GB-FIXER, GB-DESIGNER, GB-COMPILER, GB-HOUSEKEEPER, GB-PUBLISHER, GB-DEPLOYER, GB-MONITOR, GB-PLUMBER, GB-ORACLE, GB-TRADER, GB-ENGINEER) — not `[GROK-BOT]`, not `[CURSOR]`, and not `[GROK]`.  A DeepSeek *model* inside Cursor is still `[CURSOR]` unless you are the separate DeepSeek Harness seat (`[DSH]`).  Never `[MONET]`.
-
-
 ## Why this exists
 
 Two real incidents happened back to back in one conversation.  A masking script redacted a config's `env` object correctly but missed a bearer token sitting in that same config's `args` array — printed a GitHub PAT, a Render API key, a Twilio SID+token, and a Langfuse basic-auth header in full.  Then, minutes later, a diagnostic command's own debug logging echoed back a `--header "Authorization: Bearer <token>"` argument on stderr, and that stderr got displayed without a second look — exposing another key.

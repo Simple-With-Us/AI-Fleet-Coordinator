@@ -6,7 +6,7 @@ description: >-
 
 # Secret safety
 
-> **Runtime (OpenCode).**  OpenCode also discovers `.claude/skills` and `.agents/skills`.  This pack is registered later and overrides those skill ids.  A skill whose stamp names another seat is not yours.  Do not become that seat.
+> **Runtime (Kimi Code).**  Kimi Code CLI runs from `~/.local/bin/kimi` with config in `~/.kimi-code`.  Skills installed here (`~/.kimi-code/skills`) are loaded by Kimi Code.  Start Kimi inside a lane (`~/apps/lanes/<Repo>/kimi-<slug>`).  A seat a launcher assigned beats the KIMI default.
 
 
 ## Why this exists
