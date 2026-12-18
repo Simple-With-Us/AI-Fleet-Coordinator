@@ -266,15 +266,16 @@ NO_LOCATION = (
 )
 
 #: The events the library knows, whatever a platform calls them.  `turn` is the end of one turn (Claude Code's and
-#: ZCode's Stop):  it reports what the turn touched (AFC-702) and never closes anything.  A spec maps its own event to
-#: it;  none does by default.
-EVENTS = ("start", "prompt", "rename", "end", "turn")
+#: ZCode's Stop):  it reports what the turn touched (AFC-702) and never closes anything.  `tool` is a call about to
+#: run inside a turn (Muse Code's PreToolUse):  it hands parked wakes over and nothing else, so a held chat wakes
+#: in a turn no typed prompt started (AFC-1024).  A spec maps its own event to each;  none does by default.
+EVENTS = ("start", "prompt", "rename", "end", "turn", "tool")
 #: The event names Claude Code and Codex style hooks use, and the default for a spec.
 DEFAULT_EVENTS = {"SessionStart": "start", "UserPromptSubmit": "prompt", "SessionEnd": "end"}
 #: Timeouts in seconds for those hook entries.  A register chains at most three registry API calls (register, reopen,
 #: update) of _API_TIMEOUT each, and a SessionEnd budget is often 1.5 seconds, too short for that, so every entry
 #: names its own.
-HOOK_TIMEOUTS = {"SessionStart": 20, "UserPromptSubmit": 15, "SessionEnd": 15}
+HOOK_TIMEOUTS = {"SessionStart": 20, "UserPromptSubmit": 15, "SessionEnd": 15, "PreToolUse": 15}
 #: The `source` values of a start event after which a hook-output title is applied.
 TITLE_SOURCES = ("startup", "resume", "fork")
 #: The `source` values of a start event for a chat made from another chat: its title is the other chat's, letter and
@@ -3511,7 +3512,13 @@ def on_start(chat: Chat, data: Mapping[str, Any], out: Out, home: str) -> int:
         chat.write(note)
     if source == "compact":
         if note.get("state") == "open" and note.get("label"):
-            out.emit("start", context=reminder(spec, note), label=str(note["label"]))
+            parked, parked_ids = peek_wakes(chat)
+            out.emit(
+                "start",
+                context=_join(reminder(spec, note), parked),
+                label=str(note["label"]),
+            )
+            consume_wakes(chat, parked_ids)
         return 0
     # /clear starts a new chat that can carry the old chat's name; that name is not this chat's title.
     cleared = source == "clear"
@@ -3570,13 +3577,15 @@ def on_start(chat: Chat, data: Mapping[str, Any], out: Out, home: str) -> int:
         chat, note, title, current, data, "start", settable=source in spec.title_sources
     )
     fix = advice(chat, note, current, data, "start")
+    parked, parked_ids = peek_wakes(chat)
     chat.write(note)
     out.emit(
         "start",
-        context=_join(_reissued(spec, answer) + reminder(spec, note), fix),
+        context=_join(_join(_reissued(spec, answer) + reminder(spec, note), fix), parked),
         title=shown,
         label=label,
     )
+    consume_wakes(chat, parked_ids)
     return 0
 
 
@@ -3667,6 +3676,19 @@ def consume_wakes(chat: Chat, wake_ids: list[str]) -> None:
         WP.consume(WP.state_dir(_wake_home(chat)), chat.session_id, wake_ids)
     except Exception:
         pass
+
+
+def on_tool(chat: Chat, data: Mapping[str, Any], out: Out) -> int:
+    """A tool call inside a turn (AFC-1024):  hand parked wakes over, and nothing else.  No registry call runs
+    here, because this fires before every tool call.  A chat with no open letter takes none, as on a prompt."""
+    note = chat.read()
+    if note.get("state") != "open" or not note.get("label"):
+        return 0
+    parked, parked_ids = peek_wakes(chat)
+    if parked:
+        out.emit("tool", context=parked, label=str(note["label"]))
+        consume_wakes(chat, parked_ids)
+    return 0
 
 
 def on_prompt(chat: Chat, data: Mapping[str, Any], out: Out) -> int:
@@ -3976,6 +3998,8 @@ def _run_hook(
             reconcile_after_start(chat)
             repair_after_start(chat)
         return code
+    if event == "tool":
+        return on_tool(chat, data, out)
     if event == "prompt":
         return on_prompt(chat, data, out)
     if event == "rename":

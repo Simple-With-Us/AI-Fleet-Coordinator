@@ -1127,6 +1127,9 @@ class HookFlowTests(Tree):
     def prompt(self, text: str, sid: str = SID) -> dict | None:
         return self.hook({"hook_event_name": "UserPromptSubmit", "session_id": sid, "prompt": text, "cwd": "/work"})
 
+    def tool(self, sid: str = SID) -> dict | None:
+        return self.hook({"hook_event_name": "PreToolUse", "session_id": sid, "tool_name": "bash", "cwd": "/work"})
+
     def spool(self, sid: str = SID) -> dict:
         return MR.read_record(PLM.spool_path(self.env(), sid))
 
@@ -1173,6 +1176,36 @@ class HookFlowTests(Tree):
         out = self.prompt("continue working")
         if out is not None:
             self.assertNotIn("[MC wake]", out.get("additionalContext", ""))
+
+    def test_a_parked_wake_reaches_the_next_tool_call_as_context(self) -> None:
+        self.start()
+        WP.park(WP.state_dir(self.home), SID, "w-hook-2", "[MC wake] for a working turn")
+        out = self.tool()
+        self.assertEqual(out["hookEventName"], "PreToolUse")
+        self.assertIn("[MC wake] for a working turn", out["additionalContext"])
+        self.assertEqual(WP.take(WP.state_dir(self.home), SID), [])
+        self.assertTrue(WP.is_consumed(WP.state_dir(self.home), "w-hook-2"))
+        self.assertEqual(self.transport.ops(), ["register"])  # the tool path makes no registry call
+
+    def test_a_tool_call_with_no_parked_wake_prints_nothing(self) -> None:
+        self.start()
+        self.assertIsNone(self.tool())
+        self.assertEqual(self.transport.ops(), ["register"])
+
+    def test_a_headless_tool_call_neither_emits_nor_consumes_a_parked_wake(self) -> None:
+        self.start()
+        WP.park(WP.state_dir(self.home), SID, "w-hook-3", "[MC wake] still parked")
+        self.muse("exec", "hi")
+        self.assertIsNone(self.tool())
+        self.assertFalse(WP.is_consumed(WP.state_dir(self.home), "w-hook-3"))
+        self.assertEqual([w for w, _ in WP.take(WP.state_dir(self.home), SID)], ["w-hook-3"])
+
+    def test_a_parked_wake_reaches_a_compact_start_as_context(self) -> None:
+        self.start()
+        WP.park(WP.state_dir(self.home), SID, "w-hook-4", "[MC wake] after compact")
+        out = self.start(source="compact")
+        self.assertIn("[MC wake] after compact", out["additionalContext"])
+        self.assertTrue(WP.is_consumed(WP.state_dir(self.home), "w-hook-4"))
 
     def test_a_headless_run_a_launcher_run_and_an_opt_out_leave_no_trace(self) -> None:
         for words, env in ((("exec", "hi"), {}), (("serve",), {}), ((), {"AGENT_LAUNCHER": "botfleet"}), ((), {"SESSION_LETTER": "0"}),
@@ -1306,8 +1339,8 @@ class InstallTests(unittest.TestCase):
         self.assertEqual((doc["schemaVersion"], doc["name"], doc["compat"]), (1, "session-letter", {"source": "native", "manifestDir": ".muse-plugin"}))
         hooks = doc["capabilities"]["hooks"]
         self.assertEqual([(h["id"], h["event"]) for h in hooks],
-                         [("letter-start", "SessionStart"), ("letter-prompt", "UserPromptSubmit"), ("letter-end", "SessionEnd")])
-        self.assertEqual([h["timeoutMs"] for h in hooks], [20000, 15000, 15000])
+                         [("letter-start", "SessionStart"), ("letter-prompt", "UserPromptSubmit"), ("letter-tool", "PreToolUse"), ("letter-end", "SessionEnd")])
+        self.assertEqual([h["timeoutMs"] for h in hooks], [20000, 15000, 15000, 15000])
         for h in hooks:
             self.assertNotIn("matcher", h)
             self.assertEqual(h["command"], [*PLM.GUARD, os.path.join(self.home, ".local", "bin", "platform-letter"), "hook", "--platform", "muse"])
@@ -1354,11 +1387,11 @@ class InstallTests(unittest.TestCase):
         self.assertTrue(os.path.exists(answer["backup"]))
         self.assertEqual(self.install(remove=True)[1]["changed"], [])
 
-    HOOK_IDS = ("letter-start", "letter-prompt", "letter-end")
+    HOOK_IDS = ("letter-start", "letter-prompt", "letter-tool", "letter-end")
 
     def inspect_output(self, status: str = "trusted_enabled", cache: str | None = None, hooks: tuple = HOOK_IDS) -> str:
         """What `muse plugins inspect session-letter` prints: the plugin's line (with the cache folder) and a line per hook."""
-        head = "session-letter\t1.0.0\tenabled=true active=true trust=user-local valid=true hooks=3"
+        head = "session-letter\t1.0.0\tenabled=true active=true trust=user-local valid=true hooks=4"
         head += " cache=%s\n" % cache if cache else "\n"
         return head + "".join("runtime-capability\tplugin:session-letter:hook:%s\tstatus=%s\n" % (h, status) for h in hooks)
 
