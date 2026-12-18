@@ -114,6 +114,30 @@ final class PublishedReadingsTests: XCTestCase {
         XCTAssertTrue(stale.allOffers.isEmpty)
     }
 
+    func testPublisherTimestampsPreserveMicrosecondsThroughReportAdmission() throws {
+        // Same instant and offset as the server publisher's sealed resource test.
+        let payload = data("""
+        {"contract":"muster-resource-status/1","generatedAt":"2026-12-17T06:00:00.123456-06:00","fields":[]}
+        """)
+        func fromEnvelope(_ collected: String, _ published: String) throws -> PublishedReadingMetadata {
+            try PublishedReadingMetadata(host: "server", source: "resource-status", schema: 1,
+                                         collectedAt: collected, publishedAt: published)
+        }
+        let collected = "2026-12-17T12:00:00.123456Z"
+        let published = "2026-12-17T12:00:00.750000Z"
+        let signed = try fromEnvelope(collected, published)
+        XCTAssertEqual(signed.collectedAt, time.addingTimeInterval(0.123456))
+        XCTAssertEqual(signed.publishedAt, time.addingTimeInterval(0.75))
+        var readings = PublishedReadings()
+        try readings.ingest(signed, payload: payload, now: signed.publishedAt)
+        let rounded = try fromEnvelope("2026-12-17T12:00:00.123Z", published)
+        XCTAssertThrowsError(try readings.ingest(rounded, payload: payload, now: signed.publishedAt)) {
+            XCTAssertEqual($0 as? PublishedReadingError, .invalidTimestamp)
+        }
+        XCTAssertThrowsError(try fromEnvelope(collected, "2026-12-17T12:00:00.7500001Z"))
+        XCTAssertThrowsError(try fromEnvelope("2026-12-17T12:00:00-00:00", published))
+    }
+
     func testOffsetsAndFractionsCanRepresentTheExactSignedInstant() throws {
         let precise = time.addingTimeInterval(0.123456)
         let timestamps = [

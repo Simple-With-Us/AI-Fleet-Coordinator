@@ -15,6 +15,15 @@ public struct PublishedReadingMetadata: Equatable, Sendable {
         self.collectedAt = collectedAt
         self.publishedAt = publishedAt
     }
+
+    /// Use the original timestamp strings from the authenticated envelope.
+    /// Decoding them through a millisecond formatter can invalidate a matching report.
+    public init(host: String, source: String, schema: Int, collectedAt: String, publishedAt: String) throws {
+        guard let collected = parseTime(collectedAt), let published = parseTime(publishedAt) else {
+            throw PublishedReadingError.invalidTimestamp
+        }
+        self.init(host: host, source: source, schema: schema, collectedAt: collected, publishedAt: published)
+    }
 }
 
 public enum PublishedReadingError: Error, Equatable, Sendable {
