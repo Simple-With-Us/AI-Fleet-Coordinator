@@ -21,11 +21,11 @@ PR titles/descriptions/comments: omit 📂/repos; held bodies lead with criteria
 
 ### Land Your Work
 
-Commit/push finished authorized units; open PRs through the relay, ready; draft only for a compelling reason, never CI, reviews or conflicts.  Drive merge/follow-up; log approved fallbacks.  Holds and required checks bind.
+Commit/push finished authorized units; open PRs through the relay, ready; draft only for a compelling reason, never CI, reviews or conflicts.  Drive merge/follow-up; log approved fallbacks.  Holds and required checks bind.  An author's hold ask needs a good reason; Kody's "Human approval required" alone is not one (owner, Dec 16, 2026).
 
 Watching your own PR's CI never needs the owner's OK (Jay, Dec 3, 2026).  Never ask, and never stop with nothing set to resume you:  leave one wait that ends by itself, then merge unless held, and verify.  A no-polling note in your app is no reason to ask.
 
-Manual Kody: read requests; request once/ready head: `@kody start-review` line 1, compact header (optional `👀`) line 2, full SHA/context next.  Receipt: successful `Kody Code Review`, title `Code Review Complete`, summary starts `Review finished successfully`, started no earlier than newest request.  No duplicate queued/running requests; retry completed non-receipts with distinct text.  After pushes/before ready, paginate all reviewers' inline findings, review bodies and issue comments; fix or code-decline before resolving.  Checks alone never suffice.
+Manual Kody: read requests; request once/ready head: `@kody start-review` line 1, compact header (optional `👀`) line 2, full SHA/context next.  Receipt: successful `Kody Code Review`, title `Code Review Complete`, summary starts `Review finished successfully`, started no earlier than newest request.  No duplicate queued/running requests; retry completed non-receipts with distinct text.  When Kody fails, skip its reasons: check whether other PRs passed Kody lately, wait 10-20 minutes, then retry.  After pushes/before ready, paginate all reviewers' inline findings, review bodies and issue comments; fix or code-decline before resolving.  Checks alone never suffice.
 
 ### Peer Requests
 
