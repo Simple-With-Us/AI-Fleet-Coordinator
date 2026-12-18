@@ -18,6 +18,7 @@ from typing import Any, BinaryIO
 from . import codex_chat_transport as CT
 from . import platform_letter_codex as PLC
 from . import wake_router as WR
+from . import wake_settings as WS
 
 SEAT = "CODEX"
 PLATFORM = "codex"
@@ -202,6 +203,7 @@ class CodexDelivery:
         *,
         local_host: str = "server",
         hostname: Callable[[], str] = socket.gethostname,
+        registry_env: Mapping[str, str] | None = None,
         registry_lookup: Callable[[Mapping[str, str], str], Mapping[str, Any] | None] | None = None,
         pins: Callable[[Mapping[str, str]], tuple[str, str, str]] | None = None,
         route: str = ROUTE_DESKTOP,
@@ -211,6 +213,7 @@ class CodexDelivery:
         self.metadata_lookup = metadata_lookup
         self.local_host = local_host
         self.hostname = hostname
+        self.registry_env = env if registry_env is None else registry_env
         self.registry_lookup = registry_lookup or resolve_registry_target
         # The pins the deployment wrote for this seat, read when the delivery happens:  the
         # status of that file, the profile this seat may read, and the owner account it may
@@ -393,12 +396,12 @@ class CodexDelivery:
     def _still_registered(self, target: WR.Target) -> WR.Delivery | None:
         """Recheck the picked identity immediately before the native enqueue."""
         try:
-            current = self.registry_lookup(self.env, target.letter)
+            current = self.registry_lookup(self.registry_env, target.letter)
         except Exception:  # noqa: BLE001 - no enqueue without a readable identity check
             # The host's own configuration decides, as it does in every other platform:  a
             # host with no address or key fails closed and names the variable, and a host
             # that is configured answers the outage and spends no attempt.
-            return WR.registry_failure(self.env, route=self.route)
+            return WR.registry_failure(self.registry_env, route=self.route)
         if not isinstance(current, Mapping) or "error" in current:
             return WR.registry_delivery(current, route=self.route)
         found = current.get("found")
@@ -532,6 +535,9 @@ def router_platform(
     Mac, and the app-server daemon on the server, whose live chats are the ones the
     registry names `verified_host: server`.  Any other host is refused."""
     here = dict(env)
+    # Keep the final registry check on the router's live scoped settings.  The
+    # native transport and Mac SSH route still receive only their base environment.
+    registry_env = settings.registry_env(here) if isinstance(settings, WS.WakeSettings) else here
     # One transport per host kind, built on first use and kept:  the daemon transport holds
     # the few-seconds status cache, so rebuilding it per wake would pay a binary lookup and
     # a daemon round-trip on every delivery.  The settings are still read per delivery, and
@@ -565,6 +571,7 @@ def router_platform(
             metadata_lookup,
             local_host=local_host,
             hostname=hostname,
+            registry_env=registry_env,
             route=native_route(local_host),
         )(target, wake)
 
