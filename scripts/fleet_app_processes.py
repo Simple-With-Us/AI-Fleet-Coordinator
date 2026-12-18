@@ -119,6 +119,7 @@ EXPLICIT_RULES = (
     ("AFC", "launchd", "com.jays.weekly-fleet-mode-digest", True),
     ("AFC", "launchd", "com.jay.code-main-keeper", True),
     ("AFC", "systemd", "cf-usage-watchdog.service", True),
+    ("AFC", "systemd", "code-main-sync.service", True),
     ("AFC", "systemd", "fleet-cli-git-update.service", True),
     ("AFC", "systemd", "fleet-coding-memory.service", True),
     ("AFC", "systemd", "fleet-health-recover@", False),
