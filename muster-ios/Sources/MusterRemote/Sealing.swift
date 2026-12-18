@@ -299,9 +299,7 @@ public struct HPKESenderContext: Sendable {
     /// sequence numbers (0, 1, 2, 4, 255, 256) from one context; production sealing
     /// never needs this.
     public mutating func advanceSequence(to sequence: [UInt8]) throws {
-        guard sequence.count == 12, sequence != [UInt8](repeating: 0, count: 12) else {
-            throw HPKEError.sequenceOverflow
-        }
+        guard sequence.count == 12 else { throw HPKEError.sequenceOverflow }
         sequenceNumber = sequence
     }
 

@@ -115,6 +115,21 @@ final class SealingTests: XCTestCase {
         }
     }
 
+    func testAdvanceSequenceToZeroMatchesRecipient() throws {
+        let (initialSender, initialRecipient, _) = try makeContexts()
+        var sender = initialSender
+        var recipient = initialRecipient
+        let zero = [UInt8](repeating: 0, count: 12)
+        try sender.advanceSequence(to: zero)
+        try recipient.advanceSequence(to: zero)
+        XCTAssertEqual(sender.sequenceNumber, zero)
+        XCTAssertEqual(recipient.sequenceNumber, zero)
+        let plaintextBytes = bytes(Self.plaintext)
+        let ct = try sender.seal(aad: [], plaintext: plaintextBytes)
+        let opened = try recipient.open(aad: [], ciphertext: ct)
+        XCTAssertEqual(opened, plaintextBytes)
+    }
+
     func testRFCNoncesMatchPerSequence() throws {
         // base_nonce XOR the big-endian sequence, exactly as the RFC prints.
         let base = bytes(Self.baseNonce)
