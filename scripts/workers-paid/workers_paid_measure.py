@@ -96,6 +96,10 @@ def refresh_and_read_token(cf_bin, cf_config):
         blocked(
             "the cf CLI OAuth check returned output that could not be parsed.  The measurement did not run."
         )
+    if not isinstance(whoami, dict):
+        blocked(
+            "the cf CLI OAuth check returned output that was not a JSON object.  The measurement did not run."
+        )
     if not whoami.get("authenticated") or not whoami.get("tokenValid"):
         blocked(
             "the cf CLI reports the Cloudflare OAuth login is not authenticated.  The measurement did not run."
@@ -109,8 +113,17 @@ def refresh_and_read_token(cf_bin, cf_config):
             "the Cloudflare OAuth token could not be read from the cf config after refresh.  The measurement did not run."
         )
     if not token:
-        blocked("the cf config holds no OAuth token after refresh.  The measurement did not run.")
+        blocked(
+            "the cf config holds no oauth_token value after refresh.  The measurement did not run."
+        )
     return token
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects, so the bearer <redacted> is never forwarded to another origin."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 def gql(token, dataset, selection, account_id, start, end):
@@ -131,8 +144,9 @@ def gql(token, dataset, selection, account_id, start, end):
         data=body,
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
     )
+    opener = urllib.request.build_opener(_NoRedirect())
     try:
-        with urllib.request.urlopen(req, timeout=120) as resp:
+        with opener.open(req, timeout=120) as resp:
             payload = json.load(resp)
     except urllib.error.HTTPError as exc:
         blocked(
@@ -155,11 +169,26 @@ def gql(token, dataset, selection, account_id, start, end):
         )
 
 
-def by_date(rows, field, agg):
+def by_date(rows, field, agg, dataset):
     out = {}
-    for row in rows:
-        date = row["dimensions"]["date"]
-        out[date] = row[agg][field]
+    for index, row in enumerate(rows):
+        date = None
+        value = None
+        if isinstance(row, dict):
+            dimensions = row.get("dimensions")
+            aggregate = row.get(agg)
+            if isinstance(dimensions, dict) and isinstance(aggregate, dict):
+                date = dimensions.get("date")
+                value = aggregate.get(field)
+        if (
+            not isinstance(date, str)
+            or not isinstance(value, (int, float))
+            or isinstance(value, bool)
+        ):
+            blocked(
+                f"the Cloudflare GraphQL answer for {dataset} held a malformed row at index {index}.  The measurement is incomplete, so no report was produced."
+            )
+        out[date] = value
     return out
 
 
@@ -249,10 +278,12 @@ def main():
         token, "durableObjectsStorageGroups", "max { storedBytes }", account_id, start_s, end_s
     )
 
-    w_requests = by_date(workers_rows, "requests", "sum")
-    w_cpu_us = by_date(workers_rows, "cpuTimeUs", "sum")
-    do_requests = by_date(do_req_rows, "requests", "sum")
-    do_duration = by_date(do_dur_rows, "duration", "sum")
+    w_requests = by_date(workers_rows, "requests", "sum", "workersInvocationsAdaptive")
+    w_cpu_us = by_date(workers_rows, "cpuTimeUs", "sum", "workersInvocationsAdaptive")
+    do_requests = by_date(
+        do_req_rows, "requests", "sum", "durableObjectsInvocationsAdaptiveGroups"
+    )
+    do_duration = by_date(do_dur_rows, "duration", "sum", "durableObjectsPeriodicGroups")
 
     w_req_total = sum(w_requests.get(d, 0) for d in dates)
     w_cpu_total = sum(w_cpu_us.get(d, 0) for d in dates)
@@ -344,7 +375,9 @@ def main():
 
     out.append("5. Durable Object Storage (Free cap: 1 GB)")
     if storage_rows:
-        storage = by_date(storage_rows, "storedBytes", "max")
+        storage = by_date(
+            storage_rows, "storedBytes", "max", "durableObjectsStorageGroups"
+        )
         peak_date = max(storage, key=lambda d: storage[d])
         peak = storage[peak_date]
         fit = "fits inside" if peak <= FREE_DO_STORAGE_BYTES else "exceeds"
