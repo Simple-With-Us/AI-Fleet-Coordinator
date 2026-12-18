@@ -67,6 +67,8 @@ class ResponseLimit(unittest.TestCase):
             "/repos/o/r/pulls?xper_page=1",
             "/repos/o/r/pulls?per_page_x=1",
             "/repos/o/r/pulls",
+        ]
+        small_compares = [
             "/repos/o/r/compare/main...feature?per_page=50&page=2",
             "/repos/o/r/compare/main...feature?per_page=1&page=1&x=1",
             "/repos/o/r/compare/main...feature?per_page=&page=1",
@@ -76,8 +78,10 @@ class ResponseLimit(unittest.TestCase):
             "/repos/o/r/compare/main...feature/extra?per_page=1&page=1",
             "/repos/Simple-With-Us/AI-Fleet-Coordinator/compare/a%2Fb...c?per_page=1&page=2",
         ]
-        for path in plain:
+        for path in plain + small_compares:
             self.assertEqual(response_limit("GET", path), MAX_BODY, path)
+        for path in small_compares:
+            self.assertEqual(response_limit("GET", path, compare_read=True), MAX_BODY, path)
         for method in ("POST", "PATCH", "PUT", "DELETE"):
             self.assertEqual(response_limit(method, "/repos/o/r/pulls?per_page=50"), MAX_BODY)
 
@@ -133,13 +137,17 @@ class PagedRead(unittest.TestCase):
 
     def test_compare_first_page_uses_page_bound_but_later_pages_keep_small_bound(self):
         first_page = "/repos/o/r/compare/main...feature?per_page=50&page=1"
-        self.assertEqual(response_limit("GET", first_page), MAX_PAGE_BODY)
-        self.assertEqual(response_limit("GET", "/repos/o/r/compare/main...feature"), MAX_PAGE_BODY)
+        unpaged = "/repos/o/r/compare/main...feature"
+        self.assertEqual(response_limit("GET", first_page, compare_read=True), MAX_PAGE_BODY)
+        self.assertEqual(response_limit("GET", unpaged, compare_read=True), MAX_PAGE_BODY)
+        self.assertEqual(response_limit("GET", unpaged), MAX_BODY)
         data = big_list(50, 24000)
         self.assertGreater(len(data), MAX_BODY)
-        self.assertEqual(len(client_for(data)._call("GET", first_page)), 50)
+        self.assertEqual(len(client_for(data)._call("GET", first_page, compare_read=True)), 50)
         with self.assertRaises(RelayGitHubError) as caught:
-            client_for(data)._call("GET", "/repos/o/r/compare/main...feature?per_page=50&page=2")
+            client_for(data)._call(
+                "GET", "/repos/o/r/compare/main...feature?per_page=50&page=2", compare_read=True
+            )
         self.assertEqual(caught.exception.code, "response_too_large")
         self.assertIn("1 MiB", caught.exception.message)
 
@@ -262,7 +270,7 @@ class ComparePageProviderBound(unittest.TestCase):
         body = b"{" + b" " * MAX_PAGE_BODY + b"}"
         route = "/repos/o/r/compare/" + "a" * 40 + "..." + "b" * 40 + "?per_page=4&page=1"
         with self.assertRaises(RelayGitHubError) as caught:
-            client_for(body)._call("GET", route)
+            client_for(body)._call("GET", route, compare_read=True)
         self.assertEqual(caught.exception.code, "response_too_large")
         self.assertIn("8 MiB", caught.exception.message)
 

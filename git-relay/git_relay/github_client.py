@@ -334,7 +334,7 @@ _RECURSIVE_TREE_ROUTE = re.compile(r"/repos/[^/?#]+/[^/?#]+/git/trees/[0-9a-f]{4
 _BLOB_ROUTE = re.compile(r"/repos/[^/?#]+/[^/?#]+/git/blobs/[0-9a-f]{40}")
 
 
-def response_limit(method: str, path: str) -> int:
+def response_limit(method: str, path: str, *, compare_read: bool = False) -> int:
     """4MiB blobs, 2MiB exact recursive trees, 8MiB paged/first-compare GETs, else1MiB.
 
     Paged means ``per_page`` is a key of the query after the first ``?``.  A file name that
@@ -342,6 +342,8 @@ def response_limit(method: str, path: str) -> int:
     GitHub returns changed files only on comparison page one (up to 300), even when commits
     are paged.  Allow that bounded provider response through the existing page budget; later
     compare pages and malformed or expanded queries retain the ordinary bound.
+    Mutation preflight also keeps the ordinary bound. It can switch to a tree
+    proof when a compare is too large to inspect safely.
     """
     if method == "GET":
         route, _, query = path.partition("?")
@@ -351,7 +353,7 @@ def response_limit(method: str, path: str) -> int:
             return MAX_RECURSIVE_TREE_BODY
         compare = _COMPARE_PREFIX.match(route)
         if compare:
-            if not _COMPARE_REFS.fullmatch(route, compare.end()):
+            if not compare_read or not _COMPARE_REFS.fullmatch(route, compare.end()):
                 return MAX_BODY
             if not query:
                 # wf_compare uses GitHub's default first comparison page.
@@ -482,6 +484,8 @@ class GitHubClient:
         allow_empty_object=False,
         timeout=None,
         deadline=None,
+        *,
+        compare_read: bool = False,
     ) -> dict:
         """deadline is an absolute self._clock() time for the whole answer.
 
@@ -494,7 +498,7 @@ class GitHubClient:
             # owner token and run a privileged write under the wrong identity.
             raise ValueError("empty task credential; refusing to use the owner token")
         url = f"{self._base}{path}"
-        limit = response_limit(method, path)
+        limit = response_limit(method, path, compare_read=compare_read)
         req = urllib.request.Request(
             url,
             method=method,

@@ -6120,7 +6120,9 @@ class WorkflowVerbs(
         )
         base = quote(_ref(args, "base"), safe="")
         head = quote(_ref(args, "head"), safe="")
-        data = self._get(f"/repos/{repo}/compare/{base}...{head}")
+        data = self.client._call(
+            "GET", f"/repos/{repo}/compare/{base}...{head}", bearer=self.bearer, compare_read=True
+        )
         return {"comparison": _fit_comparison(_obj(data))}
 
     def wf_branch_get(self, repo, args):
@@ -6735,7 +6737,12 @@ class WorkflowVerbs(
         base, head = _sha(args, "base_sha"), _sha(args, "head_sha")
         page = _int(args, "page", 1, 1000) if "page" in args else 1
         limit = _page(args)
-        value = self._get(f"/repos/{repo}/compare/{base}...{head}?per_page={limit}&page={page}")
+        value = self.client._call(
+            "GET",
+            f"/repos/{repo}/compare/{base}...{head}?per_page={limit}&page={page}",
+            bearer=self.bearer,
+            compare_read=True,
+        )
         if (
             not isinstance(value, dict)
             or value.get("status") not in ("ahead", "behind", "diverged", "identical")
