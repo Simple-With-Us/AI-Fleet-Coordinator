@@ -3224,6 +3224,7 @@ _REMOTE_CODES = frozenset(
         "document_changed",
         "channel_not_allowed",
         "claim_held",
+        "claim_unverifiable",
         "zulip_error",
         "writes_disabled",
         "unknown_tool",
