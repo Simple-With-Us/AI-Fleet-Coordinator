@@ -23,6 +23,8 @@ The wrappers run through `current`.  If that link is missing after setup, the n
 
 The server doctor checks that the link resolves to the checkout, its tracked files are clean, and the updater’s validated commit matches both the active checkout and the main revision read from GitHub.  A checkout interrupted before its smoke test completed cannot pass just because its commit matches main.
 
+The doctor reads GitHub before taking a shared lock on the updater’s existing `update.lock`.  It reports the runtime as unknown when the updater is active or the lock cannot be read safely.
+
 ## Linux Secret Bootstrap (AFC-427)
 
 Code installation does not provision authentication.  There is no shared reader any more:  the retired reader package and its Linux entrypoint are gone, so each consumer on the server holds its own scoped read-only service token in its own store (a 0600 file inside a 0700 directory) and reads through `scripts/fleet_infisical.py`.  It is an on-demand step; no service or session restart is needed.
