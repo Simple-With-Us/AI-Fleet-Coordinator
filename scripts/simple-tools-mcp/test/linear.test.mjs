@@ -542,6 +542,13 @@ test("every hosted seat with a Linear pair is enabled;  credentials nobody insta
 
 // ---------------------------------------------------------------- claiming
 
+/** One comment on a fake issue, in the shape Q_COMMENTS returns it. */
+function seedComment(fake, issueId, { id, body, createdAt, user }) {
+  fake.findIssue(issueId).comments.push({ id, body, createdAt, user });
+}
+
+const claudeApp = { id: "user-claude", name: "Claude", displayName: "Claude", app: true };
+
 test("a claim sets In Progress, adds claimed:<seat> and seat:<seat>, and posts a CLAIMED comment", async () => {
   const { tools, fake } = harness();
   fake.addIssue({ id: "issue-301", identifier: "AFC-301", team: "AFC" });
@@ -567,6 +574,9 @@ test("a claim sets In Progress, adds claimed:<seat> and seat:<seat>, and posts a
 test("an issue another seat holds is refused with claim_held, and no mutation is sent", async () => {
   const { tools, fake } = harness();
   fake.addIssue({ id: "issue-302", identifier: "AFC-302", team: "AFC", labels: ["claimed:CLAUDE", "seat:CLAUDE"] });
+  // The hold is real under the owner's rule:  CLAUDE's claim post is 30
+  // minutes old, so the comment record agrees with the label.
+  seedComment(fake, "issue-302", { id: "comment-302-claim", body: "CLAIMED", createdAt: "2026-10-09T09:30:00Z", user: claudeApp });
   const error = toolError(await tools.call("linear_claim", { id: "AFC-302" }), "claim_held");
   assert.match(error.message, /AFC-302/);
   assert.match(error.message, /CLAUDE/);
@@ -598,6 +608,7 @@ test("a claim with no seat labels delegates to the seat's app user instead of th
 test("an issue held by another app delegate is refused with claim_held, and no mutation is sent", async () => {
   const { tools, fake } = harness();
   fake.addIssue({ id: "issue-308", identifier: "AFC-308", team: "AFC", delegate: { id: "user-claude", name: "Claude" } });
+  seedComment(fake, "issue-308", { id: "comment-308-claim", body: "CLAIMED", createdAt: "2026-10-09T09:30:00Z", user: claudeApp });
   const error = toolError(await tools.call("linear_claim", { id: "AFC-308" }), "claim_held");
   assert.match(error.message, /AFC-308/);
   assert.match(error.message, /Claude/);
@@ -608,6 +619,7 @@ test("an issue held by another app delegate is refused with claim_held, and no m
 test("a steal without reason is refused before any mutation is sent", async () => {
   const { tools, fake } = harness();
   fake.addIssue({ id: "issue-324", identifier: "AFC-324", team: "AFC", labels: ["claimed:CLAUDE", "seat:CLAUDE"] });
+  seedComment(fake, "issue-324", { id: "comment-324-claim", body: "CLAIMED", createdAt: "2026-10-09T09:30:00Z", user: claudeApp });
   const error = toolError(await tools.call("linear_claim", { id: "AFC-324", steal: true }), "invalid_argument");
   assert.match(error.message, /reason/);
   assert.equal(fake.mutations().length, 0);
@@ -734,9 +746,93 @@ test("a foreign claim after the caller's own label is still named and removed", 
 test("a plain claim is refused even when only a foreign label behind the caller's own is present", async () => {
   const { tools, fake } = harness();
   fake.addIssue({ id: "issue-335", identifier: "AFC-335", team: "AFC", labels: ["claimed:GROK-WEB", "claimed:CLAUDE", "seat:CLAUDE"] });
+  seedComment(fake, "issue-335", { id: "comment-335-claim", body: "CLAIMED", createdAt: "2026-10-09T09:30:00Z", user: claudeApp });
   const error = toolError(await tools.call("linear_claim", { id: "AFC-335" }), "claim_held");
   assert.equal(error.held_by, "CLAUDE");
   assert.equal(fake.mutations().length, 0, "nothing was stripped silently");
+});
+
+// ------------------------------------------------- the record, not the marker
+//
+// A claim hold is judged from the issue's comment record under the owner's
+// rule (2026-12-14):  a claim post over 12 hours old with no holder follow-up
+// inside 2 hours is not ownership, whatever markers the issue still carries.
+// The harness clock is 2026-10-09T10:00:00Z.
+
+test("a claim post over 12 hours old with no follow-up inside 2 hours is unowned:  the claim takes the issue and names the displaced holder", async () => {
+  const { fake, tools } = harness();
+  fake.addIssue({ id: "issue-340", identifier: "AFC-340", team: "AFC", labels: ["claimed:CLAUDE", "seat:CLAUDE"] });
+  seedComment(fake, "issue-340", { id: "comment-340-claim", body: "CLAIMED", createdAt: "2026-10-06T10:00:00Z", user: claudeApp });
+  seedComment(fake, "issue-340", { id: "comment-340-note", body: "halfway there", createdAt: "2026-10-07T10:00:00Z", user: claudeApp });
+  const result = ok(await tools.call("linear_claim", { id: "AFC-340" }), "linear_claim");
+  assert.equal(result.stale_claim_from, "CLAUDE");
+  assert.equal(result.label, "claimed:GROK-WEB");
+  const update = fake.mutations().find((e) => opOf(e.body?.query)?.name === "BoardUpdate");
+  assert.ok(update.body.variables.input.removedLabelIds.includes(fake.labelId("claimed:CLAUDE")), "the stale claim label is dropped");
+  assert.equal(fake.requests.filter((e) => opOf(e.body?.query)?.name === "BoardComments").length, 1, "the record is read once, before any mutation");
+});
+
+test("an old claim post with a holder follow-up inside 2 hours is still held", async () => {
+  const { fake, tools } = harness();
+  fake.addIssue({ id: "issue-341", identifier: "AFC-341", team: "AFC", labels: ["claimed:CLAUDE", "seat:CLAUDE"] });
+  seedComment(fake, "issue-341", { id: "comment-341-claim", body: "CLAIMED", createdAt: "2026-10-06T10:00:00Z", user: claudeApp });
+  seedComment(fake, "issue-341", { id: "comment-341-note", body: "still working", createdAt: "2026-10-09T09:30:00Z", user: claudeApp });
+  const error = toolError(await tools.call("linear_claim", { id: "AFC-341" }), "claim_held");
+  assert.equal(error.held_by, "CLAUDE");
+  assert.equal(fake.mutations().length, 0);
+});
+
+test("a board-shaped claim post (bracketed seat header) is read as a claim post", async () => {
+  const { fake, tools } = harness();
+  fake.addIssue({ id: "issue-342", identifier: "AFC-342", team: "AFC", labels: ["claimed:CLAUDE", "seat:CLAUDE"] });
+  seedComment(fake, "issue-342", { id: "comment-342-claim", body: "[CLAUDE·cse01xbh] CLAIMED", createdAt: "2026-10-05T10:00:00Z", user: claudeApp });
+  const result = ok(await tools.call("linear_claim", { id: "AFC-342" }), "linear_claim");
+  assert.equal(result.stale_claim_from, "CLAUDE");
+});
+
+test("a claim label with no claim post behind it is unverifiable, never silently passed", async () => {
+  const { fake, tools } = harness();
+  fake.addIssue({ id: "issue-343", identifier: "AFC-343", team: "AFC", labels: ["claimed:CLAUDE", "seat:CLAUDE"] });
+  seedComment(fake, "issue-343", { id: "comment-343-note", body: "picked this up from the board", createdAt: "2026-10-06T10:00:00Z", user: claudeApp });
+  const error = toolError(await tools.call("linear_claim", { id: "AFC-343" }), "claim_unverifiable");
+  assert.match(error.message, /no CLAIMED post by CLAUDE/);
+  assert.equal(fake.mutations().length, 0);
+});
+
+test("a comment record Linear will not serve is unverifiable, never a phantom hold or a silent pass", async () => {
+  const { fake, tools } = harness();
+  fake.addIssue({ id: "issue-344", identifier: "AFC-344", team: "AFC", labels: ["claimed:CLAUDE", "seat:CLAUDE"] });
+  fake.failNext((e) => opOf(e.body?.query)?.name === "BoardComments", () => fake.json(500, { errors: [{ message: "boom" }] }));
+  const error = toolError(await tools.call("linear_claim", { id: "AFC-344" }), "claim_unverifiable");
+  assert.match(error.message, /could not be read/);
+  assert.equal(fake.mutations().length, 0);
+});
+
+test("a stale delegate hold is displaced and the delegate moves to the caller", async () => {
+  const { fake, tools } = harness();
+  fake.addIssue({ id: "issue-345", identifier: "AFC-345", team: "AFC", delegate: { id: "user-claude", name: "Claude", app: true } });
+  seedComment(fake, "issue-345", { id: "comment-345-claim", body: "CLAIMED", createdAt: "2026-10-06T10:00:00Z", user: claudeApp });
+  const result = ok(await tools.call("linear_claim", { id: "AFC-345" }), "linear_claim");
+  assert.equal(result.stale_claim_from, "Claude");
+  assert.equal(fake.findIssue("issue-345").delegate?.id, fake.viewer.id);
+});
+
+test("a seat that claims by label alone takes a stale label hold and names it", async () => {
+  const { fake, tools } = await maHarness();
+  fake.addIssue({ id: "issue-346", identifier: "AFC-346", team: "AFC", labels: ["claimed:CLAUDE", "seat:CLAUDE"] });
+  seedComment(fake, "issue-346", { id: "comment-346-claim", body: "CLAIMED", createdAt: "2026-10-06T10:00:00Z", user: claudeApp });
+  const result = ok(await tools.call("linear_claim", { id: "AFC-346" }), "linear_claim");
+  assert.equal(result.stale_claim_from, "CLAUDE");
+  assert.equal(result.label, "claimed:MA");
+});
+
+test("a stale delegate hold a label-only seat cannot clear refuses before any change", async () => {
+  const { fake, tools } = await maHarness();
+  fake.addIssue({ id: "issue-347", identifier: "AFC-347", team: "AFC", delegate: { id: "user-claude", name: "Claude", app: true } });
+  seedComment(fake, "issue-347", { id: "comment-347-claim", body: "CLAIMED", createdAt: "2026-10-06T10:00:00Z", user: claudeApp });
+  const error = toolError(await tools.call("linear_claim", { id: "AFC-347" }), "not_authorized");
+  assert.match(error.message, /cannot clear an app delegate/);
+  assert.equal(fake.mutations().length, 0);
 });
 
 test("a human delegate is no claim hold:  claiming delegates to the seat's app user", async () => {
@@ -1383,6 +1479,7 @@ test("MA claim without its claim label says the app cannot delegate, not that th
 test("MA claim still refuses an issue another seat's app already holds", async () => {
   const { tools, fake } = await maHarness();
   fake.addIssue({ id: "issue-403", identifier: "AFC-403", team: "AFC", delegate: { id: "u-other", name: "Claude", app: true } });
+  seedComment(fake, "issue-403", { id: "comment-403-claim", body: "CLAIMED", createdAt: "2026-10-09T09:30:00Z", user: { id: "u-other", name: "Claude", displayName: "Claude", app: true } });
   toolError(await tools.call("linear_claim", { id: "AFC-403" }), "claim_held");
   assert.equal(fake.mutations().length, 0);
 });

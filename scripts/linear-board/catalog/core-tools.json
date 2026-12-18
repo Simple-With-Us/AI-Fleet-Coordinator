@@ -321,7 +321,7 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Claim an issue for your seat:  sets the claimed:<seat> label and posts a CLAIMED comment.  On the hosted server the claim label is optional and the issue is also delegated to the seat's Linear app user;  the stdio server's board CLI claims by label only and sends no delegate.  An issue another seat holds is refused unless `steal` is set with `reason` naming why the claim is being taken — stealing with those two fields is allowed on every route. Writes need the server's write switch on.",
+      "description": "Claim an issue for your seat:  sets the claimed:<seat> label and posts a CLAIMED comment.  On the hosted server the claim label is optional and the issue is also delegated to the seat's Linear app user;  the stdio server's board CLI claims by label only and sends no delegate.  An issue another seat holds is refused unless `steal` is set with `reason` naming why the claim is being taken — stealing with those two fields is allowed on every route.  A hold is judged from the issue's comment record under the owner's 12-hour / 2-hour rule:  a claim post older than 12 hours with no holder follow-up inside 2 hours is stale and the claim takes the issue, naming the displaced holder in `stale_claim_from`;  a hold the record cannot verify is refused as `claim_unverifiable`, never silently passed. Writes need the server's write switch on.",
       "input_schema": {
         "additionalProperties": false,
         "properties": {
@@ -383,6 +383,12 @@
             "type": "string"
           },
           "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stale_claim_from": {
             "type": [
               "string",
               "null"
