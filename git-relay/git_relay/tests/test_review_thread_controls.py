@@ -41,6 +41,77 @@ class Threads(unittest.TestCase):
             )
         self.assertEqual(len(c.calls), 1)
 
+    def test_membership_found_on_a_later_page(self):
+        c = Client(
+            {
+                "data": {
+                    "repository": {
+                        "pullRequest": {
+                            "reviewThreads": {
+                                "nodes": [{"id": "PRRT_other"}],
+                                "pageInfo": {"hasNextPage": True, "endCursor": "cursor-1"},
+                            }
+                        }
+                    }
+                }
+            },
+            {
+                "data": {
+                    "repository": {
+                        "pullRequest": {
+                            "reviewThreads": {
+                                "nodes": [{"id": "PRRT_fixture"}],
+                                "pageInfo": {"hasNextPage": False, "endCursor": "cursor-2"},
+                            }
+                        }
+                    }
+                }
+            },
+            {"data": {"resolveReviewThread": {"thread": {"id": "PRRT_fixture", "isResolved": True}}}},
+        )
+        h = WorkflowVerbs(c, Policy(), "swu-wise", "own", "swu-wise", "wf_review_thread_resolve", REPO)
+        out = h.run("wf_review_thread_resolve", {"repo": REPO, "number": 1, "thread_id": "PRRT_fixture"})
+        self.assertEqual(out, {"thread": {"id": "PRRT_fixture", "isResolved": True}})
+        self.assertEqual(c.calls[0][2]["variables"]["cursor"], None)
+        self.assertEqual(c.calls[1][2]["variables"]["cursor"], "cursor-1")
+        self.assertEqual(c.calls[2][2]["variables"], {"id": "PRRT_fixture"})
+
+    def test_foreign_thread_refused_after_the_last_page(self):
+        c = Client(
+            {
+                "data": {
+                    "repository": {
+                        "pullRequest": {
+                            "reviewThreads": {
+                                "nodes": [{"id": "PRRT_a"}],
+                                "pageInfo": {"hasNextPage": True, "endCursor": "cursor-1"},
+                            }
+                        }
+                    }
+                }
+            },
+            {
+                "data": {
+                    "repository": {
+                        "pullRequest": {
+                            "reviewThreads": {
+                                "nodes": [{"id": "PRRT_b"}],
+                                "pageInfo": {"hasNextPage": False, "endCursor": "cursor-2"},
+                            }
+                        }
+                    }
+                }
+            },
+        )
+        h = WorkflowVerbs(
+            c, Policy(), "swu-wise", "own", "swu-wise", "wf_review_thread_resolve", REPO
+        )
+        with self.assertRaises(Refused):
+            h.run(
+                "wf_review_thread_resolve", {"repo": REPO, "number": 1, "thread_id": "PRRT_foreign"}
+            )
+        self.assertEqual(len(c.calls), 2)
+
     def test_graphql_mutation_errors_unknown(self):
         c = Client(
             {
