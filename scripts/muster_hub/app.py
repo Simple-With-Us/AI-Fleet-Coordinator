@@ -16,11 +16,11 @@ import hashlib
 import hmac
 import http.server
 import json
+import logging
 import math
 import re
 import threading
 import time
-import traceback
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import audit
@@ -648,8 +648,11 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             self._send_api_error(ApiError(status, code))
         except (BrokenPipeError, ConnectionResetError):
             self.close_connection = True
-        except Exception:
-            traceback.print_exc()
+        except Exception as error:  # noqa: BLE001 - handle failures at the HTTP boundary
+            # The exception text may include untrusted request or storage details.
+            logging.getLogger(__name__).error(
+                "Muster Hub request failed (%s)", type(error).__name__
+            )
             self._send_api_error(ApiError(500, "internal_error"))
 
     def _authorized(self, name: str) -> None:

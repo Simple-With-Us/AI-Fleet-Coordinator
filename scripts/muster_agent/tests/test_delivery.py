@@ -184,9 +184,11 @@ class DeliveryLedgerTests(unittest.TestCase):
         def connect(*args, **kwargs):
             return real_connect(*args, **kwargs, factory=FailCommit)
 
-        with patch.object(muster_delivery.sqlite3, "connect", side_effect=connect):
-            with self.assertRaisesRegex(ReceiptStoreError, "initialization failed"):
-                ledger.initialize()
+        with (
+            patch.object(muster_delivery.sqlite3, "connect", side_effect=connect),
+            self.assertRaisesRegex(ReceiptStoreError, "initialization failed"),
+        ):
+            ledger.initialize()
 
         self.assertEqual(list(directory.iterdir()), [])
         run = Mock(return_value=_SUCCESS)
@@ -232,9 +234,11 @@ class DeliveryLedgerTests(unittest.TestCase):
             database.write_bytes(b"competing file")
             return real_link(*args, **kwargs)
 
-        with patch.object(muster_delivery.os, "link", side_effect=publish):
-            with self.assertRaisesRegex(ReceiptStoreError, "already exists"):
-                DeliveryLedger(directory).initialize()
+        with (
+            patch.object(muster_delivery.os, "link", side_effect=publish),
+            self.assertRaisesRegex(ReceiptStoreError, "already exists"),
+        ):
+            DeliveryLedger(directory).initialize()
         self.assertEqual(list(directory.iterdir()), [database])
         self.assertEqual(database.read_bytes(), b"competing file")
 
@@ -397,6 +401,55 @@ class DeliveryLedgerTests(unittest.TestCase):
         deadline = DeliveryLedger(self.directory, clock=clock)
         self.assertEqual(
             deadline.execute_once(_BINDING, _REQUEST, _authorize, run).state, ReceiptState.EXPIRED
+        )
+        self.assertEqual(
+            self.ledger.execute_once(_BINDING, _REQUEST, _authorize, run).state,
+            ReceiptState.EXPIRED,
+        )
+        run.assert_not_called()
+
+    def test_clock_fault_after_initial_acceptance_can_retry_with_fresh_authorization(self):
+        run = Mock(return_value=_SUCCESS)
+        clock = Mock(side_effect=[_NOW, float("nan")])
+        unsafe = DeliveryLedger(self.directory, clock=clock)
+        first = unsafe.execute_once(_BINDING, _REQUEST, _authorize, run)
+        self.assertEqual(
+            (first.state, first.outcome), (ReceiptState.CLOCK_UNSAFE, ExecutionOutcome.RETRYABLE)
+        )
+
+        reopened = DeliveryLedger(self.directory, clock=lambda: _NOW)
+        self.assertEqual(
+            reopened.lookup(_BINDING, _REQUEST, _authorize).state, ReceiptState.RETRYABLE
+        )
+        self.assertEqual(
+            reopened.execute_once(_BINDING, _REQUEST, _revoked, run).state, ReceiptState.REVOKED
+        )
+        run.assert_not_called()
+        self.assertEqual(
+            reopened.execute_once(_BINDING, _REQUEST, _authorize, run).sealed_result, _RESULT
+        )
+        run.assert_called_once_with()
+
+    def test_clock_fault_after_retryable_admission_preserves_retryability_but_rechecks_expiry(self):
+        no_effect = ExecutionResult(ExecutionOutcome.RETRYABLE)
+        self.assertEqual(
+            self.ledger.execute_once(_BINDING, _REQUEST, _authorize, lambda: no_effect).state,
+            ReceiptState.RETRYABLE,
+        )
+
+        run = Mock(return_value=_SUCCESS)
+        unsafe = DeliveryLedger(self.directory, clock=Mock(side_effect=[_NOW, 0]))
+        retry = unsafe.execute_once(_BINDING, _REQUEST, _authorize, run)
+        self.assertEqual(
+            (retry.state, retry.outcome), (ReceiptState.CLOCK_UNSAFE, ExecutionOutcome.RETRYABLE)
+        )
+        self.assertEqual(
+            self.ledger.lookup(_BINDING, _REQUEST, _authorize).state, ReceiptState.RETRYABLE
+        )
+
+        expired = DeliveryLedger(self.directory, clock=lambda: _BINDING.expires_at)
+        self.assertEqual(
+            expired.execute_once(_BINDING, _REQUEST, _authorize, run).state, ReceiptState.EXPIRED
         )
         self.assertEqual(
             self.ledger.execute_once(_BINDING, _REQUEST, _authorize, run).state,

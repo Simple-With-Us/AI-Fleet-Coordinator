@@ -78,6 +78,42 @@ class RecoverableJobTests(HubTestCase):
             headers=headers,
         )
 
+    def test_unexpected_error_keeps_request_details_out_of_logs_and_response(self) -> None:
+        with (
+            patch.object(
+                self.harness.db, "enqueue_recoverable", side_effect=RuntimeError("private detail")
+            ),
+            self.assertLogs("muster_hub.app", level="ERROR") as logs,
+        ):
+            status, _, reply = self.enqueue()
+        self.assertEqual((status, reply), (500, {"error": "internal_error"}))
+        self.assertIn("RuntimeError", str(logs.output))
+        self.assertNotIn("private detail", str(logs.output))
+
+    def test_durable_commit_scope_restores_legacy_policy_on_commit_and_rollback(self) -> None:
+        db = self.harness.db
+
+        def synchronous():
+            with db._lock:
+                return db._conn.execute("PRAGMA synchronous").fetchone()[0]
+
+        normal, full = 1, 2
+        self.assertEqual(synchronous(), normal)
+        with db._transaction():
+            self.assertEqual(synchronous(), full)
+        self.assertEqual(synchronous(), normal)
+        with self.assertRaisesRegex(DeliveryError, "test_rollback"), db._transaction():
+            self.assertEqual(synchronous(), full)
+            raise DeliveryError("test_rollback")
+        self.assertEqual(synchronous(), normal)
+        self.assertIsNone(self.claim())
+        self.assertEqual(self.enqueue()[0], 200)
+        token = self.claim()["claim_token"]
+        self.assertEqual(self.acknowledge(token)[0], 200)
+        self.assertEqual(synchronous(), normal)
+        db.set_heartbeat("sample", "now")
+        self.assertEqual(synchronous(), normal)
+
     def test_lost_admission_response_recovers_with_the_saved_capability(self) -> None:
         token = self.result_token()
         saved = {RESULT_TOKEN_HEADER: token}
@@ -89,9 +125,11 @@ class RecoverableJobTests(HubTestCase):
                 return
             send_json(handler, status, payload, extra_headers)
 
-        with patch.object(HubHandler, "_send_json", drop_admission_response):
-            with self.assertRaises(http.client.RemoteDisconnected):
-                self.enqueue(headers=saved)
+        with (
+            patch.object(HubHandler, "_send_json", drop_admission_response),
+            self.assertRaises(http.client.RemoteDisconnected),
+        ):
+            self.enqueue(headers=saved)
         self.assertEqual(self.fetch(headers=saved)[2]["delivery"], "pending")
         self.assertEqual(self.enqueue(headers=saved)[0], 200)
         self.assertEqual(self.enqueue(headers={})[2], {"error": "bad_result_read_token"})
@@ -275,9 +313,11 @@ class RecoverableJobTests(HubTestCase):
             send_json(handler, status, payload, extra_headers)
 
         with patch("muster_hub.app._now_ms", return_value=1000):
-            with patch.object(HubHandler, "_send_json", drop_claim_response):
-                with self.assertRaises(http.client.RemoteDisconnected):
-                    self.claim()
+            with (
+                patch.object(HubHandler, "_send_json", drop_claim_response),
+                self.assertRaises(http.client.RemoteDisconnected),
+            ):
+                self.claim()
             self.assertIsNone(self.claim())
 
         # Open the same file with a second connection to verify the lease is durable.
@@ -339,12 +379,14 @@ class RecoverableJobTests(HubTestCase):
     def test_expired_claim_acknowledgment_and_replacement_are_serialized(self) -> None:
         self.assertEqual(self.enqueue()[0], 200)
         first = self.claim()
-        with patch("muster_hub.app._now_ms", return_value=first["lease_expires_at_ms"]):
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                replacement = pool.submit(self.claim)
-                acknowledgment = pool.submit(self.acknowledge, first["claim_token"])
-                later = replacement.result()
-                status, _, reply = acknowledgment.result()
+        with (
+            patch("muster_hub.app._now_ms", return_value=first["lease_expires_at_ms"]),
+            ThreadPoolExecutor(max_workers=2) as pool,
+        ):
+            replacement = pool.submit(self.claim)
+            acknowledgment = pool.submit(self.acknowledge, first["claim_token"])
+            later = replacement.result()
+            status, _, reply = acknowledgment.result()
         if later is None:
             self.assertEqual(status, 200)
         else:
@@ -383,22 +425,26 @@ class RecoverableJobTests(HubTestCase):
     def test_audit_failure_rolls_back_each_transport_transition(self) -> None:
         db = self.harness.db
         args = (self.device, self.REQUEST, self.EXECUTOR)
-        with patch.object(db, "record_audit", side_effect=RuntimeError("test storage unavailable")):
-            with self.assertRaises(RuntimeError):
-                db.enqueue_recoverable(
-                    "change job",
-                    self.EXECUTOR,
-                    self.device,
-                    self.REQUEST,
-                    self.REQUEST_BLOB,
-                    "now",
-                    result_read_digest=hashlib.sha256(bytes.fromhex(self.result_token())).digest(),
-                )
+        with (
+            patch.object(db, "record_audit", side_effect=RuntimeError("test storage unavailable")),
+            self.assertRaises(RuntimeError),
+        ):
+            db.enqueue_recoverable(
+                "change job",
+                self.EXECUTOR,
+                self.device,
+                self.REQUEST,
+                self.REQUEST_BLOB,
+                "now",
+                result_read_digest=hashlib.sha256(bytes.fromhex(self.result_token())).digest(),
+            )
         self.assertEqual(self.fetch()[0], 404)
         self.assertEqual(self.enqueue()[0], 200)
-        with patch.object(db, "record_audit", side_effect=RuntimeError("test storage unavailable")):
-            with self.assertRaises(RuntimeError):
-                db.claim_recoverable(self.EXECUTOR, "now", 10**14, 30_000)
+        with (
+            patch.object(db, "record_audit", side_effect=RuntimeError("test storage unavailable")),
+            self.assertRaises(RuntimeError),
+        ):
+            db.claim_recoverable(self.EXECUTOR, "now", 10**14, 30_000)
         token = self.claim()["claim_token"]
         with patch.object(db, "record_audit", side_effect=RuntimeError("test storage unavailable")):
             with self.assertRaises(RuntimeError):

@@ -146,7 +146,7 @@ AuthorizationGuard = Callable[[VerifiedBinding], AbstractContextManager[bool]]
 
 def _validate(binding: VerifiedBinding, sealed_request: bytes) -> None:
     if not isinstance(binding, VerifiedBinding):
-        raise ValueError("a verified binding is required")
+        raise ValueError("a verified binding is required")  # noqa: TRY004 - preserve invalid binding errors
     for pattern, value in (
         (_DIGEST, binding.issuer),
         (_NONCE, binding.request_nonce),
@@ -447,11 +447,12 @@ class DeliveryLedger:
             if refused is ReceiptState.EXPIRED:
                 self._set_state(db, key, "expired")
                 return Receipt(refused)
-            self._set_state(db, key, "quarantined", outcome=ExecutionOutcome.UNKNOWN)
-            return Receipt(refused, outcome=ExecutionOutcome.UNKNOWN)
+            # The callback has not started. Persist that proof before releasing the lock.
+            self._set_state(db, key, "retryable", outcome=ExecutionOutcome.RETRYABLE)
+            return Receipt(refused, outcome=ExecutionOutcome.RETRYABLE)
         try:
             result = execute()
-        except Exception:
+        except Exception:  # noqa: BLE001 - any callback exception can follow a side effect
             # Callback errors may contain private detail. They never enter receipts or logs.
             result = ExecutionResult(ExecutionOutcome.UNKNOWN)
         validation_error = self._execution_result_error(result)

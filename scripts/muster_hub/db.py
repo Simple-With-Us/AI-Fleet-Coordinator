@@ -116,22 +116,32 @@ _MIGRATION_2 = (
         CHECK ((result_blob IS NULL) = (completed_at IS NULL))
     )
     """,
-    "CREATE INDEX idx_recoverable_executor ON recoverable_jobs(executor_id, id) "
-    "WHERE completed_at IS NULL AND cancelled = 0",
+    (
+        "CREATE INDEX idx_recoverable_executor ON recoverable_jobs(executor_id, id) "
+        "WHERE completed_at IS NULL AND cancelled = 0"
+    ),
 )
 
 _MIGRATION_3 = (
     "ALTER TABLE recoverable_jobs ADD COLUMN request_digest BLOB",
     "ALTER TABLE recoverable_jobs ADD COLUMN result_read_digest BLOB",
     "ALTER TABLE recoverable_jobs ADD COLUMN result_digest BLOB",
-    "ALTER TABLE recoverable_jobs ADD COLUMN result_expired INTEGER NOT NULL DEFAULT 0 "
-    "CHECK (result_expired IN (0, 1))",
-    "CREATE UNIQUE INDEX idx_recoverable_result_capability ON recoverable_jobs(result_read_digest) "
-    "WHERE result_read_digest IS NOT NULL",
-    "CREATE INDEX idx_recoverable_pending_capacity ON recoverable_jobs(device_id, LENGTH(blob)) "
-    "WHERE completed_at IS NULL AND cancelled = 0",
-    "CREATE INDEX idx_recoverable_retained_results ON recoverable_jobs(completed_at, id) "
-    "WHERE completed_at IS NOT NULL AND result_expired = 0",
+    (
+        "ALTER TABLE recoverable_jobs ADD COLUMN result_expired INTEGER NOT NULL DEFAULT 0 "
+        "CHECK (result_expired IN (0, 1))"
+    ),
+    (
+        "CREATE UNIQUE INDEX idx_recoverable_result_capability ON recoverable_jobs(result_read_digest) "
+        "WHERE result_read_digest IS NOT NULL"
+    ),
+    (
+        "CREATE INDEX idx_recoverable_pending_capacity ON recoverable_jobs(device_id, LENGTH(blob)) "
+        "WHERE completed_at IS NULL AND cancelled = 0"
+    ),
+    (
+        "CREATE INDEX idx_recoverable_retained_results ON recoverable_jobs(completed_at, id) "
+        "WHERE completed_at IS NOT NULL AND result_expired = 0"
+    ),
 )
 
 MIGRATIONS = {1: _MIGRATION_1, 2: _MIGRATION_2, 3: _MIGRATION_3}
@@ -174,8 +184,7 @@ class Database:
         self._conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA journal_mode=WAL")
-        # A caller may act on an acknowledged delivery after the hub loses power.
-        self._conn.execute("PRAGMA synchronous=FULL")
+        self._conn.execute("PRAGMA synchronous=NORMAL")
         self._conn.execute("PRAGMA busy_timeout=5000")
         self._conn.execute("PRAGMA foreign_keys=ON")
         self.migrate()
@@ -262,7 +271,7 @@ class Database:
     def _dict(row: sqlite3.Row | None) -> dict | None:
         if row is None:
             return None
-        return {key: row[key] for key in row.keys()}
+        return dict(row)
 
     # Devices.
 
@@ -385,15 +394,21 @@ class Database:
 
     @contextmanager
     def _transaction(self):
+        """Only recoverable state transitions and revocations need a durable commit."""
         with self._lock:
-            self._conn.execute("BEGIN IMMEDIATE")
+            # This is connection state. Keep the lock until the normal policy is
+            # restored, including on an unsuccessful BEGIN or a rolled back claim.
+            self._conn.execute("PRAGMA synchronous=FULL")
             try:
+                self._conn.execute("BEGIN IMMEDIATE")
                 yield
                 self._conn.execute("COMMIT")
             except BaseException:
                 if self._conn.in_transaction:
                     self._conn.execute("ROLLBACK")
                 raise
+            finally:
+                self._conn.execute("PRAGMA synchronous=NORMAL")
 
     def _require_active_device(self, device_id: str) -> None:
         row = self._conn.execute(
