@@ -161,10 +161,12 @@ _PATH = re.compile(r"[A-Za-z0-9._/+@~\[\]-]{1,1024}")
 _REPO = re.compile(r"[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}")
 MAX_FILE_RAW = 2 * 1024 * 1024
 MAX_FILE_B64 = 4 * ((MAX_FILE_RAW + 2) // 3)
-# A referenced blob is read back through GitHubClient._call, which rejects any
-# response body over 1 MiB (github_client.MAX_BODY).  700 KiB raw is ~934 KB of
-# base64 plus 60-column line wraps and JSON, which still fits under that cap.
-MAX_REF_BLOB_RAW = 700 * 1024
+# A referenced blob is read back through the Git Data blob route, whose
+# response bound is github_client.MAX_BLOB_BODY (4 MiB), not the generic
+# 1 MiB body bound.  2 MiB raw is ~2.8 MB of base64 plus 60-column line
+# wraps and JSON, which fits under that bound, and the cap matches the
+# per-file raw ceiling (MAX_FILE_RAW).
+MAX_REF_BLOB_RAW = 2 * 1024 * 1024
 MAX_PAGE = 50
 
 # Organization audit-log reads are narrowed to GitHub App installation
@@ -276,12 +278,17 @@ def _check_instant(value):
 
 
 MAX_WORKFLOW_TEXT = 40000
-# Opt-in bounded larger-text class (covers the 83854-byte mirror document class);
-# still UTF-8 validated and secret-scanned, refused not cropped.
-MAX_WORKFLOW_TEXT_LARGE = (
-    716800  # 700 KiB: one relay read answer (base64 of it) must fit the 1 MiB GitHub body bound
+# Opt-in bounded larger-text class (covers the 83854-byte mirror document class
+# and the ~1.1 MB BotFleet server file class); still UTF-8 validated and
+# secret-scanned, refused not cropped.  The ceiling is MAX_FILE_RAW (2 MiB):
+# a 2 MiB file's GitHub blob answer fits the blob route's 4 MiB body bound
+# (github_client.MAX_BLOB_BODY), and the base64 allowance below carries the
+# 60-column wrap headroom (raw // 30) the referenced-blob path also grants,
+# so a file at the ceiling still passes its own receipt check.
+MAX_WORKFLOW_TEXT_LARGE = 2 * 1024 * 1024
+MAX_WORKFLOW_TEXT_LARGE_B64 = (
+    4 * ((MAX_WORKFLOW_TEXT_LARGE + 2) // 3) + MAX_WORKFLOW_TEXT_LARGE // 30 + 8
 )
-MAX_WORKFLOW_TEXT_LARGE_B64 = 4 * ((MAX_WORKFLOW_TEXT_LARGE + 2) // 3) + 8
 MAX_FILES = 20
 MAX_FILES_RAW = 4 * 1024 * 1024
 MAX_FILES_B64 = 4 * ((MAX_FILES_RAW + 2) // 3) + 4 * MAX_FILES

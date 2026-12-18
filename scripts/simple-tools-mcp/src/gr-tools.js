@@ -37,6 +37,12 @@ export const RelayResponseSchema = z.looseObject({
 
 export const GR_TIMEOUT_MS = 15_000;
 export const GR_RESPONSE_LIMIT = 262_144; // bytes:  a relay answer is small JSON
+export const GR_WORKFLOW_RESPONSE_LIMIT = 1048576; // bytes:  a workflow relay answer is bounded JSON
+// The opt-in large-text blob read is the one workflow answer that may exceed
+// that bound.  The relay writes JSON with every non-ASCII character escaped
+// (6 or 12 bytes each), so a 2 MiB file's text can serialize to ~6 MiB;
+// 8 MiB covers that worst case plus the envelope.
+export const WF_GIT_BLOB_GET_RESPONSE_LIMIT = 8 * 1048576;
 export const GRAPHQL_ERROR_CODES = Object.freeze([
   "graphql_forbidden", "graphql_not_found", "graphql_unprocessable", "graphql_rate_limited",
 ]);
@@ -234,7 +240,7 @@ export class GrRelayClient {
       for (;;) {
         const {done,value}=await reader.read(); if(done) break;
         size+=value.byteLength;
-        if(size>1048576) { await reader.cancel(); return unavailable(); }
+        if(size>(action==="wf_git_blob_get" ? WF_GIT_BLOB_GET_RESPONSE_LIMIT : GR_WORKFLOW_RESPONSE_LIMIT)) { await reader.cancel(); return unavailable(); }
         chunks.push(value);
       }
       const bytes=new Uint8Array(size); let at=0;
