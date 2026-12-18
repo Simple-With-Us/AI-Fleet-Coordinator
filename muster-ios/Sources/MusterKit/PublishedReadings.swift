@@ -550,8 +550,10 @@ private extension PublishedReadings {
                         evidence.append(EvidenceField("Branch", branch))
                     }
                 }
-                if let changed { evidence.append(EvidenceField("Changed Files", String(changed.value))) }
-                return context.row("server-lane-\(appKey)-\(slug)", app, slug, .healthy, evidence: evidence)
+                // Fleet View cannot count changed files when a checkout is unreadable.
+                evidence.append(EvidenceField("Changed Files", changed.map { String($0.value) } ?? "Unknown"))
+                return context.row("server-lane-\(appKey)-\(slug)", app, slug,
+                                   changed == nil ? .unavailable : .healthy, evidence: evidence)
             }
         }
     }

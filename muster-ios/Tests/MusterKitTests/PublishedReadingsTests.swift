@@ -161,7 +161,7 @@ final class PublishedReadingsTests: XCTestCase {
     func testLaneLabelsPreserveSpacesAndKeepStableDistinctIDs() throws {
         let rows = [
             #"{"app":"Sample App","slug":"feature-task","seat":"CODEX","branch":"codex/task","changed":2}"#,
-            #"{"app":"Sample App-feature","slug":"task"}"#,
+            #"{"app":"Sample App-feature","slug":"task","seat":"UNKNOWN","branch":"","changed":null}"#,
             #"{"app":"Sample-App","slug":"feature-task"}"#,
             #"{"app":"Sample App","slug":"feature-task"}"#,
             #"{"app":"/private/path","slug":"task"}"#,
@@ -177,6 +177,8 @@ final class PublishedReadingsTests: XCTestCase {
         try readings.ingest(metadata("fleet-view-lanes"), payload: payload(timeText, rows), now: time)
         let initial = readings.snapshot(at: time).apps
         XCTAssertEqual(initial.map(\.title), ["Sample App", "Sample App-feature", "Sample-App"])
+        XCTAssertEqual(initial.map(\.state), [.healthy, .unavailable, .unavailable])
+        XCTAssertEqual(initial[1].evidence.last?.value, "Unknown")
         XCTAssertEqual(initial.first?.evidence.map(\.value), ["CODEX", "codex/task", "2"])
         XCTAssertEqual(Set(initial.map(\.id)).count, 3)
         XCTAssertTrue(initial.allSatisfy { $0.id.range(of: #"\A[A-Za-z0-9._@-]+\z"#, options: .regularExpression) != nil })
