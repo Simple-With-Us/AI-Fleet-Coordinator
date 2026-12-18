@@ -2022,6 +2022,13 @@ try {
     const bridgeKey = randomBytes(32).toString("hex");
     const operatorKey = randomBytes(32).toString("hex");
     const agentHash = "a".repeat(64), senderHash = "b".repeat(64);
+    // AFC-1001:  the WA keys are declared in /wake and resolve through
+    // Infisical, so the fixture serves this step's keys from /wake too.
+    infisicalFixture = { "/wake": [
+      { secretKey: "WAKE_HMAC_KEY_JET", secretValue: WAKE_KEY_JET },
+      { secretKey: "WA_BRIDGE_HMAC_KEY_JET", secretValue: bridgeKey },
+      { secretKey: "WA_OPERATOR_HMAC_KEY_JET", secretValue: operatorKey },
+    ] };
     mf = startWorker(HOST, {
       WHATSAPP_BRIDGE_ENABLED: "on", WHATSAPP_BRIDGE_WAKE_ENABLED: "on",
       WA_BRIDGE_HMAC_KEY_JET: bridgeKey, WA_OPERATOR_HMAC_KEY_JET: operatorKey,
