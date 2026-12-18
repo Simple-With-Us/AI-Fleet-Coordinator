@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-18 04:52 CST · timezone America/Chicago_
+_Generated 2026-12-18 06:43 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-18
 
-*39 PRs merged · 23 issues opened · 23 issues closed*
+*54 PRs merged · 30 issues opened · 36 issues closed*
 
 ### Merged PRs
 
@@ -33,6 +33,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#3165](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3165): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** [#3166](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3166): [ROB] Re-key the MusterRemote gitleaks ignore fingerprints to the 3124 squash commit _(by jaywedgeworth22)_
 - **AFC** [#3168](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3168): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
+- **AFC** [#3169](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3169): [ROB] Let the Large Blob Read Pass the Response Validator's Body Bound _(by jaywedgeworth22)_
+- **AFC** [#3170](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3170): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Codex` [#2469](https://github.com/Simple-With-Us/BotFleet/pull/2469): Relay Native Mac Approvals to a Dual-Paired iPhone _(by jaywedgeworth22)_
 - **BF** `Codex` [#2472](https://github.com/Simple-With-Us/BotFleet/pull/2472): Preview a Chat PDF With Quick Look on Mac _(by jaywedgeworth22)_
 - **BF** `Codex` [#2477](https://github.com/Simple-With-Us/BotFleet/pull/2477): Preview Mermaid Flowcharts and Save SVG on Mac and iPhone _(by jaywedgeworth22)_
@@ -44,11 +46,24 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Grok` [#2483](https://github.com/Simple-With-Us/BotFleet/pull/2483): Avatar framework map + second-avatar checklist (TV-Face reference) _(by jaywedgeworth22)_
 - **BF** `Codex` [#2484](https://github.com/Simple-With-Us/BotFleet/pull/2484): Return to the Most Recent Visible Chat and Report MCP Stop Signals _(by jaywedgeworth22)_
 - **BF** `Codex` [#2485](https://github.com/Simple-With-Us/BotFleet/pull/2485): Fit iPhone Approval Choices to the Text Size and Bot Color _(by jaywedgeworth22)_
+- **BF** `Codex` [#2486](https://github.com/Simple-With-Us/BotFleet/pull/2486): Keep Pushed Mac Approval Avatars Separate From the Selected Host _(by jaywedgeworth22)_
 - **BF** `Codex` [#2487](https://github.com/Simple-With-Us/BotFleet/pull/2487): Show Saved Routines From the Selected Mac Store _(by jaywedgeworth22)_
+- **BF** `Codex` [#2488](https://github.com/Simple-With-Us/BotFleet/pull/2488): Show Saved Mac Webhooks and Scope Trigger Controls to the Connected Server _(by jaywedgeworth22)_
 - **BF** `Codex` [#2489](https://github.com/Simple-With-Us/BotFleet/pull/2489): Publish Placement Fixture Files Atomically _(by jaywedgeworth22)_
+- **BF** `Codex` [#2490](https://github.com/Simple-With-Us/BotFleet/pull/2490): Keep Unconfirmed iPhone Answers and Share Read-Only Chats _(by jaywedgeworth22)_
+- **BF** `Codex` [#2491](https://github.com/Simple-With-Us/BotFleet/pull/2491): Answer a Mac Window Approval From an Opted-In Phone _(by jaywedgeworth22)_
+- **BF** `Codex` [#2492](https://github.com/Simple-With-Us/BotFleet/pull/2492): Apply Native Mac Bot Settings to the Next Turn _(by jaywedgeworth22)_
 - **BF** `Codex` [#2493](https://github.com/Simple-With-Us/BotFleet/pull/2493): Keep Stop and Steer on the Displayed Hosted Chat _(by jaywedgeworth22)_
 - **BF** `Codex` [#2494](https://github.com/Simple-With-Us/BotFleet/pull/2494): Inspect Hosted Job Output From the Native Mac Sidebar _(by jaywedgeworth22)_
+- **BF** `Codex` [#2495](https://github.com/Simple-With-Us/BotFleet/pull/2495): Send Ordered Native Worker Heartbeats After Registration _(by jaywedgeworth22)_
 - **BF** `Codex` [#2496](https://github.com/Simple-With-Us/BotFleet/pull/2496): Observe Room Stop and Process Exit Without Timing Polls _(by jaywedgeworth22)_
+- **BF** `Codex` [#2497](https://github.com/Simple-With-Us/BotFleet/pull/2497): Show the Recorded Engine and Model on Apple Replies _(by jaywedgeworth22)_
+- **BF** `Codex` [#2498](https://github.com/Simple-With-Us/BotFleet/pull/2498): Show Conversation and Host Details Before Sending on Mac and iPhone _(by jaywedgeworth22)_
+- **BF** `Codex` [#2499](https://github.com/Simple-With-Us/BotFleet/pull/2499): Send Typed Question Replies to the Original Paired Computer _(by jaywedgeworth22)_
+- **BF** `Codex` [#2500](https://github.com/Simple-With-Us/BotFleet/pull/2500): Remember Playback Speed for Recorded Messages and Voice Clips _(by jaywedgeworth22)_
+- **BF** `Codex` [#2501](https://github.com/Simple-With-Us/BotFleet/pull/2501): Show the Last Authenticated Contact for Each Saved Host _(by jaywedgeworth22)_
+- **BF** `Codex` [#2502](https://github.com/Simple-With-Us/BotFleet/pull/2502): Pin Messages in Native Mac Bot Chats From Mac and iPhone _(by jaywedgeworth22)_
+- **BF** `Codex` [#2503](https://github.com/Simple-With-Us/BotFleet/pull/2503): Show Waiting and Interrupted Messages Across Mac Conversations _(by jaywedgeworth22)_
 - **C** `Codex` [#458](https://github.com/Simple-With-Us/Clutch/pull/458): C-137 Show Usage by Thread, Compare Latency and Improve Empty Thread Lists _(by jaywedgeworth22)_
 - **DD** [#653](https://github.com/Simple-With-Us/DealDex/pull/653): [ROB] DealDex Ship: Canonical-Only ASC Credentials and a Key-Verification Preflight _(by jaywedgeworth22)_
 - **ST** `Z Code` [#5614](https://github.com/Simple-With-Us/Socratic-Trade/pull/5614): ST-4741: backend reliability — notifications off the mutation lease, reconcile escalation, cap columns _(by jaywedgeworth22)_
@@ -73,12 +88,25 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2836](https://linear.app/simple-with-us/issue/BF-2836/classify-confirmed-job-memory-limits): Classify Confirmed Job Memory Limits
 - **BF** `Codex` [BF-2837](https://linear.app/simple-with-us/issue/BF-2837/show-saved-routines-on-this-mac): Show Saved Routines on This Mac
 - **BF** `Codex` [BF-2838](https://linear.app/simple-with-us/issue/BF-2838/protect-bot-deletion-and-settings-text-entry): Protect Bot Deletion and Settings Text Entry
+- **BF** `Codex` [BF-2839](https://linear.app/simple-with-us/issue/BF-2839/keep-the-mac-approval-avatar-when-linux-is-selected): Keep the Mac Approval Avatar When Linux Is Selected
 - **BF** `Codex` [BF-2840](https://linear.app/simple-with-us/issue/BF-2840/make-inline-iphone-approval-choices-easier-to-read): Make Inline iPhone Approval Choices Easier to Read
+- **BF** `Codex` [BF-2841](https://linear.app/simple-with-us/issue/BF-2841/route-native-mac-window-approvals-to-the-paired-phone): Route Native Mac Window Approvals to the Paired Phone
+- **BF** `Codex` [BF-2842](https://linear.app/simple-with-us/issue/BF-2842/show-saved-mac-webhooks-and-prevent-unavailable-trigger-edits): Show Saved Mac Webhooks and Prevent Unavailable Trigger Edits
 - **BF** `Codex` [BF-2843](https://linear.app/simple-with-us/issue/BF-2843/keep-the-most-recent-active-chat-and-report-mcp-stop-signals): Keep the Most Recent Active Chat and Report MCP Stop Signals
+- **BF** `Codex` [BF-2844](https://linear.app/simple-with-us/issue/BF-2844/keep-native-mac-bot-settings-consistent-with-the-running-engine): Keep Native Mac Bot Settings Consistent With the Running Engine
+- **BF** `Codex` [BF-2845](https://linear.app/simple-with-us/issue/BF-2845/keep-iphone-answer-drafts-and-share-read-only-conversations): Keep iPhone Answer Drafts and Share Read-Only Conversations
 - **BF** `Codex` [BF-2846](https://linear.app/simple-with-us/issue/BF-2846/publish-complete-placement-fixture-receipts-before-readers-open-them): Publish Complete Placement Fixture Receipts Before Readers Open Them
 - **BF** `Codex` [BF-2847](https://linear.app/simple-with-us/issue/BF-2847/scope-stop-to-the-displayed-hosted-conversation): Scope Stop to the Displayed Hosted Conversation
 - **BF** `Codex` [BF-2848](https://linear.app/simple-with-us/issue/BF-2848/inspect-hosted-job-output-from-the-native-mac-window): Inspect Hosted Job Output From the Native Mac Window
+- **BF** `Codex` [BF-2849](https://linear.app/simple-with-us/issue/BF-2849/send-ordered-native-mac-heartbeats-to-the-server-first-controller): Send Ordered Native Mac Heartbeats to the Server First Controller
 - **BF** `Codex` [BF-2850](https://linear.app/simple-with-us/issue/BF-2850/observe-exact-room-stop-phases-in-swift-integration-tests): Observe Exact Room Stop Phases in Swift Integration Tests
+- **BF** `Codex` [BF-2851](https://linear.app/simple-with-us/issue/BF-2851/show-the-recorded-model-for-each-bot-reply-on-iphone-and-mac): Show the Recorded Model for Each Bot Reply on iPhone and Mac
+- **BF** `Codex` [BF-2852](https://linear.app/simple-with-us/issue/BF-2852/identify-the-displayed-chat-and-its-host-in-native-conversation): Identify the Displayed Chat and Its Host in Native Conversation Details
+- **BF** `Codex` [BF-2853](https://linear.app/simple-with-us/issue/BF-2853/bind-iphone-text-replies-to-the-original-question-and-paired-computer): Bind iPhone Text Replies to the Original Question and Paired Computer
+- **BF** `Codex` [BF-2854](https://linear.app/simple-with-us/issue/BF-2854/remember-playback-speed-for-recorded-messages-and-reply-clips-on-mac): Remember Playback Speed for Recorded Messages and Reply Clips on Mac and iPhone
+- **BF** `Codex` [BF-2855](https://linear.app/simple-with-us/issue/BF-2855/show-when-each-saved-computer-last-answered-on-mac-and-iphone): Show When Each Saved Computer Last Answered on Mac and iPhone
+- **BF** `Codex` [BF-2856](https://linear.app/simple-with-us/issue/BF-2856/pin-a-message-in-a-native-mac-bot-chat-from-mac-or-iphone): Pin a Message in a Native Mac Bot Chat From Mac or iPhone
+- **BF** `Codex` [BF-2857](https://linear.app/simple-with-us/issue/BF-2857/show-waiting-messages-and-queue-problems-in-the-mac-sidebar): Show Waiting Messages and Queue Problems in the Mac Sidebar
 - **HH** `Codex` [HH-289](https://linear.app/simple-with-us/issue/HH-289/recover-unattached-branch-work-and-archive-verified-squash-merges): Recover Unattached Branch Work and Archive Verified Squash Merges Automatically
 
 ### Issues opened
@@ -106,6 +134,13 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2854](https://linear.app/simple-with-us/issue/BF-2854/remember-playback-speed-for-recorded-messages-and-reply-clips-on-mac): Remember Playback Speed for Recorded Messages and Reply Clips on Mac and iPhone
 - **BF** `Codex` [BF-2855](https://linear.app/simple-with-us/issue/BF-2855/show-when-each-saved-computer-last-answered-on-mac-and-iphone): Show When Each Saved Computer Last Answered on Mac and iPhone
 - **BF** `Codex` [BF-2856](https://linear.app/simple-with-us/issue/BF-2856/pin-a-message-in-a-native-mac-bot-chat-from-mac-or-iphone): Pin a Message in a Native Mac Bot Chat From Mac or iPhone
+- **BF** `Codex` [BF-2857](https://linear.app/simple-with-us/issue/BF-2857/show-waiting-messages-and-queue-problems-in-the-mac-sidebar): Show Waiting Messages and Queue Problems in the Mac Sidebar
+- **BF** `Codex` [BF-2858](https://linear.app/simple-with-us/issue/BF-2858/rename-and-organize-rooms-on-this-mac): Rename and Organize Rooms on This Mac
+- **BF** `Codex` [BF-2859](https://linear.app/simple-with-us/issue/BF-2859/save-bot-organization-changes-on-this-mac): Save Bot Organization Changes on This Mac
+- **BF** `Codex` [BF-2860](https://linear.app/simple-with-us/issue/BF-2860/browse-imported-conversation-versions-on-this-mac): Browse Imported Conversation Versions on This Mac
+- **BF** `Codex` [BF-2861](https://linear.app/simple-with-us/issue/BF-2861/follow-reply-links-within-the-current-mac-and-iphone-conversation): Follow Reply Links Within the Current Mac and iPhone Conversation
+- **BF** `Codex` [BF-2862](https://linear.app/simple-with-us/issue/BF-2862/keep-hosted-replies-on-the-selected-conversation-branch): Keep Hosted Replies on the Selected Conversation Branch
+- **BF** `Codex` [BF-2863](https://linear.app/simple-with-us/issue/BF-2863/reply-to-a-specific-message-in-hosted-mac-and-iphone-chats): Reply to a Specific Message in Hosted Mac and iPhone Chats
 
 ## 2026-12-17
 
