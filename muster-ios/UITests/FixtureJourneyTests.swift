@@ -53,6 +53,8 @@ final class FixtureJourneyTests: XCTestCase {
             XCTAssertTrue(host.label.contains("flagged"), host.label)
             XCTAssertTrue(host.label.contains("Oldest"), host.label)
             XCTAssertGreaterThan(host.frame.height, 120, "Confirm accessibility-size layout is active.")
+            XCTAssertGreaterThan(host.frame.width, min(420, app.frame.width * 0.6),
+                                 "Use a full-width list instead of a narrow iPad column at maximum text size.")
             capture("Largest Text " + title)
         }
     }

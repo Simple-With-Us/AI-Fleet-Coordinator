@@ -61,6 +61,7 @@ struct RouteLink<Content: View>: View {
 struct RootTabs: View {
     @Bindable var store: CompanionStore
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.scenePhase) private var scenePhase
     @State private var selected = Space.overview
     @State private var initialReading: ReadingKey?
@@ -77,7 +78,9 @@ struct RootTabs: View {
 
     var body: some View {
         Group {
-            if width == .regular {
+            // The iPad's narrow list column truncates headings at the largest text sizes.
+            // Both layouts use the same paths, so switching preserves the current task.
+            if width == .regular && textSize < .accessibility3 {
                 GeometryReader { frame in
                     split(narrow: frame.size.width < 950)
                 }
