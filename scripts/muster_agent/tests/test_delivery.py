@@ -17,10 +17,14 @@ from unittest.mock import Mock, patch
 
 from .. import muster_delivery
 from ..muster_delivery import (
-    DeliveryLedger, ExecutionOutcome, ExecutionResult, ReceiptState, ReceiptStoreError, ResultValidationError,
+    DeliveryLedger,
+    ExecutionOutcome,
+    ExecutionResult,
+    ReceiptState,
+    ReceiptStoreError,
+    ResultValidationError,
     VerifiedBinding,
 )
-
 
 _NOW = 1_000.0
 _BINDING = VerifiedBinding("1" * 64, "2" * 32, "3" * 32, "4" * 64, 1_060)
@@ -90,7 +94,8 @@ class DeliveryLedgerTests(unittest.TestCase):
         entered, release, outcome = context.Event(), context.Event(), context.Queue()
         effect_file = self.directory / "test-effect"
         process = context.Process(
-            target=_blocked_executor, args=(self.directory, effect_file, entered, release, outcome),
+            target=_blocked_executor,
+            args=(self.directory, effect_file, entered, release, outcome),
         )
         process.start()
 
@@ -116,7 +121,8 @@ class DeliveryLedgerTests(unittest.TestCase):
             self.assertEqual((directory / "delivery.sqlite3").exists(), linked)
             self.assertEqual(len(list(directory.glob(".delivery-init-*.sqlite3"))), 1)
             self.assertEqual(
-                DeliveryLedger(directory).lookup(_BINDING, _REQUEST, _authorize).state, ReceiptState.BUSY,
+                DeliveryLedger(directory).lookup(_BINDING, _REQUEST, _authorize).state,
+                ReceiptState.BUSY,
             )
         finally:
             if process.is_alive():
@@ -142,11 +148,15 @@ class DeliveryLedgerTests(unittest.TestCase):
                 # Another connection sees the initialized schema at the explicit file sync.
                 with closing(sqlite3.connect(staged)) as connection:
                     self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 2)
-                    self.assertEqual(connection.execute("SELECT COUNT(*) FROM receipts").fetchone()[0], 0)
+                    self.assertEqual(
+                        connection.execute("SELECT COUNT(*) FROM receipts").fetchone()[0], 0
+                    )
                 synced.append("database")
             else:
                 self.assertTrue(stat.S_ISDIR(info.st_mode))
-                self.assertEqual((info.st_dev, info.st_ino), (directory.stat().st_dev, directory.stat().st_ino))
+                self.assertEqual(
+                    (info.st_dev, info.st_ino), (directory.stat().st_dev, directory.stat().st_ino)
+                )
                 self.assertEqual(list(directory.iterdir()), [database])
                 synced.append("directory")
             real_sync(fd)
@@ -231,10 +241,16 @@ class DeliveryLedgerTests(unittest.TestCase):
     def test_competing_process_cannot_execute_or_reconcile_active_receipt(self):
         process, release, outcome, effect_file = self._start_executor()
         duplicate = Mock(return_value=b"unexpected second execution")
-        self.assertEqual(self.ledger.execute_once(_BINDING, _REQUEST, _authorize, duplicate).state, ReceiptState.BUSY)
-        self.assertEqual(self.ledger.lookup(_BINDING, _REQUEST, _authorize).state, ReceiptState.BUSY)
         self.assertEqual(
-            self.ledger.record_reconciled_result(_BINDING, _REQUEST, _authorize, _SUCCESS).state, ReceiptState.BUSY,
+            self.ledger.execute_once(_BINDING, _REQUEST, _authorize, duplicate).state,
+            ReceiptState.BUSY,
+        )
+        self.assertEqual(
+            self.ledger.lookup(_BINDING, _REQUEST, _authorize).state, ReceiptState.BUSY
+        )
+        self.assertEqual(
+            self.ledger.record_reconciled_result(_BINDING, _REQUEST, _authorize, _SUCCESS).state,
+            ReceiptState.BUSY,
         )
         release.set()
         process.join(10)
@@ -242,25 +258,34 @@ class DeliveryLedgerTests(unittest.TestCase):
         self.assertEqual(outcome.get(timeout=2), ReceiptState.AVAILABLE.value)
 
         reopened = DeliveryLedger(self.directory, clock=lambda: _NOW)
-        self.assertEqual(reopened.execute_once(_BINDING, _REQUEST, _authorize, duplicate).sealed_result, _RESULT)
+        self.assertEqual(
+            reopened.execute_once(_BINDING, _REQUEST, _authorize, duplicate).sealed_result, _RESULT
+        )
         duplicate.assert_not_called()
         self.assertEqual(effect_file.read_bytes(), b"once\n")
 
     def test_kill_after_external_effect_quarantines_and_never_issues_effect_again(self):
         no_effect = ExecutionResult(ExecutionOutcome.RETRYABLE)
-        self.assertEqual(self.ledger.execute_once(_BINDING, _REQUEST, _authorize, lambda: no_effect).state,
-                         ReceiptState.RETRYABLE)
+        self.assertEqual(
+            self.ledger.execute_once(_BINDING, _REQUEST, _authorize, lambda: no_effect).state,
+            ReceiptState.RETRYABLE,
+        )
         process, _, _, effect_file = self._start_executor()
         process.kill()
         process.join(10)
         self.assertLess(process.exitcode, 0)
         reopened = DeliveryLedger(self.directory, clock=lambda: _NOW)
-        self.assertEqual(reopened.lookup(_BINDING, _REQUEST, _authorize).state, ReceiptState.QUARANTINED)
+        self.assertEqual(
+            reopened.lookup(_BINDING, _REQUEST, _authorize).state, ReceiptState.QUARANTINED
+        )
         with sqlite3.connect(self.database) as connection:
-            self.assertEqual(connection.execute("SELECT state FROM receipts").fetchone()[0], "quarantined")
+            self.assertEqual(
+                connection.execute("SELECT state FROM receipts").fetchone()[0], "quarantined"
+            )
         duplicate = Mock()
         self.assertEqual(
-            reopened.execute_once(_BINDING, _REQUEST, _authorize, duplicate).state, ReceiptState.QUARANTINED,
+            reopened.execute_once(_BINDING, _REQUEST, _authorize, duplicate).state,
+            ReceiptState.QUARANTINED,
         )
         self.assertEqual(effect_file.read_bytes(), b"once\n")
         duplicate.assert_not_called()
@@ -269,18 +294,25 @@ class DeliveryLedgerTests(unittest.TestCase):
         result = reopened.record_reconciled_result(_BINDING, _REQUEST, _authorize, _SUCCESS)
         self.assertEqual(result.sealed_result, _RESULT)
         self.assertEqual(
-            DeliveryLedger(self.directory).lookup(_BINDING, _REQUEST, _authorize).sealed_result, _RESULT,
+            DeliveryLedger(self.directory).lookup(_BINDING, _REQUEST, _authorize).sealed_result,
+            _RESULT,
         )
         self.assertEqual(
             reopened.record_reconciled_result(
-                _BINDING, _REQUEST, _authorize, ExecutionResult(ExecutionOutcome.OK, b"different sealed bytes"),
+                _BINDING,
+                _REQUEST,
+                _authorize,
+                ExecutionResult(ExecutionOutcome.OK, b"different sealed bytes"),
             ).state,
             ReceiptState.CONFLICT,
         )
 
     def test_changed_binding_or_ciphertext_never_runs_again_or_exposes_result(self):
         run = Mock(return_value=_SUCCESS)
-        self.assertEqual(self.ledger.execute_once(_BINDING, _REQUEST, _authorize, run).state, ReceiptState.AVAILABLE)
+        self.assertEqual(
+            self.ledger.execute_once(_BINDING, _REQUEST, _authorize, run).state,
+            ReceiptState.AVAILABLE,
+        )
         changed = (
             (_BINDING, b"changed sealed bytes"),
             (replace(_BINDING, approval_digest="5" * 64), _REQUEST),
@@ -291,14 +323,21 @@ class DeliveryLedgerTests(unittest.TestCase):
         for binding, request in changed:
             with self.subTest(binding=binding):
                 actual = self.ledger.execute_once(binding, request, _authorize, run)
-                self.assertEqual((actual.state, actual.sealed_result), (ReceiptState.CONFLICT, None))
+                self.assertEqual(
+                    (actual.state, actual.sealed_result), (ReceiptState.CONFLICT, None)
+                )
         run.assert_called_once_with()
 
     def test_revoked_authorization_blocks_execution_and_result_delivery(self):
         run = Mock(return_value=_SUCCESS)
-        self.assertEqual(self.ledger.execute_once(_BINDING, _REQUEST, _revoked, run).state, ReceiptState.REVOKED)
+        self.assertEqual(
+            self.ledger.execute_once(_BINDING, _REQUEST, _revoked, run).state, ReceiptState.REVOKED
+        )
         run.assert_not_called()
-        self.assertEqual(self.ledger.execute_once(_BINDING, _REQUEST, _authorize, run).state, ReceiptState.AVAILABLE)
+        self.assertEqual(
+            self.ledger.execute_once(_BINDING, _REQUEST, _authorize, run).state,
+            ReceiptState.AVAILABLE,
+        )
         for result in (
             self.ledger.execute_once(_BINDING, _REQUEST, _revoked, run),
             self.ledger.lookup(_BINDING, _REQUEST, _revoked),
@@ -311,14 +350,23 @@ class DeliveryLedgerTests(unittest.TestCase):
         run = Mock(return_value=_SUCCESS)
         edge = DeliveryLedger(self.directory, clock=lambda: _BINDING.expires_at)
         self.assertEqual(edge.lookup(_BINDING, _REQUEST, _authorize).state, ReceiptState.MISSING)
-        self.assertEqual(edge.execute_once(_BINDING, _REQUEST, _authorize, run).state, ReceiptState.EXPIRED)
-        self.assertEqual(self.ledger.execute_once(_BINDING, _REQUEST, _authorize, run).state, ReceiptState.EXPIRED)
+        self.assertEqual(
+            edge.execute_once(_BINDING, _REQUEST, _authorize, run).state, ReceiptState.EXPIRED
+        )
+        self.assertEqual(
+            self.ledger.execute_once(_BINDING, _REQUEST, _authorize, run).state,
+            ReceiptState.EXPIRED,
+        )
         run.assert_not_called()
         valid = replace(_BINDING, request_nonce="5" * 32, approval_nonce="6" * 32)
         before = DeliveryLedger(self.directory, clock=lambda: _BINDING.expires_at - 0.001)
-        self.assertEqual(before.execute_once(valid, _REQUEST, _authorize, run).state, ReceiptState.AVAILABLE)
+        self.assertEqual(
+            before.execute_once(valid, _REQUEST, _authorize, run).state, ReceiptState.AVAILABLE
+        )
         later = DeliveryLedger(self.directory, clock=lambda: _BINDING.expires_at + 0.001)
-        self.assertEqual(later.execute_once(valid, _REQUEST, _authorize, run).sealed_result, _RESULT)
+        self.assertEqual(
+            later.execute_once(valid, _REQUEST, _authorize, run).sealed_result, _RESULT
+        )
         run.assert_called_once_with()
 
     def test_execution_occurs_only_while_caller_holds_current_authorization_guard(self):
@@ -338,15 +386,22 @@ class DeliveryLedgerTests(unittest.TestCase):
             entered.append("effect")
             return _SUCCESS
 
-        self.assertEqual(self.ledger.execute_once(_BINDING, _REQUEST, guard, run).state, ReceiptState.AVAILABLE)
+        self.assertEqual(
+            self.ledger.execute_once(_BINDING, _REQUEST, guard, run).state, ReceiptState.AVAILABLE
+        )
         self.assertEqual(entered, ["guard acquired", "effect", "guard released"])
 
     def test_expiry_during_acceptance_prevents_effect_even_if_clock_subsequently_rewinds(self):
         run = Mock(return_value=_SUCCESS)
         clock = Mock(side_effect=[_NOW, _BINDING.expires_at])
         deadline = DeliveryLedger(self.directory, clock=clock)
-        self.assertEqual(deadline.execute_once(_BINDING, _REQUEST, _authorize, run).state, ReceiptState.EXPIRED)
-        self.assertEqual(self.ledger.execute_once(_BINDING, _REQUEST, _authorize, run).state, ReceiptState.EXPIRED)
+        self.assertEqual(
+            deadline.execute_once(_BINDING, _REQUEST, _authorize, run).state, ReceiptState.EXPIRED
+        )
+        self.assertEqual(
+            self.ledger.execute_once(_BINDING, _REQUEST, _authorize, run).state,
+            ReceiptState.EXPIRED,
+        )
         run.assert_not_called()
 
     def test_callback_failure_and_invalid_result_are_tombstoned_without_plaintext(self):
@@ -354,9 +409,14 @@ class DeliveryLedgerTests(unittest.TestCase):
         exception = RuntimeError(private_detail)
         run = Mock(side_effect=exception)
         first = self.ledger.execute_once(_BINDING, _REQUEST, _authorize, run)
-        self.assertEqual((first.state, first.outcome, first.validation_error),
-                         (ReceiptState.QUARANTINED, ExecutionOutcome.UNKNOWN, None))
-        self.assertEqual(self.ledger.execute_once(_BINDING, _REQUEST, _authorize, run).state, ReceiptState.QUARANTINED)
+        self.assertEqual(
+            (first.state, first.outcome, first.validation_error),
+            (ReceiptState.QUARANTINED, ExecutionOutcome.UNKNOWN, None),
+        )
+        self.assertEqual(
+            self.ledger.execute_once(_BINDING, _REQUEST, _authorize, run).state,
+            ReceiptState.QUARANTINED,
+        )
         run.assert_called_once_with()
         second = replace(_BINDING, request_nonce="5" * 32, approval_nonce="6" * 32)
         self.assertEqual(
@@ -387,23 +447,32 @@ class DeliveryLedgerTests(unittest.TestCase):
     def test_reconciliation_without_previous_acceptance_cannot_create_a_result(self):
         result = self.ledger.record_reconciled_result(_BINDING, _REQUEST, _authorize, _SUCCESS)
         self.assertEqual((result.state, result.sealed_result), (ReceiptState.MISSING, None))
-        self.assertEqual(self.ledger.lookup(_BINDING, _REQUEST, _authorize).state, ReceiptState.MISSING)
+        self.assertEqual(
+            self.ledger.lookup(_BINDING, _REQUEST, _authorize).state, ReceiptState.MISSING
+        )
 
     def test_default_result_maximum_fits_base64_acknowledgment_with_long_escaped_executor(self):
         ceiling = self.ledger.max_sealed_result_bytes
         self.assertEqual(ceiling, 3_144_192)
         sealed = bytes(ceiling)
-        body = json.dumps({
-            "device_id": "d-" + "a" * 24,
-            "executor_id": "\U0001f600" * 128,
-            "claim_token": "b" * 32,
-            "result_blob": base64.b64encode(sealed).decode("ascii"),
-        }).encode("utf-8")
+        body = json.dumps(
+            {
+                "device_id": "d-" + "a" * 24,
+                "executor_id": "\U0001f600" * 128,
+                "claim_token": "b" * 32,
+                "result_blob": base64.b64encode(sealed).decode("ascii"),
+            }
+        ).encode("utf-8")
         self.assertLessEqual(len(body), 4 * 1024 * 1024)
-        self.assertEqual(self.ledger.execute_once(
-            _BINDING, _REQUEST, _authorize, lambda: ExecutionResult(ExecutionOutcome.OK, sealed),
-        ).state,
-                         ReceiptState.AVAILABLE)
+        self.assertEqual(
+            self.ledger.execute_once(
+                _BINDING,
+                _REQUEST,
+                _authorize,
+                lambda: ExecutionResult(ExecutionOutcome.OK, sealed),
+            ).state,
+            ReceiptState.AVAILABLE,
+        )
 
     def test_smaller_wire_limit_refuses_oversized_results_without_second_effect(self):
         constrained = DeliveryLedger(self.directory, clock=lambda: _NOW, hub_max_body_bytes=4096)
@@ -412,10 +481,14 @@ class DeliveryLedgerTests(unittest.TestCase):
         oversized = ExecutionResult(ExecutionOutcome.OK, too_large)
         run = Mock(return_value=oversized)
         first = constrained.execute_once(_BINDING, _REQUEST, _authorize, run)
-        self.assertEqual((first.state, first.validation_error),
-                         (ReceiptState.QUARANTINED, ResultValidationError.INVALID_SEALED_RESULT))
-        self.assertEqual(constrained.execute_once(_BINDING, _REQUEST, _authorize, run).state,
-                         ReceiptState.QUARANTINED)
+        self.assertEqual(
+            (first.state, first.validation_error),
+            (ReceiptState.QUARANTINED, ResultValidationError.INVALID_SEALED_RESULT),
+        )
+        self.assertEqual(
+            constrained.execute_once(_BINDING, _REQUEST, _authorize, run).state,
+            ReceiptState.QUARANTINED,
+        )
         run.assert_called_once_with()
         with self.assertRaises(ValueError):
             constrained.record_reconciled_result(_BINDING, _REQUEST, _authorize, oversized)
@@ -425,76 +498,127 @@ class DeliveryLedgerTests(unittest.TestCase):
             DeliveryLedger(self.directory, hub_max_body_bytes=1)
 
     def test_existing_larger_result_remains_immutable_and_recovers_with_compatible_hub_limit(self):
-        larger = DeliveryLedger(self.directory, clock=lambda: _NOW, hub_max_body_bytes=8 * 1024 * 1024)
+        larger = DeliveryLedger(
+            self.directory, clock=lambda: _NOW, hub_max_body_bytes=8 * 1024 * 1024
+        )
         stored = bytes(self.ledger.max_sealed_result_bytes + 1)
         run = Mock(return_value=ExecutionResult(ExecutionOutcome.OK, stored))
-        self.assertEqual(larger.execute_once(_BINDING, _REQUEST, _authorize, run).state, ReceiptState.AVAILABLE)
+        self.assertEqual(
+            larger.execute_once(_BINDING, _REQUEST, _authorize, run).state, ReceiptState.AVAILABLE
+        )
         blocked = self.ledger.execute_once(_BINDING, _REQUEST, _authorize, run)
-        self.assertEqual((blocked.state, blocked.sealed_result), (ReceiptState.RESULT_TOO_LARGE, None))
-        self.assertEqual(self.ledger.lookup(_BINDING, _REQUEST, _authorize).state, ReceiptState.RESULT_TOO_LARGE)
-        self.assertEqual(self.ledger.record_reconciled_result(_BINDING, _REQUEST, _authorize, _SUCCESS).state,
-                         ReceiptState.CONFLICT)
+        self.assertEqual(
+            (blocked.state, blocked.sealed_result), (ReceiptState.RESULT_TOO_LARGE, None)
+        )
+        self.assertEqual(
+            self.ledger.lookup(_BINDING, _REQUEST, _authorize).state, ReceiptState.RESULT_TOO_LARGE
+        )
+        self.assertEqual(
+            self.ledger.record_reconciled_result(_BINDING, _REQUEST, _authorize, _SUCCESS).state,
+            ReceiptState.CONFLICT,
+        )
         self.assertEqual(larger.lookup(_BINDING, _REQUEST, _authorize).sealed_result, stored)
         run.assert_called_once_with()
 
     def test_typed_terminal_outcomes_persist_and_never_repeat(self):
-        for index, outcome in enumerate((ExecutionOutcome.OK, ExecutionOutcome.REFUSED, ExecutionOutcome.UNKNOWN)):
-            binding = replace(_BINDING, request_nonce=f"{index + 10:032x}", approval_nonce=f"{index + 20:032x}")
+        for index, outcome in enumerate(
+            (ExecutionOutcome.OK, ExecutionOutcome.REFUSED, ExecutionOutcome.UNKNOWN)
+        ):
+            binding = replace(
+                _BINDING, request_nonce=f"{index + 10:032x}", approval_nonce=f"{index + 20:032x}"
+            )
             run = Mock(return_value=ExecutionResult(outcome, _RESULT))
             with self.subTest(outcome=outcome):
                 original = self.ledger.execute_once(binding, _REQUEST, _authorize, run)
-                self.assertEqual((original.state, original.outcome), (ReceiptState.AVAILABLE, outcome))
+                self.assertEqual(
+                    (original.state, original.outcome), (ReceiptState.AVAILABLE, outcome)
+                )
                 reopened = DeliveryLedger(self.directory, clock=lambda: _NOW)
-                self.assertEqual(reopened.execute_once(binding, _REQUEST, _authorize, run), original)
-                changed = ExecutionResult(ExecutionOutcome.REFUSED if outcome is ExecutionOutcome.OK
-                                          else ExecutionOutcome.OK, _RESULT)
-                self.assertEqual(reopened.record_reconciled_result(binding, _REQUEST, _authorize, changed).state,
-                                 ReceiptState.CONFLICT)
+                self.assertEqual(
+                    reopened.execute_once(binding, _REQUEST, _authorize, run), original
+                )
+                changed = ExecutionResult(
+                    ExecutionOutcome.REFUSED
+                    if outcome is ExecutionOutcome.OK
+                    else ExecutionOutcome.OK,
+                    _RESULT,
+                )
+                self.assertEqual(
+                    reopened.record_reconciled_result(binding, _REQUEST, _authorize, changed).state,
+                    ReceiptState.CONFLICT,
+                )
                 run.assert_called_once_with()
 
     def test_only_durable_proven_no_effect_can_retry_under_original_binding_and_window(self):
         no_effect = ExecutionResult(ExecutionOutcome.RETRYABLE)
         run = Mock(side_effect=[no_effect, _SUCCESS])
         first = self.ledger.execute_once(_BINDING, _REQUEST, _authorize, run)
-        self.assertEqual((first.state, first.outcome, first.sealed_result),
-                         (ReceiptState.RETRYABLE, ExecutionOutcome.RETRYABLE, None))
+        self.assertEqual(
+            (first.state, first.outcome, first.sealed_result),
+            (ReceiptState.RETRYABLE, ExecutionOutcome.RETRYABLE, None),
+        )
         reopened = DeliveryLedger(self.directory, clock=lambda: _NOW)
         self.assertEqual(reopened.lookup(_BINDING, _REQUEST, _authorize), first)
-        self.assertEqual(reopened.execute_once(_BINDING, _REQUEST, _revoked, run).state, ReceiptState.REVOKED)
-        self.assertEqual(reopened.execute_once(_BINDING, b"other request", _authorize, run).state,
-                         ReceiptState.CONFLICT)
-        self.assertEqual(reopened.record_reconciled_result(_BINDING, _REQUEST, _authorize, _SUCCESS).state,
-                         ReceiptState.CONFLICT)
+        self.assertEqual(
+            reopened.execute_once(_BINDING, _REQUEST, _revoked, run).state, ReceiptState.REVOKED
+        )
+        self.assertEqual(
+            reopened.execute_once(_BINDING, b"other request", _authorize, run).state,
+            ReceiptState.CONFLICT,
+        )
+        self.assertEqual(
+            reopened.record_reconciled_result(_BINDING, _REQUEST, _authorize, _SUCCESS).state,
+            ReceiptState.CONFLICT,
+        )
         self.assertEqual(run.call_count, 1)
-        self.assertEqual(reopened.execute_once(_BINDING, _REQUEST, _authorize, run).outcome, ExecutionOutcome.OK)
-        self.assertEqual(reopened.execute_once(_BINDING, _REQUEST, _authorize, run).outcome, ExecutionOutcome.OK)
+        self.assertEqual(
+            reopened.execute_once(_BINDING, _REQUEST, _authorize, run).outcome, ExecutionOutcome.OK
+        )
+        self.assertEqual(
+            reopened.execute_once(_BINDING, _REQUEST, _authorize, run).outcome, ExecutionOutcome.OK
+        )
         self.assertEqual(run.call_count, 2)
 
         second = replace(_BINDING, request_nonce="5" * 32, approval_nonce="6" * 32)
-        self.assertEqual(self.ledger.execute_once(second, _REQUEST, _authorize, lambda: no_effect).state,
-                         ReceiptState.RETRYABLE)
+        self.assertEqual(
+            self.ledger.execute_once(second, _REQUEST, _authorize, lambda: no_effect).state,
+            ReceiptState.RETRYABLE,
+        )
         deadline = DeliveryLedger(self.directory, clock=lambda: second.expires_at)
         skipped = Mock(return_value=_SUCCESS)
-        self.assertEqual(deadline.execute_once(second, _REQUEST, _authorize, skipped).state, ReceiptState.EXPIRED)
-        self.assertEqual(self.ledger.execute_once(second, _REQUEST, _authorize, skipped).state,
-                         ReceiptState.EXPIRED)
+        self.assertEqual(
+            deadline.execute_once(second, _REQUEST, _authorize, skipped).state, ReceiptState.EXPIRED
+        )
+        self.assertEqual(
+            self.ledger.execute_once(second, _REQUEST, _authorize, skipped).state,
+            ReceiptState.EXPIRED,
+        )
         skipped.assert_not_called()
 
     def test_untyped_or_ambiguous_callback_results_are_quarantined(self):
         cases = (
             (_RESULT, ResultValidationError.INVALID_CALLBACK_RESULT),
             (ExecutionResult(ExecutionOutcome.UNKNOWN), None),
-            (ExecutionResult(ExecutionOutcome.RETRYABLE, _RESULT), ResultValidationError.UNEXPECTED_SEALED_RESULT),
+            (
+                ExecutionResult(ExecutionOutcome.RETRYABLE, _RESULT),
+                ResultValidationError.UNEXPECTED_SEALED_RESULT,
+            ),
         )
         for index, (returned, error) in enumerate(cases):
-            binding = replace(_BINDING, request_nonce=f"{index + 10:032x}", approval_nonce=f"{index + 20:032x}")
+            binding = replace(
+                _BINDING, request_nonce=f"{index + 10:032x}", approval_nonce=f"{index + 20:032x}"
+            )
             run = Mock(return_value=returned)
             first = self.ledger.execute_once(binding, _REQUEST, _authorize, run)
-            self.assertEqual((first.state, first.outcome, first.validation_error),
-                             (ReceiptState.QUARANTINED, ExecutionOutcome.UNKNOWN, error))
+            self.assertEqual(
+                (first.state, first.outcome, first.validation_error),
+                (ReceiptState.QUARANTINED, ExecutionOutcome.UNKNOWN, error),
+            )
             retry = self.ledger.execute_once(binding, _REQUEST, _authorize, run)
-            self.assertEqual((retry.state, retry.outcome, retry.validation_error),
-                             (ReceiptState.QUARANTINED, ExecutionOutcome.UNKNOWN, None))
+            self.assertEqual(
+                (retry.state, retry.outcome, retry.validation_error),
+                (ReceiptState.QUARANTINED, ExecutionOutcome.UNKNOWN, None),
+            )
             run.assert_called_once_with()
 
     def test_malformed_terminal_callback_reports_a_validation_error_and_never_replays(self):
@@ -507,17 +631,30 @@ class DeliveryLedgerTests(unittest.TestCase):
         for offset, outcome in enumerate((ExecutionOutcome.OK, ExecutionOutcome.REFUSED)):
             for index, (sealed, error) in enumerate(cases, start=1 + offset * len(cases)):
                 with self.subTest(outcome=outcome, error=error):
-                    binding = replace(_BINDING, request_nonce=f"{index + 10:032x}", approval_nonce=f"{index + 20:032x}")
+                    binding = replace(
+                        _BINDING,
+                        request_nonce=f"{index + 10:032x}",
+                        approval_nonce=f"{index + 20:032x}",
+                    )
                     run = Mock(return_value=ExecutionResult(outcome, sealed))
                     receipt = self.ledger.execute_once(binding, _REQUEST, _authorize, run)
-                    self.assertEqual((receipt.state, receipt.outcome, receipt.sealed_result, receipt.validation_error),
-                                     (ReceiptState.QUARANTINED, ExecutionOutcome.UNKNOWN, None, error))
+                    self.assertEqual(
+                        (
+                            receipt.state,
+                            receipt.outcome,
+                            receipt.sealed_result,
+                            receipt.validation_error,
+                        ),
+                        (ReceiptState.QUARANTINED, ExecutionOutcome.UNKNOWN, None, error),
+                    )
                     self.assertNotIn(private_detail, repr(receipt))
 
                     reopened = DeliveryLedger(self.directory, clock=lambda: _NOW)
                     retry = reopened.execute_once(binding, _REQUEST, _authorize, run)
-                    self.assertEqual((retry.state, retry.outcome, retry.sealed_result, retry.validation_error),
-                                     (ReceiptState.QUARANTINED, ExecutionOutcome.UNKNOWN, None, None))
+                    self.assertEqual(
+                        (retry.state, retry.outcome, retry.sealed_result, retry.validation_error),
+                        (ReceiptState.QUARANTINED, ExecutionOutcome.UNKNOWN, None, None),
+                    )
                     run.assert_called_once_with()
         self.assertNotIn(private_detail.encode(), self.database.read_bytes())
 
@@ -538,20 +675,38 @@ class DeliveryLedgerTests(unittest.TestCase):
                     CHECK ((sealed_result IS NOT NULL) = (state = 'result'))
                 )
             """)
-            for binding, state, data_bytes in ((_BINDING, "result", _RESULT), (legacy, "accepted", None)):
-                db.execute("INSERT INTO receipts VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (
-                    binding.issuer, binding.request_nonce, binding.approval_nonce, binding.approval_digest,
-                    binding.expires_at, hashlib.sha256(_REQUEST).hexdigest(), state, data_bytes,
-                ))
+            for binding, state, data_bytes in (
+                (_BINDING, "result", _RESULT),
+                (legacy, "accepted", None),
+            ):
+                db.execute(
+                    "INSERT INTO receipts VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        binding.issuer,
+                        binding.request_nonce,
+                        binding.approval_nonce,
+                        binding.approval_digest,
+                        binding.expires_at,
+                        hashlib.sha256(_REQUEST).hexdigest(),
+                        state,
+                        data_bytes,
+                    ),
+                )
             db.commit()
         data.chmod(0o600)
 
         reopened = DeliveryLedger(directory, clock=lambda: _NOW)
         run = Mock(return_value=_SUCCESS)
         result = reopened.execute_once(_BINDING, _REQUEST, _authorize, run)
-        self.assertEqual((result.state, result.sealed_result, result.outcome), (ReceiptState.AVAILABLE, _RESULT, None))
+        self.assertEqual(
+            (result.state, result.sealed_result, result.outcome),
+            (ReceiptState.AVAILABLE, _RESULT, None),
+        )
         incomplete = reopened.execute_once(legacy, _REQUEST, _authorize, run)
-        self.assertEqual((incomplete.state, incomplete.outcome), (ReceiptState.QUARANTINED, ExecutionOutcome.UNKNOWN))
+        self.assertEqual(
+            (incomplete.state, incomplete.outcome),
+            (ReceiptState.QUARANTINED, ExecutionOutcome.UNKNOWN),
+        )
         run.assert_not_called()
         with closing(sqlite3.connect(data)) as db:
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
@@ -561,29 +716,49 @@ class DeliveryLedgerTests(unittest.TestCase):
         self.assertEqual(constrained.max_sealed_request_bytes, 1536)
         self.assertEqual(self.ledger.max_sealed_request_bytes, 3_144_192)
         at_cap = bytes(constrained.max_sealed_request_bytes)
-        body = json.dumps({
-            "device_id": "d-" + "a" * 24, "request_id": "b" * 32, "executor_id": "\U0001f600" * 128,
-            "class": "change job", "blob": base64.b64encode(at_cap).decode("ascii"),
-        }).encode("utf-8")
+        body = json.dumps(
+            {
+                "device_id": "d-" + "a" * 24,
+                "request_id": "b" * 32,
+                "executor_id": "\U0001f600" * 128,
+                "class": "change job",
+                "blob": base64.b64encode(at_cap).decode("ascii"),
+            }
+        ).encode("utf-8")
         self.assertLessEqual(len(body), 4096)
         run = Mock(return_value=_SUCCESS)
-        self.assertEqual(constrained.execute_once(_BINDING, at_cap + b"!", _authorize, run).state,
-                         ReceiptState.REQUEST_TOO_LARGE)
-        self.assertEqual(constrained.lookup(_BINDING, at_cap + b"!", _authorize).state, ReceiptState.MISSING)
+        self.assertEqual(
+            constrained.execute_once(_BINDING, at_cap + b"!", _authorize, run).state,
+            ReceiptState.REQUEST_TOO_LARGE,
+        )
+        self.assertEqual(
+            constrained.lookup(_BINDING, at_cap + b"!", _authorize).state, ReceiptState.MISSING
+        )
         run.assert_not_called()
-        self.assertEqual(constrained.execute_once(_BINDING, at_cap, _authorize, run).state, ReceiptState.AVAILABLE)
+        self.assertEqual(
+            constrained.execute_once(_BINDING, at_cap, _authorize, run).state,
+            ReceiptState.AVAILABLE,
+        )
         tighter = DeliveryLedger(self.directory, clock=lambda: _NOW, hub_max_body_bytes=3000)
-        self.assertEqual(tighter.execute_once(_BINDING, at_cap, _authorize, run).sealed_result, _RESULT)
+        self.assertEqual(
+            tighter.execute_once(_BINDING, at_cap, _authorize, run).sealed_result, _RESULT
+        )
         run.assert_called_once_with()
 
     def test_larger_configured_hub_accepts_requests_above_four_mib(self):
-        larger = DeliveryLedger(self.directory, clock=lambda: _NOW, hub_max_body_bytes=8 * 1024 * 1024)
+        larger = DeliveryLedger(
+            self.directory, clock=lambda: _NOW, hub_max_body_bytes=8 * 1024 * 1024
+        )
         request = bytes(4 * 1024 * 1024 + 1)
         run = Mock(return_value=_SUCCESS)
         self.assertGreater(larger.max_sealed_request_bytes, len(request))
-        self.assertEqual(self.ledger.execute_once(_BINDING, request, _authorize, run).state,
-                         ReceiptState.REQUEST_TOO_LARGE)
+        self.assertEqual(
+            self.ledger.execute_once(_BINDING, request, _authorize, run).state,
+            ReceiptState.REQUEST_TOO_LARGE,
+        )
         self.assertEqual(larger.lookup(_BINDING, request, _authorize).state, ReceiptState.MISSING)
-        self.assertEqual(larger.execute_once(_BINDING, request, _authorize, run).state, ReceiptState.AVAILABLE)
+        self.assertEqual(
+            larger.execute_once(_BINDING, request, _authorize, run).state, ReceiptState.AVAILABLE
+        )
         self.assertEqual(self.ledger.lookup(_BINDING, request, _authorize).sealed_result, _RESULT)
         run.assert_called_once_with()

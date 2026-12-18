@@ -15,11 +15,11 @@ import secrets
 import sqlite3
 import stat
 import time
+from collections.abc import Callable
 from contextlib import AbstractContextManager, closing, contextmanager
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Callable
 
 _DB_NAME = "delivery.sqlite3"
 _INIT_NAME = re.compile(r"\.delivery-init-[0-9a-f]{32}\.sqlite3(?:-journal)?")
@@ -148,8 +148,10 @@ def _validate(binding: VerifiedBinding, sealed_request: bytes) -> None:
     if not isinstance(binding, VerifiedBinding):
         raise ValueError("a verified binding is required")
     for pattern, value in (
-        (_DIGEST, binding.issuer), (_NONCE, binding.request_nonce),
-        (_NONCE, binding.approval_nonce), (_DIGEST, binding.approval_digest),
+        (_DIGEST, binding.issuer),
+        (_NONCE, binding.request_nonce),
+        (_NONCE, binding.approval_nonce),
+        (_DIGEST, binding.approval_digest),
     ):
         if not isinstance(value, str) or pattern.fullmatch(value) is None:
             raise ValueError("invalid receipt binding")
@@ -159,7 +161,10 @@ def _validate(binding: VerifiedBinding, sealed_request: bytes) -> None:
         raise ValueError("invalid receipt expiry")
     # This is the protocol-wide bound. New execution has a separate bound based on
     # the configured Hub, so a previously accepted request can still be looked up.
-    if type(sealed_request) is not bytes or not 0 < len(sealed_request) <= _MAX_HUB_BODY_BYTES * 3 // 4:
+    if (
+        type(sealed_request) is not bytes
+        or not 0 < len(sealed_request) <= _MAX_HUB_BODY_BYTES * 3 // 4
+    ):
         raise ValueError("invalid sealed request")
 
 
@@ -167,7 +172,10 @@ class DeliveryLedger:
     """One receipt ledger per executor identity, backed by an owner-only directory."""
 
     def __init__(
-        self, directory: str | os.PathLike, *, clock: Callable[[], float] = time.time,
+        self,
+        directory: str | os.PathLike,
+        *,
+        clock: Callable[[], float] = time.time,
         hub_max_body_bytes: int = _DEFAULT_HUB_BODY_BYTES,
     ):
         self._directory = Path(directory)
@@ -206,8 +214,10 @@ class DeliveryLedger:
                     raise ReceiptStoreError("receipt store already exists")
                 name = f".delivery-init-{secrets.token_hex(16)}.sqlite3"
                 file_fd = os.open(
-                    name, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
-                    0o600, dir_fd=fd,
+                    name,
+                    os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
+                    0o600,
+                    dir_fd=fd,
                 )
                 try:
                     os.fchmod(file_fd, 0o600)
@@ -240,12 +250,18 @@ class DeliveryLedger:
             if not _INIT_NAME.fullmatch(name):
                 continue
             info = os.stat(name, dir_fd=fd, follow_symlinks=False)
-            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600:
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or info.st_uid != os.geteuid()
+                or stat.S_IMODE(info.st_mode) != 0o600
+            ):
                 continue
             # A crash after link and before unlink leaves two names for the published inode.
             # Do not touch the final name or any other multiply-linked file.
             same_as_published = published is not None and os.path.samestat(info, published)
-            if info.st_nlink == 1 or (info.st_nlink == 2 and same_as_published and name.endswith(".sqlite3")):
+            if info.st_nlink == 1 or (
+                info.st_nlink == 2 and same_as_published and name.endswith(".sqlite3")
+            ):
                 os.unlink(name, dir_fd=fd)
                 removed = True
         if removed:
@@ -254,7 +270,9 @@ class DeliveryLedger:
     @contextmanager
     def _directory_lock(self):
         try:
-            fd = os.open(self._directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+            fd = os.open(
+                self._directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+            )
         except OSError:
             raise ReceiptStoreError("receipt directory is unavailable") from None
         try:
@@ -280,8 +298,10 @@ class DeliveryLedger:
         except OSError:
             raise ReceiptStoreError("receipt database is unavailable") from None
         if (
-            not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
-            or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.geteuid()
+            or stat.S_IMODE(info.st_mode) != 0o600
+            or info.st_nlink != 1
         ):
             raise ReceiptStoreError("receipt database must be an owned private file")
         path = (self._directory / name).as_uri()
@@ -322,7 +342,10 @@ class DeliveryLedger:
                 raise ReceiptStoreError("receipt database is unavailable") from None
 
     def execute_once(
-        self, binding: VerifiedBinding, sealed_request: bytes, authorize: AuthorizationGuard,
+        self,
+        binding: VerifiedBinding,
+        sealed_request: bytes,
+        authorize: AuthorizationGuard,
         execute: Callable[[], ExecutionResult],
     ) -> Receipt:
         """Persist admission before execution. Only a proven no-effect attempt can retry.
@@ -333,13 +356,19 @@ class DeliveryLedger:
         return self._access(binding, sealed_request, authorize, execute=execute)
 
     def lookup(
-        self, binding: VerifiedBinding, sealed_request: bytes, authorize: AuthorizationGuard,
+        self,
+        binding: VerifiedBinding,
+        sealed_request: bytes,
+        authorize: AuthorizationGuard,
     ) -> Receipt:
         """Recover a matching result or quarantine a prior interrupted acceptance."""
         return self._access(binding, sealed_request, authorize)
 
     def record_reconciled_result(
-        self, binding: VerifiedBinding, sealed_request: bytes, authorize: AuthorizationGuard,
+        self,
+        binding: VerifiedBinding,
+        sealed_request: bytes,
+        authorize: AuthorizationGuard,
         result: ExecutionResult,
     ) -> Receipt:
         """Store a caller-verified result for a quarantined request, without executing it."""
@@ -348,13 +377,23 @@ class DeliveryLedger:
         return self._access(binding, sealed_request, authorize, reconciled_result=result)
 
     def _access(
-        self, binding: VerifiedBinding, sealed_request: bytes, authorize: AuthorizationGuard, *,
-        execute: Callable[[], ExecutionResult] | None = None, reconciled_result: ExecutionResult | None = None,
+        self,
+        binding: VerifiedBinding,
+        sealed_request: bytes,
+        authorize: AuthorizationGuard,
+        *,
+        execute: Callable[[], ExecutionResult] | None = None,
+        reconciled_result: ExecutionResult | None = None,
     ) -> Receipt:
         _validate(binding, sealed_request)
         key = (binding.issuer, binding.request_nonce)
-        identity = (*key, binding.approval_nonce, binding.approval_digest, binding.expires_at,
-                    hashlib.sha256(sealed_request).hexdigest())
+        identity = (
+            *key,
+            binding.approval_nonce,
+            binding.approval_digest,
+            binding.expires_at,
+            hashlib.sha256(sealed_request).hexdigest(),
+        )
         request_fits = len(sealed_request) <= self.max_sealed_request_bytes
         with self._database() as db:
             if db is None:
@@ -371,7 +410,9 @@ class DeliveryLedger:
                 if rows:
                     if len(rows) != 1 or tuple(rows[0])[:6] != identity:
                         return Receipt(ReceiptState.CONFLICT)
-                    return self._existing(db, key, rows[0], reconciled_result, execute, request_fits)
+                    return self._existing(
+                        db, key, rows[0], reconciled_result, execute, request_fits
+                    )
                 if execute is None:
                     return Receipt(ReceiptState.MISSING)
                 if not request_fits:
@@ -417,7 +458,9 @@ class DeliveryLedger:
         if validation_error is not None:
             self._set_state(db, key, "quarantined", outcome=ExecutionOutcome.UNKNOWN)
             return Receipt(
-                ReceiptState.QUARANTINED, outcome=ExecutionOutcome.UNKNOWN, validation_error=validation_error,
+                ReceiptState.QUARANTINED,
+                outcome=ExecutionOutcome.UNKNOWN,
+                validation_error=validation_error,
             )
         return self._store_execution_result(db, key, result)
 
@@ -467,13 +510,27 @@ class DeliveryLedger:
         return Receipt(ReceiptState.AVAILABLE, result.sealed_result, result.outcome)
 
     def _execution_result_error(self, result: object) -> ResultValidationError | None:
-        if not isinstance(result, ExecutionResult) or not isinstance(result.outcome, ExecutionOutcome):
+        if not isinstance(result, ExecutionResult) or not isinstance(
+            result.outcome, ExecutionOutcome
+        ):
             return ResultValidationError.INVALID_CALLBACK_RESULT
         if result.outcome is ExecutionOutcome.RETRYABLE:
-            return None if result.sealed_result is None else ResultValidationError.UNEXPECTED_SEALED_RESULT
+            return (
+                None
+                if result.sealed_result is None
+                else ResultValidationError.UNEXPECTED_SEALED_RESULT
+            )
         if result.sealed_result is None:
-            return None if result.outcome is ExecutionOutcome.UNKNOWN else ResultValidationError.MISSING_SEALED_RESULT
-        return None if self._valid_result(result.sealed_result) else ResultValidationError.INVALID_SEALED_RESULT
+            return (
+                None
+                if result.outcome is ExecutionOutcome.UNKNOWN
+                else ResultValidationError.MISSING_SEALED_RESULT
+            )
+        return (
+            None
+            if self._valid_result(result.sealed_result)
+            else ResultValidationError.INVALID_SEALED_RESULT
+        )
 
     def _valid_result(self, blob: object) -> bool:
         return type(blob) is bytes and 0 < len(blob) <= self.max_sealed_result_bytes

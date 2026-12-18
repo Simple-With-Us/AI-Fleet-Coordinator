@@ -11,7 +11,14 @@ from muster_hub import db as hub_db
 from . import support
 
 EXPECTED_TABLES = {
-    "meta", "devices", "envelopes", "jobs", "recoverable_jobs", "heartbeats", "trust_chains", "audit",
+    "meta",
+    "devices",
+    "envelopes",
+    "jobs",
+    "recoverable_jobs",
+    "heartbeats",
+    "trust_chains",
+    "audit",
 }
 
 
@@ -81,8 +88,17 @@ class MigrationTests(unittest.TestCase):
                     "INSERT INTO recoverable_jobs "
                     "(device_id, request_id, executor_id, class, blob, created_at, "
                     "claim_token, completed_at, result_blob) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (device, request_id, "executor", "change job", b"sealed request", now,
-                     claim_token, now, b"sealed result"),
+                    (
+                        device,
+                        request_id,
+                        "executor",
+                        "change job",
+                        b"sealed request",
+                        now,
+                        claim_token,
+                        now,
+                        b"sealed result",
+                    ),
                 )
             finally:
                 old.close()
@@ -93,13 +109,26 @@ class MigrationTests(unittest.TestCase):
             current.recoverable_result(device, request_id, digest)
         with self.assertRaisesRegex(hub_db.DeliveryError, "^request_conflict$"):
             current.enqueue_recoverable(
-                "change job", "executor", device, request_id, b"sealed request", now, result_read_digest=digest,
+                "change job",
+                "executor",
+                device,
+                request_id,
+                b"sealed request",
+                now,
+                result_read_digest=digest,
             )
-        self.assertIsNone(current.acknowledge_recoverable(device, request_id, "executor", claim_token, b"sealed result", now))
+        self.assertIsNone(
+            current.acknowledge_recoverable(
+                device, request_id, "executor", claim_token, b"sealed result", now
+            )
+        )
         with self.assertRaisesRegex(hub_db.DeliveryError, "^result_conflict$"):
-            current.acknowledge_recoverable(device, request_id, "executor", claim_token, b"changed", now)
+            current.acknowledge_recoverable(
+                device, request_id, "executor", claim_token, b"changed", now
+            )
         row = current._conn.execute(
-            "SELECT blob, result_blob, result_expired FROM recoverable_jobs WHERE request_id = ?", (request_id,),
+            "SELECT blob, result_blob, result_expired FROM recoverable_jobs WHERE request_id = ?",
+            (request_id,),
         ).fetchone()
         self.assertEqual(tuple(row), (b"", b"", 1))
 

@@ -25,7 +25,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import audit
 from .config import ConfigError
-from .db import Database, DeliveryError, JOB_QUEUE_CLASSES, utc_now
+from .db import JOB_QUEUE_CLASSES, Database, DeliveryError, utc_now
 
 DEVICE_ID_RE = re.compile(r"^d-[0-9a-f]{24}$")
 RECOVERABLE_ID_RE = re.compile(r"[0-9a-f]{32}")
@@ -186,7 +186,9 @@ def _check_json_limits(text: str, opaque_field: str | None) -> None:
                     if name == opaque_field:
                         opaque_value_at = _JSON_WHITESPACE.match(text, following + 1).end()
                 quoted_at = None
-            elif quoted_at != opaque_value_at and token.end() - quoted_at - 1 > MAX_JSON_SCALAR_CHARS:
+            elif (
+                quoted_at != opaque_value_at and token.end() - quoted_at - 1 > MAX_JSON_SCALAR_CHARS
+            ):
                 raise ApiError(413, "payload_too_large")
             continue
         if char in "}]":
@@ -430,7 +432,9 @@ class HubApp:
 
     # Opt-in recoverable delivery. The hub handles transport state only.
 
-    def add_recoverable_job(self, payload: dict, host: str, result_read_digest: bytes | None) -> dict:
+    def add_recoverable_job(
+        self, payload: dict, host: str, result_read_digest: bytes | None
+    ) -> dict:
         klass = payload.get("class")
         if klass not in JOB_QUEUE_CLASSES:
             raise ApiError(400, "bad_job_class")
@@ -441,8 +445,14 @@ class HubApp:
             raise ApiError(400, "bad_result_read_token")
         blob = _b64_field(payload, "blob")
         created = self.db.enqueue_recoverable(
-            klass, executor_id, device_id, request_id, blob, utc_now(),
-            result_read_digest=result_read_digest, host=host,
+            klass,
+            executor_id,
+            device_id,
+            request_id,
+            blob,
+            utc_now(),
+            result_read_digest=result_read_digest,
+            host=host,
         )
         if created:
             self.waiters.notify(f"job:{executor_id}")
@@ -452,7 +462,9 @@ class HubApp:
         executor_id = _clean_id(payload.get("executor_id"), "bad_executor_id")
 
         def claim(executor: str, claimed_at: str) -> dict | None:
-            return self.db.claim_recoverable(executor, claimed_at, _now_ms(), RECOVERABLE_LEASE_MS, host=host)
+            return self.db.claim_recoverable(
+                executor, claimed_at, _now_ms(), RECOVERABLE_LEASE_MS, host=host
+            )
 
         return self._next_job(executor_id, wait, host, claim)
 
@@ -462,7 +474,9 @@ class HubApp:
         device_id = _required_device_id(payload.get("device_id"))
         claim_token = _recoverable_id(payload.get("claim_token"), "bad_claim_token")
         blob = _b64_field(payload, "result_blob")
-        self.db.acknowledge_recoverable(device_id, request_id, executor_id, claim_token, blob, utc_now(), host=host)
+        self.db.acknowledge_recoverable(
+            device_id, request_id, executor_id, claim_token, blob, utc_now(), host=host
+        )
         return {"ok": True, "request_id": request_id, "device_id": device_id}
 
     def refuse_recoverable_job(self, request_id: str, payload: dict, host: str) -> dict:
@@ -476,7 +490,10 @@ class HubApp:
         return {"ok": True, "request_id": request_id, "device_id": device_id}
 
     def fetch_recoverable_result(
-        self, request_id: str, device_id: str | None, result_read_digest: bytes | None,
+        self,
+        request_id: str,
+        device_id: str | None,
+        result_read_digest: bytes | None,
     ) -> dict:
         request_id = _recoverable_id(request_id, "bad_request_id")
         device_id = _required_device_id(device_id)
@@ -490,7 +507,8 @@ class HubApp:
             result.update(delivery="expired", completed_at=row["completed_at"])
         elif row["result_blob"] is not None:
             result.update(
-                delivery="available", completed_at=row["completed_at"],
+                delivery="available",
+                completed_at=row["completed_at"],
                 result_blob=base64.b64encode(row["result_blob"]).decode("ascii"),
             )
         return result
@@ -619,9 +637,13 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
         except DeliveryError as err:
             code = str(err)
             status = {
-                "unknown_device": 404, "unknown_request": 404, "device_revoked": 403,
-                "device_queue_full": 429, "queue_full": 503,
-                "recoverable_capacity_exhausted": 503, "payload_too_large": 413,
+                "unknown_device": 404,
+                "unknown_request": 404,
+                "device_revoked": 403,
+                "device_queue_full": 429,
+                "queue_full": 503,
+                "recoverable_capacity_exhausted": 503,
+                "payload_too_large": 413,
             }.get(code, 409)
             self._send_api_error(ApiError(status, code))
         except (BrokenPipeError, ConnectionResetError):
@@ -697,7 +719,9 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(200, app.add_recoverable_job(payload, host, self._result_read_digest()))
         elif name == "recoverable_claim":
             wait = _parse_wait(query)
-            self._send_json(200, app.claim_recoverable_job(_json_object(self._read_body()), wait, host))
+            self._send_json(
+                200, app.claim_recoverable_job(_json_object(self._read_body()), wait, host)
+            )
         elif name == "recoverable_ack":
             payload = _json_object(self._read_body(), opaque_field="result_blob")
             self._send_json(200, app.acknowledge_recoverable_job(match.group(1), payload, host))
@@ -706,7 +730,10 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(200, app.refuse_recoverable_job(match.group(1), payload, host))
         elif name == "recoverable_result":
             self._send_json(
-                200, app.fetch_recoverable_result(match.group(1), _q1(query, "device-id"), self._result_read_digest()),
+                200,
+                app.fetch_recoverable_result(
+                    match.group(1), _q1(query, "device-id"), self._result_read_digest()
+                ),
                 {"Cache-Control": "no-store"},
             )
         elif name == "heartbeats_post":

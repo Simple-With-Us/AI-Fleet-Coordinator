@@ -152,8 +152,12 @@ def _digest(blob: bytes) -> bytes:
 
 def _claim_matches(stored: object, supplied: object) -> bool:
     return (
-        isinstance(stored, str) and isinstance(supplied, str)
-        and bool(stored) and bool(supplied) and stored.isascii() and supplied.isascii()
+        isinstance(stored, str)
+        and isinstance(supplied, str)
+        and bool(stored)
+        and bool(supplied)
+        and stored.isascii()
+        and supplied.isascii()
         and hmac.compare_digest(stored, supplied)
     )
 
@@ -401,17 +405,36 @@ class Database:
             raise DeliveryError("device_revoked")
 
     def _audit_transition(
-        self, klass: str, state: str, device_id: str, request_id: str, host: str | None,
+        self,
+        klass: str,
+        state: str,
+        device_id: str,
+        request_id: str,
+        host: str | None,
     ) -> None:
         # record_audit reenters the same RLock and uses this transaction's connection.
         from . import audit
 
-        audit.record(self, klass=klass, state=state, device_id=device_id,
-                     request_or_job_id=request_id, host=host)
+        audit.record(
+            self,
+            klass=klass,
+            state=state,
+            device_id=device_id,
+            request_or_job_id=request_id,
+            host=host,
+        )
 
     def enqueue_recoverable(
-        self, klass: str, executor_id: str, device_id: str, request_id: str, blob: bytes, created_at: str,
-        *, result_read_digest: bytes, host: str | None = None,
+        self,
+        klass: str,
+        executor_id: str,
+        device_id: str,
+        request_id: str,
+        blob: bytes,
+        created_at: str,
+        *,
+        result_read_digest: bytes,
+        host: str | None = None,
     ) -> bool:
         """Return False for an exact retry with the original capability."""
         if len(result_read_digest) != 32:
@@ -425,26 +448,42 @@ class Database:
                 (device_id, request_id),
             ).fetchone()
             if row is not None:
-                if (
-                    (row["class"], row["executor_id"], row["request_digest"]) != (klass, executor_id, request_digest)
-                    or not hmac.compare_digest(row["result_read_digest"] or b"", result_read_digest)
-                ):
+                if (row["class"], row["executor_id"], row["request_digest"]) != (
+                    klass,
+                    executor_id,
+                    request_digest,
+                ) or not hmac.compare_digest(row["result_read_digest"] or b"", result_read_digest):
                     raise DeliveryError("request_conflict")
                 return False
             # IDs are allocated monotonically, and reservations are never deleted.
-            highest_id = self._conn.execute("SELECT COALESCE(MAX(id), 0) FROM recoverable_jobs").fetchone()[0]
+            highest_id = self._conn.execute(
+                "SELECT COALESCE(MAX(id), 0) FROM recoverable_jobs"
+            ).fetchone()[0]
             if highest_id >= MAX_RECOVERABLE_RECORDS:
                 raise DeliveryError("recoverable_capacity_exhausted")
-            if self._conn.execute(
-                "SELECT 1 FROM recoverable_jobs WHERE result_read_digest = ?", (result_read_digest,),
-            ).fetchone() is not None:
+            if (
+                self._conn.execute(
+                    "SELECT 1 FROM recoverable_jobs WHERE result_read_digest = ?",
+                    (result_read_digest,),
+                ).fetchone()
+                is not None
+            ):
                 raise DeliveryError("result_token_reused")
             self._require_pending_capacity(device_id, len(blob))
             self._conn.execute(
                 "INSERT INTO recoverable_jobs "
                 "(class, executor_id, device_id, request_id, blob, created_at, request_digest, result_read_digest) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (klass, executor_id, device_id, request_id, blob, created_at, request_digest, result_read_digest),
+                (
+                    klass,
+                    executor_id,
+                    device_id,
+                    request_id,
+                    blob,
+                    created_at,
+                    request_digest,
+                    result_read_digest,
+                ),
             )
             self._audit_transition(klass, "queued", device_id, request_id, host)
             return True
@@ -472,7 +511,13 @@ class Database:
             raise DeliveryError("queue_full")
 
     def claim_recoverable(
-        self, executor_id: str, claimed_at: str, now_ms: int, lease_ms: int, *, host: str | None = None,
+        self,
+        executor_id: str,
+        claimed_at: str,
+        now_ms: int,
+        lease_ms: int,
+        *,
+        host: str | None = None,
     ) -> dict | None:
         with self._transaction():
             row = self._conn.execute(
@@ -494,11 +539,20 @@ class Database:
             )
             state = "claimed" if row["claim_token"] is None else "reclaimed"
             self._audit_transition(row["class"], state, row["device_id"], row["request_id"], host)
-            return dict(row, claim_token=claim_token, claimed_at=claimed_at, lease_expires_at_ms=expires_at)
+            return dict(
+                row, claim_token=claim_token, claimed_at=claimed_at, lease_expires_at_ms=expires_at
+            )
 
     def acknowledge_recoverable(
-        self, device_id: str, request_id: str, executor_id: str, claim_token: str,
-        result_blob: bytes, completed_at: str, *, host: str | None = None,
+        self,
+        device_id: str,
+        request_id: str,
+        executor_id: str,
+        claim_token: str,
+        result_blob: bytes,
+        completed_at: str,
+        *,
+        host: str | None = None,
     ) -> str | None:
         """Store the sealed result with the acknowledgment. Return the class on the first write."""
         digest = _digest(result_blob)
@@ -543,19 +597,28 @@ class Database:
         retained = retained_bytes = 0
         expired = []
         for row in rows:
-            if retained == MAX_RETAINED_RESULTS or retained_bytes + row["bytes"] > MAX_RETAINED_RESULT_BYTES:
+            if (
+                retained == MAX_RETAINED_RESULTS
+                or retained_bytes + row["bytes"] > MAX_RETAINED_RESULT_BYTES
+            ):
                 expired.append((row["id"],))
             else:
                 retained += 1
                 retained_bytes += row["bytes"]
         # The schema-2 CHECK requires non-NULL for every completed result.
         self._conn.executemany(
-            "UPDATE recoverable_jobs SET result_blob = X'', result_expired = 1 WHERE id = ?", expired,
+            "UPDATE recoverable_jobs SET result_blob = X'', result_expired = 1 WHERE id = ?",
+            expired,
         )
 
     def refuse_recoverable(
-        self, device_id: str, request_id: str, executor_id: str, claim_token: str,
-        *, host: str | None = None,
+        self,
+        device_id: str,
+        request_id: str,
+        executor_id: str,
+        claim_token: str,
+        *,
+        host: str | None = None,
     ) -> str | None:
         """Stop redelivery of an unreadable envelope without recording an execution result."""
         with self._transaction():
@@ -580,7 +643,9 @@ class Database:
             self._audit_transition(row["class"], "refused", device_id, request_id, host)
             return row["class"]
 
-    def recoverable_result(self, device_id: str, request_id: str, result_read_digest: bytes) -> dict:
+    def recoverable_result(
+        self, device_id: str, request_id: str, result_read_digest: bytes
+    ) -> dict:
         with self._lock:
             # One query gives a consistent device and result snapshot during revocation.
             row = self._conn.execute(
@@ -592,13 +657,17 @@ class Database:
                 (result_read_digest, device_id, request_id),
             ).fetchone()
             if (
-                row is None or row["result_read_digest"] is None
+                row is None
+                or row["result_read_digest"] is None
                 or not hmac.compare_digest(row["result_read_digest"], result_read_digest)
             ):
                 raise DeliveryError("unknown_request")
             if row["revoked"]:
                 raise DeliveryError("device_revoked")
-            return {key: row[key] for key in ("completed_at", "cancelled", "result_expired", "result_blob")}
+            return {
+                key: row[key]
+                for key in ("completed_at", "cancelled", "result_expired", "result_blob")
+            }
 
     # Heartbeats.
 

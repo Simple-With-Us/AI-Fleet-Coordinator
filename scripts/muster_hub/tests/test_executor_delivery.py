@@ -9,7 +9,14 @@ from pathlib import Path
 from threading import Event
 from unittest.mock import Mock, patch
 
-from muster_agent.muster_delivery import DeliveryLedger, ExecutionOutcome, ExecutionResult, ReceiptState, VerifiedBinding
+from muster_agent.muster_delivery import (
+    DeliveryLedger,
+    ExecutionOutcome,
+    ExecutionResult,
+    ReceiptState,
+    VerifiedBinding,
+)
+
 from muster_hub.app import RESULT_TOKEN_HEADER
 
 from .support import HubTestCase, b64
@@ -22,8 +29,13 @@ class ExecutorDeliveryTests(HubTestCase):
         executor = {"executor_id": "test-executor"}
         request_id = "1" * 32
         result_headers = {RESULT_TOKEN_HEADER: secrets.token_hex(32)}
-        body = {"device_id": device, "request_id": request_id, **executor,
-                "class": "change job", "blob": b64(b"sealed request")}
+        body = {
+            "device_id": device,
+            "request_id": request_id,
+            **executor,
+            "class": "change job",
+            "blob": b64(b"sealed request"),
+        }
         self.assertEqual(self.harness.json_request("POST", root, body, result_headers)[0], 200)
 
         def claim():
@@ -32,8 +44,12 @@ class ExecutorDeliveryTests(HubTestCase):
             return reply["job"]
 
         def ack(job, result):
-            payload = {**executor, "device_id": device, "claim_token": job["claim_token"],
-                       "result_blob": b64(result)}
+            payload = {
+                **executor,
+                "device_id": device,
+                "claim_token": job["claim_token"],
+                "result_blob": b64(result),
+            }
             return self.harness.json_request("POST", f"{root}/{request_id}/ack", payload)[0]
 
         first = claim()
@@ -58,7 +74,10 @@ class ExecutorDeliveryTests(HubTestCase):
                 self.assertEqual(job["device_id"], device)
                 self.assertEqual(job["blob"], body["blob"])
                 return DeliveryLedger(path, clock=lambda: 1000).execute_once(
-                    binding, base64.b64decode(job["blob"], validate=True), lambda _: nullcontext(True), callback,
+                    binding,
+                    base64.b64decode(job["blob"], validate=True),
+                    lambda _: nullcontext(True),
+                    callback,
                 )
 
             original = pool.submit(run, first, effect)
@@ -79,7 +98,9 @@ class ExecutorDeliveryTests(HubTestCase):
             self.assertEqual(recovered.sealed_result, result)
             self.assertEqual(ack(replacement, recovered.sealed_result), 200)
             reply = self.harness.json_request(
-                "GET", f"{root}/{request_id}/result?device-id={device}", headers=result_headers,
+                "GET",
+                f"{root}/{request_id}/result?device-id={device}",
+                headers=result_headers,
             )
             self.assertEqual(reply[2]["result_blob"], b64(result))
             self.assertIsNone(claim())
