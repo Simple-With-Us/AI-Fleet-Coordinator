@@ -1553,6 +1553,21 @@ class RoleLaneNewTests(WorldCase):
 
 
 class LaneNewTests(WorldCase):
+    def test_related_work_includes_archived_same_name_and_legacy_issue_spelling(self) -> None:
+        w = self.w
+        prefix = "refs/hoghunter/squash/" + "a" * 40 + "/"
+        w.git(["update-ref", prefix + "codex/dd-123-retry", "origin/main"], cwd=w.tree)
+        w.git(["update-ref", "refs/hoghunter/squash/bad/other/dd-123-ignored", "origin/main"], cwd=w.tree)
+        w.git(["branch", "other/dd123-earlier", "origin/main"], cwd=w.tree)
+        w.git(["branch", "other/dd1234-unrelated", "origin/main"], cwd=w.tree)
+        res = w.lane("new", "DealDex", "dd-123-retry", "--json")
+        self.assertEqual(res.rc, 0, res.err)
+        self.assertIn("codex/dd-123-retry (archived at aaaaaaaaaaaa)", res.err)
+        self.assertIn("other/dd123-earlier", res.err)
+        self.assertNotIn("unrelated", res.err)
+        self.assertNotIn("ignored", res.err)
+        self.assertNotIn("archived at", res.out)
+
     def test_related_work_warning_keeps_new_lane_output_and_deduplicates_names(self) -> None:
         w = self.w
         w.git(["branch", "codex/dd-123-previous", "origin/main"], cwd=w.tree)

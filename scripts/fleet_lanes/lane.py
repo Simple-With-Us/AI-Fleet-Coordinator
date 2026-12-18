@@ -304,7 +304,7 @@ def _git_allowed(
         )
         return "git" if ok else None
     if sub == "for-each-ref":
-        if rest == ["--format=%(refname)", "refs/heads", "refs/remotes/origin"]:
+        if rest == ["--format=%(refname)", "refs/heads", "refs/remotes/origin", "refs/hoghunter/squash"]:
             return "git"
         ok = (
             len(rest) >= 2
@@ -1198,22 +1198,37 @@ def _related_branches(ctx: Ctx, run: Runner, tree: Path, branch: str, board: str
     if not tasks:
         return
     result = run(
-        ["git", "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes/origin"],
+        [
+            "git", "for-each-ref", "--format=%(refname)",
+            "refs/heads", "refs/remotes/origin", "refs/hoghunter/squash",
+        ],
         cwd=tree,
     )
     if not result.ok:
         ctx.say("Related branch lookup unavailable.  Check existing PRs before repeating work.")
         return
+    # Older branches often omit the dash in an issue ID (for example bf2731).
+    # Only expand known task IDs, so arbitrary version suffixes do not become tasks.
+    identifiers = "|".join(re.escape(t).replace(r"\-", "-?") for t in sorted(tasks))
+    related = re.compile(rf"(?<![a-z0-9])(?:{identifiers})(?![a-z0-9])", re.IGNORECASE)
     matches = set()
     for ref in result.out.splitlines():
-        if not _under_origin_refs(ref):
+        archive = re.fullmatch(r"refs/hoghunter/squash/([0-9a-f]{40})/(.+)", ref)
+        if archive and valid_ref_name(archive[2]):
+            name = archive[2]
+            label = f"{name} (archived at {archive[1][:12]})"
+        elif _under_origin_refs(ref):
+            name = ref.removeprefix("refs/heads/").removeprefix("refs/remotes/origin/")
+            if name == branch:
+                continue
+            label = name
+        else:
             continue
-        name = ref.removeprefix("refs/heads/").removeprefix("refs/remotes/origin/")
-        if name != branch and tasks.intersection(issue.findall(name.upper())):
-            matches.add(D.redact_text(name))
+        if related.search(name):
+            matches.add(D.redact_text(label))
     if matches:
         ctx.say(
-            f"Found {len(matches)} related local or cached origin branch names for "
+            f"Found {len(matches)} related local, archived or cached origin branches for "
             f"{', '.join(sorted(tasks))}.  Check existing work and PRs before reimplementing.  "
             + ", ".join(sorted(matches)[:5])
         )
