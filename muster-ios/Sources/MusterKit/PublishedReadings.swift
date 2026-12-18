@@ -276,31 +276,33 @@ private extension PublishedReadings {
 
         struct Metrics: Decodable {
             let loadAverage: NumericValue?
-            let cpuCount: Int?
+            let cpuCount: ReadingInteger?
             let rebootRequired: Bool?
-            let uptimeSeconds: Int?
+            let uptimeSeconds: ReadingInteger?
             let memory: Capacity?
             let swap: Capacity?
             let disks: [Disk]?
 
             struct Capacity: Decodable {
-                let totalBytes: Int64?
-                let availableBytes: Int64?
-                let freeBytes: Int64?
+                let totalBytes: ReadingInteger?
+                let availableBytes: ReadingInteger?
+                let freeBytes: ReadingInteger?
             }
 
             struct Disk: Decodable {
                 let mount: String?
-                let totalBytes: Int64?
-                let usedBytes: Int64?
-                let freeBytes: Int64?
+                let totalBytes: ReadingInteger?
+                let usedBytes: ReadingInteger?
+                let freeBytes: ReadingInteger?
             }
 
             func rows(_ context: Context) -> [ReadingRow] {
                 var evidence: [EvidenceField] = []
                 if let load = loadAverage?.text { evidence.append(EvidenceField("Load Average", load)) }
-                if let cpuCount, cpuCount > 0 { evidence.append(EvidenceField("CPU Count", String(cpuCount))) }
-                if let uptimeSeconds, uptimeSeconds >= 0 {
+                if let cpuCount = cpuCount?.value, cpuCount > 0 {
+                    evidence.append(EvidenceField("CPU Count", String(cpuCount)))
+                }
+                if let uptimeSeconds = uptimeSeconds?.value {
                     evidence.append(EvidenceField("Uptime", "\(uptimeSeconds) s"))
                 }
                 if let capacity = bytes(memory?.availableBytes), let total = bytes(memory?.totalBytes) {
@@ -369,7 +371,7 @@ private extension PublishedReadings {
         struct Process: Decodable {
             let name: String?
             let cpuPercent: NumericValue?
-            let memoryBytes: Int64?
+            let memoryBytes: ReadingInteger?
 
             func row(_ context: Context, index: Int) -> ReadingRow? {
                 guard let name = identifier(name) else { return nil }
@@ -531,7 +533,7 @@ private extension PublishedReadings {
             let seat: String?
             let slug: String?
             let branch: String?
-            let changed: Int?
+            let changed: ReadingInteger?
 
             func row(_ context: Context) -> ReadingRow? {
                 guard let app = identifier(app), let slug = identifier(slug) else { return nil }
@@ -543,7 +545,7 @@ private extension PublishedReadings {
                         evidence.append(EvidenceField("Branch", branch))
                     }
                 }
-                if let changed, changed >= 0 { evidence.append(EvidenceField("Changed Files", String(changed))) }
+                if let changed { evidence.append(EvidenceField("Changed Files", String(changed.value))) }
                 return context.row("server-lane-\(app)-\(slug)", app, slug, .healthy, evidence: evidence)
             }
         }
@@ -568,8 +570,8 @@ private extension PublishedReadings {
             let connected: Bool?
             let wake: String?
             let paused: Bool?
-            let wakes24h: Int?
-            let heldBack: Int?
+            let wakes24h: ReadingInteger?
+            let heldBack: ReadingInteger?
             let leases: [Lease]?
 
             enum CodingKeys: String, CodingKey {
@@ -580,7 +582,7 @@ private extension PublishedReadings {
                 let letter: String?
                 let platform: String?
                 let alive: Bool?
-                let pending: Int?
+                let pending: ReadingInteger?
             }
 
             func row(_ context: Context) -> ReadingRow? {
@@ -588,8 +590,8 @@ private extension PublishedReadings {
                 var evidence: [EvidenceField] = []
                 if let wake = identifier(wake) { evidence.append(EvidenceField("Wake Route", wake)) }
                 if let paused { evidence.append(EvidenceField("Paused", paused ? "Yes" : "No")) }
-                if let wakes24h, wakes24h >= 0 { evidence.append(EvidenceField("Wakes In 24 Hours", String(wakes24h))) }
-                if let heldBack, heldBack >= 0 { evidence.append(EvidenceField("Held Back", String(heldBack))) }
+                if let wakes24h { evidence.append(EvidenceField("Wakes In 24 Hours", String(wakes24h.value))) }
+                if let heldBack { evidence.append(EvidenceField("Held Back", String(heldBack.value))) }
                 for lease in leases ?? [] {
                     guard let letter = identifier(lease.letter), let platform = identifier(lease.platform) else {
                         continue
@@ -652,25 +654,43 @@ private extension PublishedReadings {
     }
 }
 
-private enum NumericValue: Decodable {
-    case value(String)
-    case unavailable
+// Matches the publisher's canonical JSON integer bound (2^53 - 1).
+private struct ReadingInteger: Decodable {
+    static let maximum: Int64 = 9_007_199_254_740_991
+    let value: Int64
 
     init(from decoder: Decoder) throws {
-        let value = try decoder.singleValueContainer()
-        if let number = try? value.decode(Int64.self), number >= 0 {
-            self = .value(String(number))
-        } else if let raw = try? value.decode(String.self), raw.utf8.count <= 24,
-                  let number = Double(raw), number.isFinite, number >= 0 {
-            self = .value(raw)
-        } else {
-            self = .unavailable
+        let container = try decoder.singleValueContainer()
+        let number = try container.decode(Int64.self)
+        // Foundation can decode an underflowing exponent as the integer zero.
+        guard (0...Self.maximum).contains(number),
+              try container.decode(Decimal.self) == Decimal(number) else {
+            throw PublishedReadingError.malformedProjection
         }
+        value = number
     }
+}
 
-    var text: String? {
-        if case .value(let value) = self { return value }
-        return nil
+private struct NumericValue: Decodable {
+    private static let decimalPattern = try! NSRegularExpression(
+        pattern: #"\A\+?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\z"#
+    )
+    let text: String
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let raw = try? container.decode(String.self) {
+            guard raw.utf8.count <= 24 else { throw PublishedReadingError.malformedProjection }
+            let range = NSRange(raw.startIndex..<raw.endIndex, in: raw)
+            guard Self.decimalPattern.firstMatch(in: raw, range: range) != nil,
+                  let number = Decimal(string: raw, locale: Locale(identifier: "en_US_POSIX")),
+                  number >= 0, number <= Decimal(ReadingInteger.maximum) else {
+                throw PublishedReadingError.malformedProjection
+            }
+            text = raw
+        } else {
+            text = String(try ReadingInteger(from: decoder).value)
+        }
     }
 }
 
@@ -732,8 +752,8 @@ private func formatTime(_ date: Date) -> String {
     return formatter.string(from: date)
 }
 
-private func bytes(_ value: Int64?) -> String? {
-    guard let value, value >= 0 else { return nil }
+private func bytes(_ value: ReadingInteger?) -> String? {
+    guard let value = value?.value else { return nil }
     return ByteCountFormatter.string(fromByteCount: value, countStyle: .memory)
 }
 

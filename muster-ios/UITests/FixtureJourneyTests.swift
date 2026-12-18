@@ -1,4 +1,5 @@
 import CoreGraphics
+import UIKit
 import XCTest
 
 final class FixtureJourneyTests: XCTestCase {
@@ -39,6 +40,21 @@ final class FixtureJourneyTests: XCTestCase {
         XCTAssertFalse(app.textFields.matching(identifier: "plan.scope.value").firstMatch.exists)
         XCTAssertFalse(app.alerts.firstMatch.exists)
         capture("Timer Review")
+    }
+
+    @MainActor
+    func testLargestTextKeepsHostNamesCountsAndAgesTogether() {
+        let app = launchFixture(largestText: true)
+        let list = element("overview.list", in: app)
+        for (panel, title) in [("services", "Mac"), ("serverStatus", "Server")] {
+            let host = element("overview.host." + panel, in: app)
+            seek(host, in: list)
+            XCTAssertTrue(host.label.contains(title), host.label)
+            XCTAssertTrue(host.label.contains("flagged"), host.label)
+            XCTAssertTrue(host.label.contains("Oldest"), host.label)
+            XCTAssertGreaterThan(host.frame.height, 120, "Confirm accessibility-size layout is active.")
+            capture("Largest Text " + title)
+        }
     }
 
     @MainActor
@@ -123,9 +139,15 @@ final class FixtureJourneyTests: XCTestCase {
     }
 
     @MainActor
-    private func launchFixture() -> XCUIApplication {
+    private func launchFixture(largestText: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += ["--uitest-fixture", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        if largestText {
+            app.launchArguments += [
+                "-UIPreferredContentSizeCategoryName",
+                UIContentSizeCategory.accessibilityExtraExtraExtraLarge.rawValue
+            ]
+        }
         app.launch()
         let banner = element("connection.sample", in: app)
         XCTAssertTrue(banner.waitForExistence(timeout: 30), "The sample banner must be visible before testing controls.")

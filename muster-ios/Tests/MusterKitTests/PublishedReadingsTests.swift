@@ -114,6 +114,93 @@ final class PublishedReadingsTests: XCTestCase {
         XCTAssertTrue(stale.allOffers.isEmpty)
     }
 
+    func testMalformedNumericServerFieldsCannotReplaceGoodEvidence() throws {
+        func report(at stamp: String, fields: String) -> Data {
+            data("""
+            {"schemaVersion":1,"tool":"fleet-server-status","generatedAt":"\(stamp)",\(fields)}
+            """)
+        }
+        var readings = PublishedReadings()
+        try readings.ingest(metadata("server-status"), payload: report(at: timeText, fields: """
+        "hostMetrics":{"loadAverage":"1.25"},
+        "processes":[{"name":"sample","cpuPercent":"175.5","memoryBytes":1024}]
+        """), now: time)
+
+        let newer = time.addingTimeInterval(300)
+        let invalidFields = [
+            #""hostMetrics":{"loadAverage":[1,2,3]}"#,
+            #""hostMetrics":{"loadAverage":true}"#,
+            #""hostMetrics":{"cpuCount":9007199254740992}"#,
+            #""hostMetrics":{"uptimeSeconds":-1}"#,
+            #""hostMetrics":{"disks":[{"mount":"System Volume","freeBytes":-1}]}"#,
+            #""coolify":[{"name":"Sample","cpu":"NaN"}]"#,
+            #""coolify":[{"name":"Sample","memory":"9007199254740991.1"}]"#,
+            #""processes":[{"name":"sample","cpuPercent":"-0.1"}]"#,
+            #""processes":[{"name":"sample","memoryBytes":"1024"}]"#
+        ]
+        for fields in invalidFields {
+            XCTAssertThrowsError(try readings.ingest(
+                metadata("server-status", collectedAt: newer),
+                payload: report(at: "2026-12-17T12:05:00Z", fields: fields), now: newer
+            ), fields) { XCTAssertEqual($0 as? PublishedReadingError, .malformedProjection) }
+        }
+
+        let current = readings.snapshot(at: newer)
+        XCTAssertEqual(current.units.first?.evidence.first?.value, "1.25")
+        XCTAssertEqual(current.processes.first?.evidence.first?.value, "175.5%")
+        XCTAssertEqual(current.processes.first?.observation?.collectedAt, time)
+        XCTAssertEqual(readings.snapshot(at: time.addingTimeInterval(2701)).server.line, "Server Report Out Of Date")
+    }
+
+    func testMalformedNumericResourceFieldsLeaveOriginalEvidenceAndAge() throws {
+        func report(at stamp: String, value: String, limit: String) -> Data {
+            data("""
+            {"contract":"muster-resource-status/1","generatedAt":"\(stamp)",
+             "fields":[{"field":"maxSessions","value":\(value),"limit":\(limit),"state":"ok"}]}
+            """)
+        }
+        var readings = PublishedReadings()
+        try readings.ingest(metadata("resource-status"), payload: report(at: timeText, value: "4", limit: "10"), now: time)
+
+        let newer = time.addingTimeInterval(300)
+        for invalid in ["true", "{}", "-1", "1.5", "9007199254740992", "1e-9999", #""Infinity""#, #""1e9999""#,
+                        #""not measured""#, #""0000000000000000000000001""#, #""9007199254740991.1""#] {
+            XCTAssertThrowsError(try readings.ingest(
+                metadata("resource-status", collectedAt: newer),
+                payload: report(at: "2026-12-17T12:05:00Z", value: "4", limit: invalid), now: newer
+            ), invalid) { XCTAssertEqual($0 as? PublishedReadingError, .malformedProjection) }
+        }
+
+        let reading = readings.snapshot(at: newer).resources.first
+        XCTAssertEqual(reading?.evidence.map(\.value), ["4", "10"])
+        XCTAssertEqual(reading?.observation?.collectedAt, time)
+        XCTAssertEqual(readings.snapshot(at: time.addingTimeInterval(2701)).resources.first?.state, .unavailable)
+    }
+
+    func testMissingAndNullNumericEvidenceRemainValid() throws {
+        var readings = PublishedReadings()
+        try readings.ingest(metadata("server-status"), payload: data("""
+        {"schemaVersion":1,"tool":"fleet-server-status","generatedAt":"\(timeText)",
+         "hostMetrics":{"loadAverage":null,"cpuCount":8,"uptimeSeconds":0},
+         "coolify":[{"name":"Sample App","state":"running","cpu":null}],
+         "processes":[{"name":"sample","memoryBytes":null}]}
+        """), now: time)
+        try readings.ingest(metadata("resource-status"), payload: data("""
+        {"contract":"muster-resource-status/1","generatedAt":"\(timeText)","fields":[
+          {"field":"missingValue","limit":null,"state":"unknown"},
+          {"field":"availableValue","value":"2.50","limit":9007199254740991,"state":"ok"}
+        ]}
+        """), now: time)
+
+        let current = readings.snapshot(at: time)
+        XCTAssertEqual(current.units.first { $0.title == "Host Metrics" }?.evidence.map(\.value), ["8", "0 s"])
+        XCTAssertEqual(current.units.first { $0.title == "Sample App" }?.state, .healthy)
+        XCTAssertEqual(current.processes.first?.evidence, [])
+        XCTAssertEqual(current.resources.first { $0.title == "missingValue" }?.evidence, [])
+        XCTAssertEqual(current.resources.first { $0.title == "availableValue" }?.evidence.map(\.value),
+                       ["2.50", "9007199254740991"])
+    }
+
     func testPublisherTimestampsPreserveMicrosecondsThroughReportAdmission() throws {
         // Same instant and offset as the server publisher's sealed resource test.
         let payload = data("""

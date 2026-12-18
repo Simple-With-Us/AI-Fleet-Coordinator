@@ -246,18 +246,27 @@ struct OverviewScreen: View {
         let oldest = rows.compactMap(\.observation).min { $0.collectedAt < $1.collectedAt }
         let affected = rows.filter { $0.displayState(at: now) != .healthy }.count
         return RouteLink(route: .panel(panel)) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol)
-                    .frame(width: 26).foregroundStyle(.tint).accessibilityHidden(true)
+            let icon = Image(systemName: symbol)
+                .resizable().scaledToFit()
+                .frame(width: 26, height: 24)
+                .foregroundStyle(.tint).accessibilityHidden(true)
+            Group {
                 if textSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(label).font(.headline)
+                        HStack(spacing: 10) {
+                            icon
+                            Text(label).font(.headline)
+                        }
+                        // Keep the entire row width for the count and age at large sizes.
                         hostStatus(affected, total: rows.count, oldest: oldest, now: now)
                     }
                 } else {
-                    Text(label).font(.headline).layoutPriority(1)
-                    Spacer(minLength: 0)
-                    hostStatus(affected, total: rows.count, oldest: oldest, now: now)
+                    HStack(spacing: 10) {
+                        icon
+                        Text(label).font(.headline).layoutPriority(1)
+                        Spacer(minLength: 0)
+                        hostStatus(affected, total: rows.count, oldest: oldest, now: now)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
