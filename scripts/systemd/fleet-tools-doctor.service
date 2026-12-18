@@ -8,9 +8,9 @@ Type=oneshot
 User=jay
 Group=jay
 Environment=HOME=/home/jay
-# Missing binding means alert delivery is unavailable. No agent-identity fallback.
+# Dedicated bindings for alert delivery and the Infisical enrollment reader.
 EnvironmentFile=-/etc/fleet-services/doctor.env
-ExecStart=/usr/bin/python3 -I /home/jay/.local/share/fleet-cli/repo/scripts/fleet-tools-doctor.py --post
+ExecStart=/usr/bin/python3 -I /home/jay/.local/share/fleet-cli/repo/scripts/fleet-tools-doctor.py --post --probe-enrolled
 SuccessExitStatus=0 1
 ConditionPathExists=/home/jay/.local/share/fleet-cli/repo/scripts/fleet-tools-doctor.py
 TimeoutStartSec=600

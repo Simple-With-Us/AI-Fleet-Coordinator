@@ -25,6 +25,8 @@ from datetime import UTC
 from pathlib import Path
 from unittest import mock
 
+from fleet_knobs import source
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -170,7 +172,7 @@ class CredentialLifecycleTests(unittest.TestCase):
 
     def test_unpinned_writer_reports_unknown_without_reading(self):
         report = doctor.Report()
-        with mock.patch.object(doctor, "read_lifecycle_metadata") as read:
+        with mock.patch.object(doctor, "read_private_metadata") as read:
             doctor.check_credential_lifecycle(report, "mac", Path("/fixture.json"), now=self.now)
         read.assert_not_called()
         self.assertEqual(report.rows[0]["state"], "unknown")
@@ -209,21 +211,73 @@ class CredentialLifecycleTests(unittest.TestCase):
             # Both the file and any ancestor may be replaced by a link or made writable.
             alias = root / "alias"
             alias.symlink_to(folder, target_is_directory=True)
-            self.assertIsNone(doctor.read_lifecycle_metadata(alias / path.name, uid))
+            self.assertIsNone(doctor.read_private_metadata(alias / path.name, uid))
             link = folder / "link"
             link.symlink_to(path)
-            self.assertIsNone(doctor.read_lifecycle_metadata(link, uid))
+            self.assertIsNone(doctor.read_private_metadata(link, uid))
             folder.chmod(0o770)
-            self.assertIsNone(doctor.read_lifecycle_metadata(path, uid))
+            self.assertIsNone(doctor.read_private_metadata(path, uid))
             folder.chmod(0o700)
             path.chmod(0o644)
-            self.assertIsNone(doctor.read_lifecycle_metadata(path, uid))
+            self.assertIsNone(doctor.read_private_metadata(path, uid))
             path.chmod(0o600)
-            self.assertIsNone(doctor.read_lifecycle_metadata(path, uid + 1))
+            self.assertIsNone(doctor.read_private_metadata(path, uid + 1))
             path.write_text('{"schemaVersion": 1, "schemaVersion": 1}')
-            self.assertIsNone(doctor.read_lifecycle_metadata(path, uid))
+            self.assertIsNone(doctor.read_private_metadata(path, uid))
             path.write_text(" " * (doctor.LIFECYCLE_MAX_BYTES + 1))
-            self.assertIsNone(doctor.read_lifecycle_metadata(path, uid))
+            self.assertIsNone(doctor.read_private_metadata(path, uid))
+
+
+class ScheduledProbeSnapshotTests(unittest.TestCase):
+    def test_private_snapshot_round_trip_and_stale_results(self):
+        with tempfile.TemporaryDirectory(dir=Path.home().resolve()) as directory:
+            path = Path(directory) / doctor.PROBE_SNAPSHOT_RELATIVE
+            with mock.patch.object(doctor, "HOME", Path(directory)):
+                missing = doctor.Report()
+                doctor.read_scheduled_probe_snapshot(missing)
+                self.assertEqual(missing.rows[0]["state"], "absent")
+                report = doctor.Report()
+                name = "probe:CODEX:eavesdropper"
+                report.add(
+                    name,
+                    "FAIL",
+                    "fixture output held only in the original report",
+                    state="stale",
+                    code="not_configured",
+                )
+                report.add("runtime", "OK", "unrelated check")
+                doctor.keep_scheduled_probe_snapshot(report)
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+                saved = json.loads(path.read_text())
+                self.assertEqual(saved["rows"], [[name, "FAIL", "stale", "not_configured"]])
+                fresh = doctor.Report()
+                doctor.read_scheduled_probe_snapshot(fresh)
+                self.assertEqual(fresh.row("probe:snapshot")["state"], "current")
+                self.assertEqual(fresh.row(name)["code"], "not_configured")
+                self.assertTrue(fresh.failed)
+                old = doctor.Report()
+                doctor.read_scheduled_probe_snapshot(
+                    old, now=lambda: time.time() + doctor.PROBE_SNAPSHOT_MAX_AGE + 1
+                )
+                self.assertEqual(old.rows[0]["state"], "stale")
+                self.assertIsNone(old.row(name))
+
+    def test_invalid_snapshot_cannot_add_arbitrary_rows(self):
+        with tempfile.TemporaryDirectory(dir=Path.home().resolve()) as directory:
+            path = Path(directory) / doctor.PROBE_SNAPSHOT_RELATIVE
+            payload = {
+                "schemaVersion": 1,
+                "generatedAt": doctor.utc_now(),
+                "rows": [["probe:CODEX:invalidtool", "OK", "current", ""]],
+            }
+            doctor.write_report(path, payload)
+            report = doctor.Report()
+            with mock.patch.object(doctor, "HOME", Path(directory)):
+                doctor.read_scheduled_probe_snapshot(report)
+            self.assertEqual(
+                [(row["check"], row["state"]) for row in report.rows],
+                [("probe:snapshot", "unknown")],
+            )
 
 
 class CanonicalNamesTests(unittest.TestCase):
@@ -1736,6 +1790,91 @@ class FamilyProbeTests(HomeCase):
         self.assertEqual([start[0] for start in servers.starts], [HOSTED])
         self.assertEqual(len(self.calls(servers.starts[0][2])), 7)
         self.assertFalse(report.failed)
+
+    def test_scheduled_probe_reads_only_enrollment_and_runs_only_approved_adapters(self):
+        self.touch(".local/libexec/codex-simple-tools", "#!/bin/sh\n", mode=0o700)
+        name = doctor.PROBE_ENROLLMENT_KNOB
+        read = mock.Mock(return_value={name: "CLAUDE,CLAUDE"})
+        servers = SeatServers(answers={"eavesdropper_status": tool_error("not_configured")})
+        report = doctor.Report()
+        with (
+            mock.patch.object(source, "fetch_named", read),
+            mock.patch.dict(os.environ, {"FLEET_KNOBS_INFISICAL_TOKEN": "fixture-only"}),
+        ):
+            seats = doctor.read_probe_enrollment(report)
+            self.assertNotIn("FLEET_KNOBS_INFISICAL_TOKEN", os.environ)
+            doctor.check_families(report, seats, servers, assigned_only=True)
+        read.assert_called_once()
+        self.assertEqual(list(read.call_args.args[0]), [name])
+        self.assertEqual(read.call_args.kwargs["project_id"], source.PROJECT_ID)
+        self.assertEqual(read.call_args.kwargs["path"], "/fleet-tools-doctor")
+        self.assertEqual([start[0] for start in servers.starts], [HOSTED])
+        argv, payload, env, _ = self.start(servers, HOSTED)
+        self.assertEqual(argv, [str(self.adapter)])
+        self.assertEqual({args["identity"] for _, _, args in self.calls(payload)}, {"CLAUDE"})
+        self.assertNotIn("FLEET_KNOBS_INFISICAL_TOKEN", env)
+        row = next(row for row in report.rows if row["check"] == "probe:CLAUDE:eavesdropper")
+        self.assertEqual((row["code"], row["status"]), ("not_configured", "FAIL"))
+
+    def test_scheduled_probe_never_falls_back_when_adapter_is_missing_or_writable(self):
+        for mode, code in ((0o770, "adapter_custody"), (None, "no_route")):
+            with self.subTest(code=code):
+                if mode is None:
+                    self.no_adapter()
+                else:
+                    self.adapter.chmod(mode)
+                servers = SeatServers()
+                rows, report = self.rows(servers, assigned_only=True)
+                self.assertEqual(servers.starts, [])
+                self.assertTrue(report.failed)
+                self.assertEqual(rows["probe:CLAUDE:zulip"]["code"], code)
+
+    def test_scheduled_enrollment_refuses_unavailable_or_invalid_values(self):
+        name = doctor.PROBE_ENROLLMENT_KNOB
+        for answer, expected, code in (
+            (source.FetchFailed("timeout"), "FAIL", "enrollment_unavailable"),
+            ({name: '["CLAUDE"'}, "FAIL", "enrollment_invalid"),
+            ({name: "CLAUDE,../CODEX"}, "FAIL", "enrollment_invalid"),
+            ({name: "[]"}, "OK", "no_enrollment"),
+            ({}, "OK", "no_enrollment"),
+        ):
+            with self.subTest(value=answer, expected=expected):
+                report = doctor.Report()
+                read = mock.Mock(side_effect=[answer])
+                with (
+                    mock.patch.object(source, "fetch_named", read),
+                    mock.patch.dict(os.environ, {doctor.PROBE_ENROLLMENT_TOKEN: "fixture-only"}),
+                ):
+                    self.assertEqual(doctor.read_probe_enrollment(report), ())
+                    self.assertNotIn(doctor.PROBE_ENROLLMENT_TOKEN, os.environ)
+                self.assertEqual(report.rows[0]["check"], "probe:enrollment")
+                self.assertEqual(report.rows[0]["status"], expected)
+                self.assertEqual(report.rows[0]["code"], code)
+
+    def test_unbound_scheduled_enrollment_is_absent_and_never_uses_the_reader(self):
+        report = doctor.Report()
+        with (
+            mock.patch.dict(os.environ, clear=True),
+            mock.patch.object(source, "fetch_named") as read,
+        ):
+            self.assertEqual(doctor.read_probe_enrollment(report), ())
+        read.assert_not_called()
+        self.assertEqual((report.rows[0]["status"], report.rows[0]["state"]), ("OK", "absent"))
+
+    def test_scheduled_probe_enrollment_can_span_multiple_waves(self):
+        seats = tuple(f"SEAT-{n}" for n in range(9))
+        value = {doctor.PROBE_ENROLLMENT_KNOB: json.dumps(seats)}
+        report = doctor.Report()
+        with (
+            mock.patch.object(source, "fetch_named", return_value=value),
+            mock.patch.dict(os.environ, {doctor.PROBE_ENROLLMENT_TOKEN: "fixture-only"}),
+        ):
+            self.assertEqual(doctor.read_probe_enrollment(report), seats)
+        self.assertEqual(report.rows, [])
+        self.assertEqual(doctor.scheduled_probe_timeout(1), doctor.FAMILY_HOSTED_TIMEOUT)
+        self.assertEqual(
+            doctor.scheduled_probe_timeout(len(seats)), doctor.SCHEDULED_PROBE_BUDGET // 3
+        )
 
     def test_not_authorized_on_the_seats_route_is_red_with_state_config(self):
         # A refused credential on the route the seat uses is the gap Muster must show.
@@ -3416,7 +3555,7 @@ class ReportAndRunTests(HomeCase):
         ):
             off, _ = self.run_doctor(argv)
             probe.assert_not_called()
-            self.assertNotIn('"probe:', off)
+            self.assertNotIn('"probe:CLAUDE', off)
             with (
                 self.assertRaises(SystemExit) as raised,
                 contextlib.redirect_stderr(io.StringIO()),
@@ -3448,7 +3587,10 @@ class ReportAndRunTests(HomeCase):
             for row in on_rows
             if not row["check"].startswith("probe:")
         ]
-        self.assertEqual(others, [(row["check"], row["status"]) for row in off_rows])
+        self.assertEqual(
+            others,
+            [(row["check"], row["status"]) for row in off_rows if row["check"] != "probe:snapshot"],
+        )
         zulip = rows["probe:CLAUDE:zulip"]
         self.assertEqual(
             (zulip["probe"], zulip["code"], zulip["status"], zulip["state"]),
@@ -3460,6 +3602,40 @@ class ReportAndRunTests(HomeCase):
             f"{'FAIL':<4}  {'probe:CLAUDE:zulip':<28} dispatch: not_on_path;  simple-chat is not on PATH",
             text,
         )
+
+    def test_scheduled_probe_uses_its_own_mode_without_manual_seat_checks(self):
+        with (
+            mock.patch.object(doctor, "read_probe_enrollment", return_value=("CODEX",)) as enrolled,
+            mock.patch.object(doctor, "check_families") as probe,
+            mock.patch.object(doctor, "check_seat") as seat_check,
+            mock.patch.object(doctor, "check_mcp_startup") as startup,
+            mock.patch.object(doctor, "read_scheduled_probe_snapshot") as snapshot,
+        ):
+            self.run_doctor(["--json", "--no-network", "--no-registry"])
+            enrolled.assert_not_called()
+            probe.assert_not_called()
+            snapshot.assert_called_once()
+            self.run_doctor(["--json", "--no-network", "--no-registry", "--probe-enrolled"])
+            enrolled.assert_called_once()
+            probe.assert_called_once()
+            self.assertEqual(probe.call_args.args[1], ("CODEX",))
+            self.assertEqual(
+                probe.call_args.kwargs,
+                {"assigned_only": True, "timeout": doctor.FAMILY_HOSTED_TIMEOUT},
+            )
+            snapshot.assert_called_once()
+            seat_check.assert_not_called()
+            startup.assert_not_called()
+
+    def test_hourly_mode_saves_snapshot_before_alerting(self):
+        observed = mock.Mock()
+        with (
+            mock.patch.object(doctor, "keep_scheduled_probe_snapshot", observed.snapshot),
+            mock.patch.object(doctor, "post_changes", observed.post),
+            mock.patch.object(doctor, "read_probe_enrollment", return_value=()),
+        ):
+            self.run_doctor(["--no-network", "--no-registry", "--probe-enrolled", "--post"])
+        self.assertEqual([call[0] for call in observed.mock_calls], ["snapshot", "post"])
 
     def test_json_keeps_the_original_contract_and_adds_fields(self):
         text, code = self.run_doctor(["--json", "--no-network"])

@@ -569,6 +569,10 @@ AFC `prod` `/fleet-cli` holds the three values the GitHub workflow `fleet-cli-se
 
 Rotate by minting a new key, replacing the `authorized_keys` line and both copies.  The repository variable `FLEET_CLI_SIGNAL_ENABLED=true` turns the workflow on.
 
+## Fleet Tools Doctor (AFC-1000)
+
+AFC `prod` `/fleet-tools-doctor` holds `FLEET_TOOLS_DOCTOR_PROBE_SEATS`, the list of seats approved for hourly read-only probes through their assigned hosted adapters.  The doctor uses its own exact-folder reader and checks the value fresh on each run.  An empty list disables scheduled probes.  Muster receives the resulting statuses through the server report.
+
 ## FleetLink agent server credential (AFC-328)
 
 Canonical location: AI Fleet Coordinator, `prod`, `/fleetlink`.
