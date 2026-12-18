@@ -6,11 +6,11 @@ update refs.  Tree creation requires a base tree and1-20 regular text files with
 prefix-overlapping paths or raw blob SHA.  An entry with delete exactly true (no text, sha or source_commit) drops a path from the base tree.  Text is secret-scanned.
 
 Opt-in larger-text class: allow_large_text exactly true raises blob text and tree
-cumulative content bounds to 716800 UTF-8 bytes (700 KiB); false or absent selects the base
+cumulative content bounds to 2097152 UTF-8 bytes (2 MiB); false or absent selects the base
 caps, and any other value is refused.  The HTTP envelope allowance for these two
 actions is 6MiB of SERIALIZED request bytes, so heavily escaped text near the
 decoded cap can exceed the allowance and be refused: the class raises the decoded
-bounds, it does not guarantee arbitrary 716800-byte transport.  The secret-scan
+bounds, it does not guarantee arbitrary 2097152-byte transport.  The secret-scan
 budget covers the full admitted body, including a marker at its very end.
 Commit creation takes exact tree and1-2 distinct parent SHAs, bounded nonblank
 message; no root commit, caller author/committer/signature or URL input.

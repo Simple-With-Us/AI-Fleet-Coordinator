@@ -271,6 +271,35 @@ class LargeTextEndToEndTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["blob"]["size"], 83854)
 
+    def test_large_text_class_covers_megabyte_server_file(self):
+        # The BotFleet server file class: 1,125,120 bytes was refused by the
+        # retired 700 KiB class at every surface.  It now creates under the
+        # opt-in and reads back whole, and the new ceiling still refuses.
+        text = "y" * 1125120
+        status, body = self.post(
+            "wf_git_blob_create", {"repo": "example/repo", "text": text, "allow_large_text": True}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["blob"]["size"], 1125120)
+        self.client.blob_raw = text.encode()
+        status, body = self.post(
+            "wf_git_blob_get",
+            {
+                "repo": "example/repo",
+                "sha": GitObjectsClient.blob_sha(text.encode()),
+                "allow_large_text": True,
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["blob"]["text"], text)
+        before = len(self.client.calls)
+        status, _ = self.post(
+            "wf_git_blob_create",
+            {"repo": "example/repo", "text": "y" * (2 * 1024 * 1024 + 1), "allow_large_text": True},
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(len(self.client.calls), before)
+
     def test_full_body_scan_catches_late_secret_past_old_envelope_cap(self):
         # 83854 bytes exceeds the retired 64KiB envelope cap: before the
         # large-text class this body was rejected unread; the scan budget now
