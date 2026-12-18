@@ -5614,11 +5614,16 @@ class WorkflowVerbs(
                 found = True
                 break
             page_info = threads_page.get("pageInfo")
-            if not isinstance(page_info, dict) or page_info.get("hasNextPage") is not True:
+            if not isinstance(page_info, dict):
+                raise Refused("invalid review thread pagination pageInfo")
+            has_next = page_info.get("hasNextPage")
+            if not isinstance(has_next, bool):
+                raise Refused("invalid review thread pagination hasNextPage")
+            if not has_next:
                 break
             cursor = page_info.get("endCursor")
             if not isinstance(cursor, str) or not cursor:
-                break
+                raise Refused("invalid review thread pagination endCursor")
         if not found:
             raise Refused("thread not in bounded repository PR membership page")
         field = "resolveReviewThread" if resolved else "unresolveReviewThread"
