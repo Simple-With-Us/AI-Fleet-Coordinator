@@ -310,10 +310,13 @@ def add_parsers(
     p.add_argument(
         "path",
         metavar="PATH",
-        help="a regular file, at most %d MB" % (OPS.UPLOAD_MAX_BYTES // (1024 * 1024)),
+        help="a regular file, up to 25 MiB locally or 1 MiB in remote mode",
     )
     p.add_argument(
         "--name", metavar="NAME", help="the file name Zulip shows (default: the file's own)"
+    )
+    p.add_argument(
+        "--idempotency-key", metavar="KEY", help="explicit retry key for remote uploads only"
     )
 
     p = add("scheduled", "list, create, edit or delete scheduled messages")
@@ -775,22 +778,37 @@ def cmd_emoji(agent: Any, args: argparse.Namespace) -> int:
     )
 
 
-def cmd_upload(agent: Any, args: argparse.Namespace) -> int:
+def read_upload_file(
+    args: argparse.Namespace, limit: int, *, follow_symlinks: bool = True
+) -> tuple[str, bytes]:
+    """Read only one bounded regular file from the same descriptor that was checked."""
     path = os.path.expanduser(args.path)
-    try:
-        info = os.stat(path)
-    except OSError as exc:
-        raise UsageError("cannot read %s: %s" % (args.path, exc.strerror)) from None
-    if not stat.S_ISREG(info.st_mode):
-        raise UsageError("%s is not a regular file" % args.path)
-    if info.st_size > OPS.UPLOAD_MAX_BYTES:
-        raise UsageError(
-            "%s is %d bytes; uploads are at most %d"
-            % (args.path, info.st_size, OPS.UPLOAD_MAX_BYTES)
-        )
-    with open(path, "rb") as fh:
-        data = fh.read(OPS.UPLOAD_MAX_BYTES + 1)
     name = args.name or os.path.basename(path)
+    Z.validate_upload_name(name)
+    flags = os.O_RDONLY | os.O_NONBLOCK
+    if not follow_symlinks:
+        flags |= os.O_NOFOLLOW
+    try:
+        with open(path, "rb", opener=lambda path, _: os.open(path, flags)) as fh:
+            info = os.fstat(fh.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                raise UsageError("the upload path is not a regular file")
+            if info.st_size > limit:
+                raise UsageError(f"the file is {info.st_size} bytes; uploads are at most {limit}")
+            data = fh.read(limit + 1)
+    except OSError:
+        raise UsageError("cannot read the upload path as a regular file") from None
+    if len(data) > limit:
+        raise UsageError(f"uploads are at most {limit} bytes")
+    if not data:
+        raise UsageError("the file is empty")
+    return name, data
+
+
+def cmd_upload(agent: Any, args: argparse.Namespace) -> int:
+    if args.idempotency_key is not None:
+        raise UsageError("--idempotency-key is available only in remote mode")
+    name, data = read_upload_file(args, OPS.UPLOAD_MAX_BYTES)
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:

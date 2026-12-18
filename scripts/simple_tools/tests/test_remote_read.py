@@ -6,8 +6,10 @@ network is read.  Run:  cd scripts && python3 -m unittest simple_tools.tests.tes
 
 from __future__ import annotations
 
+import base64
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -158,6 +160,7 @@ class RemoteRead(unittest.TestCase):
             ["reply", "--id", "5", "hi"],
             ["react", "--id", "5", "eyes"],
             ["dm", "--to", "7", "hi"],
+            ["upload", "fixture.bin"],
         ):
             with self.subTest(argv=argv):
                 code, _, err, calls = self.run_cli(argv, reply({}))
@@ -307,6 +310,88 @@ class RemoteRead(unittest.TestCase):
                     calls[1][2]["params"],
                     {"name": tool, "arguments": {**args, "identity": "CODEX"}},
                 )
+
+    def test_remote_upload_sends_exact_bytes_and_formats_the_receipt(self):
+        data = b"\0\xff\xfe\n" * 262144
+        url = "/user_uploads/fixture/log.bin"
+        response = self.by_tool({"url": url, "bytes": len(data), "duplicate": True})
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "fixture.bin"
+            path.write_bytes(data)
+            argv = ["upload", str(path), "--name", "log.bin", "--idempotency-key", "upload-fixture"]
+            status, out, err, calls = self.run_cli([*argv, "--json"], response, env=self.W)
+            self.assertEqual(status, 0, err)
+            self.assertEqual([call[2]["params"]["name"] for call in calls],
+                             ["identities", "zulip_upload"])
+            arguments = calls[1][2]["params"]["arguments"]
+            encoded = arguments.pop("content_base64")
+            self.assertEqual(base64.b64decode(encoded), data)
+            self.assertEqual(arguments, {
+                "filename": "log.bin", "identity": "CODEX", "idempotency_key": "upload-fixture",
+            })
+            self.assertEqual(json.loads(out), {
+                "filename": "log.bin", "url": url, "bytes": len(data), "duplicate": True,
+                "markdown": f"[log.bin]({url})",
+            })
+            status, out, err, calls = self.run_cli(argv, response, env=self.W)
+            self.assertEqual(status, 0, err)
+            self.assertEqual(out, f"{url}\n[log.bin]({url})\n")
+
+    def test_remote_upload_rejects_unsafe_files_and_oversize_before_transport(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            empty = folder / "empty.bin"
+            empty.touch()
+            oversized = folder / "oversized.bin"
+            with oversized.open("wb") as file:
+                file.truncate(1024 * 1024 + 1)
+            fifo = folder / "pipe.bin"
+            os.mkfifo(fifo)
+            symlink = folder / "link.bin"
+            regular = folder / "regular.bin"
+            regular.write_bytes(b"fixture")
+            symlink.symlink_to(regular)
+            for path in (empty, oversized, fifo, symlink, folder, folder / "missing"):
+                with self.subTest(path=path.name):
+                    code, out, err, calls = self.run_cli(
+                        ["upload", str(path), "--name", "fixture.bin"], reply({}), env=self.W,
+                    )
+                    self.assertEqual((code, out, calls), (2, "", []))
+                    self.assertNotIn(str(path), err)
+
+    def test_remote_upload_scans_original_text_and_filename_before_uploading(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "fixture.txt"
+            for name, content, field in (
+                ("fixture.txt", BEARER, "file"),
+                (BEARER, "ordinary text", "filename"),
+            ):
+                with self.subTest(field=field):
+                    path.write_text(content)
+                    status, out, err, calls = self.run_cli(
+                        ["upload", str(path), "--name", name], self.by_tool({}), env=self.W,
+                    )
+                    self.assertEqual((status, out), (2, ""))
+                    self.assertEqual([call[2]["params"]["name"] for call in calls], ["identities"])
+                    self.assertIn(f"secret_scan:{field}", err)
+                    self.assertNotIn(BEARER, err)
+
+    def test_remote_upload_leaves_uncertain_outcomes_for_explicit_retry(self):
+        def result(call):
+            if call[2]["params"]["name"] == "identities":
+                return reply(self.full("CODEX"))
+            return 502, "text/plain", b"untrusted provider response"
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "fixture.txt"
+            path.write_text("ordinary text")
+            status, out, err, calls = self.run_cli(
+                ["upload", str(path), "--idempotency-key", "same-retry-key"], result, env=self.W,
+            )
+        self.assertEqual((status, out), (2, ""))
+        self.assertEqual([call[2]["params"]["name"] for call in calls], ["identities", "zulip_upload"])
+        self.assertIn("may or may not have been applied", err)
+        self.assertNotIn("untrusted provider response", err)
 
     def test_a_non_ascii_digit_recipient_is_a_clean_refusal_not_a_traceback(self):
         code, _, err, calls = self.run_cli(["dm", "--to", "\u0663", "hi"], reply({}), env=self.W)

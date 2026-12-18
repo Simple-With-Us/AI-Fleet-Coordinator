@@ -21,6 +21,7 @@ Python 3.11+, standard library only.
 from __future__ import annotations
 
 import argparse
+import base64
 import contextlib
 import datetime as dt
 import difflib
@@ -3176,20 +3177,20 @@ def build_parser_for(
 
 # ---------------------------------------------------------------- remote read transport (opt-in)
 #
-# SIMPLE_CHAT_REMOTE=1 sends a few READ verbs (whoami, channels, topics, read, inbox) to the hosted ST-MCP
+# SIMPLE_CHAT_REMOTE=1 sends supported verbs to the hosted ST-MCP
 # endpoint with the bot's own bearer (SIMPLE_TOOLS_BEARER, or the declared seat's canonical file
 # ~/.secrets/fleet-tools/<seat> when the environment has none).  The hosted server decides
 # the seat from the bearer; this client never names one, so --as and --default-seat are refused.  The endpoint is
 # the fixed constant below (no override), no Zulip key or rc file is read, and a failure never falls back to the
 # direct path.  Every other verb and every flag with no hosted equivalent is refused.  The hosted bearer holds
-# every hosted tool of its seat; calling only these reads is a client choice, not a server restriction.
+# every hosted tool of its seat; the CLI's allowlist and explicit write opt-in are client policy.
 # This is the LOCAL simple-chat CLI calling the HOSTED ST-MCP server:  two different servers.
 REMOTE_MCP_URL = "https://agents.simplewithus.com/mcp"
 REMOTE_BEARER_ENV = "SIMPLE_TOOLS_BEARER"
 REMOTE_BEARER_RE = re.compile(r"[A-Za-z0-9_\-]{20,200}")
 REMOTE_TIMEOUT_S = 40
 REMOTE_READ_VERBS = ("whoami", "channels", "topics", "read", "inbox", "search", "dm-read", "show")
-REMOTE_WRITE_VERBS = ("post", "reply", "react", "dm", "edit")
+REMOTE_WRITE_VERBS = ("post", "reply", "react", "dm", "edit", "upload")
 REMOTE_VERBS = REMOTE_READ_VERBS + REMOTE_WRITE_VERBS
 
 
@@ -3531,6 +3532,13 @@ def _remote_call(
         raise RemoteError(
             "the secret scanner is not available, so nothing was sent (remote mode has no unscanned route)"
         ) from None
+    if tool == "zulip_upload":
+        try:
+            text = base64.b64decode(arguments["content_base64"], validate=True).decode("utf-8")
+        except UnicodeDecodeError:
+            text = ""
+        if text and secretscan.scan(text, known=[bearer]) is not None:
+            raise RemoteError("refused before sending: secret_scan:file")
     hit = _remote_scan_arguments(secretscan, arguments, bearer)
     if hit:
         raise RemoteError(f"refused before sending: {hit}")
@@ -3568,7 +3576,7 @@ def _remote_call(
 def _remote_write_args(
     rt: Runtime, cmd: str, args: argparse.Namespace
 ) -> tuple[str, dict[str, Any]]:
-    """post / reply / react / dm to the hosted zulip_* tool of the same meaning.  A write needs its own switch
+    """Map a supported write to the hosted zulip_* tool of the same meaning.  A write needs its own switch
     (SIMPLE_CHAT_REMOTE_WRITES=1) on top of SIMPLE_CHAT_REMOTE=1;  the hosted server still applies its own
     tagging, secret scan, recipient rules and rate limits.  Options with no hosted equivalent are refused."""
     if str(rt.env.get("SIMPLE_CHAT_REMOTE_WRITES", "")).strip() != "1":
@@ -3588,6 +3596,17 @@ def _remote_write_args(
             raise RemoteError(f"{flag} has no hosted equivalent in remote mode")
     if cmd == "react":
         return "zulip_react", {"message_id": args.id, "emoji": args.emoji}
+    if cmd == "upload":
+        key = args.idempotency_key
+        if key is not None and not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", key):
+            raise RemoteError("invalid idempotency_key (8 to 64 letters, digits, '_' or '-')")
+        name, data = zulip_cli.read_upload_file(
+            args, zulip_ops.UPLOAD_MCP_MAX_BYTES, follow_symlinks=False
+        )
+        upload = {"filename": name, "content_base64": base64.b64encode(data).decode("ascii")}
+        if key is not None:
+            upload["idempotency_key"] = key
+        return "zulip_upload", upload
     words = list(getattr(args, "text", None) or [])
     text = rt.stdin.read() if words == ["-"] else " ".join(words)
     if not text.strip():
@@ -3769,7 +3788,33 @@ def _remote_main(rt: Runtime, args: argparse.Namespace) -> int:
             if who:
                 targs = {**targs, "identity": who}
         result = _remote_call(rt.env, tool, targs, write=cmd in REMOTE_WRITE_VERBS)
-    except RemoteError as exc:
+        if cmd == "upload":
+            receipt = result.get("structuredContent") or {}
+            url, size, duplicate = (
+                receipt.get("url"),
+                receipt.get("bytes"),
+                receipt.get("duplicate"),
+            )
+            if (
+                not isinstance(url, str)
+                or not url.startswith(("/user_uploads/", "https://"))
+                or len(url) > 4096
+                or "\t" in url
+                or _visible(url, inline=True) != url
+                or type(size) is not int
+                or not 1 <= size <= zulip_ops.UPLOAD_MCP_MAX_BYTES
+                or not isinstance(duplicate, bool)
+            ):
+                raise RemoteError(
+                    "the hosted endpoint sent an invalid upload receipt" + _REMOTE_UNKNOWN
+                )
+            upload = zulip_ops.upload_result(targs["filename"], url, size)
+            if getattr(args, "json", False):
+                print(json.dumps({**upload, "duplicate": duplicate}), file=rt.stdout)
+            else:
+                print(f"{upload['url']}\n{upload['markdown']}", file=rt.stdout)
+            return 0
+    except (RemoteError, UsageError) as exc:
         print(f"{rt.prog}: {exc}", file=rt.stderr)
         return 2
     if getattr(args, "json", False):

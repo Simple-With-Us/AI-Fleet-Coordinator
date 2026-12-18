@@ -17,7 +17,7 @@ await build({ entryPoints: ["src/index.js"], bundle: true, format: "esm", platfo
 const script = readFileSync(out, "utf8");
 const w = wranglerConfig();
 
-const outbound = { count: 0 };
+const outbound = { count: 0, uploads: [] };
 function start(bindings = {}, ratelimits = {}) {
   return new Miniflare(convertV4MiniflareOptions({
     upstream: HOST,
@@ -31,7 +31,7 @@ function start(bindings = {}, ratelimits = {}) {
       durableObjects: { SEAT_GATE: { className: "SeatGate", useSQLite: true } },
       ratelimits,
       bindings: testEnv({ HOSTED_SEATS: "JET,GROK-WEB,CLAUDE", EVENTS_ONLY_SEATS: "JET", ZULIP_CLAUDE_API_KEY: "z".repeat(32), INFISICAL_MODE: "off", RECALL_BASE_URL: "https://recall.jays.services", RECALL_API_TOKEN: `rt_${"Q".repeat(40)}`, RECALL_ACCESS_CLIENT_ID: "0123456789abcdef0123456789abcdef.access", RECALL_ACCESS_CLIENT_SECRET: "f".repeat(64), ...bindings }),
-      outboundService: (request) => {
+      outboundService: async (request) => {
         outbound.count += 1;
         // A fake recall service, so a write (recall_contribute) can succeed:  a
         // successful read writes no audit row (owner 2026-11-06), so only an ok
@@ -42,6 +42,12 @@ function start(bindings = {}, ratelimits = {}) {
         }
         if (pathname === "/recall/contribute") {
           return new Response(JSON.stringify({ ok: true, id: "5f0c-uuid", doc_id: "contrib/CLAUDE/2026-11-06/abcd1234", scrubbed: [], status: "completed" }), { status: 200, headers: { "Content-Type": "application/json" } });
+        }
+        if (pathname === "/api/v1/user_uploads") {
+          const form = await request.formData();
+          const file = form.get("filename");
+          outbound.uploads.push({ name: file.name, digest: hashOf(Buffer.from(await file.arrayBuffer())) });
+          return Response.json({ result: "success", uri: "/user_uploads/fixture/log.bin" });
         }
         return new Response("absent", { status: 404 });
       },
@@ -169,6 +175,30 @@ try {
       assert.equal(res.status, 200);
       assert.equal(sseJson(await res.text()).result.isError, undefined);
       assert.equal((await rpc(mf, token, "tools/list", {}, { Origin: "https://evil.example" })).status, 403);
+    } finally {
+      await mf.dispose();
+    }
+  });
+
+  await step("authenticated upload crosses the Worker and SDK limits and sends the exact 1 MiB to Zulip", async () => {
+    const mf = start();
+    try {
+      const { token } = await mint(mf);
+      const bytes = Buffer.alloc(1024 * 1024, 255);
+      const args = { identity: "CLAUDE", filename: "log.bin", content_base64: bytes.toString("base64"), idempotency_key: "fixture-upload" };
+      const upload = (auth, arguments_) => rpc(
+        mf, auth, "tools/call", { name: "zulip_upload", arguments: arguments_ },
+        { "MCP-Protocol-Version": "2025-06-18" },
+      );
+      assert.equal((await upload(null, args)).status, 401);
+      const first = await upload(token, args);
+      assert.equal(first.status, 200);
+      assert.deepEqual(sseJson(await first.text()).result.structuredContent, {
+        url: "/user_uploads/fixture/log.bin", bytes: bytes.length, duplicate: false,
+      });
+      const retry = await upload(token, args);
+      assert.equal(sseJson(await retry.text()).result.structuredContent.duplicate, true);
+      assert.deepEqual(outbound.uploads, [{ name: "log.bin", digest: hashOf(bytes) }]);
     } finally {
       await mf.dispose();
     }
