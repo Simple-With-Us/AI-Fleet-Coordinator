@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-18 00:30 CST · timezone America/Chicago_
+_Generated 2026-12-18 00:47 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-18
 
-*8 PRs merged · 4 issues opened · 7 issues closed*
+*11 PRs merged · 9 issues opened · 9 issues closed*
 
 ### Merged PRs
 
@@ -20,26 +20,36 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Codex` [#3155](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3155): Upload Disk Files Through The Hosted Zulip CLI _(by jaywedgeworth22)_
 - **AFC** `Codex` [#3156](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3156): Avoid Broken Pipes in Mac Housekeeper Assertions _(by jaywedgeworth22)_
 - **AFC** [#3157](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3157): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Codex` [#3158](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3158): Remove Redundant Fleet Tool Approval Prompts _(by jaywedgeworth22)_
 - **BF** `Codex` [#2469](https://github.com/Simple-With-Us/BotFleet/pull/2469): Relay Native Mac Approvals to a Dual-Paired iPhone _(by jaywedgeworth22)_
+- **BF** `Codex` [#2472](https://github.com/Simple-With-Us/BotFleet/pull/2472): Preview a Chat PDF With Quick Look on Mac _(by jaywedgeworth22)_
 - **BF** `Codex` [#2477](https://github.com/Simple-With-Us/BotFleet/pull/2477): Preview Mermaid Flowcharts and Save SVG on Mac and iPhone _(by jaywedgeworth22)_
 - **BF** `Codex` [#2478](https://github.com/Simple-With-Us/BotFleet/pull/2478): Recover When the First Hosted Chat Load Stalls _(by jaywedgeworth22)_
+- **BF** `Codex` [#2479](https://github.com/Simple-With-Us/BotFleet/pull/2479): Protect Large Untracked Files During Checkpoint and Undo _(by jaywedgeworth22)_
 
 ### Issues closed
 
 - **AFC** `Muse Code` [AFC-1015](https://linear.app/simple-with-us/issue/AFC-1015/the-ai-fleet-coordinator-integration-tree-has-been-stuck-26-commits): The AI-Fleet-Coordinator integration tree has been stuck 26 commits behind main since Dec 15: a hand-deleted tracked script blocks the keeper
 - **AFC** `Codex` [AFC-1031](https://linear.app/simple-with-us/issue/AFC-1031/enable-file-upload-in-the-hosted-zulip-cli): Enable File Upload In The Hosted Zulip CLI
 - **AFC** `Codex` [AFC-1033](https://linear.app/simple-with-us/issue/AFC-1033/prevent-broken-pipes-in-mac-housekeeper-assertions): Prevent Broken Pipes in Mac Housekeeper Assertions
+- **AFC** `Codex` [AFC-1035](https://linear.app/simple-with-us/issue/AFC-1035/remove-redundant-fleet-tool-approval-prompts): Remove Redundant Fleet Tool Approval Prompts
 - **BF** `Codex` [BF-2829](https://linear.app/simple-with-us/issue/BF-2829/preview-a-chat-pdf-with-quick-look-on-mac): Preview a Chat PDF With Quick Look on Mac
 - **BF** `Codex` [BF-2832](https://linear.app/simple-with-us/issue/BF-2832/recover-from-a-stalled-first-chat-load): Recover From a Stalled First Chat Load
 - **BF** `Codex` [BF-2833](https://linear.app/simple-with-us/issue/BF-2833/draw-and-save-simple-mermaid-flowcharts-on-mac-and-iphone): Draw and Save Simple Mermaid Flowcharts on Mac and iPhone
+- **BF** `Codex` [BF-2834](https://linear.app/simple-with-us/issue/BF-2834/preserve-large-untracked-files-during-checkpoint-and-undo): Preserve Large Untracked Files During Checkpoint and Undo
 - **HH** `Codex` [HH-289](https://linear.app/simple-with-us/issue/HH-289/recover-unattached-branch-work-and-archive-verified-squash-merges): Recover Unattached Branch Work and Archive Verified Squash Merges Automatically
 
 ### Issues opened
 
+- **AFC** `Codex` [AFC-1037](https://linear.app/simple-with-us/issue/AFC-1037/restore-private-github-actions-job-startup): Restore Private GitHub Actions Job Startup
 - **BF** `Codex` [BF-2837](https://linear.app/simple-with-us/issue/BF-2837/show-saved-routines-on-this-mac): Show Saved Routines on This Mac
 - **BF** `Codex` [BF-2838](https://linear.app/simple-with-us/issue/BF-2838/protect-bot-deletion-and-settings-text-entry): Protect Bot Deletion and Settings Text Entry
 - **BF** `Codex` [BF-2839](https://linear.app/simple-with-us/issue/BF-2839/keep-the-mac-approval-avatar-when-linux-is-selected): Keep the Mac Approval Avatar When Linux Is Selected
 - **BF** `Codex` [BF-2840](https://linear.app/simple-with-us/issue/BF-2840/make-inline-iphone-approval-choices-easier-to-read): Make Inline iPhone Approval Choices Easier to Read
+- **BF** `Codex` [BF-2841](https://linear.app/simple-with-us/issue/BF-2841/route-native-mac-window-approvals-to-the-paired-phone): Route Native Mac Window Approvals to the Paired Phone
+- **BF** `Codex` [BF-2842](https://linear.app/simple-with-us/issue/BF-2842/show-saved-mac-webhooks-and-prevent-unavailable-trigger-edits): Show Saved Mac Webhooks and Prevent Unavailable Trigger Edits
+- **BF** `Codex` [BF-2843](https://linear.app/simple-with-us/issue/BF-2843/keep-the-most-recent-active-chat-and-report-mcp-stop-signals): Keep the Most Recent Active Chat and Report MCP Stop Signals
+- **BF** `Codex` [BF-2844](https://linear.app/simple-with-us/issue/BF-2844/keep-native-mac-bot-settings-consistent-with-the-running-engine): Keep Native Mac Bot Settings Consistent With the Running Engine
 
 ## 2026-12-17
 
