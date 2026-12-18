@@ -24,6 +24,7 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import Mock
 
 SERVER = Path(__file__).resolve().parents[1] / "server"
 INSTALL = SERVER / "install-wake-router.sh"
@@ -292,6 +293,29 @@ class InstallerTest(unittest.TestCase):
         for verb in (" start ", " stop ", " restart ", " enable ", " disable ", " daemon-reload"):
             self.assertNotIn(verb, log)
         self.assertNoSecret(result)
+
+    def test_expected_sha_refuses_after_origin_main_moves(self) -> None:
+        self.assertEqual(self.fx.install().returncode, 0)
+        reviewed_sha = self.fx.current_sha()
+        self.fx.advance("new-main")
+        systemctl_before = self.fx.systemctl_log()
+        result = self.fx.install("--expected-sha", reviewed_sha, "--start", tls=False)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("origin/main does not match --expected-sha", result.stdout)
+        self.assertEqual(self.fx.current_sha(), reviewed_sha)
+        self.assertEqual(self.fx.releases(), {reviewed_sha})
+        systemctl_after = self.fx.systemctl_log()[len(systemctl_before):]
+        for verb in (" start ", " stop ", " restart ", " enable ", " disable ", " daemon-reload"):
+            self.assertNotIn(verb, systemctl_after)
+        self.assertNoSecret(result)
+
+    def test_test_root_refuses_origin_outside_the_fixture(self) -> None:
+        with tempfile.TemporaryDirectory() as external:
+            git(self.fx.src, "remote", "set-url", "origin", external)
+            result = self.fx.install("--dry-run")
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("offline fixture checkout and origin must be inside the test root", result.stdout)
+        self.assertFalse(self.fx.base.exists())
 
     def test_dry_run_lists_every_refusal(self) -> None:
         self.fx.staged.unlink()
@@ -689,6 +713,48 @@ class InstallerRulesTest(unittest.TestCase):
                     code = self.m["main"](argv, {"WAKE_ROUTER_TEST_ROOT": "/nonexistent"}, 0)
                 self.assertIn("never root", out.getvalue())
                 self.assertIn(code, (1, 3))
+
+    def test_release_fetch_uses_managed_seat_cli_and_local_archive(self) -> None:
+        home = Path("/fixture/home")
+        repo = Path("/fixture/repo")
+        host = self.m["Host"]("/usr/bin:/bin", home, "/fixture/user-runtime")
+        sha = "a" * 40
+        origin = "https://github.com/Simple-With-Us/AI-Fleet-Coordinator.git"
+        host.run = Mock(side_effect=[
+            (0, ".git\n", ""), (0, origin + "\n", ""), (0, b"", b""),
+            (0, sha + "\n", ""), (0, b"fixture archive", b""),
+        ])
+        seat_env = {"AGENT_SEAT": SEAT}
+        result = self.m["fetch_release"](
+            host, repo, self.m["Plan"](False), expected_sha=sha, test_root="", seat_env=seat_env
+        )
+        self.assertEqual(result, (sha, b"fixture archive"))
+        managed_fetch = host.run.call_args_list[2]
+        self.assertEqual(managed_fetch.args[0], [
+            str(home / ".local/bin/simple-git"), "fetch", "--dir", str(repo), origin,
+            "refs/heads/main:refs/remotes/origin/main",
+        ])
+        self.assertEqual(managed_fetch.kwargs["env"], {**host.base_env, **seat_env})
+        archive = host.run.call_args
+        self.assertEqual(archive.args[0][-4:], ["archive", "--format=tar", sha, "scripts"])
+        self.assertEqual(archive.kwargs["env"]["GIT_ALLOW_PROTOCOL"], "")
+        self.assertNotIn("AGENT_SEAT", archive.kwargs["env"])
+
+    def test_release_fetch_refusal_hides_provider_output_and_does_not_fall_back(self) -> None:
+        host = self.m["Host"]("/usr/bin:/bin", Path("/fixture/home"), "/fixture/user-runtime")
+        host.run = Mock(side_effect=[
+            (0, ".git\n", ""), (0, "git@github.com:Simple-With-Us/AI-Fleet-Coordinator.git\n", ""),
+            (1, b"provider stdout", b"provider stderr"),
+        ])
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            result = self.m["fetch_release"](
+                host, Path("/fixture/repo"), self.m["Plan"](False), expected_sha=None,
+                test_root="", seat_env={}
+            )
+        self.assertEqual(result, (None, None))
+        self.assertEqual(host.run.call_count, 3)
+        self.assertIn("managed simple-git (exit 1)", out.getvalue())
+        self.assertNotIn("provider", out.getvalue())
 
     def test_python_versions(self) -> None:
         for script in (INSTALL, CANARY):

@@ -593,6 +593,7 @@ ASSIGNED_PICKS = frozenset({"letter", "reply", "session-id"})
 #: How many topics one router remembers.  A binding is the router's own record of which chat
 #: serves a topic;  the oldest goes first when the table is full.
 TOPIC_BINDINGS_MAX = 256
+TOPIC_BINDINGS_FILE = "topics.json"
 LINK_NOTES = {
     "required-session": "This wake is for the exact originating session.",
     "letter": "The router linked this wake to this chat because the sender addressed its letter.",
@@ -2759,7 +2760,7 @@ class Router:
 
     def _topic_bindings_file(self) -> Path:
         """Where this router keeps the topics it has routed."""
-        return self.state / "topics.json"
+        return self.state / TOPIC_BINDINGS_FILE
 
     def _load_topic_bindings(self) -> None:
         """Read the topics this router has routed, once, from its own state.

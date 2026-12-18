@@ -475,16 +475,11 @@ class WakeRouterInstallerAdmissionTests(unittest.TestCase):
         self.assertEqual(relay._REVIEWED_GENERIC_MATCHES[self.key], census)
         self.assertNotIn(self.key, relay._REVIEWED_GENERIC_FIXTURES)
 
-    def test_admitted_bytes_are_admitted(self):
-        # The reviewed bytes are the version on main, so the checkout holds
-        # them and the census is re-runnable against the real file.
+    def test_current_installer_passes_without_admission(self):
         root = Path(__file__).resolve().parents[3]
-        raw = (root / self.key[1]).read_bytes()
-        self.assertEqual(hashlib.sha256(raw).hexdigest(), self.key[2])
-        self.assertEqual(len(raw), 48068)
-        self.assertIsNone(relay.scan_file(self.key[0], self.key[1], raw.decode("utf-8")))
-        computed = MatchPinnedReview().metadata(relay, raw.decode("utf-8"))
-        self.assertEqual(computed, self.census)
+        body = (root / self.key[1]).read_text(encoding="utf-8")
+        self.assertIsNone(relay.scan(body))
+        self.assertFalse(MatchPinnedReview().metadata(relay, body))
 
     def test_stale_or_incomplete_census_refuses(self):
         body = "const secret = '" + "a" + _FX[:23] + "';"
