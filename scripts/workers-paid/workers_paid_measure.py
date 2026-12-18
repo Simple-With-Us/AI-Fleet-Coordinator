@@ -280,9 +280,7 @@ def main():
 
     w_requests = by_date(workers_rows, "requests", "sum", "workersInvocationsAdaptive")
     w_cpu_us = by_date(workers_rows, "cpuTimeUs", "sum", "workersInvocationsAdaptive")
-    do_requests = by_date(
-        do_req_rows, "requests", "sum", "durableObjectsInvocationsAdaptiveGroups"
-    )
+    do_requests = by_date(do_req_rows, "requests", "sum", "durableObjectsInvocationsAdaptiveGroups")
     do_duration = by_date(do_dur_rows, "duration", "sum", "durableObjectsPeriodicGroups")
 
     w_req_total = sum(w_requests.get(d, 0) for d in dates)
@@ -375,9 +373,7 @@ def main():
 
     out.append("5. Durable Object Storage (Free cap: 1 GB)")
     if storage_rows:
-        storage = by_date(
-            storage_rows, "storedBytes", "max", "durableObjectsStorageGroups"
-        )
+        storage = by_date(storage_rows, "storedBytes", "max", "durableObjectsStorageGroups")
         peak_date = max(storage, key=lambda d: storage[d])
         peak = storage[peak_date]
         fit = "fits inside" if peak <= FREE_DO_STORAGE_BYTES else "exceeds"
