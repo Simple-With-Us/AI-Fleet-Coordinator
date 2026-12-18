@@ -134,8 +134,14 @@ def census(roots, allow_in_flight=False, *, muse_spool_root=None):
     A pending record that is already in flight is refused unless the caller is
     taking the stop boundary, where the old service is about to drain it.
     """
-    result = {"pending": {}, "receipts": {}, "logs": {}, "files": {}, "native_spools": {},
-              "topic_bindings": {}}
+    result = {
+        "pending": {},
+        "receipts": {},
+        "logs": {},
+        "files": {},
+        "native_spools": {},
+        "topic_bindings": {},
+    }
     native_sessions = set()
     shared = False
     if muse_spool_root is not None:
