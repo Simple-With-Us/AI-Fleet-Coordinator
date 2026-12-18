@@ -205,7 +205,7 @@ Safeguards aren't a guarantee, and the response afterward matters as much as the
 
 1. Stop.  Don't take another action first, and don't keep going "just to finish this one thing."
 2. Name exactly what leaked — the specific credential(s) involved, unmasked (see above) — not a vague "something may have been exposed."
-3. Tell the owner to rotate it.  Don't minimize it, don't wait to be asked, don't bury it in a longer message about something else.
+3. Rotate it yourself when you can (the next subsection, owner directive 2026-12-17);  only a credential you genuinely cannot rotate waits for the owner — and then telling the owner is the whole step:  don't minimize it, don't wait to be asked, don't bury it in a longer message about something else.
 4. **Delete it immediately from every location where deletion is actually possible** — this is required in addition to rotation, not instead of it (owner directive, 2026-08-11):
    - A file you wrote (scratch/temp file, generated config, downloaded log) that now holds the plaintext value: delete it the moment it's no longer needed.  Don't leave it sitting around "just in case."
    - A message you sent to a platform that supports delete (a Zulip message, a GitHub PR/issue comment, a draft email): delete it immediately via that platform's own API, same turn you notice.  Delete rather than edit:  Zulip keeps a message's edit history, and GitHub keeps a comment's.
@@ -214,12 +214,26 @@ Safeguards aren't a guarantee, and the response afterward matters as much as the
 5. Note the leak on the work's Linear issue, naming the credential but never its value.
 6. Identify the specific technique that caused the leak and change it before doing anything similar again — not just a general resolve to "be more careful."
 
+### Rotate on exposure yourself (owner directive, 2026-12-17)
+
+Exposure defaults to self-service rotation, not a request to the owner.  When you know the credential is rotatable and you know every place that uses it, you perform the entire rotation in the same turn you discovered the exposure, in an order that never retires the working credential before its replacement is proven:  
+1. Mint the replacement before retiring anything. For a vendor-issued credential (a Cloudflare token, a Zulip bot key, a Linear key) the issuer is the credential's home: mint or regenerate the replacement there — without revoking or retiring the exposed credential — then write the new value into Infisical for consumers to read.  For a fleet-issued grant whose value is the Infisical token itself, mint the replacement grant first and leave the old grant live until step 4.  If a vendor offers no way to mint a replacement without revoking the old one, that is the inherently atomic case: there is no overlap window to preserve, so name it in the report and watch the first post-rotation run.
+2. Deliver the new value to every consumer through that consumer's approved transport: its scoped Infisical read at call time, or the boot-time store its own documentation sanctions (a keychain item, a 0600 store file, a synced environment bootstrap), never a hand-set copy.  Restart or reload a boot-time consumer after its transport carries the new value; an Infisical-per-call reader needs no restart.
+3. Verify the replacement through the real consumer path while the old value still works, wherever the credential class allows an overlap window: a canary must succeed on the new value before anything is retired.
+4. Retire the old credential — revoke the old grant (or confirm the issuer-side replacement already invalidated it) — and then verify the retirement in the way that does not re-materialize the leaked value: the issuer's own credential list must show the old credential revoked or invalidated.  For a fleet-issued grant the issuer is Infisical, and the registry row only records that issuer-side evidence — a registry entry on its own proves nothing.  A vendor-issued credential has no registry row, so the vendor's own credential list or revocation state is the only proof..  Where the issuer exposes no revocation state, a canary that presents the old value to the real endpoint may prove rejection, permitted only because that value is already compromised and travels via the environment with inline redaction — never on a command line, never in a display.  The new value must be accepted by every consumer path, and a scheduled consumer must show a healthy next run.
+5. Report to the owner, completed or not: what was exposed, what was rotated, which consumers were rewired, what was verified, and any residue (for example a stateless JWT access token that cannot be individually revoked, or an unrotatable third-party key) — plainly, with no promise of retroactive scrubbing.  If any step fails or is uncertain, stop and report the observed boundary and the partial state — which consumers hold which value, what still works, what does not — the same duty the service-tokens skill imposes on a token swap.
+
+The Secret Consumers tab of the SWU Fleet References workbook — a new tab created under the 2026-12-17 owner directive, sitting alongside the documented `Infisical Service Tokens` tab and its Runtime consumer and Secure storage reference columns — exists exactly so step 2 is a lookup, not memory:  it lists, per credential, what uses it via Infisical, what copies it from Infisical into an environment or file, and what consumes it directly or by any other means.  Check it, together with the Service Tokens rows, before declaring a rotation impossible.
+
+Rotation is your job, not the owner's, whenever two facts both hold:  you know how to rotate it (the issuing system is ours, or exposes an API or console you can reach with credentials you already hold) and you know what uses it (or the registry answers that).  If either fact fails — a credential bound to an owner login, a vendor console no seat can reach, a consumer map with unknown gaps — do every part you can (delete exposed copies, record the gap in the registry row), then hand the exact remaining step to the owner immediately.
+Never treat "I can't rotate it" as a guess: check the registry and the issuing system first.
 This is a session-authored propagation of the owner's own words — other platforms should apply the same underlying principle (rotate + delete what you genuinely can + be honest about what you can't) via their own mechanics, not assume identical tool/API names.
 
 ## Canon
 
 - The repository `AGENTS.md`:  § Infisical sole source of truth and § No secrets in files.
 - `docs/FLEET-SECRETS-RETIREMENT.md` (the scoped reader and the per-consumer token table).
+- The SWU Fleet References workbook's Secret Consumers tab (per-credential consumer map — Infisical consumers, Infisical-to-environment copiers, direct consumers).
 - The `service-tokens` skill (issuing, storing, registering and revoking a token).
 - `docs/rollouts/2026-08-15-secret-file-grep-ban.md` and `docs/rollouts/2026-09-18-secret-guard-od.md`.
 - The Fleet-OPS handbook, whose built mirror is `FLEET-PROTOCOL.md`.
