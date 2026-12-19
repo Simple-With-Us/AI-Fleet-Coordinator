@@ -595,7 +595,7 @@ def _turn_from_file(path: str) -> str:
 def _disk_turn_state(env: Mapping[str, str], session_id: str) -> str:
     paths = _event_paths(env, session_id)
     if not paths:
-        return "idle"
+        return "unknown"
     if len(paths) != 1:
         return "unknown"
     return _turn_from_file(paths[0])

@@ -317,6 +317,12 @@ class GrokWake(unittest.TestCase):
         proc = self._spawn_grok()
         self.assertTrue(GW._is_grok_pid(proc.pid))
         self._active(proc.pid)
+        folder = Path(self.tmp) / ".grok" / "sessions" / "cwd" / SID
+        folder.mkdir(parents=True)
+        (folder / "events.jsonl").write_text(
+            json.dumps({"type": "turn_started", "ts": "2026-12-02T06:50:14Z"}) + "\n"
+            + json.dumps({"type": "turn_ended", "ts": "2026-12-02T06:51:14Z"}) + "\n"
+        )
         seen: list[tuple[int, str]] = []
 
         def inject(pid: int, text: str) -> bool:
@@ -400,9 +406,30 @@ class GrokWake(unittest.TestCase):
         self.assertEqual(seen, [])
         self.assertEqual(drive.calls, [])
 
+    def test_a_server_chat_without_turn_history_is_not_injected(self) -> None:
+        proc = self._spawn_grok()
+        self._active(proc.pid)
+        seen: list[int] = []
+        drive = Drive([row()])
+        answer = GW.deliver_request(
+            request(host="server"),
+            env=self.env,
+            runner=drive,
+            injector=lambda pid, text: seen.append(pid) or True,
+        )
+        self.assertEqual((answer["delivery"]["outcome"], answer["delivery"]["code"]), ("busy", "turn-unknown"))
+        self.assertEqual(seen, [])
+        self.assertEqual(drive.calls, [])
+
     def test_a_listening_leader_is_prompted_and_not_started(self) -> None:
         proc = self._spawn_grok()
         self._active(proc.pid)
+        folder = Path(self.tmp) / ".grok" / "sessions" / "cwd" / SID
+        folder.mkdir(parents=True)
+        (folder / "events.jsonl").write_text(
+            json.dumps({"type": "turn_started", "ts": "2026-12-02T06:50:14Z"}) + "\n"
+            + json.dumps({"type": "turn_ended", "ts": "2026-12-02T06:51:14Z"}) + "\n"
+        )
         sock = os.path.join(self.tmp, ".grok", "leader.sock")
         server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         server.bind(sock)

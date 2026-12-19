@@ -546,6 +546,11 @@ def write_manual_title(env: Mapping[str, str], sid: str, title: str) -> bool:
             os.fsync(fh.fileno())
         os.replace(tmp, path)
         tmp = ""
+        dir_fd = os.open(directory, os.O_DIRECTORY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
     except OSError:
         return False
     finally:
