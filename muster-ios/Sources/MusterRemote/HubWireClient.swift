@@ -47,6 +47,7 @@ public enum HubWireError: Error, Equatable, Sendable {
     case missingBearerToken
     case badDeviceId
     case badExecutorId
+    case badPublisherId
     case badRequestId
     case badResultToken
     case badFingerprint
@@ -115,6 +116,59 @@ public struct HubDeviceRegistration: Equatable, Sendable {
     public init(id: String, addedAt: String) {
         self.id = id
         self.addedAt = addedAt
+    }
+}
+
+public struct HubPublishedEnvelope: Equatable, Sendable {
+    public let id: Int64
+    public let deviceId: String
+
+    public init(id: Int64, deviceId: String) {
+        self.id = id
+        self.deviceId = deviceId
+    }
+}
+
+public struct HubClaimedJob: Equatable, Sendable {
+    public let id: Int64
+    public let jobClass: String
+    public let deviceId: String?
+    public let createdAt: String
+    public let claimedAt: String
+    public let blob: Data
+
+    public init(
+        id: Int64,
+        jobClass: String,
+        deviceId: String?,
+        createdAt: String,
+        claimedAt: String,
+        blob: Data
+    ) {
+        self.id = id
+        self.jobClass = jobClass
+        self.deviceId = deviceId
+        self.createdAt = createdAt
+        self.claimedAt = claimedAt
+        self.blob = blob
+    }
+}
+
+public struct HubHeartbeatReceipt: Equatable, Sendable {
+    public let publisherId: String
+    public let lastSeenAt: String
+
+    public init(publisherId: String, lastSeenAt: String) {
+        self.publisherId = publisherId
+        self.lastSeenAt = lastSeenAt
+    }
+}
+
+public struct HubPublishedTrustChain: Equatable, Sendable {
+    public let id: Int64
+
+    public init(id: Int64) {
+        self.id = id
     }
 }
 
@@ -198,6 +252,40 @@ private struct WireDeviceRegistrationResponse: Decodable {
     let added_at: String
 }
 
+private struct WirePublishedEnvelopeResponse: Decodable {
+    let ok: Bool
+    let id: Int64
+    let device_id: String
+}
+
+private struct WireClaimedJobItem: Decodable {
+    let id: Int64
+    let `class`: String
+    let device_id: String?
+    let created_at: String
+    let claimed_at: String
+    let blob: String
+}
+
+private struct WireNextJobResponse: Decodable {
+    let job: WireClaimedJobItem?
+}
+
+private struct WireHeartbeatBody: Encodable {
+    let publisher_id: String
+}
+
+private struct WireHeartbeatResponse: Decodable {
+    let ok: Bool
+    let publisher_id: String
+    let last_seen_at: String
+}
+
+private struct WirePublishedTrustChainResponse: Decodable {
+    let ok: Bool
+    let id: Int64
+}
+
 private struct WireRecoverableJobBody: Encodable {
     let device_id: String
     let request_id: String
@@ -259,6 +347,30 @@ public struct HubWireClient: Sendable {
     }
 
     // MARK: - Envelopes
+
+    /// `POST /v1/envelopes?to=<device-id>` with a base64-encoded opaque envelope body.
+    public func publishEnvelope(
+        to deviceId: String,
+        envelopeBlob: Data
+    ) async throws -> HubPublishedEnvelope {
+        guard (try? TrustListDevice.validateDeviceId(deviceId)) != nil else {
+            throw HubWireError.badDeviceId
+        }
+        var headers = try authHeaders()
+        headers["Content-Type"] = "text/plain"
+        let response = try await execute(
+            method: "POST",
+            path: "/v1/envelopes",
+            query: [URLQueryItem(name: "to", value: deviceId)],
+            headers: headers,
+            body: envelopeBlob.base64EncodedData()
+        )
+        let decoded = try decodeResponse(WirePublishedEnvelopeResponse.self, from: response, expectedStatus: 200)
+        guard decoded.ok else {
+            throw HubWireError.malformedResponse
+        }
+        return HubPublishedEnvelope(id: decoded.id, deviceId: decoded.device_id)
+    }
 
     /// `GET /v1/envelopes/<device-id>?since=<cursor>&wait=<seconds>` with optional ETag.
     public func fetchEnvelopes(
@@ -366,6 +478,85 @@ public struct HubWireClient: Sendable {
         )
         let decoded = try decodeResponse(WireEnqueueResponse.self, from: response, expectedStatus: 200)
         return HubEnqueueReceipt(id: decoded.id, jobClass: decoded.class, executorId: decoded.executor_id)
+    }
+
+    // MARK: - Jobs & heartbeats (publisher / executor verbs)
+
+    /// `GET /v1/jobs/next?executor-id=<executorId>[&wait=<seconds>]`.
+    public func claimNextJob(
+        executorId: String,
+        waitSeconds: Int = 0
+    ) async throws -> HubClaimedJob? {
+        guard Self.isValidCleanId(executorId) else { throw HubWireError.badExecutorId }
+        guard waitSeconds >= 0, waitSeconds <= Self.maxWaitSeconds else {
+            throw HubWireError.badWaitSeconds
+        }
+        var query = [URLQueryItem(name: "executor-id", value: executorId)]
+        if waitSeconds > 0 {
+            query.append(URLQueryItem(name: "wait", value: String(waitSeconds)))
+        }
+        let response = try await execute(
+            method: "GET",
+            path: "/v1/jobs/next",
+            query: query,
+            headers: try authHeaders(),
+            body: nil
+        )
+        let decoded = try decodeResponse(WireNextJobResponse.self, from: response, expectedStatus: 200)
+        guard let item = decoded.job else {
+            return nil
+        }
+        guard let blob = Data(base64Encoded: item.blob) else {
+            throw HubWireError.malformedResponse
+        }
+        return HubClaimedJob(
+            id: item.id,
+            jobClass: item.class,
+            deviceId: item.device_id,
+            createdAt: item.created_at,
+            claimedAt: item.claimed_at,
+            blob: blob
+        )
+    }
+
+    /// `POST /v1/heartbeats`.
+    public func publishHeartbeat(
+        publisherId: String
+    ) async throws -> HubHeartbeatReceipt {
+        guard Self.isValidCleanId(publisherId) else { throw HubWireError.badPublisherId }
+        var headers = try authHeaders()
+        headers["Content-Type"] = "application/json"
+        let body = try encodeJSON(WireHeartbeatBody(publisher_id: publisherId))
+        let response = try await execute(
+            method: "POST",
+            path: "/v1/heartbeats",
+            query: [],
+            headers: headers,
+            body: body
+        )
+        let decoded = try decodeResponse(WireHeartbeatResponse.self, from: response, expectedStatus: 200)
+        guard decoded.ok else {
+            throw HubWireError.malformedResponse
+        }
+        return HubHeartbeatReceipt(publisherId: decoded.publisher_id, lastSeenAt: decoded.last_seen_at)
+    }
+
+    /// `POST /v1/trust-chains` with a base64-encoded opaque trust-chain blob.
+    public func publishTrustChain(blob: Data) async throws -> HubPublishedTrustChain {
+        var headers = try authHeaders()
+        headers["Content-Type"] = "text/plain"
+        let response = try await execute(
+            method: "POST",
+            path: "/v1/trust-chains",
+            query: [],
+            headers: headers,
+            body: blob.base64EncodedData()
+        )
+        let decoded = try decodeResponse(WirePublishedTrustChainResponse.self, from: response, expectedStatus: 200)
+        guard decoded.ok else {
+            throw HubWireError.malformedResponse
+        }
+        return HubPublishedTrustChain(id: decoded.id)
     }
 
     // MARK: - Device registration

@@ -1,4 +1,10 @@
 import XCTest
+import MusterRemote
+#if canImport(CryptoKit)
+import CryptoKit
+#else
+import Crypto
+#endif
 
 /// The design's read budgets (Mac Read Budgets). A refused ask changes nothing.
 final class BridgeReadRequestsTests: XCTestCase {
@@ -52,8 +58,102 @@ final class BridgeReadRequestsTests: XCTestCase {
         var requests = BridgeReadRequests()
         let before = requests.state
         XCTAssertEqual(
-            handle(&requests, "refresh-controls", nonce: "a", at: now), .refused(.unknownVerb))
+            handle(&requests, "refresh-bogus", nonce: "a", at: now), .refused(.unknownVerb))
         XCTAssertEqual(requests.state, before)
+    }
+
+    func testMilestone3VerbsAndFleetViewBudget() {
+        var requests = BridgeReadRequests()
+        XCTAssertEqual(
+            handle(&requests, "refresh-controls", nonce: "c1", at: now), .accepted(.refreshControls))
+        XCTAssertEqual(
+            handle(&requests, "refresh-recall", nonce: "r1", at: now), .accepted(.refreshRecall))
+        XCTAssertEqual(
+            handle(&requests, "refresh-fleet-view", nonce: "f1", at: now), .accepted(.refreshFleetView))
+        let before = requests.state
+        XCTAssertEqual(
+            handle(&requests, "refresh-fleet-view", nonce: "f2", at: now.addingTimeInterval(599)),
+            .refused(.fleetViewTooSoon))
+        XCTAssertEqual(requests.state, before, "a refused ask changes nothing")
+        XCTAssertEqual(
+            handle(&requests, "refresh-fleet-view", nonce: "f3", at: now.addingTimeInterval(600)),
+            .accepted(.refreshFleetView))
+    }
+
+    func testHandleSealedEnvelopeVerifiesKeyReplayAndBridgeSwitch() throws {
+        let ownerKey = P256SigningKey()
+        let macAgreement = P256Agreement()
+        let macAgreementSPKI = try P256PublicKeySPKI(x963: Array(macAgreement.publicKey.x963Representation))
+        let requestKey = P256SigningKey()
+        let approvalKey = P256SigningKey()
+        let dummyAgr = try P256PublicKeySPKI(x963: Array(P256Agreement().publicKey.x963Representation))
+        let trustDevice = try TrustListDevice(
+            deviceId: device, name: "Fixture Phone",
+            approvalKey: try approvalKey.publicKey,
+            requestKey: try requestKey.publicKey,
+            readingKey: dummyAgr,
+            notificationKey: dummyAgr)
+        var services: [TrustListServices.ServiceName: P256PublicKeySPKI?] = [:]
+        for name in TrustListServices.ServiceName.allCases { services[name] = .some(nil) }
+        services[.macAgreement] = macAgreementSPKI
+        let issuedText = SpecTime.format(Int64(now.timeIntervalSince1970))
+        let expiresText = SpecTime.format(Int64(now.timeIntervalSince1970) + 120)
+        let body = try TrustListBody(
+            version: 1, previousSHA256: nil,
+            issuedAt: try XCTUnwrap(SpecTime(text: issuedText)),
+            ownerKey: try ownerKey.publicKey,
+            closed: false, devices: [trustDevice],
+            services: try TrustListServices(keys: services), reopenTag: nil)
+        let trustList = try SignedTrustList(
+            body: body,
+            ownerSignature: try ownerKey.sign(Array("fixture".utf8)),
+            countersignatures: [])
+
+        let payload = try ReadRequestPayload(
+            verb: .refreshControls,
+            deviceId: device,
+            nonce: String(repeating: "1", count: 32),
+            issuedAt: try XCTUnwrap(ReportTimestamp(text: issuedText)),
+            expiresAt: try XCTUnwrap(ReportTimestamp(text: expiresText)),
+            trustListVersion: 1)
+        let sealed = try ReadRequestEnvelope.seal(
+            payload: payload,
+            deviceRequestSigningKey: requestKey,
+            macAgreementPublicKey: macAgreementSPKI)
+        let sealedWrongKey = try ReadRequestEnvelope.seal(
+            payload: payload,
+            deviceRequestSigningKey: approvalKey,
+            macAgreementPublicKey: macAgreementSPKI)
+
+        var requests = BridgeReadRequests()
+        XCTAssertEqual(
+            requests.handleSealedEnvelope(
+                sealed, macAgreementPrivateKey: macAgreement, trustList: trustList, now: now, isEnabled: false),
+            .refused(.bridgeOff))
+        XCTAssertTrue(requests.state.seenNonces.isEmpty)
+
+        XCTAssertEqual(
+            requests.handleSealedEnvelope(
+                sealedWrongKey, macAgreementPrivateKey: macAgreement, trustList: trustList, now: now, isEnabled: true),
+            .refused(.invalidEnvelope))
+        XCTAssertTrue(requests.state.seenNonces.isEmpty)
+
+        XCTAssertEqual(
+            requests.handleSealedEnvelope(
+                sealed, macAgreementPrivateKey: macAgreement, trustList: trustList, now: now, isEnabled: true),
+            .accepted(.refreshControls))
+        XCTAssertEqual(
+            requests.handleSealedEnvelope(
+                sealed, macAgreementPrivateKey: macAgreement, trustList: trustList, now: now, isEnabled: true),
+            .refused(.replayed))
+        XCTAssertEqual(
+            requests.handleSealedEnvelope(
+                sealed,
+                macAgreementPrivateKey: macAgreement,
+                trustList: trustList,
+                now: now.addingTimeInterval(121),
+                isEnabled: true),
+            .refused(.expired))
     }
 
     func testAReplayedNonceIsRefused() {

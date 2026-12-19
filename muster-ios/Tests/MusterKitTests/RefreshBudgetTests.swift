@@ -60,18 +60,9 @@ final class RefreshBudgetTests: XCTestCase {
             ["refresh-cheap", "refresh-seats", "refresh-fleet-view", "refresh-server",
              "refresh-controls", "refresh-recall"]
         )
-        // The verbs the phone's own policy already carries are read requests.
-        for kind in [RefreshKind.cheap, .seats, .fleetView, .server] {
-            XCTAssertEqual(ControlPolicy.classify(kind.rawValue), .readRequest)
-        }
-        // Controls and recall are Milestone 3 verbs the policy does not carry yet, so
-        // the phone never plans one on its own.
-        for kind in [RefreshKind.controls, .recall] {
-            guard case .notRemote = ControlPolicy.classify(kind.rawValue) else {
-                return XCTFail("\(kind.rawValue) must not be a verb this build can plan")
-            }
-        }
+        // All six refresh verbs are recognized as read requests by ControlPolicy.
         for kind in RefreshKind.allCases {
+            XCTAssertEqual(ControlPolicy.classify(kind.rawValue), .readRequest)
             XCTAssertFalse(kind.title.isEmpty)
         }
     }

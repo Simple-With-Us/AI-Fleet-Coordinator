@@ -284,4 +284,125 @@ final class HubWireClientTests: XCTestCase {
         }
         XCTAssertTrue(transport.requests.isEmpty)
     }
+
+    func testPublisherAndExecutorVerbs() async throws {
+        let envelopeBlob = Data("sealed-reading-bytes".utf8)
+        let jobBlob = Data("sealed-read-request".utf8)
+        let chainBlob = Data("trust-chain-bytes".utf8)
+        let transport = StubTransport(responses: [
+            HubHTTPResponse(
+                statusCode: 200,
+                body: Data(#"{"ok":true,"id":42,"device_id":"\#(validDeviceId)"}"#.utf8)
+            ),
+            HubHTTPResponse(
+                statusCode: 200,
+                body: Data(#"{"job":null}"#.utf8)
+            ),
+            HubHTTPResponse(
+                statusCode: 200,
+                body: Data("""
+                {"job":{"id":9,"class":"read request","device_id":"\(validDeviceId)","created_at":"2026-12-19T12:00:00Z","claimed_at":"2026-12-19T12:00:01Z","blob":"\(jobBlob.base64EncodedString())"}}
+                """.utf8)
+            ),
+            HubHTTPResponse(
+                statusCode: 200,
+                body: Data(#"{"ok":true,"publisher_id":"mac-publisher","last_seen_at":"2026-12-19T12:00:02Z"}"#.utf8)
+            ),
+            HubHTTPResponse(
+                statusCode: 200,
+                body: Data(#"{"ok":true,"id":5}"#.utf8)
+            ),
+        ])
+        let client = try HubWireClient(
+            baseURL: URL(string: "https://hub.example.com")!,
+            bearerTokenProvider: { "tok" },
+            transport: transport
+        )
+
+        let published = try await client.publishEnvelope(to: validDeviceId, envelopeBlob: envelopeBlob)
+        XCTAssertEqual(published, HubPublishedEnvelope(id: 42, deviceId: validDeviceId))
+        XCTAssertEqual(transport.requests[0].method, "POST")
+        XCTAssertEqual(
+            transport.requests[0].url.absoluteString,
+            "https://hub.example.com/v1/envelopes?to=\(validDeviceId)"
+        )
+        XCTAssertEqual(transport.requests[0].headers["Content-Type"], "text/plain")
+        XCTAssertEqual(transport.requests[0].body, envelopeBlob.base64EncodedData())
+
+        let emptyJob = try await client.claimNextJob(executorId: "mac-bridge")
+        XCTAssertNil(emptyJob)
+        XCTAssertEqual(
+            transport.requests[1].url.absoluteString,
+            "https://hub.example.com/v1/jobs/next?executor-id=mac-bridge"
+        )
+
+        let job = try await client.claimNextJob(executorId: "mac-bridge", waitSeconds: 5)
+        XCTAssertEqual(
+            job,
+            HubClaimedJob(
+                id: 9,
+                jobClass: "read request",
+                deviceId: validDeviceId,
+                createdAt: "2026-12-19T12:00:00Z",
+                claimedAt: "2026-12-19T12:00:01Z",
+                blob: jobBlob
+            )
+        )
+        XCTAssertEqual(
+            transport.requests[2].url.absoluteString,
+            "https://hub.example.com/v1/jobs/next?executor-id=mac-bridge&wait=5"
+        )
+
+        let heartbeat = try await client.publishHeartbeat(publisherId: "mac-publisher")
+        XCTAssertEqual(
+            heartbeat,
+            HubHeartbeatReceipt(publisherId: "mac-publisher", lastSeenAt: "2026-12-19T12:00:02Z")
+        )
+        XCTAssertEqual(transport.requests[3].method, "POST")
+        XCTAssertEqual(transport.requests[3].url.path, "/v1/heartbeats")
+
+        let chainReceipt = try await client.publishTrustChain(blob: chainBlob)
+        XCTAssertEqual(chainReceipt, HubPublishedTrustChain(id: 5))
+        XCTAssertEqual(transport.requests[4].method, "POST")
+        XCTAssertEqual(transport.requests[4].url.path, "/v1/trust-chains")
+        XCTAssertEqual(transport.requests[4].body, chainBlob.base64EncodedData())
+    }
+
+    func testPublisherAndExecutorValidationAndBadBase64() async throws {
+        let transport = StubTransport(responses: [
+            HubHTTPResponse(
+                statusCode: 200,
+                body: Data(#"{"job":{"id":1,"class":"read request","device_id":null,"created_at":"2026-12-19T12:00:00Z","claimed_at":"2026-12-19T12:00:01Z","blob":"!!!not-base64!!!"}}"#.utf8)
+            ),
+        ])
+        let client = try HubWireClient(
+            baseURL: URL(string: "https://hub.example.com")!,
+            bearerTokenProvider: { "tok" },
+            transport: transport
+        )
+        do {
+            _ = try await client.publishEnvelope(to: "bad-id", envelopeBlob: Data("x".utf8))
+            XCTFail("Expected badDeviceId")
+        } catch let error as HubWireError {
+            XCTAssertEqual(error, .badDeviceId)
+        }
+        do {
+            _ = try await client.publishHeartbeat(publisherId: "bad id with spaces")
+            XCTFail("Expected badPublisherId")
+        } catch let error as HubWireError {
+            XCTAssertEqual(error, .badPublisherId)
+        }
+        do {
+            _ = try await client.claimNextJob(executorId: "mac-bridge", waitSeconds: 30)
+            XCTFail("Expected badWaitSeconds")
+        } catch let error as HubWireError {
+            XCTAssertEqual(error, .badWaitSeconds)
+        }
+        do {
+            _ = try await client.claimNextJob(executorId: "mac-bridge")
+            XCTFail("Expected malformedResponse")
+        } catch let error as HubWireError {
+            XCTAssertEqual(error, .malformedResponse)
+        }
+    }
 }

@@ -14,6 +14,7 @@ enum BridgeSettingsKeys {
     static let lastPublishAt = "muster.bridge.lastPublishAt"
     static let lastCheapAttemptAt = "muster.bridge.lastCheapAttemptAt"
     static let lastSeatsAttemptAt = "muster.bridge.lastSeatsAttemptAt"
+    static let lastFleetViewAttemptAt = "muster.bridge.lastFleetViewAttemptAt"
     static let seatsReadsLeft = "muster.bridge.seatsReadsLeft"
 }
 
@@ -24,6 +25,8 @@ enum BridgeBudgets {
     static let cheapMinimumInterval: TimeInterval = 10 * 60
     /// `refresh-seats`: at most one read per fifteen minutes.
     static let seatsMinimumInterval: TimeInterval = 15 * 60
+    /// `refresh-fleet-view`: at most one read per ten minutes, counted from the last attempt.
+    static let fleetViewMinimumInterval: TimeInterval = 10 * 60
     /// `refresh-seats`: at most four reads for one ask, because one seat read is one
     /// `muster-service` run and a read with about 45 seats costs one Infisical fetch and
     /// about 47 Zulip requests.
@@ -44,6 +47,8 @@ struct BridgeSettings: Equatable {
     var lastCheapAttemptAt: Date?
     /// When `refresh-seats` was last attempted, counted for its fifteen-minute floor.
     var lastSeatsAttemptAt: Date?
+    /// When `refresh-fleet-view` was last attempted, counted for its ten-minute floor.
+    var lastFleetViewAttemptAt: Date?
     /// How many seat reads the accepted `refresh-seats` ask may still spend.
     var seatsReadsLeft = 0
 
@@ -77,6 +82,8 @@ struct BridgeSettingsStore {
             defaults.object(forKey: BridgeSettingsKeys.lastCheapAttemptAt) as? Date
         settings.lastSeatsAttemptAt =
             defaults.object(forKey: BridgeSettingsKeys.lastSeatsAttemptAt) as? Date
+        settings.lastFleetViewAttemptAt =
+            defaults.object(forKey: BridgeSettingsKeys.lastFleetViewAttemptAt) as? Date
         settings.seatsReadsLeft = defaults.integer(forKey: BridgeSettingsKeys.seatsReadsLeft)
         return settings
     }
@@ -87,6 +94,7 @@ struct BridgeSettingsStore {
         defaults.set(settings.lastPublishAt, forKey: BridgeSettingsKeys.lastPublishAt)
         defaults.set(settings.lastCheapAttemptAt, forKey: BridgeSettingsKeys.lastCheapAttemptAt)
         defaults.set(settings.lastSeatsAttemptAt, forKey: BridgeSettingsKeys.lastSeatsAttemptAt)
+        defaults.set(settings.lastFleetViewAttemptAt, forKey: BridgeSettingsKeys.lastFleetViewAttemptAt)
         defaults.set(settings.seatsReadsLeft, forKey: BridgeSettingsKeys.seatsReadsLeft)
     }
 }

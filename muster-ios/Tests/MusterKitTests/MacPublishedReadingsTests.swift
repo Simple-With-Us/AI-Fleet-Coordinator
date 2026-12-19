@@ -89,7 +89,10 @@ final class MacPublishedReadingsTests: XCTestCase {
 
         try readings.ingest(macMeta("worker-health"), payload: Data("""
         {"schemaVersion":1,"generatedAt":"\(timeText)","workers":[
-          {"name":"fixture-relay","state":"ok","detail":"Healthy"}
+          {"name":"fixture-relay","state":"ok","detail":"Healthy"},
+          {"name":"fixture-warn","state":"warn","detail":"Slow reply"},
+          {"name":"fixture-warning","state":"warning"},
+          {"name":"fixture-degraded","state":"degraded"}
         ]}
         """.utf8), now: time)
 
@@ -127,7 +130,11 @@ final class MacPublishedReadingsTests: XCTestCase {
         XCTAssertEqual(snapshot.bearers.count, 1)
         XCTAssertEqual(snapshot.machines.count, 1)
         XCTAssertEqual(snapshot.processes.count, 1)
-        XCTAssertEqual(snapshot.tools.count, 1)
+        XCTAssertEqual(snapshot.tools.count, 4)
+        XCTAssertEqual(snapshot.tools.first { $0.id == "mac-worker-fixture-relay" }?.state, .healthy)
+        XCTAssertEqual(snapshot.tools.first { $0.id == "mac-worker-fixture-warn" }?.state, .attention)
+        XCTAssertEqual(snapshot.tools.first { $0.id == "mac-worker-fixture-warning" }?.state, .attention)
+        XCTAssertEqual(snapshot.tools.first { $0.id == "mac-worker-fixture-degraded" }?.state, .attention)
         XCTAssertEqual(snapshot.apps.count, 1)
         XCTAssertEqual(snapshot.history.count, 1)
         XCTAssertFalse(snapshot.showsInventoryOnly)
