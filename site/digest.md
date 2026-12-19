@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-18 16:54 CST · timezone America/Chicago_
+_Generated 2026-12-18 18:24 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-18
 
-*95 PRs merged · 65 issues opened · 64 issues closed*
+*100 PRs merged · 68 issues opened · 69 issues closed*
 
 ### Merged PRs
 
@@ -43,6 +43,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#3175](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3175): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** [#3176](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3176): [ROB] Page the Relay Review-Thread Membership Check Past 100 Threads _(by jaywedgeworth22)_
 - **AFC** [#3177](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3177): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
+- **AFC** [#3178](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3178): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Codex` [#2469](https://github.com/Simple-With-Us/BotFleet/pull/2469): Relay Native Mac Approvals to a Dual-Paired iPhone _(by jaywedgeworth22)_
 - **BF** `Codex` [#2472](https://github.com/Simple-With-Us/BotFleet/pull/2472): Preview a Chat PDF With Quick Look on Mac _(by jaywedgeworth22)_
 - **BF** `Codex` [#2477](https://github.com/Simple-With-Us/BotFleet/pull/2477): Preview Mermaid Flowcharts and Save SVG on Mac and iPhone _(by jaywedgeworth22)_
@@ -90,15 +91,19 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [#2520](https://github.com/Simple-With-Us/BotFleet/pull/2520): Review and Edit Bot Memory on This Mac _(by jaywedgeworth22)_
 - **BF** `Codex` [#2521](https://github.com/Simple-With-Us/BotFleet/pull/2521): Edit Room Members, the Default Responder and the Shared Bulletin on This Mac _(by jaywedgeworth22)_
 - **BF** `Codex` [#2522](https://github.com/Simple-With-Us/BotFleet/pull/2522): Keep the Selected Hermes Context Size When Starting a Chat _(by jaywedgeworth22)_
+- **BF** `Codex` [#2523](https://github.com/Simple-With-Us/BotFleet/pull/2523): Require — to Confirm the Requested Conversation Before Resuming _(by jaywedgeworth22)_
 - **BF** `Codex` [#2525](https://github.com/Simple-With-Us/BotFleet/pull/2525): Limit Computer Control Replies and Close Unread Streams _(by jaywedgeworth22)_
 - **BF** `Codex` [#2526](https://github.com/Simple-With-Us/BotFleet/pull/2526): Release Rejected Directory Replies and Decode Split UTF-8 Markers _(by jaywedgeworth22)_
 - **BF** `Codex` [#2527](https://github.com/Simple-With-Us/BotFleet/pull/2527): Go Back and Forward Through Recent Mac Conversations _(by jaywedgeworth22)_
 - **BF** `Codex` [#2528](https://github.com/Simple-With-Us/BotFleet/pull/2528): Mask Overlapping Credentials From the Original Text _(by jaywedgeworth22)_
 - **BF** `Codex` [#2530](https://github.com/Simple-With-Us/BotFleet/pull/2530): Rename a Hosted Room and Choose Its Default Responder on Mac _(by jaywedgeworth22)_
 - **BF** `Codex` [#2531](https://github.com/Simple-With-Us/BotFleet/pull/2531): Show Plan Allowances and Local Reset Dates on Mac and iPhone _(by jaywedgeworth22)_
+- **BF** `Codex` [#2532](https://github.com/Simple-With-Us/BotFleet/pull/2532): Stop Confirmed Background Jobs From a Hosted Mac Conversation _(by jaywedgeworth22)_
 - **BF** `Codex` [#2533](https://github.com/Simple-With-Us/BotFleet/pull/2533): Keep Quotas Current When Usage Monitor Reports Model Exclusions _(by jaywedgeworth22)_
 - **BF** `Codex` [#2534](https://github.com/Simple-With-Us/BotFleet/pull/2534): Check Restored and New Peer Wakes in Dispatch Order _(by jaywedgeworth22)_
 - **BF** `Codex` [#2535](https://github.com/Simple-With-Us/BotFleet/pull/2535): Review Hosted Routine Runs and Mark Failures Seen on Mac _(by jaywedgeworth22)_
+- **BF** `Codex` [#2536](https://github.com/Simple-With-Us/BotFleet/pull/2536): Show a Saved Chat Attachment in Finder on Request _(by jaywedgeworth22)_
+- **BF** `Codex` [#2538](https://github.com/Simple-With-Us/BotFleet/pull/2538): Test Control Socket Admission Independently of Request Timeouts _(by jaywedgeworth22)_
 - **C** `OpenCode` [#456](https://github.com/Simple-With-Us/Clutch/pull/456): C-191: projects hold threads from every coding tool _(by jaywedgeworth22)_
 - **C** `Codex` [#458](https://github.com/Simple-With-Us/Clutch/pull/458): C-137 Show Usage by Thread, Compare Latency and Improve Empty Thread Lists _(by jaywedgeworth22)_
 - **DD** [#653](https://github.com/Simple-With-Us/DealDex/pull/653): [ROB] DealDex Ship: Canonical-Only ASC Credentials and a Key-Verification Preflight _(by jaywedgeworth22)_
@@ -166,6 +171,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2874](https://linear.app/simple-with-us/issue/BF-2874/review-and-edit-the-current-bot-memory-file-on-this-mac): Review and Edit the Current Bot Memory File on This Mac
 - **BF** `Codex` [BF-2875](https://linear.app/simple-with-us/issue/BF-2875/edit-room-membership-on-this-mac): Edit Room Membership on This Mac
 - **BF** `Codex` [BF-2876](https://linear.app/simple-with-us/issue/BF-2876/forward-bracketed-context-sizes-to-the-selected-hermes-model): Forward Bracketed Context Sizes to the Selected Hermes Model
+- **BF** `Codex` [BF-2878](https://linear.app/simple-with-us/issue/BF-2878/check-the-native-codex-thread-before-sending-a-resumed-prompt): Check the Native — Thread Before Sending a Resumed Prompt
 - **BF** `Codex` [BF-2879](https://linear.app/simple-with-us/issue/BF-2879/go-back-and-forward-through-recent-mac-conversations): Go Back and Forward Through Recent Mac Conversations
 - **BF** `Codex` [BF-2880](https://linear.app/simple-with-us/issue/BF-2880/limit-computer-control-replies-and-release-unread-streams): Limit Computer Control Replies and Release Unread Streams
 - **BF** `Codex` [BF-2881](https://linear.app/simple-with-us/issue/BF-2881/read-bot-directory-replies-with-a-utf-8-marker-and-release-rejected): Read Bot Directory Replies With a UTF-8 Marker and Release Rejected Bodies
@@ -173,8 +179,12 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2883](https://linear.app/simple-with-us/issue/BF-2883/change-the-default-responder-and-rename-a-hosted-room-on-mac): Change the Default Responder and Rename a Hosted Room on Mac
 - **BF** `Codex` [BF-2885](https://linear.app/simple-with-us/issue/BF-2885/show-plan-allowances-and-local-reset-dates-on-mac-and-iphone): Show Plan Allowances and Local Reset Dates on Mac and iPhone
 - **BF** `Codex` [BF-2886](https://linear.app/simple-with-us/issue/BF-2886/accept-usage-monitor-model-skip-records-without-dropping-plan): Accept Usage Monitor Model Skip Records Without Dropping Plan Allowances
+- **BF** `Codex` [BF-2887](https://linear.app/simple-with-us/issue/BF-2887/stop-selected-background-jobs-from-the-hosted-mac-conversation): Stop Selected Background Jobs From the Hosted Mac Conversation
 - **BF** `Codex` [BF-2888](https://linear.app/simple-with-us/issue/BF-2888/wait-for-the-nudge-before-counting-peer-wakes-after-a-restart): Wait for the Nudge Before Counting Peer Wakes After a Restart
 - **BF** `Codex` [BF-2889](https://linear.app/simple-with-us/issue/BF-2889/review-hosted-routine-runs-and-acknowledge-missed-or-failed-runs-on): Review Hosted Routine Runs and Acknowledge Missed or Failed Runs on Mac
+- **BF** `Codex` [BF-2890](https://linear.app/simple-with-us/issue/BF-2890/edit-saved-recording-corrections-and-notes-in-hosted-mac-chats): Edit Saved Recording Corrections and Notes in Hosted Mac Chats
+- **BF** `Codex` [BF-2891](https://linear.app/simple-with-us/issue/BF-2891/reveal-a-saved-chat-attachment-in-finder-on-mac): Reveal a Saved Chat Attachment in Finder on Mac
+- **BF** `Codex` [BF-2894](https://linear.app/simple-with-us/issue/BF-2894/isolate-the-native-mac-control-socket-admission-test-from-request): Isolate the Native Mac Control Socket Admission Test From Request Timing
 - **C** `OpenCode` [C-191](https://linear.app/simple-with-us/issue/C-191/projects-hold-threads-from-every-coding-tool): Projects hold threads from every coding tool
 - **HH** `Codex` [HH-289](https://linear.app/simple-with-us/issue/HH-289/recover-unattached-branch-work-and-archive-verified-squash-merges): Recover Unattached Branch Work and Archive Verified Squash Merges Automatically
 
@@ -245,6 +255,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2896](https://linear.app/simple-with-us/issue/BF-2896/keep-iphone-recording-corrections-until-the-host-confirms-the-save): Keep iPhone Recording Corrections Until the Host Confirms the Save
 - **BF** `Codex` [BF-2897](https://linear.app/simple-with-us/issue/BF-2897/save-the-original-attached-image-from-a-mac-or-iphone-preview): Save the Original Attached Image From a Mac or iPhone Preview
 - **BF** `Codex` [BF-2898](https://linear.app/simple-with-us/issue/BF-2898/restore-mac-bot-navigation-shortcuts-and-quick-switcher-toggle): Restore Mac Bot Navigation Shortcuts and Quick Switcher Toggle
+- **BF** `Codex` [BF-2899](https://linear.app/simple-with-us/issue/BF-2899/continue-consecutive-this-mac-codex-turns-in-their-confirmed-provider): Continue Consecutive This Mac — Turns in Their Confirmed Provider Thread
+- **BF** `Codex` [BF-2900](https://linear.app/simple-with-us/issue/BF-2900/send-source-files-as-plain-text-from-both-apple-composers): Send Source Files as Plain Text From Both Apple Composers
+- **BF** `Codex` [BF-2901](https://linear.app/simple-with-us/issue/BF-2901/show-configured-room-members-and-reply-rules-before-sending-on-mac-and): Show Configured Room Members and Reply Rules Before Sending on Mac and iPhone
 
 ## 2026-12-17
 
