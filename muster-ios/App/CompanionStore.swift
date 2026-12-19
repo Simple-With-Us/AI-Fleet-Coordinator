@@ -388,9 +388,13 @@ final class CompanionStore {
     /// The pull-to-refresh entry point, on the main actor.  The loading flag stays set
     /// while a paired transport answers, so a panel can show that it is refreshing.
     func refreshNow(_ kind: RefreshKind) async {
-        let now = Date()
+        // One refresh at a time.  The flag is both the guard and the state: a second ask
+        // while one runs would clear it under the first and let a third start.  The store
+        // is on the main actor, so the check and the set cannot interleave.
+        guard !refreshInFlight else { return }
         refreshInFlight = true
         defer { refreshInFlight = false }
+        let now = Date()
         let decision = budgets.attempt(kind, at: now)
         guard decision.isAllowed else {
             refreshNotice = Self.refusedRefreshMessage(kind, nextAllowedAt: decision.nextAllowedAt)
