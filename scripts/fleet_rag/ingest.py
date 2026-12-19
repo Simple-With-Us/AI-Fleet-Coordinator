@@ -1500,9 +1500,7 @@ def _run_locked(
             yielded_before_holds = set(yielded)
             yielded |= prune_holds | withheld_diet
             withheld = {
-                did
-                for did in withheld_diet
-                if did in state and did not in yielded_before_holds
+                did for did in withheld_diet if did in state and did not in yielded_before_holds
             }
             if withheld:
                 msg = (
