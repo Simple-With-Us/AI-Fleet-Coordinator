@@ -180,6 +180,8 @@ struct MusterSettingsView: View {
                 .tabItem { Label("Appearance", systemImage: "paintbrush") }
             MusterSettingsPane { BuildIdentitySettingsSection() }
                 .tabItem { Label("This Build", systemImage: "info.circle") }
+            MusterIPhoneTab()
+                .tabItem { Label("iPhone", systemImage: "iphone") }
         }
         .onAppear { admin.refreshLoginItem() }
         .onChange(of: scenePhase) { _, phase in
@@ -217,5 +219,24 @@ struct MusterFoldersTab: View {
                 case .scripts: scriptsDir = ""
                 }
             })
+    }
+}
+
+/// The iPhone tab.  The owner key and the applied trust list are Milestone 1 work this Mac has
+/// not done yet, so the pane shows its empty state for the fingerprint and the paired devices
+/// until a key store hands them in;  the switch, the hub address and the last publish time are
+/// the bridge's own settings.
+struct MusterIPhoneTab: View {
+    @AppStorage(BridgeSettingsKeys.enabled) private var bridgeEnabled = false
+    @AppStorage(BridgeSettingsKeys.hubURL) private var hubURLText = ""
+    @State private var lastPublishAt: Date? = BridgeSettingsStore().load().lastPublishAt
+
+    var body: some View {
+        MusterIPhonePane(
+            bridgeEnabled: $bridgeEnabled,
+            hubURLText: $hubURLText,
+            ownerKeyFingerprint: nil,
+            pairedDevices: [],
+            lastPublishAt: lastPublishAt)
     }
 }
