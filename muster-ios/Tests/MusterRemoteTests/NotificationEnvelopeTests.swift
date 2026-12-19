@@ -143,6 +143,39 @@ final class NotificationEnvelopeTests: XCTestCase {
         ) { error in
             XCTAssertEqual(error as? NotificationEnvelopeError, .badSubject)
         }
+
+        // Credential-shaped text is refused in both subject and summary without echoing the value.
+        XCTAssertThrowsError(
+            try AttentionEventPayload(
+                eventId: eventId,
+                ruleId: "server.service-down",
+                host: .server,
+                subject: "ghp" + "_fixturemarker",
+                severity: .warning,
+                summary: "Fixture warning.",
+                createdAt: ReportTimestamp(text: "2026-12-19T05:00:00Z")!,
+                expiresAt: ReportTimestamp(text: "2026-12-19T05:15:00Z")!,
+                trustListVersion: 1
+            )
+        ) { error in
+            XCTAssertEqual(error as? NotificationEnvelopeError, .badSubject)
+        }
+
+        XCTAssertThrowsError(
+            try AttentionEventPayload(
+                eventId: eventId,
+                ruleId: "server.service-down",
+                host: .server,
+                subject: "fixture-service",
+                severity: .warning,
+                summary: "Failed with " + "sk-" + "fixturemarker",
+                createdAt: ReportTimestamp(text: "2026-12-19T05:00:00Z")!,
+                expiresAt: ReportTimestamp(text: "2026-12-19T05:15:00Z")!,
+                trustListVersion: 1
+            )
+        ) { error in
+            XCTAssertEqual(error as? NotificationEnvelopeError, .badSummary)
+        }
     }
 
     func testNotificationEventDeduplicatorEnforcesRingBound() {

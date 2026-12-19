@@ -191,6 +191,15 @@ public struct AttentionEventPayload: Equatable, Sendable {
         if text.contains("://") || text.contains("/") || text.contains("\\") {
             return false
         }
+        // Refuse credential-shaped markers so leaked tokens can never enter push or widget text.
+        let lowered = text.lowercased()
+        let credentialMarkers = [
+            "ghp_", "ghs_", "gho_", "github_pat_", "xoxb-", "xoxp-",
+            "sk-", "akia", "bearer ", "-----begin ", "st.",
+        ]
+        if credentialMarkers.contains(where: { lowered.contains($0) }) {
+            return false
+        }
         return true
     }
 }
