@@ -29,7 +29,9 @@ class _LocalHubServer:
             bind_port=0,
         )
         self.database = hub_db.Database(self.db_path)
-        self.server = hub_app.make_server(self.cfg, db=self.database, bind_override=("127.0.0.1", 0))
+        self.server = hub_app.make_server(
+            self.cfg, db=self.database, bind_override=("127.0.0.1", 0)
+        )
         self.port = self.server.server_address[1]
         self.base_url = f"http://127.0.0.1:{self.port}"
         self._thread = threading.Thread(target=self.server.serve_forever, daemon=True)

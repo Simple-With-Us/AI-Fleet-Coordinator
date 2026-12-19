@@ -42,7 +42,9 @@ def _make_v1_trust_list(owner_key, device_id: str) -> dict:
         },
         "version": 1,
     }
-    sig = muster_pub.sign_bytes(owner_key, muster_pub.OWNER_PREFIX + muster_pub.canonical_encode(body))
+    sig = muster_pub.sign_bytes(
+        owner_key, muster_pub.OWNER_PREFIX + muster_pub.canonical_encode(body)
+    )
     return {"body": body, "countersignatures": [], "ownerSignature": sig}
 
 
@@ -55,7 +57,11 @@ class MusterExecutorTests(unittest.TestCase):
         device_id = "d-" + muster_pub.key_fingerprint(dev_approval_pub)[:24]
         token = "exec-test-bearer-token"
 
-        with TempTree() as tree, _LocalHubServer(token) as hub, tempfile.TemporaryDirectory() as ledger_dir:
+        with (
+            TempTree() as tree,
+            _LocalHubServer(token) as hub,
+            tempfile.TemporaryDirectory() as ledger_dir,
+        ):
             os.chmod(ledger_dir, 0o700)
             stored_list_path = tree.path("muster-trust.json")
             trust_list = _make_v1_trust_list(owner_key, device_id)

@@ -170,9 +170,7 @@ def open_exec_answer(
     except (ValueError, TypeError):
         return None
     aad = (EXEC_ANSWER_CONTRACT + "\n" + device_id).encode("ascii")
-    return muster_pub.hpke_open(
-        device_reading_private_key, enc, ct, aad, info=EXEC_ANSWER_INFO
-    )
+    return muster_pub.hpke_open(device_reading_private_key, enc, ct, aad, info=EXEC_ANSWER_INFO)
 
 
 @dataclass(frozen=True)
@@ -213,7 +211,12 @@ class MusterExecutor:
         try:
             trust = muster_trust_files.read_trust_files(self.etc_dir, root_uid=self.trust_root_uid)
             stored = muster_pub.read_stored_list(self.stored_list_path)
-        except (muster_trust_files.TrustFilesUnsafe, muster_pub.StateUnsafe, muster_pub.CanonicalError, OSError):
+        except (
+            muster_trust_files.TrustFilesUnsafe,
+            muster_pub.StateUnsafe,
+            muster_pub.CanonicalError,
+            OSError,
+        ):
             return None
         if stored is None or stored["body"].get("closed"):
             return None
@@ -228,16 +231,20 @@ class MusterExecutor:
             signed_msg = muster_pub.OWNER_PREFIX + muster_pub.canonical_encode(stored["body"])
             if not muster_pub.verify_signed(owner_key, stored["ownerSignature"], signed_msg):
                 return None
-        except (KeyError, ValueError, TypeError, muster_trust_files.TrustFilesUnsafe, muster_pub.CanonicalError):
+        except (
+            KeyError,
+            ValueError,
+            TypeError,
+            muster_trust_files.TrustFilesUnsafe,
+            muster_pub.CanonicalError,
+        ):
             return None
         for device in stored["body"].get("devices") or []:
             if device.get("deviceId") == device_id:
                 return device
         return None
 
-    def _device_keys(
-        self, device: dict[str, Any]
-    ) -> tuple[str, ec.EllipticCurvePublicKey] | None:
+    def _device_keys(self, device: dict[str, Any]) -> tuple[str, ec.EllipticCurvePublicKey] | None:
         try:
             approval_key = muster_trust_files.load_p256(device["approvalKey"])
             reading_key = muster_trust_files.load_p256(device["readingKey"])
@@ -328,10 +335,14 @@ class MusterExecutor:
 
         device = self._load_authorized_device(device_id)
         if device is None:
-            return ExecStepResult(status="unauthorized_device", request_id=request_id, device_id=device_id)
+            return ExecStepResult(
+                status="unauthorized_device", request_id=request_id, device_id=device_id
+            )
         keys = self._device_keys(device)
         if keys is None:
-            return ExecStepResult(status="unauthorized_device", request_id=request_id, device_id=device_id)
+            return ExecStepResult(
+                status="unauthorized_device", request_id=request_id, device_id=device_id
+            )
         issuer_fingerprint, reading_key = keys
 
         opened = open_exec_request(
@@ -346,7 +357,9 @@ class MusterExecutor:
                 executor_id=self.executor_id,
                 claim_token=claim_token,
             )
-            return ExecStepResult(status="refused_unreadable", request_id=request_id, device_id=device_id)
+            return ExecStepResult(
+                status="refused_unreadable", request_id=request_id, device_id=device_id
+            )
 
         command, stdin_doc = opened
         tokens = command.split()

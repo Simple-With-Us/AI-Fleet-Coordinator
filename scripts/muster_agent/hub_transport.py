@@ -43,12 +43,17 @@ class HubTransport:
         host = (parsed.hostname or "").lower()
         if not host:
             raise ValueError("hub base_url requires a host")
-        if scheme == "https":
-            pass
-        elif allow_loopback_http and scheme == "http" and host in _LOOPBACK_HOSTS:
+        if (
+            scheme == "https"
+            or allow_loopback_http
+            and scheme == "http"
+            and host in _LOOPBACK_HOSTS
+        ):
             pass
         else:
-            raise ValueError("hub base_url must use https unless allow_loopback_http is set for loopback")
+            raise ValueError(
+                "hub base_url must use https unless allow_loopback_http is set for loopback"
+            )
         self.base_url = base_url.rstrip("/")
         self._bearer_token_provider = bearer_token_provider
         self.timeout_seconds = float(timeout_seconds)

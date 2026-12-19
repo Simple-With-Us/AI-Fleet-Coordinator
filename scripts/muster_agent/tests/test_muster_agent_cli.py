@@ -11,7 +11,9 @@ from ._vectors import test_private_key, test_public_b64url
 
 
 def _write_list(path: str, owner_key, version: int = 1, previous_sha256: str | None = None) -> dict:
-    dev_id = "d-" + muster_pub.key_fingerprint(test_private_key("device A approval").public_key())[:24]
+    dev_id = (
+        "d-" + muster_pub.key_fingerprint(test_private_key("device A approval").public_key())[:24]
+    )
     body = {
         "closed": False,
         "contract": "muster-trust-list/1",
@@ -40,7 +42,9 @@ def _write_list(path: str, owner_key, version: int = 1, previous_sha256: str | N
         },
         "version": version,
     }
-    sig = muster_pub.sign_bytes(owner_key, muster_pub.OWNER_PREFIX + muster_pub.canonical_encode(body))
+    sig = muster_pub.sign_bytes(
+        owner_key, muster_pub.OWNER_PREFIX + muster_pub.canonical_encode(body)
+    )
     entry = {"body": body, "countersignatures": [], "ownerSignature": sig}
     with open(path, "wb") as handle:
         handle.write(muster_pub.canonical_encode(entry))
@@ -99,7 +103,9 @@ class MusterAgentCliTests(unittest.TestCase):
                 handle.write(muster_pub.canonical_encode(entry_v1))
             os.chmod(helper_list, 0o600)
             status1 = muster_agent_cli.trust_status(etc_dir, [pub_list, helper_list], root_uid=uid)
-            self.assertTrue(all(item["held"] and item["signedByCurrentKey"] for item in status1["lists"]))
+            self.assertTrue(
+                all(item["held"] and item["signedByCurrentKey"] for item in status1["lists"])
+            )
 
             # Wrong from_version refused.
             with self.assertRaisesRegex(muster_agent_cli.TrustCliError, "from-version must equal"):
@@ -112,7 +118,9 @@ class MusterAgentCliTests(unittest.TestCase):
                 )
 
             # 4. Simulate crash between history write and owner.pub write, then recover with --resume.
-            with self.assertRaisesRegex(muster_agent_cli.TrustCliError, "interrupted after writing"):
+            with self.assertRaisesRegex(
+                muster_agent_cli.TrustCliError, "interrupted after writing"
+            ):
                 muster_agent_cli.repin_owner_key(
                     etc_dir,
                     owner2_b64,
@@ -133,7 +141,9 @@ class MusterAgentCliTests(unittest.TestCase):
             # (proving repin ran, per design section 2 Rotation and recovery).
             status2 = muster_agent_cli.trust_status(etc_dir, [pub_list, helper_list], root_uid=uid)
             self.assertEqual(status2["ownerFingerprint"], resumed["newOwnerFingerprint"])
-            self.assertTrue(all(item["held"] and not item["signedByCurrentKey"] for item in status2["lists"]))
+            self.assertTrue(
+                all(item["held"] and not item["signedByCurrentKey"] for item in status2["lists"])
+            )
 
     def test_verify_identical_trust_module_catches_drift(self) -> None:
         with tempfile.TemporaryDirectory() as root:

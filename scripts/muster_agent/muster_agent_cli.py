@@ -158,7 +158,13 @@ def _load_stored_lists_for_repin(
             signed_msg = muster_pub.OWNER_PREFIX + muster_pub.canonical_encode(stored["body"])
             if not muster_pub.verify_signed(owner_key, stored["ownerSignature"], signed_msg):
                 raise TrustCliError(f"stored list owner signature invalid ({path})")
-        except (KeyError, ValueError, TypeError, muster_trust_files.TrustFilesUnsafe, muster_pub.CanonicalError):
+        except (
+            KeyError,
+            ValueError,
+            TypeError,
+            muster_trust_files.TrustFilesUnsafe,
+            muster_pub.CanonicalError,
+        ):
             raise TrustCliError(f"stored list owner signature invalid ({path})") from None
         entry_hash = hashlib.sha256(muster_pub.canonical_encode(stored)).hexdigest()
         body_hash = hashlib.sha256(muster_pub.canonical_encode(stored["body"])).hexdigest()
@@ -233,7 +239,9 @@ def repin_owner_key(
     _atomic_write_text(etc_dir, muster_trust_files.HISTORY_NAME, encoded_history, mode=0o644)
     if simulate_crash_after_history:
         raise TrustCliError("interrupted after writing owner-history.jsonl; run repin --resume")
-    _atomic_write_text(etc_dir, muster_trust_files.PIN_NAME, new_owner_pub_b64url + "\n", mode=0o644)
+    _atomic_write_text(
+        etc_dir, muster_trust_files.PIN_NAME, new_owner_pub_b64url + "\n", mode=0o644
+    )
 
     try:
         muster_trust_files.read_trust_files(etc_dir, root_uid=root_uid)
@@ -352,7 +360,9 @@ def trust_status(
                     "held": True,
                     "version": int(stored["body"]["version"]),
                     "entrySHA256": hashlib.sha256(muster_pub.canonical_encode(stored)).hexdigest(),
-                    "bodySHA256": hashlib.sha256(muster_pub.canonical_encode(stored["body"])).hexdigest(),
+                    "bodySHA256": hashlib.sha256(
+                        muster_pub.canonical_encode(stored["body"])
+                    ).hexdigest(),
                     "closed": bool(stored["body"]["closed"]),
                     "signedByCurrentKey": stored["body"]["ownerKey"] == pin_b64,
                 }
@@ -393,7 +403,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 result = repin_resume(args.etc_dir, root_uid=args.root_uid)
             else:
                 if not args.owner_pub or args.from_version is None:
-                    raise TrustCliError("repin requires --owner-pub and --from-version (or --resume)")
+                    raise TrustCliError(
+                        "repin requires --owner-pub and --from-version (or --resume)"
+                    )
                 result = repin_owner_key(
                     args.etc_dir,
                     args.owner_pub,
