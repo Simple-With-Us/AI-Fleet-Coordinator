@@ -1529,7 +1529,7 @@ private extension PublishedReadings {
                     rowState = try strictReportState(
                         state, field: "workers[\(index)].state",
                         good: ["ok", "healthy", "reachable"],
-                        bad: ["down", "failed", "unreachable", "error"],
+                        bad: ["down", "failed", "unreachable", "error", "warn", "warning", "degraded"],
                         unavailable: ["unknown", "unavailable", "offline"]
                     )
                 } else {

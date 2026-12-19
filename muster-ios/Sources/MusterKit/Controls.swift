@@ -74,7 +74,10 @@ public enum ControlPolicy {
         if id == "history/clear" { return .notRemote(reason: clearHistoryReason) }
         if id.hasPrefix("settings/") { return .notRemote(reason: settingsReason) }
         if id.hasPrefix("login-item/") { return .notRemote(reason: loginItemReason) }
-        if ["refresh-cheap", "refresh-server", "refresh-server-copy", "refresh-fleet-view", "refresh-seats"].contains(id) {
+        if [
+            "refresh-cheap", "refresh-server", "refresh-server-copy", "refresh-fleet-view",
+            "refresh-seats", "refresh-controls", "refresh-recall",
+        ].contains(id) {
             return .readRequest
         }
         if ["listener/pause-wakes", "listener/resume"].contains(id) { return .listenerChange }
