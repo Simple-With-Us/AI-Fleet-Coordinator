@@ -96,6 +96,27 @@ enum SettingsCopy {
         "Services you stop in Muster stay stopped.")
     static let shortMenuBarHelper = "Reads M OK \u{00B7} S ? in place of Mac OK \u{00B7} Server ?, for a crowded menu bar."
 
+    // Settings ▸ iPhone (design section 1, "New on the Mac:  Settings ▸ iPhone").  The pane
+    // shows the bridge switch, the hub address, this Mac's owner-key fingerprint in full, the
+    // paired devices and the last publish time.  It never shows a secret value.
+    static let iphoneTitle = "iPhone"
+    static let bridgeToggle = "Publish Readings To The Hub"
+    static let bridgeHelper = join(
+        "Muster publishes this Mac's readings to the hub and answers the phone's read requests.",
+        "It is off until you turn it on here.",
+        "While it is off Muster reads no key and makes no request.")
+    static let hubTitle = "Hub"
+    static let hubURLTitle = "Hub Address"
+    static let hubURLHelper = join(
+        "The hub's https address.",
+        "Muster refuses a plain http address, because a reading would travel in the clear.")
+    static let ownerKeyTitle = "Owner Key Fingerprint"
+    static let ownerKeyNone = "This Mac has no owner key yet."
+    static let pairedDevicesTitle = "Paired Devices"
+    static let noPairedDevices = "No device is paired with this Mac."
+    static let lastPublishTitle = "Last Publish"
+    static let neverPublished = "Muster has not published anything yet."
+
     static func checkoutRow(_ resolution: FleetConfigLocation.Resolution, engineRoot: URL?,
                             fileManager: FileManager = .default) -> FolderRowModel {
         let path = resolution.location.repoRoot.standardizedFileURL.path
@@ -282,6 +303,85 @@ struct MusterAppearancePane: View {
                 Toggle("Short Menu Bar Text", isOn: $shortMenuBarText)
                 Text(SettingsCopy.shortMenuBarHelper)
                     .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// Settings ▸ iPhone:  the bridge switch, the hub address, this Mac's owner-key fingerprint in
+/// full, the paired devices from the applied trust list, and the last publish time.
+///
+/// It takes bindings and plain values, like every other pane, so the test bundle compiles it.
+/// No secret value is shown here:  a fingerprint is the hash of a public key, and a device row
+/// carries an id and a name.
+struct MusterIPhonePane: View {
+    @Binding var bridgeEnabled: Bool
+    @Binding var hubURLText: String
+    var ownerKeyFingerprint: String?
+    var pairedDevices: [BridgePairedDevice]
+    var lastPublishAt: Date?
+
+    /// The owner's clock:  America/Chicago, 12-hour, no zone label.
+    private static let publishFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.timeZone = TimeZone(identifier: "America/Chicago")
+        formatter.dateFormat = "MMM d, yyyy h:mm a"
+        return formatter
+    }()
+
+    var body: some View {
+        MusterSettingsPane {
+            Section {
+                Toggle(isOn: $bridgeEnabled) { Text(SettingsCopy.bridgeToggle) }
+                Text(SettingsCopy.bridgeHelper)
+                    .font(.caption).foregroundStyle(.secondary)
+            } header: {
+                Text(SettingsCopy.iphoneTitle)
+            }
+            Section {
+                TextField(text: $hubURLText) { Text(SettingsCopy.hubURLTitle) }
+                    .font(.system(size: 11, design: .monospaced))
+                    .textSelection(.enabled)
+                Text(SettingsCopy.hubURLHelper)
+                    .font(.caption).foregroundStyle(.secondary)
+            } header: {
+                Text(SettingsCopy.hubTitle)
+            }
+            Section {
+                if let fingerprint = ownerKeyFingerprint, !fingerprint.isEmpty {
+                    Text(fingerprint)
+                        .font(.system(size: 11, design: .monospaced))
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(SettingsCopy.ownerKeyNone)
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text(SettingsCopy.ownerKeyTitle)
+            }
+            Section {
+                if pairedDevices.isEmpty {
+                    Text(SettingsCopy.noPairedDevices)
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    ForEach(pairedDevices) { device in
+                        LabeledContent { Text(device.deviceId) } label: { Text(device.name) }
+                    }
+                }
+            } header: {
+                Text(SettingsCopy.pairedDevicesTitle)
+            }
+            Section {
+                if let lastPublishAt {
+                    Text(Self.publishFormatter.string(from: lastPublishAt))
+                } else {
+                    Text(SettingsCopy.neverPublished)
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text(SettingsCopy.lastPublishTitle)
             }
         }
     }
