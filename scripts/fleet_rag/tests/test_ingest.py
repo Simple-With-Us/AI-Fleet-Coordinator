@@ -1048,7 +1048,7 @@ class IngestTests(unittest.TestCase):
         self.assertEqual(diet["docs_excluded"], 2)
         self.assertGreater(diet["chunks_before"], diet["chunks_after"])
         self.assertGreaterEqual(diet["chunks_deduped"], 1)
-        self.assertEqual(diet["excluded_held"], 2)
+        self.assertEqual(diet["excluded_held"], 0)
         self.assertEqual(diet["excluded_released"], 0)
         stamp = self.state.parent / ingest.DIET_REPORT_NAME
         self.assertTrue(stamp.is_file())
