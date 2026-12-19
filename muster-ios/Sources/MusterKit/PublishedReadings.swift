@@ -43,10 +43,37 @@ public struct PublishedReadings: Sendable {
     static var serverStatusLifetime: TimeInterval { Source.status.freshnessWindow }
 
     private var readings: [SourceKey: Reading] = [:]
+    /// The newest `collectedAt` a server allowlist envelope has claimed, and whether this
+    /// phone could read it.  A refused newer envelope withdraws the one it would replace.
+    private var allowlistSeen: AllowlistAttempt?
 
     public init() {}
 
     public mutating func ingest(_ metadata: PublishedReadingMetadata, payload: Data, now: Date) throws {
+        let isAllowlist = metadata.host == Host.server.rawValue
+            && metadata.source == Source.allowlist.rawValue
+        do {
+            try admit(metadata, payload: payload, now: now, tracksAllowlist: isAllowlist)
+        } catch {
+            // An offer never outlives the reading that named it: a newer allowlist this phone
+            // cannot read withdraws the one it holds until a newer one is read.  A replayed
+            // envelope is older than what was seen, and a timestamp this phone cannot trust
+            // says nothing about the allowlist's content, so neither changes anything.
+            if isAllowlist, let failure = error as? PublishedReadingError,
+               failure != .superseded, failure != .invalidTimestamp,
+               allowlistSeen.map({ metadata.collectedAt > $0.collected }) ?? true {
+                allowlistSeen = AllowlistAttempt(collected: metadata.collectedAt, accepted: false)
+            }
+            throw error
+        }
+        if isAllowlist {
+            allowlistSeen = AllowlistAttempt(collected: metadata.collectedAt, accepted: true)
+        }
+    }
+
+    private mutating func admit(
+        _ metadata: PublishedReadingMetadata, payload: Data, now: Date, tracksAllowlist: Bool
+    ) throws {
         guard !payload.isEmpty, payload.count <= Self.maximumPayloadBytes else {
             throw PublishedReadingError.invalidField("payload")
         }
@@ -61,6 +88,11 @@ public struct PublishedReadings: Sendable {
               metadata.publishedAt >= metadata.collectedAt,
               metadata.publishedAt <= now.addingTimeInterval(60) else {
             throw PublishedReadingError.invalidTimestamp
+        }
+        // A replayed allowlist is refused before it is read, so it can never withdraw the
+        // reading it repeats.
+        if tracksAllowlist, let seen = allowlistSeen, metadata.collectedAt <= seen.collected {
+            throw PublishedReadingError.superseded
         }
         let context = Context(host: host, source: source, collected: metadata.collectedAt)
         let reading: Reading
@@ -87,13 +119,23 @@ public struct PublishedReadings: Sendable {
             if left.context.source == right.context.source { return left.partition < right.partition }
             return left.context.source.rawValue < right.context.source.rawValue
         }
+        let allowlist = usableAllowlist(at: now)
+        let status = readings[SourceKey(host: .server, source: .status, partition: "")]
+        let reporterStopped = reporterStopProven(status: status, ordered: ordered, at: now)
         func rows(_ panel: PhoneDestination) -> [ReadingRow] {
             var seen = Set<String>()
-            return ordered.flatMap { $0.panels[panel] ?? [] }.compactMap { row in
-                guard seen.insert(row.id).inserted else { return nil }
-                var displayed = row
-                displayed.state = displayed.displayState(at: now)
-                return displayed
+            return ordered.flatMap { reading in
+                (reading.panels[panel] ?? []).compactMap { row in
+                    guard seen.insert(row.id).inserted else { return nil }
+                    var displayed = row
+                    let subject = reading.subjects[row.id]
+                    displayed.recovery = recovery(for: subject, in: reading, reporterStopped: reporterStopped)
+                    displayed.controls = row.controls + projectedControls(
+                        row: row, subject: subject, recovery: displayed.recovery, allowlist: allowlist, at: now
+                    )
+                    displayed.state = displayed.displayState(at: now)
+                    return displayed
+                }
             }
         }
 
@@ -102,15 +144,6 @@ public struct PublishedReadings: Sendable {
         snapshot.banner = "Read-Only Reports"
         snapshot.mac = macCard(at: now)
         snapshot.server = serverCard(at: now)
-        if let status = readings[SourceKey(host: .server, source: .status, partition: "")] {
-            let state: FleetWidgetSummary.Status
-            switch snapshot.server.state {
-            case .healthy: state = .reported
-            case .attention: state = .attention
-            case .unavailable: state = .incomplete
-            }
-            snapshot.serverWidgetSummary = FleetWidgetSummary(status: state, collectedAt: status.context.collected)
-        }
         snapshot.verdict = fleetVerdict(mac: snapshot.mac, server: snapshot.server)
         snapshot.refreshedNote = "Report times are shown with each reading."
         snapshot.services = rows(.services)
@@ -128,6 +161,8 @@ public struct PublishedReadings: Sendable {
         snapshot.processes = rows(.appProcesses)
         snapshot.machines = rows(.virtualMachines)
         snapshot.bearers = rows(.bearers)
+        snapshot.updates = rows(.serverUpdates) + updateRows(status: status, allowlist: allowlist, at: now)
+        snapshot.about = aboutRows(ordered: ordered, at: now)
 
         let hasCompliance = ordered.contains(where: { $0.context.source == .complianceGrid })
         let hasInventory = ordered.contains(where: { $0.context.source == .inventory })
@@ -153,6 +188,22 @@ public struct PublishedReadings: Sendable {
         snapshot.history = ordered.flatMap(\.audit)
             .sorted { $0.time > $1.time }
             .map(\.row)
+        // The widget summary is built last: its count is the Overview's own queue, which
+        // reads every row the snapshot has just projected.
+        if let status = readings[SourceKey(host: .server, source: .status, partition: "")] {
+            let state: FleetWidgetSummary.Status
+            switch snapshot.server.state {
+            case .healthy: state = .reported
+            case .attention: state = .attention
+            case .unavailable: state = .incomplete
+            }
+            snapshot.serverWidgetSummary = FleetWidgetSummary(
+                status: state, collectedAt: status.context.collected,
+                macWord: snapshot.mac.line, macState: FleetWidgetSummary.PlaceState(snapshot.mac.state),
+                serverWord: snapshot.server.line, serverState: FleetWidgetSummary.PlaceState(snapshot.server.state),
+                openAttentionCount: snapshot.incidents(at: now).count
+            )
+        }
         return snapshot
     }
 }
@@ -175,6 +226,8 @@ private extension PublishedReadings {
         // Shared host sources (distinct SourceKey.host and row ID prefix per host)
         case doctor = "doctor-report"
         case lanes = "fleet-view-lanes"
+        case buildIdentity = "build-identity"
+        case heartbeat = "heartbeat"
         // Mac sources
         case placeSummary = "place-summary"
         case fleetServices = "fleet-services"
@@ -194,7 +247,7 @@ private extension PublishedReadings {
             switch self {
             case .status, .operationsAudit, .resourceAudit, .resources, .inventory, .operatorStatus, .allowlist:
                 return host == .server
-            case .doctor, .lanes:
+            case .doctor, .lanes, .buildIdentity, .heartbeat:
                 return true
             case .placeSummary, .fleetServices, .macAgents, .complianceGrid, .driftHistory,
                  .seatActivity, .controls, .bearers, .virtualMachines, .appProcesses,
@@ -206,11 +259,16 @@ private extension PublishedReadings {
         var freshnessWindow: TimeInterval {
             switch self {
             case .operatorStatus: return 5 * 60
+            // The design's heartbeat cadence is five minutes, on either host.
+            case .heartbeat: return 5 * 60
             case .placeSummary, .fleetServices, .macAgents, .seatActivity:
                 return 15 * 60
             // Published inventory follows the six-hour spool cadence. The Mac's
             // five-minute cache governs its direct, on-demand inventory reads.
             case .inventory: return 6 * 3_600
+            // A build does not change while its app runs, so its identity keeps the
+            // longest window this phone reads.
+            case .buildIdentity: return 6 * 3_600
             case .status, .doctor, .lanes, .resources, .operationsAudit, .resourceAudit, .allowlist,
                  .complianceGrid, .driftHistory, .controls, .bearers, .virtualMachines,
                  .appProcesses, .workerHealth, .macOpsAudit, .knobsAudit:
@@ -264,11 +322,45 @@ private extension PublishedReadings {
         let context: Context
         var partition = ""
         var panels: [PhoneDestination: [ReadingRow]] = [:]
+        /// What each row is the phone could act on, by row id.  A row without one carries no
+        /// control of any kind.
+        var subjects: [String: Subject] = [:]
         var seatChecks: [SeatCheckRecord] = []
         var audit: [TimedAudit] = []
         var paused: Bool?
         var macPlaceState: ReadingState?
         var macSummaryLine: String?
+        var allowlist: Allowlist?
+        var about: [ReadingRow] = []
+    }
+
+    /// The newest server allowlist envelope this phone has seen, read or refused.
+    struct AllowlistAttempt: Sendable {
+        let collected: Date
+        let accepted: Bool
+    }
+
+    /// What a published row is, for the controls the phone may attach to it.
+    enum Subject: Sendable {
+        case serverUnit(unit: String, scope: String, activeState: String?)
+        case coolifyApplication(uuid: String?, name: String)
+        case macAgent(label: String, state: String?, installed: Bool?)
+        case macService(id: String, state: String?, ownerStopped: Bool?)
+        case complianceCell(needsFix: Bool)
+        case driftTurn
+        case knob(key: String)
+        case bearer(identity: String)
+        case operatorPause
+    }
+
+    /// The subject of each projected row, by row id.  A row id a reading repeats keeps the
+    /// first row's subject, as the snapshot keeps the first row.
+    static func subjectMap(_ projected: [(row: ReadingRow, subject: Subject)]) -> [String: Subject] {
+        var subjects: [String: Subject] = [:]
+        for entry in projected where subjects[entry.row.id] == nil {
+            subjects[entry.row.id] = entry.subject
+        }
+        return subjects
     }
 
     struct SeatCheckRecord: Sendable {
@@ -362,9 +454,11 @@ private extension PublishedReadings {
             let report = try decoder.decode(Operator.self, from: data)
             return try report.reading(context)
         case .allowlist:
-            let report = try decoder.decode(AllowlistVersion.self, from: data)
-            guard report.schemaVersion == 1 else { throw PublishedReadingError.unsupported }
-            return Reading(context: context)
+            return try decoder.decode(AllowlistPayload.self, from: data).reading(context)
+        case .buildIdentity:
+            return try decoder.decode(BuildIdentityPayload.self, from: data).reading(context)
+        case .heartbeat:
+            return try decoder.decode(HeartbeatPayload.self, from: data).reading(context)
         case .placeSummary:
             return try decoder.decode(MacPlaceSummary.self, from: data).reading(context)
         case .fleetServices:
@@ -405,14 +499,25 @@ private extension PublishedReadings {
         func reading(_ context: Context) throws -> Reading {
             guard schemaVersion == 1, tool == "fleet-server-status" else { throw PublishedReadingError.unsupported }
             try context.checkTime(generatedAt)
-            let units = services?.compactMap { $0.row(context) } ?? []
-            let apps = coolify?.compactMap { $0.row(context) } ?? []
+            var subjects: [String: Subject] = [:]
+            // A row id the report repeats keeps the first row's subject, as the snapshot
+            // keeps the first row and as the helper reads the first row with a uuid.
+            let units = services?.compactMap { unit -> ReadingRow? in
+                guard let projected = unit.row(context) else { return nil }
+                if subjects[projected.row.id] == nil { subjects[projected.row.id] = projected.subject }
+                return projected.row
+            } ?? []
+            let apps = coolify?.compactMap { application -> ReadingRow? in
+                guard let projected = application.row(context) else { return nil }
+                if subjects[projected.row.id] == nil { subjects[projected.row.id] = projected.subject }
+                return projected.row
+            } ?? []
             let metrics = hostMetrics?.rows(context) ?? []
             let config = files?.enumerated().compactMap { $0.element.row(context, index: $0.offset) } ?? []
             return Reading(context: context, panels: [
                 .serverStatus: units + apps + metrics + config,
                 .appProcesses: processes?.enumerated().compactMap { $0.element.row(context, index: $0.offset) } ?? []
-            ])
+            ], subjects: subjects)
         }
 
         struct Metrics: Decodable {
@@ -479,14 +584,15 @@ private extension PublishedReadings {
             let activeState: String?
             let subState: String?
 
-            func row(_ context: Context) -> ReadingRow? {
+            func row(_ context: Context) -> (row: ReadingRow, subject: Subject)? {
                 guard let unit = identifier(unit) else { return nil }
                 let unitScope = ["system", "user"].contains(scope ?? "") ? scope ?? "Unknown" : "Unknown"
                 let status = label(activeState) ?? "Unknown"
                 let evidence = [EvidenceField("Scope", unitScope), EvidenceField("Active State", status)]
                     + (label(subState).map { [EvidenceField("Substate", $0)] } ?? [])
                 let state = reportState(activeState, good: ["active"], bad: ["failed", "inactive"])
-                return context.row("server-unit-\(unitScope)-\(unit)", unit, status, state, evidence: evidence)
+                let row = context.row("server-unit-\(unitScope)-\(unit)", unit, status, state, evidence: evidence)
+                return (row, .serverUnit(unit: unit, scope: unitScope, activeState: label(activeState)))
             }
         }
 
@@ -497,15 +603,17 @@ private extension PublishedReadings {
             let cpu: NumericValue?
             let memory: NumericValue?
 
-            func row(_ context: Context) -> ReadingRow? {
+            func row(_ context: Context) -> (row: ReadingRow, subject: Subject)? {
                 guard let name = label(name) else { return nil }
                 var evidence: [EvidenceField] = []
                 if let cpu = cpu?.text { evidence.append(EvidenceField("CPU", cpu)) }
                 if let memory = memory?.text { evidence.append(EvidenceField("Memory", memory)) }
                 let status = reportState(state, good: ["running", "running:healthy", "healthy"],
                                          bad: ["exited", "stopped", "unhealthy", "running:unhealthy"])
-                return context.row("server-app-\(identifier(uuid) ?? name)", name, label(state) ?? "Unknown",
-                                   status, evidence: evidence)
+                let uuid = identifier(uuid)
+                let row = context.row("server-app-\(uuid ?? name)", name, label(state) ?? "Unknown",
+                                      status, evidence: evidence)
+                return (row, .coolifyApplication(uuid: uuid, name: name))
             }
         }
 
@@ -761,11 +869,209 @@ private extension PublishedReadings {
             ]
             return Reading(context: context, panels: [
                 .operator: status, .seats: seats?.compactMap { $0.row(context) } ?? []
-            ], paused: paused)
+            ], subjects: ["server-operator-pause": .operatorPause], paused: paused)
         }
     }
 
-    struct AllowlistVersion: Decodable { let schemaVersion: Int }
+    /// The helper's own allowlist, as `muster-pub` projects it: units, agents, pm2 apps and
+    /// updates with their verbs, the watched units, and whether a redeploy is allowed.
+    ///
+    /// The server refuses its whole file when any entry is malformed, so that a typo can
+    /// never widen what is allowed.  This projection does the same: a payload that decodes
+    /// but holds an entry the helper would refuse is kept as an untrusted reading, and an
+    /// untrusted reading names nothing at all.
+    struct AllowlistPayload: Decodable {
+        let schemaVersion: Int
+        let mac: Mac?
+        let server: Server?
+
+        struct Mac: Decodable {
+            let agents: [Agent]?
+            let pm2Apps: [Application]?
+        }
+
+        struct Agent: Decodable {
+            let label: String?
+            let actions: [String]?
+        }
+
+        struct Application: Decodable {
+            let name: String?
+            let actions: [String]?
+        }
+
+        struct Server: Decodable {
+            let units: [Unit]?
+            let updates: [Update]?
+            let watch: [Watched]?
+            let coolify: Coolify?
+        }
+
+        struct Unit: Decodable {
+            let unit: String?
+            let scope: String?
+            let actions: [String]?
+        }
+
+        struct Update: Decodable {
+            let name: String?
+            let unit: String?
+            let scope: String?
+        }
+
+        struct Watched: Decodable {
+            let unit: String?
+            let scope: String?
+        }
+
+        struct Coolify: Decodable {
+            /// Nil when the key is absent.  The helper refuses a null, which `isNull` keeps
+            /// apart from an absent key.
+            let redeploy: Bool?
+            let isNull: Bool
+
+            enum CodingKeys: String, CodingKey { case redeploy }
+
+            init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                isNull = try container.contains(.redeploy) && container.decodeNil(forKey: .redeploy)
+                redeploy = isNull ? nil : try container.decodeIfPresent(Bool.self, forKey: .redeploy)
+            }
+        }
+
+        func reading(_ context: Context) throws -> Reading {
+            guard schemaVersion == 1 else { throw PublishedReadingError.unsupported }
+            let agents = mac?.agents ?? []
+            let applications = mac?.pm2Apps ?? []
+            let units = server?.units ?? []
+            let updates = server?.updates ?? []
+            let watch = server?.watch ?? []
+            for count in [agents.count, applications.count, units.count, updates.count, watch.count] {
+                try checkCollectionCount(count, field: "ops-allowlist")
+            }
+            // Each entry's actions list is its own collection:  bound it before the
+            // allowlist builder walks or copies it.
+            for (field, lists) in [
+                ("ops-allowlist.mac.agents.actions", agents.map(\.actions)),
+                ("ops-allowlist.mac.pm2Apps.actions", applications.map(\.actions)),
+                ("ops-allowlist.server.units.actions", units.map(\.actions)),
+            ] {
+                for actions in lists where (actions?.count ?? 0) > PublishedReadings.maximumNestedItems {
+                    throw PublishedReadingError.invalidField(field)
+                }
+            }
+            return Reading(context: context, allowlist: Allowlist(
+                agents: agents, applications: applications, units: units,
+                updates: updates, watch: watch, coolify: server?.coolify
+            ))
+        }
+    }
+
+    /// What the verified allowlist names, in the helper's own terms.
+    struct Allowlist: Sendable {
+        struct Grant: Sendable {
+            let name: String
+            let scope: String?
+            /// The helper's three verbs, in its order, with none the entry did not name.
+            let verbs: [String]
+        }
+
+        struct UpdateRoute: Sendable {
+            let name: String
+            let unit: String
+            let scope: String
+        }
+
+        let isTrusted: Bool
+        let macAgents: [Grant]
+        let pm2Apps: [Grant]
+        let serverUnits: [Grant]
+        let updates: [UpdateRoute]
+        let redeploy: Bool
+
+        init(
+            agents: [AllowlistPayload.Agent], applications: [AllowlistPayload.Application],
+            units: [AllowlistPayload.Unit], updates: [AllowlistPayload.Update],
+            watch: [AllowlistPayload.Watched], coolify: AllowlistPayload.Coolify?
+        ) {
+            var trusted = true
+            func verbs(_ raw: [String]?) -> [String] {
+                guard let raw, !raw.isEmpty, raw.allSatisfy({ ["start", "stop", "restart"].contains($0) }) else {
+                    trusted = false
+                    return []
+                }
+                let named = Set(raw)
+                return ["start", "stop", "restart"].filter(named.contains)
+            }
+            func scope(_ raw: String?) -> String? {
+                guard let raw, ["system", "user"].contains(raw) else {
+                    trusted = false
+                    return nil
+                }
+                return raw
+            }
+            func unique(_ name: String, _ seen: inout Set<String>) -> Bool {
+                guard seen.insert(name).inserted else {
+                    trusted = false
+                    return false
+                }
+                return true
+            }
+
+            var agentNames: Set<String> = []
+            macAgents = agents.map { entry in
+                guard let label = entry.label, isLaunchAgentLabel(label), unique(label, &agentNames) else {
+                    trusted = false
+                    return Grant(name: "", scope: nil, verbs: [])
+                }
+                return Grant(name: label, scope: nil, verbs: verbs(entry.actions))
+            }
+            var applicationNames: Set<String> = []
+            pm2Apps = applications.map { entry in
+                guard let name = entry.name, isPM2Name(name), unique(name, &applicationNames) else {
+                    trusted = false
+                    return Grant(name: "", scope: nil, verbs: [])
+                }
+                return Grant(name: name, scope: nil, verbs: verbs(entry.actions))
+            }
+            var unitNames: Set<String> = []
+            var unitScopes: [String: String] = [:]
+            serverUnits = units.map { entry in
+                guard let unit = entry.unit, isUnitName(unit), unique(unit, &unitNames),
+                      let unitScope = scope(entry.scope) else {
+                    trusted = false
+                    return Grant(name: "", scope: nil, verbs: [])
+                }
+                unitScopes[unit] = unitScope
+                return Grant(name: unit, scope: unitScope, verbs: verbs(entry.actions))
+            }
+            // A watched unit is read and granted nothing.  One name in two scopes is a file
+            // the helper refuses, because a status request could not tell which it asked about.
+            var watched: [String: String] = [:]
+            for entry in watch {
+                guard let unit = entry.unit, isUnitName(unit), let unitScope = scope(entry.scope),
+                      watched[unit] == nil || watched[unit] == unitScope,
+                      unitScopes[unit] == nil || unitScopes[unit] == unitScope else {
+                    trusted = false
+                    continue
+                }
+                watched[unit] = unitScope
+            }
+            var updateNames: Set<String> = []
+            self.updates = updates.map { entry in
+                guard let name = entry.name, isUpdateName(name), unique(name, &updateNames),
+                      let unit = entry.unit, isUnitName(unit), unit.hasSuffix(".service"),
+                      let updateScope = scope(entry.scope) else {
+                    trusted = false
+                    return UpdateRoute(name: "", unit: "", scope: "")
+                }
+                return UpdateRoute(name: name, unit: unit, scope: updateScope)
+            }
+            if coolify?.isNull == true { trusted = false }
+            redeploy = coolify?.redeploy == true
+            isTrusted = trusted
+        }
+    }
 
     struct AuditTail: Decodable {
         let rows: [Entry]
@@ -849,7 +1155,7 @@ private extension PublishedReadings {
             let ownerStopped: Bool?
             let detail: String?
 
-            func row(_ context: Context, index: Int) throws -> ReadingRow {
+            func row(_ context: Context, index: Int) throws -> (row: ReadingRow, subject: Subject) {
                 guard let id = identifier(id) else {
                     throw PublishedReadingError.invalidField("services[\(index)].id")
                 }
@@ -886,8 +1192,9 @@ private extension PublishedReadings {
                     parsedState = .unavailable
                 }
                 let rowState: ReadingState = (ownerStopped == true) ? .healthy : parsedState
-                return context.row("mac-service-\(id)", title, safeDetail ?? label(state) ?? "Unknown",
-                                   rowState, evidence: evidence)
+                let row = context.row("mac-service-\(id)", title, safeDetail ?? label(state) ?? "Unknown",
+                                      rowState, evidence: evidence)
+                return (row, .macService(id: id, state: state, ownerStopped: ownerStopped))
             }
         }
 
@@ -895,8 +1202,11 @@ private extension PublishedReadings {
             guard schemaVersion == 1 else { throw PublishedReadingError.unsupported }
             try context.checkTime(generatedAt)
             try checkCollectionCount(services.count, field: "services")
-            let rows = try services.enumerated().map { try $0.element.row(context, index: $0.offset) }
-            return Reading(context: context, panels: [.services: rows])
+            let projected = try services.enumerated().map { try $0.element.row(context, index: $0.offset) }
+            return Reading(
+                context: context, panels: [.services: projected.map(\.row)],
+                subjects: PublishedReadings.subjectMap(projected)
+            )
         }
     }
 
@@ -916,7 +1226,7 @@ private extension PublishedReadings {
                 case agentLabel = "label", state, installed, drifted, lastExitCode
             }
 
-            func row(_ context: Context, index: Int) throws -> ReadingRow {
+            func row(_ context: Context, index: Int) throws -> (row: ReadingRow, subject: Subject) {
                 guard let id = identifier(agentLabel) else {
                     throw PublishedReadingError.invalidField("agents[\(index)].label")
                 }
@@ -943,9 +1253,10 @@ private extension PublishedReadings {
                 } else {
                     rowState = parsedState
                 }
-                return context.row("mac-agent-\(id)", id,
-                                   label(state) ?? availability(installed, yes: "Installed", no: "Absent"),
-                                   rowState, evidence: evidence)
+                let row = context.row("mac-agent-\(id)", id,
+                                      label(state) ?? availability(installed, yes: "Installed", no: "Absent"),
+                                      rowState, evidence: evidence)
+                return (row, .macAgent(label: id, state: state, installed: installed))
             }
         }
 
@@ -953,8 +1264,11 @@ private extension PublishedReadings {
             guard schemaVersion == 1 else { throw PublishedReadingError.unsupported }
             try context.checkTime(generatedAt)
             try checkCollectionCount(agents.count, field: "agents")
-            let rows = try agents.enumerated().map { try $0.element.row(context, index: $0.offset) }
-            return Reading(context: context, panels: [.macAgents: rows])
+            let projected = try agents.enumerated().map { try $0.element.row(context, index: $0.offset) }
+            return Reading(
+                context: context, panels: [.macAgents: projected.map(\.row)],
+                subjects: PublishedReadings.subjectMap(projected)
+            )
         }
     }
 
@@ -973,7 +1287,7 @@ private extension PublishedReadings {
             let rootedFile: String?
             let explanation: String?
 
-            func project(_ context: Context, index: Int) throws -> (ReadingRow, SeatCheckRecord) {
+            func project(_ context: Context, index: Int) throws -> (ReadingRow, SeatCheckRecord, Subject) {
                 guard let seatID = identifier(seat) else {
                     throw PublishedReadingError.invalidField("cells[\(index)].seat")
                 }
@@ -1054,7 +1368,8 @@ private extension PublishedReadings {
                     achieved: achievedLevel,
                     explanation: safeExplanation
                 )
-                return (row, SeatCheckRecord(seatID: seatID, check: check))
+                return (row, SeatCheckRecord(seatID: seatID, check: check),
+                        .complianceCell(needsFix: evidenceState == .drift || evidenceState == .missing))
             }
         }
 
@@ -1064,12 +1379,14 @@ private extension PublishedReadings {
             try checkCollectionCount(cells.count, field: "cells")
             var rows = [ReadingRow]()
             var checks = [SeatCheckRecord]()
+            var subjects: [String: Subject] = [:]
             for (index, cell) in cells.enumerated() {
-                let (row, check) = try cell.project(context, index: index)
+                let (row, check, subject) = try cell.project(context, index: index)
                 rows.append(row)
                 checks.append(check)
+                if subjects[row.id] == nil { subjects[row.id] = subject }
             }
-            return Reading(context: context, panels: [.complianceGrid: rows], seatChecks: checks)
+            return Reading(context: context, panels: [.complianceGrid: rows], subjects: subjects, seatChecks: checks)
         }
     }
 
@@ -1157,7 +1474,9 @@ private extension PublishedReadings {
             try context.checkTime(generatedAt)
             try checkCollectionCount(turns.count, field: "turns")
             let rows = try turns.enumerated().map { try $0.element.row(context, index: $0.offset) }
-            return Reading(context: context, panels: [.driftHistory: rows])
+            var subjects: [String: Subject] = [:]
+            for row in rows where subjects[row.id] == nil { subjects[row.id] = .driftTurn }
+            return Reading(context: context, panels: [.driftHistory: rows], subjects: subjects)
         }
     }
 
@@ -1321,7 +1640,10 @@ private extension PublishedReadings {
             try context.checkTime(generatedAt)
             try checkCollectionCount(items.count, field: "items")
             let rows = try items.enumerated().map { try $0.element.row(context, index: $0.offset) }
-            return Reading(context: context, panels: [.controls: rows])
+            var subjects: [String: Subject] = [:]
+            // `row` has refused an unreadable key already, so a row's title is its safe key.
+            for row in rows where subjects[row.id] == nil { subjects[row.id] = .knob(key: row.title) }
+            return Reading(context: context, panels: [.controls: rows], subjects: subjects)
         }
     }
 
@@ -1381,7 +1703,10 @@ private extension PublishedReadings {
             try context.checkTime(generatedAt)
             try checkCollectionCount(bearers.count, field: "bearers")
             let rows = try bearers.enumerated().map { try $0.element.row(context, index: $0.offset) }
-            return Reading(context: context, panels: [.bearers: rows])
+            var subjects: [String: Subject] = [:]
+            // `row` has refused an unreadable identity already, so a row's title is its safe identity.
+            for row in rows where subjects[row.id] == nil { subjects[row.id] = .bearer(identity: row.title) }
+            return Reading(context: context, panels: [.bearers: rows], subjects: subjects)
         }
     }
 
@@ -1529,7 +1854,7 @@ private extension PublishedReadings {
                     rowState = try strictReportState(
                         state, field: "workers[\(index)].state",
                         good: ["ok", "healthy", "reachable"],
-                        bad: ["down", "failed", "unreachable", "error"],
+                        bad: ["down", "failed", "unreachable", "error", "warn", "warning", "degraded"],
                         unavailable: ["unknown", "unavailable", "offline"]
                     )
                 } else {
@@ -1547,6 +1872,614 @@ private extension PublishedReadings {
             return Reading(context: context, panels: [.hosts: rows])
         }
     }
+}
+
+// MARK: - Controls, recovery, Server Updates and About from published readings
+
+private extension PublishedReadings {
+    /// The unit that writes the server's report.  The reporter's own script names it
+    /// `SELF_TIMER` and the Mac names it `OpsNames.reportTimerUnit`; the report this phone
+    /// reads accepts no other tool.
+    static let reportingTimerUnit = "fleet-server-status.timer"
+    /// The Mac registry's id for the BotFleet Server service, whose direct route is not remote.
+    static let botFleetServerServiceID = "app.botfleet.server"
+
+    /// The allowlist a row's controls are read from, or nil when none may be read.
+    ///
+    /// Nothing is attached to any row without it: a phone that cannot verify what the helper
+    /// allows offers nothing and says nothing about actions.
+    func usableAllowlist(at now: Date) -> Allowlist? {
+        guard let seen = allowlistSeen, seen.accepted,
+              let reading = readings[SourceKey(host: .server, source: .allowlist, partition: "")],
+              let list = reading.allowlist, list.isTrusted,
+              reading.context.stamp.isCurrent(at: now) else { return nil }
+        return list
+    }
+
+    /// True when the server's report proves that its own reporter stopped.
+    ///
+    /// Elapsed time alone never proves it.  Either the current report says its own timer is
+    /// stopped, or the report is past its window while another producer on the same host has
+    /// published a current reading: the server answered, and its report stopped.
+    func reporterStopProven(status: Reading?, ordered: [Reading], at now: Date) -> Bool {
+        guard let status, status.context.host == .server, status.context.source == .status else { return false }
+        if status.context.stamp.isCurrent(at: now) {
+            return status.subjects.values.contains { subject in
+                guard case .serverUnit(let unit, let scope, let activeState) = subject else { return false }
+                return unit == Self.reportingTimerUnit && scope == "user"
+                    && ["inactive", "failed"].contains(activeState ?? "")
+            }
+        }
+        // A report dated ahead of the phone's clock is a clock problem, not a stopped reporter.
+        guard now.timeIntervalSince(status.context.collected) > status.context.source.freshnessWindow else {
+            return false
+        }
+        return ordered.contains { probe in
+            probe.context.host == .server
+                && probe.context.source != .status
+                // The Operator's own claim is not the server host answering.
+                && probe.context.source != .operatorStatus
+                && probe.context.stamp.isCurrent(at: now)
+        }
+    }
+
+    /// The recovery a row carries: only the stopped reporter's own row, and only when proven.
+    func recovery(for subject: Subject?, in reading: Reading, reporterStopped: Bool) -> ReportRecovery? {
+        guard reporterStopped, reading.context.host == .server, reading.context.source == .status,
+              case .serverUnit(let unit, let scope, _)? = subject,
+              unit == Self.reportingTimerUnit, scope == "user" else { return nil }
+        return .reporterStopped
+    }
+
+    /// The controls a published row carries at `now`.
+    ///
+    /// A runnable control exists only for a verb the verified allowlist names for that exact
+    /// host and target, and only while the row's own reading is current.  Everything the
+    /// design lists as not remote carries its reason and nothing runnable.
+    func projectedControls(
+        row: ReadingRow, subject: Subject?, recovery: ReportRecovery?, allowlist: Allowlist?, at now: Date
+    ) -> [ControlOffer] {
+        guard let subject, let allowlist else { return [] }
+        let isCurrent = row.observation?.isCurrent(at: now) == true
+        switch subject {
+        case .serverUnit(let unit, let scope, _):
+            guard let grant = allowlist.serverUnits.first(where: { $0.name == unit && $0.scope == scope }) else {
+                return []
+            }
+            let name = unitTitle(unit)
+            if recovery != nil {
+                // Only a proven reporter failure offers its narrow repair: the stopped
+                // reporter's own restart and its logs, and nothing else on that row.
+                guard recovery == .reporterStopped else { return [] }
+                var repair: [ControlOffer] = []
+                if grant.verbs.contains("restart") { repair.append(unitOffer("restart", row.id, name)) }
+                repair.append(logsOffer(row.id, name))
+                return repair
+            }
+            guard isCurrent else { return [] }
+            var offers = grant.verbs.map { unitOffer($0, row.id, name) }
+            // Restarting the reporter is the repair for a proven stop, so without proof it
+            // is not offered at all.
+            if unit == Self.reportingTimerUnit { offers.removeAll { $0.id.hasSuffix("/restart") } }
+            offers.append(logsOffer(row.id, name))
+            return offers
+        case .coolifyApplication:
+            // Redeploy is not offered.  The helper redeploys only a Coolify row whose
+            // `type` is an application, whose uuid came from a Coolify label and whose
+            // status is live, and the published row carries none of those three:  it holds
+            // a name, a uuid and a state.  Offering on a guess would put a control on a
+            // database row that the helper can only refuse at plan time.  The subject stays,
+            // so the offer can return when the projection carries the row's type.
+            return []
+        case .macAgent(let label, let state, let installed):
+            if ControlPolicy.namesHogHunter(label) {
+                return [ControlPolicy.offer(
+                    id: "agent/\(row.id)/stop", title: "Stop Hog Hunter", place: "On The Mac",
+                    risk: "Not available on the phone."
+                )]
+            }
+            guard let grant = allowlist.macAgents.first(where: { $0.name == label }) else {
+                return [ControlPolicy.offer(
+                    id: "unlisted/agent/\(row.id)", title: "Start, Stop, Or Restart \(label)",
+                    place: "On The Mac", risk: "Not available on the phone."
+                )]
+            }
+            // The Mac offers lifecycle verbs by what launchd reported, and only for an agent
+            // the report shows installed.
+            guard isCurrent, installed == true else { return [] }
+            let eligible: [String]
+            switch state {
+            case "running": eligible = ["stop", "restart"]
+            case "loaded": eligible = ["start", "stop"]
+            case "unloaded": eligible = ["start"]
+            default: eligible = []
+            }
+            return eligible.filter(grant.verbs.contains).map { macOffer("agent", $0, row.id, label) }
+        case .macService(let id, let state, let ownerStopped):
+            if id == Self.botFleetServerServiceID {
+                return [ControlPolicy.offer(
+                    id: "direct-route/\(row.id)", title: "Start, Stop, Or Restart BotFleet Server",
+                    place: "On The Mac", risk: "Not available on the phone."
+                )]
+            }
+            guard let grant = allowlist.pm2Apps.first(where: { $0.name == id }) else {
+                return [ControlPolicy.offer(
+                    id: "unlisted/service/\(row.id)", title: "Start, Stop, Or Restart \(row.title)",
+                    place: "On The Mac", risk: "Not available on the phone."
+                )]
+            }
+            // A stop the owner asked for is preserved: the phone never starts it again.
+            guard isCurrent, ownerStopped == false else { return [] }
+            let eligible: [String]
+            switch state {
+            case "running", "online", "ok", "healthy": eligible = ["stop", "restart"]
+            case "stopped", "errored", "failed", "degraded": eligible = ["start"]
+            default: eligible = []
+            }
+            return eligible.filter(grant.verbs.contains).map { macOffer("service", $0, row.id, row.title) }
+        case .complianceCell(let needsFix):
+            guard needsFix else { return [] }
+            return [ControlPolicy.offer(
+                id: "grid/\(row.id)/fix", title: "Send Fix To Mac", place: "On The Mac", risk: "Stays on the Mac."
+            )]
+        case .driftTurn:
+            return [ControlPolicy.offer(
+                id: "history/clear", title: "Clear History", place: "On The Mac", risk: "Stays on the Mac."
+            )]
+        case .knob(let key):
+            return [ControlPolicy.offer(
+                id: "knob/\(row.id)/set", title: "Change \(key)", place: "Across The Fleet",
+                risk: "Knob writes stay off the phone."
+            )]
+        case .bearer(let identity):
+            return [ControlPolicy.offer(
+                id: "bearer/\(row.id)/rotate", title: "Rotate \(identity)", place: "On The Mac",
+                risk: "Stays on the Mac."
+            )]
+        case .operatorPause:
+            // Pause Wakes and Resume are not offered: no allowlist the phone reads names a
+            // listener verb, and the design keeps them for the sample until they are scoped.
+            return [
+                ControlPolicy.offer(
+                    id: "test-wake/operator", title: "Test Wake", place: "On The Server", risk: "Stays on the Mac."
+                ),
+                ControlPolicy.offer(
+                    id: "settings/operator", title: "Edit Operator Settings", place: "On The Server",
+                    risk: "Stays on the Mac."
+                ),
+            ]
+        }
+    }
+
+    private func unitOffer(_ verb: String, _ rowID: String, _ name: String) -> ControlOffer {
+        let title: String
+        let risk: String
+        switch verb {
+        case "start":
+            title = "Start \(name)"
+            risk = "Starts \(name) on the server."
+        case "stop":
+            title = "Stop \(name)"
+            risk = "Needs a second tap.\u{00A0} Stops \(name) on the server."
+        default:
+            title = "Restart \(name)"
+            risk = "Stops \(name) on the server and starts it again."
+        }
+        return ControlPolicy.offer(id: "unit/\(rowID)/\(verb)", title: title, place: "On The Server", risk: risk)
+    }
+
+    private func logsOffer(_ rowID: String, _ name: String) -> ControlOffer {
+        ControlPolicy.offer(
+            id: "unit/\(rowID)/logs", title: "Read Logs", place: "On The Server",
+            risk: "Reads the last journal lines of \(name).\u{00A0} Shown once, then discarded."
+        )
+    }
+
+    private func macOffer(_ kind: String, _ verb: String, _ rowID: String, _ name: String) -> ControlOffer {
+        let title: String
+        let risk: String
+        switch verb {
+        case "start":
+            title = "Start \(name)"
+            risk = "Starts \(name) on the Mac."
+        case "stop":
+            title = "Stop \(name)"
+            risk = "Stops \(name) on the Mac."
+        default:
+            title = "Restart \(name)"
+            risk = "Stops \(name) on the Mac and starts it again."
+        }
+        return ControlPolicy.offer(id: "\(kind)/\(rowID)/\(verb)", title: title, place: "On The Mac", risk: risk)
+    }
+
+    /// The Mac's own name for a server unit, where it has one.
+    private func unitTitle(_ unit: String) -> String {
+        switch unit {
+        case Self.reportingTimerUnit: return "Server Report Timer"
+        case "fleet-cli-git-update.timer": return "Fleet Tools Update Timer"
+        default: return unit
+        }
+    }
+
+    /// Server Updates, from what the report and the allowlist genuinely carry.
+    ///
+    /// A row exists only for an update the allowlist names whose unit the server's report
+    /// carries, so its state is the report's own.  Neither reading carries a completion
+    /// receipt, so none is shown: an accepted request alone never settles an update.
+    func updateRows(status: Reading?, allowlist: Allowlist?, at now: Date) -> [ReadingRow] {
+        guard let allowlist, let status, status.context.host == .server, status.context.source == .status else {
+            return []
+        }
+        return allowlist.updates.compactMap { update in
+            let reported = status.subjects.values.first { subject in
+                guard case .serverUnit(let unit, let scope, _) = subject else { return false }
+                return unit == update.unit && scope == update.scope
+            }
+            guard case .serverUnit(_, _, let activeState?)? = reported else { return nil }
+            let detail: String
+            let state: ReadingState
+            switch activeState {
+            case "inactive":
+                detail = "Idle"
+                state = .healthy
+            case "active", "activating", "reloading":
+                detail = "Update Running"
+                state = .healthy
+            case "failed":
+                detail = "Last Run Failed"
+                state = .attention
+            default:
+                detail = "Unknown"
+                state = .unavailable
+            }
+            var row = status.context.row(
+                "server-update-\(update.name)", update.name, detail, state,
+                evidence: [EvidenceField("Unit", update.unit), EvidenceField("Scope", update.scope)]
+            )
+            // The helper refuses a stale report and a busy update.  It treats an inactive or
+            // failed oneshot unit as idle, and the phone reads the same two words.  A
+            // system-scope update runs only through the helper's one approved route, so the
+            // phone offers no other one.
+            let approvedRoute = update.scope != "system"
+                || (update.name == "fleet-cli" && update.unit == "fleet-cli-git-update.service")
+            if status.context.stamp.isCurrent(at: now), approvedRoute,
+               ["inactive", "failed"].contains(activeState) {
+                row.controls = [ControlPolicy.offer(
+                    id: "update/\(row.id)", title: "Run Update", place: "On The Server",
+                    risk: "Starts the \(update.name) update on the server."
+                )]
+            }
+            row.state = row.displayState(at: now)
+            return row
+        }
+    }
+
+    /// About: what the phone is connected to, and the identity and heartbeat readings when
+    /// a publisher sends them.  A phone with any reading is never "No paired host".
+    func aboutRows(ordered: [Reading], at now: Date) -> [ReadingRow] {
+        let macCount = ordered.filter { $0.context.host == .mac }.count
+        let serverCount = ordered.count - macCount
+        let currentCount = ordered.filter { $0.context.stamp.isCurrent(at: now) }.count
+        let reported: String
+        switch (macCount > 0, serverCount > 0) {
+        case (true, true): reported = "The Mac and the server have reported."
+        case (true, false): reported = "The Mac has reported."
+        case (false, true): reported = "The server has reported."
+        case (false, false): reported = ""
+        }
+        let detail = currentCount == 0
+            ? "Connected.\u{00A0} No reading is current."
+            : "Connected.\u{00A0} \(reported)"
+        var connection = ReadingRow(
+            id: "about-connection", title: "Connection", detail: detail,
+            state: currentCount == 0 ? .unavailable : .healthy, source: "This phone"
+        )
+        func readings(_ count: Int) -> String {
+            count == 0 ? "No reading" : (count == 1 ? "1 reading" : "\(count) readings")
+        }
+        connection.evidence = [
+            EvidenceField("Mac", readings(macCount)), EvidenceField("Server", readings(serverCount)),
+        ]
+        let identities = ordered.flatMap { reading in
+            reading.about.map { row -> ReadingRow in
+                var displayed = row
+                displayed.state = row.displayState(at: now)
+                return displayed
+            }
+        }
+        return [connection] + identities
+    }
+
+    /// What a build was made from: versions, hashes, times and commits (design, Readings And
+    /// Projections).  No publisher sends this source yet, so the shape is the contract a
+    /// publisher has to meet, and a field that is not exactly this shape refuses the reading.
+    struct BuildIdentityPayload: Decodable {
+        let schemaVersion: Int
+        let generatedAt: String
+        let product: String?
+        let version: String?
+        let build: String?
+        let commit: String?
+        let commitAt: String?
+        let channel: String?
+        let checkout: Checkout?
+        let contract: String?
+
+        struct Checkout: Decodable {
+            let root: String?
+            let commit: String?
+            let branch: String?
+        }
+
+        func reading(_ context: Context) throws -> Reading {
+            guard schemaVersion == 1 else { throw PublishedReadingError.unsupported }
+            try context.checkTime(generatedAt)
+            func safeLabel(_ value: String?, _ field: String) throws -> String? {
+                guard let value else { return nil }
+                guard let safe = label(value) else {
+                    throw PublishedReadingError.invalidField("build-identity.\(field)")
+                }
+                return safe
+            }
+            func safeIdentifier(_ value: String?, _ field: String) throws -> String? {
+                guard let value else { return nil }
+                guard let safe = identifier(value) else {
+                    throw PublishedReadingError.invalidField("build-identity.\(field)")
+                }
+                return safe
+            }
+            func safeCommit(_ value: String?, _ field: String) throws -> String? {
+                guard let value else { return nil }
+                guard isCommit(value) else { throw PublishedReadingError.invalidField("build-identity.\(field)") }
+                return value
+            }
+
+            let productName = try safeLabel(product, "product")
+            let versionText = try safeLabel(version, "version")
+            let buildText = try safeIdentifier(build, "build")
+            let commitText = try safeCommit(commit, "commit")
+            var committedAt: Date?
+            if let commitAt {
+                guard let date = parseTime(commitAt), date <= context.collected else {
+                    throw PublishedReadingError.invalidField("build-identity.commitAt")
+                }
+                committedAt = date
+            }
+            var channelWord: String?
+            if let channel {
+                guard let word = ["release": "Release", "main": "Main", "lane": "Lane",
+                                  "development": "Development"][channel] else {
+                    throw PublishedReadingError.invalidField("build-identity.channel")
+                }
+                channelWord = word
+            }
+            var contractText: String?
+            if let contract {
+                guard isContractName(contract) else {
+                    throw PublishedReadingError.invalidField("build-identity.contract")
+                }
+                contractText = contract
+            }
+            var checkoutText: String?
+            if let checkout {
+                var folder: String?
+                if let root = checkout.root {
+                    // Only a rooted name the design allows, and only its last component, is
+                    // ever shown.
+                    guard let name = rootedName(root) else {
+                        throw PublishedReadingError.invalidField("build-identity.checkout.root")
+                    }
+                    folder = name
+                }
+                let checkoutCommit = try safeCommit(checkout.commit, "checkout.commit")
+                let branch = try safeIdentifier(checkout.branch, "checkout.branch")
+                if folder != nil || checkoutCommit != nil || branch != nil {
+                    var words = [folder ?? "Checkout"]
+                    if let checkoutCommit { words.append("at \(shortCommit(checkoutCommit))") }
+                    if let branch { words.append("on \(branch)") }
+                    checkoutText = words.joined(separator: " ")
+                }
+            }
+
+            // The Mac's own line: `Muster 0.1.0, Build 202611051530, Commit abc1234`.
+            let head: String?
+            switch (productName, versionText) {
+            case let (product?, version?): head = "\(product) \(version)"
+            case let (product?, nil): head = product
+            case let (nil, version?): head = version
+            case (nil, nil): head = nil
+            }
+            let parts = [
+                head, buildText.map { "Build \($0)" }, commitText.map { "Commit \(shortCommit($0))" }
+            ].compactMap { $0 }
+            var evidence: [EvidenceField] = []
+            if let productName { evidence.append(EvidenceField("Product", productName)) }
+            if let versionText { evidence.append(EvidenceField("Version", versionText)) }
+            if let buildText { evidence.append(EvidenceField("Build", buildText)) }
+            if let commitText { evidence.append(EvidenceField("Commit", commitText)) }
+            if let committedAt { evidence.append(EvidenceField("Committed", formatTime(committedAt))) }
+            if let channelWord { evidence.append(EvidenceField("Source", channelWord)) }
+            if let checkoutText { evidence.append(EvidenceField("Checkout", checkoutText)) }
+            if let contractText { evidence.append(EvidenceField("Contract", contractText)) }
+            let row = context.row(
+                "\(context.host.rawValue)-about-build", context.host == .mac ? "Muster Build" : "Server Build",
+                parts.isEmpty ? "Not Recorded" : parts.joined(separator: ", "), .healthy, evidence: evidence
+            )
+            return Reading(context: context, about: [row])
+        }
+    }
+
+    /// A publisher's heartbeat: when it last reported, and the trust list it holds (design,
+    /// The Spool).  No publisher sends this source as a reading yet, so the shape is the
+    /// contract a publisher has to meet; its trust-list fields name the same facts as the
+    /// helper's signed acknowledgement.
+    struct HeartbeatPayload: Decodable {
+        let schemaVersion: Int
+        let generatedAt: String
+        let publisher: String?
+        let trustListVersion: ReadingInteger?
+        let trustListSHA256: String?
+        let signedByCurrentKey: Bool?
+        let closed: Bool?
+        /// The acknowledgement the schema requires beside the publisher's own trust state:
+        /// the list version the helper holds (null when it holds none), the final refusals
+        /// (always empty until the reopen machinery is settled) and when it acknowledged.
+        let helperTrustListVersion: ReadingInteger?
+        let finalRefusals: [String]
+        let at: String
+
+        enum CodingKeys: String, CodingKey {
+            case schemaVersion, generatedAt, publisher, trustListVersion, trustListSHA256
+            case signedByCurrentKey, closed, helperTrustListVersion, finalRefusals, at
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            // An absent acknowledgement field is not a null one:  a partial heartbeat must
+            // never read as a complete one.
+            guard container.contains(.helperTrustListVersion), container.contains(.finalRefusals),
+                  container.contains(.at) else {
+                throw PublishedReadingError.invalidField("heartbeat.acknowledgement")
+            }
+            schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+            generatedAt = try container.decode(String.self, forKey: .generatedAt)
+            publisher = try container.decodeIfPresent(String.self, forKey: .publisher)
+            trustListVersion = try container.decodeIfPresent(ReadingInteger.self, forKey: .trustListVersion)
+            trustListSHA256 = try container.decodeIfPresent(String.self, forKey: .trustListSHA256)
+            signedByCurrentKey = try container.decodeIfPresent(Bool.self, forKey: .signedByCurrentKey)
+            closed = try container.decodeIfPresent(Bool.self, forKey: .closed)
+            helperTrustListVersion = try container.decodeIfPresent(ReadingInteger.self, forKey: .helperTrustListVersion)
+            finalRefusals = try container.decode([String].self, forKey: .finalRefusals)
+            at = try container.decode(String.self, forKey: .at)
+        }
+
+        func reading(_ context: Context) throws -> Reading {
+            guard schemaVersion == 1 else { throw PublishedReadingError.unsupported }
+            try context.checkTime(generatedAt)
+            guard finalRefusals.isEmpty else {
+                throw PublishedReadingError.invalidField("heartbeat.finalRefusals")
+            }
+            guard let acknowledgedAt = parseTime(at) else {
+                throw PublishedReadingError.invalidField("heartbeat.at")
+            }
+            var publisherName: String?
+            if let publisher {
+                guard let safe = identifier(publisher) else {
+                    throw PublishedReadingError.invalidField("heartbeat.publisher")
+                }
+                publisherName = safe
+            }
+            var hash: String?
+            if let trustListSHA256 {
+                guard isSHA256(trustListSHA256) else {
+                    throw PublishedReadingError.invalidField("heartbeat.trustListSHA256")
+                }
+                hash = trustListSHA256
+            }
+            var evidence: [EvidenceField] = []
+            if let publisherName { evidence.append(EvidenceField("Publisher", publisherName)) }
+            if let version = trustListVersion?.value {
+                evidence.append(EvidenceField("Trust List Version", String(version)))
+            }
+            if let hash { evidence.append(EvidenceField("Trust List Hash", hash)) }
+            if let signedByCurrentKey {
+                evidence.append(EvidenceField("Signed By Current Key", signedByCurrentKey ? "Yes" : "No"))
+            }
+            if let closed { evidence.append(EvidenceField("Closed", closed ? "Yes" : "No")) }
+            evidence.append(EvidenceField(
+                "Helper Trust List Version", helperTrustListVersion.map { String($0.value) } ?? "None"
+            ))
+            evidence.append(EvidenceField("Acknowledged", formatTime(acknowledgedAt)))
+
+            let isMac = context.host == .mac
+            let row = context.row(
+                "\(context.host.rawValue)-about-heartbeat", isMac ? "Bridge" : "Server Publisher",
+                isMac ? "The Mac's bridge last reported \(formatTime(context.collected))."
+                    : "The server's publisher last reported \(formatTime(context.collected)).",
+                .healthy, evidence: evidence
+            )
+            return Reading(context: context, about: [row])
+        }
+    }
+}
+
+// The helper's own name patterns (`fleet-ops-control.py`), mirrored so that a name the
+// helper would refuse never reaches a control.
+private func isAlphanumeric(_ character: Character) -> Bool {
+    guard let code = character.asciiValue else { return false }
+    return (0x41...0x5A).contains(code) || (0x61...0x7A).contains(code) || (0x30...0x39).contains(code)
+}
+
+private func isLowerAlphanumeric(_ character: Character) -> Bool {
+    guard let code = character.asciiValue else { return false }
+    return (0x61...0x7A).contains(code) || (0x30...0x39).contains(code)
+}
+
+private func isLaunchAgentLabel(_ value: String) -> Bool {
+    let characters = Array(value)
+    guard (1...127).contains(characters.count), let first = characters.first, isAlphanumeric(first) else {
+        return false
+    }
+    return characters.dropFirst().allSatisfy { isAlphanumeric($0) || "._-".contains($0) }
+}
+
+private func isPM2Name(_ value: String) -> Bool {
+    let characters = Array(value)
+    guard (1...64).contains(characters.count), let first = characters.first, isLowerAlphanumeric(first) else {
+        return false
+    }
+    return characters.dropFirst().allSatisfy { isLowerAlphanumeric($0) || "._-".contains($0) }
+}
+
+private func isUnitName(_ value: String) -> Bool {
+    let suffix = value.hasSuffix(".service") ? ".service" : (value.hasSuffix(".timer") ? ".timer" : nil)
+    guard let suffix else { return false }
+    let stem = Array(value.dropLast(suffix.count))
+    guard (1...121).contains(stem.count), let first = stem.first, isAlphanumeric(first) else { return false }
+    return stem.dropFirst().allSatisfy { isAlphanumeric($0) || "_.-".contains($0) }
+}
+
+private func isUpdateName(_ value: String) -> Bool {
+    let characters = Array(value)
+    guard (1...64).contains(characters.count), let first = characters.first, isLowerAlphanumeric(first) else {
+        return false
+    }
+    return characters.dropFirst().allSatisfy { isLowerAlphanumeric($0) || $0 == "-" }
+}
+
+private func isCommit(_ value: String) -> Bool {
+    value.count == 40 && value.allSatisfy { $0.isASCII && (($0 >= "0" && $0 <= "9") || ($0 >= "a" && $0 <= "f")) }
+}
+
+private func isSHA256(_ value: String) -> Bool {
+    value.count == 64 && value.allSatisfy { $0.isASCII && (($0 >= "0" && $0 <= "9") || ($0 >= "a" && $0 <= "f")) }
+}
+
+/// A contract name in the fleet's own shape, `muster-reading/1`: lower-case words joined by
+/// hyphens, one slash, and a version without a leading zero.  Nothing else is a name, so no
+/// path can pass as one.
+private func isContractName(_ value: String) -> Bool {
+    let parts = value.split(separator: "/", omittingEmptySubsequences: false)
+    guard parts.count == 2, let word = parts.first, let version = parts.last,
+          let first = word.first, first.isASCII, ("a"..."z").contains(first),
+          word.allSatisfy({ isLowerAlphanumeric($0) || $0 == "-" }),
+          (1...9).contains(version.count), let digit = version.first, digit != "0",
+          version.allSatisfy({ $0.isASCII && $0.isNumber }) else { return false }
+    return true
+}
+
+private func shortCommit(_ value: String) -> String {
+    String(value.prefix(7))
+}
+
+/// The last component of a path under a root the design allows, or nil for anything else.
+/// A component that is empty, `.` or `..`, or holds a backslash is not a rooted name.
+private func rootedName(_ value: String) -> String? {
+    let parts = value.split(separator: "/", omittingEmptySubsequences: false)
+    guard let root = parts.first, ["~", "$CHECKOUT", "$LANES", "$CODE"].contains(String(root)),
+          parts.count > 1, parts.dropFirst().allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".."
+              && !$0.contains("\\") }) else { return nil }
+    return parts.last.flatMap { identifier(String($0)) }
 }
 
 // Matches the publisher's canonical JSON integer bound (2^53 - 1).
@@ -1605,34 +2538,16 @@ private let publishedTimePattern = try! NSRegularExpression(
     pattern: #"\A([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\.([0-9]{1,6}))?(Z|[+-]([0-9]{2}):?([0-9]{2}))\z"#
 )
 
-/// One formatter per format, built once.  A projected row with several timestamps used
-/// to allocate a formatter for each one, and a formatter costs far more than the format
-/// it performs.  The lock keeps the shared instance correct when a projection runs off
-/// the main actor beside another one.
-private let publishedTimeLock = NSLock()
-
-private let publishedInstantFormatter = ISO8601DateFormatter()
-
-private let publishedClockFormatter: DateFormatter = {
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US")
-    formatter.timeZone = TimeZone(identifier: "America/Chicago")
-    formatter.dateFormat = "MMM d, yyyy h:mm a"
-    return formatter
-}()
-
 private func parseTime(_ value: String) -> Date? {
     let text = value as NSString
     guard let parts = publishedTimePattern.firstMatch(in: value, range: NSRange(location: 0, length: text.length))
     else { return nil }
 
     let whole = text.substring(with: parts.range(at: 1)) + "Z"
+    let formatter = ISO8601DateFormatter()
     // The round trip rejects impossible dates that Foundation may normalize.
-    publishedTimeLock.lock()
-    let parsed = publishedInstantFormatter.date(from: whole)
-    let roundTrip = parsed.map { publishedInstantFormatter.string(from: $0) }
-    publishedTimeLock.unlock()
-    guard !whole.hasPrefix("0000-"), let local = parsed, roundTrip == whole else { return nil }
+    guard !whole.hasPrefix("0000-"), let local = formatter.date(from: whole), formatter.string(from: local) == whole
+    else { return nil }
 
     let zone = text.substring(with: parts.range(at: 3))
     var offset = 0
@@ -1658,9 +2573,11 @@ private func parseTime(_ value: String) -> Date? {
 }
 
 private func formatTime(_ date: Date) -> String {
-    publishedTimeLock.lock()
-    defer { publishedTimeLock.unlock() }
-    return publishedClockFormatter.string(from: date)
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US")
+    formatter.timeZone = TimeZone(identifier: "America/Chicago")
+    formatter.dateFormat = "MMM d, yyyy h:mm a"
+    return formatter.string(from: date)
 }
 
 private func bytes(_ value: ReadingInteger?) -> String? {

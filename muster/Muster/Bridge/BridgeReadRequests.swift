@@ -4,22 +4,26 @@ import MusterRemote
 // The Mac answering the phone's read requests (design section 2, Read Requests and Mac Read
 // Budgets).
 //
-// Milestone 1 has two verbs: `refresh-seats` and `refresh-cheap` (services, listener files,
-// place summary). Only such an explicit request counts as the owner asking: not the phone's
-// ETag poll, a widget refresh, Background App Refresh, or anything the hub reports.
+// Milestone 1 has `refresh-seats` and `refresh-cheap` (services, listener files, place summary);
+// Milestone 3 adds `refresh-fleet-view`, `refresh-controls`, and `refresh-recall`. Only such an
+// explicit request counts as the owner asking: not the phone's ETag poll, a widget refresh,
+// Background App Refresh, or anything the hub reports.
 //
 // The budgets are the design's, and a refused ask changes nothing: no nonce is spent, no
 // attempt time moves, and the caller is told why in one stable code.
 //
-// MusterRemote has no read-request document type yet, so this file does not decode a hub blob
-// and does not check a device signature: it decides on an ask that has already been verified
-// and opened, and it still refuses any device that is not on the applied trust list. The gap is
-// recorded in the lane's report.
+// `handleSealedEnvelope` verifies and opens device-signed `muster-read-request/1` blobs through
+// `MusterRemote.ReadRequestEnvelope` (always against `device.requestKey`, never `approvalKey`),
+// then delegates to `handle(_:now:isEnabled:knownDeviceIds:)` so replay and budget enforcement
+// share one code path.
 
 /// A read verb the bridge answers.
 enum BridgeReadVerb: String, CaseIterable, Sendable {
     case refreshCheap = "refresh-cheap"
     case refreshSeats = "refresh-seats"
+    case refreshFleetView = "refresh-fleet-view"
+    case refreshControls = "refresh-controls"
+    case refreshRecall = "refresh-recall"
 }
 
 /// One verified ask: what the phone asked for, from which device, under which nonce and
@@ -37,10 +41,12 @@ enum BridgeReadRefusal: String, Equatable, Sendable {
     case bridgeOff = "bridge_off"
     case unknownDevice = "unknown_device"
     case unknownVerb = "unknown_verb"
+    case invalidEnvelope = "invalid_envelope"
     case expired = "expired"
     case replayed = "replayed"
     case cheapTooSoon = "cheap_too_soon"
     case seatsTooSoon = "seats_too_soon"
+    case fleetViewTooSoon = "fleet_view_too_soon"
     case seatsReadsSpent = "seats_reads_spent"
 }
 
@@ -56,6 +62,8 @@ struct BridgeReadBudgetState: Equatable, Sendable {
     var lastCheapAttemptAt: Date?
     /// The last `refresh-seats` attempt, successful or not.
     var lastSeatsAttemptAt: Date?
+    /// The last `refresh-fleet-view` attempt, successful or not.
+    var lastFleetViewAttemptAt: Date?
     /// How many seat reads the accepted `refresh-seats` ask may still spend.
     var seatsReadsLeft = 0
     /// The nonces already spent, oldest first.
@@ -71,6 +79,44 @@ struct BridgeReadRequests {
 
     init(state: BridgeReadBudgetState = BridgeReadBudgetState()) {
         self.state = state
+    }
+
+    /// Opens and verifies a device-signed, HPKE-sealed `muster-read-request/1` envelope, then
+    /// runs it through the same replay and budget checks as `handle`.
+    mutating func handleSealedEnvelope(
+        _ envelopeBytes: [UInt8],
+        macAgreementPrivateKey: P256Agreement,
+        trustList: SignedTrustList,
+        minimumTrustListVersion: Int64 = 1,
+        now: Date,
+        isEnabled: Bool
+    ) -> BridgeReadOutcome {
+        guard isEnabled else { return .refused(.bridgeOff) }
+        let payload: ReadRequestPayload
+        do {
+            payload = try ReadRequestEnvelope.openAndVerify(
+                envelopeBytes,
+                macAgreementPrivateKey: macAgreementPrivateKey,
+                trustList: trustList,
+                minimumTrustListVersion: minimumTrustListVersion,
+                now: now
+            )
+        } catch ReadRequestEnvelopeError.expired {
+            return .refused(.expired)
+        } catch ReadRequestEnvelopeError.deviceNotAuthorized {
+            return .refused(.unknownDevice)
+        } catch {
+            return .refused(.invalidEnvelope)
+        }
+        let ask = BridgeReadAsk(
+            verb: payload.verb.rawValue,
+            deviceId: payload.deviceId,
+            nonce: payload.nonce,
+            issuedAt: payload.issuedAt.date,
+            expiresAt: payload.expiresAt.date
+        )
+        let knownDeviceIds = Set(trustList.body.devices.map(\.deviceId))
+        return handle(ask, now: now, isEnabled: isEnabled, knownDeviceIds: knownDeviceIds)
     }
 
     /// Decides one ask. A refusal leaves `state` exactly as it was.
@@ -101,6 +147,14 @@ struct BridgeReadRequests {
             }
             state.lastSeatsAttemptAt = now
             state.seatsReadsLeft = BridgeBudgets.seatsReadsPerAsk
+        case .refreshFleetView:
+            if let last = state.lastFleetViewAttemptAt,
+               now.timeIntervalSince(last) < BridgeBudgets.fleetViewMinimumInterval {
+                return .refused(.fleetViewTooSoon)
+            }
+            state.lastFleetViewAttemptAt = now
+        case .refreshControls, .refreshRecall:
+            break
         }
         spend(ask.nonce)
         return .accepted(verb)
@@ -129,6 +183,7 @@ extension BridgeReadRequests {
         self.init(state: BridgeReadBudgetState(
             lastCheapAttemptAt: settings.lastCheapAttemptAt,
             lastSeatsAttemptAt: settings.lastSeatsAttemptAt,
+            lastFleetViewAttemptAt: settings.lastFleetViewAttemptAt,
             seatsReadsLeft: settings.seatsReadsLeft))
     }
 
@@ -137,6 +192,7 @@ extension BridgeReadRequests {
         var updated = settings
         updated.lastCheapAttemptAt = state.lastCheapAttemptAt
         updated.lastSeatsAttemptAt = state.lastSeatsAttemptAt
+        updated.lastFleetViewAttemptAt = state.lastFleetViewAttemptAt
         updated.seatsReadsLeft = state.seatsReadsLeft
         return updated
     }

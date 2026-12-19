@@ -65,7 +65,9 @@ public extension ReadingRow {
         guard controls.contains(action), action.canRun else { return false }
         switch recovery {
         case .reporterStopped:
-            return id == "unit-status" && ["unit/unit-status/restart", "unit/unit-status/logs"].contains(action.id)
+            // The narrow repair is the stopped reporter's own restart and its logs, and a
+            // control id names the row it sits on, so no other row's verb can pass here.
+            return ["unit/\(id)/restart", "unit/\(id)/logs"].contains(action.id)
         case .copyStale:
             return action.id == "refresh-server-copy"
         case .waitingForReport, .unreachable:

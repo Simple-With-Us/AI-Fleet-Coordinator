@@ -127,27 +127,21 @@ enum MacReadingProjections {
 
     // MARK: - Field rules
 
-    /// MusterKit's own rules for the two string shapes a projection may carry, checked before
-    /// anything is written. A value that fails is omitted, so one odd field never costs a
-    /// whole reading: MusterKit's decoder refuses an entire reading for one bad row.
+    /// Delegates to `MusterKit.ProjectionSanitizer` so the Mac and phone share one strict
+    /// allowlist and path-scrubbing contract.
     private enum Field {
-        static let identifierSet = CharacterSet(
-            charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.@")
-        static let labelSet = CharacterSet(
-            charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -_.@():+[]?")
-
-        /// 1 to 140 bytes of letters, digits, `-`, `_`, `.` and `@`; never `.` or `..`.
         static func identifier(_ value: String?) -> String? {
-            guard let value, (1...140).contains(value.utf8.count), value != ".", value != ".." else {
-                return nil
-            }
-            return value.unicodeScalars.allSatisfy(identifierSet.contains) ? value : nil
+            ProjectionSanitizer.identifier(value)
         }
 
-        /// 1 to 140 bytes of the identifier set plus space, `()`, `:`, `+`, `[]` and `?`.
         static func label(_ value: String?) -> String? {
-            guard let value, (1...140).contains(value.utf8.count) else { return nil }
-            return value.unicodeScalars.allSatisfy(labelSet.contains) ? value : nil
+            ProjectionSanitizer.label(value)
+        }
+
+        static func scrubbedLabel(_ value: String?) -> String? {
+            guard let value else { return nil }
+            let scrubbed = ProjectionSanitizer.scrubHostPaths(value)
+            return ProjectionSanitizer.label(scrubbed)
         }
     }
 
@@ -257,7 +251,7 @@ enum MacReadingProjections {
               let stamp = stampText(file.generatedAt, now: now) else { return nil }
         let host = (file.hosts ?? []).first { $0.host == "mac" }
         let rows: [CanonicalValue] = (host?.processes ?? []).compactMap { row in
-            guard let executable = Field.identifier(row.executable) else { return nil }
+            guard let executable = ProjectionSanitizer.basenameIfPath(row.executable) else { return nil }
             var members: [CanonicalMember] = [.init(key: "executable", value: .string(executable))]
             if let pid = row.pid, let value = count(pid) {
                 members.append(.init(key: "pid", value: value))
@@ -417,9 +411,7 @@ enum MacReadingProjections {
 
     /// The Worker's seat health.
     ///
-    /// MusterKit's `worker-health` vocabulary has no word for the Worker's `warn`, so a
-    /// warning seat publishes `unknown` with the Worker's own word in its detail rather than
-    /// being dressed up as a failure. The gap is recorded in the lane's report.
+    /// Emits `warn` directly now that `MusterKit.PublishedReadings` recognizes it as `.attention`.
     static func workerHealth(_ data: Data?, now: Date) -> MacProjection? {
         guard let data, let file = try? JSONDecoder().decode(WorkerHealthFile.self, from: data),
               file.schemaVersion == 1, file.tool == "fleet-worker-health",
@@ -428,17 +420,14 @@ enum MacReadingProjections {
             guard let name = Field.identifier(seat.seat) else { return nil }
             var members: [CanonicalMember] = [.init(key: "name", value: .string(name))]
             let state: String
-            var detail = seat.note
             switch seat.state {
             case "ok": state = "ok"
             case "fail": state = "failed"
-            case "warn":
-                state = "unknown"
-                detail = detail.map { "\($0) (warn)" } ?? "Worker reports warn"
+            case "warn": state = "warn"
             default: state = "unknown"
             }
             members.append(.init(key: "state", value: .string(state)))
-            if let text = Field.label(detail) {
+            if let text = Field.scrubbedLabel(seat.note) {
                 members.append(.init(key: "detail", value: .string(text)))
             }
             return .object(members)
@@ -802,6 +791,10 @@ enum MacBridgeError: Error, Equatable {
     case missingBearerToken
     case badHubURL
     case hubRefused(statusCode: Int)
+    /// The write may or may not have reached the hub (a transport failure or an
+    /// unreadable response), so its outcome is unknown and it must not be
+    /// retried as if the hub had refused it.
+    case hubOutcomeUnknown
 }
 
 /// Seals and signs one projection to every device on the applied trust list.
@@ -829,40 +822,51 @@ struct MacReadingPublisher {
     }
 }
 
-/// Puts sealed envelopes on the hub.
-///
-/// `HubWireClient` has no verb for `POST /v1/envelopes?to=<device-id>`, so this posts through
-/// MusterRemote's own `HubHTTPTransport` and the same hub route the server publisher uses. The
-/// hub sees base64 of an envelope it never parses.
+/// Puts sealed envelopes on the hub through `MusterRemote.HubWireClient`.
 struct MacReadingUploader {
     let baseURL: URL
     let transport: any HubHTTPTransport
     let bearerTokenProvider: @Sendable () -> String?
+    let allowLoopbackHTTP: Bool
+
+    init(
+        baseURL: URL,
+        transport: any HubHTTPTransport,
+        bearerTokenProvider: @escaping @Sendable () -> String?,
+        allowLoopbackHTTP: Bool = false
+    ) {
+        self.baseURL = baseURL
+        self.transport = transport
+        self.bearerTokenProvider = bearerTokenProvider
+        self.allowLoopbackHTTP = allowLoopbackHTTP
+    }
 
     func upload(_ envelope: ReadingEnvelope) async throws {
-        guard let token = bearerTokenProvider()?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !token.isEmpty else {
-            throw MacBridgeError.missingBearerToken
+        let client: HubWireClient
+        do {
+            client = try HubWireClient(
+                baseURL: baseURL,
+                allowLoopbackHTTP: allowLoopbackHTTP,
+                bearerTokenProvider: bearerTokenProvider,
+                transport: transport
+            )
+        } catch {
+            throw MacBridgeError.badHubURL
         }
-        let body = Data(try envelope.encodedBytes()).base64EncodedData()
+        let body = Data(try envelope.encodedBytes())
         for deviceId in envelope.recipients {
-            guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
+            do {
+                _ = try await client.publishEnvelope(to: deviceId, envelopeBlob: body)
+            } catch HubWireError.missingBearerToken {
+                throw MacBridgeError.missingBearerToken
+            } catch HubWireError.insecureBaseURL, HubWireError.badDeviceId {
                 throw MacBridgeError.badHubURL
-            }
-            let prefix = components.path.hasSuffix("/")
-                ? String(components.path.dropLast()) : components.path
-            components.path = prefix + "/v1/envelopes"
-            components.queryItems = [URLQueryItem(name: "to", value: deviceId)]
-            guard let url = components.url else { throw MacBridgeError.badHubURL }
-            let response = try await transport.send(HubHTTPRequest(
-                method: "POST", url: url,
-                headers: [
-                    "Authorization": "Bearer \(token)",
-                    "Content-Type": "text/plain",
-                ],
-                body: body))
-            guard response.statusCode == 200 else {
-                throw MacBridgeError.hubRefused(statusCode: response.statusCode)
+            } catch HubWireError.serverRefusal(let statusCode, _) {
+                throw MacBridgeError.hubRefused(statusCode: statusCode)
+            } catch HubWireError.transportFailure, HubWireError.malformedResponse {
+                throw MacBridgeError.hubOutcomeUnknown
+            } catch {
+                throw MacBridgeError.hubOutcomeUnknown
             }
         }
     }

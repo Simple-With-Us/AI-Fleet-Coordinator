@@ -128,8 +128,8 @@ struct OverviewScreen: View {
                         RouteLink(route: .settings) { Label("Connection Settings", systemImage: "gearshape") }
                     } else {
                         hero(snapshot, issues: issues)
-                        host(.services, label: "Mac", symbol: "desktopcomputer", now: tick.date)
-                        host(.serverStatus, label: "Server", symbol: "server.rack", now: tick.date)
+                        host(.services, label: "Mac", symbol: "desktopcomputer", card: snapshot.mac, now: tick.date)
+                        host(.serverStatus, label: "Server", symbol: "server.rack", card: snapshot.server, now: tick.date)
                     }
                 }
                 followUps
@@ -206,9 +206,9 @@ struct OverviewScreen: View {
         .onDisappear { scrollingIssues = nil }
     }
 
-    /// The open-alert count and the connection line, on one card.  The count badge
-    /// sizes itself to its number, and the two sides stack at accessibility sizes
-    /// so the banner keeps the full width instead of truncating.
+    /// The fleet verdict, the open-alert count and the connection line, on one card.
+    /// The count badge sizes itself to its number, and the two sides stack at
+    /// accessibility sizes so the banner keeps the full width instead of truncating.
     @ViewBuilder private func hero(_ snapshot: CompanionSnapshot, issues: [AttentionItem]) -> some View {
         let badge = Text("\(issues.count)")
             .font(.largeTitle.bold())
@@ -219,11 +219,19 @@ struct OverviewScreen: View {
             .background(issues.isEmpty ? Color.secondary.opacity(0.14) : Color.orange.opacity(0.14),
                         in: RoundedRectangle(cornerRadius: MusterRadius.control, style: .continuous))
         let status = VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
-            Text(issues.isEmpty ? "No Open Alerts" : "Needs Attention").font(.headline)
+            if hasText(snapshot.verdict) {
+                StatusPill(style: verdictStyle(snapshot))
+            }
             if snapshot.connection == .reported && snapshot.units.isEmpty {
                 Text("Awaiting server status").font(.subheadline)
             }
             ConnectionLine(snapshot: snapshot)
+            if showsRefreshedNote(snapshot) {
+                Text(snapshot.refreshedNote)
+                    .font(.caption)
+                    .foregroundStyle(MusterColor.metadata)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         MusterCard {
             if textSize.isAccessibilitySize {
@@ -242,6 +250,34 @@ struct OverviewScreen: View {
         .listRowInsets(EdgeInsets(top: MusterSpacing.xSmall, leading: MusterSpacing.large,
                                   bottom: MusterSpacing.xSmall, trailing: MusterSpacing.large))
         .listRowSeparator(.hidden)
+    }
+
+    /// The fleet verdict as the card's status.  The tone follows the two place
+    /// states, so the word and the tint can never disagree about the fleet, and a
+    /// snapshot that holds no verdict stays neutral instead of claiming a healthy
+    /// fleet.  The symbol carries the same meaning as the tint, never the tint alone.
+    private func verdictStyle(_ snapshot: CompanionSnapshot) -> MusterStatusStyle {
+        if snapshot.verdict == "No Fleet Verdict" {
+            return MusterStatusStyle(tone: .neutral, symbol: "questionmark.circle", title: snapshot.verdict)
+        }
+        let states = [snapshot.mac.state, snapshot.server.state]
+        if states.contains(.attention) {
+            return MusterStatusStyle(tone: .attention, symbol: "exclamationmark.circle", title: snapshot.verdict)
+        }
+        if states.contains(.unavailable) {
+            return MusterStatusStyle(tone: .neutral, symbol: "minus.circle", title: snapshot.verdict)
+        }
+        return MusterStatusStyle(tone: .healthy, symbol: "checkmark.circle", title: snapshot.verdict)
+    }
+
+    /// The report note, shown only when it says something the connection line does not.
+    private func showsRefreshedNote(_ snapshot: CompanionSnapshot) -> Bool {
+        hasText(snapshot.refreshedNote) && snapshot.refreshedNote != snapshot.banner
+    }
+
+    /// Whether a snapshot string holds anything to read, without trimming it.
+    private func hasText(_ text: String) -> Bool {
+        text.contains(where: { !$0.isWhitespace })
     }
 
     @ViewBuilder private var followUps: some View {
@@ -294,7 +330,7 @@ struct OverviewScreen: View {
         }
     }
 
-    private func host(_ panel: PhoneDestination, label: String, symbol: String, now: Date) -> some View {
+    private func host(_ panel: PhoneDestination, label: String, symbol: String, card: PlaceCard, now: Date) -> some View {
         let rows = panel == .services ? store.snapshot.services + store.snapshot.agents : store.snapshot.units
         let oldest = rows.compactMap(\.observation).min { $0.collectedAt < $1.collectedAt }
         let affected = rows.filter { $0.displayState(at: now) != .healthy }.count
@@ -303,30 +339,60 @@ struct OverviewScreen: View {
                 .resizable().scaledToFit()
                 .frame(width: 26, height: 24)
                 .foregroundStyle(.tint).accessibilityHidden(true)
-            Group {
-                if textSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
+            VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
+                Group {
+                    if textSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
+                            HStack(spacing: MusterSpacing.medium) {
+                                icon
+                                Text(label).font(.headline)
+                            }
+                            // Keep the entire row width for the count and age at large sizes.
+                            hostStatus(affected, total: rows.count, oldest: oldest, now: now)
+                        }
+                    } else {
                         HStack(spacing: MusterSpacing.medium) {
                             icon
-                            Text(label).font(.headline)
+                            Text(label).font(.headline).layoutPriority(1)
+                            Spacer(minLength: 0)
+                            hostStatus(affected, total: rows.count, oldest: oldest, now: now)
                         }
-                        // Keep the entire row width for the count and age at large sizes.
-                        hostStatus(affected, total: rows.count, oldest: oldest, now: now)
-                    }
-                } else {
-                    HStack(spacing: MusterSpacing.medium) {
-                        icon
-                        Text(label).font(.headline).layoutPriority(1)
-                        Spacer(minLength: 0)
-                        hostStatus(affected, total: rows.count, oldest: oldest, now: now)
                     }
                 }
+                // The place card's own words, so the row says what the Mac's card says.
+                placeLine(card)
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
         }
         .accessibilityIdentifier("overview.host.\(panel.id)")
+    }
+
+    /// The place card's line and source under the host row, in the Mac's words.  A place
+    /// that is not healthy says so with a symbol beside its text, so the state never
+    /// rests on the tint alone, and every size wraps the line instead of cutting it.
+    @ViewBuilder private func placeLine(_ card: PlaceCard) -> some View {
+        let text = [card.line, card.source].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
+        if hasText(text) {
+            if card.state == .healthy {
+                Text(text)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(MusterColor.metadata)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Label {
+                    Text(text)
+                } icon: {
+                    Image(systemName: card.state.systemImage)
+                        .foregroundStyle(MusterStatusStyle(card.state).tone.legible)
+                        .accessibilityHidden(true)
+                }
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(MusterColor.metadata)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     private func hostStatus(_ affected: Int, total: Int, oldest: ObservationStamp?, now: Date) -> some View {

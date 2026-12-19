@@ -177,6 +177,9 @@ final class BridgePublisherTests: XCTestCase {
         XCTAssertEqual(snapshot.history.count, 4)
         XCTAssertEqual(snapshot.agents.first?.state, .healthy)
         XCTAssertEqual(snapshot.agents.dropFirst().first?.state, .attention, "installed and not loaded")
+        XCTAssertEqual(snapshot.tools.first { $0.id == "mac-worker-AG" }?.state, .healthy)
+        XCTAssertEqual(snapshot.tools.first { $0.id == "mac-worker-CODEX" }?.state, .attention)
+        XCTAssertEqual(snapshot.tools.first { $0.id == "mac-worker-CLAUDE" }?.state, .attention)
     }
 
     func testNoPathLeavesTheMacInAProjection() throws {
@@ -287,16 +290,35 @@ final class BridgePublisherTests: XCTestCase {
 
     private struct StubTransport: HubHTTPTransport {
         func send(_ request: HubHTTPRequest) async throws -> HubHTTPResponse {
-            HubHTTPResponse(statusCode: 200, body: Data("{\"ok\":true}".utf8))
+            let device = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "to" }?.value ?? ""
+            return HubHTTPResponse(
+                statusCode: 200,
+                body: Data(#"{"ok":true,"id":1,"device_id":"\#(device)"}"#.utf8))
+        }
+    }
+
+    private struct FailingTransport: HubHTTPTransport {
+        struct Offline: Error {}
+
+        func send(_ request: HubHTTPRequest) async throws -> HubHTTPResponse {
+            throw Offline()
         }
     }
 
     private final class RecordingTransport: HubHTTPTransport, @unchecked Sendable {
         private(set) var requests: [HubHTTPRequest] = []
+        private var nextId: Int64 = 1
 
         func send(_ request: HubHTTPRequest) async throws -> HubHTTPResponse {
             requests.append(request)
-            return HubHTTPResponse(statusCode: 200, body: Data("{\"ok\":true}".utf8))
+            let device = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "to" }?.value ?? ""
+            let id = nextId
+            nextId += 1
+            return HubHTTPResponse(
+                statusCode: 200,
+                body: Data(#"{"ok":true,"id":\#(id),"device_id":"\#(device)"}"#.utf8))
         }
     }
 
@@ -349,5 +371,64 @@ final class BridgePublisherTests: XCTestCase {
                 && $0.headers["Authorization"] == "Bearer fixture-token"
         })
         XCTAssertEqual(BridgeSettingsStore(defaults: defaults).load().lastPublishAt, now)
+    }
+
+    func testUploaderRejectsPlainHTTPByDefault() async throws {
+        let projection = try XCTUnwrap(
+            MacReadingProjections.build(from: contents(), now: now).first { $0.source == "mac-agents" })
+        let signingKey = P256SigningKey()
+        let readingKey = P256.KeyAgreement.PrivateKey()
+        let publisher = MacReadingPublisher(
+            trustList: try makeTrustList(readingKey: readingKey), signingKey: signingKey)
+        let envelope = try publisher.envelope(
+            for: projection, publishedAt: try XCTUnwrap(ReportTimestamp(text: text(0))))
+        let uploader = MacReadingUploader(
+            baseURL: URL(string: "http://hub.example.com")!,
+            transport: StubTransport(),
+            bearerTokenProvider: { "fixture-token" })
+        do {
+            try await uploader.upload(envelope)
+            XCTFail("Expected badHubURL for plain HTTP")
+        } catch let error as MacBridgeError {
+            XCTAssertEqual(error, .badHubURL)
+        }
+    }
+
+    func testUploaderReportsTransportFailureAsOutcomeUnknown() async throws {
+        let projection = try XCTUnwrap(
+            MacReadingProjections.build(from: contents(), now: now).first { $0.source == "mac-agents" })
+        let signingKey = P256SigningKey()
+        let readingKey = P256.KeyAgreement.PrivateKey()
+        let publisher = MacReadingPublisher(
+            trustList: try makeTrustList(readingKey: readingKey), signingKey: signingKey)
+        let envelope = try publisher.envelope(
+            for: projection, publishedAt: try XCTUnwrap(ReportTimestamp(text: text(0))))
+        let uploader = MacReadingUploader(
+            baseURL: URL(string: "https://hub.example.com")!,
+            transport: FailingTransport(),
+            bearerTokenProvider: { "fixture-token" })
+        do {
+            try await uploader.upload(envelope)
+            XCTFail("Expected hubOutcomeUnknown for a transport failure")
+        } catch let error as MacBridgeError {
+            XCTAssertEqual(error, .hubOutcomeUnknown)
+        }
+    }
+
+    func testProcessExecutablePathIsSanitizedToBasename() throws {
+        var c = MacReportContents()
+        c.appProcesses = data("""
+        {"schemaVersion":1,"tool":"fleet-app-processes","generatedAt":"\(text(60))",
+         "hosts":[
+           {"host":"mac","processes":[
+             {"pid":101,"executable":"/usr/local/bin/node","state":"running","matchedBy":"pm2"}
+           ]}
+         ]}
+        """)
+        let proj = try XCTUnwrap(
+            MacReadingProjections.build(from: c, now: now).first { $0.source == "app-processes" })
+        let text = String(decoding: proj.payload, as: UTF8.self)
+        XCTAssertTrue(text.contains("\"executable\":\"node\""))
+        XCTAssertFalse(text.contains("/usr/local/bin/"))
     }
 }

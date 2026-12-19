@@ -20,8 +20,9 @@ Dependencies:  Foundation and the system CryptoKit on Apple platforms.  The `s
 | `SignedAnswers.swift` | The signed answer envelope and bodies of spec section 13, the canonical plan objects, and the phone's plan check. |
 | `Sealing.swift` | HPKE sealing built from CryptoKit primitives. |
 | `ReadingEnvelope.swift` | `muster-reading/1` envelope verification and HPKE opening, `muster-pub/1` signed heartbeats with trust-list contradiction detection, and `ReadingAdmissionGuard` replay protection. |
+| `ReadRequestEnvelope.swift` | `muster-read-request/1` device-signed, HPKE-sealed read-request envelopes verified against `device.requestKey` (never `approvalKey`) with 2-minute lifetime and trust-list checks. |
 | `HubClient.swift` | The helper-level hub client protocol and its request and response types only. |
-| `HubWireClient.swift` | The typed Muster Hub HTTP wire client matching `scripts/muster_hub/app.py` over an injectable `HubHTTPTransport` protocol (no URLSession or live networking). |
+| `HubWireClient.swift` | The typed Muster Hub HTTP wire client matching `scripts/muster_hub/app.py` (including envelope publish, job claim, heartbeat, and trust-chain publish) over an injectable `HubHTTPTransport` protocol (no URLSession or live networking). |
 | `RefusalWords.swift` | The typed refusal vocabulary:  error codes, `plan_refused` reasons, `chain_refused` reasons, outcomes. |
 
 ## Spec-ambiguity choices (fail closed)

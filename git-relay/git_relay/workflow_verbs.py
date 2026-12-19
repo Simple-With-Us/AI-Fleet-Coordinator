@@ -203,6 +203,11 @@ def _installation_binding(item):
 
 
 COMPARE_FILES_CAP = 300  # GitHub returns at most 300 files from the compare endpoint
+# A ref create is weighed by the commits it introduces, so its workflow-touch proof reads
+# every introduced commit's own file list.  That scan is bounded:  at most this many
+# introduced commits are read one by one (the compare answer itself lists at most 250).
+# A longer range is not proven commit by commit, and the complete two-tree proof decides.
+INTRODUCED_COMMITS_CAP = 100
 # Fixed public refusal for an unverifiable workflow-touch pre-read.  The hosted
 # front maps exactly this fixed string to a caller-visible reason, so keep it
 # byte-stable:  rewording it silently returns callers to a bare relay_refused.
@@ -1688,6 +1693,159 @@ class WorkflowVerbs(
         except Exception:
             raise Unknown("own App credential unavailable") from None
         return token
+
+    def _bearer_for_ref_create(self, repo, branch, sha):
+        """Bearer for a wf_branch_create ref create at sha.
+
+        The default token is least permission. GitHub refuses a ref create that
+        introduces a change under .github/workflows/* unless the token also holds
+        workflows:write, so read what the new ref will introduce first and mint the
+        extra scope only when that touches the directory:  the introduced commit
+        range (default branch tip...sha), every introduced commit's own file list
+        included, because an edit a later commit reverts still makes the provider
+        refuse the create.  The complete two-tree diff is the fallback for a range
+        that cannot be read, never the first answer.  The default branch itself is
+        refused here, as the ref-move verb refuses it.  Fail closed: an unverifiable
+        proof writes nothing.  Still bounded by the seat ceiling.  A handle with no
+        minter keeps its own bearer.
+        """
+        elevation = getattr(self, "_elevation", None)
+        if elevation is None:
+            return self.bearer
+        minter, app_slug, ceiling = elevation
+
+        def read(path):
+            try:
+                return self._get(path)
+            except RelayGitHubError as exc:
+                if exc.code == "response_too_large":
+                    # Size will not shrink on retry: a definite, non-retryable refusal,
+                    # unlike a transient pre-read failure. Fails closed, nothing written.
+                    raise Refused(TOO_LARGE_TO_VERIFY) from None
+                if exc.status in (0, 408) or exc.status >= 500:
+                    raise PreReadUnavailable(
+                        "branch create pre-read unavailable; no write attempted"
+                    ) from None
+                raise
+
+        # A repository answer the relay cannot use is an unavailable pre-read, never a
+        # bare upstream 502:  the server holds a write's idempotency key as unknown for
+        # any 5xx raised during a write, and nothing was written here.
+        repository = read(f"/repos/{repo}")
+        if not isinstance(repository, dict):
+            raise PreReadUnavailable("branch create pre-read unavailable; no write attempted")
+        default_branch = repository.get("default_branch")
+        if _is_default_branch(branch, default_branch):
+            raise Refused("default branch mutation refused")
+        # The provider's own answer names the base:  the ref it returns must be the
+        # default branch that was asked for, and its object must be a commit sha, or
+        # the proof has no base and nothing is written.
+        tip = read(f"/repos/{repo}/git/ref/heads/{quote(default_branch, safe='/')}")
+        if _provider_ref_branch(tip) != default_branch:
+            raise Refused(TOO_LARGE_TO_VERIFY)
+        object_sha = tip["object"].get("sha") if isinstance(tip.get("object"), dict) else None
+        if not isinstance(object_sha, str) or not _SHA.fullmatch(object_sha):
+            raise Refused(TOO_LARGE_TO_VERIFY)
+        touches = self._introduced_range_touches_workflows(read, repo, object_sha, sha)
+        if touches is None:
+            touches = self._base_changes_touch_workflows_via_trees(
+                read, repo, head_sha=sha, base_sha=object_sha
+            )
+        if not touches:
+            return self.bearer
+        required = dict(SPECS["wf_branch_create"][0])
+        required["workflows"] = "write"
+        required.setdefault("metadata", "read")
+        if _perm_within_ceiling(required, ceiling):
+            raise CeilingDenied("seat permission ceiling insufficient")
+        try:
+            token, _ = minter.token_for(app_slug, repo, required)
+        except RelayGitHubError as exc:
+            if exc.code == "repository_moved":
+                raise
+            raise Unknown("own App credential unavailable") from None
+        except AppTokenError:
+            raise
+        except Exception:
+            raise Unknown("own App credential unavailable") from None
+        return token
+
+    def _introduced_range_touches_workflows(self, read, repo, base_sha, head_sha):
+        """True or False when the introduced commit range proves the workflow-touch answer.
+
+        The provider weighs a ref create by the commits it introduces, not only by the
+        trees at its two ends:  an introduced commit that changed .github/workflows/*
+        and a later one that reverted it leaves the head tree identical to the base
+        tree and is still refused without workflows:write.  So the range is read
+        first - the compare answer's net file list, then every introduced commit's
+        own file list - and the complete two-tree proof stays the fallback for a
+        range that cannot be read.  None means the range did not prove the answer:
+        an unreadable or malformed compare, a truncated range or commit file list, or
+        more introduced commits than the bounded scan reads.  A transport failure
+        still raises:  an unverifiable read writes nothing.
+        """
+
+        def touches(row):
+            for key in ("filename", "previous_filename"):
+                name = row.get(key)
+                if isinstance(name, str) and name.startswith(".github/workflows/"):
+                    return True
+            return False
+
+        try:
+            data = read(f"/repos/{repo}/compare/{base_sha}...{head_sha}")
+        except Refused as exc:
+            if str(exc) != TOO_LARGE_TO_VERIFY:
+                raise
+            return None
+        if not isinstance(data, dict):
+            return None
+        files, commits, total = data.get("files"), data.get("commits"), data.get("total_commits")
+        if not isinstance(files, list) or not isinstance(commits, list):
+            return None
+        # The compare lists at most 250 commits:  a total beyond the array means the
+        # range is truncated, and a total the relay cannot read means it cannot tell.
+        if (
+            len(commits) > INTRODUCED_COMMITS_CAP
+            or isinstance(total, bool)
+            or not isinstance(total, int)
+            or total > len(commits)
+        ):
+            return None
+        for row in files:
+            if not isinstance(row, dict):
+                return None
+            if touches(row):
+                return True
+        # A full compare page without a touch proves nothing, exactly as in the ref move.
+        if len(files) >= COMPARE_FILES_CAP:
+            return None
+        for row in commits:
+            commit_sha = row.get("sha") if isinstance(row, dict) else None
+            if not isinstance(commit_sha, str) or not _SHA.fullmatch(commit_sha):
+                return None
+            try:
+                commit = read(f"/repos/{repo}/commits/{commit_sha}")
+            except Refused as exc:
+                if str(exc) != TOO_LARGE_TO_VERIFY:
+                    raise
+                return None
+            # The answer must itself be the commit that was asked for.
+            if not isinstance(commit, dict) or commit.get("sha") != commit_sha:
+                return None
+            commit_files = commit.get("files")
+            if not isinstance(commit_files, list):
+                return None
+            for crow in commit_files:
+                if not isinstance(crow, dict):
+                    return None
+                if touches(crow):
+                    return True
+            # A commit's file list is one capped response too:  a full page without a
+            # touch proves nothing.
+            if len(commit_files) >= COMPARE_FILES_CAP:
+                return None
+        return False
 
     @staticmethod
     def _tree_rows(read, repo, ref_sha):
@@ -4465,11 +4623,12 @@ class WorkflowVerbs(
         _only(args, ("repo", "branch", "sha"))
         branch, sha = _ref(args, "branch"), _sha(args, "sha")
         # Creation only: GitHub refuses an existing ref; never force/update/delete.
+        bearer = self._bearer_for_ref_create(repo, branch, sha)
         result = self.client._call(
             "POST",
             f"/repos/{repo}/git/refs",
             {"ref": "refs/heads/" + branch, "sha": sha},
-            bearer=self.bearer,
+            bearer=bearer,
         )
         if (
             not isinstance(result, dict)

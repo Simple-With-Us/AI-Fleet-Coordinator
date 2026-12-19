@@ -44,6 +44,7 @@ from simple_tools import wake_service as SVC
 from simple_tools import zcode_wake as ZCW
 from simple_tools.tests import test_antigravity_wake as TAG
 from simple_tools.tests import test_codex_wake as TCX
+from simple_tools.tests import test_grok_wake as TGW
 from simple_tools.tests import test_minimax_wake as TMM
 from simple_tools.tests import test_muse_wake_delivery as TMW
 from simple_tools.tests import test_opencode_wake as TOC
@@ -317,17 +318,26 @@ class OwnSeatDeliveryTests(TWR.Base):
                     self.assertNotIn(SENDER, " ".join(argv))
                     self.assertNotIn("sender_letter", " ".join(argv))
 
-    def test_grok_has_no_own_host_delivery_and_sends_nothing_for_a_local_chat(self) -> None:
-        # GROK reaches a chat only on the Mac.  A chat on the router's own host is refused, with
-        # nothing sent anywhere, so there is no local text to carry the field.
+    def test_grok_delivers_a_chat_on_the_routers_own_host_and_sends_nothing_over_ssh(self) -> None:
+        # GROK reaches a Mac chat over ssh and a chat on the router's own host here (AFC-1047),
+        # so a local chat still produces no ssh request at all.
         ssh = FakeSsh()
         env = {"HOME": str(self.home), "PATH": "/usr/bin:/bin"}
-        with mock.patch.dict(CW.deliver_remote.__kwdefaults__, {"runner": ssh}):
+        sent: list[dict[str, Any]] = []
+
+        def deliver_request(request: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+            sent.append(request)
+            return {"delivery": {"outcome": "sent", "route": "grok-server", "ack": "unknown", "code": "", "note": ""}}
+
+        with mock.patch.dict(CW.deliver_remote.__kwdefaults__, {"runner": ssh}), mock.patch.object(
+            GW, "deliver_request", deliver_request
+        ):
             platform = GW.router_platform(env, {**GW.DEFAULTS, "mac_ssh": "mac-host"})
             target = WR.Target(session_id("GROK", TARGET), letter=TARGET, host="server", generation=1)
             delivery = platform.deliver(target, wake_for("GROK"), "")
-        self.assertEqual((delivery.outcome, delivery.code), ("refused", "unknown-host"))
+        self.assertEqual((delivery.outcome, delivery.route), ("sent", "grok-server"))
         self.assertEqual(ssh.calls, [])
+        self.assertEqual(len(sent), 1)
 
     # 3. Wire:  each platform's own-host delivery.  The fixtures are the platform's own tests'.
 
@@ -402,6 +412,36 @@ class OwnSeatDeliveryTests(TWR.Base):
         self.assertEqual(len(case.calls), 1)
         return repr((case.calls[0], case.inputs[0]))
 
+    def local_grok(self) -> str:
+        """A server chat of GROK, injected through the platform's own server route."""
+        case = self.fixture(TGW.GrokWake, "setUp")
+        proc = case._spawn_grok()
+        case._active(proc.pid)
+        # An idle chat:  its last turn ended, so the server route injects.  Turn history that cannot
+        # be read is refused as `turn-unknown`, which test_grok_wake pins;  this fixture is a chat
+        # that is known to be idle, the same one that module's own injection test writes.
+        folder = Path(case.tmp) / ".grok" / "sessions" / "cwd" / TGW.SID
+        folder.mkdir(parents=True)
+        (folder / "events.jsonl").write_text(
+            json.dumps({"type": "turn_started", "ts": "2026-12-02T06:50:14Z"}) + "\n"
+            + json.dumps({"type": "turn_ended", "ts": "2026-12-02T06:51:14Z"}) + "\n"
+        )
+        seen: list[tuple[int, str]] = []
+
+        def inject(pid: int, text: str) -> bool:
+            seen.append((pid, text))
+            return True
+
+        answer = GW.deliver_request(
+            TGW.request(host="server", sender_letter=SENDER),
+            env=case.env,
+            runner=TGW.Drive([TGW.row()]),
+            injector=inject,
+        )
+        self.assertEqual(answer["delivery"]["outcome"], "sent", answer)
+        self.assertEqual(len(seen), 1)
+        return repr(seen[0][1])
+
     def local_zcode(self) -> str:
         case = self.fixture(TZC.Base, "setUp")
         wake = WR.Wake(
@@ -426,13 +466,15 @@ class OwnSeatDeliveryTests(TWR.Base):
             "AG": self.local_ag,
             "CLAUDE": self.local_claude,
             "CODEX": self.local_codex,
+            "GROK": self.local_grok,
             "MC": self.local_mc,
             "MM": self.local_mm,
             "OPENCODE": self.local_opencode,
             "ZC": self.local_zcode,
         }
-        # GROK has no own-host delivery (test above);  a platform added later needs its fixture here.
-        self.assertEqual(sorted(local), sorted(set(SVC.BUILDERS) - {"GROK"}))
+        # Every platform in the table has an own-host route now (GROK's server route is AFC-1047);
+        # a platform added later needs its fixture here.
+        self.assertEqual(sorted(local), sorted(SVC.BUILDERS))
         for seat, run in local.items():
             with self.subTest(seat=seat):
                 text = run()

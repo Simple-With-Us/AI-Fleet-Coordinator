@@ -194,6 +194,29 @@ class ReviewBranchWiringTests(unittest.TestCase):
                 self.assertEqual(calls, ["GET", "GET"])
 
     def test_malformed_or_uncertain_write_is_held_without_replay(self):
+        # The verb proves its workflow-touch question with pre-reads before it writes
+        # (AFC-1061), so only the create itself is malformed or uncertain here.
+        base = "b" * 40
+        tree = {
+            "sha": "c" * 40,
+            "truncated": False,
+            "tree": [{"type": "blob", "path": "src/a.py", "sha": "1" * 40, "mode": "100644"}],
+        }
+        reads = {
+            f"/repos/{REPO}": {"default_branch": "main"},
+            f"/repos/{REPO}/git/ref/heads/main": {
+                "ref": "refs/heads/main",
+                "object": {"sha": base},
+            },
+            f"/repos/{REPO}/compare/{base}...{SHA}": {
+                "files": [],
+                "commits": [{"sha": SHA}],
+                "total_commits": 1,
+            },
+            f"/repos/{REPO}/commits/{SHA}": {"sha": SHA, "files": []},
+            f"/repos/{REPO}/git/commits/{SHA}": {"sha": SHA, "tree": {"sha": "c" * 40}},
+            f"/repos/{REPO}/git/commits/{base}": {"sha": base, "tree": {"sha": "c" * 40}},
+        }
         for reply in [{}, {"id": True}, RelayGitHubError(503, "private")]:
             with tempfile.TemporaryDirectory() as tmp:
                 seats = json.dumps(
@@ -211,6 +234,8 @@ class ReviewBranchWiringTests(unittest.TestCase):
 
                 def call(method, path, payload=None, bearer=None):
                     client.calls.append((method, path, payload, bearer))
+                    if method == "GET":
+                        return tree if "/git/trees/" in path else reads[path]
                     if isinstance(reply, Exception):
                         raise reply
                     return reply
@@ -229,4 +254,42 @@ class ReviewBranchWiringTests(unittest.TestCase):
                     (status, body["outcome"], body["retryable"]), (502, "unknown", False)
                 )
                 self.assertEqual(r.handle(TOKEN, "wf_branch_create", args)[0], 409)
-                self.assertEqual(len(client.calls), 1)
+                self.assertEqual(len([c for c in client.calls if c[0] == "POST"]), 1)
+                self.assertTrue(all(c[0] == "GET" for c in client.calls[:-1]), client.calls)
+
+    def test_malformed_repository_preread_is_retryable_not_an_unknown_write(self):
+        # A repository payload the relay cannot use is an unavailable pre-read:  nothing
+        # was written, so the idempotency key is released and the create can be retried.
+        with tempfile.TemporaryDirectory() as tmp:
+            seats = json.dumps(
+                {
+                    "swu-wise": {
+                        "token": TOKEN,
+                        "actions": ["wf_branch_create"],
+                        "repos": [REPO],
+                        "app_slug": "swu-wise",
+                        "mint_permissions": {"contents": "write", "metadata": "read"},
+                    }
+                }
+            )
+            client = Client()
+
+            def call(method, path, payload=None, bearer=None):
+                client.calls.append((method, path, payload, bearer))
+                return ["not", "a", "repository", "object"]
+
+            client._call = call
+            r = Relay(
+                SeatPolicy(seats),
+                client,
+                AuditLog(os.path.join(tmp, "a.jsonl")),
+                app_minter=Minter(),
+                workflow_verbs_enabled=True,
+            )
+            args = {"repo": REPO, "branch": "wise/x", "sha": SHA}
+            for _ in range(2):
+                status, body = r.handle(TOKEN, "wf_branch_create", args)
+                self.assertEqual((status, body["retryable"]), (503, True))
+                self.assertNotIn("outcome", body)
+            # Both attempts reached the pre-read:  the key was never held as unknown.
+            self.assertEqual([c[0] for c in client.calls], ["GET", "GET"])
