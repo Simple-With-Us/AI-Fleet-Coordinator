@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-18 21:26 CST · timezone America/Chicago_
+_Generated 2026-12-18 22:22 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-18
 
-*119 PRs merged · 76 issues opened · 83 issues closed*
+*125 PRs merged · 78 issues opened · 87 issues closed*
 
 ### Merged PRs
 
@@ -47,6 +47,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Grok Bot` [#3179](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3179): Fix RAG diet excluded-doc hold warning false positives _(by jaywedgeworth22)_
 - **AFC** [#3180](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3180): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** [#3181](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3181): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** [#3182](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3182): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Codex` [#2469](https://github.com/Simple-With-Us/BotFleet/pull/2469): Relay Native Mac Approvals to a Dual-Paired iPhone _(by jaywedgeworth22)_
 - **BF** `Codex` [#2472](https://github.com/Simple-With-Us/BotFleet/pull/2472): Preview a Chat PDF With Quick Look on Mac _(by jaywedgeworth22)_
 - **BF** `Codex` [#2477](https://github.com/Simple-With-Us/BotFleet/pull/2477): Preview Mermaid Flowcharts and Save SVG on Mac and iPhone _(by jaywedgeworth22)_
@@ -116,10 +117,14 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [#2543](https://github.com/Simple-With-Us/BotFleet/pull/2543): Save Original Attached Images From Mac and iPhone Previews _(by jaywedgeworth22)_
 - **BF** `Codex` [#2544](https://github.com/Simple-With-Us/BotFleet/pull/2544): Restore Mac Bot Shortcuts and Quick Switcher Dismissal _(by jaywedgeworth22)_
 - **BF** `Codex` [#2545](https://github.com/Simple-With-Us/BotFleet/pull/2545): Send Apple Chat Source Files as Plain Text _(by jaywedgeworth22)_
+- **BF** `Codex` [#2546](https://github.com/Simple-With-Us/BotFleet/pull/2546): Continue Verified — Conversations in the Mac Window _(by jaywedgeworth22)_
 - **BF** `Codex` [#2547](https://github.com/Simple-With-Us/BotFleet/pull/2547): Show Room Members and Reply Rules Before Sending _(by jaywedgeworth22)_
 - **BF** `Codex` [#2548](https://github.com/Simple-With-Us/BotFleet/pull/2548): Preview Text From the Paired Conversation _(by jaywedgeworth22)_
 - **BF** `Codex` [#2549](https://github.com/Simple-With-Us/BotFleet/pull/2549): Send a Text File With a Paired iPhone Message _(by jaywedgeworth22)_
 - **BF** `Codex` [#2550](https://github.com/Simple-With-Us/BotFleet/pull/2550): Save Recording Corrections and Notes in Standalone Mac Chats _(by jaywedgeworth22)_
+- **BF** `Codex` [#2551](https://github.com/Simple-With-Us/BotFleet/pull/2551): Protect iPhone Recording Corrections From Concurrent Edits _(by jaywedgeworth22)_
+- **BF** `Codex` [#2552](https://github.com/Simple-With-Us/BotFleet/pull/2552): Reply to a Message in a Hosted Room on Mac and iPhone _(by jaywedgeworth22)_
+- **BF** `Codex` [#2554](https://github.com/Simple-With-Us/BotFleet/pull/2554): Prevent Replay When ACP Prompt Delivery Is Unconfirmed _(by jaywedgeworth22)_
 - **C** `OpenCode` [#456](https://github.com/Simple-With-Us/Clutch/pull/456): C-191: projects hold threads from every coding tool _(by jaywedgeworth22)_
 - **C** `Codex` [#458](https://github.com/Simple-With-Us/Clutch/pull/458): C-137 Show Usage by Thread, Compare Latency and Improve Empty Thread Lists _(by jaywedgeworth22)_
 - **DD** [#653](https://github.com/Simple-With-Us/DealDex/pull/653): [ROB] DealDex Ship: Canonical-Only ASC Credentials and a Key-Verification Preflight _(by jaywedgeworth22)_
@@ -134,6 +139,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CC** [#619](https://github.com/Simple-With-Us/codecaps/pull/619): Keep CodeCaps logos transparent and make iPhone widgets logo-first _(by jaywedgeworth22)_
 - **CC** [#620](https://github.com/Simple-With-Us/codecaps/pull/620): [ROB] Freshness by Producer Liveness _(by jaywedgeworth22)_
 - **CC** `Claude` [#621](https://github.com/Simple-With-Us/codecaps/pull/621): [ROB] Renew the — Login Ahead of Its Expiry _(by jaywedgeworth22)_
+- **CC** [#622](https://github.com/Simple-With-Us/codecaps/pull/622): [ROB] Restore the Widget Confirmation Contract _(by jaywedgeworth22)_
 
 ### Issues closed
 
@@ -212,12 +218,16 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2896](https://linear.app/simple-with-us/issue/BF-2896/keep-iphone-recording-corrections-until-the-host-confirms-the-save): Keep iPhone Recording Corrections Until the Host Confirms the Save
 - **BF** `Codex` [BF-2897](https://linear.app/simple-with-us/issue/BF-2897/save-the-original-attached-image-from-a-mac-or-iphone-preview): Save the Original Attached Image From a Mac or iPhone Preview
 - **BF** `Codex` [BF-2898](https://linear.app/simple-with-us/issue/BF-2898/restore-mac-bot-navigation-shortcuts-and-quick-switcher-toggle): Restore Mac Bot Navigation Shortcuts and Quick Switcher Toggle
+- **BF** `Codex` [BF-2899](https://linear.app/simple-with-us/issue/BF-2899/continue-consecutive-this-mac-codex-turns-in-their-confirmed-provider): Continue Consecutive This Mac — Turns in Their Confirmed Provider Thread
 - **BF** `Codex` [BF-2900](https://linear.app/simple-with-us/issue/BF-2900/send-source-files-as-plain-text-from-both-apple-composers): Send Source Files as Plain Text From Both Apple Composers
 - **BF** `Codex` [BF-2901](https://linear.app/simple-with-us/issue/BF-2901/show-configured-room-members-and-reply-rules-before-sending-on-mac-and): Show Configured Room Members and Reply Rules Before Sending on Mac and iPhone
 - **BF** `Codex` [BF-2902](https://linear.app/simple-with-us/issue/BF-2902/read-text-documents-through-the-exact-paired-conversation): Read Text Documents Through the Exact Paired Conversation
 - **BF** `Codex` [BF-2903](https://linear.app/simple-with-us/issue/BF-2903/send-a-text-file-with-a-paired-iphone-message-to-this-mac): Send a Text File With a Paired iPhone Message to This Mac
 - **BF** `Codex` [BF-2904](https://linear.app/simple-with-us/issue/BF-2904/save-recording-corrections-and-notes-in-standalone-mac-chats): Save Recording Corrections and Notes in Standalone Mac Chats
 - **BF** `Codex` [BF-2905](https://linear.app/simple-with-us/issue/BF-2905/protect-iphone-recording-corrections-from-concurrent-changes): Protect iPhone Recording Corrections From Concurrent Changes
+- **BF** `Codex` [BF-2906](https://linear.app/simple-with-us/issue/BF-2906/restore-quoted-replies-in-hosted-rooms-on-mac-and-iphone): Restore Quoted Replies in Hosted Rooms on Mac and iPhone
+- **BF** `Codex` [BF-2907](https://linear.app/simple-with-us/issue/BF-2907/link-replies-to-original-messages-in-standalone-mac-rooms): Link Replies to Original Messages in Standalone Mac Rooms
+- **BF** `Codex` [BF-2908](https://linear.app/simple-with-us/issue/BF-2908/stop-safely-when-acp-prompt-delivery-is-unconfirmed): Stop Safely When ACP Prompt Delivery Is Unconfirmed
 - **C** `OpenCode` [C-191](https://linear.app/simple-with-us/issue/C-191/projects-hold-threads-from-every-coding-tool): Projects hold threads from every coding tool
 - **HH** `Codex` [HH-289](https://linear.app/simple-with-us/issue/HH-289/recover-unattached-branch-work-and-archive-verified-squash-merges): Recover Unattached Branch Work and Archive Verified Squash Merges Automatically
 
@@ -299,6 +309,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2906](https://linear.app/simple-with-us/issue/BF-2906/restore-quoted-replies-in-hosted-rooms-on-mac-and-iphone): Restore Quoted Replies in Hosted Rooms on Mac and iPhone
 - **BF** `Codex` [BF-2907](https://linear.app/simple-with-us/issue/BF-2907/link-replies-to-original-messages-in-standalone-mac-rooms): Link Replies to Original Messages in Standalone Mac Rooms
 - **BF** `Codex` [BF-2908](https://linear.app/simple-with-us/issue/BF-2908/stop-safely-when-acp-prompt-delivery-is-unconfirmed): Stop Safely When ACP Prompt Delivery Is Unconfirmed
+- **BF** `Codex` [BF-2909](https://linear.app/simple-with-us/issue/BF-2909/restore-up-arrow-for-the-last-prompt-in-an-empty-mac-composer): Restore Up Arrow for the Last Prompt in an Empty Mac Composer
+- **BF** `Codex` [BF-2910](https://linear.app/simple-with-us/issue/BF-2910/reserve-the-native-turn-before-claiming-a-scheduled-follow-up): Reserve the Native Turn Before Claiming a Scheduled Follow-Up
 
 ## 2026-12-17
 
