@@ -144,15 +144,6 @@ public struct PublishedReadings: Sendable {
         snapshot.banner = "Read-Only Reports"
         snapshot.mac = macCard(at: now)
         snapshot.server = serverCard(at: now)
-        if let status = readings[SourceKey(host: .server, source: .status, partition: "")] {
-            let state: FleetWidgetSummary.Status
-            switch snapshot.server.state {
-            case .healthy: state = .reported
-            case .attention: state = .attention
-            case .unavailable: state = .incomplete
-            }
-            snapshot.serverWidgetSummary = FleetWidgetSummary(status: state, collectedAt: status.context.collected)
-        }
         snapshot.verdict = fleetVerdict(mac: snapshot.mac, server: snapshot.server)
         snapshot.refreshedNote = "Report times are shown with each reading."
         snapshot.services = rows(.services)
@@ -197,6 +188,22 @@ public struct PublishedReadings: Sendable {
         snapshot.history = ordered.flatMap(\.audit)
             .sorted { $0.time > $1.time }
             .map(\.row)
+        // The widget summary is built last: its count is the Overview's own queue, which
+        // reads every row the snapshot has just projected.
+        if let status = readings[SourceKey(host: .server, source: .status, partition: "")] {
+            let state: FleetWidgetSummary.Status
+            switch snapshot.server.state {
+            case .healthy: state = .reported
+            case .attention: state = .attention
+            case .unavailable: state = .incomplete
+            }
+            snapshot.serverWidgetSummary = FleetWidgetSummary(
+                status: state, collectedAt: status.context.collected,
+                macWord: snapshot.mac.line, macState: FleetWidgetSummary.PlaceState(snapshot.mac.state),
+                serverWord: snapshot.server.line, serverState: FleetWidgetSummary.PlaceState(snapshot.server.state),
+                openAttentionCount: snapshot.incidents(at: now).count
+            )
+        }
         return snapshot
     }
 }

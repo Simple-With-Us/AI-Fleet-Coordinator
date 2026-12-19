@@ -28,7 +28,13 @@ final class ReceiptProgress {
                current.isCurrent(at: now) {
                 summary = current
             } else {
-                summary = .sample(pending: pendingUntil.count, at: now)
+                summary = .sample(
+                    pending: pendingUntil.count, at: now,
+                    macWord: snapshot.mac.line, macState: FleetWidgetSummary.PlaceState(snapshot.mac.state),
+                    serverWord: snapshot.server.line,
+                    serverState: FleetWidgetSummary.PlaceState(snapshot.server.state),
+                    openAttentionCount: snapshot.incidents(at: now).count
+                )
             }
         }
         #endif
