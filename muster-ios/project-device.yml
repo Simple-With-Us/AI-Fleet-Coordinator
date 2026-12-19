@@ -28,3 +28,14 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.simplewithus.muster.ios.widgets
         SUPPORTED_PLATFORMS: iphoneos
+  # MusterNotifications is deliberately not in MusterIOS.dependencies: the identifier
+  # com.simplewithus.muster.ios.notifications is not registered in the Developer portal, so the
+  # device build must still succeed without the extension.  Once that identifier exists, add
+  # `- target: MusterNotifications` with `embed: true` to MusterIOS.dependencies above.
+  MusterNotifications:
+    info:
+      path: .build/MusterDeviceNotifications-Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.simplewithus.muster.ios.notifications
+        SUPPORTED_PLATFORMS: iphoneos
