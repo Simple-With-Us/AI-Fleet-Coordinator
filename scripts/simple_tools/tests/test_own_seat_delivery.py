@@ -417,6 +417,15 @@ class OwnSeatDeliveryTests(TWR.Base):
         case = self.fixture(TGW.GrokWake, "setUp")
         proc = case._spawn_grok()
         case._active(proc.pid)
+        # An idle chat:  its last turn ended, so the server route injects.  Turn history that cannot
+        # be read is refused as `turn-unknown`, which test_grok_wake pins;  this fixture is a chat
+        # that is known to be idle, the same one that module's own injection test writes.
+        folder = Path(case.tmp) / ".grok" / "sessions" / "cwd" / TGW.SID
+        folder.mkdir(parents=True)
+        (folder / "events.jsonl").write_text(
+            json.dumps({"type": "turn_started", "ts": "2026-12-02T06:50:14Z"}) + "\n"
+            + json.dumps({"type": "turn_ended", "ts": "2026-12-02T06:51:14Z"}) + "\n"
+        )
         seen: list[tuple[int, str]] = []
 
         def inject(pid: int, text: str) -> bool:
