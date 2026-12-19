@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-19 05:25 CST · timezone America/Chicago_
+_Generated 2026-12-19 05:44 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-19
 
-*7 PRs merged · 7 issues opened · 5 issues closed*
+*8 PRs merged · 7 issues opened · 5 issues closed*
 
 ### Merged PRs
 
@@ -20,6 +20,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Antigravity` [#3186](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3186): Add MusterKit Mac Reading Projections and Shared Attention Rules _(by jaywedgeworth22)_
 - **AFC** `Antigravity` [#3187](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3187): Add Server Hub Transport, Muster Executor Runtime, and Trust Installer CLI _(by jaywedgeworth22)_
 - **AFC** [#3188](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3188): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** [#3189](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3189): Keep Fleet Activity light and refresh the platform logos _(by jaywedgeworth22)_
 - **BF** `Codex` [#2524](https://github.com/Simple-With-Us/BotFleet/pull/2524): Start a New Conversation From the Mac Composer _(by jaywedgeworth22)_
 - **BF** `Antigravity` [#2556](https://github.com/Simple-With-Us/BotFleet/pull/2556): BF-2911 Complete Avatar Framework Parity, Live Recolor, and Mac Studio _(by jaywedgeworth22)_
 
