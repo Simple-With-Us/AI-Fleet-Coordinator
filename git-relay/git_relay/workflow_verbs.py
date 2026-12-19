@@ -1689,6 +1689,72 @@ class WorkflowVerbs(
             raise Unknown("own App credential unavailable") from None
         return token
 
+    def _bearer_for_ref_create(self, repo, branch, sha):
+        """Bearer for a wf_branch_create ref create at sha.
+
+        The default token is least permission. GitHub refuses a ref create whose
+        commit changes .github/workflows/* unless the token also holds
+        workflows:write, so read what the new ref will change first and mint the
+        extra scope only when that touches the directory: the complete two-tree
+        diff between the new commit and the default branch tip, which is the base
+        the create is weighed against.  Complete enumeration, no compare
+        truncation.  The default branch itself is refused here, as the ref-move
+        verb refuses it.  Fail closed: an unverifiable proof writes nothing.  Still
+        bounded by the seat ceiling.  A handle with no minter keeps its own bearer.
+        """
+        elevation = getattr(self, "_elevation", None)
+        if elevation is None:
+            return self.bearer
+        minter, app_slug, ceiling = elevation
+
+        def read(path):
+            try:
+                return self._get(path)
+            except RelayGitHubError as exc:
+                if exc.code == "response_too_large":
+                    # Size will not shrink on retry: a definite, non-retryable refusal,
+                    # unlike a transient pre-read failure. Fails closed, nothing written.
+                    raise Refused(TOO_LARGE_TO_VERIFY) from None
+                if exc.status in (0, 408) or exc.status >= 500:
+                    raise PreReadUnavailable(
+                        "branch create pre-read unavailable; no write attempted"
+                    ) from None
+                raise
+
+        repository = _obj(read(f"/repos/{repo}"))
+        default_branch = repository.get("default_branch")
+        if _is_default_branch(branch, default_branch):
+            raise Refused("default branch mutation refused")
+        # The provider's own answer names the base:  the ref it returns must be the
+        # default branch that was asked for, and its object must be a commit sha, or
+        # the proof has no base and nothing is written.
+        tip = read(f"/repos/{repo}/git/ref/heads/{quote(default_branch, safe='/')}")
+        if _provider_ref_branch(tip) != default_branch:
+            raise Refused(TOO_LARGE_TO_VERIFY)
+        object_sha = tip["object"].get("sha") if isinstance(tip.get("object"), dict) else None
+        if not isinstance(object_sha, str) or not _SHA.fullmatch(object_sha):
+            raise Refused(TOO_LARGE_TO_VERIFY)
+        if not self._base_changes_touch_workflows_via_trees(
+            read, repo, head_sha=sha, base_sha=object_sha
+        ):
+            return self.bearer
+        required = dict(SPECS["wf_branch_create"][0])
+        required["workflows"] = "write"
+        required.setdefault("metadata", "read")
+        if _perm_within_ceiling(required, ceiling):
+            raise CeilingDenied("seat permission ceiling insufficient")
+        try:
+            token, _ = minter.token_for(app_slug, repo, required)
+        except RelayGitHubError as exc:
+            if exc.code == "repository_moved":
+                raise
+            raise Unknown("own App credential unavailable") from None
+        except AppTokenError:
+            raise
+        except Exception:
+            raise Unknown("own App credential unavailable") from None
+        return token
+
     @staticmethod
     def _tree_rows(read, repo, ref_sha):
         """{path: (sha, mode, type)} for every row of one whole-tree read.
@@ -4465,11 +4531,12 @@ class WorkflowVerbs(
         _only(args, ("repo", "branch", "sha"))
         branch, sha = _ref(args, "branch"), _sha(args, "sha")
         # Creation only: GitHub refuses an existing ref; never force/update/delete.
+        bearer = self._bearer_for_ref_create(repo, branch, sha)
         result = self.client._call(
             "POST",
             f"/repos/{repo}/git/refs",
             {"ref": "refs/heads/" + branch, "sha": sha},
-            bearer=self.bearer,
+            bearer=bearer,
         )
         if (
             not isinstance(result, dict)

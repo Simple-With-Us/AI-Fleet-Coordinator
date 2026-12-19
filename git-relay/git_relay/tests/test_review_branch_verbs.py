@@ -194,6 +194,23 @@ class ReviewBranchWiringTests(unittest.TestCase):
                 self.assertEqual(calls, ["GET", "GET"])
 
     def test_malformed_or_uncertain_write_is_held_without_replay(self):
+        # The verb proves its workflow-touch question with pre-reads before it writes
+        # (AFC-1061), so only the create itself is malformed or uncertain here.
+        base = "b" * 40
+        tree = {
+            "sha": "c" * 40,
+            "truncated": False,
+            "tree": [{"type": "blob", "path": "src/a.py", "sha": "1" * 40, "mode": "100644"}],
+        }
+        reads = {
+            f"/repos/{REPO}": {"default_branch": "main"},
+            f"/repos/{REPO}/git/ref/heads/main": {
+                "ref": "refs/heads/main",
+                "object": {"sha": base},
+            },
+            f"/repos/{REPO}/git/commits/{SHA}": {"sha": SHA, "tree": {"sha": "c" * 40}},
+            f"/repos/{REPO}/git/commits/{base}": {"sha": base, "tree": {"sha": "c" * 40}},
+        }
         for reply in [{}, {"id": True}, RelayGitHubError(503, "private")]:
             with tempfile.TemporaryDirectory() as tmp:
                 seats = json.dumps(
@@ -211,6 +228,8 @@ class ReviewBranchWiringTests(unittest.TestCase):
 
                 def call(method, path, payload=None, bearer=None):
                     client.calls.append((method, path, payload, bearer))
+                    if method == "GET":
+                        return tree if "/git/trees/" in path else reads[path]
                     if isinstance(reply, Exception):
                         raise reply
                     return reply
@@ -229,4 +248,5 @@ class ReviewBranchWiringTests(unittest.TestCase):
                     (status, body["outcome"], body["retryable"]), (502, "unknown", False)
                 )
                 self.assertEqual(r.handle(TOKEN, "wf_branch_create", args)[0], 409)
-                self.assertEqual(len(client.calls), 1)
+                self.assertEqual(len([c for c in client.calls if c[0] == "POST"]), 1)
+                self.assertTrue(all(c[0] == "GET" for c in client.calls[:-1]), client.calls)
