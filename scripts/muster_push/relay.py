@@ -142,7 +142,8 @@ class PushRelayService:
         if not path:
             return
         now = datetime.datetime.fromtimestamp(
-            self._wall_clock(), tz=datetime.timezone.utc  # noqa: UP017
+            self._wall_clock(),
+            tz=datetime.timezone.utc,  # noqa: UP017
         )
         row = {
             "at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
