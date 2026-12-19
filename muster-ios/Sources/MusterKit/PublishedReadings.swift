@@ -1945,16 +1945,14 @@ private extension PublishedReadings {
             if unit == Self.reportingTimerUnit { offers.removeAll { $0.id.hasSuffix("/restart") } }
             offers.append(logsOffer(row.id, name))
             return offers
-        case .coolifyApplication(let uuid, let name):
-            // The helper redeploys the first report row with a uuid, and only an application
-            // whose uuid came from a Coolify label: a row whose uuid is its own name, or
-            // whose name begins with that uuid and a space, holds a stand-in name instead.
-            guard isCurrent, allowlist.redeploy, row.state != .unavailable, let uuid,
-                  isCoolifyUUID(uuid), name != uuid, !name.hasPrefix(uuid + " (") else { return [] }
-            return [ControlPolicy.offer(
-                id: "redeploy/\(row.id)", title: "Redeploy \(name)", place: "On The Server",
-                risk: "Needs a second tap.\u{00A0} Redeploys the whole application on the server."
-            )]
+        case .coolifyApplication:
+            // Redeploy is not offered.  The helper redeploys only a Coolify row whose
+            // `type` is an application, whose uuid came from a Coolify label and whose
+            // status is live, and the published row carries none of those three:  it holds
+            // a name, a uuid and a state.  Offering on a guess would put a control on a
+            // database row that the helper can only refuse at plan time.  The subject stays,
+            // so the offer can return when the projection carries the row's type.
+            return []
         case .macAgent(let label, let state, let installed):
             if ControlPolicy.namesHogHunter(label) {
                 return [ControlPolicy.offer(
@@ -2388,10 +2386,6 @@ private func isUpdateName(_ value: String) -> Bool {
         return false
     }
     return characters.dropFirst().allSatisfy { isLowerAlphanumeric($0) || $0 == "-" }
-}
-
-private func isCoolifyUUID(_ value: String) -> Bool {
-    (6...64).contains(value.count) && value.allSatisfy(isAlphanumeric)
 }
 
 private func isCommit(_ value: String) -> Bool {

@@ -190,35 +190,22 @@ final class PublishedControlsTests: XCTestCase {
 
     // MARK: - Coolify redeploy
 
-    func testRedeployNeedsTheAllowlistFlagARealUUIDAndAKnownState() throws {
+    func testRedeployIsNotOfferedUntilTheRowCarriesItsType() throws {
         func offers(_ allowlist: String, _ applications: String) throws -> [ControlOffer] {
             var readings = PublishedReadings()
             try readings.ingest(server("server-status"), payload: report(services: "", coolify: applications), now: time)
             try readings.ingest(server("ops-allowlist"), payload: data(allowlist), now: time)
             return readings.snapshot(at: time).units.flatMap(\.controls)
         }
+        // The helper redeploys only a row whose type is an application, whose uuid came
+        // from a Coolify label and whose status is live.  The published row carries a
+        // name, a uuid and a state, so no row can be offered, whatever the allowlist says.
         let application = #"{"uuid":"abc123def456","name":"Muster Hub","state":"running","cpu":2,"memory":1024}"#
-        let redeploy = try offers(allowlist, application)
-        XCTAssertEqual(redeploy.map(\.id), ["redeploy/server-app-abc123def456"])
-        XCTAssertEqual(redeploy.map(\.kind), [.serverChange])
-        XCTAssertEqual(redeploy.map(\.title), ["Redeploy Muster Hub"])
-        XCTAssertEqual(redeploy.map(\.needsSecondTap), [true])
-
-        let off = #"{"schemaVersion":1,"server":{"coolify":{"redeploy":false}}}"#
-        XCTAssertTrue(try offers(off, application).isEmpty)
-        XCTAssertTrue(try offers(#"{"schemaVersion":1,"server":{"coolify":{}}}"#, application).isEmpty)
-
-        // A row whose uuid is its own name holds a stand-in, never a Coolify uuid.
+        XCTAssertTrue(try offers(allowlist, application).isEmpty)
         let standIn = #"{"uuid":"postgres","name":"postgres","state":"running"}"#
         XCTAssertTrue(try offers(allowlist, standIn).isEmpty)
-        let standInWithService = #"{"uuid":"postgres","name":"postgres (db)","state":"running"}"#
-        XCTAssertTrue(try offers(allowlist, standInWithService).isEmpty)
-        let shortUUID = #"{"uuid":"ab","name":"Muster Hub","state":"running"}"#
-        XCTAssertTrue(try offers(allowlist, shortUUID).isEmpty)
-        let unknownState = #"{"uuid":"abc123def456","name":"Muster Hub","state":"paused"}"#
-        XCTAssertTrue(try offers(allowlist, unknownState).isEmpty)
-        let noUUID = #"{"name":"Muster Hub","state":"running"}"#
-        XCTAssertTrue(try offers(allowlist, noUUID).isEmpty)
+        let off = #"{"schemaVersion":1,"server":{"coolify":{"redeploy":false}}}"#
+        XCTAssertTrue(try offers(off, application).isEmpty)
     }
 
     // MARK: - Mac controls
@@ -798,7 +785,6 @@ final class PublishedControlsTests: XCTestCase {
             "unit/server-unit-user-fleet-server-status.timer/start",
             "unit/server-unit-user-fleet-server-status.timer/stop",
             "unit/server-unit-user-fleet-server-status.timer/logs",
-            "redeploy/server-app-abc123def456",
         ])
         XCTAssertTrue(offers.filter { !$0.id.hasPrefix("unlisted/") }.allSatisfy(\.canRun))
         XCTAssertEqual(offers.filter { $0.id.hasPrefix("unlisted/") }.map(\.kind),
@@ -816,9 +802,9 @@ final class PublishedControlsTests: XCTestCase {
         for excluded in ["NEVER_SHOW", "NEVER_IMAGE", "NEVER_CONTAINER", "/private"] {
             XCTAssertFalse(dump.contains(excluded), excluded)
         }
-        // The one uuid a row may carry is the one its own row id already held, and the
-        // redeploy control that names that row repeats it and nothing more.
-        XCTAssertEqual(dump.components(separatedBy: "abc123def456").count - 1, 2)
+        // The one uuid a row may carry is the one its own row id already held, and
+        // nothing else repeats it.
+        XCTAssertEqual(dump.components(separatedBy: "abc123def456").count - 1, 1)
     }
 
     // MARK: - Fixtures
