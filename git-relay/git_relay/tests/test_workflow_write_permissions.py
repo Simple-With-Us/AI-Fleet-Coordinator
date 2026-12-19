@@ -1073,10 +1073,12 @@ class WorkflowRefMoveElevation(unittest.TestCase):
 
 
 class WorkflowRefCreateElevation(unittest.TestCase):
-    """wf_branch_create mints workflows:write only when the new ref's tree touches the dir."""
+    """wf_branch_create mints workflows:write only when the introduced range touches the dir."""
 
     NEW = "e" * 40
+    MID = "f" * 40
     BASE = "b" * 40
+    WORKFLOW_ROW = {"filename": ".github/workflows/x.yml", "status": "modified"}
 
     class CountingMinter(Minter):
         """A distinct token per mint, so the bearer the create sends can be told apart."""
@@ -1087,46 +1089,95 @@ class WorkflowRefCreateElevation(unittest.TestCase):
                 raise RuntimeError("secret detail")
             return f"opaque-{len(self.calls)}", 0
 
+    class Routing(Client):
+        """Each path answers from its own queue, so a fallback reads only what it needs."""
+
+        def __init__(self, answers, writes):
+            super().__init__()
+            self.answers = {
+                path: (list(rows) if isinstance(rows, list) else [rows])
+                for path, rows in answers.items()
+            }
+            self.writes = list(writes)
+
+        def _call(
+            self,
+            method,
+            path,
+            payload=None,
+            bearer=None,
+            expected_status=None,
+            allow_empty_object=False,
+            compare_read=False,
+        ):
+            self.calls.append((method, path, payload, bearer))
+            if method != "GET":
+                return self.writes.pop(0) if self.writes else {}
+            rows = self.answers.get(path)
+            return rows.pop(0) if rows else {}
+
     def args(self, branch="wise/x"):
         return {"repo": REPO, "branch": branch, "sha": self.NEW}
 
     def receipt(self, branch="wise/x"):
         return {"ref": "refs/heads/" + branch, "object": {"sha": self.NEW}}
 
+    def clean_compare(self, shas=None):
+        shas = (self.NEW,) if shas is None else tuple(shas)
+        return {"files": [], "commits": [{"sha": sha} for sha in shas], "total_commits": len(shas)}
+
+    @staticmethod
+    def clean_commit(sha, files=()):
+        return {"sha": sha, "files": list(files)}
+
+    def tree_paths(self):
+        return (
+            f"/repos/{REPO}/git/commits/{self.NEW}",
+            f"/repos/{REPO}/git/trees/{'c' * 40}?recursive=1",
+            f"/repos/{REPO}/git/commits/{self.BASE}",
+            f"/repos/{REPO}/git/trees/{'d' * 40}?recursive=1",
+        )
+
+    def clean_trees(self, head_rows=(), base_rows=()):
+        row = {"type": "blob", "path": "src/a.py", "sha": "1" * 40, "mode": "100644"}
+        return (
+            {"sha": self.NEW, "tree": {"sha": "c" * 40}},
+            {"sha": "c" * 40, "truncated": False, "tree": [row, *head_rows]},
+            {"sha": self.BASE, "tree": {"sha": "d" * 40}},
+            {"sha": "d" * 40, "truncated": False, "tree": [row, *base_rows]},
+        )
+
     def run_create(
         self,
-        head_rows=(),
-        base_rows=(),
+        compare=None,
+        commits=None,
+        trees=None,
         ceiling=None,
         branch="wise/x",
         default="main",
-        client_class=Client,
+        client_class=None,
     ):
-        minter = self.CountingMinter()
-        client = client_class(
-            {"default_branch": default},
-            {"ref": "refs/heads/" + default, "object": {"sha": self.BASE}},
-            {"sha": self.NEW, "tree": {"sha": "c" * 40}},
-            {
-                "sha": "c" * 40,
-                "truncated": False,
-                "tree": [
-                    {"type": "blob", "path": "src/a.py", "sha": "1" * 40, "mode": "100644"},
-                    *head_rows,
-                ],
-            },
-            {"sha": self.BASE, "tree": {"sha": "d" * 40}},
-            {
-                "sha": "d" * 40,
-                "truncated": False,
-                "tree": [
-                    {"type": "blob", "path": "src/a.py", "sha": "1" * 40, "mode": "100644"},
-                    *base_rows,
-                ],
-            },
-            self.receipt(branch),
-            self.receipt(branch),
+        if compare is None:
+            compare = self.clean_compare()
+        if commits is None:
+            commits = {self.NEW: self.clean_commit(self.NEW)}
+        if trees is None:
+            trees = dict(zip(self.tree_paths(), self.clean_trees()))
+        answers = {
+            f"/repos/{REPO}": [{"default_branch": default}],
+            f"/repos/{REPO}/git/ref/heads/{default}": [
+                {"ref": "refs/heads/" + default, "object": {"sha": self.BASE}}
+            ],
+            f"/repos/{REPO}/compare/{self.BASE}...{self.NEW}": [compare],
+            **{f"/repos/{REPO}/commits/{sha}": [reply] for sha, reply in commits.items()},
+            **trees,
+        }
+        # The create reads its own new ref back;  the default-branch case never gets there.
+        answers.setdefault(f"/repos/{REPO}/git/ref/heads/{branch}", [self.receipt(branch)])
+        client = (client_class or self.Routing)(
+            answers, [self.receipt(branch), self.receipt(branch)]
         )
+        minter = self.CountingMinter()
         handle = WorkflowVerbs.for_action(
             client,
             Policy(ceiling or {**CEILING, "workflows": "write"}),
@@ -1142,30 +1193,33 @@ class WorkflowRefCreateElevation(unittest.TestCase):
     def posts(client):
         return [call for call in client.calls if call[0] == "POST"]
 
-    def test_no_touch_stays_least_permission(self):
+    @staticmethod
+    def tree_calls(client):
+        return [call for call in client.calls if "/git/trees/" in call[1]]
+
+    @staticmethod
+    def introduced_commit_reads(client):
+        return [call for call in client.calls if f"/repos/{REPO}/commits/" in call[1]]
+
+    def test_clean_range_stays_least_permission_without_enumerating_trees(self):
         client, minter, handle = self.run_create()
         out = handle.run("wf_branch_create", self.args())
         self.assertEqual(out, {"ref": "refs/heads/wise/x", "sha": self.NEW})
         self.assertEqual(len(minter.calls), 1)
         self.assertEqual(minter.calls[0][2], {"contents": "write", "metadata": "read"})
-        self.assertEqual([c[0] for c in client.calls], ["GET"] * 6 + ["POST", "GET"])
+        self.assertEqual([c[0] for c in client.calls], ["GET"] * 4 + ["POST", "GET"])
         self.assertEqual(self.posts(client)[0][3], "opaque-1")
-        # The proof is the complete two-tree diff against the default branch tip.
+        # The introduced range is read first:  repository, default tip, compare, then the
+        # introduced commit's own file list.  No tree is enumerated.
         self.assertEqual(client.calls[1][1], f"/repos/{REPO}/git/ref/heads/main")
-        self.assertEqual(client.calls[2][1], f"/repos/{REPO}/git/commits/{self.NEW}")
-        self.assertEqual(client.calls[4][1], f"/repos/{REPO}/git/commits/{self.BASE}")
-        tree_calls = [c for c in client.calls if "/git/trees/" in c[1]]
-        self.assertEqual(len(tree_calls), 2)
-        self.assertIn("recursive=1", tree_calls[0][1])
+        self.assertEqual(client.calls[2][1], f"/repos/{REPO}/compare/{self.BASE}...{self.NEW}")
+        self.assertEqual(client.calls[3][1], f"/repos/{REPO}/commits/{self.NEW}")
+        self.assertEqual(self.tree_calls(client), [])
 
-    def test_workflow_touch_mints_second_token_with_workflows(self):
-        added = {
-            "type": "blob",
-            "path": ".github/workflows/x.yml",
-            "sha": "2" * 40,
-            "mode": "100644",
-        }
-        client, minter, handle = self.run_create(head_rows=[added])
+    def test_net_workflow_touch_mints_second_token_with_workflows(self):
+        compare = self.clean_compare()
+        compare["files"] = [{"filename": "src/a.py"}, dict(self.WORKFLOW_ROW)]
+        client, minter, handle = self.run_create(compare=compare)
         handle.run("wf_branch_create", self.args())
         self.assertEqual(len(minter.calls), 2)
         self.assertNotIn("workflows", minter.calls[0][2])
@@ -1176,38 +1230,57 @@ class WorkflowRefCreateElevation(unittest.TestCase):
         self.assertEqual(len(post), 1)
         self.assertEqual(post[0][1], f"/repos/{REPO}/git/refs")
         self.assertEqual(post[0][3], "opaque-2")
+        self.assertEqual(self.tree_calls(client), [])
+        self.assertEqual(self.introduced_commit_reads(client), [])
 
-    def test_changed_and_removed_workflow_files_elevate(self):
-        head_row = {
-            "type": "blob",
-            "path": ".github/workflows/x.yml",
-            "sha": "2" * 40,
-            "mode": "100644",
+    def test_reverted_workflow_edit_in_introduced_range_elevates(self):
+        # The net compare is empty - a later commit reverted the edit, so both endpoint
+        # trees agree under .github/workflows - and an introduced commit still changed a
+        # workflow file.  The proof must cover that commit, not only the net difference.
+        compare = self.clean_compare(shas=(self.MID, self.NEW))
+        commits = {
+            self.MID: self.clean_commit(self.MID, [dict(self.WORKFLOW_ROW)]),
+            self.NEW: self.clean_commit(self.NEW, [dict(self.WORKFLOW_ROW)]),
         }
-        base_row = {
-            "type": "blob",
-            "path": ".github/workflows/x.yml",
-            "sha": "3" * 40,
-            "mode": "100644",
-        }
-        _, minter, handle = self.run_create(head_rows=[head_row], base_rows=[base_row])
+        client, minter, handle = self.run_create(compare=compare, commits=commits)
+        handle.run("wf_branch_create", self.args())
+        self.assertEqual(len(minter.calls), 2)
+        self.assertEqual(minter.calls[1][2].get("workflows"), "write")
+        self.assertEqual(self.posts(client)[0][3], "opaque-2")
+        self.assertEqual(self.tree_calls(client), [])
+        # The scan stops at the first introduced commit that proves the touch.
+        self.assertEqual(
+            [c[1] for c in self.introduced_commit_reads(client)],
+            [f"/repos/{REPO}/commits/{self.MID}"],
+        )
+
+    def test_renamed_out_of_workflows_elevates(self):
+        compare = self.clean_compare()
+        compare["files"] = [
+            {"filename": "docs/ci.yml", "previous_filename": ".github/workflows/ci.yml"}
+        ]
+        _, minter, handle = self.run_create(compare=compare)
         handle.run("wf_branch_create", self.args())
         self.assertEqual(minter.calls[1][2].get("workflows"), "write")
-        _, minter, handle = self.run_create(base_rows=[base_row])
+
+    def test_commit_rename_out_of_workflows_elevates(self):
+        commits = {
+            self.NEW: self.clean_commit(
+                self.NEW,
+                [{"filename": "docs/ci.yml", "previous_filename": ".github/workflows/ci.yml"}],
+            )
+        }
+        _, minter, handle = self.run_create(commits=commits)
         handle.run("wf_branch_create", self.args())
         self.assertEqual(minter.calls[1][2].get("workflows"), "write")
 
     def test_ceiling_without_workflows_refused_before_write(self):
-        added = {
-            "type": "blob",
-            "path": ".github/workflows/x.yml",
-            "sha": "2" * 40,
-            "mode": "100644",
-        }
-        client, minter, handle = self.run_create(head_rows=[added], ceiling=CEILING)
+        compare = self.clean_compare(shas=(self.MID, self.NEW))
+        commits = {self.MID: self.clean_commit(self.MID, [dict(self.WORKFLOW_ROW)])}
+        client, minter, handle = self.run_create(compare=compare, commits=commits, ceiling=CEILING)
         with self.assertRaises(CeilingDenied):
             handle.run("wf_branch_create", self.args())
-        self.assertEqual([c[0] for c in client.calls], ["GET"] * 6)
+        self.assertTrue(all(c[0] == "GET" for c in client.calls), client.calls)
         self.assertEqual(self.posts(client), [])
         self.assertEqual(len(minter.calls), 1)
 
@@ -1225,7 +1298,7 @@ class WorkflowRefCreateElevation(unittest.TestCase):
         from git_relay.github_client import RelayGitHubError
         from git_relay.server import PreReadUnavailable
 
-        class Flaky(Client):
+        class Flaky(self.Routing):
             fail_path = None
 
             def _call(self, method, path, *a, **k):
@@ -1237,8 +1310,8 @@ class WorkflowRefCreateElevation(unittest.TestCase):
         for fail_path in (
             f"/repos/{REPO}",
             "/git/ref/heads/main",
-            "/git/commits/",
-            "/git/trees/",
+            "/compare/",
+            f"/repos/{REPO}/commits/",
         ):
             with self.subTest(fail_path=fail_path):
                 client, minter, handle = self.run_create(client_class=Flaky)
@@ -1252,12 +1325,12 @@ class WorkflowRefCreateElevation(unittest.TestCase):
         from git_relay.github_client import RelayGitHubError
         from git_relay.server import PreReadUnavailable
 
-        class Big(Client):
+        class Big(self.Routing):
             def _call(self, method, path, *a, **k):
-                self.calls.append((method, path, None, None))
-                if "/git/trees/" in path:
+                if "/compare/" in path or "/git/trees/" in path:
+                    self.calls.append((method, path, None, None))
                     raise RelayGitHubError(0, "too large", code="response_too_large")
-                return self.replies.pop(0) if self.replies else {}
+                return super()._call(method, path, *a, **k)
 
         client, minter, handle = self.run_create(client_class=Big)
         with self.assertRaises(Refused) as ctx:
@@ -1267,9 +1340,112 @@ class WorkflowRefCreateElevation(unittest.TestCase):
         self.assertEqual(self.posts(client), [])
         self.assertEqual(len(minter.calls), 1)
 
+    def test_unverifiable_range_falls_back_to_complete_trees(self):
+        capped = [{"filename": f"src/f{i}.py"} for i in range(300)]
+        compare_cases = [
+            ("compare is not an object", []),
+            (
+                "files is not a list",
+                {"files": {}, "commits": [{"sha": self.NEW}], "total_commits": 1},
+            ),
+            ("commits is not a list", {"files": [], "commits": {}, "total_commits": 1}),
+            ("total missing", {"files": [], "commits": [{"sha": self.NEW}]}),
+            (
+                "total is not an int",
+                {"files": [], "commits": [{"sha": self.NEW}], "total_commits": "1"},
+            ),
+            ("range truncated", {"files": [], "commits": [{"sha": self.NEW}], "total_commits": 2}),
+            (
+                "malformed net row",
+                {"files": ["not-a-dict"], "commits": [{"sha": self.NEW}], "total_commits": 1},
+            ),
+            (
+                "full net page without a touch",
+                {"files": capped, "commits": [{"sha": self.NEW}], "total_commits": 1},
+            ),
+            ("malformed commit row", {"files": [], "commits": ["not-a-dict"], "total_commits": 1}),
+        ]
+        for name, compare in compare_cases:
+            with self.subTest(case=name):
+                client, minter, handle = self.run_create(compare=compare)
+                handle.run("wf_branch_create", self.args())
+                self.assertEqual(len(self.tree_calls(client)), 2)
+                self.assertEqual(len(minter.calls), 1)
+                self.assertEqual(self.posts(client)[0][3], "opaque-1")
+        commit_cases = [
+            ("commit answer is not an object", []),
+            ("commit identity mismatch", {"sha": self.BASE, "files": []}),
+            ("commit files is not a list", {"sha": self.NEW, "files": {}}),
+            ("malformed commit file row", {"sha": self.NEW, "files": ["not-a-dict"]}),
+            ("full commit page without a touch", {"sha": self.NEW, "files": capped}),
+        ]
+        for name, reply in commit_cases:
+            with self.subTest(case=name):
+                client, minter, handle = self.run_create(commits={self.NEW: reply})
+                handle.run("wf_branch_create", self.args())
+                self.assertEqual(len(self.tree_calls(client)), 2)
+                self.assertEqual(len(minter.calls), 1)
+                self.assertEqual(self.posts(client)[0][3], "opaque-1")
+
+    def test_too_large_commit_answer_falls_back_to_trees(self):
+        from git_relay.github_client import RelayGitHubError
+
+        commit_path = f"/repos/{REPO}/commits/{self.NEW}"
+
+        class BigCommit(self.Routing):
+            def _call(self, method, path, *a, **k):
+                if path == commit_path:
+                    self.calls.append((method, path, None, None))
+                    raise RelayGitHubError(0, "too large", code="response_too_large")
+                return super()._call(method, path, *a, **k)
+
+        client, minter, handle = self.run_create(client_class=BigCommit)
+        handle.run("wf_branch_create", self.args())
+        self.assertEqual(len(self.tree_calls(client)), 2)
+        self.assertEqual(len(minter.calls), 1)
+        self.assertEqual(self.posts(client)[0][3], "opaque-1")
+
+    def test_fallback_trees_decide_when_the_range_cannot_be_read(self):
+        added = {
+            "type": "blob",
+            "path": ".github/workflows/x.yml",
+            "sha": "2" * 40,
+            "mode": "100644",
+        }
+        trees = dict(zip(self.tree_paths(), self.clean_trees(head_rows=[added])))
+        client, minter, handle = self.run_create(compare=[], trees=trees)
+        handle.run("wf_branch_create", self.args())
+        self.assertEqual(len(self.tree_calls(client)), 2)
+        self.assertEqual(len(minter.calls), 2)
+        self.assertEqual(minter.calls[1][2].get("workflows"), "write")
+        self.assertEqual(self.posts(client)[0][3], "opaque-2")
+
+    def test_introduced_range_bound_falls_back_to_trees(self):
+        shas = tuple(f"{i:040x}" for i in range(1, 102))  # one commit past the bound
+        client, minter, handle = self.run_create(compare=self.clean_compare(shas=shas))
+        handle.run("wf_branch_create", self.args())
+        self.assertEqual(self.introduced_commit_reads(client), [])
+        self.assertEqual(len(self.tree_calls(client)), 2)
+        self.assertEqual(len(minter.calls), 1)
+        self.assertEqual(self.posts(client)[0][3], "opaque-1")
+
+    def test_introduced_range_at_the_bound_is_scanned_commit_by_commit(self):
+        shas = tuple(f"{i:040x}" for i in range(1, 101))  # exactly the bound
+        commits = {sha: self.clean_commit(sha) for sha in shas}
+        client, minter, handle = self.run_create(
+            compare=self.clean_compare(shas=shas), commits=commits
+        )
+        handle.run("wf_branch_create", self.args())
+        self.assertEqual(len(self.introduced_commit_reads(client)), 100)
+        self.assertEqual(self.tree_calls(client), [])
+        self.assertEqual(len(minter.calls), 1)
+        self.assertEqual(self.posts(client)[0][3], "opaque-1")
+
     def test_truncated_tree_writes_nothing(self):
-        client, minter, handle = self.run_create()
-        client.replies[3] = {"sha": "c" * 40, "truncated": True, "tree": []}
+        paths = self.tree_paths()
+        trees = dict(zip(paths, self.clean_trees()))
+        trees[paths[1]] = {"sha": "c" * 40, "truncated": True, "tree": []}
+        client, minter, handle = self.run_create(compare=[], trees=trees)
         with self.assertRaises(Refused):
             handle.run("wf_branch_create", self.args())
         self.assertEqual(self.posts(client), [])
@@ -1284,10 +1460,25 @@ class WorkflowRefCreateElevation(unittest.TestCase):
         ):
             with self.subTest(tip=tip):
                 client, minter, handle = self.run_create()
-                client.replies[1] = tip
+                client.answers[f"/repos/{REPO}/git/ref/heads/main"] = [tip]
                 with self.assertRaises(Refused):
                     handle.run("wf_branch_create", self.args())
                 self.assertEqual([c[0] for c in client.calls], ["GET", "GET"])
+                self.assertEqual(len(minter.calls), 1)
+
+    def test_malformed_repository_payload_is_never_an_unknown_write(self):
+        from git_relay.github_client import RelayGitHubError
+        from git_relay.server import PreReadUnavailable
+
+        for payload in ([], "not-an-object", None, 7):
+            with self.subTest(payload=payload):
+                client, minter, handle = self.run_create()
+                client.answers[f"/repos/{REPO}"] = [payload]
+                with self.assertRaises(PreReadUnavailable) as ctx:
+                    handle.run("wf_branch_create", self.args())
+                self.assertNotIsInstance(ctx.exception, RelayGitHubError)
+                self.assertEqual([c[0] for c in client.calls], ["GET"])
+                self.assertEqual(self.posts(client), [])
                 self.assertEqual(len(minter.calls), 1)
 
     def test_handle_without_minter_keeps_its_own_bearer(self):
