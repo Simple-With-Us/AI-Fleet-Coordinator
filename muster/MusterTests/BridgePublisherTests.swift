@@ -298,6 +298,14 @@ final class BridgePublisherTests: XCTestCase {
         }
     }
 
+    private struct FailingTransport: HubHTTPTransport {
+        struct Offline: Error {}
+
+        func send(_ request: HubHTTPRequest) async throws -> HubHTTPResponse {
+            throw Offline()
+        }
+    }
+
     private final class RecordingTransport: HubHTTPTransport, @unchecked Sendable {
         private(set) var requests: [HubHTTPRequest] = []
         private var nextId: Int64 = 1
@@ -383,6 +391,27 @@ final class BridgePublisherTests: XCTestCase {
             XCTFail("Expected badHubURL for plain HTTP")
         } catch let error as MacBridgeError {
             XCTAssertEqual(error, .badHubURL)
+        }
+    }
+
+    func testUploaderReportsTransportFailureAsOutcomeUnknown() async throws {
+        let projection = try XCTUnwrap(
+            MacReadingProjections.build(from: contents(), now: now).first { $0.source == "mac-agents" })
+        let signingKey = P256SigningKey()
+        let readingKey = P256.KeyAgreement.PrivateKey()
+        let publisher = MacReadingPublisher(
+            trustList: try makeTrustList(readingKey: readingKey), signingKey: signingKey)
+        let envelope = try publisher.envelope(
+            for: projection, publishedAt: try XCTUnwrap(ReportTimestamp(text: text(0))))
+        let uploader = MacReadingUploader(
+            baseURL: URL(string: "https://hub.example.com")!,
+            transport: FailingTransport(),
+            bearerTokenProvider: { "fixture-token" })
+        do {
+            try await uploader.upload(envelope)
+            XCTFail("Expected hubOutcomeUnknown for a transport failure")
+        } catch let error as MacBridgeError {
+            XCTAssertEqual(error, .hubOutcomeUnknown)
         }
     }
 
