@@ -189,7 +189,9 @@ def _for_judging(args: Sequence[str], cwd: str, env: Mapping[str, str]) -> list[
 
 def decide(args: Sequence[str], cwd: str, env: Mapping[str, str], *, stderr=None) -> int:
     """The exit code for this argv.  Writes the deny reason when it blocks, and logs anything it would block."""
-    from fleet_lanes import placement  # the mode file first:  `off` answers before anything heavy is imported (AFC-1020)
+    from fleet_lanes import (
+        placement,  # the mode file first:  `off` answers before anything heavy is imported (AFC-1020)
+    )
 
     stderr = sys.stderr if stderr is None else stderr  # None too when fd 2 is closed, and that changes nothing below
     env = with_fleet_roots(env)
@@ -205,7 +207,9 @@ def decide(args: Sequence[str], cwd: str, env: Mapping[str, str], *, stderr=None
 
         if mirror_write.write_verb(mirror_write.split_global(expanded)[1]) is not None:
             return _decide_mirror(mirror_write, expanded, cwd, env, home, mode, placement, stderr)
-    from fleet_lanes import guard  # only a command that can place a checkout pays for the guard and everything it imports
+    from fleet_lanes import (
+        guard,  # only a command that can place a checkout pays for the guard and everything it imports
+    )
 
     ctx = guard.make_context(env, home=home)
     origin_of = _origin_reader(env.get("FLEET_GIT_SHIM_REAL") or "git", env)
