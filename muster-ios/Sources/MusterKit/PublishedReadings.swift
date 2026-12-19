@@ -949,6 +949,17 @@ private extension PublishedReadings {
             for count in [agents.count, applications.count, units.count, updates.count, watch.count] {
                 try checkCollectionCount(count, field: "ops-allowlist")
             }
+            // Each entry's actions list is its own collection:  bound it before the
+            // allowlist builder walks or copies it.
+            for (field, lists) in [
+                ("ops-allowlist.mac.agents.actions", agents.map(\.actions)),
+                ("ops-allowlist.mac.pm2Apps.actions", applications.map(\.actions)),
+                ("ops-allowlist.server.units.actions", units.map(\.actions)),
+            ] {
+                for actions in lists where (actions?.count ?? 0) > PublishedReadings.maximumNestedItems {
+                    throw PublishedReadingError.invalidField(field)
+                }
+            }
             return Reading(context: context, allowlist: Allowlist(
                 agents: agents, applications: applications, units: units,
                 updates: updates, watch: watch, coolify: server?.coolify
@@ -2310,10 +2321,47 @@ private extension PublishedReadings {
         let trustListSHA256: String?
         let signedByCurrentKey: Bool?
         let closed: Bool?
+        /// The acknowledgement the schema requires beside the publisher's own trust state:
+        /// the list version the helper holds (null when it holds none), the final refusals
+        /// (always empty until the reopen machinery is settled) and when it acknowledged.
+        let helperTrustListVersion: ReadingInteger?
+        let finalRefusals: [String]
+        let at: String
+
+        enum CodingKeys: String, CodingKey {
+            case schemaVersion, generatedAt, publisher, trustListVersion, trustListSHA256
+            case signedByCurrentKey, closed, helperTrustListVersion, finalRefusals, at
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            // An absent acknowledgement field is not a null one:  a partial heartbeat must
+            // never read as a complete one.
+            guard container.contains(.helperTrustListVersion), container.contains(.finalRefusals),
+                  container.contains(.at) else {
+                throw PublishedReadingError.invalidField("heartbeat.acknowledgement")
+            }
+            schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+            generatedAt = try container.decode(String.self, forKey: .generatedAt)
+            publisher = try container.decodeIfPresent(String.self, forKey: .publisher)
+            trustListVersion = try container.decodeIfPresent(ReadingInteger.self, forKey: .trustListVersion)
+            trustListSHA256 = try container.decodeIfPresent(String.self, forKey: .trustListSHA256)
+            signedByCurrentKey = try container.decodeIfPresent(Bool.self, forKey: .signedByCurrentKey)
+            closed = try container.decodeIfPresent(Bool.self, forKey: .closed)
+            helperTrustListVersion = try container.decodeIfPresent(ReadingInteger.self, forKey: .helperTrustListVersion)
+            finalRefusals = try container.decode([String].self, forKey: .finalRefusals)
+            at = try container.decode(String.self, forKey: .at)
+        }
 
         func reading(_ context: Context) throws -> Reading {
             guard schemaVersion == 1 else { throw PublishedReadingError.unsupported }
             try context.checkTime(generatedAt)
+            guard finalRefusals.isEmpty else {
+                throw PublishedReadingError.invalidField("heartbeat.finalRefusals")
+            }
+            guard let acknowledgedAt = parseTime(at) else {
+                throw PublishedReadingError.invalidField("heartbeat.at")
+            }
             var publisherName: String?
             if let publisher {
                 guard let safe = identifier(publisher) else {
@@ -2338,6 +2386,10 @@ private extension PublishedReadings {
                 evidence.append(EvidenceField("Signed By Current Key", signedByCurrentKey ? "Yes" : "No"))
             }
             if let closed { evidence.append(EvidenceField("Closed", closed ? "Yes" : "No")) }
+            evidence.append(EvidenceField(
+                "Helper Trust List Version", helperTrustListVersion.map { String($0.value) } ?? "None"
+            ))
+            evidence.append(EvidenceField("Acknowledged", formatTime(acknowledgedAt)))
 
             let isMac = context.host == .mac
             let row = context.row(

@@ -664,18 +664,20 @@ final class PublishedControlsTests: XCTestCase {
         try readings.ingest(mac("build-identity"), payload: data("""
         {"schemaVersion":1,"generatedAt":"\(timeText)","product":"Muster","version":"0.1.0","build":"202611051530",
          "commit":"\(commit)","commitAt":"2026-11-05T15:30:00Z","channel":"release",
-         "checkout":{"root":"$CHECKOUT/AI-Fleet-Coordinator","commit":"\(checkoutCommit)","branch":"main"},
+         "checkout":{"root":"$CHECKOUT/Fixture-Checkout","commit":"\(checkoutCommit)","branch":"main"},
          "contract":"muster-reading/1","privatePath":"/Users/NEVER_SHOW"}
         """), now: time)
         try readings.ingest(server("build-identity"), payload: data("""
         {"schemaVersion":1,"generatedAt":"\(timeText)","product":"muster-pub","version":"1.2.3"}
         """), now: time)
         try readings.ingest(mac("heartbeat"), payload: data("""
-        {"schemaVersion":1,"generatedAt":"\(timeText)","publisher":"muster-mac"}
+        {"schemaVersion":1,"generatedAt":"\(timeText)","publisher":"muster-mac",
+         "helperTrustListVersion":null,"finalRefusals":[],"at":"\(timeText)"}
         """), now: time)
         try readings.ingest(server("heartbeat"), payload: data("""
         {"schemaVersion":1,"generatedAt":"\(timeText)","publisher":"muster-pub","trustListVersion":3,
-         "trustListSHA256":"\(String(repeating: "ab", count: 32))","signedByCurrentKey":true,"closed":false}
+         "trustListSHA256":"\(String(repeating: "ab", count: 32))","signedByCurrentKey":true,"closed":false,
+         "helperTrustListVersion":3,"finalRefusals":[],"at":"\(timeText)"}
         """), now: time)
 
         let about = readings.snapshot(at: time).about
@@ -691,13 +693,13 @@ final class PublishedControlsTests: XCTestCase {
         XCTAssertEqual(build.evidence.map(\.label), [
             "Product", "Version", "Build", "Commit", "Committed", "Source", "Checkout", "Contract",
         ])
-        XCTAssertEqual(build.evidence.map(\.value).last(where: { $0.contains(" at ") }), "AI-Fleet-Coordinator at f5e6d7c on main")
+        XCTAssertEqual(build.evidence.map(\.value).last(where: { $0.contains(" at ") }), "Fixture-Checkout at f5e6d7c on main")
         XCTAssertEqual(build.state, .healthy)
 
         let bridge = try XCTUnwrap(about.first { $0.id == "mac-about-heartbeat" })
         XCTAssertEqual(bridge.title, "Bridge")
         XCTAssertEqual(bridge.detail, "The Mac's bridge last reported Dec 19, 2026 6:00 AM.")
-        XCTAssertEqual(bridge.evidence.map(\.value), ["muster-mac"])
+        XCTAssertEqual(bridge.evidence.map(\.value), ["muster-mac", "None", "Dec 19, 2026 6:00 AM"])
 
         let serverBuild = try XCTUnwrap(about.first { $0.id == "server-about-build" })
         XCTAssertEqual(serverBuild.title, "Server Build")
@@ -708,8 +710,9 @@ final class PublishedControlsTests: XCTestCase {
         XCTAssertEqual(heartbeat.detail, "The server's publisher last reported Dec 19, 2026 6:00 AM.")
         XCTAssertEqual(heartbeat.evidence.map(\.label), [
             "Publisher", "Trust List Version", "Trust List Hash", "Signed By Current Key", "Closed",
+            "Helper Trust List Version", "Acknowledged",
         ])
-        XCTAssertEqual(heartbeat.evidence.map(\.value).suffix(2), ["Yes", "No"])
+        XCTAssertEqual(heartbeat.evidence.map(\.value).suffix(4), ["Yes", "No", "3", "Dec 19, 2026 6:00 AM"])
 
         // A heartbeat past its five minutes, and an identity past its window, read as not current.
         let later = readings.snapshot(at: time.addingTimeInterval(6 * 60)).about
@@ -740,10 +743,10 @@ final class PublishedControlsTests: XCTestCase {
             ("build-identity", #"{"schemaVersion":1,"generatedAt":"\#(timeText)","checkout":{"root":"~"}}"#, .invalidField("build-identity.checkout.root")),
             ("build-identity", #"{"schemaVersion":1,"generatedAt":"\#(timeText)","contract":"/etc/muster/1"}"#, .invalidField("build-identity.contract")),
             ("build-identity", #"{"schemaVersion":1,"generatedAt":"\#(timeText)","contract":"muster-reading/01"}"#, .invalidField("build-identity.contract")),
-            ("heartbeat", #"{"schemaVersion":1,"generatedAt":"\#(timeText)","publisher":"muster pub"}"#, .invalidField("heartbeat.publisher")),
-            ("heartbeat", #"{"schemaVersion":1,"generatedAt":"\#(timeText)","trustListSHA256":"abc"}"#, .invalidField("heartbeat.trustListSHA256")),
-            ("heartbeat", #"{"schemaVersion":1,"generatedAt":"\#(timeText)","trustListVersion":-1}"#, .malformedProjection),
-            ("heartbeat", #"{"schemaVersion":1,"generatedAt":"\#(timeText)","closed":"no"}"#, .malformedProjection),
+            ("heartbeat", #"{"schemaVersion":1,"generatedAt":"\#(timeText)","publisher":"muster pub","helperTrustListVersion":null,"finalRefusals":[],"at":"\#(timeText)"}"#, .invalidField("heartbeat.publisher")),
+            ("heartbeat", #"{"schemaVersion":1,"generatedAt":"\#(timeText)","trustListSHA256":"abc","helperTrustListVersion":null,"finalRefusals":[],"at":"\#(timeText)"}"#, .invalidField("heartbeat.trustListSHA256")),
+            ("heartbeat", #"{"schemaVersion":1,"generatedAt":"\#(timeText)","trustListVersion":-1,"helperTrustListVersion":null,"finalRefusals":[],"at":"\#(timeText)"}"#, .malformedProjection),
+            ("heartbeat", #"{"schemaVersion":1,"generatedAt":"\#(timeText)","closed":"no","helperTrustListVersion":null,"finalRefusals":[],"at":"\#(timeText)"}"#, .malformedProjection),
         ]
         for (source, payload, expected) in invalid {
             var readings = PublishedReadings()
@@ -805,6 +808,27 @@ final class PublishedControlsTests: XCTestCase {
         // The one uuid a row may carry is the one its own row id already held, and
         // nothing else repeats it.
         XCTAssertEqual(dump.components(separatedBy: "abc123def456").count - 1, 1)
+    }
+
+    func testHeartbeatWithoutItsAcknowledgementFieldsIsRefused() {
+        var readings = PublishedReadings()
+        let incomplete = #"{"schemaVersion":1,"generatedAt":"\#(timeText)","publisher":"muster-pub"}"#
+        XCTAssertThrowsError(try readings.ingest(server("heartbeat"), payload: data(incomplete), now: time)) { error in
+            XCTAssertEqual(error as? PublishedReadingError, .invalidField("heartbeat.acknowledgement"))
+        }
+        let refused = #"{"schemaVersion":1,"generatedAt":"\#(timeText)","publisher":"muster-pub","helperTrustListVersion":null,"finalRefusals":["x"],"at":"\#(timeText)"}"#
+        XCTAssertThrowsError(try readings.ingest(server("heartbeat"), payload: data(refused), now: time)) { error in
+            XCTAssertEqual(error as? PublishedReadingError, .invalidField("heartbeat.finalRefusals"))
+        }
+    }
+
+    func testOversizedNestedAllowlistActionsAreRefused() {
+        var readings = PublishedReadings()
+        let actions = Array(repeating: "\"start\"", count: 129).joined(separator: ",")
+        let payload = #"{"schemaVersion":1,"server":{"units":[{"unit":"fleet-server-status.timer","scope":"user","actions":[\#(actions)]}]}}"#
+        XCTAssertThrowsError(try readings.ingest(server("ops-allowlist"), payload: data(payload), now: time)) { error in
+            XCTAssertEqual(error as? PublishedReadingError, .invalidField("ops-allowlist.server.units.actions"))
+        }
     }
 
     // MARK: - Fixtures
