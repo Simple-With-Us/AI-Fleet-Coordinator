@@ -1754,11 +1754,16 @@ def render_opencode_plugin() -> str:
     The third part judges OpenCode's own tools, which carry no shell command and so never reached the
     guard:  by effective tool id, worktree_create is allowed only while this plugin's worktree strategy
     is registered, session_move is refused when its destination is the Code root, anything under it or a
-    temp directory, and worktree_remove is left to the strategy.  The strategy puts a worktree of a fleet
-    repo in the repo's lane (made or reused through the seat's lane tool, `lane path` deciding without side
-    effects whether the repo is one of the fleet's), gives a third-party repo OpenCode's own detached
-    worktree, lists the repo's lanes, and removes only a lane that carries this seat's name, with git and
-    never rm -rf.  Before each model call OpenCode asks the plugins' `context` hooks, and the event carries
+    temp directory, and worktree_remove is refused when its directory is under a lanes root and is not
+    this seat's own lane folder (a directory outside every lanes root, OpenCode's own worktree root
+    included, is left alone).  The strategy puts a worktree of a fleet repo in the repo's lane (made or
+    reused through the seat's lane tool, `lane path` deciding without side effects whether the repo is
+    one of the fleet's), gives a third-party repo OpenCode's own detached worktree, lists the repo's
+    lanes, and removes only a lane that carries this seat's name, with git and never rm -rf.  The hook
+    judges a worktree_remove directory itself because OpenCode hands that strategy only the lanes it
+    made:  a lane that already existed when the strategy was registered is removed by OpenCode's
+    bundled git strategy, which would take any seat's.  Before each model call OpenCode asks the
+    plugins' `context` hooks, and the event carries
     the system parts that call will send:  the plugin reads the session's directory there (the live build
     keeps it under `location`) and, for a session in the Code tree, pushes one short text part saying
     what the directory is and naming the lane command — once per session, again after its directory
@@ -2660,8 +2665,12 @@ function startLaneMove(ctx: AnyRecord): void {
 // without it the call is refused with the lane command to run instead.
 // session_move is refused when its destination is the Code root, anything under
 // it (an integration tree, or inside one), or a temp directory, and allowed
-// everywhere else.  worktree_remove is left to the strategy's remove and is
-// untouched without it.
+// everywhere else.  worktree_remove is judged by its directory:  under a lanes
+// root only this seat's own lane folder passes, and a directory anywhere else is
+// untouched.  The strategy's remove checks the lane it is asked to remove, but
+// OpenCode hands that strategy only the lanes it made, so a lane that already
+// existed when the strategy was registered would be removed by OpenCode's
+// bundled git strategy, which takes any seat's;  the hook is what closes that.
 //
 // The strategy is the same rule seen from OpenCode's side.  Asked to create a
 // worktree, it answers with the repo's lane for a fleet repo (made or reused
@@ -2946,15 +2955,22 @@ async function sessionMoveRefusal(context: AnyRecord, payload: AnyRecord, sid: s
   const target = sessionMoveTarget(payload, base);
   if (target === "?") {
     // A relative destination with no directory to be relative to cannot be placed
-    // on the map.  An absolute or ~-spelled one needs no base, so that is what
-    // this asks for rather than guessing where the session is.
-    return (
-      "The destination could not be placed on the lane map:  the session's directory could not be read for a " +
-      "relative destination, or the destination came under a name this guard cannot read. Give an absolute directory in " +
-      "`directory`, or one that starts with ~."
-    );
+    // on the map, so the call is refused rather than guessed at.
+    return unplacedRefusal();
   }
   return target ? sessionMoveRefusalFor(target) : null;
+}
+
+// What a call whose directory this guard cannot place is told, in one place for the two judges
+// that read a directory the same way:  the session's directory could not be read for a relative
+// destination, or the destination came under a name this guard cannot read.  An absolute or
+// ~-spelled one needs no base, so that is what this asks for rather than guessing.
+function unplacedRefusal(): string {
+  return (
+    "The destination could not be placed on the lane map:  the session's directory could not be read for a " +
+    "relative destination, or the destination came under a name this guard cannot read. Give an absolute directory in " +
+    "`directory`, or one that starts with ~."
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -3234,6 +3250,39 @@ async function fleetWorktreeList(source: string): Promise<WorktreeListEntry[]> {
 // (laneChildEnv), whose lane folders are `opencode-<slug>`.
 const LANE_SEAT_FOLDER = "opencode-";
 
+// Why a lane under a lanes root is not this seat's to remove, in the strategy's own words:  the
+// strategy's remove and the hook's judge refuse the same lane with the same sentence, so a seat
+// reads one answer whichever of them answered.
+function foreignLaneRefusal(lane: string): string {
+  return (
+    lane +
+    " is not this seat's lane (this seat's lanes are named `" +
+    LANE_SEAT_FOLDER +
+    "<slug>`), so it is another seat's lane or a review checkout: the seat that made it retires " +
+    "it with `~/apps/lane retire <slug>`. Nothing was removed."
+  );
+}
+
+// Why a worktree_remove may not name the directory it names, or null when it may.  The directory
+// is read the way a session_move destination is read, so both judges resolve a path the same way
+// and neither has a parser of its own.  Under a lanes root only this seat's own lane folder
+// passes, whatever removes it:  the strategy's remove sees only the lanes OpenCode hands it, and a
+// lane that already existed when the strategy was registered belongs to OpenCode's bundled git
+// strategy, which would take any seat's.  A directory outside every lanes root (OpenCode's own
+// worktree root included) is not this judge's to refuse, and a call that names no directory is
+// left to OpenCode's own validation.
+async function worktreeRemoveRefusal(context: AnyRecord, payload: AnyRecord, sid: string): Promise<string | null> {
+  const base = sid ? await sessionDirectoryOf(context, sid) : "";
+  const target = sessionMoveTarget(payload, base);
+  if (target === "?") return unplacedRefusal();
+  if (!target) return null;
+  const roots = lanesRoots();
+  if (underAny(target, roots) === null) return null;
+  const parts = roots.map((root) => componentsUnder(target, root, 2)).find((found) => found !== null) ?? null;
+  if (parts !== null && parts[1].startsWith(LANE_SEAT_FOLDER)) return null;
+  return foreignLaneRefusal(target);
+}
+
 // The tree a lane's removal runs from:  its integration tree when the lane is a
 // linked worktree (the folder holding the common git directory), else the common
 // directory itself, else the lane.  Read before the lane is gone.
@@ -3281,13 +3330,7 @@ async function fleetWorktreeRemove(input: WorktreeRemoveInput): Promise<void> {
   const parts = roots.map((root) => componentsUnder(lane, root, 2)).find((found) => found !== null) ?? null;
   if (parts === null) throw strategyRefusal(onlyLanes);
   if (!parts[1].startsWith(LANE_SEAT_FOLDER)) {
-    throw strategyRefusal(
-      lane +
-        " is not this seat's lane (this seat's lanes are named `" +
-        LANE_SEAT_FOLDER +
-        "<slug>`), so it is another seat's lane or a review checkout: the seat that made it retires " +
-        "it with `~/apps/lane retire <slug>`. Nothing was removed.",
-    );
+    throw strategyRefusal(foreignLaneRefusal(lane));
   }
   const base = await worktreeBase(lane);
   const branch = await checkedOutBranch(lane);
@@ -3627,9 +3670,17 @@ export default Plugin.define({
           laneMoveLog("session-move", { session: sid, error: error instanceof Error ? error.message : String(error) });
         }
         if (refusal) throw new Error(refusal);
+      } else if (builtin === "worktree_remove") {
+        // The directory is judged here and not only in the strategy's remove:  OpenCode hands
+        // that strategy the lanes it made, and a lane that already existed when the strategy
+        // was registered is removed by OpenCode's bundled git strategy, which takes any seat's.
+        const sid = typeof record.sessionID === "string" ? record.sessionID : "";
+        // A judge that faults is a refusal here and never an allow:  this call removes a
+        // worktree, and a throw from this hook is the deny path.
+        const refusal = await worktreeRemoveRefusal(context, args, sid);
+        if (refusal) throw new Error(refusal);
       }
-      // worktree_remove is the strategy's to remove (it refuses what is not this seat's lane),
-      // and every other tool without a command is not this plugin's to judge.
+      // Every other tool without a command is not this plugin's to judge.
     });
   },
 });

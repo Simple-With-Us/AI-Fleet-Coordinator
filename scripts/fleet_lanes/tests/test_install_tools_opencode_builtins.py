@@ -145,10 +145,14 @@ class HookJudgesTheBuiltins(unittest.TestCase):
         self.assertIn('laneMoveLog("session-move", { session: sid, error:', branch)
         self.assertIn("if (refusal) throw new Error(refusal);", branch)
 
-    def test_worktree_remove_is_left_to_the_strategy(self):
-        # The hook has no branch of its own for worktree_remove:  without the strategy the call
-        # is untouched, with it the strategy's remove refuses what is not this seat's lane.
-        self.assertNotIn('builtin === "worktree_remove"', hook_body())
+    def test_worktree_remove_is_judged_by_its_directory(self):
+        # The strategy's remove only ever sees the lanes OpenCode hands it, so a lane that already
+        # existed when the strategy was registered would be removed by OpenCode's bundled git
+        # strategy, which takes any seat's.  The hook judges the directory itself, whoever removes it.
+        hook = hook_body()
+        self.assertIn('else if (builtin === "worktree_remove") {', hook)
+        self.assertIn("const refusal = await worktreeRemoveRefusal(context, args, sid);", hook)
+        self.assertIn("if (refusal) throw new Error(refusal);", hook)
         self.assertIn('parts[1].startsWith(LANE_SEAT_FOLDER)', TEXT)
 
 
@@ -269,6 +273,66 @@ class SessionMoveJudge(unittest.TestCase):
         self.assertNotIn("/mnt/", TEXT)
         self.assertNotIn("/Volumes/", TEXT)
         self.assertNotIn("/root/", TEXT)
+
+
+# --------------------------------------------------------------------------------------------------
+# The worktree_remove judge.
+# --------------------------------------------------------------------------------------------------
+
+
+class WorktreeRemoveJudge(unittest.TestCase):
+    def judge(self) -> str:
+        return render_slice("async function worktreeRemoveRefusal(", "// The tree a lane's removal runs from")
+
+    def test_the_directory_is_read_the_way_a_session_move_destination_is_read(self):
+        # One resolver for both judges:  the remove judge has no parser of its own.
+        body = self.judge()
+        self.assertIn('const base = sid ? await sessionDirectoryOf(context, sid) : "";', body)
+        self.assertIn("const target = sessionMoveTarget(payload, base);", body)
+        self.assertEqual(TEXT.count("function sessionMoveTarget("), 1)
+        self.assertIn("sessionMoveTarget(payload, base)", render_slice("async function sessionMoveRefusal", "function unplacedRefusal"))
+
+    def test_only_a_lane_under_a_lanes_root_that_is_not_this_seat_s_is_refused(self):
+        body = self.judge()
+        self.assertIn("const roots = lanesRoots();", body)
+        self.assertIn("if (underAny(target, roots) === null) return null;", body)
+        self.assertIn("componentsUnder(target, root, 2)", body)
+        self.assertIn("if (parts !== null && parts[1].startsWith(LANE_SEAT_FOLDER)) return null;", body)
+        self.assertIn("return foreignLaneRefusal(target);", body)
+        # This seat's own lanes pass by their folder name (`opencode-<slug>`), and the lanes root
+        # itself is the one the strategy reads too.
+        self.assertIn('const LANE_SEAT_FOLDER = "opencode-";', TEXT)
+        self.assertEqual(TEXT.count("function lanesRoots("), 1)
+
+    def test_a_directory_outside_every_lanes_root_and_a_call_that_names_none_are_untouched(self):
+        # OpenCode's own worktree root is under no lanes root, so it passes as it always did;  a
+        # call that names no directory is left to OpenCode's own validation.
+        body = self.judge()
+        self.assertIn("if (!target) return null;", body)
+        self.assertIn("if (underAny(target, roots) === null) return null;", body)
+        self.assertNotIn("codeRoots()", body)
+
+    def test_a_directory_that_cannot_be_placed_is_refused(self):
+        # A relative directory with no readable session, or a path under a name this guard cannot
+        # read, is never an allow:  the call removes a worktree.
+        body = self.judge()
+        self.assertIn('if (target === "?") return unplacedRefusal();', body)
+        self.assertEqual(TEXT.count("function unplacedRefusal("), 1)
+        unplaced = render_slice("function unplacedRefusal(", "// ---------------------------------------------------------------------------\n// The worktree strategy.")
+        self.assertIn("the destination came under a name this guard cannot read", unplaced)
+        self.assertIn("or one that starts with ~.", unplaced)
+
+    def test_the_refusal_is_the_strategy_s_own_words(self):
+        refusal = render_slice("function foreignLaneRefusal(", "async function worktreeRemoveRefusal(")
+        self.assertIn("is not this seat's lane", refusal)
+        self.assertIn("so it is another seat's lane or a review checkout", refusal)
+        self.assertIn("`~/apps/lane retire <slug>`", refusal)
+        self.assertIn("Nothing was removed.", refusal)
+        # One sentence, in one place:  the strategy's remove throws it and the hook's judge returns it.
+        self.assertEqual(TEXT.count("function foreignLaneRefusal("), 1)
+        self.assertEqual(TEXT.count("is not this seat's lane"), 1)
+        self.assertIn("throw strategyRefusal(foreignLaneRefusal(lane));", TEXT)
+        self.assertIn("return foreignLaneRefusal(target);", TEXT)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -400,9 +464,12 @@ class WorktreeStrategy(unittest.TestCase):
         self.assertIn("This strategy only removes lanes", body)
         self.assertIn("if (parts === null) throw strategyRefusal(onlyLanes);", body)
         self.assertIn("if (!parts[1].startsWith(LANE_SEAT_FOLDER)) {", body)
-        self.assertIn("is not this seat's lane", body)
-        self.assertIn("retires ", body)
-        self.assertIn("`~/apps/lane retire <slug>`", body)
+        # The words live in one place, which the hook's judge returns too.
+        self.assertIn("throw strategyRefusal(foreignLaneRefusal(lane));", body)
+        refusal = render_slice("function foreignLaneRefusal(", "async function worktreeRemoveRefusal(")
+        self.assertIn("is not this seat's lane", refusal)
+        self.assertIn("retires ", refusal)
+        self.assertIn("`~/apps/lane retire <slug>`", refusal)
         # --force only on a second attempt and only when the call asked for it.
         self.assertIn('if (removal.code !== 0 && input.force === true) {', body)
         self.assertIn('["-C", base, "worktree", "remove", "--", lane]', body)
@@ -884,9 +951,27 @@ await refuses(
   if (error && message(error).includes(lanes)) ok("the denial names the lanes root the environment names");
   else fail("the denial names the lanes root the environment names", lanes);
 }
-await allows(bare, "worktree_remove passes the hook untouched without the strategy", {
+// A lane the strategy never made — in this copy there is no strategy at all — is refused by the
+// hook's own judge, because OpenCode's bundled git strategy would take any seat's.
+const judged = await refuses(
+  bare,
+  "worktree_remove of another seat's lane is refused without the strategy",
+  { tool: "opencode_worktree_remove", input: { directory: lanes + "/Clutch/claude-peer", force: true } },
+  "is not this seat's lane",
+  "`~/apps/lane retire <slug>`",
+  "Nothing was removed",
+);
+await allows(bare, "worktree_remove of this seat's own lane passes the hook without the strategy", {
   tool: "opencode_worktree_remove",
-  input: { directory: lanes + "/Clutch/claude-peer" },
+  input: { directory: lanes + "/Clutch/opencode-src" },
+});
+await allows(bare, "worktree_remove inside OpenCode's own worktree root passes the hook", {
+  tool: "opencode_worktree_remove",
+  input: { directory: home + "/.local/share/opencode/worktree/abc123/UI Improvement B" },
+});
+await allows(bare, "worktree_remove of a directory outside every lanes root passes the hook", {
+  tool: "opencode_worktree_remove",
+  input: { directory: home + "/src/left-pad" },
 });
 await allows(bare, "a tool with no command and no built-in id is still not judged", {
   tool: "write",
@@ -903,9 +988,15 @@ await allows(hook, "worktree_create is allowed with the strategy registered", {
   tool: "opencode_worktree_create",
   input: { name: "UI Improvement" },
 });
-await allows(hook, "worktree_remove still passes the hook to the strategy", {
+await refuses(
+  hook,
+  "worktree_remove of another seat's lane is refused with the strategy registered too",
+  { tool: "opencode_worktree_remove", input: { directory: lanes + "/Clutch/claude-peer", force: true } },
+  "is not this seat's lane",
+);
+await allows(hook, "worktree_remove of this seat's own lane still passes the hook to the strategy", {
   tool: "opencode_worktree_remove",
-  input: { directory: lanes + "/Clutch/claude-peer" },
+  input: { directory: lanes + "/Clutch/opencode-merged" },
 });
 await allows(hook, "an unrelated built-in is not judged", {
   tool: "opencode_session_list",
@@ -1195,13 +1286,21 @@ if (strategy) {
   // ---- 7. remove -----------------------------------------------------------------------
   const remove = (input) => strategy.remove(input);
   const still = (path) => existsSync(path);
-  await refusalOf(
+  const strategyRefused = await refusalOf(
     "remove refuses another seat's lane and leaves it",
     () => remove({ directory: lanes + "/Clutch/claude-peer", force: true }),
     "is not this seat's lane",
     "`~/apps/lane retire <slug>`",
     "Nothing was removed",
   );
+  if (judged && strategyRefused && message(judged) === message(strategyRefused)) {
+    ok("the hook's refusal is the strategy's own words");
+  } else {
+    fail(
+      "the hook's refusal is the strategy's own words",
+      JSON.stringify([message(judged), message(strategyRefused)]),
+    );
+  }
   if (still(lanes + "/Clutch/claude-peer")) ok("the other seat's lane is still there");
   else fail("the other seat's lane is still there", "it is gone");
   await refusalOf(
@@ -1550,18 +1649,18 @@ class OpenCodePluginBuiltinsDryRun(unittest.TestCase):
 
     def test_a_build_with_every_api_places_worktrees_in_lanes_and_judges_the_builtins(self) -> None:
         self.require_runtime()
-        self.check("env", "worktree", "hook", 99)
+        self.check("env", "worktree", "hook", 104)
 
     def test_a_build_without_the_worktree_export_or_the_context_hook_keeps_its_guard(self) -> None:
         # Older builds:  no Worktree to throw (a plain Error is thrown instead) and no context
         # hook to tell a session where it is (the hook is not registered, and that is logged),
         # and every refusal still names the lane command.
         self.require_runtime()
-        self.check("env", "plain", "no-hook", 85)
+        self.check("env", "plain", "no-hook", 90)
 
     def test_the_code_root_is_found_through_the_home_when_the_environment_does_not_name_it(self) -> None:
         self.require_runtime()
-        self.check("home", "worktree", "hook", 99)
+        self.check("home", "worktree", "hook", 104)
 
 
 if __name__ == "__main__":
