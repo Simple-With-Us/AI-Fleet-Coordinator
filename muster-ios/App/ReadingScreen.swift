@@ -52,14 +52,19 @@ struct PanelScreen: View {
         }
     }
 
+    private var pinned: Bool { preferences.pins.contains(destination.id) }
+
     @ToolbarContentBuilder private var toolbarItems: some ToolbarContent {
-        let pinned = preferences.pins.contains(destination.id)
-        Button {
-            preferences.toggle(destination)
-        } label: {
-            Label(pinned ? "Unpin From Overview" : "Pin to Overview", systemImage: pinned ? "pin.fill" : "pin")
+        // A button with a modifier is not toolbar content on its own, so each control
+        // sits in its own item.
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                preferences.toggle(destination)
+            } label: {
+                Label(pinned ? "Unpin From Overview" : "Pin to Overview", systemImage: pinned ? "pin.fill" : "pin")
+            }
+            .accessibilityLabel(pinned ? "Unpin From Overview" : "Pin to Overview")
         }
-        .accessibilityLabel(pinned ? "Unpin From Overview" : "Pin to Overview")
         ToolbarItem(placement: .topBarTrailing) {
             RefreshButton(store: store, kind: destination.refreshKind)
         }
