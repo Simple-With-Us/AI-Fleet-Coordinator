@@ -1,4 +1,5 @@
 import CoreImage.CIFilterBuiltins
+import Foundation
 import MusterKit
 import SwiftUI
 import UIKit
@@ -71,8 +72,14 @@ struct AboutScreen: View {
                 ReadingLine(title: row.title, detail: row.detail, state: row.state, source: row.source)
             }
             if store.snapshot.about.isEmpty {
-                Text("No paired host")
+                Text(emptyAboutMessage)
                     .foregroundStyle(MusterColor.metadata)
+            }
+            Section {
+                LabeledContent("Version", value: Self.marketingVersion)
+                LabeledContent("Build", value: Self.buildNumber)
+            } header: {
+                MusterSectionHeader("This Build")
             }
             Section {
                 Text("Folders, Keep Services Running, and Check For Updates stay on the Mac.")
@@ -82,6 +89,20 @@ struct AboutScreen: View {
         }
         .navigationTitle("About Muster")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var emptyAboutMessage: String {
+        store.snapshot.connection == .disconnected
+            ? "No paired host"
+            : "Connected, but this report lists no host details."
+    }
+
+    private static var marketingVersion: String {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "Unknown"
+    }
+
+    private static var buildNumber: String {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "Unknown"
     }
 }
 
