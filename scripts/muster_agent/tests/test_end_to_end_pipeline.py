@@ -89,9 +89,7 @@ def _signed_trust_list_v1(
                 "approvalKey": _pub_b64url(device_approval_key.public_key()),
                 "deviceId": device_id,
                 "name": "Fixture Phone",
-                "notificationKey": _pub_b64url(
-                    device_notification_key.public_key()
-                ),
+                "notificationKey": _pub_b64url(device_notification_key.public_key()),
                 "readingKey": _pub_b64url(device_reading_key.public_key()),
                 "requestKey": _pub_b64url(device_request_key.public_key()),
             }
@@ -105,15 +103,15 @@ def _signed_trust_list_v1(
             "macExecutor": None,
             "macPublisher": None,
             "serverExecutor": None,
-            "serverExecutorAgreement": _pub_b64url(
-                server_exec_agreement_key.public_key()
-            ),
+            "serverExecutorAgreement": _pub_b64url(server_exec_agreement_key.public_key()),
             "serverHelper": _pub_b64url(server_helper_key.public_key()),
             "serverPublisher": _pub_b64url(server_pub_key.public_key()),
         },
         "version": 1,
     }
-    sig = muster_pub.sign_bytes(owner_key, muster_pub.OWNER_PREFIX + muster_pub.canonical_encode(body))
+    sig = muster_pub.sign_bytes(
+        owner_key, muster_pub.OWNER_PREFIX + muster_pub.canonical_encode(body)
+    )
     return {"body": body, "countersignatures": [], "ownerSignature": sig}
 
 
@@ -289,7 +287,9 @@ class EndToEndPipelineTests(unittest.TestCase):
                 )
                 step = muster_exec_cli.run_once(
                     exec_cfg,
-                    helper_runner=muster_exec_cli.SubprocessHelperRunner([sys.executable, "-I", helper_stub]),
+                    helper_runner=muster_exec_cli.SubprocessHelperRunner(
+                        [sys.executable, "-I", helper_stub]
+                    ),
                 )
                 self.assertIsNotNone(step)
                 assert step is not None
