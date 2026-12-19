@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import MusterRemote
+import Security
 import UserNotifications
 
 /// Fixed fallback alert text enforced whenever an incoming push cannot be decrypted,
@@ -219,25 +220,62 @@ final class NotificationService: UNNotificationServiceExtension {
         let trustList: SignedTrustList
     }
 
-    /// Reads the paired trust list from the App Group container if present.
-    /// Returns `nil` (fail closed to generic fallback) whenever the device is unpaired,
-    /// before first unlock, or the shared notification key is not provisioned yet.
+    private static let sharedGroupID = "group.com.simplewithus.muster"
+    private static let trustListFileName = "muster-applied-trust-list-v1.json"
+    private static let deviceIdFileName = "muster-device-id-v1.txt"
+    private static let keychainService = "com.simplewithus.muster.notification"
+
+    /// Reads the paired trust list, device ID, and shared Keychain notification private key.
+    /// Fails closed (`nil` -> generic fallback) whenever the device is unpaired, locked before
+    /// first unlock, missing any provisioned artifact, or mismatched against the trust list.
     private func loadSharedExtensionState() -> SharedExtensionState? {
         guard let containerURL = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: "group.com.simplewithus.muster"
+            forSecurityApplicationGroupIdentifier: Self.sharedGroupID
         ) else {
             return nil
         }
-        let trustURL = containerURL.appendingPathComponent("muster-applied-trust-list-v1.json")
+        let trustURL = containerURL.appendingPathComponent(Self.trustListFileName)
         guard let trustData = try? Data(contentsOf: trustURL),
               trustData.count <= MusterRequestLimits.chainBytes,
               let canonical = try? CanonicalParser.parse(Array(trustData)),
-              let trustList = try? SignedTrustList.parse(canonical) else {
+              let trustList = try? SignedTrustList.parse(canonical),
+              !trustList.body.closed else {
             return nil
         }
-        _ = trustList
-        // Notification private key is provisioned into the shared Keychain group only after
-        // owner-approved pairing activation; fail closed until present.
-        return nil
+        let deviceIdURL = containerURL.appendingPathComponent(Self.deviceIdFileName)
+        guard let idData = try? Data(contentsOf: deviceIdURL),
+              idData.count <= 64,
+              let rawId = String(data: idData, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+              let device = trustList.body.devices.first(where: { $0.deviceId == rawId }) else {
+            return nil
+        }
+        guard let keyData = loadNotificationKeyBytes(forDeviceId: rawId),
+              keyData.count == 32,
+              let privateMaterial = try? AgreementPrivate(rawRepresentation: keyData),
+              Array(privateMaterial.publicKey.x963Representation) == device.notificationKey.x963Bytes else {
+            return nil
+        }
+        return SharedExtensionState(
+            deviceId: rawId,
+            notificationKey: privateMaterial,
+            trustList: trustList
+        )
+    }
+
+    private func loadNotificationKeyBytes(forDeviceId deviceId: String) -> Data? {
+        let query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: Self.keychainService,
+            kSecAttrAccount: deviceId,
+            kSecReturnData: true,
+            kSecMatchLimit: kSecMatchLimitOne,
+        ]
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess, let data = result as? Data else {
+            return nil
+        }
+        return data
     }
 }
