@@ -59,9 +59,7 @@ class ExecVectorTests(unittest.TestCase):
         )
 
         # Deterministic answer envelope.
-        answer_bytes = muster_pub.canonical_encode(
-            {"contract": "fixture-answer/1", "ok": True}
-        )
+        answer_bytes = muster_pub.canonical_encode({"contract": "fixture-answer/1", "ok": True})
         sealed_ans = muster_exec.seal_exec_answer(
             device_id=dev_a_id,
             device_reading_public_key=dev_a_read.public_key(),
