@@ -22,13 +22,16 @@ final class VerifiedReportBridge {
         minimumTrustListVersion: Int64 = 1,
         admissionState: ReadingAdmissionState = ReadingAdmissionState()
     ) throws {
-        guard let session = store.startReportSession() else { return nil }
-        self.guardState = try ReadingAdmissionGuard(
+        // Validate and construct the admission guard before mutating store session state
+        // so an invalid deviceId never strands `CompanionStore.reportSession`.
+        let admissionGuard = try ReadingAdmissionGuard(
             deviceId: deviceId,
             appliedTrustList: appliedTrustList,
             minimumTrustListVersion: minimumTrustListVersion,
             state: admissionState
         )
+        guard let session = store.startReportSession() else { return nil }
+        self.guardState = admissionGuard
         self.session = session
         self.store = store
     }
@@ -43,13 +46,15 @@ final class VerifiedReportBridge {
 
     /// Verifies, opens, replay-checks, and delivers one raw `muster-reading/1` envelope
     /// into `CompanionStore.receiveVerifiedReport`, preserving exact microsecond strings.
+    /// Watermarks and seen digests commit only after `CompanionStore` accepts the reading.
     func ingest(
         envelopeBytes: [UInt8],
         readingPrivateKey: P256.KeyAgreement.PrivateKey,
         now: Date
     ) throws {
         guard let store else { throw PublishedReadingError.unsupported }
-        let opened = try guardState.admit(
+        var candidateGuard = guardState
+        let opened = try candidateGuard.admit(
             envelopeBytes: envelopeBytes,
             readingPrivateKey: readingPrivateKey,
             now: now
@@ -67,5 +72,6 @@ final class VerifiedReportBridge {
             payload: Data(opened.plaintext),
             now: now
         )
+        guardState = candidateGuard
     }
 }
