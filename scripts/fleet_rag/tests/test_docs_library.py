@@ -30,8 +30,8 @@ class LibraryTests(unittest.TestCase):
         with mock.patch.object(sources.mirror, 'configured_root', return_value=None):
             documents = list(sources.iter_docs(fleet_repo=self.root/'absent', fleet_ops=self.root/'absent-ops', extra=[], code_dir=self.code, apps_dir=None, grok_home=None))
         self.assertIn('doc/Clutch/docs/current.md', [doc.doc_id for doc in documents])
-        self.assertIn('doc/Clutch/docs/invalid.md', sources.DOC_HELD_IDS)
-        self.assertIn('doc/Clutch/docs/invalid-utf8.md', sources.DOC_HELD_IDS)
+        self.assertIn('doc/Clutch/docs/invalid.md', sources.DOC_PRUNE_HOLD_IDS)
+        self.assertIn('doc/Clutch/docs/invalid-utf8.md', sources.DOC_PRUNE_HOLD_IDS)
 
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
@@ -379,6 +379,7 @@ class LibraryTests(unittest.TestCase):
         library._tracked_tree.cache_clear()
         self.addCleanup(library._tracked_tree.cache_clear)
         self.addCleanup(sources.DOC_HELD_IDS.clear)
+        self.addCleanup(sources.DOC_PRUNE_HOLD_IDS.clear)
         self.addCleanup(sources.DOC_SKIPS.clear)
         real_git = library.git
 
@@ -393,7 +394,7 @@ class LibraryTests(unittest.TestCase):
                     fleet_repo=self.root/'absent', fleet_ops=self.root/'absent-ops',
                     extra=[], code_dir=self.code, apps_dir=None, grok_home=None))
         self.assertEqual([], [doc for doc in documents if doc.doc_id.startswith('doc/Clutch/')])
-        self.assertIn('doc/Clutch/docs/current.md', sources.DOC_HELD_IDS)
+        self.assertIn('doc/Clutch/docs/current.md', sources.DOC_PRUNE_HOLD_IDS)
         reasons = [reason for reason, _ in sources.DOC_SKIPS]
         self.assertIn('inventory-incomplete', reasons)
 

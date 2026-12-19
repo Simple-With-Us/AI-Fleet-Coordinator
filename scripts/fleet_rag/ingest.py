@@ -1295,6 +1295,7 @@ def _run_locked(
     live_owners: set[str] = set()  # doc_ids yielded so far (shared-chunk re-pointing)
     sources.take_warnings()  # drop anything left over from an earlier call
     sources.DOC_HELD_IDS.clear()
+    sources.DOC_PRUNE_HOLD_IDS.clear()
     sources.DOC_EXCLUDED_NEW.clear()
     sources.LAST_DOC_WALK = None
     pending_prunes: list[tuple[str, set[str], dict, set[str]]] = []
@@ -1492,10 +1493,15 @@ def _run_locked(
             log(f"[{name}] WARNING {w}")
         released: set[str] = set()
         if name == "doc":
-            held = sources.take_held_doc_ids()
-            released = _authorize_excluded(held, prune_excluded)
-            withheld = held - released
-            yielded |= withheld
+            diet_held = sources.take_held_doc_ids()
+            prune_holds = sources.take_prune_hold_ids()
+            released = _authorize_excluded(diet_held, prune_excluded)
+            withheld_diet = diet_held - released
+            yielded_before_holds = set(yielded)
+            yielded |= prune_holds | withheld_diet
+            withheld = {
+                did for did in withheld_diet if did in state and did not in yielded_before_holds
+            }
             if withheld:
                 msg = (
                     f"doc: {len(withheld)} newly excluded document(s) held from prune; "
