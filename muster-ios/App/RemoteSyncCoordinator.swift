@@ -14,7 +14,7 @@ struct RemotePollSummary: Equatable {
 }
 
 /// Default-off remote sync coordinator composing `HubWireClient`, `TrustChainSync`,
-/// `VerifiedReportBridge`, `AttentionEventDeduplicator`, and `HubActionBridge`.
+/// `VerifiedReportBridge`, `NotificationEventDeduplicator`, and `HubActionBridge`.
 ///
 /// Nothing in `MusterIOSApp` instantiates or starts this coordinator automatically; Release
 /// builds stay `.disconnected` until an explicit, owner-approved transport connects.
@@ -30,7 +30,7 @@ final class RemoteSyncCoordinator {
     private let reportBridge: VerifiedReportBridge
 
     private(set) var trustSync: TrustChainSync
-    private(set) var eventDeduplicator: AttentionEventDeduplicator
+    private(set) var eventDeduplicator: NotificationEventDeduplicator
     private(set) var envelopeCursor: Int64
     private(set) var envelopeETag: String?
     private(set) var trustChainETag: String?
@@ -75,7 +75,7 @@ final class RemoteSyncCoordinator {
         self.notificationPrivateKeyProvider = notificationPrivateKeyProvider
         self.reportBridge = reportBridge
         self.trustSync = TrustChainSync(context: trustContext, held: initialTrustList)
-        self.eventDeduplicator = AttentionEventDeduplicator(seenIds: seenAttentionEventIds)
+        self.eventDeduplicator = NotificationEventDeduplicator(seenIds: seenAttentionEventIds)
         self.envelopeCursor = max(0, envelopeCursor)
     }
 

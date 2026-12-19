@@ -145,8 +145,8 @@ final class NotificationEnvelopeTests: XCTestCase {
         }
     }
 
-    func testAttentionEventDeduplicatorEnforcesRingBound() {
-        var dedup = AttentionEventDeduplicator(maxTrackedIds: 2)
+    func testNotificationEventDeduplicatorEnforcesRingBound() {
+        var dedup = NotificationEventDeduplicator(maxTrackedIds: 2)
         let id1 = String(repeating: "1", count: 32)
         let id2 = String(repeating: "2", count: 32)
         let id3 = String(repeating: "3", count: 32)

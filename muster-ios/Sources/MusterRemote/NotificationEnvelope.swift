@@ -415,7 +415,7 @@ public enum AttentionEventEnvelope {
 
 /// Bounded ring deduplicator for `eventId` values so neither a push retry nor a Hub replay
 /// alerts the user twice for the same attention event.
-public struct AttentionEventDeduplicator: Sendable {
+public struct NotificationEventDeduplicator: Sendable {
     public static let defaultMaxTrackedIds = 512
     public static let maxAllowedTrackedIds = 4_096
 
