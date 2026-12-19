@@ -30,6 +30,10 @@ Seat Setup and Seats can compare the inventory supplied by a verified server rep
 
 The widget shows the status and collection time of an accepted server report for the same 45-minute window as Server Status.  The sample pending count expires after 15 minutes.  Refreshing the app cannot extend that window.  The summary excludes names, paths, action results and IDs.  The App Group summary is readable after the first unlock.  WidgetKit applies the user’s privacy settings to the status and time.  Full protection remains on the receipt archive.  Debug and Release use separate protected files in the App Group.  Release cannot decode the Debug pending count.  A disconnect clears the local summary and requests a timeline reload.  Live Activity progress remains a Debug sample.  Signed reports, paired transport, production entitlements, live approval keys, device revocation and trust-list recovery are separate acceptance requirements.  No account or signing changes are made by this target.
 
+## App Icon And Colors
+
+The icon, the accent color and the launch background live in `App/Assets.xcassets`.  `python3 script/generate_app_icons.py` regenerates the three 1024 pixel icons (light, dark and tinted) from the owner's artwork in `muster/icon-source/`.  `python3 -m unittest discover -s script -t script` checks the icon files, the color sets and the project settings that name them.  The accent is the brand teal in every appearance, with a darker and a lighter variant for Increase Contrast.
+
 ## Build
 
 The workflow is `.github/workflows/muster-ios.yml`.  Locally, with Xcode and XcodeGen:
