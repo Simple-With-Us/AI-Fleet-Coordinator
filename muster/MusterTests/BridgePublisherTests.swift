@@ -29,11 +29,11 @@ final class BridgePublisherTests: XCTestCase {
         data("""
         {"schemaVersion":1,"tool":"fleet-mac-services","generatedAt":"\(text(120))","host":"mac",
          "agents":[
-           {"label":"com.jay.fleet-doctor","plistInRepo":true,"installed":true,"loaded":true,
+           {"label":"com.example.fixture-doctor","plistInRepo":true,"installed":true,"loaded":true,
             "pid":4242,"lastExitStatus":0,"controllable":true},
-           {"label":"com.jay.fleet-mac-services","plistInRepo":true,"installed":true,"loaded":false,
+           {"label":"com.example.fixture-mac-services","plistInRepo":true,"installed":true,"loaded":false,
             "controllable":true},
-           {"label":"com.jay.fleet-unreadable","installed":true,"loaded":true,"error":"timeout"}
+           {"label":"com.example.fixture-unreadable","installed":true,"loaded":true,"error":"timeout"}
          ]}
         """)
     }
@@ -45,7 +45,7 @@ final class BridgePublisherTests: XCTestCase {
          "hosts":[
            {"host":"mac","reachable":true,"complete":true,"truncated":false,"notes":[],
             "processes":[
-              {"app":"AFC","pid":4242,"executable":"node","launchdLabel":"com.jay.fixture",
+              {"app":"AFC","pid":4242,"executable":"node","launchdLabel":"com.example.fixture",
                "state":"running","matchedBy":"launchd"},
               {"app":"AFC","pid":4243,"executable":"python3","pm2Name":"fixture-worker",
                "state":"sleeping","matchedBy":"pm2"}
