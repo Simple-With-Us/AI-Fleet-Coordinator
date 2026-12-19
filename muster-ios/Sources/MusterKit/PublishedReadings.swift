@@ -30,12 +30,16 @@ public enum PublishedReadingError: Error, Equatable, Sendable {
     case unsupported
     case invalidTimestamp
     case malformedProjection
+    case invalidField(String)
     case superseded
 }
 
 /// In-memory read model for opened schema-1 server publisher projections.
 /// The caller owns envelope authentication, key custody and any durable replay tracking.
 public struct PublishedReadings: Sendable {
+    public static let maximumPayloadBytes = 1_048_576
+    static let maximumCollectionItems = 1_024
+    static let maximumNestedItems = 128
     static var serverStatusLifetime: TimeInterval { Source.status.freshnessWindow }
 
     private var readings: [SourceKey: Reading] = [:]
@@ -43,6 +47,9 @@ public struct PublishedReadings: Sendable {
     public init() {}
 
     public mutating func ingest(_ metadata: PublishedReadingMetadata, payload: Data, now: Date) throws {
+        guard !payload.isEmpty, payload.count <= Self.maximumPayloadBytes else {
+            throw PublishedReadingError.invalidField("payload")
+        }
         guard let host = Host(rawValue: metadata.host),
               metadata.schema == 1,
               let source = Source(rawValue: metadata.source),
@@ -802,15 +809,29 @@ private extension PublishedReadings {
             try context.checkTime(generatedAt)
             let derivedState: ReadingState
             if let state {
-                derivedState = reportState(state, good: ["ok", "healthy"], bad: ["attention", "degraded", "failed"])
+                derivedState = try strictReportState(
+                    state, field: "state",
+                    good: ["ok", "healthy"],
+                    bad: ["attention", "degraded", "failed"],
+                    unavailable: ["unavailable", "unknown"]
+                )
             } else if (driftedAgents?.value ?? 0) > 0 || (complianceDrift?.value ?? 0) > 0 {
                 derivedState = .attention
             } else {
                 derivedState = .unavailable
             }
+            let safeSummary: String?
+            if let summary {
+                guard let validSummary = label(summary) else {
+                    throw PublishedReadingError.invalidField("summary")
+                }
+                safeSummary = validSummary
+            } else {
+                safeSummary = nil
+            }
             var reading = Reading(context: context)
             reading.macPlaceState = derivedState
-            reading.macSummaryLine = label(summary)
+            reading.macSummaryLine = safeSummary
             return reading
         }
     }
@@ -828,20 +849,44 @@ private extension PublishedReadings {
             let ownerStopped: Bool?
             let detail: String?
 
-            func row(_ context: Context) -> ReadingRow? {
-                guard let id = identifier(id), let title = label(title) else { return nil }
-                var evidence = [EvidenceField]()
-                if let policy = label(policy) { evidence.append(EvidenceField("Policy", policy)) }
-                if let ownerStopped { evidence.append(EvidenceField("Owner Stop", ownerStopped ? "Yes" : "No")) }
-                if let detail = label(detail) { evidence.append(EvidenceField("Status", detail)) }
-                let rowState: ReadingState
-                if ownerStopped == true {
-                    rowState = .healthy
-                } else {
-                    rowState = reportState(state, good: ["running", "online", "ok", "healthy"],
-                                           bad: ["stopped", "errored", "failed", "degraded"])
+            func row(_ context: Context, index: Int) throws -> ReadingRow {
+                guard let id = identifier(id) else {
+                    throw PublishedReadingError.invalidField("services[\(index)].id")
                 }
-                return context.row("mac-service-\(id)", title, label(detail) ?? label(state) ?? "Unknown",
+                guard let title = label(title) else {
+                    throw PublishedReadingError.invalidField("services[\(index)].title")
+                }
+                var evidence = [EvidenceField]()
+                if let policy {
+                    guard let safePolicy = label(policy) else {
+                        throw PublishedReadingError.invalidField("services[\(index)].policy")
+                    }
+                    evidence.append(EvidenceField("Policy", safePolicy))
+                }
+                if let ownerStopped { evidence.append(EvidenceField("Owner Stop", ownerStopped ? "Yes" : "No")) }
+                let safeDetail: String?
+                if let detail {
+                    guard let validDetail = label(detail) else {
+                        throw PublishedReadingError.invalidField("services[\(index)].detail")
+                    }
+                    safeDetail = validDetail
+                    evidence.append(EvidenceField("Status", validDetail))
+                } else {
+                    safeDetail = nil
+                }
+                let parsedState: ReadingState
+                if let state {
+                    parsedState = try strictReportState(
+                        state, field: "services[\(index)].state",
+                        good: ["running", "online", "ok", "healthy"],
+                        bad: ["stopped", "errored", "failed", "degraded"],
+                        unavailable: ["unknown", "unavailable", "absent"]
+                    )
+                } else {
+                    parsedState = .unavailable
+                }
+                let rowState: ReadingState = (ownerStopped == true) ? .healthy : parsedState
+                return context.row("mac-service-\(id)", title, safeDetail ?? label(state) ?? "Unknown",
                                    rowState, evidence: evidence)
             }
         }
@@ -849,7 +894,9 @@ private extension PublishedReadings {
         func reading(_ context: Context) throws -> Reading {
             guard schemaVersion == 1 else { throw PublishedReadingError.unsupported }
             try context.checkTime(generatedAt)
-            return Reading(context: context, panels: [.services: services.compactMap { $0.row(context) }])
+            try checkCollectionCount(services.count, field: "services")
+            let rows = try services.enumerated().map { try $0.element.row(context, index: $0.offset) }
+            return Reading(context: context, panels: [.services: rows])
         }
     }
 
@@ -869,20 +916,32 @@ private extension PublishedReadings {
                 case agentLabel = "label", state, installed, drifted, lastExitCode
             }
 
-            func row(_ context: Context) -> ReadingRow? {
-                guard let id = identifier(agentLabel) else { return nil }
+            func row(_ context: Context, index: Int) throws -> ReadingRow {
+                guard let id = identifier(agentLabel) else {
+                    throw PublishedReadingError.invalidField("agents[\(index)].label")
+                }
                 var evidence = [EvidenceField]()
                 if let installed { evidence.append(EvidenceField("Installed", installed ? "Yes" : "No")) }
                 if let drifted { evidence.append(EvidenceField("Drifted", drifted ? "Yes" : "No")) }
                 if let lastExitCode { evidence.append(EvidenceField("Last Exit", String(lastExitCode))) }
+                let parsedState: ReadingState
+                if let state {
+                    parsedState = try strictReportState(
+                        state, field: "agents[\(index)].state",
+                        good: ["running", "idle", "ok", "loaded"],
+                        bad: ["failed", "crashed", "drifted"],
+                        unavailable: ["unknown", "unavailable", "stopped", "unloaded"]
+                    )
+                } else {
+                    parsedState = .unavailable
+                }
                 let rowState: ReadingState
                 if drifted == true {
                     rowState = .attention
                 } else if installed == false {
                     rowState = .unavailable
                 } else {
-                    rowState = reportState(state, good: ["running", "idle", "ok", "loaded"],
-                                           bad: ["failed", "crashed", "drifted"])
+                    rowState = parsedState
                 }
                 return context.row("mac-agent-\(id)", id,
                                    label(state) ?? availability(installed, yes: "Installed", no: "Absent"),
@@ -893,7 +952,9 @@ private extension PublishedReadings {
         func reading(_ context: Context) throws -> Reading {
             guard schemaVersion == 1 else { throw PublishedReadingError.unsupported }
             try context.checkTime(generatedAt)
-            return Reading(context: context, panels: [.macAgents: agents.compactMap { $0.row(context) }])
+            try checkCollectionCount(agents.count, field: "agents")
+            let rows = try agents.enumerated().map { try $0.element.row(context, index: $0.offset) }
+            return Reading(context: context, panels: [.macAgents: rows])
         }
     }
 
@@ -912,23 +973,53 @@ private extension PublishedReadings {
             let rootedFile: String?
             let explanation: String?
 
-            func project(_ context: Context) -> (ReadingRow, SeatCheckRecord)? {
-                guard let seatID = identifier(seat),
-                      let ruleID = identifier(ruleId),
-                      let kindRaw = kind,
-                      let evidenceKind = SeatEvidenceKind(rawValue: kindRaw),
-                      evidenceKind != .inventory,
-                      let stateRaw = state,
-                      let evidenceState = SeatEvidenceState(rawValue: stateRaw) else {
-                    return nil
+            func project(_ context: Context, index: Int) throws -> (ReadingRow, SeatCheckRecord) {
+                guard let seatID = identifier(seat) else {
+                    throw PublishedReadingError.invalidField("cells[\(index)].seat")
                 }
-                let requiredLevel = required.flatMap(SeatEvidenceLevel.init(rawValue:))
-                let achievedLevel = achieved.flatMap(SeatEvidenceLevel.init(rawValue:))
+                guard let ruleID = identifier(ruleId) else {
+                    throw PublishedReadingError.invalidField("cells[\(index)].ruleId")
+                }
+                guard let kindRaw = kind,
+                      let evidenceKind = SeatEvidenceKind(rawValue: kindRaw),
+                      evidenceKind != .inventory else {
+                    throw PublishedReadingError.invalidField("cells[\(index)].kind")
+                }
+                guard let stateRaw = state,
+                      let evidenceState = SeatEvidenceState(rawValue: stateRaw) else {
+                    throw PublishedReadingError.invalidField("cells[\(index)].state")
+                }
+                let requiredLevel: SeatEvidenceLevel?
+                if let required {
+                    guard let level = SeatEvidenceLevel(rawValue: required) else {
+                        throw PublishedReadingError.invalidField("cells[\(index)].required")
+                    }
+                    requiredLevel = level
+                } else {
+                    requiredLevel = nil
+                }
+                let achievedLevel: SeatEvidenceLevel?
+                if let achieved {
+                    guard let level = SeatEvidenceLevel(rawValue: achieved) else {
+                        throw PublishedReadingError.invalidField("cells[\(index)].achieved")
+                    }
+                    achievedLevel = level
+                } else {
+                    achievedLevel = nil
+                }
                 let roots = ["~/", "$CHECKOUT/", "$LANES/", "$CODE/"]
                 let safeFile = rootedFile.flatMap { value in
                     roots.contains(where: { value.hasPrefix($0) }) ? value.split(separator: "/").last.flatMap { identifier(String($0)) } : nil
                 }
-                let safeExplanation = label(explanation)
+                let safeExplanation: String?
+                if let explanation {
+                    guard let valid = label(explanation) else {
+                        throw PublishedReadingError.invalidField("cells[\(index)].explanation")
+                    }
+                    safeExplanation = valid
+                } else {
+                    safeExplanation = nil
+                }
                 var evidence = [
                     EvidenceField("Seat", seatID),
                     EvidenceField("Category", evidenceKind.title),
@@ -970,13 +1061,13 @@ private extension PublishedReadings {
         func reading(_ context: Context) throws -> Reading {
             guard schemaVersion == 1 else { throw PublishedReadingError.unsupported }
             try context.checkTime(generatedAt)
+            try checkCollectionCount(cells.count, field: "cells")
             var rows = [ReadingRow]()
             var checks = [SeatCheckRecord]()
-            for cell in cells {
-                if let (row, check) = cell.project(context) {
-                    rows.append(row)
-                    checks.append(check)
-                }
+            for (index, cell) in cells.enumerated() {
+                let (row, check) = try cell.project(context, index: index)
+                rows.append(row)
+                checks.append(check)
             }
             return Reading(context: context, panels: [.complianceGrid: rows], seatChecks: checks)
         }
@@ -996,23 +1087,64 @@ private extension PublishedReadings {
             let toState: String?
             let at: String?
 
-            func row(_ context: Context, index: Int) -> ReadingRow? {
-                guard let seatID = identifier(seat), let to = identifier(toState) else { return nil }
-                let rule = identifier(ruleId) ?? "rule"
-                let from = identifier(fromState) ?? "unknown"
+            func row(_ context: Context, index: Int) throws -> ReadingRow {
+                guard let seatID = identifier(seat) else {
+                    throw PublishedReadingError.invalidField("turns[\(index)].seat")
+                }
+                guard let to = identifier(toState) else {
+                    throw PublishedReadingError.invalidField("turns[\(index)].toState")
+                }
+                let state = try strictReportState(
+                    to, field: "turns[\(index)].toState",
+                    good: ["passed", "covered"],
+                    bad: ["drift", "missing"],
+                    unavailable: ["unproven", "unsupported", "unknown"]
+                )
+                let rule: String
+                if let ruleId {
+                    guard let validRule = identifier(ruleId) else {
+                        throw PublishedReadingError.invalidField("turns[\(index)].ruleId")
+                    }
+                    rule = validRule
+                } else {
+                    rule = "rule"
+                }
+                let from: String
+                if let fromState {
+                    guard let validFrom = identifier(fromState) else {
+                        throw PublishedReadingError.invalidField("turns[\(index)].fromState")
+                    }
+                    from = validFrom
+                } else {
+                    from = "unknown"
+                }
                 var evidence = [
                     EvidenceField("Seat", seatID),
                     EvidenceField("Rule", rule),
                     EvidenceField("Transition", "\(from) -> \(to)"),
                 ]
-                if let kindTitle = kind.flatMap(SeatEvidenceKind.init(rawValue:))?.title {
-                    evidence.append(EvidenceField("Category", kindTitle))
+                if let kind {
+                    guard let parsedKind = SeatEvidenceKind(rawValue: kind) else {
+                        throw PublishedReadingError.invalidField("turns[\(index)].kind")
+                    }
+                    evidence.append(EvidenceField("Category", parsedKind.title))
                 }
-                if let at, let date = parseTime(at), date <= context.collected {
+                if let at {
+                    guard let date = parseTime(at), date <= context.collected else {
+                        throw PublishedReadingError.invalidField("turns[\(index)].at")
+                    }
                     evidence.append(EvidenceField("Observed", formatTime(date)))
                 }
-                let state = reportState(to, good: ["passed", "covered"], bad: ["drift", "missing"])
-                var row = context.row("mac-drift-\(identifier(id) ?? String(index))",
+                let rowID: String
+                if let id {
+                    guard let validID = identifier(id) else {
+                        throw PublishedReadingError.invalidField("turns[\(index)].id")
+                    }
+                    rowID = validID
+                } else {
+                    rowID = String(index)
+                }
+                var row = context.row("mac-drift-\(rowID)",
                                       "\(seatID) · \(rule)", "\(from) -> \(to)", state, evidence: evidence)
                 row.seatID = seatID
                 row.ruleID = identifier(ruleId)
@@ -1023,9 +1155,9 @@ private extension PublishedReadings {
         func reading(_ context: Context) throws -> Reading {
             guard schemaVersion == 1 else { throw PublishedReadingError.unsupported }
             try context.checkTime(generatedAt)
-            return Reading(context: context, panels: [
-                .driftHistory: turns.enumerated().compactMap { $0.element.row(context, index: $0.offset) }
-            ])
+            try checkCollectionCount(turns.count, field: "turns")
+            let rows = try turns.enumerated().map { try $0.element.row(context, index: $0.offset) }
+            return Reading(context: context, panels: [.driftHistory: rows])
         }
     }
 
@@ -1055,30 +1187,56 @@ private extension PublishedReadings {
                 let alive: Bool?
             }
 
-            func row(_ context: Context) -> ReadingRow? {
-                guard let seatID = identifier(seat) else { return nil }
+            func row(_ context: Context, index: Int) throws -> ReadingRow {
+                guard let seatID = identifier(seat) else {
+                    throw PublishedReadingError.invalidField("seats[\(index)].seat")
+                }
                 var evidence = [EvidenceField]()
-                if let holder = identifier(holder) { evidence.append(EvidenceField("Holder", holder)) }
+                if let holder {
+                    guard let validHolder = identifier(holder) else {
+                        throw PublishedReadingError.invalidField("seats[\(index)].holder")
+                    }
+                    evidence.append(EvidenceField("Holder", validHolder))
+                }
                 if let paused {
                     let pauseLabel = paused ? (wakesOnly == true ? "Wakes Only" : "Yes") : "No"
                     evidence.append(EvidenceField("Paused", pauseLabel))
                 }
-                if let wakeRunning = identifier(wakeRunning) {
-                    evidence.append(EvidenceField("Wake Running", wakeRunning))
+                if let wakeRunning {
+                    guard let validWake = identifier(wakeRunning) else {
+                        throw PublishedReadingError.invalidField("seats[\(index)].wakeRunning")
+                    }
+                    evidence.append(EvidenceField("Wake Running", validWake))
                 }
                 if let isAtQuota { evidence.append(EvidenceField("At Quota", isAtQuota ? "Yes" : "No")) }
-                if let quotaResetAt, let resetDate = parseTime(quotaResetAt) {
+                if let quotaResetAt {
+                    guard let resetDate = parseTime(quotaResetAt) else {
+                        throw PublishedReadingError.invalidField("seats[\(index)].quotaResetAt")
+                    }
                     evidence.append(EvidenceField("Quota Reset", formatTime(resetDate)))
                 }
-                if let lastPostChannel = label(lastPostChannel) {
-                    evidence.append(EvidenceField("Last Channel", lastPostChannel))
+                if let lastPostChannel {
+                    guard let validChannel = label(lastPostChannel) else {
+                        throw PublishedReadingError.invalidField("seats[\(index)].lastPostChannel")
+                    }
+                    evidence.append(EvidenceField("Last Channel", validChannel))
                 }
-                if let lastPostAt, let postDate = parseTime(lastPostAt), postDate <= context.collected {
+                if let lastPostAt {
+                    guard let postDate = parseTime(lastPostAt), postDate <= context.collected else {
+                        throw PublishedReadingError.invalidField("seats[\(index)].lastPostAt")
+                    }
                     evidence.append(EvidenceField("Last Post", formatTime(postDate)))
                 }
-                for lease in leases ?? [] {
-                    guard let letter = identifier(lease.letter), let platform = identifier(lease.platform) else {
-                        continue
+                let leaseList = leases ?? []
+                if leaseList.count > PublishedReadings.maximumNestedItems {
+                    throw PublishedReadingError.invalidField("seats[\(index)].leases")
+                }
+                for (leaseIndex, lease) in leaseList.enumerated() {
+                    guard let letter = identifier(lease.letter) else {
+                        throw PublishedReadingError.invalidField("seats[\(index)].leases[\(leaseIndex)].letter")
+                    }
+                    guard let platform = identifier(lease.platform) else {
+                        throw PublishedReadingError.invalidField("seats[\(index)].leases[\(leaseIndex)].platform")
                     }
                     let stateText = availability(lease.alive, yes: "Live", no: "Dormant")
                     evidence.append(EvidenceField(letter, "\(platform) · \(stateText)"))
@@ -1094,7 +1252,9 @@ private extension PublishedReadings {
         func reading(_ context: Context) throws -> Reading {
             guard schemaVersion == 1 else { throw PublishedReadingError.unsupported }
             try context.checkTime(generatedAt)
-            return Reading(context: context, panels: [.seats: seats.compactMap { $0.row(context) }])
+            try checkCollectionCount(seats.count, field: "seats")
+            let rows = try seats.enumerated().map { try $0.element.row(context, index: $0.offset) }
+            return Reading(context: context, panels: [.seats: rows])
         }
     }
 
@@ -1111,23 +1271,47 @@ private extension PublishedReadings {
             let ageSeconds: ReadingInteger?
             let isSecretNameOnly: Bool?
 
-            func row(_ context: Context) -> ReadingRow? {
-                guard let keyName = identifier(key) else { return nil }
+            func row(_ context: Context, index: Int) throws -> ReadingRow {
+                guard let keyName = identifier(key) else {
+                    throw PublishedReadingError.invalidField("items[\(index)].key")
+                }
                 var evidence = [EvidenceField]()
-                if let origin = label(origin) { evidence.append(EvidenceField("Origin", origin)) }
+                if let origin {
+                    guard let safeOrigin = label(origin) else {
+                        throw PublishedReadingError.invalidField("items[\(index)].origin")
+                    }
+                    evidence.append(EvidenceField("Origin", safeOrigin))
+                }
+                let safeValue: String?
                 if isSecretNameOnly == true {
+                    safeValue = nil
                     evidence.append(EvidenceField("Value", "Redacted"))
-                } else if let safeVal = label(value) {
-                    evidence.append(EvidenceField("Value", safeVal))
+                } else if let value {
+                    guard let validVal = label(value) else {
+                        throw PublishedReadingError.invalidField("items[\(index)].value")
+                    }
+                    safeValue = validVal
+                    evidence.append(EvidenceField("Value", validVal))
+                } else {
+                    safeValue = nil
                 }
                 if let age = ageSeconds?.value {
                     evidence.append(EvidenceField("Age", "\(age) s"))
                 }
-                let rowState = reportState(state, good: ["ok", "set", "live", "current"],
-                                           bad: ["stale", "missing", "error", "empty"])
+                let rowState: ReadingState
+                if let state {
+                    rowState = try strictReportState(
+                        state, field: "items[\(index)].state",
+                        good: ["ok", "set", "live", "current"],
+                        bad: ["stale", "missing", "error", "empty"],
+                        unavailable: ["unknown", "unavailable", "unset"]
+                    )
+                } else {
+                    rowState = .unavailable
+                }
                 let detail = isSecretNameOnly == true
                     ? (label(state) ?? "Secret Name Only")
-                    : (label(value) ?? label(state) ?? "Unknown")
+                    : (safeValue ?? label(state) ?? "Unknown")
                 return context.row("mac-control-\(keyName)", keyName, detail, rowState, evidence: evidence)
             }
         }
@@ -1135,7 +1319,9 @@ private extension PublishedReadings {
         func reading(_ context: Context) throws -> Reading {
             guard schemaVersion == 1 else { throw PublishedReadingError.unsupported }
             try context.checkTime(generatedAt)
-            return Reading(context: context, panels: [.controls: items.compactMap { $0.row(context) }])
+            try checkCollectionCount(items.count, field: "items")
+            let rows = try items.enumerated().map { try $0.element.row(context, index: $0.offset) }
+            return Reading(context: context, panels: [.controls: rows])
         }
     }
 
@@ -1152,15 +1338,35 @@ private extension PublishedReadings {
             let expiresAt: String?
             let missingRecords: [String]?
 
-            func row(_ context: Context) -> ReadingRow? {
-                guard let id = identifier(identity) else { return nil }
+            func row(_ context: Context, index: Int) throws -> ReadingRow {
+                guard let id = identifier(identity) else {
+                    throw PublishedReadingError.invalidField("bearers[\(index)].identity")
+                }
                 var evidence = [EvidenceField]()
-                if let kind = label(kind) { evidence.append(EvidenceField("Kind", kind)) }
+                if let kind {
+                    guard let validKind = label(kind) else {
+                        throw PublishedReadingError.invalidField("bearers[\(index)].kind")
+                    }
+                    evidence.append(EvidenceField("Kind", validKind))
+                }
                 evidence.append(EvidenceField("Active", availability(active, yes: "Active", no: "Inactive")))
-                if let expiresAt, let date = parseTime(expiresAt) {
+                if let expiresAt {
+                    guard let date = parseTime(expiresAt) else {
+                        throw PublishedReadingError.invalidField("bearers[\(index)].expiresAt")
+                    }
                     evidence.append(EvidenceField("Expires", formatTime(date)))
                 }
-                let missing = (missingRecords ?? []).compactMap(label)
+                let rawMissing = missingRecords ?? []
+                if rawMissing.count > PublishedReadings.maximumNestedItems {
+                    throw PublishedReadingError.invalidField("bearers[\(index)].missingRecords")
+                }
+                var missing = [String]()
+                for (missIndex, entry) in rawMissing.enumerated() {
+                    guard let safeEntry = label(entry) else {
+                        throw PublishedReadingError.invalidField("bearers[\(index)].missingRecords[\(missIndex)]")
+                    }
+                    missing.append(safeEntry)
+                }
                 if !missing.isEmpty {
                     evidence.append(EvidenceField("Missing Records", missing.joined(separator: ", ")))
                 }
@@ -1173,7 +1379,9 @@ private extension PublishedReadings {
         func reading(_ context: Context) throws -> Reading {
             guard schemaVersion == 1 else { throw PublishedReadingError.unsupported }
             try context.checkTime(generatedAt)
-            return Reading(context: context, panels: [.bearers: bearers.compactMap { $0.row(context) }])
+            try checkCollectionCount(bearers.count, field: "bearers")
+            let rows = try bearers.enumerated().map { try $0.element.row(context, index: $0.offset) }
+            return Reading(context: context, panels: [.bearers: rows])
         }
     }
 
@@ -1189,13 +1397,37 @@ private extension PublishedReadings {
             let group: String?
             let state: String?
 
-            func row(_ context: Context) -> ReadingRow? {
-                guard let vmID = identifier(id), let name = label(name) else { return nil }
+            func row(_ context: Context, index: Int) throws -> ReadingRow {
+                guard let vmID = identifier(id) else {
+                    throw PublishedReadingError.invalidField("machines[\(index)].id")
+                }
+                guard let name = label(name) else {
+                    throw PublishedReadingError.invalidField("machines[\(index)].name")
+                }
                 var evidence = [EvidenceField]()
-                if let host = identifier(host) { evidence.append(EvidenceField("Host", host)) }
-                if let group = label(group) { evidence.append(EvidenceField("Group", group)) }
-                let rowState = reportState(state, good: ["running", "healthy", "ready"],
-                                           bad: ["failed", "unhealthy", "crashed"])
+                if let host {
+                    guard let validHost = identifier(host) else {
+                        throw PublishedReadingError.invalidField("machines[\(index)].host")
+                    }
+                    evidence.append(EvidenceField("Host", validHost))
+                }
+                if let group {
+                    guard let validGroup = label(group) else {
+                        throw PublishedReadingError.invalidField("machines[\(index)].group")
+                    }
+                    evidence.append(EvidenceField("Group", validGroup))
+                }
+                let rowState: ReadingState
+                if let state {
+                    rowState = try strictReportState(
+                        state, field: "machines[\(index)].state",
+                        good: ["running", "healthy", "ready"],
+                        bad: ["failed", "unhealthy", "crashed"],
+                        unavailable: ["stopped", "unknown", "unavailable", "suspended"]
+                    )
+                } else {
+                    rowState = .unavailable
+                }
                 return context.row("mac-vm-\(vmID)", name, label(state) ?? "Unknown", rowState, evidence: evidence)
             }
         }
@@ -1203,7 +1435,9 @@ private extension PublishedReadings {
         func reading(_ context: Context) throws -> Reading {
             guard schemaVersion == 1 else { throw PublishedReadingError.unsupported }
             try context.checkTime(generatedAt)
-            return Reading(context: context, panels: [.virtualMachines: machines.compactMap { $0.row(context) }])
+            try checkCollectionCount(machines.count, field: "machines")
+            let rows = try machines.enumerated().map { try $0.element.row(context, index: $0.offset) }
+            return Reading(context: context, panels: [.virtualMachines: rows])
         }
     }
 
@@ -1220,17 +1454,42 @@ private extension PublishedReadings {
             let port: ReadingInteger?
             let state: String?
 
-            func row(_ context: Context, index: Int) -> ReadingRow? {
-                guard let exec = identifier(executable) else { return nil }
+            func row(_ context: Context, index: Int) throws -> ReadingRow {
+                guard let exec = identifier(executable) else {
+                    throw PublishedReadingError.invalidField("processes[\(index)].executable")
+                }
                 var evidence = [EvidenceField]()
                 if let pid = pid?.value { evidence.append(EvidenceField("PID", String(pid))) }
-                if let basis = label(matchBasis) { evidence.append(EvidenceField("Match Basis", basis)) }
-                if let owner = label(ownerService) { evidence.append(EvidenceField("Owner Service", owner)) }
+                if let matchBasis {
+                    guard let basis = label(matchBasis) else {
+                        throw PublishedReadingError.invalidField("processes[\(index)].matchBasis")
+                    }
+                    evidence.append(EvidenceField("Match Basis", basis))
+                }
+                let safeOwner: String?
+                if let ownerService {
+                    guard let owner = label(ownerService) else {
+                        throw PublishedReadingError.invalidField("processes[\(index)].ownerService")
+                    }
+                    safeOwner = owner
+                    evidence.append(EvidenceField("Owner Service", owner))
+                } else {
+                    safeOwner = nil
+                }
                 if let port = port?.value { evidence.append(EvidenceField("Port", String(port))) }
-                let rowState = reportState(state, good: ["running", "ok", "listening"],
-                                           bad: ["orphan", "conflict", "failed"])
+                let rowState: ReadingState
+                if let state {
+                    rowState = try strictReportState(
+                        state, field: "processes[\(index)].state",
+                        good: ["running", "ok", "listening"],
+                        bad: ["orphan", "conflict", "failed"],
+                        unavailable: ["stopped", "unknown", "unavailable"]
+                    )
+                } else {
+                    rowState = .unavailable
+                }
                 return context.row("mac-process-\(pid?.value ?? Int64(index))-\(exec)", exec,
-                                   label(ownerService) ?? label(state) ?? "Observed Process",
+                                   safeOwner ?? label(state) ?? "Observed Process",
                                    rowState, evidence: evidence)
             }
         }
@@ -1238,9 +1497,9 @@ private extension PublishedReadings {
         func reading(_ context: Context) throws -> Reading {
             guard schemaVersion == 1 else { throw PublishedReadingError.unsupported }
             try context.checkTime(generatedAt)
-            return Reading(context: context, panels: [
-                .appProcesses: processes.enumerated().compactMap { $0.element.row(context, index: $0.offset) }
-            ])
+            try checkCollectionCount(processes.count, field: "processes")
+            let rows = try processes.enumerated().map { try $0.element.row(context, index: $0.offset) }
+            return Reading(context: context, panels: [.appProcesses: rows])
         }
     }
 
@@ -1254,12 +1513,28 @@ private extension PublishedReadings {
             let state: String?
             let detail: String?
 
-            func row(_ context: Context) -> ReadingRow? {
-                guard let name = identifier(name) else { return nil }
+            func row(_ context: Context, index: Int) throws -> ReadingRow {
+                guard let name = identifier(name) else {
+                    throw PublishedReadingError.invalidField("workers[\(index)].name")
+                }
                 var evidence = [EvidenceField]()
-                if let detail = label(detail) { evidence.append(EvidenceField("Detail", detail)) }
-                let rowState = reportState(state, good: ["ok", "healthy", "reachable"],
-                                           bad: ["down", "failed", "unreachable", "error"])
+                if let detail {
+                    guard let validDetail = label(detail) else {
+                        throw PublishedReadingError.invalidField("workers[\(index)].detail")
+                    }
+                    evidence.append(EvidenceField("Detail", validDetail))
+                }
+                let rowState: ReadingState
+                if let state {
+                    rowState = try strictReportState(
+                        state, field: "workers[\(index)].state",
+                        good: ["ok", "healthy", "reachable"],
+                        bad: ["down", "failed", "unreachable", "error"],
+                        unavailable: ["unknown", "unavailable", "offline"]
+                    )
+                } else {
+                    rowState = .unavailable
+                }
                 return context.row("mac-worker-\(name)", name, label(state) ?? "Unknown", rowState, evidence: evidence)
             }
         }
@@ -1267,7 +1542,9 @@ private extension PublishedReadings {
         func reading(_ context: Context) throws -> Reading {
             guard schemaVersion == 1 else { throw PublishedReadingError.unsupported }
             try context.checkTime(generatedAt)
-            return Reading(context: context, panels: [.hosts: workers.compactMap { $0.row(context) }])
+            try checkCollectionCount(workers.count, field: "workers")
+            let rows = try workers.enumerated().map { try $0.element.row(context, index: $0.offset) }
+            return Reading(context: context, panels: [.hosts: rows])
         }
     }
 }
@@ -1373,6 +1650,25 @@ private func formatTime(_ date: Date) -> String {
 private func bytes(_ value: ReadingInteger?) -> String? {
     guard let value = value?.value else { return nil }
     return ByteCountFormatter.string(fromByteCount: value, countStyle: .memory)
+}
+
+private func checkCollectionCount(_ count: Int, field: String) throws {
+    guard count <= PublishedReadings.maximumCollectionItems else {
+        throw PublishedReadingError.invalidField(field)
+    }
+}
+
+private func strictReportState(
+    _ value: String,
+    field: String,
+    good: Set<String>,
+    bad: Set<String>,
+    unavailable: Set<String>
+) throws -> ReadingState {
+    if good.contains(value) { return .healthy }
+    if bad.contains(value) { return .attention }
+    if unavailable.contains(value) { return .unavailable }
+    throw PublishedReadingError.invalidField(field)
 }
 
 private func reportState(

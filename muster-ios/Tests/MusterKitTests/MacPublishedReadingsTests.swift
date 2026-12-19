@@ -29,14 +29,14 @@ final class MacPublishedReadingsTests: XCTestCase {
 
         try readings.ingest(macMeta("fleet-services"), payload: Data("""
         {"schemaVersion":1,"generatedAt":"\(timeText)","services":[
-          {"id":"simple-tools-mcp","title":"Simple Tools MCP","state":"running","policy":"Keep Running","ownerStopped":false,"detail":"Online"},
-          {"id":"botfleet-local","title":"BotFleet Local","state":"stopped","policy":"Manual","ownerStopped":true,"detail":"Owner Stopped"}
+          {"id":"fixture-tools-mcp","title":"Fixture Tools MCP","state":"running","policy":"Keep Running","ownerStopped":false,"detail":"Online"},
+          {"id":"fixture-worker-local","title":"Fixture Worker Local","state":"stopped","policy":"Manual","ownerStopped":true,"detail":"Owner Stopped"}
         ]}
         """.utf8), now: time)
 
         try readings.ingest(macMeta("mac-agents"), payload: Data("""
         {"schemaVersion":1,"generatedAt":"\(timeText)","agents":[
-          {"label":"com.simplewithus.housekeeper","state":"drifted","installed":true,"drifted":true,"lastExitCode":1}
+          {"label":"com.example.fixture-agent","state":"drifted","installed":true,"drifted":true,"lastExitCode":1}
         ]}
         """.utf8), now: time)
 
@@ -83,24 +83,24 @@ final class MacPublishedReadingsTests: XCTestCase {
 
         try readings.ingest(macMeta("app-processes"), payload: Data("""
         {"schemaVersion":1,"generatedAt":"\(timeText)","processes":[
-          {"pid":4242,"executable":"node","matchBasis":"pm2","ownerService":"simple-tools-mcp","port":8787,"state":"running"}
+          {"pid":4242,"executable":"node","matchBasis":"pm2","ownerService":"fixture-tools-mcp","port":8787,"state":"running"}
         ]}
         """.utf8), now: time)
 
         try readings.ingest(macMeta("worker-health"), payload: Data("""
         {"schemaVersion":1,"generatedAt":"\(timeText)","workers":[
-          {"name":"git-relay","state":"ok","detail":"Healthy"}
+          {"name":"fixture-relay","state":"ok","detail":"Healthy"}
         ]}
         """.utf8), now: time)
 
         try readings.ingest(macMeta("fleet-view-lanes"), payload: Data("""
         {"generatedAt":"\(timeText)","lanes":[
-          {"app":"AI-Fleet-Coordinator","seat":"AG","slug":"mac-proj","branch":"ag/mac-proj","changed":3}
+          {"app":"Fixture-Workspace","seat":"AG","slug":"mac-proj","branch":"ag/mac-proj","changed":3}
         ]}
         """.utf8), now: time)
 
         try readings.ingest(macMeta("ops-audit-tail"), payload: Data("""
-        {"rows":[{"time":"\(timeText)","verb":"restart","target":"simple-tools-mcp","result":"done","via":"muster"}]}
+        {"rows":[{"time":"\(timeText)","verb":"restart","target":"fixture-tools-mcp","result":"done","via":"muster"}]}
         """.utf8), now: time)
 
         let snapshot = readings.snapshot(at: time)
@@ -172,5 +172,34 @@ final class MacPublishedReadingsTests: XCTestCase {
         XCTAssertEqual(mixed.mac.line, "Mac Report Out Of Date")
         XCTAssertEqual(mixed.server.state, .healthy)
         XCTAssertEqual(mixed.verdict, "Incomplete Reports")
+    }
+
+    func testOversizedOrMalformedMacPayloadsThrowFieldErrorInsteadOfPartialProjection() {
+        var readings = PublishedReadings()
+
+        // Oversized payload is refused before JSON decoding.
+        let oversized = Data(repeating: UInt8(ascii: " "), count: PublishedReadings.maximumPayloadBytes + 1)
+        XCTAssertThrowsError(try readings.ingest(macMeta("place-summary"), payload: oversized, now: time)) {
+            XCTAssertEqual($0 as? PublishedReadingError, .invalidField("payload"))
+        }
+
+        // Invalid enum value throws a precise field error rather than publishing a partial projection.
+        XCTAssertThrowsError(try readings.ingest(macMeta("fleet-services"), payload: Data("""
+        {"schemaVersion":1,"generatedAt":"\(timeText)","services":[
+          {"id":"fixture-a","title":"Fixture A","state":"running"},
+          {"id":"fixture-b","title":"Fixture B","state":"totally-invalid-state"}
+        ]}
+        """.utf8), now: time)) {
+            XCTAssertEqual($0 as? PublishedReadingError, .invalidField("services[1].state"))
+        }
+
+        // Missing required field throws a precise field error and leaves snapshot empty.
+        XCTAssertThrowsError(try readings.ingest(macMeta("worker-health"), payload: Data("""
+        {"schemaVersion":1,"generatedAt":"\(timeText)","workers":[{"state":"ok"}]}
+        """.utf8), now: time)) {
+            XCTAssertEqual($0 as? PublishedReadingError, .invalidField("workers[0].name"))
+        }
+
+        XCTAssertEqual(readings.snapshot(at: time), .disconnected)
     }
 }

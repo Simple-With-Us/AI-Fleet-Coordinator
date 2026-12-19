@@ -13,6 +13,9 @@ from typing import Any
 
 CONTRACT_NAME = "muster-attention-rules/1"
 RED_COMPLIANCE_STATES = frozenset(("drift", "missing"))
+VALID_PLACE_STATES = frozenset(("healthy", "attention", "unavailable"))
+MAX_CONTRACT_BYTES = 256 * 1024
+MAX_COLLECTION_ITEMS = 1024
 
 _DEFAULT_RULES_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
@@ -22,11 +25,122 @@ _DEFAULT_RULES_PATH = os.path.join(
 )
 
 
+def _require_non_empty_str(obj: dict[str, Any], key: str, field_path: str) -> str:
+    value = obj.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"invalid or missing {field_path}")
+    return value
+
+
+def _require_int_in_range(
+    value: Any, field_path: str, *, low: int, high: int
+) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise ValueError(f"invalid integer for {field_path}")
+    return value
+
+
+def _validate_thresholds(thresholds: Any) -> dict[str, int]:
+    if not isinstance(thresholds, dict):
+        raise ValueError("invalid thresholds: expected object")
+    return {
+        "diskUsedPercent": _require_int_in_range(
+            thresholds.get("diskUsedPercent"), "thresholds.diskUsedPercent", low=1, high=100
+        ),
+        "memoryUsedPercent": _require_int_in_range(
+            thresholds.get("memoryUsedPercent"), "thresholds.memoryUsedPercent", low=1, high=100
+        ),
+        "trustAckOverdueSeconds": _require_int_in_range(
+            thresholds.get("trustAckOverdueSeconds"),
+            "thresholds.trustAckOverdueSeconds",
+            low=1,
+            high=86_400 * 30,
+        ),
+    }
+
+
+def _validate_snapshot(snapshot: Any, label: str) -> dict[str, Any]:
+    if not isinstance(snapshot, dict):
+        raise ValueError(f"invalid {label}: expected object")
+    _require_non_empty_str(snapshot, "host", f"{label}.host")
+    place_state = snapshot.get("placeState")
+    if place_state is not None and (
+        not isinstance(place_state, str) or place_state not in VALID_PLACE_STATES
+    ):
+        raise ValueError(f"invalid {label}.placeState: {place_state!r}")
+
+    cells = snapshot.get("complianceCells")
+    if cells is not None:
+        if not isinstance(cells, list) or len(cells) > MAX_COLLECTION_ITEMS:
+            raise ValueError(f"invalid {label}.complianceCells")
+        for idx, cell in enumerate(cells):
+            if not isinstance(cell, dict):
+                raise ValueError(f"invalid {label}.complianceCells[{idx}]")
+            _require_non_empty_str(cell, "seat", f"{label}.complianceCells[{idx}].seat")
+            _require_non_empty_str(cell, "kind", f"{label}.complianceCells[{idx}].kind")
+            _require_non_empty_str(cell, "state", f"{label}.complianceCells[{idx}].state")
+
+    units = snapshot.get("units")
+    if units is not None:
+        if not isinstance(units, list) or len(units) > MAX_COLLECTION_ITEMS:
+            raise ValueError(f"invalid {label}.units")
+        for idx, unit in enumerate(units):
+            if not isinstance(unit, dict):
+                raise ValueError(f"invalid {label}.units[{idx}]")
+            _require_non_empty_str(unit, "unit", f"{label}.units[{idx}].unit")
+            _require_non_empty_str(unit, "state", f"{label}.units[{idx}].state")
+
+    disks = snapshot.get("disks")
+    if disks is not None:
+        if not isinstance(disks, list) or len(disks) > MAX_COLLECTION_ITEMS:
+            raise ValueError(f"invalid {label}.disks")
+        for idx, disk in enumerate(disks):
+            if not isinstance(disk, dict):
+                raise ValueError(f"invalid {label}.disks[{idx}]")
+            _require_non_empty_str(disk, "label", f"{label}.disks[{idx}].label")
+            _require_int_in_range(
+                disk.get("usedPercent"), f"{label}.disks[{idx}].usedPercent", low=0, high=100
+            )
+
+    mem = snapshot.get("memoryUsedPercent")
+    if mem is not None:
+        _require_int_in_range(mem, f"{label}.memoryUsedPercent", low=0, high=100)
+
+    all_paused = snapshot.get("allWakesPaused")
+    if all_paused is not None and not isinstance(all_paused, bool):
+        raise ValueError(f"invalid {label}.allWakesPaused")
+
+    lag = snapshot.get("trustAckLagSeconds")
+    if lag is not None:
+        _require_int_in_range(lag, f"{label}.trustAckLagSeconds", low=0, high=86_400 * 365)
+
+    return snapshot
+
+
 def load_contract(path: str = _DEFAULT_RULES_PATH) -> dict[str, Any]:
-    with open(path, "r", encoding="utf-8") as handle:
-        data = json.load(handle)
-    if not isinstance(data, dict) or data.get("contract") != CONTRACT_NAME:
-        raise ValueError(f"unsupported attention-rules contract: {data.get('contract')!r}")
+    with open(path, "rb") as handle:
+        raw = handle.read(MAX_CONTRACT_BYTES + 1)
+    if len(raw) > MAX_CONTRACT_BYTES:
+        raise ValueError("invalid contract payload: exceeds maximum byte limit")
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise ValueError(f"invalid contract json: {exc}") from None
+    if not isinstance(data, dict):
+        raise ValueError("invalid contract: expected object")
+    if data.get("contract") != CONTRACT_NAME:
+        raise ValueError(f"invalid contract: unsupported {data.get('contract')!r}")
+    _validate_thresholds(data.get("thresholds"))
+    rules = data.get("rules")
+    if not isinstance(rules, list) or not (1 <= len(rules) <= MAX_COLLECTION_ITEMS):
+        raise ValueError("invalid rules: expected bounded non-empty list")
+    for idx, rule in enumerate(rules):
+        if not isinstance(rule, dict):
+            raise ValueError(f"invalid rules[{idx}]")
+        _require_non_empty_str(rule, "id", f"rules[{idx}].id")
+    transitions = data.get("goldenTransitions")
+    if not isinstance(transitions, list) or len(transitions) > MAX_COLLECTION_ITEMS:
+        raise ValueError("invalid goldenTransitions: expected bounded list")
     return data
 
 
@@ -36,11 +150,18 @@ def evaluate_transitions(
     thresholds: dict[str, int] | None = None,
 ) -> list[dict[str, str]]:
     """Compute edge-triggered attention events between `previous` and `current`."""
-    limits = thresholds or {
-        "diskUsedPercent": 85,
-        "memoryUsedPercent": 85,
-        "trustAckOverdueSeconds": 900,
-    }
+    limits = _validate_thresholds(
+        thresholds
+        if thresholds is not None
+        else {
+            "diskUsedPercent": 85,
+            "memoryUsedPercent": 85,
+            "trustAckOverdueSeconds": 900,
+        }
+    )
+    if previous is not None:
+        _validate_snapshot(previous, "previous")
+    _validate_snapshot(current, "current")
     host = str(current["host"])
     events: list[dict[str, str]] = []
 
