@@ -27,7 +27,7 @@ class PushRelayHTTPServer(http.server.ThreadingHTTPServer):
 class PushRelayRequestHandler(http.server.BaseHTTPRequestHandler):
     server: PushRelayHTTPServer
 
-    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+    def log_message(self, format: str, *args: Any) -> None:
         # Never log tokens or headers to stderr; redacted rows go to audit_log_path.
         _ = (format, args)
 
@@ -68,13 +68,13 @@ class PushRelayRequestHandler(http.server.BaseHTTPRequestHandler):
         except (UnicodeDecodeError, ValueError) as exc:
             raise ValueError("invalid_json") from exc
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         if self.path == "/healthz":
             self._send_json(200, {"ok": True, "service": "muster-push"})
             return
         self._send_json(404, {"error": "not_found"})
 
-    def do_POST(self) -> None:  # noqa: N802
+    def do_POST(self) -> None:
         if self.path not in ("/v1/push/alert", "/v1/push/live-activity"):
             self._send_json(404, {"error": "not_found"})
             return

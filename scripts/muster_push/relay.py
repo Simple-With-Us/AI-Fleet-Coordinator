@@ -15,8 +15,8 @@ from typing import Protocol
 
 from .config import PushRelayConfig
 from .shapes import (
-    APNsMessage,
     AlertPushRequest,
+    APNsMessage,
     LiveActivityUpdateRequest,
     build_alert_apns_message,
     build_live_activity_apns_message,
@@ -141,7 +141,7 @@ class PushRelayService:
         path = self.config.audit_log_path
         if not path:
             return
-        now = datetime.datetime.fromtimestamp(self._wall_clock(), tz=datetime.timezone.utc)
+        now = datetime.datetime.fromtimestamp(self._wall_clock(), tz=datetime.UTC)
         row = {
             "at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "shape": shape,

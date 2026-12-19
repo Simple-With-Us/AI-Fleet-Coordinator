@@ -142,7 +142,9 @@ def parse_live_activity_request(doc: Any) -> LiveActivityUpdateRequest:
 
     stage = doc["stage"]
     if type(stage) is not str or stage not in ALLOWED_LIVE_ACTIVITY_STAGES:
-        raise ShapeValidationError("stage", "must be one of queued, planning, awaitingApproval, running")
+        raise ShapeValidationError(
+            "stage", "must be one of queued, planning, awaitingApproval, running"
+        )
 
     at_text = doc["at"]
     timestamp_unix = _parse_iso_utc(at_text)

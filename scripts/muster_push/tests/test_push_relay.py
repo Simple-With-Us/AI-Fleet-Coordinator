@@ -14,11 +14,11 @@ import urllib.request
 from typing import Any
 
 from .. import (
-    APNsDeliveryResult,
-    DisabledAPNsSender,
     FIXED_ALERT_BODY,
     FIXED_ALERT_TITLE,
     MAX_SEALED_EVENT_BYTES,
+    APNsDeliveryResult,
+    DisabledAPNsSender,
     PushRelayConfig,
     PushRelayService,
     ShapeValidationError,
@@ -78,7 +78,9 @@ class ShapeTests(unittest.TestCase):
             },
         )
 
-    def test_alert_shape_rejects_custom_text_extra_keys_oversized_blob_and_bool_priority(self) -> None:
+    def test_alert_shape_rejects_custom_text_extra_keys_oversized_blob_and_bool_priority(
+        self,
+    ) -> None:
         blob_b64 = base64.b64encode(b"ok").decode("ascii")
         base = {
             "device_id": _FIXTURE_DEVICE_ID,
@@ -87,7 +89,12 @@ class ShapeTests(unittest.TestCase):
             "priority": 5,
         }
         # Extra caller-supplied alert text is strictly forbidden.
-        for bad_extra in ({"title": "Fake"}, {"body": "Finished"}, {"alert": "hi"}, {"sound": "ping"}):
+        for bad_extra in (
+            {"title": "Fake"},
+            {"body": "Finished"},
+            {"alert": "hi"},
+            {"sound": "ping"},
+        ):
             with self.assertRaisesRegex(ShapeValidationError, "unknown field"):
                 parse_alert_request({**base, **bad_extra})
 
@@ -137,7 +144,11 @@ class ShapeTests(unittest.TestCase):
             with self.assertRaisesRegex(ShapeValidationError, "stage"):
                 parse_live_activity_request({**base, "stage": bad_stage})
 
-        for bad_extra in ({"event": "end"}, {"alert": {"body": "done"}}, {"stale_date": 9999999999}):
+        for bad_extra in (
+            {"event": "end"},
+            {"alert": {"body": "done"}},
+            {"stale_date": 9999999999},
+        ):
             with self.assertRaisesRegex(ShapeValidationError, "unknown field"):
                 parse_live_activity_request({**base, **bad_extra})
 
@@ -195,12 +206,16 @@ class ConfigAndRelayTests(unittest.TestCase):
                     self.assertEqual(resp.status, 200)
                     self.assertTrue(json.loads(resp.read().decode("utf-8"))["ok"])
 
-                def post(path: str, body: dict[str, Any], token: str | None = _FIXTURE_HUB_TOKEN) -> tuple[int, dict[str, Any]]:
+                def post(
+                    path: str, body: dict[str, Any], token: str | None = _FIXTURE_HUB_TOKEN
+                ) -> tuple[int, dict[str, Any]]:
                     data = json.dumps(body).encode("utf-8")
                     headers = {"Content-Type": "application/json"}
                     if token is not None:
                         headers["Authorization"] = f"Bearer {token}"
-                    req = urllib.request.Request(f"{base_url}{path}", data=data, headers=headers, method="POST")
+                    req = urllib.request.Request(
+                        f"{base_url}{path}", data=data, headers=headers, method="POST"
+                    )
                     try:
                         with urllib.request.urlopen(req, timeout=3) as resp:
                             return resp.status, json.loads(resp.read().decode("utf-8"))
@@ -213,7 +228,9 @@ class ConfigAndRelayTests(unittest.TestCase):
                 alert_body = {
                     "device_id": _FIXTURE_DEVICE_ID,
                     "device_token": _FIXTURE_DEVICE_TOKEN,
-                    "sealed_event_b64": base64.b64encode(b"secret-fixture-ciphertext").decode("ascii"),
+                    "sealed_event_b64": base64.b64encode(b"secret-fixture-ciphertext").decode(
+                        "ascii"
+                    ),
                     "priority": 10,
                 }
                 # Missing/wrong token -> 401.
