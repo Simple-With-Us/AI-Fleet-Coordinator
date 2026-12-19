@@ -1,0 +1,225 @@
+{
+  "contract": "muster-attention-rules/1",
+  "thresholds": {
+    "diskUsedPercent": 85,
+    "memoryUsedPercent": 85,
+    "trustAckOverdueSeconds": 900,
+    "eventDedupWindowSeconds": 86400,
+    "eventMaxAgeSeconds": 900,
+    "maxFutureSkewSeconds": 60
+  },
+  "rules": [
+    {
+      "id": "place_degraded",
+      "severity": "attention",
+      "description": "A place turns from healthy to attention or unavailable."
+    },
+    {
+      "id": "compliance_cell_red",
+      "severity": "attention",
+      "description": "A compliance cell turns into drift or missing."
+    },
+    {
+      "id": "server_unit_failed",
+      "severity": "attention",
+      "description": "A server unit enters the failed state."
+    },
+    {
+      "id": "disk_high",
+      "severity": "attention",
+      "description": "A labelled disk crosses at or above the diskUsedPercent threshold."
+    },
+    {
+      "id": "memory_high",
+      "severity": "attention",
+      "description": "Host memory usage crosses at or above the memoryUsedPercent threshold."
+    },
+    {
+      "id": "all_wakes_paused",
+      "severity": "attention",
+      "description": "Every seat's wakes transition to paused."
+    },
+    {
+      "id": "trust_ack_overdue",
+      "severity": "attention",
+      "description": "A server has not acknowledged the latest trust list for trustAckOverdueSeconds."
+    }
+  ],
+  "goldenTransitions": [
+    {
+      "name": "steady_healthy_emits_nothing",
+      "previous": {
+        "host": "server",
+        "placeState": "healthy",
+        "memoryUsedPercent": 60,
+        "disks": [{"label": "System Volume", "usedPercent": 65}],
+        "units": [{"unit": "fleet-server-status.timer", "state": "active"}],
+        "complianceCells": [],
+        "allWakesPaused": false,
+        "trustAckLagSeconds": 30
+      },
+      "current": {
+        "host": "server",
+        "placeState": "healthy",
+        "memoryUsedPercent": 62,
+        "disks": [{"label": "System Volume", "usedPercent": 66}],
+        "units": [{"unit": "fleet-server-status.timer", "state": "active"}],
+        "complianceCells": [],
+        "allWakesPaused": false,
+        "trustAckLagSeconds": 45
+      },
+      "expected": []
+    },
+    {
+      "name": "place_turns_from_healthy_to_attention",
+      "previous": {
+        "host": "mac",
+        "placeState": "healthy",
+        "memoryUsedPercent": 40,
+        "disks": [],
+        "units": [],
+        "complianceCells": [],
+        "allWakesPaused": false,
+        "trustAckLagSeconds": 0
+      },
+      "current": {
+        "host": "mac",
+        "placeState": "attention",
+        "memoryUsedPercent": 40,
+        "disks": [],
+        "units": [],
+        "complianceCells": [],
+        "allWakesPaused": false,
+        "trustAckLagSeconds": 0
+      },
+      "expected": [
+        {"ruleId": "place_degraded", "host": "mac", "subject": "mac", "severity": "attention"}
+      ]
+    },
+    {
+      "name": "place_already_attention_does_not_reemit",
+      "previous": {
+        "host": "mac",
+        "placeState": "attention",
+        "memoryUsedPercent": 40,
+        "disks": [],
+        "units": [],
+        "complianceCells": [],
+        "allWakesPaused": false,
+        "trustAckLagSeconds": 0
+      },
+      "current": {
+        "host": "mac",
+        "placeState": "unavailable",
+        "memoryUsedPercent": 40,
+        "disks": [],
+        "units": [],
+        "complianceCells": [],
+        "allWakesPaused": false,
+        "trustAckLagSeconds": 0
+      },
+      "expected": []
+    },
+    {
+      "name": "compliance_cell_turns_drift_and_missing",
+      "previous": {
+        "host": "mac",
+        "placeState": "healthy",
+        "memoryUsedPercent": 50,
+        "disks": [],
+        "units": [],
+        "complianceCells": [
+          {"seat": "CODEX", "kind": "hooks", "state": "passed"},
+          {"seat": "AG", "kind": "mcp", "state": "drift"}
+        ],
+        "allWakesPaused": false,
+        "trustAckLagSeconds": 0
+      },
+      "current": {
+        "host": "mac",
+        "placeState": "healthy",
+        "memoryUsedPercent": 50,
+        "disks": [],
+        "units": [],
+        "complianceCells": [
+          {"seat": "CODEX", "kind": "hooks", "state": "drift"},
+          {"seat": "AG", "kind": "mcp", "state": "drift"},
+          {"seat": "CLAUDE", "kind": "skills", "state": "missing"}
+        ],
+        "allWakesPaused": false,
+        "trustAckLagSeconds": 0
+      },
+      "expected": [
+        {"ruleId": "compliance_cell_red", "host": "mac", "subject": "CLAUDE:skills", "severity": "attention"},
+        {"ruleId": "compliance_cell_red", "host": "mac", "subject": "CODEX:hooks", "severity": "attention"}
+      ]
+    },
+    {
+      "name": "server_unit_fails_and_disk_and_memory_cross_85",
+      "previous": {
+        "host": "server",
+        "placeState": "healthy",
+        "memoryUsedPercent": 84,
+        "disks": [
+          {"label": "System Volume", "usedPercent": 84},
+          {"label": "Data Volume", "usedPercent": 88}
+        ],
+        "units": [
+          {"unit": "fleet-server-status.timer", "state": "active"},
+          {"unit": "already-bad.service", "state": "failed"}
+        ],
+        "complianceCells": [],
+        "allWakesPaused": false,
+        "trustAckLagSeconds": 899
+      },
+      "current": {
+        "host": "server",
+        "placeState": "attention",
+        "memoryUsedPercent": 85,
+        "disks": [
+          {"label": "System Volume", "usedPercent": 85},
+          {"label": "Data Volume", "usedPercent": 91}
+        ],
+        "units": [
+          {"unit": "fleet-server-status.timer", "state": "failed"},
+          {"unit": "already-bad.service", "state": "failed"}
+        ],
+        "complianceCells": [],
+        "allWakesPaused": true,
+        "trustAckLagSeconds": 900
+      },
+      "expected": [
+        {"ruleId": "place_degraded", "host": "server", "subject": "server", "severity": "attention"},
+        {"ruleId": "server_unit_failed", "host": "server", "subject": "fleet-server-status.timer", "severity": "attention"},
+        {"ruleId": "disk_high", "host": "server", "subject": "System Volume", "severity": "attention"},
+        {"ruleId": "memory_high", "host": "server", "subject": "server", "severity": "attention"},
+        {"ruleId": "all_wakes_paused", "host": "server", "subject": "wakes", "severity": "attention"},
+        {"ruleId": "trust_ack_overdue", "host": "server", "subject": "trust-list", "severity": "attention"}
+      ]
+    },
+    {
+      "name": "recovery_from_attention_to_healthy_emits_no_alert",
+      "previous": {
+        "host": "server",
+        "placeState": "attention",
+        "memoryUsedPercent": 92,
+        "disks": [{"label": "System Volume", "usedPercent": 90}],
+        "units": [{"unit": "fleet-server-status.timer", "state": "failed"}],
+        "complianceCells": [],
+        "allWakesPaused": true,
+        "trustAckLagSeconds": 1200
+      },
+      "current": {
+        "host": "server",
+        "placeState": "healthy",
+        "memoryUsedPercent": 60,
+        "disks": [{"label": "System Volume", "usedPercent": 70}],
+        "units": [{"unit": "fleet-server-status.timer", "state": "active"}],
+        "complianceCells": [],
+        "allWakesPaused": false,
+        "trustAckLagSeconds": 0
+      },
+      "expected": []
+    }
+  ]
+}
