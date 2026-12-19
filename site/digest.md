@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-19 07:24 CST · timezone America/Chicago_
+_Generated 2026-12-19 11:45 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-19
 
-*12 PRs merged · 7 issues opened · 8 issues closed*
+*18 PRs merged · 8 issues opened · 9 issues closed*
 
 ### Merged PRs
 
@@ -25,11 +25,18 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Antigravity` [#3191](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3191): Add MusterRemote Exec Envelopes, Pairing, Notifications, And Sync Coordinator _(by jaywedgeworth22)_
 - **AFC** `Antigravity` [#3192](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3192): Add Fixed-Shape Muster Push Relay, Notification Extension, And Privacy Manifest _(by jaywedgeworth22)_
 - **AFC** `Antigravity` [#3193](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3193): Add Muster Hub Dockerfile, Daemon CLIs, Systemd Templates, And E2E Pipeline Tests _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3194](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3194): OpenCode guard: refuse worktree_remove on another seat's lane by its directory _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3195](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3195): Muster Mac: default-off bridge publisher, read requests, and the iPhone settings pane _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3196](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3196): Lane guard: lengthen the decision watchdog and start the guard only for commands that can place a checkout _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3197](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3197): Lane guard README: the watchdog is ten seconds and Python's own limit eight _(by jaywedgeworth22)_
 - **BF** `Codex` [#2524](https://github.com/Simple-With-Us/BotFleet/pull/2524): Start a New Conversation From the Mac Composer _(by jaywedgeworth22)_
 - **BF** `Antigravity` [#2556](https://github.com/Simple-With-Us/BotFleet/pull/2556): BF-2911 Complete Avatar Framework Parity, Live Recolor, and Mac Studio _(by jaywedgeworth22)_
+- **BF** `OpenCode` [#2557](https://github.com/Simple-With-Us/BotFleet/pull/2557): remove the update-botfleet-mac test's temporary repositories _(by jaywedgeworth22)_
+- **ST** `OpenCode` [#5617](https://github.com/Simple-With-Us/Socratic-Trade/pull/5617): Add the six-analyst app improvement report _(by jaywedgeworth22)_
 
 ### Issues closed
 
+- **AFC** `OpenCode` [AFC-1023](https://linear.app/simple-with-us/issue/AFC-1023/opencode-worktree-remove-can-still-take-another-seats-clean-lane-when): OpenCode worktree_remove Can Still Take Another Seat's Clean Lane When The Lane Predates The fleet-lane Strategy
 - **AFC** `Antigravity` [AFC-1041](https://linear.app/simple-with-us/issue/AFC-1041/musterremote-reading-verification-heartbeats-hub-wire-client-and): MusterRemote Reading Verification, Heartbeats, Hub Wire Client and Combined iOS Build
 - **AFC** `Antigravity` [AFC-1042](https://linear.app/simple-with-us/issue/AFC-1042/add-musterkit-mac-reading-projections-and-shared-attention-rules): Add MusterKit Mac Reading Projections and Shared Attention Rules
 - **AFC** `Antigravity` [AFC-1043](https://linear.app/simple-with-us/issue/AFC-1043/add-server-agent-hub-transport-muster-executor-runtime-and-trust): Add Server Agent Hub Transport, Muster Executor Runtime, and Trust Installer CLI
@@ -47,6 +54,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Antigravity` [AFC-1044](https://linear.app/simple-with-us/issue/AFC-1044/muster-ios-musterremote-exec-envelopes-pairing-signed-notifications): Muster iOS: MusterRemote Exec Envelopes, Pairing, Signed Notifications, and Live Sync Coordinator
 - **AFC** `Antigravity` [AFC-1045](https://linear.app/simple-with-us/issue/AFC-1045/muster-ios-milestone-4-fixed-shape-push-relay-notification-service): Muster iOS: Milestone 4 Fixed-Shape Push Relay, Notification Service Extension, and Privacy Manifest
 - **AFC** `Antigravity` [AFC-1046](https://linear.app/simple-with-us/issue/AFC-1046/muster-ios-hardened-hub-container-server-daemon-clis-systemd-templates): Muster iOS: Hardened Hub Container, Server Daemon CLIs, Systemd Templates, and E2E Pipeline Test
+- **AFC** `Grok` `OpenCode` [AFC-1047](https://linear.app/simple-with-us/issue/AFC-1047/grok-letters-and-wakes-have-no-server-route-a-server-grok-chat-cannot): Letters And Wakes Have No Server Route: A Server — Chat Cannot Be Lettered Or Woken
 - **BF** `Antigravity` [BF-2911](https://linear.app/simple-with-us/issue/BF-2911/complete-avatar-framework-parity-live-shell-recolor-reduced-motion-and): Complete Avatar Framework Parity, Live Shell Recolor, Reduced Motion, and In-App Avatar Studio
 
 ## 2026-12-18
