@@ -364,7 +364,7 @@ public struct HubWireClient: Sendable {
             headers: headers,
             body: body
         )
-        let decoded = try decodeResponse(WireEnqueueResponse.self, from: response, expectedStatus: 201)
+        let decoded = try decodeResponse(WireEnqueueResponse.self, from: response, expectedStatus: 200)
         return HubEnqueueReceipt(id: decoded.id, jobClass: decoded.class, executorId: decoded.executor_id)
     }
 
@@ -392,7 +392,7 @@ public struct HubWireClient: Sendable {
             headers: headers,
             body: body
         )
-        let decoded = try decodeResponse(WireDeviceRegistrationResponse.self, from: response, expectedStatus: 201)
+        let decoded = try decodeResponse(WireDeviceRegistrationResponse.self, from: response, expectedStatus: 200)
         return HubDeviceRegistration(id: decoded.id, addedAt: decoded.added_at)
     }
 
@@ -439,7 +439,7 @@ public struct HubWireClient: Sendable {
             headers: headers,
             body: body
         )
-        let decoded = try decodeResponse(WireRecoverableSubmissionResponse.self, from: response, expectedStatus: 201)
+        let decoded = try decodeResponse(WireRecoverableSubmissionResponse.self, from: response, expectedStatus: 200)
         return HubRecoverableSubmission(requestId: decoded.request_id, deviceId: decoded.device_id)
     }
 

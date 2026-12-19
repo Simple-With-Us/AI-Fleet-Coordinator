@@ -112,11 +112,11 @@ final class HubWireClientTests: XCTestCase {
                 """.utf8)
             ),
             HubHTTPResponse(
-                statusCode: 201,
+                statusCode: 200,
                 body: Data(#"{"ok":true,"id":19,"class":"read request","executor_id":"mac-bridge"}"#.utf8)
             ),
             HubHTTPResponse(
-                statusCode: 201,
+                statusCode: 200,
                 body: Data("""
                 {"ok":true,"id":"\(validDeviceId)","added_at":"2026-12-18T12:01:00Z"}
                 """.utf8)
@@ -152,7 +152,7 @@ final class HubWireClientTests: XCTestCase {
         let resultBlob = Data("signed-sealed-answer".utf8)
         let transport = StubTransport(responses: [
             HubHTTPResponse(
-                statusCode: 201,
+                statusCode: 200,
                 body: Data("""
                 {"ok":true,"request_id":"\(validRequestId)","device_id":"\(validDeviceId)"}
                 """.utf8)
