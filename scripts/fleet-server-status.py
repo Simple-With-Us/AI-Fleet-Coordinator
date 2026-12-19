@@ -2,7 +2,7 @@
 """fleet-server-status:  what the server is doing,  and where its config has drifted.
 
 One JSON report for Muster to read:
-`/root/.local/state/fleet-tools/server-status.json`  (mode 0600, written atomically).
+`~/.local/state/fleet-tools/server-status.json`  (mode 0600, written atomically in jay's state directory).
 
   python3 scripts/fleet-server-status.py [--home PATH] [--code-root PATH] [--control PATH]
                                          [--snapshot PATH] [--output PATH] [--dry-run]
