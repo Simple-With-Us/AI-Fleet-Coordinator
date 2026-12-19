@@ -46,4 +46,49 @@ final class AttentionRulesTests: XCTestCase {
         let after24h = base.addingTimeInterval(86_431)
         XCTAssertEqual(dedup.admit(eventId: id, createdAt: after24h, now: after24h), .accepted)
     }
+
+    func testDecodeRejectsOversizedOutOfRangeThresholdsAndEmptyRuleFields() {
+        let oversized = Data(repeating: UInt8(ascii: " "), count: AttentionRulesContract.maximumContractBytes + 1)
+        XCTAssertThrowsError(try AttentionRulesContract.decode(oversized)) {
+            XCTAssertEqual($0 as? PublishedReadingError, .invalidField("contract.payload"))
+        }
+
+        let badThreshold = Data("""
+        {
+          "contract": "muster-attention-rules/1",
+          "thresholds": {
+            "diskUsedPercent": 150,
+            "memoryUsedPercent": 85,
+            "trustAckOverdueSeconds": 900,
+            "eventDedupWindowSeconds": 86400,
+            "eventMaxAgeSeconds": 900,
+            "maxFutureSkewSeconds": 60
+          },
+          "rules": [{"id": "disk_high", "severity": "attention", "description": "Disk high"}],
+          "goldenTransitions": []
+        }
+        """.utf8)
+        XCTAssertThrowsError(try AttentionRulesContract.decode(badThreshold)) {
+            XCTAssertEqual($0 as? PublishedReadingError, .invalidField("thresholds.diskUsedPercent"))
+        }
+
+        let emptyRuleDescription = Data("""
+        {
+          "contract": "muster-attention-rules/1",
+          "thresholds": {
+            "diskUsedPercent": 85,
+            "memoryUsedPercent": 85,
+            "trustAckOverdueSeconds": 900,
+            "eventDedupWindowSeconds": 86400,
+            "eventMaxAgeSeconds": 900,
+            "maxFutureSkewSeconds": 60
+          },
+          "rules": [{"id": "disk_high", "severity": "attention", "description": ""}],
+          "goldenTransitions": []
+        }
+        """.utf8)
+        XCTAssertThrowsError(try AttentionRulesContract.decode(emptyRuleDescription)) {
+            XCTAssertEqual($0 as? PublishedReadingError, .invalidField("rules[0].description"))
+        }
+    }
 }

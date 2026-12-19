@@ -128,6 +128,10 @@ public struct AttentionGoldenTransition: Codable, Equatable, Sendable {
 
 public struct AttentionRulesContract: Codable, Equatable, Sendable {
     public static let expectedContract = "muster-attention-rules/1"
+    public static let maximumContractBytes = 262_144
+    public static let maximumCollectionItems = 1_024
+    private static let validPlaceStates: Set<String> = ["healthy", "attention", "unavailable"]
+    private static let validSeverities: Set<String> = ["attention", "warning", "critical", "info"]
 
     public let contract: String
     public let thresholds: AttentionRuleThresholds
@@ -135,11 +139,132 @@ public struct AttentionRulesContract: Codable, Equatable, Sendable {
     public let goldenTransitions: [AttentionGoldenTransition]
 
     public static func decode(_ data: Data) throws -> AttentionRulesContract {
+        guard !data.isEmpty, data.count <= maximumContractBytes else {
+            throw PublishedReadingError.invalidField("contract.payload")
+        }
         let parsed = try JSONDecoder().decode(AttentionRulesContract.self, from: data)
         guard parsed.contract == expectedContract else {
             throw PublishedReadingError.unsupported
         }
+        try validateThresholds(parsed.thresholds)
+        guard !parsed.rules.isEmpty, parsed.rules.count <= maximumCollectionItems else {
+            throw PublishedReadingError.invalidField("rules")
+        }
+        var seenRuleIDs = Set<String>()
+        for (index, rule) in parsed.rules.enumerated() {
+            guard !rule.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  seenRuleIDs.insert(rule.id).inserted else {
+                throw PublishedReadingError.invalidField("rules[\(index)].id")
+            }
+            guard validSeverities.contains(rule.severity) else {
+                throw PublishedReadingError.invalidField("rules[\(index)].severity")
+            }
+            guard !rule.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw PublishedReadingError.invalidField("rules[\(index)].description")
+            }
+        }
+        guard parsed.goldenTransitions.count <= maximumCollectionItems else {
+            throw PublishedReadingError.invalidField("goldenTransitions")
+        }
+        for (index, transition) in parsed.goldenTransitions.enumerated() {
+            guard !transition.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw PublishedReadingError.invalidField("goldenTransitions[\(index)].name")
+            }
+            if let previous = transition.previous {
+                try validateObservation(previous, prefix: "goldenTransitions[\(index)].previous")
+            }
+            try validateObservation(transition.current, prefix: "goldenTransitions[\(index)].current")
+            guard transition.expected.count <= maximumCollectionItems else {
+                throw PublishedReadingError.invalidField("goldenTransitions[\(index)].expected")
+            }
+            for (eventIndex, event) in transition.expected.enumerated() {
+                guard !event.ruleId.isEmpty else {
+                    throw PublishedReadingError.invalidField("goldenTransitions[\(index)].expected[\(eventIndex)].ruleId")
+                }
+                guard !event.host.isEmpty else {
+                    throw PublishedReadingError.invalidField("goldenTransitions[\(index)].expected[\(eventIndex)].host")
+                }
+                guard !event.subject.isEmpty else {
+                    throw PublishedReadingError.invalidField("goldenTransitions[\(index)].expected[\(eventIndex)].subject")
+                }
+                guard validSeverities.contains(event.severity) else {
+                    throw PublishedReadingError.invalidField("goldenTransitions[\(index)].expected[\(eventIndex)].severity")
+                }
+            }
+        }
         return parsed
+    }
+
+    private static func validateThresholds(_ thresholds: AttentionRuleThresholds) throws {
+        guard (1...100).contains(thresholds.diskUsedPercent) else {
+            throw PublishedReadingError.invalidField("thresholds.diskUsedPercent")
+        }
+        guard (1...100).contains(thresholds.memoryUsedPercent) else {
+            throw PublishedReadingError.invalidField("thresholds.memoryUsedPercent")
+        }
+        guard (1...(86_400 * 30)).contains(thresholds.trustAckOverdueSeconds) else {
+            throw PublishedReadingError.invalidField("thresholds.trustAckOverdueSeconds")
+        }
+        guard thresholds.eventDedupWindowSeconds >= 0 else {
+            throw PublishedReadingError.invalidField("thresholds.eventDedupWindowSeconds")
+        }
+        guard thresholds.eventMaxAgeSeconds >= 0 else {
+            throw PublishedReadingError.invalidField("thresholds.eventMaxAgeSeconds")
+        }
+        guard thresholds.maxFutureSkewSeconds >= 0 else {
+            throw PublishedReadingError.invalidField("thresholds.maxFutureSkewSeconds")
+        }
+    }
+
+    private static func validateObservation(_ state: AttentionObservationState, prefix: String) throws {
+        guard !state.host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw PublishedReadingError.invalidField("\(prefix).host")
+        }
+        guard validPlaceStates.contains(state.placeState) else {
+            throw PublishedReadingError.invalidField("\(prefix).placeState")
+        }
+        if let memory = state.memoryUsedPercent, !(0...100).contains(memory) {
+            throw PublishedReadingError.invalidField("\(prefix).memoryUsedPercent")
+        }
+        guard state.disks.count <= maximumCollectionItems else {
+            throw PublishedReadingError.invalidField("\(prefix).disks")
+        }
+        for (index, disk) in state.disks.enumerated() {
+            guard !disk.label.isEmpty else {
+                throw PublishedReadingError.invalidField("\(prefix).disks[\(index)].label")
+            }
+            guard (0...100).contains(disk.usedPercent) else {
+                throw PublishedReadingError.invalidField("\(prefix).disks[\(index)].usedPercent")
+            }
+        }
+        guard state.units.count <= maximumCollectionItems else {
+            throw PublishedReadingError.invalidField("\(prefix).units")
+        }
+        for (index, unit) in state.units.enumerated() {
+            guard !unit.unit.isEmpty else {
+                throw PublishedReadingError.invalidField("\(prefix).units[\(index)].unit")
+            }
+            guard !unit.state.isEmpty else {
+                throw PublishedReadingError.invalidField("\(prefix).units[\(index)].state")
+            }
+        }
+        guard state.complianceCells.count <= maximumCollectionItems else {
+            throw PublishedReadingError.invalidField("\(prefix).complianceCells")
+        }
+        for (index, cell) in state.complianceCells.enumerated() {
+            guard !cell.seat.isEmpty else {
+                throw PublishedReadingError.invalidField("\(prefix).complianceCells[\(index)].seat")
+            }
+            guard !cell.kind.isEmpty else {
+                throw PublishedReadingError.invalidField("\(prefix).complianceCells[\(index)].kind")
+            }
+            guard !cell.state.isEmpty else {
+                throw PublishedReadingError.invalidField("\(prefix).complianceCells[\(index)].state")
+            }
+        }
+        if let lag = state.trustAckLagSeconds, lag < 0 {
+            throw PublishedReadingError.invalidField("\(prefix).trustAckLagSeconds")
+        }
     }
 }
 
