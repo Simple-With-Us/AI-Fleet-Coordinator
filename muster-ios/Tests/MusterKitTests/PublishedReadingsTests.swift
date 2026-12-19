@@ -5,7 +5,7 @@ final class PublishedReadingsTests: XCTestCase {
     private let timeText = "2026-12-17T12:00:00Z"
     private var time: Date { ISO8601DateFormatter().date(from: timeText)! }
 
-    func testWidgetSharesOnlyServerReportStatusAndOriginalTime() throws {
+    func testWidgetSharesPlaceWordsCountAndOriginalTimeWithoutNames() throws {
         var readings = PublishedReadings()
         XCTAssertNil(readings.snapshot(at: time).serverWidgetSummary)
         try readings.ingest(metadata("ops-allowlist"), payload: data(#"{"schemaVersion":1}"#), now: time)
@@ -16,6 +16,11 @@ final class PublishedReadingsTests: XCTestCase {
         """), now: time)
         let summary = try XCTUnwrap(readings.snapshot(at: time).serverWidgetSummary)
         XCTAssertEqual(summary.status, .attention)
+        XCTAssertEqual(summary.macWord, "No Mac Report")
+        XCTAssertEqual(summary.macState, .unavailable)
+        XCTAssertEqual(summary.serverWord, "Reported Exceptions")
+        XCTAssertEqual(summary.serverState, .attention)
+        XCTAssertEqual(summary.openAttentionCount, 1)
         XCTAssertFalse(summary.isCurrent(at: time.addingTimeInterval(-1)))
         let observation = try XCTUnwrap(readings.snapshot(at: time).units.first?.observation)
         for seconds in [899, 900, 1_200, 2_699, 2_700, 2_701] {
@@ -27,7 +32,9 @@ final class PublishedReadingsTests: XCTestCase {
         XCTAssertEqual(readings.snapshot(at: time.addingTimeInterval(1200)).serverWidgetSummary, summary)
         let bytes = try JSONEncoder().encode(summary)
         let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
-        XCTAssertEqual(Set(fields.keys), ["status", "collectedAt"])
+        XCTAssertEqual(Set(fields.keys), [
+            "status", "collectedAt", "macWord", "macState", "serverWord", "serverState", "openAttentionCount",
+        ])
         XCTAssertFalse(String(decoding: bytes, as: UTF8.self).contains("private.service"))
         XCTAssertEqual(try JSONDecoder().decode(FleetWidgetSummary.self, from: bytes), summary)
     }

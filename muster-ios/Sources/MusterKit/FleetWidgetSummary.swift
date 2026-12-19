@@ -12,8 +12,73 @@ public struct FleetWidgetSummary: Codable, Equatable, Sendable {
         #endif
     }
 
+    /// A place's state, in the app's own words.  It travels as one of three words, so the
+    /// widget reads the same scale the Overview reads and nothing else crosses.
+    public enum PlaceState: String, Codable, Equatable, Sendable {
+        case healthy, attention, unavailable
+
+        public init(_ state: ReadingState) {
+            switch state {
+            case .healthy: self = .healthy
+            case .attention: self = .attention
+            case .unavailable: self = .unavailable
+            }
+        }
+
+        public var title: String {
+            switch self {
+            case .healthy: return "OK"
+            case .attention: return "Needs Attention"
+            case .unavailable: return "Unavailable"
+            }
+        }
+
+        public var systemImage: String {
+            switch self {
+            case .healthy: return "checkmark.circle"
+            case .attention: return "exclamationmark.circle"
+            case .unavailable: return "minus.circle"
+            }
+        }
+    }
+
     public let status: Status
     public let collectedAt: Date
+    /// The Mac place card's line and state.  Nil in a file an older build wrote.
+    public let macWord: String?
+    public let macState: PlaceState?
+    /// The server place card's line and state.  Nil in a file an older build wrote.
+    public let serverWord: String?
+    public let serverState: PlaceState?
+    /// How many readings the Overview would queue at `collectedAt`.  Nil in a file an older
+    /// build wrote.
+    public let openAttentionCount: Int?
+
+    /// Every place field is optional, so a caller that has no place words still writes the
+    /// older shape and an older file still decodes.
+    public init(
+        status: Status, collectedAt: Date,
+        macWord: String? = nil, macState: PlaceState? = nil,
+        serverWord: String? = nil, serverState: PlaceState? = nil,
+        openAttentionCount: Int? = nil
+    ) {
+        self.status = status
+        self.collectedAt = collectedAt
+        self.macWord = macWord
+        self.macState = macState
+        self.serverWord = serverWord
+        self.serverState = serverState
+        self.openAttentionCount = openAttentionCount
+    }
+
+    #if DEBUG
+    /// The pending count a sample carries, or nil for a reported summary.
+    public var samplePending: Int? {
+        if case .sample(let pending) = status { return pending }
+        return nil
+    }
+    #endif
+
     public var expiresAt: Date {
         #if DEBUG
         if case .sample = status { return collectedAt.addingTimeInterval(15 * 60) }
@@ -28,9 +93,19 @@ public struct FleetWidgetSummary: Codable, Equatable, Sendable {
     }
 
     #if DEBUG
-    public static func sample(pending: Int, at date: Date) -> Self? {
+    public static func sample(
+        pending: Int, at date: Date,
+        macWord: String? = nil, macState: PlaceState? = nil,
+        serverWord: String? = nil, serverState: PlaceState? = nil,
+        openAttentionCount: Int? = nil
+    ) -> Self? {
         guard pending >= 0 else { return nil }
-        return Self(status: .sample(pending: pending), collectedAt: date)
+        return Self(
+            status: .sample(pending: pending), collectedAt: date,
+            macWord: macWord, macState: macState,
+            serverWord: serverWord, serverState: serverState,
+            openAttentionCount: openAttentionCount
+        )
     }
     #endif
 
