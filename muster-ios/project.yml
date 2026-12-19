@@ -23,6 +23,8 @@ targets:
         product: MusterRemote
       - target: MusterWidgets
         embed: true
+      - target: MusterNotifications
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: services.jays.Muster.ios.ci
@@ -56,6 +58,31 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: services.jays.Muster.ios.ci.Widgets
+        CODE_SIGN_ENTITLEMENTS: Device/Muster.entitlements
+        APPLICATION_EXTENSION_API_ONLY: 'YES'
+        TARGETED_DEVICE_FAMILY: '1,2'
+        SUPPORTED_PLATFORMS: iphonesimulator
+        MARKETING_VERSION: '0.1.0'
+        CURRENT_PROJECT_VERSION: '1'
+  MusterNotifications:
+    type: app-extension
+    platform: iOS
+    sources: [NotificationService]
+    dependencies:
+      - package: MusterKit
+        product: MusterRemote
+    info:
+      path: .build/MusterNotifications-Info.plist
+      properties:
+        CFBundleDisplayName: Muster
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: services.jays.Muster.ios.ci.Notifications
         CODE_SIGN_ENTITLEMENTS: Device/Muster.entitlements
         APPLICATION_EXTENSION_API_ONLY: 'YES'
         TARGETED_DEVICE_FAMILY: '1,2'
