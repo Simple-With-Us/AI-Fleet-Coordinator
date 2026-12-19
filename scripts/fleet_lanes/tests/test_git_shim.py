@@ -362,6 +362,130 @@ class Exceptions(ShimCase):
         self.assertEqual([(e["action"], e["rule"]) for e in self.events()], [("excused", "x")])
 
 
+class ReadOnlyFastPath(ShimCase):
+    """A read-only verb is answered by the shell alone (AFC-1020).  An interpreter that records every call stands in for Python, so
+    the test proves no interpreter starts, and the event log stays empty."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.marker = self.home / "python-started"
+        self.fake_python = self.home / "fake-python"
+        self.fake_python.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{self.marker}"\nexit 0\n', encoding="utf-8")
+        self.fake_python.chmod(0o755)
+        (self.repo / "f.txt").write_text("one\n", encoding="utf-8")
+        self.real(["add", "f.txt"], self.repo)
+        self.real(["-c", "user.email=t@e", "-c", "user.name=t", "commit", "-q", "-m", "f"], self.repo)
+
+    def test_no_read_only_verb_starts_the_decision(self) -> None:
+        reads = [
+            ["status"], ["status", "--short"], ["log", "-1"], ["diff"], ["show"], ["rev-parse", "HEAD"], ["rev-list", "HEAD"],
+            ["ls-files"], ["ls-remote", "."], ["cat-file", "-p", "HEAD"], ["branch", "--show-current"], ["describe", "--always"],
+            ["blame", "f.txt"], ["shortlog", "-s"], ["tag", "--list"], ["config", "--get", "core.bare"], ["--version"], [],
+            ["--no-pager", "log", "-1"], ["-C", str(self.repo), "status", "--short"], ["-c", "core.pager=cat", "log", "-1"],
+        ]
+        for argv in reads:
+            with self.subTest(argv=argv):
+                self.git(*argv, FLEET_GIT_SHIM_PYTHON=str(self.fake_python))
+                self.assertFalse(self.marker.exists(), f"the shim started the decision for {argv}")
+                self.assertEqual(self.events(), [], f"the shim logged a decision for {argv}")
+
+    def test_the_read_only_verbs_still_answer(self) -> None:
+        """The fast path is the real git, not a stub:  the same answers, with no interpreter anywhere near them."""
+        self.assertEqual(self.git("rev-parse", "HEAD", FLEET_GIT_SHIM_PYTHON=str(self.fake_python)).stdout.strip(),
+                         self.real(["rev-parse", "HEAD"], self.repo).stdout.strip())
+        self.assertEqual(self.git("branch", "--show-current", FLEET_GIT_SHIM_PYTHON=str(self.fake_python)).stdout.strip(), "main")
+        self.assertEqual(self.git("ls-remote", ".", FLEET_GIT_SHIM_PYTHON=str(self.fake_python)).returncode, 0)
+        self.assertFalse(self.marker.exists())
+
+    def test_a_placement_verb_still_reaches_the_decision(self) -> None:
+        """The same marker, on a verb that can make a checkout:  the interpreter starts, so the marker test above means something."""
+        self.set_mode("block")
+        dest = self.home / "elsewhere-tree"
+        res = self.git("worktree", "add", "-q", str(dest), FLEET_GIT_SHIM_PYTHON=str(self.fake_python))
+        self.assertTrue(self.marker.exists())
+        self.assertEqual(res.returncode, 0, res.stderr)  # the stand-in answers 0, so git runs
+        self.assertTrue(dest.is_dir())
+
+
+class VerdictsUnchanged(ShimCase):
+    """What the decision path answers is the same as before the watchdog and the cheap start moved (AFC-1020)."""
+
+    def test_the_lane_tools_worktree_add_is_allowed_in_block(self) -> None:
+        self.set_mode("block")
+        (self.lanes / "BotFleet").mkdir()
+        dest = self.lanes / "BotFleet" / "claude-x"
+        res = self.git("worktree", "add", "-q", "-b", "claude/x", str(dest), "main")  # the shape `lane new` runs
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertTrue(dest.is_dir())
+        self.assertEqual(self.events(), [])
+
+    def test_a_fleet_clone_into_temp_is_still_blocked(self) -> None:
+        self.set_mode("block")
+        dest = self.home / "tmp" / "clone-x"
+        res = self.git("clone", FLEET_URL, str(dest))
+        self.assertEqual(res.returncode, 128)
+        self.assertIn("Blocked", res.stderr)
+        self.assertFalse(dest.exists())
+        events = self.events()
+        self.assertEqual([(e["action"], e["class"], e["via"]) for e in events], [("block", "temp", "shim")])
+
+
+class SlowDecision(ShimCase):
+    """Out of time is still a logged fail-open, never a deny (AFC-1020)."""
+
+    def test_a_stalled_interpreter_fails_open_after_the_watchdog(self) -> None:
+        self.set_mode("block")
+        slow = self.home / "slow-python"
+        slow.write_text("#!/bin/sh\nexec /bin/sleep 30\n", encoding="utf-8")
+        slow.chmod(0o755)
+        dest = self.home / "stalled-tree"
+        started = time.monotonic()
+        res = self.git("worktree", "add", "-q", str(dest), FLEET_GIT_SHIM_PYTHON=str(slow))
+        took = time.monotonic() - started
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertNotIn("Blocked", res.stderr)
+        self.assertTrue(dest.is_dir())
+        self.assertEqual([(e["action"], e["detail"]) for e in self.events()], [("fail-open", "no answer from python")])
+        self.assertGreater(took, 8.5, "the watchdog ended it early, so it is not the ten second one")
+        self.assertLess(took, 25, "the watchdog did not end it")
+
+    def test_a_decision_that_runs_out_of_time_fails_open(self) -> None:
+        """Python's own limit, with the module's clock shortened so the test does not wait for it."""
+        self.set_mode("block")
+        pkg = self.home / "slowpkg"
+        (pkg / "shims").mkdir(parents=True)
+        shutil.copy(SHIM, pkg / "shims" / "git")
+        (pkg / "git_shim.py").write_text(
+            "import sys, time\n"
+            f"sys.path.insert(0, {str(PKG.parent)!r})\n"
+            "from fleet_lanes import git_shim\n"
+            "git_shim.TIME_LIMIT_S = 1\n"
+            "def slow(*args, **kwargs):\n"
+            "    time.sleep(30)\n"
+            "    return 0\n"
+            "git_shim.decide = slow\n"
+            "sys.exit(git_shim.main(sys.argv[1:]))\n", encoding="utf-8")
+        dest = self.home / "slow-tree"
+        res = subprocess.run([str(pkg / "shims" / "git"), "worktree", "add", "-q", str(dest)], cwd=self.repo, capture_output=True,
+                             text=True, env=self.env(PATH=f"{os.path.dirname(REAL_GIT)}:/usr/bin:/bin"), timeout=60)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertNotIn("Blocked", res.stderr)
+        self.assertTrue(dest.is_dir())
+        self.assertEqual([(e["action"], e["detail"]) for e in self.events()], [("fail-open", "time-limit")])
+
+
+class Watchdog(ShimCase):
+    def test_the_watchdog_is_ten_seconds_and_python_stays_under_it(self) -> None:
+        from fleet_lanes import git_shim
+
+        text = SHIM.read_text(encoding="utf-8")
+        self.assertIn("_fleet_watchdog_s=10\n", text)
+        self.assertIn('/bin/sleep "$_fleet_watchdog_s" &', text)
+        self.assertNotIn("/bin/sleep 4 &", text)
+        self.assertEqual(git_shim.TIME_LIMIT_S, 8)
+        self.assertLess(git_shim.TIME_LIMIT_S, 10)
+
+
 class Latency(ShimCase):
     def test_the_fast_path_adds_little(self) -> None:
         def measure(argv: list[str]) -> float:

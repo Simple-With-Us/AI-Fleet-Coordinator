@@ -15,6 +15,10 @@ same argv an agent would, so it passes only through a row of placement-exception
 worktree.  An unknown or unresolvable destination logs nothing and passes.  A dangling lanes symlink still reads as the lanes
 root, so an unmounted disk blocks no work.
 
+The start is cheap on purpose (AFC-1020):  the mode file is read before anything heavy is imported, so `off` answers at once, and
+the guard is imported only for a command that can place a checkout.  TIME_LIMIT_S stays shorter than the shim's own watchdog, so a
+stall is logged here as `time-limit` instead of being killed as `no answer from python`.
+
 A shell alias (`!...`) is read as a shell command, with the guard's own parser, and its arguments fill $1 and so on.  It has to be
 read:  git puts its exec path first on PATH for such an alias, so a `git` inside it finds the real one and never comes back through
 this shim.
@@ -24,9 +28,7 @@ Python 3.9 safe.  Tests: fleet_lanes/tests/test_git_shim.py, with real git in a 
 from __future__ import annotations
 
 import os
-import shlex
 import signal
-import subprocess
 import sys
 import time
 from collections.abc import Mapping, Sequence
@@ -34,7 +36,10 @@ from collections.abc import Mapping, Sequence
 BLOCK_EXIT = 77
 WARN_EXIT = 78  # print the note on stderr, then run the real git:  the mirror rule's detect mode, which is a warning and no block
 ENV_DENY_NOTE = "FLEET_GIT_SHIM_DENY_NOTE"  # the file the shim prints a deny reason from, since Python has none of git's streams
-TIME_LIMIT_S = 3
+# Seconds this process may take before it logs a fail-open and runs git.  The shim's own watchdog (shims/git, _fleet_watchdog_s) is
+# longer, so a decision that runs out of time is logged here instead of being killed there;  a loaded machine that needs four
+# seconds to start an interpreter once spent this whole budget on the import alone.  A quiet host decides in a fifth of a second.
+TIME_LIMIT_S = 8
 MAX_ALIAS_DEPTH = 64
 _GLOBAL_VALUE = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--exec-path",
                            "--attr-source", "--config-env", "--shallow-file"})
@@ -69,6 +74,8 @@ def _inline_alias(global_opts: Sequence[str], word: str) -> str | None:
 
 
 def _configured_alias(real_git: str, global_opts: Sequence[str], word: str) -> str | None:
+    import subprocess  # not at the top:  a mode file that says off must not pay for it (AFC-1020)
+
     try:
         res = subprocess.run([real_git, *global_opts, "config", "--get", f"alias.{word}"],
                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=1.5, check=False)
@@ -91,6 +98,8 @@ def _shell_alias(text: str, args: Sequence[str]) -> ShellAlias:
 
 def expand_aliases(args: Sequence[str], real_git: str, *, configured=_configured_alias) -> list[str] | ShellAlias | None:
     """`args` with aliases replaced, a ShellAlias for a `!` alias, or None for a chain that does not end."""
+    import shlex  # not at the top:  only a chain that names another alias needs it (AFC-1020)
+
     global_opts, rest = _split_global(args)
     seen: set[str] = set()
     for _ in range(MAX_ALIAS_DEPTH):
@@ -137,6 +146,8 @@ def _origin_reader(real_git: str, env: Mapping[str, str]):
     does not make a fleet repo someone else's."""
 
     def read(path: str) -> list[str]:
+        import subprocess  # not at the top:  only a decision that reads a repo's remotes pays for it (AFC-1020)
+
         clean = {k: v for k, v in env.items() if k not in ("GIT_DIR", "GIT_WORK_TREE")}
         try:
             res = subprocess.run([real_git, "-C", path, "config", "--get-regexp", r"^remote\..*\.url$"], stdout=subprocess.PIPE,
@@ -159,6 +170,8 @@ def _for_judging(args: Sequence[str], cwd: str, env: Mapping[str, str]) -> list[
         if value and not any(a == flag or a.startswith(f"{flag}=") for a in global_opts):
             global_opts = [flag, value, *global_opts]
     if rest and rest[0] in ("fetch", "pull"):
+        import subprocess  # not at the top:  only a fetch or pull reads a remote's URL (AFC-1020)
+
         named = [a for a in rest[1:] if not a.startswith("-")]
         name = named[0] if named else "origin"
         if "/" not in name and ":" not in name:
@@ -176,7 +189,7 @@ def _for_judging(args: Sequence[str], cwd: str, env: Mapping[str, str]) -> list[
 
 def decide(args: Sequence[str], cwd: str, env: Mapping[str, str], *, stderr=None) -> int:
     """The exit code for this argv.  Writes the deny reason when it blocks, and logs anything it would block."""
-    from fleet_lanes import guard, placement
+    from fleet_lanes import placement  # the mode file first:  `off` answers before anything heavy is imported (AFC-1020)
 
     stderr = sys.stderr if stderr is None else stderr  # None too when fd 2 is closed, and that changes nothing below
     env = with_fleet_roots(env)
@@ -192,6 +205,8 @@ def decide(args: Sequence[str], cwd: str, env: Mapping[str, str], *, stderr=None
 
         if mirror_write.write_verb(mirror_write.split_global(expanded)[1]) is not None:
             return _decide_mirror(mirror_write, expanded, cwd, env, home, mode, placement, stderr)
+    from fleet_lanes import guard  # only a command that can place a checkout pays for the guard and everything it imports
+
     ctx = guard.make_context(env, home=home)
     origin_of = _origin_reader(env.get("FLEET_GIT_SHIM_REAL") or "git", env)
     others: list = []
