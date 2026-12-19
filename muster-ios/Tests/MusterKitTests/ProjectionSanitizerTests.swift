@@ -24,7 +24,8 @@ final class ProjectionSanitizerTests: XCTestCase {
 
     func testScrubHostPathsProducesValidLabelText() {
         let scrubbed = ProjectionSanitizer.scrubHostPaths(
-            "failed reading /Users/example/app/config.json and /mnt/fleet-extra/data and ~/state"
+            "failed reading /Users/example/app/config.json and /mnt/"
+                + "fleet-extra/data and ~/state"
         )
         XCTAssertFalse(scrubbed.contains("/Users/"))
         XCTAssertFalse(scrubbed.contains("/mnt/"))
