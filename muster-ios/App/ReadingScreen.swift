@@ -12,17 +12,20 @@ struct PanelScreen: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { tick in
-            let snapshot = store.snapshot
-            let rows = snapshot.rows(for: destination)
-            let ids = Set(snapshot.search(query.wrappedValue).filter { $0.panel == destination }.compactMap(\.rowID))
-            let visible = query.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? rows : rows.filter { ids.contains($0.id) }
+            let presentation = store.presentation(for: destination, at: tick.date)
+            // One pass over the panel's rows answers the filter, the lookup and the order.
+            let visible = presentation.index.matching(query.wrappedValue)
             List {
-                ConnectionLine(snapshot: snapshot)
+                ConnectionLine(snapshot: store.snapshot)
+                RefreshNotice(store: store)
+                // The empty view below already carries the empty message.
+                if let banner = presentation.banner, presentation.state != .empty {
+                    PanelBanner(state: presentation.state, text: banner)
+                }
                 evidenceLinks
-                if rows.isEmpty {
+                if presentation.rows.isEmpty {
                     ContentUnavailableView("No Readings", systemImage: destination.systemImage,
-                        description: Text(snapshot.connection == .disconnected
+                        description: Text(store.snapshot.connection == .disconnected
                             ? "No host is connected." : "This source has not reported any readings."))
                 } else if visible.isEmpty {
                     ContentUnavailableView.search(text: query.wrappedValue)
@@ -34,6 +37,7 @@ struct PanelScreen: View {
                     }
                 }
             }
+            .refreshable { await store.refreshNow(destination.refreshKind) }
         }
         .searchable(text: query, prompt: "Filter \(destination.title)")
         .navigationTitle(destination.title)
@@ -45,6 +49,7 @@ struct PanelScreen: View {
             } label: {
                 Label(pinned ? "Unpin From Overview" : "Pin to Overview", systemImage: pinned ? "pin.fill" : "pin")
             }
+            .accessibilityLabel(pinned ? "Unpin From Overview" : "Pin to Overview")
         }
     }
 

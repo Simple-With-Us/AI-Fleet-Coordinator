@@ -106,6 +106,7 @@ struct OverviewScreen: View {
             List {
                 Section {
                     ReceiptStorageNotice(store: store)
+                    RefreshNotice(store: store)
                     if snapshot.connection == .disconnected {
                         ContentUnavailableView("No Paired Host", systemImage: "desktopcomputer.trianglebadge.exclamationmark",
                             description: Text("Connect a trusted host to see fleet readings."))
@@ -178,6 +179,7 @@ struct OverviewScreen: View {
                 }
             }
             .accessibilityIdentifier("overview.list")
+            .refreshable { await store.refreshNow(.cheap) }
             .onScrollPhaseChange { _, phase in
                 if phase == .idle {
                     scrollingIssues = nil
@@ -318,23 +320,36 @@ private struct PanelLink: View {
 
 struct FleetScreen: View {
     let store: CompanionStore
+    @State private var panelQuery = ""
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { tick in
+            // One search field over The Mac, The Server and The Fleet, ranked the way
+            // Quick Open ranks it on the Mac.
+            let matches = PanelSearch.panels(matching: panelQuery)
             List {
                 ConnectionLine(snapshot: store.snapshot)
+                RefreshNotice(store: store)
+                if matches.isEmpty {
+                    ContentUnavailableView.search(text: panelQuery)
+                }
                 ForEach([PhoneTab.mac, .server, .fleet]) { group in
-                    Section(group.title) {
-                        ForEach(PhoneDestination.listed(in: group)) { panel in
-                            PanelLink(snapshot: store.snapshot, panel: panel, now: tick.date)
+                    let panels = matches.filter { $0.tab == group }
+                    if !panels.isEmpty {
+                        Section(group.title) {
+                            ForEach(panels) { panel in
+                                PanelLink(snapshot: store.snapshot, panel: panel, now: tick.date)
+                            }
                         }
                     }
                 }
                 RouteLink(route: .settings) { Label("Settings", systemImage: "gearshape") }
             }
             .accessibilityIdentifier("fleet.list")
+            .refreshable { await store.refreshNow(.cheap) }
         }
         .navigationTitle("Fleet")
+        .searchable(text: $panelQuery, prompt: "Find a panel")
     }
 }
 

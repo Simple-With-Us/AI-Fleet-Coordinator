@@ -373,7 +373,7 @@ struct SeatEvidenceScreen: View {
                                 Text(seatSummary(seat, at: now))
                                     .foregroundStyle(.secondary)
                             }
-                            .frame(width: 144, alignment: .leading)
+                            .frame(minWidth: 144, alignment: .leading)
                             ForEach(kinds, id: \.self) { kind in
                                 VStack(alignment: .leading, spacing: 6) {
                                     let cells = matches.filter { $0.seat.id == seat.id && $0.check.kind == kind }
@@ -385,7 +385,7 @@ struct SeatEvidenceScreen: View {
                                         checkButton(match, leading: match.check.title, now: now)
                                     }
                                 }
-                                .frame(width: 144, alignment: .leading)
+                                .frame(minWidth: 144, alignment: .leading)
                             }
                         }
                     }
@@ -413,7 +413,7 @@ struct SeatEvidenceScreen: View {
                                     .accessibilityIdentifier(ruleIdentifier(rule))
                                 Text(rule.kind.title).foregroundStyle(.secondary)
                             }
-                            .frame(width: 144, alignment: .leading)
+                            .frame(minWidth: 144, alignment: .leading)
                             ForEach(seats) { seat in
                                 Group {
                                     if let match = rule.matches.first(where: { $0.seat.id == seat.id }) {
@@ -422,7 +422,7 @@ struct SeatEvidenceScreen: View {
                                         noReading()
                                     }
                                 }
-                                .frame(width: 144, alignment: .leading)
+                                .frame(minWidth: 144, alignment: .leading)
                             }
                         }
                     }
@@ -435,7 +435,7 @@ struct SeatEvidenceScreen: View {
     private func columnHeading(_ title: String) -> some View {
         Text(title)
             .font(.subheadline.weight(.semibold))
-            .frame(width: 144, alignment: .leading)
+            .frame(minWidth: 144, alignment: .leading)
             .accessibilityAddTraits(.isHeader)
     }
 

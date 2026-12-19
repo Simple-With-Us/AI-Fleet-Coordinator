@@ -76,3 +76,42 @@ struct OfferButton: View {
         return offer.risk
     }
 }
+
+/// What a panel screen says about the report it is showing.
+struct PanelBanner: View {
+    let state: PanelState
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: symbol)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+    }
+
+    private var symbol: String {
+        switch state {
+        case .loading: return "arrow.clockwise"
+        case .empty: return "tray"
+        case .stale: return "clock.badge.exclamationmark"
+        case .error: return "exclamationmark.triangle"
+        case .content: return "info.circle"
+        }
+    }
+}
+
+/// What the last refresh attempt said, including the next time one is allowed.
+struct RefreshNotice: View {
+    let store: CompanionStore
+
+    var body: some View {
+        if let notice = store.refreshNotice {
+            Label(notice, systemImage: "clock.badge.exclamationmark")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
+        }
+    }
+}

@@ -103,6 +103,7 @@ struct RootTabs: View {
         .environment(preferences)
         .environment(evidenceSessions)
         .background(shortcuts)
+        .task { await store.restoreCachedSnapshot() }
         .sheet(item: Binding(get: { store.plan }, set: { if $0 == nil { store.cancelPlan() } })) { plan in
             PlanReviewSheet(plan: plan, store: store)
                 .interactiveDismissDisabled(store.isAuthenticating)

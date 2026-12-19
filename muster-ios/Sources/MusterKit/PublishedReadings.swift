@@ -1689,3 +1689,18 @@ private func availability(_ value: Bool?, yes: String, no: String) -> String {
     guard let value else { return "Unknown" }
     return value ? yes : no
 }
+
+// MARK: - Source freshness windows (read-only)
+
+public extension PublishedReadings {
+    /// The window one published source carries, or nil when the pair is not a source
+    /// this phone reads.
+    ///
+    /// The server sources and the Mac sources keep independent windows, so a caller
+    /// reads the window per source and never assumes one window for a host or a panel.
+    static func freshnessWindow(host: String, source: String) -> TimeInterval? {
+        guard let host = Host(rawValue: host), let source = Source(rawValue: source),
+              source.supports(host: host) else { return nil }
+        return source.freshnessWindow
+    }
+}
