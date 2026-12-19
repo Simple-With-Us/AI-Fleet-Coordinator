@@ -81,6 +81,11 @@ public struct QuickMatch: Identifiable, Equatable, Sendable {
     public let panel: PhoneDestination
     public let rowID: String?
     public var id: String { panel.rawValue + (rowID.map { "/" + $0 } ?? "") }
+
+    public init(panel: PhoneDestination, rowID: String?) {
+        self.panel = panel
+        self.rowID = rowID
+    }
 }
 
 public extension PhoneDestination {
@@ -108,35 +113,97 @@ public extension PhoneDestination {
     }
 }
 
+/// The text every panel and every row of one snapshot answers a search with, built once.
+///
+/// The snapshot itself cannot keep an index, so a caller that searches repeatedly holds
+/// one of these for as long as it holds the snapshot: a keystroke then scans text that
+/// is already joined and lowercased instead of rebuilding every row's text, and a row
+/// lookup resolves through the same index instead of scanning the panel again.
+///
+/// The text is exactly the text `CompanionSnapshot.search(_:)` joined row by row, so
+/// the matches and their order are the same.  It is deliberately not `PanelIndex`'s
+/// haystack: that one carries evidence labels and no panel name, so it answers a
+/// different question.
+public struct SnapshotSearchIndex: Sendable {
+    private struct Panel: Sendable {
+        let destination: PhoneDestination
+        let name: String
+        let keywords: String
+        let rows: [ReadingRow]
+        let haystacks: [String]
+        let titles: [String]
+        let positions: [String: Int]
+    }
+
+    private let panels: [Panel]
+
+    public init(_ snapshot: CompanionSnapshot) {
+        panels = PhoneDestination.allCases.map { destination in
+            let name = destination.title.lowercased()
+            let keywords = [name, destination.tab.title.lowercased(), destination.searchTerms]
+                .joined(separator: " ")
+            let rows = snapshot.rows(for: destination)
+            var haystacks = [String](), titles = [String]()
+            var positions = [String: Int](minimumCapacity: rows.count)
+            haystacks.reserveCapacity(rows.count)
+            titles.reserveCapacity(rows.count)
+            for (offset, row) in rows.enumerated() {
+                // The first row wins, so a duplicated id never changes what a key resolves to.
+                if positions[row.id] == nil { positions[row.id] = offset }
+                haystacks.append(Self.haystack(for: row, panelName: name))
+                titles.append(row.title.lowercased())
+            }
+            return Panel(
+                destination: destination, name: name, keywords: keywords, rows: rows,
+                haystacks: haystacks, titles: titles, positions: positions
+            )
+        }
+    }
+
+    /// The same answer the snapshot gives row by row, from text this index already holds.
+    /// Every term must match.  A verb finds its subject and never invokes an offer.
+    public func search(_ query: String) -> [QuickMatch] {
+        let terms = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+        let phrase = terms.joined(separator: " ")
+        var exact = [QuickMatch](), objects = [QuickMatch](), panelMatches = [QuickMatch]()
+        for panel in panels {
+            if terms.allSatisfy({ panel.keywords.contains($0) }) {
+                let match = QuickMatch(panel: panel.destination, rowID: nil)
+                if panel.name == phrase { exact.append(match) }
+                else { panelMatches.append(match) }
+            }
+            guard !terms.isEmpty else { continue }
+            for offset in panel.haystacks.indices
+            where terms.allSatisfy({ panel.haystacks[offset].contains($0) }) {
+                let match = QuickMatch(panel: panel.destination, rowID: panel.rows[offset].id)
+                if panel.titles[offset] == phrase { exact.append(match) }
+                else { objects.append(match) }
+            }
+        }
+        return exact + objects + panelMatches
+    }
+
+    /// One row by its stable key, without scanning the panel.
+    public func row(for key: ReadingKey) -> ReadingRow? {
+        guard let panel = panels.first(where: { $0.destination == key.panel }) else { return nil }
+        return panel.positions[key.rowID].map { panel.rows[$0] }
+    }
+
+    private static func haystack(for row: ReadingRow, panelName: String) -> String {
+        ([row.title, row.source, row.detail, panelName] + row.controls.map(\.title)
+            + row.evidence.map(\.value)).joined(separator: " ").lowercased()
+    }
+}
+
 public extension CompanionSnapshot {
     func reading(_ key: ReadingKey) -> ReadingRow? {
         rows(for: key.panel).first { $0.id == key.rowID }
     }
 
-    // Every term must match.  A verb finds its subject and never invokes an offer.
+    /// A caller that searches more than once against the same snapshot keeps a
+    /// `SnapshotSearchIndex` instead, so the text is built once rather than per query.
     func search(_ query: String) -> [QuickMatch] {
-        let terms = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
-        var exact = [QuickMatch](), objects = [QuickMatch](), panels = [QuickMatch]()
-        for panel in PhoneDestination.allCases {
-            let name = panel.title.lowercased()
-            let group = panel.tab.title.lowercased()
-            let keywords = [name, group, panel.searchTerms].joined(separator: " ")
-            if terms.allSatisfy({ keywords.contains($0) }) {
-                let match = QuickMatch(panel: panel, rowID: nil)
-                if name == terms.joined(separator: " ") { exact.append(match) }
-                else { panels.append(match) }
-            }
-            guard !terms.isEmpty else { continue }
-            for row in rows(for: panel) {
-                let explicit = ([row.title, row.source, row.detail, name] + row.controls.map(\.title)
-                    + row.evidence.map(\.value)).joined(separator: " ").lowercased()
-                guard terms.allSatisfy({ explicit.contains($0) }) else { continue }
-                let match = QuickMatch(panel: panel, rowID: row.id)
-                if row.title.lowercased() == terms.joined(separator: " ") { exact.append(match) }
-                else { objects.append(match) }
-            }
-        }
-        return exact + objects + panels
+        SnapshotSearchIndex(self).search(query)
     }
 
     func incidents(at date: Date) -> [AttentionItem] {

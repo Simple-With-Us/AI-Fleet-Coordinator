@@ -1,10 +1,17 @@
 import Foundation
 import MusterKit
 
+/// Mutable state a harness closure shares with the store.  The store reads and writes the
+/// archive off the main actor, so a closure it holds must be sendable.
+final class Box<Value>: @unchecked Sendable {
+    var value: Value
+    init(_ value: Value) { self.value = value }
+}
+
 @main
 struct ReleaseHarness {
     @MainActor
-    static func main() {
+    static func main() async {
         let path = URL(fileURLWithPath: CommandLine.arguments[1])
         let store = CompanionStore(receiptArchiveURL: path)
         precondition(FileManager.default.fileExists(atPath: path.path))
@@ -13,14 +20,14 @@ struct ReleaseHarness {
         print("Release cannot hydrate Debug receipts")
 
         let mixedPath = URL(fileURLWithPath: CommandLine.arguments[2])
-        var locked = true
+        let locked = Box(true)
         let recovered = CompanionStore(receiptArchiveURL: mixedPath, readReceiptArchive: { url in
-            if locked { throw NSError(domain: NSPOSIXErrorDomain, code: Int(POSIXErrorCode.EACCES.rawValue)) }
+            if locked.value { throw NSError(domain: NSPOSIXErrorDomain, code: Int(POSIXErrorCode.EACCES.rawValue)) }
             return try Data(contentsOf: url)
         })
         precondition(recovered.receipts.isEmpty && recovered.receiptStorageWarning != nil)
-        locked = false
-        recovered.recoverInitialReceiptArchive()
+        locked.value = false
+        await recovered.recoverInitialReceiptArchive()
         precondition(recovered.receipts.map(\.id) == ["host-evidence"])
         precondition(recovered.receiptStorageWarning == nil && recovered.resultText == nil)
         precondition(recovered.snapshot.connection == .disconnected && recovered.snapshot.allOffers.isEmpty)

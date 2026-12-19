@@ -59,4 +59,89 @@ final class PanelPerformanceTests: XCTestCase {
         // Every row is inside its own 45-minute window here.
         XCTAssertEqual(presentation.state, .content)
     }
+
+    /// A report with the same large panel in every destination that carries rows.
+    private func makeSnapshot(_ rowsPerPanel: Int) -> CompanionSnapshot {
+        var snapshot = CompanionSnapshot.disconnected
+        snapshot.connection = .reported
+        let rows = makeRows(rowsPerPanel)
+        snapshot.services = rows
+        snapshot.agents = rows
+        snapshot.grid = rows
+        snapshot.drift = rows
+        snapshot.seatSetup = rows
+        snapshot.units = rows
+        snapshot.operatorRows = rows
+        snapshot.resources = rows
+        snapshot.updates = rows
+        snapshot.apps = rows
+        snapshot.seats = rows
+        snapshot.knobs = rows
+        snapshot.tools = rows
+        snapshot.processes = rows
+        snapshot.machines = rows
+        snapshot.bearers = rows
+        snapshot.about = rows
+        return snapshot
+    }
+
+    /// The search the phone answered before the index existed, kept here so the index
+    /// can be held against it query by query.
+    private func rowByRowSearch(_ snapshot: CompanionSnapshot, _ query: String) -> [QuickMatch] {
+        let terms = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+        var exact = [QuickMatch](), objects = [QuickMatch](), panels = [QuickMatch]()
+        for panel in PhoneDestination.allCases {
+            let name = panel.title.lowercased()
+            let group = panel.tab.title.lowercased()
+            let keywords = [name, group, panel.searchTerms].joined(separator: " ")
+            if terms.allSatisfy({ keywords.contains($0) }) {
+                let match = QuickMatch(panel: panel, rowID: nil)
+                if name == terms.joined(separator: " ") { exact.append(match) }
+                else { panels.append(match) }
+            }
+            guard !terms.isEmpty else { continue }
+            for row in snapshot.rows(for: panel) {
+                let explicit = ([row.title, row.source, row.detail, name] + row.controls.map(\.title)
+                    + row.evidence.map(\.value)).joined(separator: " ").lowercased()
+                guard terms.allSatisfy({ explicit.contains($0) }) else { continue }
+                let match = QuickMatch(panel: panel, rowID: row.id)
+                if row.title.lowercased() == terms.joined(separator: " ") { exact.append(match) }
+                else { objects.append(match) }
+            }
+        }
+        return exact + objects + panels
+    }
+
+    func testSearchIndexAnswersWhatTheRowByRowSearchAnswers() throws {
+        let snapshot = makeSnapshot(25)
+        let index = SnapshotSearchIndex(snapshot)
+        let queries = ["", " ", "service", "restart", "service 19", "pm2", "row-3", "keep-running",
+                       "reported by the mac", "server status", "nothing here matches", "SERVICE 19"]
+        for query in queries {
+            let expected = rowByRowSearch(snapshot, query)
+            XCTAssertEqual(index.search(query), expected, query)
+            XCTAssertEqual(snapshot.search(query), expected, query)
+        }
+        // A panel name still matches its own rows, and a lookup answers the same row.
+        let first = try XCTUnwrap(index.search("service 19").first)
+        let key = ReadingKey(first.panel, first.rowID ?? "")
+        XCTAssertEqual(index.row(for: key), snapshot.reading(key))
+        XCTAssertNil(index.row(for: ReadingKey(.services, "no-such-row")))
+    }
+
+    /// The build happens once per snapshot, so the burst of keystrokes that follows it
+    /// only scans text that is already prepared.
+    func testSearchIndexBuildsOnceAndAnswersAKeystrokeBurstQuickly() {
+        let snapshot = makeSnapshot(200)
+        let started = Date()
+        let index = SnapshotSearchIndex(snapshot)
+        var matches = [QuickMatch]()
+        for query in ["s", "se", "ser", "serv", "servi", "servic", "service"] {
+            matches = index.search(query)
+        }
+        let elapsed = Date().timeIntervalSince(started)
+        print("SnapshotSearchIndex 3,400 rows: build and seven keystrokes in \(elapsed) s")
+        XCTAssertFalse(matches.isEmpty)
+        XCTAssertLessThan(elapsed, 5.0, "Indexing a large report and answering a burst of keystrokes must stay interactive")
+    }
 }

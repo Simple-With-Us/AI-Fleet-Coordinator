@@ -29,6 +29,7 @@ import SwiftUI
     }
 }
 
+@MainActor
 struct ConnectionLine: View {
     let snapshot: CompanionSnapshot
 
@@ -48,6 +49,7 @@ struct ConnectionLine: View {
     }
 }
 
+@MainActor
 struct ReadingLink: View {
     let key: ReadingKey
     let row: ReadingRow
@@ -74,6 +76,7 @@ struct ReadingLink: View {
     }
 }
 
+@MainActor
 struct Timestamp: View {
     let stamp: ObservationStamp
     let now: Date
@@ -88,6 +91,7 @@ struct Timestamp: View {
     }
 }
 
+@MainActor
 struct OverviewScreen: View {
     let store: CompanionStore
     @Environment(WorkspacePreferences.self) private var preferences
@@ -95,6 +99,14 @@ struct OverviewScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var includeReviewed = false
     @State private var scrollingIssues: [AttentionItem]?
+    /// The last open-alert queue this screen built, so a body pass that changes nothing
+    /// about the snapshot or the clock does not walk every panel again.
+    @State private var incidentMemo = DerivationMemo<IncidentKey, [AttentionItem]>()
+
+    private struct IncidentKey: Equatable {
+        let snapshotRevision: Int
+        let date: Date
+    }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { tick in
@@ -102,7 +114,9 @@ struct OverviewScreen: View {
             // Hold the list during a gesture. Tapping still resolves the stable key
             // against the latest snapshot, including when a reading disappeared.
             let issues = (snapshot.connection == .reported ? scrollingIssues : nil)
-                ?? snapshot.incidents(at: tick.date)
+                ?? incidentMemo.value(for: IncidentKey(snapshotRevision: store.snapshotRevision, date: tick.date)) {
+                    snapshot.incidents(at: tick.date)
+                }
             let remaining = issues.filter { !preferences.hasSeen(ReadingKey($0.destination, $0.row.id), row: $0.row) }
             List {
                 Section {
@@ -158,7 +172,7 @@ struct OverviewScreen: View {
                     if !snapshot.overviewOffers.isEmpty {
                         Section {
                             ForEach(snapshot.overviewOffers) { offer in
-                                Button(offer.title) { store.begin(offer) }
+                                Button(offer.title) { Task { await store.begin(offer) } }
                                     .disabled(store.receiptStorageWarning != nil)
                             }
                         } header: {
@@ -329,6 +343,7 @@ struct OverviewScreen: View {
     }
 }
 
+@MainActor
 private struct PanelLink: View {
     let snapshot: CompanionSnapshot
     let panel: PhoneDestination
@@ -356,6 +371,7 @@ private struct PanelLink: View {
     }
 }
 
+@MainActor
 struct FleetScreen: View {
     let store: CompanionStore
     @State private var panelQuery = ""
@@ -395,44 +411,50 @@ struct FleetScreen: View {
     }
 }
 
+@MainActor
 struct SearchScreen: View {
     let store: CompanionStore
     @Binding var query: String
     @FocusState private var searching: Bool
+    /// The query the results were built from.  It follows the field after a short pause,
+    /// so a keystroke does not scan every panel of a large report.
+    @State private var settledQuery = ""
 
     var body: some View {
-        let matches = store.snapshot.search(query)
-        let receipts = store.receipts.filter { !$0.id.isEmpty && !query.isEmpty &&
-            [$0.title, $0.id, $0.statusLabel].joined(separator: " ").localizedCaseInsensitiveContains(query) }
-        List {
-            if matches.isEmpty && receipts.isEmpty {
-                ContentUnavailableView.search(text: query)
-            }
-            if !receipts.isEmpty {
-                Section {
-                    ForEach(receipts) { receipt in
-                        RouteLink(route: .receipt(receipt.id)) { Label(receipt.title, systemImage: "clock") }
-                    }
-                } header: {
-                    MusterSectionHeader("Activity")
+        let index = store.searchIndex
+        let matches = index.search(settledQuery)
+        let receipts = store.receipts.filter { !$0.id.isEmpty && !settledQuery.isEmpty &&
+            [$0.title, $0.id, $0.statusLabel].joined(separator: " ").localizedCaseInsensitiveContains(settledQuery) }
+        // One clock for the whole list: every row's age follows it, and no row carries a
+        // timeline of its own.
+        TimelineView(.periodic(from: .now, by: 30)) { tick in
+            List {
+                if matches.isEmpty && receipts.isEmpty {
+                    ContentUnavailableView.search(text: settledQuery)
                 }
-            }
-            if !matches.isEmpty {
-                Section {
-                    ForEach(matches) { match in
-                        if let id = match.rowID,
-                           let row = store.snapshot.reading(ReadingKey(match.panel, id)) {
-                            TimelineView(.periodic(from: .now, by: 30)) { tick in
+                if !receipts.isEmpty {
+                    Section {
+                        ForEach(receipts) { receipt in
+                            RouteLink(route: .receipt(receipt.id)) { Label(receipt.title, systemImage: "clock") }
+                        }
+                    } header: {
+                        MusterSectionHeader("Activity")
+                    }
+                }
+                if !matches.isEmpty {
+                    Section {
+                        ForEach(matches) { match in
+                            if let id = match.rowID, let row = index.row(for: ReadingKey(match.panel, id)) {
                                 ReadingLink(key: ReadingKey(match.panel, id), row: row, now: tick.date, showPanel: true)
-                            }
-                        } else {
-                            RouteLink(route: .panel(match.panel)) {
-                                Label(match.panel.title, systemImage: match.panel.systemImage)
+                            } else {
+                                RouteLink(route: .panel(match.panel)) {
+                                    Label(match.panel.title, systemImage: match.panel.systemImage)
+                                }
                             }
                         }
+                    } header: {
+                        MusterSectionHeader(settledQuery.isEmpty ? "Browse All Panels" : "Readings And Panels")
                     }
-                } header: {
-                    MusterSectionHeader(query.isEmpty ? "Browse All Panels" : "Readings And Panels")
                 }
             }
         }
@@ -444,5 +466,11 @@ struct SearchScreen: View {
         .onAppear { searching = true }
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
+        .task(id: query) {
+            // A short pause lets a fast typist's keystrokes land before the scan runs.
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            guard !Task.isCancelled else { return }
+            settledQuery = query
+        }
     }
 }

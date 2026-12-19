@@ -9,6 +9,7 @@ extension CompanionStore {
     }
 }
 
+@MainActor
 struct ReceiptStorageNotice: View {
     let store: CompanionStore
 
@@ -21,10 +22,14 @@ struct ReceiptStorageNotice: View {
     }
 }
 
+@MainActor
 struct ActivityScreen: View {
     @Bindable var store: CompanionStore
     @State private var query = ""
     @State private var filter = ActivityFilter.all
+    /// The last grouping this screen built, so a body pass that changes nothing about
+    /// the receipts, the filter or the query does not rebuild it.
+    @State private var derivation = DerivationMemo<ActivityKey, ActivityDerivation>()
 
     private enum ActivityFilter: String, CaseIterable {
         case all = "All", actions = "Actions", drift = "Drift"
@@ -40,8 +45,20 @@ struct ActivityScreen: View {
         var history: [ActionReceipt] = []
     }
 
-    private var receiptSections: ReceiptSections {
+    private struct ActivityKey: Equatable {
+        let archiveRevision: Int
+        let snapshotRevision: Int
+        let filter: ActivityFilter
+        let query: String
+    }
+
+    private struct ActivityDerivation {
         var sections = ReceiptSections()
+        var audits = [AuditRow]()
+        var drift = [ReadingRow]()
+    }
+
+    private func receiptSections(_ sections: inout ReceiptSections) {
         for receipt in store.receipts {
             if receipt.observation?.state == .running { sections.observedRunning.insert(receipt.id) }
             guard filter.includesActions else { continue }
@@ -54,19 +71,33 @@ struct ActivityScreen: View {
                 sections.history.append(receipt)
             }
         }
-        return sections
+    }
+
+    private func derive() -> ActivityDerivation {
+        let key = ActivityKey(
+            archiveRevision: store.archiveRevision, snapshotRevision: store.snapshotRevision,
+            filter: filter, query: query
+        )
+        return derivation.value(for: key) {
+            var made = ActivityDerivation()
+            receiptSections(&made.sections)
+            made.audits = store.snapshot.history.filter { row in
+                filter.includesActions && !made.sections.auditIDs.contains(row.id) &&
+                    (query.isEmpty || [row.title, row.detail].joined(separator: " ").localizedCaseInsensitiveContains(query))
+            }
+            made.drift = store.snapshot.drift.filter { row in
+                filter.includesDrift &&
+                    (query.isEmpty || [row.title, row.detail].joined(separator: " ").localizedCaseInsensitiveContains(query))
+            }
+            return made
+        }
     }
 
     var body: some View {
-        let sections = receiptSections
-        let audits = store.snapshot.history.filter { row in
-            filter.includesActions && !sections.auditIDs.contains(row.id) &&
-                (query.isEmpty || [row.title, row.detail].joined(separator: " ").localizedCaseInsensitiveContains(query))
-        }
-        let drift = store.snapshot.drift.filter { row in
-            filter.includesDrift &&
-                (query.isEmpty || [row.title, row.detail].joined(separator: " ").localizedCaseInsensitiveContains(query))
-        }
+        let derived = derive()
+        let sections = derived.sections
+        let audits = derived.audits
+        let drift = derived.drift
         let pending = sections.pending
         let history = sections.history
 
@@ -154,6 +185,7 @@ struct ActivityScreen: View {
     }
 }
 
+@MainActor
 struct ReceiptScreen: View {
     @Bindable var store: CompanionStore
     let id: String
@@ -221,7 +253,7 @@ struct ReceiptScreen: View {
                     }
                 }
                 if store.canCheckStatus(receipt) {
-                    Button("Check Status") { store.checkStatus(for: id) }
+                    Button("Check Status") { Task { await store.checkStatus(for: id) } }
                         .frame(minHeight: 44)
                         .accessibilityHint("Checks the original action without running it again.")
                 }
@@ -245,7 +277,7 @@ struct ReceiptScreen: View {
                     Text("Reconnect to check this unit.").foregroundStyle(MusterColor.metadata)
                 }
                 if store.canCheckUnit(receipt) {
-                    Button("Check Unit") { store.checkUnit(for: id) }
+                    Button("Check Unit") { Task { await store.checkUnit(for: id) } }
                         .frame(minHeight: 44)
                         .accessibilityHint("Reads a new sample report for this unit.")
                 }
@@ -281,6 +313,7 @@ struct ReceiptScreen: View {
     }
 }
 
+@MainActor
 struct PlanReviewSheet: View {
     let plan: ActionPlan
     @Bindable var store: CompanionStore
@@ -361,7 +394,7 @@ struct PlanReviewSheet: View {
 
                     #if DEBUG
                     if store.snapshot.connection == .fixture {
-                        Button(simulateTitle) { store.approve() }
+                        Button(simulateTitle) { Task { await store.approve() } }
                             .buttonStyle(.plain)
                             .font(.subheadline)
                             .foregroundStyle(MusterColor.metadata)
@@ -403,7 +436,7 @@ struct PlanReviewSheet: View {
         biometricError = nil
         context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: plan.title) { approved, _ in
             Task { @MainActor in
-                store.finishAuthentication(for: plan, session: session, approved: approved)
+                await store.finishAuthentication(for: plan, session: session, approved: approved)
                 if !approved {
                     biometricError = "Biometric approval was not completed."
                 }
@@ -412,6 +445,7 @@ struct PlanReviewSheet: View {
     }
 }
 
+@MainActor
 private struct ReceiptOutcomeLabel: View {
     let receipt: ActionReceipt
 

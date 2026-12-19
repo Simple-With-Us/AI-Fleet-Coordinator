@@ -26,7 +26,7 @@ final class RemoteSyncCoordinator {
     let wireClient: HubWireClient
     private(set) var actionBridge: HubActionBridge
     private let readingPrivateKeyProvider: @Sendable () throws -> P256.KeyAgreement.PrivateKey
-    private let notificationPrivateKeyProvider: () throws -> P256.KeyAgreement.PrivateKey
+    private let notificationPrivateKeyProvider: @Sendable () throws -> P256.KeyAgreement.PrivateKey
     private let reportBridge: VerifiedReportBridge
 
     private(set) var trustSync: TrustChainSync
@@ -44,7 +44,7 @@ final class RemoteSyncCoordinator {
         trustContext: OwnerTrustContext,
         initialTrustList: SignedTrustList,
         readingPrivateKeyProvider: @escaping @Sendable () throws -> P256.KeyAgreement.PrivateKey,
-        notificationPrivateKeyProvider: @escaping () throws -> P256.KeyAgreement.PrivateKey,
+        notificationPrivateKeyProvider: @escaping @Sendable () throws -> P256.KeyAgreement.PrivateKey,
         envelopeCursor: Int64 = 0,
         admissionState: ReadingAdmissionState = ReadingAdmissionState(),
         seenAttentionEvents: [String: Int64] = [:]
@@ -158,7 +158,7 @@ final class RemoteSyncCoordinator {
                 switch Self.peekEnvelopeKind(rawBytes) {
                 case .reading:
                     do {
-                        try reportBridge.ingest(
+                        try await reportBridge.ingest(
                             envelopeBytes: rawBytes,
                             readingPrivateKey: readingKey,
                             now: now

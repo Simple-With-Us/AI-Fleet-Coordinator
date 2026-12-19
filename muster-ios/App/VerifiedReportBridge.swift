@@ -51,7 +51,7 @@ final class VerifiedReportBridge {
         envelopeBytes: [UInt8],
         readingPrivateKey: P256.KeyAgreement.PrivateKey,
         now: Date
-    ) throws {
+    ) async throws {
         guard let store else { throw PublishedReadingError.unsupported }
         var candidateGuard = guardState
         let opened = try candidateGuard.admit(
@@ -66,7 +66,7 @@ final class VerifiedReportBridge {
             collectedAt: opened.collectedAt.text,
             publishedAt: opened.publishedAt.text
         )
-        try store.receiveVerifiedReport(
+        try await store.receiveVerifiedReport(
             session: session,
             metadata: metadata,
             payload: Data(opened.plaintext),

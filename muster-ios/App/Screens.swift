@@ -58,6 +58,7 @@ struct RouteLink<Content: View>: View {
     }
 }
 
+@MainActor
 struct RootTabs: View {
     @Bindable var store: CompanionStore
     @Environment(\.horizontalSizeClass) private var width
@@ -137,13 +138,15 @@ struct RootTabs: View {
             if phase != .active { store.dismissSensitiveResult() }
             if phase == .background { store.invalidateApprovalForBackground() }
             if phase == .active {
-                if UIApplication.shared.isProtectedDataAvailable { store.recoverInitialReceiptArchive() }
+                if UIApplication.shared.isProtectedDataAvailable {
+                    Task { await store.recoverInitialReceiptArchive() }
+                }
                 store.refreshReportAges(at: Date())
                 updateProgress()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
-            if scenePhase == .active { store.recoverInitialReceiptArchive() }
+            if scenePhase == .active { Task { await store.recoverInitialReceiptArchive() } }
         }
         .privacySensitive()
         .overlay {
