@@ -5,22 +5,7 @@ struct StatusLabel: View {
     let state: ReadingState
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Image(systemName: state.systemImage)
-                .foregroundStyle(color)
-                .accessibilityHidden(true)
-            Text(state.title)
-                .foregroundStyle(.primary)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var color: Color {
-        switch state {
-        case .healthy: return .green
-        case .attention: return .orange
-        case .unavailable: return .secondary
-        }
+        StatusPill(style: MusterStatusStyle(state))
     }
 }
 
@@ -31,20 +16,9 @@ struct ReadingLine: View {
     let source: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.headline)
-            StatusLabel(state: state).font(.subheadline.weight(.medium))
-            Text(detail)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Text(source)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        MusterRow(title: title, detail: detail, metadata: source) {
+            StatusPill(style: MusterStatusStyle(state))
         }
-        .padding(.vertical, 4)
-        .frame(minHeight: 44, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -54,15 +28,15 @@ struct OfferButton: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
                 Text(offer.title).foregroundStyle(.tint)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(reason)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(MusterColor.metadata)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, MusterSpacing.small)
             .frame(minHeight: 44, alignment: .leading)
         }
         .buttonStyle(.plain)
@@ -85,7 +59,7 @@ struct PanelBanner: View {
     var body: some View {
         Label(text, systemImage: symbol)
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(MusterColor.metadata)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
     }
@@ -109,7 +83,7 @@ struct RefreshNotice: View {
         if let notice = store.refreshNotice {
             Label(notice, systemImage: "clock.badge.exclamationmark")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(MusterColor.metadata)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .combine)
         }

@@ -87,56 +87,62 @@ struct ActivityScreen: View {
                 }
             }
             if !pending.isEmpty {
-                Section("Open Actions") {
+                Section {
                     ForEach(pending) { receipt in receiptLink(receipt) }
+                } header: {
+                    MusterSectionHeader("Open Actions")
                 }
             }
             if !history.isEmpty {
-                Section("Action History") {
+                Section {
                     ForEach(history) { receipt in receiptLink(receipt) }
+                } header: {
+                    MusterSectionHeader("Action History")
                 }
             }
             if !drift.isEmpty {
-                Section("Drift") {
+                Section {
                     ForEach(drift) { row in
                         TimelineView(.periodic(from: .now, by: 30)) { tick in
                             ReadingLink(key: ReadingKey(.driftHistory, row.id), row: row, now: tick.date)
                         }
                     }
+                } header: {
+                    MusterSectionHeader("Drift")
                 }
             }
             if !audits.isEmpty {
-                Section("Reported Actions") {
+                Section {
                     ForEach(audits) { row in
                         ReadingLine(title: row.title, detail: row.detail, state: row.state, source: row.when)
                     }
+                } header: {
+                    MusterSectionHeader("Reported Actions")
                 }
             }
         }
         .navigationTitle("Activity")
+        .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.success, trigger: sections.observedRunning) { before, after in
             !after.isSubset(of: before)
         }
-        .searchable(text: $query, prompt: "Search Activity")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: "Search Activity")
     }
 
     private func receiptLink(_ receipt: ActionReceipt) -> some View {
         RouteLink(route: .receipt(receipt.id)) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(receipt.title).font(.headline)
-                ReceiptOutcomeLabel(receipt: receipt)
-                    .font(.subheadline)
+            MusterRow(
+                title: receipt.title,
+                metadata: receipt.source.title + " · " + ReceiptClock.string(receipt.createdAt)
+            ) {
+                StatusPill(style: MusterStatusStyle(receipt.outcome))
+            } extra: {
                 if store.needsFollowUp(receipt) {
                     Label(store.unitCheckLabel(receipt), systemImage: "eye")
                         .font(.subheadline)
                 }
-                Text(receipt.source.title + " · " + ReceiptClock.string(receipt.createdAt))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
-            .padding(.vertical, 5)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .accessibilityElement(children: .combine)
         }
     }
 }
@@ -177,34 +183,34 @@ struct ReceiptScreen: View {
                     .accessibilityAddTraits(.isHeader)
                 Text(hostTitle(receipt.binding.host))
                 if receipt.source == .fixture {
-                    Label("Sample Action", systemImage: "testtube.2")
-                        .foregroundStyle(.secondary)
+                    Label("Sample Action", systemImage: "info.circle")
+                        .foregroundStyle(MusterColor.metadata)
                 }
             }
-            Section("Command Outcome") {
+            Section {
                 ReceiptOutcomeLabel(receipt: receipt)
                     .accessibilityFocused($focus, equals: .outcome)
                 if let time = receipt.reportedResultAt {
                     let acknowledgement = receipt.outcome == .submitted ||
                         (receipt.source == .fixture && receipt.outcome == .unknown)
                     Text((acknowledgement ? "Accepted " : "Reported ") + ReceiptClock.string(time))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(MusterColor.metadata)
                 }
                 if receipt.outcome == .unknown && (receipt.source == .fixture || receipt.reportedResultAt == nil) {
                     Text("Muster has no confirmed final result.  Check the original request before trying again.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(MusterColor.metadata)
                 }
                 if receipt.outcome == .submitted {
                     Text(receipt.source == .fixture ? "The sample host accepted the request.  Its final result is still pending." : "The request was accepted.  Its final result is still pending.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(MusterColor.metadata)
                 }
                 if receipt.isPending && !store.canCheckStatus(receipt) && store.receiptStorageWarning == nil {
                     if store.snapshot.connection == .disconnected {
-                        Text("Reconnect to check this request.").foregroundStyle(.secondary)
+                        Text("Reconnect to check this request.").foregroundStyle(MusterColor.metadata)
                     } else {
                         Text("No status lookup is available.  Keep the request ID for review on the host.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(MusterColor.metadata)
                     }
                 }
                 if store.canCheckStatus(receipt) {
@@ -212,32 +218,37 @@ struct ReceiptScreen: View {
                         .frame(minHeight: 44)
                         .accessibilityHint("Checks the original action without running it again.")
                 }
+            } header: {
+                MusterSectionHeader("Command Outcome")
             }
-            Section("Follow-Up Observation") {
+            Section {
                 if let observation = receipt.observation {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
                         Label(observation.state.title, systemImage: "eye")
-                        Text("Observed " + ReceiptClock.string(observation.observedAt))
-                        Text("Report generation " + observation.generation)
+                        Text("Observed " + ReceiptClock.string(observation.observedAt)).monospacedDigit()
+                        Text("Report generation " + observation.generation).monospacedDigit()
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityFocused($focus, equals: .observation)
                 } else {
                     Text("No follow-up observation has been recorded.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(MusterColor.metadata)
                 }
                 if store.needsFollowUp(receipt) && !store.canCheckUnit(receipt) && store.receiptStorageWarning == nil {
-                    Text("Reconnect to check this unit.").foregroundStyle(.secondary)
+                    Text("Reconnect to check this unit.").foregroundStyle(MusterColor.metadata)
                 }
                 if store.canCheckUnit(receipt) {
                     Button("Check Unit") { store.checkUnit(for: id) }
                         .frame(minHeight: 44)
                         .accessibilityHint("Reads a new sample report for this unit.")
                 }
+            } header: {
+                MusterSectionHeader("Follow-Up Observation")
             }
-            Section("Details") {
+            Section {
                 DisclosureGroup("Request Details") {
                     LabeledContent("Requested", value: ReceiptClock.string(receipt.createdAt))
+                        .monospacedDigit()
                     receiptIdentifier("Request ID", value: receipt.id)
                     receiptIdentifier("Target", value: receipt.target ?? receipt.subjectID)
                     if let scope = receipt.scope {
@@ -246,12 +257,14 @@ struct ReceiptScreen: View {
                     receiptIdentifier("Plan Hash", value: receipt.binding.planHash)
                 }
                 .frame(minHeight: 44)
+            } header: {
+                MusterSectionHeader("Details")
             }
         }
     }
 
     private func receiptIdentifier(_ title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
             Text(title)
             Text(value)
                 .font(.callout.monospaced())
@@ -270,12 +283,12 @@ struct PlanReviewSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Action") {
+                Section {
                     Text(plan.title)
                         .font(.title2.bold())
                         .accessibilityAddTraits(.isHeader)
                     LabeledContent("Host", value: hostTitle(plan.host))
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
                         Text("Target")
                         Text(plan.target)
                             .font(.callout.monospaced())
@@ -291,15 +304,21 @@ struct PlanReviewSheet: View {
                             .accessibilityLabel("Scope")
                             .accessibilityValue(scope)
                             .accessibilityIdentifier("plan.scope.value")
+                            .textSelection(.enabled)
                     }
                     if let weight = plan.cpuWeight {
                         LabeledContent("Current", value: plan.currentValue ?? "Unknown")
+                            .textSelection(.enabled)
                         LabeledContent("Proposed", value: weight.formatted())
+                            .monospacedDigit()
                         LabeledContent("Applies To", value: plan.appliesTo ?? "Unknown")
+                            .textSelection(.enabled)
                     }
                     Text(plan.risk)
+                } header: {
+                    MusterSectionHeader("Action")
                 }
-                Section("Plan") {
+                Section {
                     DisclosureGroup("Plan Details") {
                         ForEach(plan.steps.indices, id: \.self) { index in
                             Text(plan.steps[index])
@@ -309,6 +328,8 @@ struct PlanReviewSheet: View {
                             .textSelection(.enabled)
                     }
                     .frame(minHeight: 44)
+                } header: {
+                    MusterSectionHeader("Plan")
                 }
                 if plan.needsSecondTap && store.secondTapArmed {
                     Section {
@@ -323,18 +344,21 @@ struct PlanReviewSheet: View {
                 }
                 Section {
                     Button(approveTitle) { approveWithBiometrics() }
-                        .frame(minHeight: 44)
+                        .buttonStyle(MusterPrimaryButtonStyle(isEnabled: !store.isAuthenticating))
                         .disabled(store.isAuthenticating)
 
                     Button("Cancel", role: .cancel) { store.cancelPlan() }
-                        .frame(minHeight: 44)
+                        .buttonStyle(MusterSecondaryButtonStyle(isEnabled: !store.isAuthenticating))
                         .keyboardShortcut(.cancelAction)
                         .disabled(store.isAuthenticating)
 
                     #if DEBUG
                     if store.snapshot.connection == .fixture {
                         Button(simulateTitle) { store.approve() }
-                            .frame(minHeight: 44)
+                            .buttonStyle(.plain)
+                            .font(.subheadline)
+                            .foregroundStyle(MusterColor.metadata)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                             .disabled(store.isAuthenticating)
                     }
                     #endif
@@ -385,18 +409,7 @@ private struct ReceiptOutcomeLabel: View {
     let receipt: ActionReceipt
 
     var body: some View {
-        Label(receipt.statusLabel, systemImage: icon)
-    }
-
-    private var icon: String {
-        switch receipt.outcome {
-        case .inFlight: return "clock"
-        case .submitted: return "paperplane"
-        case .unknown: return "questionmark.circle"
-        case .completed: return "checkmark.circle"
-        case .refused: return "hand.raised"
-        case .failed: return "exclamationmark.circle"
-        }
+        StatusPill(style: MusterStatusStyle(receipt.outcome))
     }
 }
 

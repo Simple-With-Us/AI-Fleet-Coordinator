@@ -34,14 +34,15 @@ struct ConnectionLine: View {
 
     var body: some View {
         if snapshot.connection == .fixture {
-            Label("Sample Data • No Live Connection", systemImage: "testtube.2")
+            Label("Sample Data • No Live Connection", systemImage: "info.circle")
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(MusterColor.metadata)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("connection.sample")
         } else {
             Label(snapshot.banner, systemImage: "info.circle")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(MusterColor.metadata)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -55,10 +56,10 @@ struct ReadingLink: View {
 
     var body: some View {
         RouteLink(route: .record(key)) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
                 if showPanel {
                     Label(key.panel.title, systemImage: key.panel.systemImage)
-                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        .font(.caption.weight(.medium)).foregroundStyle(MusterColor.metadata)
                 }
                 ReadingLine(title: row.title, detail: row.recovery?.explanation ?? row.detail,
                             state: row.displayState(at: now), source: row.source)
@@ -66,7 +67,7 @@ struct ReadingLink: View {
                     Timestamp(stamp: stamp, now: now)
                 }
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, MusterSpacing.xSmall)
             .accessibilityElement(children: .combine)
         }
         .accessibilityIdentifier(row.id == "unit-status" ? "reading.serverStatus.unit-status" : "reading.\(key.panel.id)")
@@ -78,11 +79,11 @@ struct Timestamp: View {
     let now: Date
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: MusterSpacing.xSmall) {
             if !stamp.isCurrent(at: now) { Text("Last Known").fontWeight(.semibold) }
             Text(stamp.collectedAt.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))
         }
-        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        .font(.caption.monospacedDigit()).foregroundStyle(MusterColor.metadata)
         .accessibilityElement(children: .combine)
     }
 }
@@ -112,31 +113,19 @@ struct OverviewScreen: View {
                             description: Text("Connect a trusted host to see fleet readings."))
                         RouteLink(route: .settings) { Label("Connection Settings", systemImage: "gearshape") }
                     } else {
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text("\(issues.count)").font(.largeTitle.bold()).monospacedDigit()
-                                .foregroundStyle(issues.isEmpty ? Color.secondary : Color.primary)
-                                .frame(minWidth: 42, minHeight: 48)
-                                .background(issues.isEmpty ? Color.secondary.opacity(0.1) : Color.orange.opacity(0.14),
-                                            in: RoundedRectangle(cornerRadius: 13))
-                            VStack(alignment: .leading) {
-                                Text(issues.isEmpty ? "No Open Alerts" : "Needs Attention").font(.headline)
-                                if snapshot.connection == .reported && snapshot.units.isEmpty {
-                                    Text("Awaiting server status").font(.subheadline)
-                                }
-                                ConnectionLine(snapshot: snapshot)
-                            }
-                        }
-                        .padding(.vertical, 4)
+                        hero(snapshot, issues: issues)
                         host(.services, label: "Mac", symbol: "desktopcomputer", now: tick.date)
                         host(.serverStatus, label: "Server", symbol: "server.rack", now: tick.date)
                     }
                 }
                 followUps
                 if issues.isEmpty, let change = snapshot.history.first {
-                    Section("Last Reported Action") {
+                    Section {
                         RouteLink(route: .panel(.actionHistory)) {
                             ReadingLine(title: change.title, detail: change.detail, state: change.state, source: change.when)
                         }
+                    } header: {
+                        MusterSectionHeader("Last Reported Action")
                     }
                 }
                 pins(snapshot, at: tick.date)
@@ -144,6 +133,7 @@ struct OverviewScreen: View {
                     Section {
                         if remaining.count != issues.count {
                             Toggle("Include Reviewed (\(issues.count - remaining.count))", isOn: $includeReviewed)
+                                .monospacedDigit()
                         }
                         ForEach(includeReviewed ? issues : remaining) { item in
                             let key = ReadingKey(item.destination, item.row.id)
@@ -156,21 +146,23 @@ struct OverviewScreen: View {
                                 }
                         }
                         if !includeReviewed && remaining.isEmpty {
-                            Text("All alerts reviewed.  Their conditions are still open.").foregroundStyle(.secondary)
+                            Text("All alerts reviewed.  Their conditions are still open.").foregroundStyle(MusterColor.metadata)
                         }
                     } header: {
-                        Text("Needs Review • \(remaining.count)")
+                        MusterSectionHeader("Needs Review • \(remaining.count)").monospacedDigit()
                     } footer: {
                         Text("Reviewing an alert hides this reading until it changes or you disconnect.")
                     }
                 }
                 if snapshot.connection != .disconnected {
                     if !snapshot.overviewOffers.isEmpty {
-                        Section("Check Again") {
+                        Section {
                             ForEach(snapshot.overviewOffers) { offer in
                                 Button(offer.title) { store.begin(offer) }
                                     .disabled(store.receiptStorageWarning != nil)
                             }
+                        } header: {
+                            MusterSectionHeader("Check Again")
                         }
                     }
                 }
@@ -189,6 +181,7 @@ struct OverviewScreen: View {
             }
         }
         .navigationTitle("Overview")
+        .navigationBarTitleDisplayMode(.inline)
         .onChange(of: store.snapshot.connection) { _, _ in
             scrollingIssues = nil
             includeReviewed = false
@@ -199,21 +192,61 @@ struct OverviewScreen: View {
         .onDisappear { scrollingIssues = nil }
     }
 
+    /// The open-alert count and the connection line, on one card.  The count badge
+    /// sizes itself to its number, and the two sides stack at accessibility sizes
+    /// so the banner keeps the full width instead of truncating.
+    @ViewBuilder private func hero(_ snapshot: CompanionSnapshot, issues: [AttentionItem]) -> some View {
+        let badge = Text("\(issues.count)")
+            .font(.largeTitle.bold())
+            .monospacedDigit()
+            .foregroundStyle(issues.isEmpty ? MusterColor.metadata : Color.primary)
+            .padding(.horizontal, MusterSpacing.small)
+            .padding(.vertical, MusterSpacing.xSmall)
+            .background(issues.isEmpty ? Color.secondary.opacity(0.14) : Color.orange.opacity(0.14),
+                        in: RoundedRectangle(cornerRadius: MusterRadius.control, style: .continuous))
+        let status = VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
+            Text(issues.isEmpty ? "No Open Alerts" : "Needs Attention").font(.headline)
+            if snapshot.connection == .reported && snapshot.units.isEmpty {
+                Text("Awaiting server status").font(.subheadline)
+            }
+            ConnectionLine(snapshot: snapshot)
+        }
+        MusterCard {
+            if textSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: MusterSpacing.small) {
+                    badge
+                    status
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: MusterSpacing.medium) {
+                    badge
+                    status
+                }
+            }
+        }
+        .listRowBackground(MusterColor.groupedBackground)
+        .listRowInsets(EdgeInsets(top: MusterSpacing.xSmall, leading: MusterSpacing.large,
+                                  bottom: MusterSpacing.xSmall, trailing: MusterSpacing.large))
+        .listRowSeparator(.hidden)
+    }
+
     @ViewBuilder private var followUps: some View {
         let pending = store.receipts.filter { $0.isPending || store.needsFollowUp($0) }
         if !pending.isEmpty {
-            Section("Waiting for Confirmation") {
+            Section {
                 ForEach(pending) { receipt in
                     RouteLink(route: .receipt(receipt.id)) {
                         Label {
                             VStack(alignment: .leading) {
                                 Text(receipt.title)
                                 Text(store.needsFollowUp(receipt) ? store.unitCheckLabel(receipt) : receipt.statusLabel)
-                                    .font(.subheadline).foregroundStyle(.secondary)
+                                    .font(.subheadline).foregroundStyle(MusterColor.metadata)
                             }
                         } icon: { Image(systemName: "clock") }
                     }
                 }
+            } header: {
+                MusterSectionHeader("Waiting for Confirmation")
             }
         }
         let observed = store.receipts.filter { receipt in
@@ -224,12 +257,14 @@ struct OverviewScreen: View {
             }
         }
         if !observed.isEmpty {
-            Section("Recovered") {
+            Section {
                 ForEach(observed) { receipt in
                     RouteLink(route: .receipt(receipt.id)) {
                         Label(receipt.title, systemImage: "checkmark.circle")
                     }
                 }
+            } header: {
+                MusterSectionHeader("Recovered")
             }
         }
     }
@@ -237,8 +272,10 @@ struct OverviewScreen: View {
     @ViewBuilder private func pins(_ snapshot: CompanionSnapshot, at now: Date) -> some View {
         let panels = PhoneDestination.allCases.filter { preferences.pins.contains($0.id) }
         if !panels.isEmpty {
-            Section("Pinned") {
+            Section {
                 ForEach(panels) { panel in PanelLink(snapshot: snapshot, panel: panel, now: now) }
+            } header: {
+                MusterSectionHeader("Pinned")
             }
         }
     }
@@ -254,8 +291,8 @@ struct OverviewScreen: View {
                 .foregroundStyle(.tint).accessibilityHidden(true)
             Group {
                 if textSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
+                        HStack(spacing: MusterSpacing.medium) {
                             icon
                             Text(label).font(.headline)
                         }
@@ -263,7 +300,7 @@ struct OverviewScreen: View {
                         hostStatus(affected, total: rows.count, oldest: oldest, now: now)
                     }
                 } else {
-                    HStack(spacing: 10) {
+                    HStack(spacing: MusterSpacing.medium) {
                         icon
                         Text(label).font(.headline).layoutPriority(1)
                         Spacer(minLength: 0)
@@ -279,13 +316,14 @@ struct OverviewScreen: View {
     }
 
     private func hostStatus(_ affected: Int, total: Int, oldest: ObservationStamp?, now: Date) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
             Text(total == 0 ? "No readings" : affected == 0 ? "No alerts" : "\(affected) of \(total) flagged")
                 .font(.subheadline.weight(.medium))
+                .monospacedDigit()
             if let oldest {
                 Text("Oldest • \(oldest.collectedAt.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))")
-                    .font(.caption)
-                    .foregroundStyle(oldest.isCurrent(at: now) ? Color.secondary : Color.primary)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(oldest.isCurrent(at: now) ? MusterColor.metadata : Color.primary)
             }
         }
     }
@@ -302,13 +340,13 @@ private struct PanelLink: View {
         let worst = rows.map { $0.displayState(at: now) }.max { $0.severityRank < $1.severityRank }
         RouteLink(route: .panel(panel)) {
             Label {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
                     Text(panel.title)
                     if let worst, count > 0 {
                         Label("\(worst.title) • \(count)", systemImage: worst.systemImage)
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption.monospacedDigit()).foregroundStyle(MusterColor.metadata)
                     } else if rows.isEmpty {
-                        Text("No readings").font(.caption).foregroundStyle(.secondary)
+                        Text("No readings").font(.caption).foregroundStyle(MusterColor.metadata)
                     }
                 }
             } icon: { Image(systemName: panel.systemImage).foregroundStyle(.tint) }
@@ -336,10 +374,12 @@ struct FleetScreen: View {
                 ForEach([PhoneTab.mac, .server, .fleet]) { group in
                     let panels = matches.filter { $0.tab == group }
                     if !panels.isEmpty {
-                        Section(group.title) {
+                        Section {
                             ForEach(panels) { panel in
                                 PanelLink(snapshot: store.snapshot, panel: panel, now: tick.date)
                             }
+                        } header: {
+                            MusterSectionHeader(group.title)
                         }
                     }
                 }
@@ -349,7 +389,9 @@ struct FleetScreen: View {
             .refreshable { await store.refreshNow(.cheap) }
         }
         .navigationTitle("Fleet")
-        .searchable(text: $panelQuery, prompt: "Find a panel")
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $panelQuery, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: "Find a panel")
     }
 }
 
@@ -367,14 +409,16 @@ struct SearchScreen: View {
                 ContentUnavailableView.search(text: query)
             }
             if !receipts.isEmpty {
-                Section("Activity") {
+                Section {
                     ForEach(receipts) { receipt in
                         RouteLink(route: .receipt(receipt.id)) { Label(receipt.title, systemImage: "clock") }
                     }
+                } header: {
+                    MusterSectionHeader("Activity")
                 }
             }
             if !matches.isEmpty {
-                Section(query.isEmpty ? "Browse All Panels" : "Readings and Panels") {
+                Section {
                     ForEach(matches) { match in
                         if let id = match.rowID,
                            let row = store.snapshot.reading(ReadingKey(match.panel, id)) {
@@ -387,10 +431,13 @@ struct SearchScreen: View {
                             }
                         }
                     }
+                } header: {
+                    MusterSectionHeader(query.isEmpty ? "Browse All Panels" : "Readings And Panels")
                 }
             }
         }
         .navigationTitle("Search")
+        .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                     prompt: "Seat, service, action or receipt")
         .searchFocused($searching)

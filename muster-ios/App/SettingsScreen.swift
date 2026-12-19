@@ -9,7 +9,7 @@ struct SettingsScreen: View {
 
     var body: some View {
         List {
-            Section("Theme") {
+            Section {
                 ForEach(CompanionStore.ThemeChoice.allCases) { choice in
                     Button {
                         store.setTheme(choice)
@@ -24,14 +24,16 @@ struct SettingsScreen: View {
                     }
                     .frame(minHeight: 44)
                 }
+            } header: {
+                MusterSectionHeader("Theme")
             }
-            Section("Connection") {
+            Section {
                 LabeledContent("Bridge", value: store.snapshot.connection == .disconnected ? "Off" : (store.snapshot.connection == .fixture ? "Fixture" : "Reports"))
                 #if DEBUG
                 RouteLink(route: .pairing) { Label("Pair With Fixture", systemImage: "qrcode") }
                 #else
                 Text("The live bridge is not enabled in this build.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(MusterColor.metadata)
                 #endif
                 if store.snapshot.connection != .disconnected {
                     Button("Disconnect", role: .destructive) { confirmingDisconnect = true }
@@ -42,13 +44,17 @@ struct SettingsScreen: View {
                         }
                         .frame(minHeight: 44)
                 }
+            } header: {
+                MusterSectionHeader("Connection")
             }
-            Section("This Build") {
+            Section {
                 RouteLink(route: .about) { Label("About Muster", systemImage: "info.circle") }
                 Text("Muster for iPhone and iPad")
                 Text("Live machine control is not in this build.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(MusterColor.metadata)
+            } header: {
+                MusterSectionHeader("This Build")
             }
         }
         .navigationTitle("Settings")
@@ -66,10 +72,12 @@ struct AboutScreen: View {
             }
             if store.snapshot.about.isEmpty {
                 Text("No paired host")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(MusterColor.metadata)
             }
-            Section("Kept On The Mac") {
+            Section {
                 Text("Folders, Keep Services Running, and Check For Updates stay on the Mac.")
+            } header: {
+                MusterSectionHeader("Kept On The Mac")
             }
         }
         .navigationTitle("About Muster")
@@ -84,7 +92,7 @@ struct PairingScreen: View {
 
     var body: some View {
         List {
-            Section("Compare These Fingerprints") {
+            Section {
                 if let image = FixtureCodeImage.make(
                     CompanionSnapshot.pairingCode(fingerprint: CompanionSnapshot.fixtureHostFingerprint)
                 ) {
@@ -94,10 +102,12 @@ struct PairingScreen: View {
                         .frame(width: 180, height: 180)
                         .accessibilityLabel("Fixture pairing code")
                 }
-                fingerprint("Fixture host", CompanionSnapshot.fixtureHostFingerprint)
-                fingerprint("This device", CompanionSnapshot.fixtureDeviceFingerprint)
+                fingerprint("Fixture Host", CompanionSnapshot.fixtureHostFingerprint)
+                fingerprint("This Device", CompanionSnapshot.fixtureDeviceFingerprint)
+            } header: {
+                MusterSectionHeader("Compare These Fingerprints")
             }
-            Section("Fixture Code") {
+            Section {
                 Text(CompanionSnapshot.pairingCode(fingerprint: CompanionSnapshot.fixtureHostFingerprint))
                     .font(.caption.monospaced())
                     .textSelection(.enabled)
@@ -114,6 +124,8 @@ struct PairingScreen: View {
                     refusal = store.pairFixture()
                 }
                 .frame(minHeight: 44)
+            } header: {
+                MusterSectionHeader("Fixture Code")
             }
             if let refusal {
                 Section {
@@ -126,13 +138,13 @@ struct PairingScreen: View {
     }
 
     private func fingerprint(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
             Text(title).font(.headline)
             Text(value)
                 .font(.caption.monospaced())
                 .textSelection(.enabled)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, MusterSpacing.xSmall)
     }
 }
 

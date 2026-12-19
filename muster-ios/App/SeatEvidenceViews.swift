@@ -39,13 +39,13 @@ struct SeatEvidenceScreen: View {
             }
             List {
                 if showsSample {
-                    Label("Sample Evidence", systemImage: "testtube.2")
-                        .foregroundStyle(.secondary)
+                    Label("Sample Evidence", systemImage: "info.circle")
+                        .foregroundStyle(MusterColor.metadata)
                 } else if inventoryOnly {
                     Label("Server inventory shows installations and versions.  Compliance checks require evidence from the Mac.",
                           systemImage: "shippingbox")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(MusterColor.metadata)
                 }
                 if seats.isEmpty {
                     emptyEvidence
@@ -158,7 +158,7 @@ struct SeatEvidenceScreen: View {
                     .frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .accessibilityAddTraits(session.selectedSeats.isEmpty ? .isSelected : [])
-                Section(selectionTitle) {
+                Section {
                     ForEach(visible) { seat in
                         let selected = session.selectedSeats.contains(seat.id)
                         Button {
@@ -166,9 +166,9 @@ struct SeatEvidenceScreen: View {
                             else { session.selectedSeats.insert(seat.id) }
                         } label: {
                             HStack {
-                                VStack(alignment: .leading, spacing: 3) {
+                                VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
                                     Text(seat.name).foregroundStyle(.primary)
-                                    Text(seat.host).font(.subheadline).foregroundStyle(.secondary)
+                                    Text(seat.host).font(.subheadline).foregroundStyle(MusterColor.metadata)
                                 }
                                 Spacer()
                                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
@@ -182,6 +182,8 @@ struct SeatEvidenceScreen: View {
                         .accessibilityIdentifier(showsSample ? "comparison.seat.\(seat.id)" : "comparison.seat")
                     }
                     if visible.isEmpty { ContentUnavailableView.search(text: seatQuery) }
+                } header: {
+                    MusterSectionHeader(selectionTitle)
                 }
             }
             .searchable(text: $seatQuery, prompt: "Seat or host")
@@ -238,7 +240,7 @@ struct SeatEvidenceScreen: View {
             .sheet(isPresented: $choosingSeats) { seatPicker }
         } footer: {
             if session.mode == .compare {
-                Text(summary)
+                Text(summary).monospacedDigit()
             }
         }
     }
@@ -267,9 +269,9 @@ struct SeatEvidenceScreen: View {
                             }
                         }
                     } header: {
-                        Text("\(seat.name) · \(seat.host)")
+                        MusterSectionHeader("\(seat.name) · \(seat.host)")
                     } footer: {
-                        Text(seatSummary(seat, at: now))
+                        Text(seatSummary(seat, at: now)).monospacedDigit()
                     }
                 }
             }
@@ -297,7 +299,7 @@ struct SeatEvidenceScreen: View {
                             }
                         }
                     } header: {
-                        Text(ruleHeading(rule))
+                        MusterSectionHeader(ruleHeading(rule))
                             .accessibilityIdentifier(ruleIdentifier(rule))
                     }
                 }
@@ -331,11 +333,11 @@ struct SeatEvidenceScreen: View {
     ) -> some View {
         ForEach(rules) { rule in
             Section {
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .top, spacing: MusterSpacing.medium) {
                     ForEach(seats) { seat in
-                        VStack(alignment: .leading, spacing: 5) {
+                        VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
                             Text(seat.name).font(.subheadline.weight(.semibold))
-                            Text(seat.host).font(.caption).foregroundStyle(.secondary)
+                            Text(seat.host).font(.caption).foregroundStyle(MusterColor.metadata)
                             if let match = rule.matches.first(where: { $0.seat.id == seat.id }) {
                                 checkButton(match, leading: nil, now: now)
                             } else {
@@ -346,9 +348,9 @@ struct SeatEvidenceScreen: View {
                         .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, MusterSpacing.xSmall)
             } header: {
-                Text(ruleHeading(rule))
+                MusterSectionHeader(ruleHeading(rule))
                     .accessibilityIdentifier(ruleIdentifier(rule))
             }
         }
@@ -357,9 +359,9 @@ struct SeatEvidenceScreen: View {
     private func seatMatrix(
         seats: [SeatEvidenceSeat], matches: [SeatEvidenceMatch], now: Date
     ) -> some View {
-        Section(inventoryOnly ? "Seat Inventory" : "Seat Checks") {
+        Section {
             ScrollView(.horizontal) {
-                Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 10) {
+                Grid(alignment: .topLeading, horizontalSpacing: MusterSpacing.medium, verticalSpacing: MusterSpacing.medium) {
                     GridRow {
                         columnHeading("Seat")
                         ForEach(kinds, id: \.self) { columnHeading($0.title) }
@@ -367,15 +369,16 @@ struct SeatEvidenceScreen: View {
                     ForEach(seats) { seat in
                         Divider()
                         GridRow {
-                            VStack(alignment: .leading, spacing: 4) {
+                            VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
                                 Text(seat.name).font(.headline)
                                 Text(seat.host)
                                 Text(seatSummary(seat, at: now))
-                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                                    .foregroundStyle(MusterColor.metadata)
                             }
                             .frame(minWidth: 144, alignment: .leading)
                             ForEach(kinds, id: \.self) { kind in
-                                VStack(alignment: .leading, spacing: 6) {
+                                VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
                                     let cells = matches.filter { $0.seat.id == seat.id && $0.check.kind == kind }
                                     if cells.isEmpty {
                                         noReading(seat.checks.contains { $0.kind == kind }
@@ -390,17 +393,19 @@ struct SeatEvidenceScreen: View {
                         }
                     }
                 }
-                .padding(.vertical, 8)
+                .padding(.vertical, MusterSpacing.small)
             }
+        } header: {
+            MusterSectionHeader(inventoryOnly ? "Seat Inventory" : "Seat Checks")
         }
     }
 
     private func comparisonMatrix(
         seats: [SeatEvidenceSeat], rules: [SeatEvidenceComparisonRule], now: Date
     ) -> some View {
-        Section(inventoryOnly ? "Compare Inventory" : "Compare Seat Checks") {
+        Section {
             ScrollView(.horizontal) {
-                Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 10) {
+                Grid(alignment: .topLeading, horizontalSpacing: MusterSpacing.medium, verticalSpacing: MusterSpacing.medium) {
                     GridRow {
                         columnHeading(inventoryOnly ? "Item" : "Rule")
                         ForEach(seats) { seat in columnHeading("\(seat.name) · \(seat.host)") }
@@ -408,10 +413,10 @@ struct SeatEvidenceScreen: View {
                     ForEach(rules) { rule in
                         Divider()
                         GridRow {
-                            VStack(alignment: .leading, spacing: 4) {
+                            VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
                                 Text(inventoryOnly ? ruleHeading(rule) : rule.title).font(.headline)
                                     .accessibilityIdentifier(ruleIdentifier(rule))
-                                Text(rule.kind.title).foregroundStyle(.secondary)
+                                Text(rule.kind.title).foregroundStyle(MusterColor.metadata)
                             }
                             .frame(minWidth: 144, alignment: .leading)
                             ForEach(seats) { seat in
@@ -427,8 +432,10 @@ struct SeatEvidenceScreen: View {
                         }
                     }
                 }
-                .padding(.vertical, 8)
+                .padding(.vertical, MusterSpacing.small)
             }
+        } header: {
+            MusterSectionHeader(inventoryOnly ? "Compare Inventory" : "Compare Seat Checks")
         }
     }
 
@@ -440,28 +447,21 @@ struct SeatEvidenceScreen: View {
     }
 
     private func noReading(_ title: String? = nil) -> some View {
-        Text(title ?? (inventoryOnly ? "Not Reported" : "No Check Reported")).font(.caption).foregroundStyle(.secondary)
+        Text(title ?? (inventoryOnly ? "Not Reported" : "No Check Reported")).font(.caption).foregroundStyle(MusterColor.metadata)
     }
 
     private func checkButton(_ match: SeatEvidenceMatch, leading: String?, now: Date) -> some View {
-        Button {
+        var observed: String?
+        if session.mode != .bySeat, let observedAt = match.check.observedAt {
+            observed = "Observed \(observedAt.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))"
+        }
+        return Button {
             open(match)
         } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                if let leading { Text(leading).font(.body) }
+            MusterRow(title: leading ?? "", detail: proofSummary(match.check), metadata: observed, status: {
                 SeatEvidenceBadge(check: match.check, now: now)
-                Text(proofSummary(match.check))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                if session.mode != .bySeat, let observedAt = match.check.observedAt {
-                    Text("Observed \(observedAt.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            })
             .contentShape(Rectangle())
-            .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
         .accessibilityHint("Shows the reported details for \(match.check.title) on \(match.seat.name)")
@@ -526,42 +526,17 @@ private struct SeatEvidenceBadge: View {
 
     var body: some View {
         let freshness = check.freshness(at: now)
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
             if let inventory = check.inventory {
-                Label(inventory.installationTitle, systemImage: "shippingbox")
+                StatusPill(style: MusterStatusStyle(tone: .neutral, symbol: "shippingbox", title: inventory.installationTitle))
             } else if freshness != .current && check.state == .passed {
-                Label("Last Report Passed", systemImage: "clock")
+                StatusPill(style: MusterStatusStyle(tone: .neutral, symbol: "clock", title: "Last Report Passed"))
             } else {
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Image(systemName: symbol).foregroundStyle(symbolColor).accessibilityHidden(true)
-                    Text(check.state.title)
-                }
-                .accessibilityElement(children: .combine)
+                StatusPill(style: MusterStatusStyle(check.state))
             }
             if freshness != .current {
-                Text(freshness.title).font(.caption).foregroundStyle(.secondary)
+                Text(freshness.title).font(.caption).foregroundStyle(MusterColor.metadata)
             }
-        }
-    }
-
-    private var symbolColor: Color {
-        switch check.state {
-        case .passed: return .green
-        case .drift, .missing: return .orange
-        case .covered: return .indigo
-        case .unproven, .unsupported, .unknown: return .secondary
-        }
-    }
-
-    private var symbol: String {
-        switch check.state {
-        case .passed: return "checkmark.circle"
-        case .drift: return "arrow.left.arrow.right.circle"
-        case .missing: return "minus.circle"
-        case .unproven: return "questionmark.diamond"
-        case .unsupported: return "slash.circle"
-        case .unknown: return "questionmark.circle"
-        case .covered: return "shield"
         }
     }
 }
@@ -575,33 +550,47 @@ private struct SeatEvidenceDetail: View {
 
     var body: some View {
         List {
-            Section(match.check.inventory == nil ? "Check" : "Inventory Observation") {
+            Section {
                 LabeledContent("Seat", value: match.seat.name)
                 LabeledContent("Host", value: match.seat.host)
                 LabeledContent("Kind", value: match.check.kind.title)
                 if let item = match.check.inventory {
                     LabeledContent("Platform", value: item.platform)
+                        .textSelection(.enabled)
                     LabeledContent("Item", value: item.item)
-                    if let holder = item.holder { LabeledContent("Holder", value: holder) }
+                        .textSelection(.enabled)
+                    if let holder = item.holder {
+                        LabeledContent("Holder", value: holder)
+                            .textSelection(.enabled)
+                    }
                     LabeledContent("Version", value: item.version ?? "Not Reported")
                 } else {
                     LabeledContent("Rule", value: match.check.ruleID)
+                        .textSelection(.enabled)
                 }
                 SeatEvidenceBadge(check: match.check, now: now)
                 if let explanation = match.check.explanation { Text(explanation) }
+            } header: {
+                MusterSectionHeader(match.check.inventory == nil ? "Check" : "Inventory Observation")
             }
-            Section("Evidence") {
+            Section {
                 LabeledContent("Source", value: match.check.source)
+                    .textSelection(.enabled)
                 LabeledContent("Freshness", value: match.check.freshness(at: now).title)
                 if let observedAt = match.check.observedAt {
                     LabeledContent("Observed", value: Self.observationTime.string(from: observedAt))
+                        .monospacedDigit()
                 } else {
                     LabeledContent("Observed", value: "Time Unknown")
                 }
                 if match.check.inventory == nil && match.check.state != .covered {
                     LabeledContent("Required Proof", value: match.check.required?.rawValue ?? "Unknown")
+                        .textSelection(.enabled)
                     LabeledContent("Achieved Proof", value: match.check.achieved?.rawValue ?? "Unknown")
+                        .textSelection(.enabled)
                 }
+            } header: {
+                MusterSectionHeader("Evidence")
             }
             if match.check.state == .drift {
                 driftActions
@@ -624,17 +613,19 @@ private struct SeatEvidenceDetail: View {
         if canShare, let reference = SeatEvidenceReviewReference(
             subjectID: match.seat.id, ruleID: match.check.ruleID
         ) {
-            Section("Review On Mac") {
+            Section {
                 ShareLink(item: reference.shareText) {
                     Label("Share Mac Review Reference", systemImage: "square.and.arrow.up")
                 }
                 Text("Use the seat and rule to open this check in Muster on your Mac.\u{00A0} Approve the repair and verify the check there.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(MusterColor.metadata)
+            } header: {
+                MusterSectionHeader("Review On Mac")
             }
         }
         if let index = drifts.firstIndex(where: { $0.id == match.id }), drifts.count > 1 {
-            Section("Drift Walkthrough") {
+            Section {
                 if index + 1 < drifts.count {
                     Button("Next Drift", systemImage: "arrow.right") { showNext(drifts[index + 1].id) }
                 }
@@ -642,8 +633,10 @@ private struct SeatEvidenceDetail: View {
                     Button("Previous Drift", systemImage: "arrow.left") { showNext(drifts[index - 1].id) }
                 }
                 Text("Drift \(index + 1) Of \(drifts.count)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(MusterColor.metadata)
+            } header: {
+                MusterSectionHeader("Drift Walkthrough")
             }
         }
     }
