@@ -791,6 +791,10 @@ enum MacBridgeError: Error, Equatable {
     case missingBearerToken
     case badHubURL
     case hubRefused(statusCode: Int)
+    /// The write may or may not have reached the hub (a transport failure or an
+    /// unreadable response), so its outcome is unknown and it must not be
+    /// retried as if the hub had refused it.
+    case hubOutcomeUnknown
 }
 
 /// Seals and signs one projection to every device on the applied trust list.
@@ -859,8 +863,10 @@ struct MacReadingUploader {
                 throw MacBridgeError.badHubURL
             } catch HubWireError.serverRefusal(let statusCode, _) {
                 throw MacBridgeError.hubRefused(statusCode: statusCode)
+            } catch HubWireError.transportFailure, HubWireError.malformedResponse {
+                throw MacBridgeError.hubOutcomeUnknown
             } catch {
-                throw MacBridgeError.hubRefused(statusCode: 0)
+                throw MacBridgeError.hubOutcomeUnknown
             }
         }
     }
