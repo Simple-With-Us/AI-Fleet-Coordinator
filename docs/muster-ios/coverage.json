@@ -1,0 +1,204 @@
+{
+  "version": 1,
+  "coverage": {
+    "overview": {
+      "kind": "read",
+      "projection": "incidents",
+      "tests": [
+        "testEveryMacDestinationMatchesTheVersionedWorkflowInventory",
+        "testSearchUsesRealKeysAndNeverActs",
+        "testWorstStateStaysPreciseAndAttentionQueueIsStable",
+        "testDisconnectedHasNoAttentionQueueOrWorstState"
+      ],
+      "reason": "The Mac's own Pin stays on the Mac; the phone pins a panel to its own Overview only."
+    },
+    "services": {
+      "kind": "completion",
+      "projection": "MacServicesPayload",
+      "tests": [
+        "testPolicyKeepsMacOnlyActionsOffThePhone",
+        "testApprovalMustMatchThePlanAndCannotReplay",
+        "testNotRemoteOfferCannotApplyEvenIfACallerBuildsAPlan",
+        "testMacReadingsPopulateAllRemainingPanelsWithoutAuthorizingActionsOrAlteringServer",
+        "testFixtureCoversEveryPanelAndRejectsAWrongPairingCode"
+      ],
+      "reason": "Stop Process, Free Port and direct BotFleet routes stay on the Mac; they need a separate decision and a bound target.  The phone's Start, Stop and Restart finish against the paired sample host, because this build has no live transport."
+    },
+    "macAgents": {
+      "kind": "completion",
+      "projection": "MacAgentsPayload",
+      "tests": [
+        "testPolicyKeepsMacOnlyActionsOffThePhone",
+        "testNotRemoteOfferCannotApplyEvenIfACallerBuildsAPlan",
+        "testMacReadingsPopulateAllRemainingPanelsWithoutAuthorizingActionsOrAlteringServer"
+      ],
+      "reason": "Login items and Hog Hunter changes stay on the Mac.  The phone's Start, Stop and Restart finish against the paired sample host, because this build has no live transport."
+    },
+    "complianceGrid": {
+      "kind": "handoff",
+      "projection": "gridReason",
+      "tests": [
+        "testPolicyKeepsMacOnlyActionsOffThePhone",
+        "testNotRemoteOfferCannotApplyEvenIfACallerBuildsAPlan",
+        "testMacReadingsPopulateAllRemainingPanelsWithoutAuthorizingActionsOrAlteringServer"
+      ],
+      "reason": "A compliance fix stays on the Mac, behind the Mac's own approval."
+    },
+    "driftHistory": {
+      "kind": "read",
+      "projection": "MacDriftHistoryPayload",
+      "tests": [
+        "testMacReadingsPopulateAllRemainingPanelsWithoutAuthorizingActionsOrAlteringServer",
+        "testPolicyKeepsMacOnlyActionsOffThePhone",
+        "testDriftWalkthroughTracksSeatScopeAndRuleOrder"
+      ],
+      "reason": "Clear History stays on the Mac."
+    },
+    "seatDetail": {
+      "kind": "read",
+      "projection": "Inventory",
+      "tests": [
+        "testReportedInventoryComparesScopedInstallationWithoutComplianceProof",
+        "testConflictingInventoryScopeDoesNotReplaceAnEarlierVerifiedPartition",
+        "testMacAndServerCoexistWithIndependentFreshnessAndCrossHostRefusal"
+      ]
+    },
+    "serverStatus": {
+      "kind": "completion",
+      "projection": "ServerStatus",
+      "tests": [
+        "testRealisticServerReportKeepsScopeAndProjectedEvidenceWithoutOfferingActions",
+        "testAgeAloneCannotAuthorizeARepairOrAnUnknownHost",
+        "testServerRefreshCannotEraseTheStoppedReporterOrRefreshAnotherSource",
+        "testReviewFieldsDoNotInterpretFormattedStepsAsActionTargets"
+      ],
+      "reason": "The phone's Restart, Start, Stop, Redeploy and Read Logs finish against the paired sample host, because this build has no live transport."
+    },
+    "operator": {
+      "kind": "completion",
+      "projection": "Operator",
+      "tests": [
+        "testPolicyKeepsMacOnlyActionsOffThePhone",
+        "testReviewFieldsDoNotInterpretFormattedStepsAsActionTargets",
+        "testAncillarySourcesRetainTheirOwnPartitionsAgeAndProvenance"
+      ],
+      "reason": "Test Wake and Edit Operator Settings stay on the Mac.  Pause Wakes and Resume finish against the paired sample host, because this build has no live transport."
+    },
+    "serverResourceLimits": {
+      "kind": "completion",
+      "projection": "Resources",
+      "tests": [
+        "testCPUWeightRequiresRangeAndApprovalForTheExactValue",
+        "testMalformedNumericResourceFieldsLeaveOriginalEvidenceAndAge",
+        "testReviewFieldsDoNotInterpretFormattedStepsAsActionTargets"
+      ],
+      "reason": "Set CPU Weight finishes against the paired sample host, because this build has no live transport."
+    },
+    "serverUpdates": {
+      "kind": "omission",
+      "projection": null,
+      "tests": [],
+      "reason": "No published source projects Server Updates, so a reported connection shows no planned update, no submission and no completion receipt.  Only the paired sample host fills this panel."
+    },
+    "appsAndWork": {
+      "kind": "read",
+      "projection": "Lanes",
+      "tests": [
+        "testLaneLabelsPreserveSpacesAndKeepStableDistinctIDs",
+        "testMacAndServerCoexistWithIndependentFreshnessAndCrossHostRefusal"
+      ]
+    },
+    "seats": {
+      "kind": "read",
+      "projection": "MacSeatActivityPayload",
+      "tests": [
+        "testMacReadingsPopulateAllRemainingPanelsWithoutAuthorizingActionsOrAlteringServer",
+        "testAncillarySourcesRetainTheirOwnPartitionsAgeAndProvenance"
+      ]
+    },
+    "controls": {
+      "kind": "handoff",
+      "projection": "knobReason",
+      "tests": [
+        "testPolicyKeepsMacOnlyActionsOffThePhone",
+        "testNotRemoteOfferCannotApplyEvenIfACallerBuildsAPlan",
+        "testMacReadingsPopulateAllRemainingPanelsWithoutAuthorizingActionsOrAlteringServer"
+      ],
+      "reason": "Knob writes stay off the phone until that decision is made; the Mac already has the set and reset paths."
+    },
+    "hosts": {
+      "kind": "read",
+      "projection": "Doctor",
+      "tests": [
+        "testMacReadingsPopulateAllRemainingPanelsWithoutAuthorizingActionsOrAlteringServer",
+        "testAncillarySourcesRetainTheirOwnPartitionsAgeAndProvenance",
+        "testMacAndServerCoexistWithIndependentFreshnessAndCrossHostRefusal"
+      ]
+    },
+    "appProcesses": {
+      "kind": "read",
+      "projection": "MacAppProcessesPayload",
+      "tests": [
+        "testRealisticServerReportKeepsScopeAndProjectedEvidenceWithoutOfferingActions",
+        "testMacReadingsPopulateAllRemainingPanelsWithoutAuthorizingActionsOrAlteringServer"
+      ]
+    },
+    "virtualMachines": {
+      "kind": "handoff",
+      "projection": "MacVirtualMachinesPayload",
+      "tests": [
+        "testMacReadingsPopulateAllRemainingPanelsWithoutAuthorizingActionsOrAlteringServer",
+        "testFixtureCoversEveryPanelAndRejectsAWrongPairingCode"
+      ],
+      "reason": "VM group power stays with BotFleet; a reviewed Stop must enumerate every affected desktop before the phone may offer one."
+    },
+    "bearers": {
+      "kind": "handoff",
+      "projection": "bearerReason",
+      "tests": [
+        "testPolicyKeepsMacOnlyActionsOffThePhone",
+        "testNotRemoteOfferCannotApplyEvenIfACallerBuildsAPlan",
+        "testMacReadingsPopulateAllRemainingPanelsWithoutAuthorizingActionsOrAlteringServer"
+      ],
+      "reason": "Mint, Rotate and Revoke stay on the Mac, and a new value is shown once and is never relayed to the phone."
+    },
+    "actionHistory": {
+      "kind": "read",
+      "projection": "AuditTail",
+      "tests": [
+        "testAuditRowsUseExplicitOffsetsAndRetainTheSignedCutoff",
+        "testFixtureAndReplanRefusalsEachAddOneAuditRow",
+        "testSearchUsesTitleTargetHostAndOutcomeWithoutSearchingThePlanHash"
+      ]
+    },
+    "Menu Bar": {
+      "kind": "read",
+      "projection": "FleetWidgetSummary",
+      "tests": [
+        "testWidgetSharesOnlyServerReportStatusAndOriginalTime",
+        "testWidgetSeparatesSampleAndIncompleteServerStatus",
+        "testHostedAppCanWriteAndReopenARedactedSummaryInTheAppGroup",
+        "testIdenticalSummaryMigratesItsFileProtection"
+      ]
+    },
+    "Settings": {
+      "kind": "handoff",
+      "projection": "settingsReason",
+      "tests": [
+        "testPolicyKeepsMacOnlyActionsOffThePhone",
+        "testDisconnectedPlansNothing"
+      ],
+      "reason": "Login items, automatic update and service reconciliation policy stay on the Mac; the phone carries only its own device theme and connection controls."
+    },
+    "Local Operations": {
+      "kind": "handoff",
+      "projection": "unknownReason",
+      "tests": [
+        "testControlPolicyRejectsUnrecognizedVerbsAndMalformedTargets",
+        "testPolicyKeepsMacOnlyActionsOffThePhone",
+        "testNotRemoteOfferCannotApplyEvenIfACallerBuildsAPlan"
+      ],
+      "reason": "Stop Process, Free Port, group power, direct BotFleet operations and one-time credential values stay on their owning hosts."
+    }
+  }
+}
