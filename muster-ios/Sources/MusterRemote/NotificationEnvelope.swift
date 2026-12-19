@@ -48,6 +48,7 @@ public struct AttentionEventPayload: Equatable, Sendable {
     public static let maxRuleIdBytes = 64
     public static let maxSubjectBytes = 80
     public static let maxSummaryBytes = 160
+    public static let maxAgeSeconds: Int64 = 900
     public static let maxLifetimeSeconds: Int64 = 86_400
 
     public let eventId: String
@@ -415,6 +416,9 @@ public enum AttentionEventEnvelope {
         guard payload.createdAt.epochMicroseconds <= nowMicros + maxSkewMicros else {
             throw NotificationEnvelopeError.createdInFuture
         }
+        guard nowMicros - payload.createdAt.epochMicroseconds <= AttentionEventPayload.maxAgeSeconds * 1_000_000 else {
+            throw NotificationEnvelopeError.expired
+        }
         guard nowMicros < payload.expiresAt.epochMicroseconds else {
             throw NotificationEnvelopeError.expired
         }
@@ -422,49 +426,78 @@ public enum AttentionEventEnvelope {
     }
 }
 
-/// Bounded ring deduplicator for `eventId` values so neither a push retry nor a Hub replay
-/// alerts the user twice for the same attention event.
+/// Time-window deduplicator for 128-bit `eventId` values enforcing the design's 24-hour
+/// replay window (86,400 seconds) so neither push retries nor Hub replays alert twice.
 public struct NotificationEventDeduplicator: Sendable {
-    public static let defaultMaxTrackedIds = 512
-    public static let maxAllowedTrackedIds = 4_096
+    public static let defaultDedupWindowSeconds: Int64 = 86_400
+    public static let maxSafetyEntries = 16_384
 
-    public let maxTrackedIds: Int
+    public let dedupWindowSeconds: Int64
     private var order: [String]
-    private var seen: Set<String>
+    private var seenAtEpochSeconds: [String: Int64]
 
-    public init(maxTrackedIds: Int = defaultMaxTrackedIds, seenIds: [String] = []) {
-        let cap = min(max(1, maxTrackedIds), Self.maxAllowedTrackedIds)
-        self.maxTrackedIds = cap
-        let valid = seenIds.filter { ApprovalField.isLowercaseHex($0, length: 32) }
-        var deduped = [String]()
-        var seenSet = Set<String>()
-        for id in valid.suffix(cap) where seenSet.insert(id).inserted {
-            deduped.append(id)
+    public init(
+        dedupWindowSeconds: Int64 = defaultDedupWindowSeconds,
+        seenEvents: [String: Int64] = [:]
+    ) {
+        self.dedupWindowSeconds = max(1, dedupWindowSeconds)
+        var validOrder = [String]()
+        var validMap = [String: Int64]()
+        for (id, ts) in seenEvents.sorted(by: { $0.value < $1.value }) {
+            guard ApprovalField.isLowercaseHex(id, length: 32) else { continue }
+            validMap[id] = ts
+            validOrder.append(id)
         }
-        self.order = deduped
-        self.seen = seenSet
+        if validOrder.count > Self.maxSafetyEntries {
+            let overflow = validOrder.count - Self.maxSafetyEntries
+            for evicted in validOrder.prefix(overflow) {
+                validMap.removeValue(forKey: evicted)
+            }
+            validOrder.removeFirst(overflow)
+        }
+        self.order = validOrder
+        self.seenAtEpochSeconds = validMap
     }
 
-    public func contains(_ eventId: String) -> Bool {
-        seen.contains(eventId)
+    public func contains(_ eventId: String, now: Date) -> Bool {
+        guard let seenAt = seenAtEpochSeconds[eventId] else { return false }
+        let nowSec = Int64(now.timeIntervalSince1970)
+        return nowSec - seenAt < dedupWindowSeconds
     }
 
-    /// Records `eventId` if it is a valid 32-char lowercase hex identifier not yet seen.
-    /// Returns `true` when admitted as new; `false` when invalid or already seen.
+    /// Prunes entries older than `dedupWindowSeconds`, then admits `eventId` if it is a
+    /// valid 32-char lowercase hex identifier not seen within the active 24-hour window.
     @discardableResult
-    public mutating func recordIfNew(_ eventId: String) -> Bool {
+    public mutating func recordIfNew(_ eventId: String, now: Date) -> Bool {
         guard ApprovalField.isLowercaseHex(eventId, length: 32) else { return false }
-        guard seen.insert(eventId).inserted else { return false }
+        let nowSeconds = now.timeIntervalSince1970
+        guard nowSeconds.isFinite else { return false }
+        let nowSec = Int64(nowSeconds)
+        prune(nowEpochSeconds: nowSec)
+        guard seenAtEpochSeconds[eventId] == nil else { return false }
+        seenAtEpochSeconds[eventId] = nowSec
         order.append(eventId)
-        if order.count > maxTrackedIds {
+        if order.count > Self.maxSafetyEntries {
             let evicted = order.removeFirst()
-            seen.remove(evicted)
+            seenAtEpochSeconds.removeValue(forKey: evicted)
         }
         return true
     }
 
-    public func exportSeenIds() -> [String] {
-        order
+    public mutating func prune(now: Date) {
+        let nowSeconds = now.timeIntervalSince1970
+        guard nowSeconds.isFinite else { return }
+        prune(nowEpochSeconds: Int64(nowSeconds))
+    }
+
+    private mutating func prune(nowEpochSeconds: Int64) {
+        let cutoff = nowEpochSeconds - dedupWindowSeconds
+        seenAtEpochSeconds = seenAtEpochSeconds.filter { $0.value > cutoff }
+        order = order.filter { seenAtEpochSeconds[$0] != nil }
+    }
+
+    public func exportSeenEvents() -> [String: Int64] {
+        seenAtEpochSeconds
     }
 }
 
@@ -477,34 +510,46 @@ public enum WidgetSummaryStatus: String, Codable, Equatable, Sendable {
 }
 
 /// Strictly redacted glance payload for lock-screen / Home Screen widgets.
-/// Carries zero identifiers, hostnames, unit names, paths, or action outcomes.
+/// Carries a random 128-bit `eventId` and `createdAt` per design section 2 (Attention Events
+/// And The Widget Summary), with zero hostnames, unit names, paths, or action outcomes.
 public struct WidgetSummaryPayload: Equatable, Sendable {
     public static let contract = "muster-widget-summary/1"
     public static let maxLifetimeSeconds: Int64 = 3_600
 
+    public let eventId: String
     public let host: ReadingHost
     public let status: WidgetSummaryStatus
     public let collectedAt: ReportTimestamp
+    public let createdAt: ReportTimestamp
     public let expiresAt: ReportTimestamp
     public let trustListVersion: Int64
 
     public init(
+        eventId: String,
         host: ReadingHost,
         status: WidgetSummaryStatus,
         collectedAt: ReportTimestamp,
+        createdAt: ReportTimestamp,
         expiresAt: ReportTimestamp,
         trustListVersion: Int64
     ) throws {
-        guard expiresAt.epochMicroseconds > collectedAt.epochMicroseconds,
+        guard ApprovalField.isLowercaseHex(eventId, length: 32) else {
+            throw NotificationEnvelopeError.badEventId
+        }
+        guard createdAt.epochMicroseconds >= collectedAt.epochMicroseconds,
+              expiresAt.epochMicroseconds > collectedAt.epochMicroseconds,
+              expiresAt.epochMicroseconds > createdAt.epochMicroseconds,
               (expiresAt.epochMicroseconds - collectedAt.epochMicroseconds) <= Self.maxLifetimeSeconds * 1_000_000 else {
             throw NotificationEnvelopeError.badTimestamp
         }
         guard trustListVersion >= 1, trustListVersion <= canonicalMaximumInteger else {
             throw NotificationEnvelopeError.badTrustListVersion
         }
+        self.eventId = eventId
         self.host = host
         self.status = status
         self.collectedAt = collectedAt
+        self.createdAt = createdAt
         self.expiresAt = expiresAt
         self.trustListVersion = trustListVersion
     }
@@ -513,6 +558,8 @@ public struct WidgetSummaryPayload: Equatable, Sendable {
         .object([
             .init(key: "collectedAt", value: .string(collectedAt.text)),
             .init(key: "contract", value: .string(Self.contract)),
+            .init(key: "createdAt", value: .string(createdAt.text)),
+            .init(key: "eventId", value: .string(eventId)),
             .init(key: "expiresAt", value: .string(expiresAt.text)),
             .init(key: "host", value: .string(host.rawValue)),
             .init(key: "status", value: .string(status.rawValue)),
@@ -524,7 +571,8 @@ public struct WidgetSummaryPayload: Equatable, Sendable {
         let members: [CanonicalMember]
         do {
             members = try value.objectWithExactKeys([
-                "collectedAt", "contract", "expiresAt", "host", "status", "trustListVersion",
+                "collectedAt", "contract", "createdAt", "eventId",
+                "expiresAt", "host", "status", "trustListVersion",
             ])
         } catch {
             throw NotificationEnvelopeError.badFormat
@@ -532,6 +580,9 @@ public struct WidgetSummaryPayload: Equatable, Sendable {
         let map = Dictionary(uniqueKeysWithValues: members.map { ($0.key, $0.value) })
         guard let wireContract = try? map["contract"]!.requireString(), wireContract == Self.contract else {
             throw NotificationEnvelopeError.badContract
+        }
+        guard let eventId = try? map["eventId"]!.requireString() else {
+            throw NotificationEnvelopeError.badEventId
         }
         guard let hostText = try? map["host"]!.requireString(),
               let host = ReadingHost(rawValue: hostText) else {
@@ -543,6 +594,8 @@ public struct WidgetSummaryPayload: Equatable, Sendable {
         }
         guard let collectedAtText = try? map["collectedAt"]!.requireString(),
               let collectedAt = ReportTimestamp(text: collectedAtText),
+              let createdAtText = try? map["createdAt"]!.requireString(),
+              let createdAt = ReportTimestamp(text: createdAtText),
               let expiresAtText = try? map["expiresAt"]!.requireString(),
               let expiresAt = ReportTimestamp(text: expiresAtText) else {
             throw NotificationEnvelopeError.badTimestamp
@@ -551,9 +604,11 @@ public struct WidgetSummaryPayload: Equatable, Sendable {
             throw NotificationEnvelopeError.badTrustListVersion
         }
         return try WidgetSummaryPayload(
+            eventId: eventId,
             host: host,
             status: status,
             collectedAt: collectedAt,
+            createdAt: createdAt,
             expiresAt: expiresAt,
             trustListVersion: version
         )
@@ -621,6 +676,7 @@ public enum WidgetSummaryEnvelope {
             .init(key: "ct", value: .string(Base64URL.encode(sealed.ciphertext))),
             .init(key: "deviceId", value: .string(deviceId)),
             .init(key: "enc", value: .string(Base64URL.encode(sealed.encapsulatedKey))),
+            .init(key: "eventId", value: .string(payload.eventId)),
         ])
         let encoded: [UInt8]
         do {
@@ -637,6 +693,7 @@ public enum WidgetSummaryEnvelope {
     public static func open(
         _ bytes: [UInt8],
         expectedDeviceId: String,
+        expectedEventId: String? = nil,
         notificationPrivateKey: P256.KeyAgreement.PrivateKey,
         appliedTrustList: SignedTrustList,
         minimumTrustListVersion: Int64 = 1,
@@ -663,7 +720,7 @@ public enum WidgetSummaryEnvelope {
         }
         let members: [CanonicalMember]
         do {
-            members = try root.objectWithExactKeys(["contract", "ct", "deviceId", "enc"])
+            members = try root.objectWithExactKeys(["contract", "ct", "deviceId", "enc", "eventId"])
         } catch {
             throw NotificationEnvelopeError.badFormat
         }
@@ -673,6 +730,13 @@ public enum WidgetSummaryEnvelope {
         }
         guard let wireDeviceId = try? map["deviceId"]!.requireString(), wireDeviceId == expectedDeviceId else {
             throw NotificationEnvelopeError.badDeviceId
+        }
+        guard let outerEventId = try? map["eventId"]!.requireString(),
+              ApprovalField.isLowercaseHex(outerEventId, length: 32) else {
+            throw NotificationEnvelopeError.badEventId
+        }
+        if let expectedEventId, outerEventId != expectedEventId {
+            throw NotificationEnvelopeError.eventIdMismatch
         }
         guard let encText = try? map["enc"]!.requireString(),
               let ctText = try? map["ct"]!.requireString(),
@@ -709,6 +773,9 @@ public enum WidgetSummaryEnvelope {
         }
         let innerMap = Dictionary(uniqueKeysWithValues: innerMembers.map { ($0.key, $0.value) })
         let payload = try WidgetSummaryPayload.parse(innerMap["body"]!)
+        guard payload.eventId == outerEventId else {
+            throw NotificationEnvelopeError.eventIdMismatch
+        }
         guard let keyId = try? innerMap["keyId"]!.requireString(),
               ApprovalField.isLowercaseHex(keyId, length: 16) else {
             throw NotificationEnvelopeError.badKeyId
@@ -751,7 +818,8 @@ public enum WidgetSummaryEnvelope {
         }
         let nowMicros = Int64(nowSeconds * 1_000_000.0)
         let maxSkewMicros = max(0, maxFutureSkewSeconds) * 1_000_000
-        guard payload.collectedAt.epochMicroseconds <= nowMicros + maxSkewMicros else {
+        guard payload.createdAt.epochMicroseconds <= nowMicros + maxSkewMicros,
+              payload.collectedAt.epochMicroseconds <= nowMicros + maxSkewMicros else {
             throw NotificationEnvelopeError.createdInFuture
         }
         guard nowMicros < payload.expiresAt.epochMicroseconds else {

@@ -31,6 +31,7 @@ final class RemoteSyncCoordinator {
 
     private(set) var trustSync: TrustChainSync
     private(set) var eventDeduplicator: NotificationEventDeduplicator
+    private(set) var shownWidgetSummary: WidgetSummaryPayload?
     private(set) var envelopeCursor: Int64
     private(set) var envelopeETag: String?
     private(set) var trustChainETag: String?
@@ -46,7 +47,7 @@ final class RemoteSyncCoordinator {
         notificationPrivateKeyProvider: @escaping () throws -> P256.KeyAgreement.PrivateKey,
         envelopeCursor: Int64 = 0,
         admissionState: ReadingAdmissionState = ReadingAdmissionState(),
-        seenAttentionEventIds: [String] = []
+        seenAttentionEvents: [String: Int64] = [:]
     ) throws {
         guard let executorKey = initialTrustList.body.services.key(.serverExecutorAgreement) else {
             return nil
@@ -75,7 +76,7 @@ final class RemoteSyncCoordinator {
         self.notificationPrivateKeyProvider = notificationPrivateKeyProvider
         self.reportBridge = reportBridge
         self.trustSync = TrustChainSync(context: trustContext, held: initialTrustList)
-        self.eventDeduplicator = NotificationEventDeduplicator(seenIds: seenAttentionEventIds)
+        self.eventDeduplicator = NotificationEventDeduplicator(seenEvents: seenAttentionEvents)
         self.envelopeCursor = max(0, envelopeCursor)
     }
 
@@ -181,7 +182,7 @@ final class RemoteSyncCoordinator {
                             appliedTrustList: heldTrustList,
                             now: now
                         )
-                        if eventDeduplicator.recordIfNew(event.eventId) {
+                        if eventDeduplicator.recordIfNew(event.eventId, now: now) {
                             acceptedEvents.append(event)
                         }
                     } catch {
@@ -196,6 +197,16 @@ final class RemoteSyncCoordinator {
                             appliedTrustList: heldTrustList,
                             now: now
                         )
+                        guard eventDeduplicator.recordIfNew(widget.eventId, now: now) else {
+                            continue
+                        }
+                        // Keep a widget summary only when it is strictly newer than both
+                        // the currently shown summary and any earlier item in this batch.
+                        let baseline = latestWidget ?? shownWidgetSummary
+                        if let baseline,
+                           widget.collectedAt.epochMicroseconds <= baseline.collectedAt.epochMicroseconds {
+                            continue
+                        }
                         latestWidget = widget
                     } catch {
                         rejectedCount += 1
@@ -205,6 +216,9 @@ final class RemoteSyncCoordinator {
                 }
             }
 
+            if let latestWidget {
+                shownWidgetSummary = latestWidget
+            }
             if batch.cursor > envelopeCursor {
                 envelopeCursor = batch.cursor
             }
