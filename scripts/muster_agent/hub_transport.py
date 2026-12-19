@@ -313,8 +313,24 @@ class HubTransport:
 
         def upload(kind: str, payload_bytes: bytes) -> None:
             if kind == "reading":
-                envelope = json.loads(payload_bytes.decode("ascii"))
-                recipients = envelope.get("recipients") or []
+                try:
+                    envelope = json.loads(payload_bytes.decode("ascii"))
+                except (UnicodeDecodeError, ValueError) as err:
+                    raise ValueError("reading payload is not valid ASCII JSON") from err
+                if not isinstance(envelope, dict):
+                    raise ValueError("reading payload must be a JSON object")
+                recipients = envelope.get("recipients")
+                if not isinstance(recipients, list) or not recipients:
+                    raise ValueError("reading payload recipients must be a non-empty list")
+                for device_id in recipients:
+                    if (
+                        not isinstance(device_id, str)
+                        or not device_id.strip()
+                        or device_id != device_id.strip()
+                    ):
+                        raise ValueError(
+                            "reading payload recipients must be non-empty device id strings"
+                        )
                 for device_id in recipients:
                     self.upload_envelope(device_id, payload_bytes)
             elif kind == "heartbeat":

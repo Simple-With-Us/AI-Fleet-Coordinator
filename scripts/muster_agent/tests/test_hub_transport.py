@@ -60,6 +60,29 @@ class HubTransportTests(unittest.TestCase):
         )
         self.assertEqual(client.base_url, "http://127.0.0.1:8080")
 
+    def test_publisher_adapter_rejects_unvalidated_payloads(self) -> None:
+        client = hub_transport.HubTransport("https://hub.example.com", lambda: "tok")
+        uploaded: list[str] = []
+        client.upload_envelope = lambda device_id, blob: uploaded.append(device_id)  # type: ignore[method-assign]
+        upload = client.publisher_upload_adapter("server-pub")
+        bad_payloads = [
+            b"not-json",
+            b"\xff\xfe{}",
+            b'["not", "an", "object"]',
+            b'{"recipients": "d-string-not-a-list"}',
+            b'{"recipients": []}',
+            b'{"recipients": [123]}',
+            b'{"recipients": [""]}',
+            b'{"recipients": ["d-valid", 42]}',
+            b'{"other": []}',
+        ]
+        for payload in bad_payloads:
+            with self.assertRaises(ValueError, msg=payload):
+                upload("reading", payload)
+        self.assertEqual(uploaded, [])
+        upload("reading", b'{"recipients": ["d-one", "d-two"]}')
+        self.assertEqual(uploaded, ["d-one", "d-two"])
+
     def test_full_roundtrip_against_live_local_muster_hub(self) -> None:
         token = "local-hub-test-bearer-value"
         device_id = "d-ae9428d695e414bcefc0ef5b"
