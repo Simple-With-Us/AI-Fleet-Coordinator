@@ -10,6 +10,13 @@ settings:
 
 targets:
   MusterIOS:
+    dependencies:
+      - package: MusterKit
+        product: MusterKit
+      - package: MusterKit
+        product: MusterRemote
+      - target: MusterWidgets
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.simplewithus.muster.ios
