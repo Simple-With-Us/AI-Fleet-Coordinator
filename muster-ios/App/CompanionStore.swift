@@ -45,6 +45,9 @@ final class CompanionStore {
     /// stays out of date until a fresh report replaces it.
     private(set) var restoredFromCache = false
     private(set) var isRefreshing = false
+    /// True while one refresh attempt runs, so a control can show progress.  The panel
+    /// loading state still follows `isRefreshing`, which only a paired transport sets.
+    private(set) var refreshInFlight = false
     private(set) var lastFetchFailed = false
     /// What the last refresh attempt said, shown until the next one.
     private(set) var refreshNotice: String?
@@ -386,6 +389,8 @@ final class CompanionStore {
     /// while a paired transport answers, so a panel can show that it is refreshing.
     func refreshNow(_ kind: RefreshKind) async {
         let now = Date()
+        refreshInFlight = true
+        defer { refreshInFlight = false }
         let decision = budgets.attempt(kind, at: now)
         guard decision.isAllowed else {
             refreshNotice = Self.refusedRefreshMessage(kind, nextAllowedAt: decision.nextAllowedAt)
@@ -400,6 +405,11 @@ final class CompanionStore {
         defer { isRefreshing = false }
         await refreshHandler(kind)
     }
+
+    /// Whether a refresh may start right now.  The read budget is not part of this: a
+    /// refused ask still runs and answers through the refresh notice, so the owner can
+    /// see when the next one is allowed.
+    var canRefresh: Bool { !inFlight && !isAuthenticating && plan == nil && !refreshInFlight }
 
     private func refreshLocally(_ kind: RefreshKind, at now: Date) {
         if let offer = snapshot.allOffers.first(where: { $0.id == kind.rawValue }) {

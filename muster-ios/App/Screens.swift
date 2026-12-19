@@ -109,13 +109,11 @@ struct RootTabs: View {
                 .interactiveDismissDisabled(store.isAuthenticating)
                 .privacySensitive()
         }
-        .alert("Muster", isPresented: Binding(
+        .sheet(isPresented: Binding(
             get: { store.resultText != nil && store.plan == nil },
             set: { if !$0 { store.dismissResult() } }
         )) {
-            Button("Done", role: .cancel) { store.dismissResult() }
-        } message: {
-            Text([store.resultText, store.ephemeral].compactMap { $0 }.joined(separator: "\n\n"))
+            ResultLogSheet(store: store)
         }
         .onChange(of: store.openedReceiptID) { _, id in
             guard let id else { return }

@@ -72,6 +72,7 @@ struct ActivityScreen: View {
 
         List {
             ReceiptStorageNotice(store: store)
+            RefreshNotice(store: store)
             Picker("Show Activity", selection: $filter) {
                 ForEach(ActivityFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
@@ -123,6 +124,12 @@ struct ActivityScreen: View {
         }
         .navigationTitle("Activity")
         .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await store.refreshNow(.cheap) }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                RefreshButton(store: store, kind: .cheap)
+            }
+        }
         .sensoryFeedback(.success, trigger: sections.observedRunning) { before, after in
             !after.isSubset(of: before)
         }

@@ -1,5 +1,6 @@
 import MusterKit
 import SwiftUI
+import UIKit
 
 struct StatusLabel: View {
     let state: ReadingState
@@ -87,5 +88,64 @@ struct RefreshNotice: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .combine)
         }
+    }
+}
+
+/// The Refresh control every screen with a read verb shares.  It shows progress while a
+/// read runs and stays disabled while the phone cannot start one.  A refused or
+/// budgeted ask still runs, and the refresh notice says when the next one is allowed.
+struct RefreshButton: View {
+    let store: CompanionStore
+    let kind: RefreshKind
+
+    var body: some View {
+        Button {
+            Task { await store.refreshNow(kind) }
+        } label: {
+            if store.refreshInFlight {
+                ProgressView()
+            } else {
+                Label("Refresh", systemImage: "arrow.clockwise")
+            }
+        }
+        .accessibilityLabel("Refresh")
+        .disabled(!store.canRefresh)
+    }
+}
+
+/// The text an action or a read produced, in a sheet that scrolls, selects and copies it.
+/// The store builds `resultText` and `ephemeral`; this sheet only shows them.
+struct ResultLogSheet: View {
+    let store: CompanionStore
+
+    private var text: String {
+        [store.resultText, store.ephemeral].compactMap { $0 }.joined(separator: "\n\n")
+    }
+
+    /// The store keeps a read's log text apart from its summary, so the sheet names
+    /// which of the two it is showing rather than naming the app.
+    private var title: String { store.ephemeral == nil ? "Action Result" : "Log Output" }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                Text(text)
+                    .font(.callout.monospaced())
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(MusterSpacing.large)
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Copy") { UIPasteboard.general.string = text }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { store.dismissResult() }
+                }
+            }
+        }
+        .privacySensitive()
     }
 }

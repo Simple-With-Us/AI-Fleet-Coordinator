@@ -38,6 +38,7 @@ struct SeatEvidenceScreen: View {
                     || rule.showsDifference(selectedSeatCount: selection.seats.count, at: now)
             }
             List {
+                RefreshNotice(store: store)
                 if showsSample {
                     Label("Sample Evidence", systemImage: "info.circle")
                         .foregroundStyle(MusterColor.metadata)
@@ -82,6 +83,11 @@ struct SeatEvidenceScreen: View {
         }
         .navigationTitle(inventoryOnly ? "Seat Inventory" : "Compliance Grid")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                RefreshButton(store: store, kind: .seats)
+            }
+        }
         .navigationDestination(isPresented: Binding(
             get: { session.detailID != nil },
             set: { if !$0 { session.detailID = nil } }
