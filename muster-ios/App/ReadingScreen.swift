@@ -52,6 +52,9 @@ struct PanelScreen: View {
                 Label(pinned ? "Unpin From Overview" : "Pin to Overview", systemImage: pinned ? "pin.fill" : "pin")
             }
             .accessibilityLabel(pinned ? "Unpin From Overview" : "Pin to Overview")
+            ToolbarItem(placement: .topBarTrailing) {
+                RefreshButton(store: store, kind: destination.refreshKind)
+            }
         }
     }
 
@@ -81,37 +84,67 @@ struct ReadingScreen: View {
     let store: CompanionStore
     let key: ReadingKey
     @State private var weight = "150"
+    @FocusState private var editingWeight: Bool
     @Environment(WorkspacePreferences.self) private var preferences
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 15)) { tick in
-            if let row = store.snapshot.reading(key) {
-                List {
-                    ConnectionLine(snapshot: store.snapshot)
+            let row = store.snapshot.reading(key)
+            // The reading answers for itself, in the words every panel uses: its own
+            // freshness, the saved copy and the last check that failed.
+            let presentation = PanelPresentation(
+                rows: row.map { [$0] } ?? [], isLoading: store.isRefreshing,
+                lastFetchFailed: store.lastFetchFailed, restoredFromCache: store.restoredFromCache,
+                now: tick.date
+            )
+            List {
+                ConnectionLine(snapshot: store.snapshot)
+                RefreshNotice(store: store)
+                if let row = row {
+                    // A reading that is gone answers with the unavailable content below,
+                    // so the panel's own empty banner would only repeat it.
+                    if let banner = presentation.banner {
+                        PanelBanner(state: presentation.state, text: banner)
+                    }
                     subject(row, at: tick.date)
                     ReceiptStorageNotice(store: store)
                     actions(row, at: tick.date)
-                    if !row.evidence.isEmpty {
-                        Section {
-                            ForEach(row.evidence.indices, id: \.self) { index in
-                                let field = row.evidence[index]
-                                LabeledContent(field.label, value: field.value)
-                                    .textSelection(.enabled)
-                            }
-                        } header: {
-                            MusterSectionHeader("Evidence")
-                        }
-                    }
+                    evidence(row)
                     links(row, at: tick.date)
+                } else {
+                    ContentUnavailableView("Reading No Longer Available", systemImage: "rectangle.slash",
+                        description: Text("Return to the list to see the latest report."))
                 }
-                .accessibilityIdentifier("reading.list")
-            } else {
-                ContentUnavailableView("Reading No Longer Available", systemImage: "rectangle.slash",
-                    description: Text("Return to the list to see the latest report."))
             }
+            .accessibilityIdentifier("reading.list")
+            .refreshable { await store.refreshNow(key.panel.refreshKind) }
         }
         .navigationTitle(key.panel.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                RefreshButton(store: store, kind: key.panel.refreshKind)
+            }
+            // The number pad has no return key, so the field needs its own way out.
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { editingWeight = false }
+            }
+        }
+    }
+
+    @ViewBuilder private func evidence(_ row: ReadingRow) -> some View {
+        if !row.evidence.isEmpty {
+            Section {
+                ForEach(row.evidence.indices, id: \.self) { index in
+                    let field = row.evidence[index]
+                    LabeledContent(field.label, value: field.value)
+                        .textSelection(.enabled)
+                }
+            } header: {
+                MusterSectionHeader("Evidence")
+            }
+        }
     }
 
     @ViewBuilder private func subject(_ item: ReadingRow, at now: Date) -> some View {
@@ -186,9 +219,17 @@ struct ReadingScreen: View {
                             let proposed = Int(weight)
                             TextField("New CPU Weight", text: $weight)
                                 .keyboardType(.numberPad)
+                                .focused($editingWeight)
                             Button("Review CPU Weight") { store.begin(offer, cpuWeight: proposed) }
                                 .disabled(store.receiptStorageWarning != nil || !(1...10_000).contains(proposed ?? 0)
                                     || row.detail == "Fixture value \(proposed ?? 0)")
+                            if let problem = weightProblem {
+                                Label(problem, systemImage: "exclamationmark.triangle")
+                                    .font(.footnote)
+                                    .foregroundStyle(MusterColor.metadata)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityElement(children: .combine)
+                            }
                             Text("Use 1 through 10,000.  Higher weights give busy workers a larger CPU share.")
                                 .font(.footnote).foregroundStyle(MusterColor.metadata)
                         } else {
@@ -222,6 +263,16 @@ struct ReadingScreen: View {
         case "listener/pause-wakes": return !store.snapshot.operatorPaused
         default: return true
         }
+    }
+
+    /// What the CPU weight field says while its text is not a whole number from 1
+    /// through 10,000.  It is nil while the text is one, so the hint below it stays
+    /// the only line the owner reads.
+    private var weightProblem: String? {
+        guard let value = Int(weight), (1...10_000).contains(value) else {
+            return "Enter a whole number from 1 through 10,000."
+        }
+        return nil
     }
 
     @ViewBuilder private func links(_ row: ReadingRow, at now: Date) -> some View {
