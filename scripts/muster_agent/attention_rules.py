@@ -32,9 +32,7 @@ def _require_non_empty_str(obj: dict[str, Any], key: str, field_path: str) -> st
     return value
 
 
-def _require_int_in_range(
-    value: Any, field_path: str, *, low: int, high: int
-) -> int:
+def _require_int_in_range(value: Any, field_path: str, *, low: int, high: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
         raise ValueError(f"invalid integer for {field_path}")
     return value
