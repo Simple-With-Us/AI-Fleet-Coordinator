@@ -160,6 +160,14 @@ enum SealedPushAlertDecoder {
         if text.contains("://") || text.contains("/") || text.contains("\\") {
             return false
         }
+        let lowered = text.lowercased()
+        let credentialMarkers = [
+            "ghp_", "ghs_", "gho_", "github_pat_", "xoxb-", "xoxp-",
+            "sk-", "akia", "bearer ", "-----begin ", "st.",
+        ]
+        if credentialMarkers.contains(where: { lowered.contains($0) }) {
+            return false
+        }
         return true
     }
 }
@@ -221,6 +229,7 @@ final class NotificationService: UNNotificationServiceExtension {
     }
 
     private static let sharedGroupID = "group.com.simplewithus.muster"
+    private static let keychainAccessGroupInfoKey = "MusterKeychainAccessGroup"
     private static let trustListFileName = "muster-applied-trust-list-v1.json"
     private static let deviceIdFileName = "muster-device-id-v1.txt"
     private static let keychainService = "com.simplewithus.muster.notification"
@@ -264,10 +273,14 @@ final class NotificationService: UNNotificationServiceExtension {
     }
 
     private func loadNotificationKeyBytes(forDeviceId deviceId: String) -> Data? {
+        let configuredGroup = (Bundle.main.object(forInfoDictionaryKey: Self.keychainAccessGroupInfoKey) as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let accessGroup = (configuredGroup?.isEmpty == false) ? configuredGroup! : Self.sharedGroupID
         let query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: Self.keychainService,
             kSecAttrAccount: deviceId,
+            kSecAttrAccessGroup: accessGroup,
             kSecReturnData: true,
             kSecMatchLimit: kSecMatchLimitOne,
         ]
