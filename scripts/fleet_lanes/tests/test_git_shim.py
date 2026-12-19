@@ -421,7 +421,9 @@ class VerdictsUnchanged(ShimCase):
 
     def test_a_fleet_clone_into_temp_is_still_blocked(self) -> None:
         self.set_mode("block")
-        dest = self.home / "tmp" / "clone-x"
+        # Beside the fake home, not inside it:  the guard exempts a home that itself sits in temp, so a destination under
+        # the home is classed home even when its folder is named tmp.
+        dest = self.home.parent / "clone-x"
         res = self.git("clone", FLEET_URL, str(dest))
         self.assertEqual(res.returncode, 128)
         self.assertIn("Blocked", res.stderr)
