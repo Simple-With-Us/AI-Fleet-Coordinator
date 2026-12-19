@@ -134,6 +134,12 @@ class AppIconAssetTests(unittest.TestCase):
             self.assertEqual((width, height), (ICON_SIZE, ICON_SIZE), entry["filename"])
             self.assertIn(color_type, (0, 2), entry["filename"] + " must have no alpha")
         self.assertEqual(seen, APPEARANCES)
+        # The catalog names exactly the files the generator writes, so a hand-edited
+        # catalog cannot pass by pointing at something else.
+        self.assertEqual(
+            {entry["filename"] for entry in images},
+            {"AppIcon-Light.png", "AppIcon-Dark.png", "AppIcon-Tinted.png"},
+        )
 
     def test_the_three_icons_are_different_artwork(self):
         folder, images = self.entries()
