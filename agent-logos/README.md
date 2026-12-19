@@ -12,19 +12,20 @@ names like `[GROK]` / `[CODEX]` / `[CLAUDE]`.
 | `codex.svg` | Codex (OpenAI mark) |
 | `claude.svg` | Claude (Anthropic mark) |
 | `cursor.png` | Cursor — the real Cursor app icon (owner-supplied `cursor.png`), not a generic pointer glyph. |
-| `ag.svg` / `gemini.svg` | Antigravity / Gemini |
+| `ag.svg` / `gemini.svg` | Distinct marks: Antigravity arch from CodeCaps and the Gemini star |
 | `deepseek.svg` | DeepSeek |
 | `kimi.svg` | Kimi |
 | `minimax.png` | MiniMax |
 | `muse-assist.png` / `muse-assist.svg` | Muse Assist (`[MA]`) — transparent-background blue "M" mark from `~/Code/Icons-Logos/AI Platforms : Models/Muse_BlueM_TransparentBG.png` |
-| `muse.svg` | Muse Code (`[MC]`) — vector mark for terminal coding agent |
-| `sentry.svg` | Sentry |
+| `muse.svg` | Muse Code (`[MC]`) — blue loop from BotFleet’s Muse Code provider asset |
+| `opencode.svg` / `zcode.svg` / `fx.svg` | Official OpenCode square mark, Z Code provider mark from CodeCaps, and the FX favicon from fx.sh |
+| `sentry.svg` | Glyph from the dark wordmark at sentry.io/branding for a light page |
 | `monet.svg` | Monet |
 | `owner.svg` / `owner.png` | Jay signature (asset kept for future use) |
 | `app-st.svg` / `app-st.png` | Socratic Trade — the offset-candlestick mark.  The SVG is transparent; the PNG is the App Store icon (`Socratic.Trade/graphics/asc-app-icon-1024.png`, black plate) for surfaces that need a solid tile. |
 | `app-ct.png` / `app-um.png` / `app-dd.png` / `app-ps.png` / `app-ar.png` / `app-cl.png` / `app-bf.png` | Product app icons (CT, UM, DealDex, Personal Site, Autorotate, ContactLogo, BotFleet) |
 | `app-hh.png` | Hog Hunter — the current app icon (boar-head silhouette) from `HogHunter/ios/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png`, 256 px (refreshed 2026-11-29; the previous circular-emblem file no longer matched the shipped icon) |
-| `app-clutch.png` | Clutch — the current app icon (brain-in-ring mark) from `Clutch/ios/Assets.xcassets/AppIcon.appiconset/icon-1024.png`, 256 px (refreshed 2026-11-29; replaces the retired placeholder C-monogram, formerly `app-harness.png`) |
+| `app-clutch.svg` | Owner-approved light brain-and-C artwork from Clutch’s public catalog mark, shared by both legends |
 | `app-cc.png` | CodeCaps — teal "C-with-cap" mark from `codecaps/assets/icon-1024.png`, 256 px (refreshed 2026-11-29; the previous orange circuit file no longer matched this documented source) |
 | `app-fl.png` | FleetLink — the iOS app icon (chain-link + bolt) from `FleetLink/ios/Assets.xcassets/AppIcon.appiconset/icon-1024.png`, 256 px (added 2026-11-29) |
 | `app-swu.png` | Simple With Us — the GitHub org avatar (stacked SIMPLE WITH US lockup), 256 px (added 2026-11-29) |
