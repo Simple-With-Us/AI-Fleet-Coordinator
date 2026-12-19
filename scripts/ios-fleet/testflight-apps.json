@@ -186,6 +186,18 @@
       "sourceWorkflows": ["ios-testflight.yml"],
       "compileCheck": "ios-build",
       "autoRemedy": true
+    },
+    "muster": {
+      "displayName": "Muster for AI Fleet",
+      "appleId": "6849623980",
+      "bundleId": "com.simplewithus.muster.ios",
+      "platform": "IOS",
+      "repo": "AI-Fleet-Coordinator",
+      "paths": ["muster-ios"],
+      "ship": { "workflow": "muster-ios-ship.yml", "inputs": {}, "enabledVar": "MUSTER_IOS_SHIP_ENABLED" },
+      "sourceWorkflows": ["muster-ios-ship.yml"],
+      "autoRemedy": false,
+      "manualReason": "the iOS compile check runs only on pull requests, so main has no compile check to gate a catch-up, and muster-ios-ship.yml uploads only while MUSTER_IOS_SHIP_ENABLED is true"
     }
   }
 }

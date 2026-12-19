@@ -1,0 +1,306 @@
+name: Muster iOS TestFlight Ship (Manual)
+
+# Manual, gated TestFlight lane for the Muster iPhone/iPad app (AFC-1057).  It has
+# exactly one trigger, workflow_dispatch, so nothing here runs by itself:  no push, no
+# schedule, no pull_request and no workflow_call.
+#
+# THE GATE.  The first step reads the repository variable MUSTER_IOS_SHIP_ENABLED and
+# requires it to be exactly "true".  Any other value (unset, empty, "false", "TRUE",
+# "1") ends the run before checkout:  nothing is archived, nothing is exported, nothing is
+# uploaded, the job succeeds, and the run says why.  Setting that variable to "true"
+# is the one owner decision between this file and a first TestFlight upload.
+#
+# A run that passes the gate, on GitHub-hosted macos-latest (never a local Mac runner,
+# which this repository bans):
+#   1. checks out the full history, because the What to Test notes read the commit range
+#      since the last ship;
+#   2. generates the device project:  xcodegen generate --spec project-device.yml, which
+#      carries the device bundle identifiers and iphoneos;
+#   3. archives and exports with scripts/ios-fleet/ship-testflight.sh, and uploads through
+#      that same script unless the export_only input is true;
+#   4. publishes the What to Test notes (IOS_TF_RELEASE_NOTES=1) and declares export
+#      compliance on the uploaded build, both inside that script.
+#
+# Versioning (fixed mode):  the marketing version is the fixedMarketingVersion in
+# scripts/ios-fleet/apps.json (1.0.0, the value AFC-1056 puts in the project) and the
+# build is the shared merge-timestamp value max(S, M + 1) planned once per release.  Leave
+# the build input empty and this runner plans it with the script's read-only
+# --plan-build-only;  pass a planned build and it is used exactly.  The script's own
+# rate gate and same-HEAD skip stay at their defaults:  never set IOS_TF_MIN_INTERVAL_SEC
+# or --force-ship in this file.
+#
+# Credentials (names only;  no value is ever printed):  the App Store Connect API key
+# ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8, and the Apple Distribution certificate
+# IOS_DIST_P12_BASE64 and IOS_DIST_P12_PASSWORD.  The workflow does not keep them as
+# repository secrets.  scripts/ios-fleet/load-ship-secrets.mjs reads each folder through its
+# own scoped, read-only Infisical service token with scripts/infisical-fetch.mjs, the same
+# seam the Muster Mac release uses:  Fleet-OPS prod /asc with INFISICAL_ASC_READ_TOKEN and
+# Fleet-OPS prod /mac-certs with INFISICAL_MAC_CERTS_READ_TOKEN, both against
+# INFISICAL_FLEET_OPS_PROJECT_ID.  Every value is masked before it reaches the job's
+# environment.  A missing token or project id, an empty value or an unresolved reference
+# fails the run before Xcode, and uploads nothing.
+# Vendored files (byte-identical, verified by sha256):  scripts/ios-fleet/ship-testflight.sh,
+# asc-api.mjs, asc-key.mjs, shared-build.mjs, version-plan.mjs, ExportOptions-appstore.plist,
+# ExportOptions-export-ipa.plist, ios-stage-asc-key.sh and ios-appstore-gm-prepare.sh come
+# from Simple-With-Us/ContactLogo at commit 5f6c81115c110b6739e14a3fd45c85a068c25c8b
+# (scripts/ios-fleet last changed in 7b8305fab6ce8bf641520b6d614ae5ec339447ae).  The
+# one vendored file that differs from its source is scripts/ios-fleet/apps.json, which is
+# that file plus the muster row.  scripts/ios-fleet/publish-ios-versions.sh is this
+# repository's canonical copy and is not vendored from anywhere.
+# scripts/ios-fleet/load-ship-secrets.mjs and its test are this repository's own, not
+# vendored.
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: 'Planned 12-digit merge-timestamp build (leave empty to plan it on the runner)'
+        required: false
+        type: string
+      export_only:
+        description: 'Archive + export the IPA only; do not upload (signing check)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: muster-ios-ship
+  cancel-in-progress: false
+
+jobs:
+  ship:
+    name: TestFlight Archive + Upload
+    if: github.event.repository.fork == false
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
+    steps:
+      # Runs before checkout, so a dispatch with the switch off costs seconds and touches
+      # no Xcode tool, no credential and no App Store Connect endpoint.
+      - name: Ship Switch (Repository Variable MUSTER_IOS_SHIP_ENABLED)
+        id: gate
+        env:
+          SHIP_ENABLED: ${{ vars.MUSTER_IOS_SHIP_ENABLED }}
+        run: |
+          set -euo pipefail
+          reasons=""
+          if [ "${SHIP_ENABLED:-}" != "true" ]; then
+            reasons="repository variable MUSTER_IOS_SHIP_ENABLED is '${SHIP_ENABLED:-unset}' and must be exactly \"true\""
+          fi
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            reasons="${reasons:+$reasons; }this run was dispatched from $GITHUB_REF and ships only from refs/heads/main"
+          fi
+          if [ -z "$reasons" ]; then
+            echo "should_ship=1" >> "$GITHUB_OUTPUT"
+            echo "MUSTER_IOS_SHIP_ENABLED is true on refs/heads/main; this run may archive, export and upload."
+            exit 0
+          fi
+          echo "should_ship=0" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Muster iOS ship is off::Nothing was archived, exported or uploaded: $reasons."
+          {
+            echo "### Muster iOS TestFlight ship"
+            echo
+            echo "- Nothing was archived, exported or uploaded."
+            echo "- Reason: $reasons."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout
+        if: steps.gate.outputs.should_ship == '1'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The What to Test notes read `git log <last-ship>..HEAD` and the ship gate
+          # compares HEAD with the last shipped sha, so a depth-1 checkout is not enough.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A hosted runner starts with an empty home.  Without this state the script's rate
+      # gate and same-HEAD skip would see "no prior ship" on every run, and the notes
+      # would have no last-ship sha to diff from.
+      - name: Restore iOS Ship State
+        if: steps.gate.outputs.should_ship == '1'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ios-fleet
+          key: ios-fleet-muster-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ios-fleet-muster-${{ github.run_id }}-
+            ios-fleet-muster-
+
+      # The script keeps its archive and build-sequence locks as *.lockdir directories
+      # inside the cached state.  A run cancelled between mkdir and release would save its
+      # lock into the cache, and every later ship would wait out the lock timeout.
+      - name: Drop Stale Ship Locks From Restored State
+        if: steps.gate.outputs.should_ship == '1'
+        run: find "$HOME/.cache/ios-fleet" -maxdepth 1 -type d -name '*.lockdir' -exec rmdir {} + 2>/dev/null || true
+
+      - name: Assert Stable Xcode And A Non-Beta Host OS
+        if: steps.gate.outputs.should_ship == '1'
+        run: |
+          set -euo pipefail
+          echo "DEVELOPER_DIR=${DEVELOPER_DIR}"
+          xcodebuild -version
+          case "$DEVELOPER_DIR" in
+            *[Bb]eta*)
+              echo "::error::DEVELOPER_DIR resolves to a beta Xcode: $DEVELOPER_DIR"
+              exit 1
+              ;;
+          esac
+          if xcodebuild -version | grep -qi beta; then
+            echo "::error::xcodebuild reports a beta Xcode toolchain"
+            exit 1
+          fi
+          # Apple stamps BuildMachineOSBuild into the IPA; a beta host (26A5406e) is Invalid Binary.
+          os="$(sw_vers -productVersion)"
+          build="$(sw_vers -buildVersion)"
+          echo "macOS ${os} (${build})"
+          if echo "$build" | grep -Eq '[0-9][a-z]$'; then
+            echo "::error::macOS ${os} build ${build} is a beta host.  App Store rejects these as INVALID_BINARY."
+            exit 1
+          fi
+
+      - name: Install XcodeGen
+        if: steps.gate.outputs.should_ship == '1'
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            NONINTERACTIVE=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          fi
+          xcodegen --version
+
+      # The device spec includes project.yml and overrides the app and widget targets with
+      # the device identifiers and iphoneos.  The ship script is called with
+      # --skip-xcodegen so it never regenerates the simulator project over it.
+      - name: Generate The Device Project
+        if: steps.gate.outputs.should_ship == '1'
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/muster-ios"
+          xcodegen generate --spec project-device.yml
+          test -d MusterIOSDevice.xcodeproj
+
+      # Reads Infisical and writes the five names to the job environment, masked.  Any
+      # missing token, project id or value fails here:  before Xcode and before any upload.
+      - name: Load The Ship Credentials From Infisical
+        if: steps.gate.outputs.should_ship == '1'
+        env:
+          INFISICAL_FLEET_OPS_PROJECT_ID: ${{ secrets.INFISICAL_FLEET_OPS_PROJECT_ID }}
+          INFISICAL_ASC_READ_TOKEN: ${{ secrets.INFISICAL_ASC_READ_TOKEN }}
+          INFISICAL_MAC_CERTS_READ_TOKEN: ${{ secrets.INFISICAL_MAC_CERTS_READ_TOKEN }}
+        run: |
+          set +o xtrace
+          set -euo pipefail
+          node scripts/ios-fleet/load-ship-secrets.mjs
+
+      # ios-stage-asc-key.sh writes the private key to a mode-600 file and publishes only
+      # its path;  ios-appstore-gm-prepare.sh imports the Apple Distribution identity into
+      # a throwaway keychain and never prints a value.
+      - name: Stage The ASC Key And Import The Signing Identity
+        if: steps.gate.outputs.should_ship == '1'
+        run: |
+          set +o xtrace
+          set -euo pipefail
+          # ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, IOS_DIST_P12_BASE64 and IOS_DIST_P12_PASSWORD
+          # come from the loader step through the job environment.
+          printf '%s\n' "$ASC_KEY_P8" | bash "$GITHUB_WORKSPACE/scripts/ios-fleet/ios-stage-asc-key.sh"
+          ASC_KEY_PATH="$(sed -n 's/^ASC_KEY_PATH=//p' "$GITHUB_ENV" | tail -n 1)"
+          export ASC_KEY_PATH
+          bash "$GITHUB_WORKSPACE/scripts/ios-fleet/ios-appstore-gm-prepare.sh"
+
+      # A dispatch without a build plans one here, with the same read-only
+      # --plan-build-only the release workflows run, on the App Store Connect credential
+      # above.  It reads App Store Connect and writes nothing.
+      - name: Resolve The Release Build
+        id: build
+        if: steps.gate.outputs.should_ship == '1'
+        env:
+          BUILD_INPUT: ${{ inputs.build }}
+        run: |
+          set -euo pipefail
+          if [ -n "${BUILD_INPUT:-}" ]; then
+            [[ "$BUILD_INPUT" =~ ^[1-9][0-9]{11}$ ]] || { echo "::error::build input is not a 12-digit merge-timestamp build"; exit 1; }
+            build="$BUILD_INPUT"
+            echo "[ios-ship] release build from the dispatch input: $build"
+          else
+            echo "[ios-ship] no build input; planning it on this runner"
+            build="$(bash scripts/ios-fleet/ship-testflight.sh muster --repo-root "$GITHUB_WORKSPACE" --plan-build-only)"
+            [[ "$build" =~ ^[1-9][0-9]{11}$ ]] || { echo "::error::plan-build: malformed build '${build}'"; exit 1; }
+            echo "[ios-ship] planned release build: $build"
+          fi
+          echo "build=${build}" >> "$GITHUB_OUTPUT"
+
+      # Owner binding 2026-09-08:  What to Test is published on every upload.
+      # export_only=true archives and exports the IPA and uploads nothing.
+      - name: Ship Muster To TestFlight
+        id: ship_testflight
+        if: steps.gate.outputs.should_ship == '1'
+        env:
+          IOS_TF_RELEASE_NOTES: "1"
+          EXPORT_ONLY_INPUT: ${{ inputs.export_only }}
+          RELEASE_BUILD: ${{ steps.build.outputs.build }}
+        run: |
+          set +e
+          args=(--repo-root "$GITHUB_WORKSPACE" --build "$RELEASE_BUILD" --skip-xcodegen)
+          uploaded=false
+          if [ "${EXPORT_ONLY_INPUT:-false}" = "true" ]; then
+            echo "[ios-ship] export_only=true: archive + export the IPA, no upload"
+            args+=(--export-only)
+          fi
+          bash scripts/ios-fleet/ship-testflight.sh muster ${args[@]+"${args[@]}"}
+          ship_rc=$?
+          set -e
+          if [ "$ship_rc" -eq 0 ] && [ "${EXPORT_ONLY_INPUT:-false}" != "true" ]; then
+            uploaded=true
+          fi
+          echo "uploaded=${uploaded}" >> "$GITHUB_OUTPUT"
+          exit "$ship_rc"
+
+      - name: Ship Summary
+        if: ${{ always() && steps.gate.outputs.should_ship == '1' }}
+        env:
+          RELEASE_BUILD: ${{ steps.build.outputs.build }}
+          UPLOADED: ${{ steps.ship_testflight.outputs.uploaded }}
+          EXPORT_ONLY_INPUT: ${{ inputs.export_only }}
+        run: |
+          {
+            echo "### Muster iOS TestFlight"
+            echo
+            echo "- Build: \`${RELEASE_BUILD:-unknown}\`"
+            echo "- export_only input: \`${EXPORT_ONLY_INPUT:-false}\`"
+            echo "- Uploaded: \`${UPLOADED:-unknown}\`"
+            if [ "${UPLOADED:-false}" = "true" ]; then
+              echo "- What to Test notes: requested with IOS_TF_RELEASE_NOTES=1 and published by ship-testflight.sh on the uploaded build."
+            else
+              echo "- Nothing was uploaded, so no What to Test notes were published."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Drop Ship Locks Before Saving State
+        if: ${{ always() && steps.gate.outputs.should_ship == '1' }}
+        run: find "$HOME/.cache/ios-fleet" -maxdepth 1 -type d -name '*.lockdir' -exec rmdir {} + 2>/dev/null || true
+
+      # Saved even when the ship step failed or the run was cancelled, so a ship that
+      # uploaded and then failed still records its state.
+      - name: Save iOS Ship State
+        if: ${{ always() && steps.gate.outputs.should_ship == '1' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ios-fleet
+          key: ios-fleet-muster-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Remove Runner Signing Material
+        if: ${{ always() && steps.gate.outputs.should_ship == '1' }}
+        run: |
+          set +o xtrace
+          set -euo pipefail
+          security delete-keychain "$RUNNER_TEMP/app-signing.keychain-db" >/dev/null 2>&1 || true
+          rm -f "$RUNNER_TEMP/app-signing-kc-pass"
+          if [[ -n "${ASC_KEY_PATH:-}" && "$ASC_KEY_PATH" == "$RUNNER_TEMP"/asc-signing.*/AuthKey.p8 ]]; then
+            rm -rf "$(dirname "$ASC_KEY_PATH")"
+          fi
+          # altool staging copy (AuthKey_<KEY_ID>.p8); remove only the file this run staged.
+          if [[ -n "${ASC_KEY_ID:-}" ]]; then
+            rm -f "${HOME}/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          fi
