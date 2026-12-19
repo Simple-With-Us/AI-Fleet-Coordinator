@@ -5,7 +5,17 @@ import Observation
 @MainActor
 @Observable
 final class CompanionStore {
-    var snapshot: CompanionSnapshot
+    private var storedSnapshot: CompanionSnapshot
+    /// Bumped on every snapshot change, so a cached panel presentation is rebuilt once.
+    private var snapshotGeneration = 0
+    private var presentationCache: [PhoneDestination: CachedPresentation] = [:]
+    var snapshot: CompanionSnapshot {
+        get { storedSnapshot }
+        set {
+            storedSnapshot = newValue
+            snapshotGeneration &+= 1
+        }
+    }
     var theme: ThemeChoice
     private(set) var plan: ActionPlan?
     private(set) var secondTapArmed = false
@@ -39,8 +49,16 @@ final class CompanionStore {
     /// What the last refresh attempt said, shown until the next one.
     private(set) var refreshNotice: String?
     /// Set by the paired transport.  This build installs none, so a refresh only
-    /// re-reads what the phone already holds.
-    var refreshHandler: ((RefreshKind) -> Void)?
+    /// re-reads what the phone already holds.  The seam is async so the loading state
+    /// stays visible while a paired host answers.
+    var refreshHandler: ((RefreshKind) async -> Void)?
+
+    private struct CachedPresentation {
+        let generation: Int
+        let bucket: Int
+        let flags: Int
+        let value: PanelPresentation
+    }
 
     private struct ReceiptArchive: Codable {
         var receipts: [ActionReceipt]
@@ -114,9 +132,9 @@ final class CompanionStore {
         let stored = defaults.string(forKey: Self.themeKey)
         theme = ThemeChoice(rawValue: stored ?? "") ?? .light
         #if DEBUG
-        snapshot = .fixture
+        storedSnapshot = .fixture
         #else
-        snapshot = .disconnected
+        storedSnapshot = .disconnected
         #endif
         if let receiptArchiveURL {
             do {
@@ -350,7 +368,8 @@ final class CompanionStore {
     }
 
     /// One owner-asked read, gated by the design's read budget.  A refused ask changes
-    /// nothing but the notice.
+    /// nothing but the notice.  This synchronous form runs only what the phone can do
+    /// by itself; a paired transport answers through `refreshNow`.
     @discardableResult
     func refresh(_ kind: RefreshKind, at now: Date = Date()) -> RefreshBudget.Decision {
         let decision = budgets.attempt(kind, at: now)
@@ -359,30 +378,56 @@ final class CompanionStore {
             return decision
         }
         refreshNotice = nil
+        refreshLocally(kind, at: now)
+        return decision
+    }
+
+    /// The pull-to-refresh entry point, on the main actor.  The loading flag stays set
+    /// while a paired transport answers, so a panel can show that it is refreshing.
+    func refreshNow(_ kind: RefreshKind) async {
+        let now = Date()
+        let decision = budgets.attempt(kind, at: now)
+        guard decision.isAllowed else {
+            refreshNotice = Self.refusedRefreshMessage(kind, nextAllowedAt: decision.nextAllowedAt)
+            return
+        }
+        refreshNotice = nil
+        guard let refreshHandler else {
+            refreshLocally(kind, at: now)
+            return
+        }
         isRefreshing = true
         defer { isRefreshing = false }
-        if let refreshHandler {
-            refreshHandler(kind)
-        } else if let offer = snapshot.allOffers.first(where: { $0.id == kind.rawValue }) {
+        await refreshHandler(kind)
+    }
+
+    private func refreshLocally(_ kind: RefreshKind, at now: Date) {
+        if let offer = snapshot.allOffers.first(where: { $0.id == kind.rawValue }) {
             begin(offer)
         } else {
             refreshReportAges(at: now)
             refreshNotice = CompanionEngine.noBridge
         }
-        return decision
-    }
-
-    /// The pull-to-refresh entry point, on the main actor.
-    func refreshNow(_ kind: RefreshKind) async {
-        refresh(kind, at: Date())
     }
 
     /// What one panel screen shows right now: its rows, its state and its banner.
+    /// Built once per snapshot change, 30-second clock bucket and state flags, so a
+    /// re-render does not rebuild the panel index.
     func presentation(for destination: PhoneDestination, at now: Date) -> PanelPresentation {
-        PanelPresentation(
+        let bucket = Int(now.timeIntervalSince1970 / 30)
+        let flags = (isRefreshing ? 1 : 0) | (lastFetchFailed ? 2 : 0) | (restoredFromCache ? 4 : 0)
+        if let cached = presentationCache[destination],
+           cached.generation == snapshotGeneration, cached.bucket == bucket, cached.flags == flags {
+            return cached.value
+        }
+        let made = PanelPresentation(
             rows: snapshot.rows(for: destination), isLoading: isRefreshing,
             lastFetchFailed: lastFetchFailed, restoredFromCache: restoredFromCache, now: now
         )
+        presentationCache[destination] = CachedPresentation(
+            generation: snapshotGeneration, bucket: bucket, flags: flags, value: made
+        )
+        return made
     }
 
     private static func refusedRefreshMessage(_ kind: RefreshKind, nextAllowedAt: Date?) -> String {
