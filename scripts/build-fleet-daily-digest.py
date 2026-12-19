@@ -669,7 +669,7 @@ REPO_APP_ICON: dict[str, str] = {
     "Personal-Site": "agent-logos/app-ps.png",  # Jay's headshot for jays.services
     "BotFleet": "agent-logos/app-bf.png",  # BotFleet app icon
     "HogHunter": "agent-logos/app-hh.png",
-    "Clutch": "agent-logos/app-clutch.png",
+    "Clutch": "agent-logos/app-clutch.svg",
     "codecaps": "agent-logos/app-cc.png",
     "AI-Fleet-Coordinator": "agent-logos/app-afc.png",
     "FleetLink": "agent-logos/app-fl.png",  # FleetLink iOS app icon (chain + bolt)
@@ -1525,11 +1525,13 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light" />
   <title>Jay's Daily Log</title>
   <link rel="icon" type="image/png" href="agent-logos/app-afc.png" />
   <link rel="icon" type="image/webp" href="agent-logos/app-afc-dark.webp" media="(prefers-color-scheme: dark)" />
   <style>
     :root {{
+      color-scheme: only light;
       --bg: #f4f6f9;
       --card: #ffffff;
       --text: #1a2332;
@@ -1726,23 +1728,6 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
     .legend-item .legend-label {{ color: var(--muted); }}
     .legend .agent {{ width: 1.15rem; height: 1.15rem; }}
     .agent.agent-text {{ width: auto; min-width: 1.15rem; padding: 0 0.3rem; font-size: 0.65rem; color: var(--text); }}
-    @media (prefers-color-scheme: dark) {{
-      :root {{
-        --bg: #0f172a;
-        --card: #1e293b;
-        --text: #e2e8f0;
-        --muted: #94a3b8;
-        --link: #7dd3fc;
-        --border: #334155;
-      }}
-      h1 {{ color: #f1f5f9; }}
-      li:nth-child(even) {{ background: #0f172a; }}
-      code {{ background: #334155; color: #e2e8f0; }}
-      .repo.repo-with-icon {{ background: #0f172a; color: #e2e8f0; }}
-      .repo-app-icon {{ background: #0f172a; }}
-      .agent {{ background: #0f172a; }}
-      .legend-heading {{ color: #cbd5e1; }}
-    }}
   </style>
 </head>
 <body>
