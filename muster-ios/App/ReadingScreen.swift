@@ -13,49 +13,61 @@ struct PanelScreen: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { tick in
-            let presentation = store.presentation(for: destination, at: tick.date)
-            // One pass over the panel's rows answers the filter, the lookup and the order.
-            let visible = presentation.index.matching(query.wrappedValue)
             List {
-                ConnectionLine(snapshot: store.snapshot)
-                RefreshNotice(store: store)
-                // The empty view below already carries the empty message.
-                if let banner = presentation.banner, presentation.state != .empty {
-                    PanelBanner(state: presentation.state, text: banner)
-                }
-                evidenceLinks
-                if presentation.rows.isEmpty {
-                    ContentUnavailableView("No Readings", systemImage: destination.systemImage,
-                        description: Text(store.snapshot.connection == .disconnected
-                            ? "No host is connected." : "This source has not reported any readings."))
-                } else if visible.isEmpty {
-                    ContentUnavailableView.search(text: query.wrappedValue)
-                } else {
-                    Section {
-                        ForEach(visible) { row in
-                            ReadingLink(key: ReadingKey(destination, row.id), row: row, now: tick.date)
-                        }
-                    } header: {
-                        MusterSectionHeader(destination.sourceLine)
-                    }
-                }
+                panelContent(store.presentation(for: destination, at: tick.date), now: tick.date)
             }
             .refreshable { await store.refreshNow(destination.refreshKind) }
         }
         .searchable(text: query, prompt: "Filter \(destination.title)")
         .navigationTitle(destination.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            let pinned = preferences.pins.contains(destination.id)
+        .toolbar { toolbarItems }
+    }
+
+    /// The panel's rows and their states, kept out of `body` so every expression stays
+    /// small enough for the type checker to resolve.
+    @ViewBuilder private func panelContent(_ presentation: PanelPresentation, now: Date) -> some View {
+        // One pass over the panel's rows answers the filter, the lookup and the order.
+        let visible = presentation.index.matching(query.wrappedValue)
+        ConnectionLine(snapshot: store.snapshot)
+        RefreshNotice(store: store)
+        // The empty view below already carries the empty message.
+        if let banner = presentation.banner, presentation.state != .empty {
+            PanelBanner(state: presentation.state, text: banner)
+        }
+        evidenceLinks
+        if presentation.rows.isEmpty {
+            ContentUnavailableView("No Readings", systemImage: destination.systemImage,
+                description: Text(store.snapshot.connection == .disconnected
+                    ? "No host is connected." : "This source has not reported any readings."))
+        } else if visible.isEmpty {
+            ContentUnavailableView.search(text: query.wrappedValue)
+        } else {
+            Section {
+                ForEach(visible) { row in
+                    ReadingLink(key: ReadingKey(destination, row.id), row: row, now: now)
+                }
+            } header: {
+                MusterSectionHeader(destination.sourceLine)
+            }
+        }
+    }
+
+    private var pinned: Bool { preferences.pins.contains(destination.id) }
+
+    @ToolbarContentBuilder private var toolbarItems: some ToolbarContent {
+        // A button with a modifier is not toolbar content on its own, so each control
+        // sits in its own item.
+        ToolbarItem(placement: .topBarTrailing) {
             Button {
                 preferences.toggle(destination)
             } label: {
                 Label(pinned ? "Unpin From Overview" : "Pin to Overview", systemImage: pinned ? "pin.fill" : "pin")
             }
             .accessibilityLabel(pinned ? "Unpin From Overview" : "Pin to Overview")
-            ToolbarItem(placement: .topBarTrailing) {
-                RefreshButton(store: store, kind: destination.refreshKind)
-            }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            RefreshButton(store: store, kind: destination.refreshKind)
         }
     }
 
@@ -91,47 +103,54 @@ struct ReadingScreen: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 15)) { tick in
-            let row = store.snapshot.reading(key)
-            // The reading answers for itself, in the words every panel uses: its own
-            // freshness, the saved copy and the last check that failed.
-            let presentation = PanelPresentation(
-                rows: row.map { [$0] } ?? [], isLoading: store.isRefreshing,
-                lastFetchFailed: store.lastFetchFailed, restoredFromCache: store.restoredFromCache,
-                now: tick.date
-            )
             List {
-                ConnectionLine(snapshot: store.snapshot)
-                RefreshNotice(store: store)
-                if let row = row {
-                    // A reading that is gone answers with the unavailable content below,
-                    // so the panel's own empty banner would only repeat it.
-                    if let banner = presentation.banner {
-                        PanelBanner(state: presentation.state, text: banner)
-                    }
-                    subject(row, at: tick.date)
-                    ReceiptStorageNotice(store: store)
-                    actions(row, at: tick.date)
-                    evidence(row)
-                    links(row, at: tick.date)
-                } else {
-                    ContentUnavailableView("Reading No Longer Available", systemImage: "rectangle.slash",
-                        description: Text("Return to the list to see the latest report."))
-                }
+                detailContent(row: store.snapshot.reading(key), now: tick.date)
             }
             .accessibilityIdentifier("reading.list")
             .refreshable { await store.refreshNow(key.panel.refreshKind) }
         }
         .navigationTitle(key.panel.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                RefreshButton(store: store, kind: key.panel.refreshKind)
+        .toolbar { toolbarItems }
+    }
+
+    /// The reading and its states, kept out of `body` so every expression stays small
+    /// enough for the type checker to resolve.
+    @ViewBuilder private func detailContent(row: ReadingRow?, now: Date) -> some View {
+        // The reading answers for itself, in the words every panel uses: its own
+        // freshness, the saved copy and the last check that failed.
+        let presentation = PanelPresentation(
+            rows: row.map { [$0] } ?? [], isLoading: store.isRefreshing,
+            lastFetchFailed: store.lastFetchFailed, restoredFromCache: store.restoredFromCache,
+            now: now
+        )
+        ConnectionLine(snapshot: store.snapshot)
+        RefreshNotice(store: store)
+        if let row = row {
+            // A reading that is gone answers with the unavailable content below,
+            // so the panel's own empty banner would only repeat it.
+            if let banner = presentation.banner {
+                PanelBanner(state: presentation.state, text: banner)
             }
-            // The number pad has no return key, so the field needs its own way out.
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Done") { editingWeight = false }
-            }
+            subject(row, at: now)
+            ReceiptStorageNotice(store: store)
+            actions(row, at: now)
+            evidence(row)
+            links(row, at: now)
+        } else {
+            ContentUnavailableView("Reading No Longer Available", systemImage: "rectangle.slash",
+                description: Text("Return to the list to see the latest report."))
+        }
+    }
+
+    @ToolbarContentBuilder private var toolbarItems: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            RefreshButton(store: store, kind: key.panel.refreshKind)
+        }
+        // The number pad has no return key, so the field needs its own way out.
+        ToolbarItemGroup(placement: .keyboard) {
+            Spacer()
+            Button("Done") { editingWeight = false }
         }
     }
 

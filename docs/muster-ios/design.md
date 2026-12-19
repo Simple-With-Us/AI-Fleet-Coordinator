@@ -549,7 +549,7 @@ Server logs are jay-writable, so they are records, not evidence, against server 
 - **CI:**  `.github/workflows/muster-ios.yml` on GitHub-hosted `macos-latest`, never a local Mac runner:  `swift test`, the spec's vectors in Swift and Python, a stale-project check, an unsigned simulator build, unit tests, screenshots.
 - **Screenshots:**  a Screenshots configuration (never Release) loads `MusterTests/Fixtures/`;  a test asserts Release has no fixture path.  `xcrun simctl io booted screenshot` on discovered iPhone and iPad simulators, light theme, baselines.
 - **TestFlight:**  `.github/workflows/muster-ios-ship.yml` on CodeCaps' pattern, `scripts/ios-fleet/ship-testflight.sh` vendored byte-identical, rows in `apps.json` and `testflight-apps.json`, internal testers only.
-- **Versions:**  `0.1.0`, the fleet's paired merge-timestamp builds with `pairedBundleId: services.jays.Muster`;  the ship pull request reconciles the Mac README's UTC rule with the paired America/Chicago rule.
+- **Versions:**  `1.0.0`, the fleet's paired merge-timestamp builds with `pairedBundleId: services.jays.Muster`;  the ship pull request reconciles the Mac README's UTC rule with the paired America/Chicago rule.
 
 ## 7.  Phased Plan
 
