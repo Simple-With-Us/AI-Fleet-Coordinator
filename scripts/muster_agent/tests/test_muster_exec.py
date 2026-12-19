@@ -208,6 +208,26 @@ class MusterExecutorTests(unittest.TestCase):
             )
             self.assertEqual(cancelled["delivery"], "cancelled")
 
+            # 4. Unauthorized device job is refused on the Hub (stops redelivery).
+            rogue_pub = test_private_key("device B approval").public_key()
+            rogue_device_id = "d-" + muster_pub.key_fingerprint(rogue_pub)[:24]
+            transport.register_device(rogue_device_id, muster_pub.key_fingerprint(rogue_pub))
+            transport.submit_recoverable_job(
+                device_id=rogue_device_id,
+                request_id="40" * 16,
+                executor_id="server-exec",
+                job_class="change job",
+                blob=b"rogue-payload",
+                result_token="5" * 64,
+            )
+            step4 = executor.process_one()
+            assert step4 is not None
+            self.assertEqual(step4.status, "unauthorized_device")
+            refused = transport.fetch_recoverable_result(
+                request_id="40" * 16, device_id=rogue_device_id, result_token="5" * 64
+            )
+            self.assertEqual(refused["delivery"], "cancelled")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -335,11 +335,23 @@ class MusterExecutor:
 
         device = self._load_authorized_device(device_id)
         if device is None:
+            self.transport.refuse_recoverable_job(
+                request_id=request_id,
+                device_id=device_id,
+                executor_id=self.executor_id,
+                claim_token=claim_token,
+            )
             return ExecStepResult(
                 status="unauthorized_device", request_id=request_id, device_id=device_id
             )
         keys = self._device_keys(device)
         if keys is None:
+            self.transport.refuse_recoverable_job(
+                request_id=request_id,
+                device_id=device_id,
+                executor_id=self.executor_id,
+                claim_token=claim_token,
+            )
             return ExecStepResult(
                 status="unauthorized_device", request_id=request_id, device_id=device_id
             )
