@@ -1,26 +1,12 @@
 import MusterKit
 import SwiftUI
+import UIKit
 
 struct StatusLabel: View {
     let state: ReadingState
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Image(systemName: state.systemImage)
-                .foregroundStyle(color)
-                .accessibilityHidden(true)
-            Text(state.title)
-                .foregroundStyle(.primary)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var color: Color {
-        switch state {
-        case .healthy: return .green
-        case .attention: return .orange
-        case .unavailable: return .secondary
-        }
+        StatusPill(style: MusterStatusStyle(state))
     }
 }
 
@@ -31,20 +17,9 @@ struct ReadingLine: View {
     let source: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.headline)
-            StatusLabel(state: state).font(.subheadline.weight(.medium))
-            Text(detail)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Text(source)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        MusterRow(title: title, detail: detail, metadata: source) {
+            StatusPill(style: MusterStatusStyle(state))
         }
-        .padding(.vertical, 4)
-        .frame(minHeight: 44, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -54,15 +29,15 @@ struct OfferButton: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
                 Text(offer.title).foregroundStyle(.tint)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(reason)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(MusterColor.metadata)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, MusterSpacing.small)
             .frame(minHeight: 44, alignment: .leading)
         }
         .buttonStyle(.plain)
@@ -85,7 +60,7 @@ struct PanelBanner: View {
     var body: some View {
         Label(text, systemImage: symbol)
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(MusterColor.metadata)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
     }
@@ -109,9 +84,68 @@ struct RefreshNotice: View {
         if let notice = store.refreshNotice {
             Label(notice, systemImage: "clock.badge.exclamationmark")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(MusterColor.metadata)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .combine)
         }
+    }
+}
+
+/// The Refresh control every screen with a read verb shares.  It shows progress while a
+/// read runs and stays disabled while the phone cannot start one.  A refused or
+/// budgeted ask still runs, and the refresh notice says when the next one is allowed.
+struct RefreshButton: View {
+    let store: CompanionStore
+    let kind: RefreshKind
+
+    var body: some View {
+        Button {
+            Task { await store.refreshNow(kind) }
+        } label: {
+            if store.refreshInFlight {
+                ProgressView()
+            } else {
+                Label("Refresh", systemImage: "arrow.clockwise")
+            }
+        }
+        .accessibilityLabel("Refresh")
+        .disabled(!store.canRefresh)
+    }
+}
+
+/// The text an action or a read produced, in a sheet that scrolls, selects and copies it.
+/// The store builds `resultText` and `ephemeral`; this sheet only shows them.
+struct ResultLogSheet: View {
+    let store: CompanionStore
+
+    private var text: String {
+        [store.resultText, store.ephemeral].compactMap { $0 }.joined(separator: "\n\n")
+    }
+
+    /// The store keeps a read's log text apart from its summary, so the sheet names
+    /// which of the two it is showing rather than naming the app.
+    private var title: String { store.ephemeral == nil ? "Action Result" : "Log Output" }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                Text(text)
+                    .font(.callout.monospaced())
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(MusterSpacing.large)
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Copy") { UIPasteboard.general.string = text }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { store.dismissResult() }
+                }
+            }
+        }
+        .privacySensitive()
     }
 }
