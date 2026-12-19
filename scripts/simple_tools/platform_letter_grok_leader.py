@@ -722,7 +722,9 @@ def install(opts: PL.InstallOptions, env: Mapping[str, str], stdout: TextIO) -> 
     # A Mac command stays without --location (darwin infers mac).  The server command must name server, or a linux
     # hook runs as a ?? chat.
     where = "server" if opts.location == "server" else ""
-    code = PL.install_json_hooks(installer(env), dataclasses.replace(opts, location=where), env, buf)
+    code = PL.install_json_hooks(
+        installer(env), dataclasses.replace(opts, location=where), env, buf
+    )
     answer = _last_json(buf.getvalue())
     if answer is None:
         stdout.write(buf.getvalue())
