@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh Muster spool snapshots periodically (user timer template)
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+RandomizedDelaySec=10s
+Unit=muster-spool.service
+
+[Install]
+WantedBy=timers.target

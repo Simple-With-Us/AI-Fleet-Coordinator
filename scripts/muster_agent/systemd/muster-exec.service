@@ -1,0 +1,39 @@
+[Unit]
+Description=Muster Server Executor (long-polling recoverable jobs)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=muster-exec
+Group=muster-exec
+WorkingDirectory=/var/lib/muster-exec
+Environment=MUSTER_EXECUTOR_ID=server-exec
+Environment=MUSTER_ETC_DIR=/etc/muster
+Environment=MUSTER_STORED_LIST=/var/lib/muster-exec/trust-list.json
+Environment=MUSTER_LEDGER_DB=/var/lib/muster-exec/delivery-ledger.sqlite3
+Environment=MUSTER_EXEC_AGREEMENT_KEY_PEM=/var/lib/muster-exec/agreement.pem
+Environment=MUSTER_HELPER_SCRIPT=/usr/local/lib/muster-agent/helper-forced-command
+# Runtime bearer token synced into tmpfs from Infisical via scoped service token.
+EnvironmentFile=/run/muster/muster-exec.env
+ExecStart=/usr/bin/python3 -I -m muster_agent.muster_exec_cli --poll
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+MemoryDenyWriteExecute=yes
+UMask=0077
+ReadOnlyPaths=/etc/muster
+ReadWritePaths=/var/lib/muster-exec
+
+[Install]
+WantedBy=multi-user.target

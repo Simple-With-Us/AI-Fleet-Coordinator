@@ -1,0 +1,33 @@
+[Unit]
+Description=Muster Server Publisher (single pass)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=muster-pub
+Group=muster-pub
+WorkingDirectory=/var/lib/muster-pub
+Environment=MUSTER_PUBLISHER_ID=server-pub
+Environment=MUSTER_SPOOL_DIR=/var/lib/muster/spool
+Environment=MUSTER_ETC_DIR=/etc/muster
+Environment=MUSTER_STORED_LIST=/var/lib/muster-pub/trust-list.json
+Environment=MUSTER_PUB_SIGNING_KEY_PEM=/var/lib/muster-pub/publisher.pem
+# Runtime bearer token synced into tmpfs from Infisical via scoped service token.
+EnvironmentFile=/run/muster/muster-pub.env
+ExecStart=/usr/bin/python3 -I -m muster_agent.muster_pub_cli --once
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+MemoryDenyWriteExecute=yes
+UMask=0077
+ReadOnlyPaths=/etc/muster /var/lib/muster/spool
+ReadWritePaths=/var/lib/muster-pub
