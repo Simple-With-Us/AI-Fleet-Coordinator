@@ -142,7 +142,8 @@ class PublicActivityTests(unittest.TestCase):
                 agents, clean = digest.extract_agents_and_clean(title)
                 self.assertEqual(agents, expected)
                 self.assertEqual(clean, "Refresh public feed")
-        fallback = digest.agent_icons_html(["opencode"])
+        with patch.object(digest, "logo_file", return_value=""):
+            fallback = digest.agent_icons_html(["opencode"])
         self.assertIn("OpenCode</span>", fallback)
         self.assertNotIn("<img", fallback)
         for title in (
@@ -383,7 +384,7 @@ class PublicActivityTests(unittest.TestCase):
         self.assertIn('<section class="day"', rendered)
         self.assertIn('id="2026-09-26"', rendered)
 
-    def test_html_links_underlined_focus_visible_and_dark_mode(self) -> None:
+    def test_html_links_underlined_focus_visible_and_light_page(self) -> None:
         rendered = digest.build_html(
             [],
             datetime(2026, 9, 27, tzinfo=UTC),
@@ -391,8 +392,20 @@ class PublicActivityTests(unittest.TestCase):
             "https://example.com",
         )
         self.assertIn("a:focus-visible", rendered)
-        self.assertIn("prefers-color-scheme: dark", rendered)
+        self.assertIn("color-scheme: only light", rendered)
+        self.assertNotIn("@media (prefers-color-scheme", rendered)
         self.assertNotIn("text-decoration: none", rendered)
+
+    def test_refreshed_seat_and_clutch_logos_resolve(self) -> None:
+        for slug in ("muse", "muse-assist", "ag", "gemini", "opencode", "zcode", "fx", "amp", "kimi", "sentry", "app-clutch"):
+            with self.subTest(slug=slug):
+                self.assertEqual(digest.logo_file(slug), f"{slug}.svg")
+                self.assertIn(f'src="agent-logos/{slug}.svg"', digest.agent_legend_html())
+        self.assertNotEqual(
+            (digest.LOGO_DIR / "ag.svg").read_bytes(),
+            (digest.LOGO_DIR / "gemini.svg").read_bytes(),
+        )
+        self.assertIn('src="agent-logos/app-clutch.svg"', digest.repo_legend_html())
 
     def test_build_output_only_referenced_logo_basenames(self) -> None:
         day = date(2026, 9, 26)
