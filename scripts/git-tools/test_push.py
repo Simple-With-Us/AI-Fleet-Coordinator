@@ -168,6 +168,10 @@ class FakeRelay:
         raw = base64.b64decode(args["content_b64"], validate=True)
         if len(raw) > 700 * 1024:
             self.refuse("gr_wf_git_blob_create", reason="bad_request_invalid_blob_content")
+        if len(raw) > 40000 and args.get("allow_large_text") is not True:
+            # The hosted front cannot verify a receipt outside the default 40,000-byte class unless the call
+            # names the large class, and reports such a write as outcome_unknown.
+            self.refuse("gr_wf_git_blob_create", code="outcome_unknown", unknown=True)
         return {
             "blob": {
                 "sha": git(self.bare, "hash-object", "-w", "--stdin", stdin=raw),
@@ -690,6 +694,15 @@ class Refusals(PushCase):
         self.assertEqual(
             (entry["path"], "sha" in entry, "text" in entry), ("logo.png", True, False)
         )
+
+    def test_a_binary_file_over_the_default_class_names_the_large_class(self):
+        self.write("icon.png", b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 200)
+        self.commit("Add an icon")
+        code, _out, err = self.push()
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(self.tree(self.relay.head("feature"), self.bare), self.tree("HEAD"))
+        blobs = self.relay.named("gr_wf_git_blob_create")
+        self.assertEqual([blob.get("allow_large_text") for blob in blobs], [True])
 
     def test_a_binary_file_over_the_limit_is_refused_by_name_before_any_write(self):
         self.write("big.bin", b"\x00" + b"\xff" * (G.PUSH_BINARY_BYTES + 1))

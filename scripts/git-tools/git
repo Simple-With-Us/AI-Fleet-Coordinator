@@ -3550,12 +3550,19 @@ def cmd_push(tools: dict, a, bearer: str, seat: str, deadline: float) -> int:
             if plan["batches"]:
                 built = plan["base"]
                 for new in (f for files, _large in plan["batches"] for f in files if "bin" in f):
-                    # A binary file is made as a blob first, then named by sha in the tree call.
+                    # A binary file is made as a blob first, then named by sha in the tree call.  The large
+                    # class is named for every binary blob:  the hosted front verifies a blob receipt against
+                    # the 40,000-byte default class unless the call names the large class, for binary as well
+                    # as for text, and reports a larger binary's write as outcome_unknown without it.
                     made_blob = _push_step(
                         label,
                         lambda: call(
                             "gr_wf_git_blob_create",
-                            {"repo": repo, "content_b64": base64.b64encode(new["bin"]).decode("ascii")},
+                            {
+                                "repo": repo,
+                                "content_b64": base64.b64encode(new["bin"]).decode("ascii"),
+                                "allow_large_text": True,
+                            },
                         ),
                         paths=[new["path"]],
                     )
