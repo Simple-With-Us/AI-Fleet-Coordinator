@@ -18,6 +18,6 @@ let package = Package(
         .target(name: "MusterKit"),
         .target(name: "MusterRemote", dependencies: [.product(name: "Crypto", package: "swift-crypto")]),
         .testTarget(name: "MusterKitTests", dependencies: ["MusterKit"]),
-        .testTarget(name: "MusterRemoteTests", dependencies: ["MusterRemote"]),
+        .testTarget(name: "MusterRemoteTests", dependencies: ["MusterRemote", "MusterKit"]),
     ]
 )

@@ -16,6 +16,7 @@ targets:
     dependencies:
       - target: MusterIOS
       - package: MusterKit
+        product: MusterKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: services.jays.Muster.ios.ci.WidgetTests

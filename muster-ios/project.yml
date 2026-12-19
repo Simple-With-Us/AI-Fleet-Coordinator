@@ -18,6 +18,9 @@ targets:
     sources: [App]
     dependencies:
       - package: MusterKit
+        product: MusterKit
+      - package: MusterKit
+        product: MusterRemote
       - target: MusterWidgets
         embed: true
     settings:
@@ -41,6 +44,7 @@ targets:
     sources: [Widgets]
     dependencies:
       - package: MusterKit
+        product: MusterKit
     info:
       path: .build/MusterWidgets-Info.plist
       properties:
