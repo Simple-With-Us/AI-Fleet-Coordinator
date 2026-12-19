@@ -93,7 +93,11 @@ def srgb_to_linear(channel):
 
 def luminance(components):
     red, green, blue = (int(components[name], 16) for name in ("red", "green", "blue"))
-    return 0.2126 * srgb_to_linear(red) + 0.7152 * srgb_to_linear(green) + 0.0722 * srgb_to_linear(blue)
+    return (
+        0.2126 * srgb_to_linear(red)
+        + 0.7152 * srgb_to_linear(green)
+        + 0.0722 * srgb_to_linear(blue)
+    )
 
 
 def contrast(first, second):
@@ -133,7 +137,9 @@ class AppIconAssetTests(unittest.TestCase):
 
     def test_the_three_icons_are_different_artwork(self):
         folder, images = self.entries()
-        contents = {appearance_key(entry): (folder / entry["filename"]).read_bytes() for entry in images}
+        contents = {
+            appearance_key(entry): (folder / entry["filename"]).read_bytes() for entry in images
+        }
         self.assertEqual(len(set(contents.values())), len(contents))
 
     def test_the_tinted_icon_is_a_luminance_mask(self):
@@ -158,9 +164,13 @@ class ColorAssetTests(unittest.TestCase):
             self.assertEqual(entry["color"]["color-space"], "srgb")
             dark = appearance_key(entry) == "dark"
             ratio = contrast(rgb_of(entry), BLACK if dark else WHITE)
-            self.assertGreaterEqual(ratio, 4.5, "%r accent is %.2f:1" % (entry.get("appearances"), ratio))
+            self.assertGreaterEqual(
+                ratio, 4.5, "%r accent is %.2f:1" % (entry.get("appearances"), ratio)
+            )
             if is_high_contrast(entry):
-                self.assertGreaterEqual(ratio, 7.0, "the increased-contrast accent is not more legible")
+                self.assertGreaterEqual(
+                    ratio, 7.0, "the increased-contrast accent is not more legible"
+                )
 
     def test_the_launch_background_matches_the_grouped_background(self):
         entries = color_entries("LaunchBackground")

@@ -66,7 +66,12 @@ def main():
         if appearance == "tinted":
             art = tinted(art)
         art.save(folder / filename, optimize=True)
-        entry = {"filename": filename, "idiom": "universal", "platform": "ios", "size": f"{SIZE}x{SIZE}"}
+        entry = {
+            "filename": filename,
+            "idiom": "universal",
+            "platform": "ios",
+            "size": f"{SIZE}x{SIZE}",
+        }
         if appearance:
             entry["appearances"] = [{"appearance": "luminosity", "value": appearance}]
         images.append(entry)
