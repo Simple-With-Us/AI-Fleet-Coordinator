@@ -397,7 +397,19 @@ class PublicActivityTests(unittest.TestCase):
         self.assertNotIn("text-decoration: none", rendered)
 
     def test_refreshed_seat_and_clutch_logos_resolve(self) -> None:
-        for slug in ("muse", "muse-assist", "ag", "gemini", "opencode", "zcode", "fx", "amp", "kimi", "sentry", "app-clutch"):
+        for slug in (
+            "muse",
+            "muse-assist",
+            "ag",
+            "gemini",
+            "opencode",
+            "zcode",
+            "fx",
+            "amp",
+            "kimi",
+            "sentry",
+            "app-clutch",
+        ):
             with self.subTest(slug=slug):
                 self.assertEqual(digest.logo_file(slug), f"{slug}.svg")
                 self.assertIn(f'src="agent-logos/{slug}.svg"', digest.agent_legend_html())
