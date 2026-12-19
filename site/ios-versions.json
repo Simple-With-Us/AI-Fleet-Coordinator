@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-19T05:06:19Z",
+  "updatedAt": "2026-12-19T07:19:52Z",
   "apps": {
     "app.botfleet": {
       "marketingVersion": "1.0.29",
@@ -93,7 +93,7 @@
     },
     "app.botfleet.ios": {
       "marketingVersion": "0.1.0",
-      "build": "202612182257",
+      "build": "202612190106",
       "appleId": 6820175685,
       "displayName": "BotFleet"
     },

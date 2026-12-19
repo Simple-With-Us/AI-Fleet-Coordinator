@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-19 00:31 CST · timezone America/Chicago_
+_Generated 2026-12-19 02:05 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -8,6 +8,19 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **HTML:** https://simple-with-us.github.io/AI-Fleet-Coordinator/
 - **ICS (daily outline):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/daily-digest.ics
 - **ICS (per-commit activity):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/agent-activity.ics
+
+## 2026-12-19
+
+*2 PRs merged · 0 issues opened · 1 issues closed*
+
+### Merged PRs
+
+- **AFC** [#3184](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3184): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **BF** `Codex` [#2524](https://github.com/Simple-With-Us/BotFleet/pull/2524): Start a New Conversation From the Mac Composer _(by jaywedgeworth22)_
+
+### Issues closed
+
+- **BF** `Codex` [BF-2877](https://linear.app/simple-with-us/issue/BF-2877/recognize-typed-new-in-standalone-mac-bot-conversations): Recognize Typed /new in Standalone Mac Bot Conversations
 
 ## 2026-12-18
 
