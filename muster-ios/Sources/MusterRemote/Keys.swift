@@ -221,6 +221,7 @@ public struct ECDSASignature: Equatable, Sendable {
 public enum MusterMessagePrefix {
     public static let trustList = Array("muster-trust-list/1\n".utf8)
     public static let countersignature = Array("muster-trust-countersign/1\n".utf8)
+    public static let reading = Array("muster-reading/1\n".utf8)
     public static let signedPlan = Array("muster-signed-plan/1\n".utf8)
     public static let signedResult = Array("muster-signed-result/1\n".utf8)
     public static let signedRefusal = Array("muster-signed-refusal/1\n".utf8)
