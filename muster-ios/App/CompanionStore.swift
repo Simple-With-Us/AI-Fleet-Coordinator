@@ -5,7 +5,17 @@ import Observation
 @MainActor
 @Observable
 final class CompanionStore {
-    var snapshot: CompanionSnapshot
+    private var storedSnapshot: CompanionSnapshot
+    /// Bumped on every snapshot change, so a cached panel presentation is rebuilt once.
+    private var snapshotGeneration = 0
+    private var presentationCache: [PhoneDestination: CachedPresentation] = [:]
+    var snapshot: CompanionSnapshot {
+        get { storedSnapshot }
+        set {
+            storedSnapshot = newValue
+            snapshotGeneration &+= 1
+        }
+    }
     var theme: ThemeChoice
     private(set) var plan: ActionPlan?
     private(set) var secondTapArmed = false
@@ -20,6 +30,8 @@ final class CompanionStore {
     private var reportSession: UUID?
     let defaults: UserDefaults
     private let receiptArchiveURL: URL?
+    private let snapshotCache: SnapshotCaching
+    private var budgets = RefreshBudget()
     private let readReceiptArchive: (URL) throws -> Data?
     private let writeReceiptArchive: (Data, URL) throws -> Void
     private var persistedArchiveData: Data?
@@ -28,6 +40,25 @@ final class CompanionStore {
     private var spent: Set<String> = []
     private var fixtureReporter: FixtureReporter?
     private var submittedFixtureResults: [String: FixtureSubmissionResult] = [:]
+
+    /// The phone is drawing from the saved copy of a verified report, so every panel
+    /// stays out of date until a fresh report replaces it.
+    private(set) var restoredFromCache = false
+    private(set) var isRefreshing = false
+    private(set) var lastFetchFailed = false
+    /// What the last refresh attempt said, shown until the next one.
+    private(set) var refreshNotice: String?
+    /// Set by the paired transport.  This build installs none, so a refresh only
+    /// re-reads what the phone already holds.  The seam is async so the loading state
+    /// stays visible while a paired host answers.
+    var refreshHandler: ((RefreshKind) async -> Void)?
+
+    private struct CachedPresentation {
+        let generation: Int
+        let bucket: Int
+        let flags: Int
+        let value: PanelPresentation
+    }
 
     private struct ReceiptArchive: Codable {
         var receipts: [ActionReceipt]
@@ -89,19 +120,21 @@ final class CompanionStore {
 
     init(
         defaults: UserDefaults = .standard, receiptArchiveURL: URL? = CompanionStore.defaultReceiptArchiveURL,
+        snapshotCache: SnapshotCaching = FileSnapshotCache(url: FileSnapshotCache.defaultURL),
         readReceiptArchive: @escaping (URL) throws -> Data? = CompanionStore.readArchive,
         writeReceiptArchive: @escaping (Data, URL) throws -> Void = CompanionStore.writeAtomically
     ) {
         self.defaults = defaults
         self.receiptArchiveURL = receiptArchiveURL
+        self.snapshotCache = snapshotCache
         self.readReceiptArchive = readReceiptArchive
         self.writeReceiptArchive = writeReceiptArchive
         let stored = defaults.string(forKey: Self.themeKey)
         theme = ThemeChoice(rawValue: stored ?? "") ?? .light
         #if DEBUG
-        snapshot = .fixture
+        storedSnapshot = .fixture
         #else
-        snapshot = .disconnected
+        storedSnapshot = .disconnected
         #endif
         if let receiptArchiveURL {
             do {
@@ -285,6 +318,8 @@ final class CompanionStore {
         guard !isAuthenticating, !inFlight else { return "Finish the open action first." }
         resetReports()
         snapshot = .fixture
+        restoredFromCache = false
+        lastFetchFailed = false
         pairingDraft = ""
         restoreReporterReading()
         return nil
@@ -294,7 +329,8 @@ final class CompanionStore {
     // Only the paired transport may establish a session or supply authenticated,
     // decrypted projections. A late callback from an old pairing cannot repopulate the UI.
     func startReportSession() -> UUID? {
-        guard snapshot.connection == .disconnected, reportSession == nil,
+        // A saved report is not a session, so it never blocks the transport from starting one.
+        guard snapshot.connection != .fixture, reportSession == nil,
               !inFlight, !isAuthenticating else { return nil }
         let session = UUID()
         reportSession = session
@@ -307,8 +343,99 @@ final class CompanionStore {
         guard reportSession == session, snapshot.connection != .fixture else {
             throw PublishedReadingError.unsupported
         }
-        try reports.ingest(metadata, payload: payload, now: now)
+        do {
+            try reports.ingest(metadata, payload: payload, now: now)
+        } catch {
+            // The cached report stays on screen; the panel says the last check failed.
+            lastFetchFailed = true
+            throw error
+        }
+        lastFetchFailed = false
         refreshReportAges(at: now)
+        restoredFromCache = false
+        _ = snapshotCache.saveSnapshot(snapshot)
+    }
+
+    /// Draws the saved copy of the last verified report, so the phone never opens empty.
+    /// A damaged or foreign file reads as no cache at all.  The root view calls this
+    /// once at launch.
+    func restoreCachedSnapshot() async {
+        guard snapshot.connection == .disconnected, reportSession == nil,
+              !isAuthenticating, !inFlight else { return }
+        guard let cached = snapshotCache.loadSnapshot() else { return }
+        snapshot = cached
+        restoredFromCache = true
+    }
+
+    /// One owner-asked read, gated by the design's read budget.  A refused ask changes
+    /// nothing but the notice.  This synchronous form runs only what the phone can do
+    /// by itself; a paired transport answers through `refreshNow`.
+    @discardableResult
+    func refresh(_ kind: RefreshKind, at now: Date = Date()) -> RefreshBudget.Decision {
+        let decision = budgets.attempt(kind, at: now)
+        guard decision.isAllowed else {
+            refreshNotice = Self.refusedRefreshMessage(kind, nextAllowedAt: decision.nextAllowedAt)
+            return decision
+        }
+        refreshNotice = nil
+        refreshLocally(kind, at: now)
+        return decision
+    }
+
+    /// The pull-to-refresh entry point, on the main actor.  The loading flag stays set
+    /// while a paired transport answers, so a panel can show that it is refreshing.
+    func refreshNow(_ kind: RefreshKind) async {
+        let now = Date()
+        let decision = budgets.attempt(kind, at: now)
+        guard decision.isAllowed else {
+            refreshNotice = Self.refusedRefreshMessage(kind, nextAllowedAt: decision.nextAllowedAt)
+            return
+        }
+        refreshNotice = nil
+        guard let refreshHandler else {
+            refreshLocally(kind, at: now)
+            return
+        }
+        isRefreshing = true
+        defer { isRefreshing = false }
+        await refreshHandler(kind)
+    }
+
+    private func refreshLocally(_ kind: RefreshKind, at now: Date) {
+        if let offer = snapshot.allOffers.first(where: { $0.id == kind.rawValue }) {
+            begin(offer)
+        } else {
+            refreshReportAges(at: now)
+            refreshNotice = CompanionEngine.noBridge
+        }
+    }
+
+    /// What one panel screen shows right now: its rows, its state and its banner.
+    /// Built once per snapshot change, 30-second clock bucket and state flags, so a
+    /// re-render does not rebuild the panel index.
+    func presentation(for destination: PhoneDestination, at now: Date) -> PanelPresentation {
+        let bucket = Int(now.timeIntervalSince1970 / 30)
+        let flags = (isRefreshing ? 1 : 0) | (lastFetchFailed ? 2 : 0) | (restoredFromCache ? 4 : 0)
+        if let cached = presentationCache[destination],
+           cached.generation == snapshotGeneration, cached.bucket == bucket, cached.flags == flags {
+            return cached.value
+        }
+        let made = PanelPresentation(
+            rows: snapshot.rows(for: destination), isLoading: isRefreshing,
+            lastFetchFailed: lastFetchFailed, restoredFromCache: restoredFromCache, now: now
+        )
+        presentationCache[destination] = CachedPresentation(
+            generation: snapshotGeneration, bucket: bucket, flags: flags, value: made
+        )
+        return made
+    }
+
+    private static func refusedRefreshMessage(_ kind: RefreshKind, nextAllowedAt: Date?) -> String {
+        guard let nextAllowedAt, let interval = kind.minimumInterval else {
+            return "That check is not available yet."
+        }
+        return "Muster can ask again at " + ReadingClock.time(nextAllowedAt)
+            + ".\u{00A0} This read runs at most once every " + String(Int(interval / 60)) + " minutes."
     }
 
     func refreshReportAges(at now: Date) {
@@ -326,6 +453,10 @@ final class CompanionStore {
         resetReports()
         pairingDraft = ""
         snapshot = .disconnected
+        restoredFromCache = false
+        lastFetchFailed = false
+        refreshNotice = nil
+        _ = snapshotCache.removeSnapshot()
         cancelPlan()
         dismissResult()
         openedReceiptID = nil
