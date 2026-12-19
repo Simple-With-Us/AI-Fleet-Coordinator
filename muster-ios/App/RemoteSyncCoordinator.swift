@@ -7,7 +7,7 @@ import MusterRemote
 struct RemotePollSummary: Equatable {
     let readingsAccepted: Int
     let attentionEvents: [AttentionEventPayload]
-    let latestWidgetSummary: FleetWidgetSummary?
+    let latestWidgetSummary: WidgetSummaryPayload?
     let heartbeatAssessment: HeartbeatTrustAssessment?
     let rejectedCount: Int
     let cursor: Int64
@@ -148,7 +148,7 @@ final class RemoteSyncCoordinator {
             let notificationKey = try notificationPrivateKeyProvider()
             var readingsAccepted = 0
             var acceptedEvents = [AttentionEventPayload]()
-            var latestWidget: FleetWidgetSummary?
+            var latestWidget: WidgetSummaryPayload?
             var latestHeartbeat: HeartbeatTrustAssessment?
             var rejectedCount = 0
 
@@ -196,7 +196,7 @@ final class RemoteSyncCoordinator {
                             appliedTrustList: heldTrustList,
                             now: now
                         )
-                        latestWidget = Self.toWidgetSummary(widget)
+                        latestWidget = widget
                     } catch {
                         rejectedCount += 1
                     }
@@ -254,15 +254,5 @@ final class RemoteSyncCoordinator {
             return .heartbeat
         }
         return .unknown
-    }
-
-    private static func toWidgetSummary(_ payload: WidgetSummaryPayload) -> FleetWidgetSummary {
-        let status: FleetWidgetSummary.Status
-        switch payload.status {
-        case .reported: status = .reported
-        case .attention: status = .attention
-        case .incomplete: status = .incomplete
-        }
-        return FleetWidgetSummary(status: status, collectedAt: payload.collectedAt.date)
     }
 }
