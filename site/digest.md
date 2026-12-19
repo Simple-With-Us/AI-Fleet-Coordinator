@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-18 18:24 CST · timezone America/Chicago_
+_Generated 2026-12-18 20:04 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-18
 
-*100 PRs merged · 68 issues opened · 69 issues closed*
+*111 PRs merged · 73 issues opened · 77 issues closed*
 
 ### Merged PRs
 
@@ -44,6 +44,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#3176](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3176): [ROB] Page the Relay Review-Thread Membership Check Past 100 Threads _(by jaywedgeworth22)_
 - **AFC** [#3177](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3177): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
 - **AFC** [#3178](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3178): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Grok Bot` [#3179](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3179): Fix RAG diet excluded-doc hold warning false positives _(by jaywedgeworth22)_
+- **AFC** [#3180](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3180): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Codex` [#2469](https://github.com/Simple-With-Us/BotFleet/pull/2469): Relay Native Mac Approvals to a Dual-Paired iPhone _(by jaywedgeworth22)_
 - **BF** `Codex` [#2472](https://github.com/Simple-With-Us/BotFleet/pull/2472): Preview a Chat PDF With Quick Look on Mac _(by jaywedgeworth22)_
 - **BF** `Codex` [#2477](https://github.com/Simple-With-Us/BotFleet/pull/2477): Preview Mermaid Flowcharts and Save SVG on Mac and iPhone _(by jaywedgeworth22)_
@@ -103,7 +105,14 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [#2534](https://github.com/Simple-With-Us/BotFleet/pull/2534): Check Restored and New Peer Wakes in Dispatch Order _(by jaywedgeworth22)_
 - **BF** `Codex` [#2535](https://github.com/Simple-With-Us/BotFleet/pull/2535): Review Hosted Routine Runs and Mark Failures Seen on Mac _(by jaywedgeworth22)_
 - **BF** `Codex` [#2536](https://github.com/Simple-With-Us/BotFleet/pull/2536): Show a Saved Chat Attachment in Finder on Request _(by jaywedgeworth22)_
+- **BF** `Codex` [#2537](https://github.com/Simple-With-Us/BotFleet/pull/2537): Edit Recording Corrections and Notes in Hosted Mac Chats _(by jaywedgeworth22)_
 - **BF** `Codex` [#2538](https://github.com/Simple-With-Us/BotFleet/pull/2538): Test Control Socket Admission Independently of Request Timeouts _(by jaywedgeworth22)_
+- **BF** `Codex` [#2541](https://github.com/Simple-With-Us/BotFleet/pull/2541): Restore Searchable Conversation Steps and Timing on Mac _(by jaywedgeworth22)_
+- **BF** `Codex` [#2542](https://github.com/Simple-With-Us/BotFleet/pull/2542): Keep iPhone Recording Corrections Until the Host Confirms the Save _(by jaywedgeworth22)_
+- **BF** `Codex` [#2543](https://github.com/Simple-With-Us/BotFleet/pull/2543): Save Original Attached Images From Mac and iPhone Previews _(by jaywedgeworth22)_
+- **BF** `Codex` [#2544](https://github.com/Simple-With-Us/BotFleet/pull/2544): Restore Mac Bot Shortcuts and Quick Switcher Dismissal _(by jaywedgeworth22)_
+- **BF** `Codex` [#2545](https://github.com/Simple-With-Us/BotFleet/pull/2545): Send Apple Chat Source Files as Plain Text _(by jaywedgeworth22)_
+- **BF** `Codex` [#2547](https://github.com/Simple-With-Us/BotFleet/pull/2547): Show Room Members and Reply Rules Before Sending _(by jaywedgeworth22)_
 - **C** `OpenCode` [#456](https://github.com/Simple-With-Us/Clutch/pull/456): C-191: projects hold threads from every coding tool _(by jaywedgeworth22)_
 - **C** `Codex` [#458](https://github.com/Simple-With-Us/Clutch/pull/458): C-137 Show Usage by Thread, Compare Latency and Improve Empty Thread Lists _(by jaywedgeworth22)_
 - **DD** [#653](https://github.com/Simple-With-Us/DealDex/pull/653): [ROB] DealDex Ship: Canonical-Only ASC Credentials and a Key-Verification Preflight _(by jaywedgeworth22)_
@@ -113,8 +122,10 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **UM** [#2173](https://github.com/Simple-With-Us/Usage-Monitor/pull/2173): Guard Usage Client widget App Group signing before TestFlight export _(by jaywedgeworth22)_
 - **UM** [#2174](https://github.com/Simple-With-Us/Usage-Monitor/pull/2174): Validate the signed Usage widget IPA before TestFlight upload _(by jaywedgeworth22)_
 - **UM** [#2175](https://github.com/Simple-With-Us/Usage-Monitor/pull/2175): Read signed Usage Monitor widget entitlements as XML _(by jaywedgeworth22)_
+- **UM** [#2176](https://github.com/Simple-With-Us/Usage-Monitor/pull/2176): [ROB] Producer Liveness for Quota Freshness _(by jaywedgeworth22)_
 - **CC** `ChatGPT` [#618](https://github.com/Simple-With-Us/codecaps/pull/618): Honor two quota bars in the iPhone overview widget _(by jaywedgeworth22)_
 - **CC** [#619](https://github.com/Simple-With-Us/codecaps/pull/619): Keep CodeCaps logos transparent and make iPhone widgets logo-first _(by jaywedgeworth22)_
+- **CC** [#620](https://github.com/Simple-With-Us/codecaps/pull/620): [ROB] Freshness by Producer Liveness _(by jaywedgeworth22)_
 
 ### Issues closed
 
@@ -126,6 +137,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Codex` [AFC-1036](https://linear.app/simple-with-us/issue/AFC-1036/bind-the-muster-publisher-signature-to-the-complete-sealed-reading): Bind the Muster Publisher Signature to the Complete Sealed Reading
 - **AFC** `Codex` [AFC-1038](https://linear.app/simple-with-us/issue/AFC-1038/keep-fleet-view-lanes-in-musters-apps-and-work-reports): Keep Fleet View Lanes in Muster’s Apps & Work Reports
 - **AFC** `Codex` [AFC-1039](https://linear.app/simple-with-us/issue/AFC-1039/stabilize-the-session-ordering-test-blocking-musterremote): Stabilize the Session Ordering Test Blocking MusterRemote
+- **AFC** `Grok Bot` [AFC-1040](https://linear.app/simple-with-us/issue/AFC-1040/fleet-rag-stop-non-diet-repo-skips-and-symlinks-from-tripping-excluded): RAG: stop non-diet repo skips and symlinks from tripping excluded-doc hold warning
 - **BF** `Codex` [BF-2829](https://linear.app/simple-with-us/issue/BF-2829/preview-a-chat-pdf-with-quick-look-on-mac): Preview a Chat PDF With Quick Look on Mac
 - **BF** `Codex` [BF-2832](https://linear.app/simple-with-us/issue/BF-2832/recover-from-a-stalled-first-chat-load): Recover From a Stalled First Chat Load
 - **BF** `Codex` [BF-2833](https://linear.app/simple-with-us/issue/BF-2833/draw-and-save-simple-mermaid-flowcharts-on-mac-and-iphone): Draw and Save Simple Mermaid Flowcharts on Mac and iPhone
@@ -184,7 +196,14 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2889](https://linear.app/simple-with-us/issue/BF-2889/review-hosted-routine-runs-and-acknowledge-missed-or-failed-runs-on): Review Hosted Routine Runs and Acknowledge Missed or Failed Runs on Mac
 - **BF** `Codex` [BF-2890](https://linear.app/simple-with-us/issue/BF-2890/edit-saved-recording-corrections-and-notes-in-hosted-mac-chats): Edit Saved Recording Corrections and Notes in Hosted Mac Chats
 - **BF** `Codex` [BF-2891](https://linear.app/simple-with-us/issue/BF-2891/reveal-a-saved-chat-attachment-in-finder-on-mac): Reveal a Saved Chat Attachment in Finder on Mac
+- **BF** `Codex` [BF-2893](https://linear.app/simple-with-us/issue/BF-2893/cancel-only-the-selected-hosted-routine-run-from-mac): Cancel Only the Selected Hosted Routine Run From Mac
 - **BF** `Codex` [BF-2894](https://linear.app/simple-with-us/issue/BF-2894/isolate-the-native-mac-control-socket-admission-test-from-request): Isolate the Native Mac Control Socket Admission Test From Request Timing
+- **BF** `Codex` [BF-2895](https://linear.app/simple-with-us/issue/BF-2895/restore-searchable-conversation-steps-and-timing-on-mac): Restore Searchable Conversation Steps and Timing on Mac
+- **BF** `Codex` [BF-2896](https://linear.app/simple-with-us/issue/BF-2896/keep-iphone-recording-corrections-until-the-host-confirms-the-save): Keep iPhone Recording Corrections Until the Host Confirms the Save
+- **BF** `Codex` [BF-2897](https://linear.app/simple-with-us/issue/BF-2897/save-the-original-attached-image-from-a-mac-or-iphone-preview): Save the Original Attached Image From a Mac or iPhone Preview
+- **BF** `Codex` [BF-2898](https://linear.app/simple-with-us/issue/BF-2898/restore-mac-bot-navigation-shortcuts-and-quick-switcher-toggle): Restore Mac Bot Navigation Shortcuts and Quick Switcher Toggle
+- **BF** `Codex` [BF-2900](https://linear.app/simple-with-us/issue/BF-2900/send-source-files-as-plain-text-from-both-apple-composers): Send Source Files as Plain Text From Both Apple Composers
+- **BF** `Codex` [BF-2901](https://linear.app/simple-with-us/issue/BF-2901/show-configured-room-members-and-reply-rules-before-sending-on-mac-and): Show Configured Room Members and Reply Rules Before Sending on Mac and iPhone
 - **C** `OpenCode` [C-191](https://linear.app/simple-with-us/issue/C-191/projects-hold-threads-from-every-coding-tool): Projects hold threads from every coding tool
 - **HH** `Codex` [HH-289](https://linear.app/simple-with-us/issue/HH-289/recover-unattached-branch-work-and-archive-verified-squash-merges): Recover Unattached Branch Work and Archive Verified Squash Merges Automatically
 
@@ -193,6 +212,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Codex` [AFC-1037](https://linear.app/simple-with-us/issue/AFC-1037/restore-private-github-actions-job-startup): Restore Private GitHub Actions Job Startup
 - **AFC** `Codex` [AFC-1038](https://linear.app/simple-with-us/issue/AFC-1038/keep-fleet-view-lanes-in-musters-apps-and-work-reports): Keep Fleet View Lanes in Muster’s Apps & Work Reports
 - **AFC** `Codex` [AFC-1039](https://linear.app/simple-with-us/issue/AFC-1039/stabilize-the-session-ordering-test-blocking-musterremote): Stabilize the Session Ordering Test Blocking MusterRemote
+- **AFC** `Grok Bot` [AFC-1040](https://linear.app/simple-with-us/issue/AFC-1040/fleet-rag-stop-non-diet-repo-skips-and-symlinks-from-tripping-excluded): RAG: stop non-diet repo skips and symlinks from tripping excluded-doc hold warning
 - **BF** `Codex` [BF-2837](https://linear.app/simple-with-us/issue/BF-2837/show-saved-routines-on-this-mac): Show Saved Routines on This Mac
 - **BF** `Codex` [BF-2838](https://linear.app/simple-with-us/issue/BF-2838/protect-bot-deletion-and-settings-text-entry): Protect Bot Deletion and Settings Text Entry
 - **BF** `Codex` [BF-2839](https://linear.app/simple-with-us/issue/BF-2839/keep-the-mac-approval-avatar-when-linux-is-selected): Keep the Mac Approval Avatar When Linux Is Selected
@@ -258,6 +278,10 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2899](https://linear.app/simple-with-us/issue/BF-2899/continue-consecutive-this-mac-codex-turns-in-their-confirmed-provider): Continue Consecutive This Mac — Turns in Their Confirmed Provider Thread
 - **BF** `Codex` [BF-2900](https://linear.app/simple-with-us/issue/BF-2900/send-source-files-as-plain-text-from-both-apple-composers): Send Source Files as Plain Text From Both Apple Composers
 - **BF** `Codex` [BF-2901](https://linear.app/simple-with-us/issue/BF-2901/show-configured-room-members-and-reply-rules-before-sending-on-mac-and): Show Configured Room Members and Reply Rules Before Sending on Mac and iPhone
+- **BF** `Codex` [BF-2902](https://linear.app/simple-with-us/issue/BF-2902/read-text-documents-through-the-exact-paired-conversation): Read Text Documents Through the Exact Paired Conversation
+- **BF** `Codex` [BF-2903](https://linear.app/simple-with-us/issue/BF-2903/send-a-text-file-with-a-paired-iphone-message-to-this-mac): Send a Text File With a Paired iPhone Message to This Mac
+- **BF** `Codex` [BF-2904](https://linear.app/simple-with-us/issue/BF-2904/save-recording-corrections-and-notes-in-standalone-mac-chats): Save Recording Corrections and Notes in Standalone Mac Chats
+- **BF** `Codex` [BF-2905](https://linear.app/simple-with-us/issue/BF-2905/protect-iphone-recording-corrections-from-concurrent-changes): Protect iPhone Recording Corrections From Concurrent Changes
 
 ## 2026-12-17
 
