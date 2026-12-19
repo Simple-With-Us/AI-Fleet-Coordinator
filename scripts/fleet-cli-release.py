@@ -775,10 +775,15 @@ for key in ("AGENT_LAUNCH_SEAT", "AGENT_SEAT"):
         and helper_file.is_file()
         and not helper_file.is_symlink()
     ):
-        helper = (
-            "import runpy\n"
-            f"runpy.run_path({str(home / HELPER_PATH)!r}, init_globals={{'fleet_command': {HELPER_COMMANDS[script]!r}}})\n"
-        )
+        call = f"runpy.run_path({str(home / HELPER_PATH)!r}, init_globals={{'fleet_command': {HELPER_COMMANDS[script]!r}}})\n"
+        if script == "scripts/simple-git":
+            # This global option precedes the subcommand; do not run a helper
+            # that can load the very local bearer this mode must never use.
+            helper = (
+                "if sys.argv[1:2] != ['--interactive-infisical']:\n    import runpy\n    " + call
+            )
+        else:
+            helper = "import runpy\n" + call
     return (
         f"#!/usr/bin/python3 -I\n{MARKER}\nimport os, sys\nfrom pathlib import Path\n"
         + helper
