@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-19 11:45 CST · timezone America/Chicago_
+_Generated 2026-12-19 16:21 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-19
 
-*18 PRs merged · 8 issues opened · 9 issues closed*
+*30 PRs merged · 23 issues opened · 18 issues closed*
 
 ### Merged PRs
 
@@ -29,9 +29,21 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `OpenCode` [#3195](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3195): Muster Mac: default-off bridge publisher, read requests, and the iPhone settings pane _(by jaywedgeworth22)_
 - **AFC** `OpenCode` [#3196](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3196): Lane guard: lengthen the decision watchdog and start the guard only for commands that can place a checkout _(by jaywedgeworth22)_
 - **AFC** `OpenCode` [#3197](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3197): Lane guard README: the watchdog is ten seconds and Python's own limit eight _(by jaywedgeworth22)_
+- **AFC** `OpenCode` `Grok` [#3198](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3198): Add the server — wake route with tmux and process liveness _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3199](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3199): AFC-1049: Name The Large Class For Every Binary Blob _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3200](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3200): AFC-1056: Muster iOS Device Ship Readiness _(by jaywedgeworth22)_
+- **AFC** `Antigravity` [#3201](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3201): Add ReadRequestEnvelope, HubWireClient Verbs, And Bridge Shared Contracts _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3202](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3202): AFC-1050: Muster iOS Design System And Shared Components _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3204](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3204): AFC-1051: Muster iOS Overview Verdict And Place Cards _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3205](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3205): AFC-1053: Muster iOS Detail States, Refresh And Log Sheet _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3206](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3206): AFC-1061: Raise The Branch-Create Token For A Workflow Change _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3207](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3207): Muster iOS: App Icon, Brand Accent And Launch Background _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3208](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3208): AFC-1052: Muster iOS Live Projections For Controls And Recovery _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3210](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3210): AFC-1054: Muster iOS Widget Carries Both Place Words And The Alert Count _(by jaywedgeworth22)_
 - **BF** `Codex` [#2524](https://github.com/Simple-With-Us/BotFleet/pull/2524): Start a New Conversation From the Mac Composer _(by jaywedgeworth22)_
 - **BF** `Antigravity` [#2556](https://github.com/Simple-With-Us/BotFleet/pull/2556): BF-2911 Complete Avatar Framework Parity, Live Recolor, and Mac Studio _(by jaywedgeworth22)_
 - **BF** `OpenCode` [#2557](https://github.com/Simple-With-Us/BotFleet/pull/2557): remove the update-botfleet-mac test's temporary repositories _(by jaywedgeworth22)_
+- **HH** `OpenCode` [#491](https://github.com/Simple-With-Us/HogHunter/pull/491): reclaim off-home Xcode DerivedData and staged roots _(by jaywedgeworth22)_
 - **ST** `OpenCode` [#5617](https://github.com/Simple-With-Us/Socratic-Trade/pull/5617): Add the six-analyst app improvement report _(by jaywedgeworth22)_
 
 ### Issues closed
@@ -43,8 +55,17 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Antigravity` [AFC-1044](https://linear.app/simple-with-us/issue/AFC-1044/muster-ios-musterremote-exec-envelopes-pairing-signed-notifications): Muster iOS: MusterRemote Exec Envelopes, Pairing, Signed Notifications, and Live Sync Coordinator
 - **AFC** `Antigravity` [AFC-1045](https://linear.app/simple-with-us/issue/AFC-1045/muster-ios-milestone-4-fixed-shape-push-relay-notification-service): Muster iOS: Milestone 4 Fixed-Shape Push Relay, Notification Service Extension, and Privacy Manifest
 - **AFC** `Antigravity` [AFC-1046](https://linear.app/simple-with-us/issue/AFC-1046/muster-ios-hardened-hub-container-server-daemon-clis-systemd-templates): Muster iOS: Hardened Hub Container, Server Daemon CLIs, Systemd Templates, and E2E Pipeline Test
+- **AFC** `OpenCode` [AFC-1049](https://linear.app/simple-with-us/issue/AFC-1049/simple-git-push-a-binary-file-over-40000-bytes-answers-outcome-unknown): simple-git push: a binary file over 40,000 bytes answers outcome_unknown
+- **AFC** `OpenCode` [AFC-1050](https://linear.app/simple-with-us/issue/AFC-1050/muster-ios-design-system-and-shared-components): Muster iOS: Design System And Shared Components
+- **AFC** `OpenCode` [AFC-1051](https://linear.app/simple-with-us/issue/AFC-1051/muster-ios-overview-parity-with-the-macs-verdict-and-place-cards): Muster iOS: Overview Parity With The Mac's Verdict And Place Cards
+- **AFC** `OpenCode` [AFC-1052](https://linear.app/simple-with-us/issue/AFC-1052/muster-ios-live-action-projections-for-controls-and-recovery): Muster iOS: Live Action Projections For Controls And Recovery
+- **AFC** `OpenCode` [AFC-1053](https://linear.app/simple-with-us/issue/AFC-1053/muster-ios-detail-states-refresh-and-a-copyable-log-sheet): Muster iOS: Detail States, Refresh And A Copyable Log Sheet
+- **AFC** `OpenCode` [AFC-1056](https://linear.app/simple-with-us/issue/AFC-1056/muster-ios-ship-readiness-for-the-device-build): Muster iOS: Ship Readiness For The Device Build
+- **AFC** `Antigravity` [AFC-1060](https://linear.app/simple-with-us/issue/AFC-1060/muster-shared-packages-and-bridge-readrequestenvelope-hubwireclient): Muster Shared Packages And Bridge: ReadRequestEnvelope, HubWireClient Verbs, Projection Sanitizer, And Worker Warn Parity
+- **AFC** `OpenCode` [AFC-1061](https://linear.app/simple-with-us/issue/AFC-1061/git-relay-creating-a-branch-whose-commit-changes-a-workflow-file-is): Git Relay: creating a branch whose commit changes a workflow file is refused with 403
 - **BF** `Codex` [BF-2877](https://linear.app/simple-with-us/issue/BF-2877/recognize-typed-new-in-standalone-mac-bot-conversations): Recognize Typed /new in Standalone Mac Bot Conversations
 - **BF** `Antigravity` [BF-2911](https://linear.app/simple-with-us/issue/BF-2911/complete-avatar-framework-parity-live-shell-recolor-reduced-motion-and): Complete Avatar Framework Parity, Live Shell Recolor, Reduced Motion, and In-App Avatar Studio
+- **HH** `Z Code` [HH-285](https://linear.app/simple-with-us/issue/HH-285/aggressive-reclaim-on-the-mac-and-the-server-both-drives-each-merged): Aggressive reclaim on the Mac and the server (both drives each); merged server lanes never retire and Z Code model-io logs hold 25.9 GB
 
 ### Issues opened
 
@@ -55,7 +76,22 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Antigravity` [AFC-1045](https://linear.app/simple-with-us/issue/AFC-1045/muster-ios-milestone-4-fixed-shape-push-relay-notification-service): Muster iOS: Milestone 4 Fixed-Shape Push Relay, Notification Service Extension, and Privacy Manifest
 - **AFC** `Antigravity` [AFC-1046](https://linear.app/simple-with-us/issue/AFC-1046/muster-ios-hardened-hub-container-server-daemon-clis-systemd-templates): Muster iOS: Hardened Hub Container, Server Daemon CLIs, Systemd Templates, and E2E Pipeline Test
 - **AFC** `Grok` `OpenCode` [AFC-1047](https://linear.app/simple-with-us/issue/AFC-1047/grok-letters-and-wakes-have-no-server-route-a-server-grok-chat-cannot): Letters And Wakes Have No Server Route: A Server — Chat Cannot Be Lettered Or Woken
+- **AFC** `OpenCode` [AFC-1048](https://linear.app/simple-with-us/issue/AFC-1048/muster-ios-polish-parity-and-ship-readiness): Muster iOS: Polish, Parity And Ship Readiness
+- **AFC** `OpenCode` [AFC-1049](https://linear.app/simple-with-us/issue/AFC-1049/simple-git-push-a-binary-file-over-40000-bytes-answers-outcome-unknown): simple-git push: a binary file over 40,000 bytes answers outcome_unknown
+- **AFC** `OpenCode` [AFC-1050](https://linear.app/simple-with-us/issue/AFC-1050/muster-ios-design-system-and-shared-components): Muster iOS: Design System And Shared Components
+- **AFC** `OpenCode` [AFC-1051](https://linear.app/simple-with-us/issue/AFC-1051/muster-ios-overview-parity-with-the-macs-verdict-and-place-cards): Muster iOS: Overview Parity With The Mac's Verdict And Place Cards
+- **AFC** `OpenCode` [AFC-1052](https://linear.app/simple-with-us/issue/AFC-1052/muster-ios-live-action-projections-for-controls-and-recovery): Muster iOS: Live Action Projections For Controls And Recovery
+- **AFC** `OpenCode` [AFC-1053](https://linear.app/simple-with-us/issue/AFC-1053/muster-ios-detail-states-refresh-and-a-copyable-log-sheet): Muster iOS: Detail States, Refresh And A Copyable Log Sheet
+- **AFC** `OpenCode` [AFC-1054](https://linear.app/simple-with-us/issue/AFC-1054/muster-ios-widgets-live-activity-deep-links-and-attention-events): Muster iOS: Widgets, Live Activity, Deep Links And Attention Events
+- **AFC** `OpenCode` [AFC-1055](https://linear.app/simple-with-us/issue/AFC-1055/muster-ios-performance-and-concurrency): Muster iOS: Performance And Concurrency
+- **AFC** `OpenCode` [AFC-1056](https://linear.app/simple-with-us/issue/AFC-1056/muster-ios-ship-readiness-for-the-device-build): Muster iOS: Ship Readiness For The Device Build
+- **AFC** `OpenCode` [AFC-1057](https://linear.app/simple-with-us/issue/AFC-1057/muster-ios-testflight-ship-workflow-and-registry-rows): Muster iOS: TestFlight Ship Workflow And Registry Rows
+- **AFC** `OpenCode` [AFC-1058](https://linear.app/simple-with-us/issue/AFC-1058/muster-ios-onboarding-and-pairing-experience): Muster iOS: Onboarding And Pairing Experience
+- **AFC** `OpenCode` [AFC-1059](https://linear.app/simple-with-us/issue/AFC-1059/muster-ios-field-level-parity-test-and-more-journeys): Muster iOS: Field-Level Parity Test And More Journeys
+- **AFC** `Antigravity` [AFC-1060](https://linear.app/simple-with-us/issue/AFC-1060/muster-shared-packages-and-bridge-readrequestenvelope-hubwireclient): Muster Shared Packages And Bridge: ReadRequestEnvelope, HubWireClient Verbs, Projection Sanitizer, And Worker Warn Parity
+- **AFC** `OpenCode` [AFC-1061](https://linear.app/simple-with-us/issue/AFC-1061/git-relay-creating-a-branch-whose-commit-changes-a-workflow-file-is): Git Relay: creating a branch whose commit changes a workflow file is refused with 403
 - **BF** `Antigravity` [BF-2911](https://linear.app/simple-with-us/issue/BF-2911/complete-avatar-framework-parity-live-shell-recolor-reduced-motion-and): Complete Avatar Framework Parity, Live Shell Recolor, Reduced Motion, and In-App Avatar Studio
+- **CL** `OpenCode` [CL-214](https://linear.app/simple-with-us/issue/CL-214/ios-ship-client-fix-the-twelve-kody-findings-in-scriptsios-fleet): iOS ship client: fix the twelve Kody findings in scripts/ios-fleet before Muster re-vendors it
 
 ## 2026-12-18
 
