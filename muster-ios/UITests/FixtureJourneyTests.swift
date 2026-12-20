@@ -193,8 +193,12 @@ final class FixtureJourneyTests: XCTestCase {
     @MainActor
     func testSettingsOffersEveryThemeChoiceAndAboutNamesThisBuild() {
         let app = launchFixture()
-        let settings = labeledExactly("Settings", in: app)
-        seek(settings, in: element("overview.list", in: app))
+        // The tab bar carries a "Settings" button too, so the row is looked up inside the
+        // Overview list: this journey is about the Overview's own link.
+        let overview = element("overview.list", in: app)
+        let settings = overview.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", "Settings")).firstMatch
+        seek(settings, in: overview)
         settings.tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 12))
 
