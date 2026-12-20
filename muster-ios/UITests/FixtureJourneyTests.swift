@@ -332,7 +332,13 @@ final class FixtureJourneyTests: XCTestCase {
         XCTAssertTrue(option.wait(for: \.isHittable, toEqual: true, timeout: 12))
         XCTAssertEqual(option.isSelected, !selecting)
         option.tap()
-        XCTAssertTrue(option.wait(for: \.isSelected, toEqual: selecting, timeout: 15), option.debugDescription)
+        // The screen re-renders on a timer, and a re-render that lands on the tap can
+        // swallow it.  A second tap on the same row is the same toggle, so retry once
+        // while the row still reads the state it had before the first tap.
+        if !option.wait(for: \.isSelected, toEqual: selecting, timeout: 8), option.isSelected != selecting {
+            option.tap()
+        }
+        XCTAssertTrue(option.wait(for: \.isSelected, toEqual: selecting, timeout: 12), option.debugDescription)
         if !selecting { capture("Filter Seats") }
         let done = element("comparison.done", in: app)
         XCTAssertTrue(done.waitForExistence(timeout: 8))

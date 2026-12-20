@@ -72,7 +72,7 @@
         "testServerRefreshCannotEraseTheStoppedReporterOrRefreshAnotherSource",
         "testReviewFieldsDoNotInterpretFormattedStepsAsActionTargets"
       ],
-      "reason": "The phone's Restart, Start, Stop, Redeploy and Read Logs finish against the paired sample host, because this build has no live transport."
+      "reason": "The phone's Restart, Start, Stop and Read Logs finish against the paired sample host, because this build has no live transport."
     },
     "operator": {
       "kind": "completion",
@@ -95,10 +95,12 @@
       "reason": "Set CPU Weight finishes against the paired sample host, because this build has no live transport."
     },
     "serverUpdates": {
-      "kind": "omission",
-      "projection": null,
-      "tests": [],
-      "reason": "No published source projects Server Updates, so a reported connection shows no planned update, no submission and no completion receipt.  Only the paired sample host fills this panel."
+      "kind": "read",
+      "projection": "updateRows",
+      "tests": [
+        "testServerUpdatesComeOnlyFromWhatTheReportAndTheAllowlistCarry"
+      ],
+      "reason": "The published readings project the planned update and its state, but no completion receipt: an accepted request alone never settles an update.  Only the paired sample host fills this panel."
     },
     "appsAndWork": {
       "kind": "read",

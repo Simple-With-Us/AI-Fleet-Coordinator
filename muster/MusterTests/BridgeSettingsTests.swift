@@ -15,6 +15,7 @@ final class BridgeSettingsTests: XCTestCase {
         XCTAssertNil(settings.lastPublishAt)
         XCTAssertNil(settings.lastCheapAttemptAt)
         XCTAssertNil(settings.lastSeatsAttemptAt)
+        XCTAssertNil(settings.lastFleetViewAttemptAt)
         XCTAssertEqual(settings.seatsReadsLeft, 0)
     }
 
@@ -40,6 +41,7 @@ final class BridgeSettingsTests: XCTestCase {
         settings.lastPublishAt = Date(timeIntervalSince1970: 1_795_000_000)
         settings.lastCheapAttemptAt = Date(timeIntervalSince1970: 1_794_999_000)
         settings.lastSeatsAttemptAt = Date(timeIntervalSince1970: 1_794_998_000)
+        settings.lastFleetViewAttemptAt = Date(timeIntervalSince1970: 1_794_997_000)
         settings.seatsReadsLeft = 3
         store.save(settings)
         XCTAssertEqual(store.load(), settings)

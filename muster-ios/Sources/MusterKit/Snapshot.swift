@@ -260,6 +260,27 @@ public struct CompanionSnapshot: Equatable, Sendable {
             server.state = state
             server.line = state == .healthy ? "OK" : "Needs a look"
         }
+        // The verdict word follows the cards it is computed from, so a place that turns
+        // healthy can never leave "Needs Attention" standing.  A snapshot that never held
+        // the reports a verdict needs keeps saying so.
+        if verdict != Self.noFleetVerdict {
+            verdict = Self.verdict(mac: mac, server: server)
+        }
+    }
+
+    /// The verdict a snapshot holds when the reports it needs are not both present.
+    public static let noFleetVerdict = "No Fleet Verdict"
+
+    /// The fleet verdict for two place cards.  The report projection applies the same rule
+    /// after its report-presence check, and every reconciliation reuses it here.
+    public static func verdict(mac: PlaceCard, server: PlaceCard) -> String {
+        if mac.state == .attention || server.state == .attention {
+            return "Needs Attention"
+        }
+        if mac.state == .unavailable || server.state == .unavailable {
+            return "Incomplete Reports"
+        }
+        return "Both Places Current"
     }
 
     private func worst(_ rows: [ReadingRow]) -> ReadingState? {

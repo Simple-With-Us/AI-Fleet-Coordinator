@@ -53,7 +53,8 @@ public struct ControlOffer: Equatable, Sendable, Identifiable {
 ///
 /// An id outside this list is not remote.  Hog Hunter, knobs, bearers, compliance
 /// fixes, Test Wake, Pin, and Clear History are not remote even when the words match
-/// a verb the Mac has.
+/// a verb the Mac has.  A published row the allowlist does not name says so with a
+/// reason-only id (`unlisted/…`, `direct-route/…`), which is never runnable either.
 public enum ControlPolicy {
     public static let hogHunterReason = "Hog Hunter stays read-only on the phone."
     public static let knobReason = "Knob writes stay off the phone until that decision is made."
@@ -63,10 +64,26 @@ public enum ControlPolicy {
     public static let clearHistoryReason = "Clear History stays on the Mac."
     public static let settingsReason = "These settings stay on the Mac.\u{00A0} The phone can read them."
     public static let loginItemReason = "Login items are not on the phone."
+    public static let unlistedAgentReason = "This agent is not on the allowlist the phone reads.\u{00A0} It stays on the Mac."
+    public static let unlistedServiceReason = "This service is not a pm2 application the allowlist names.\u{00A0} It stays on the Mac."
+    public static let directRouteReason = "BotFleet Server's direct route stays on the Mac."
     public static let unknownReason = "This action is not on the phone."
+
+    /// True when a control's target names Hog Hunter, whatever row the control sits on.
+    ///
+    /// A published Background Agents row carries the LaunchAgent's label, so its control id
+    /// names the label and not the fixture's short row id.  Hog Hunter stays read-only on
+    /// the phone whichever of the two an id uses.
+    public static func namesHogHunter(_ target: String) -> Bool {
+        let lowered = target.lowercased()
+        return lowered.contains("hog-hunter") || lowered.contains("hoghunter")
+    }
 
     public static func classify(_ id: String) -> ControlClass {
         if id.hasPrefix("agent/hog-hunter/") { return .notRemote(reason: hogHunterReason) }
+        if id.hasPrefix("unlisted/agent/") { return .notRemote(reason: unlistedAgentReason) }
+        if id.hasPrefix("unlisted/service/") { return .notRemote(reason: unlistedServiceReason) }
+        if id.hasPrefix("direct-route/") { return .notRemote(reason: directRouteReason) }
         if id.hasPrefix("knob/") { return .notRemote(reason: knobReason) }
         if id.hasPrefix("bearer/") { return .notRemote(reason: bearerReason) }
         if id.hasPrefix("grid/") { return .notRemote(reason: gridReason) }
@@ -74,7 +91,10 @@ public enum ControlPolicy {
         if id == "history/clear" { return .notRemote(reason: clearHistoryReason) }
         if id.hasPrefix("settings/") { return .notRemote(reason: settingsReason) }
         if id.hasPrefix("login-item/") { return .notRemote(reason: loginItemReason) }
-        if ["refresh-cheap", "refresh-server", "refresh-server-copy", "refresh-fleet-view", "refresh-seats"].contains(id) {
+        if [
+            "refresh-cheap", "refresh-server", "refresh-server-copy", "refresh-fleet-view",
+            "refresh-seats", "refresh-controls", "refresh-recall",
+        ].contains(id) {
             return .readRequest
         }
         if ["listener/pause-wakes", "listener/resume"].contains(id) { return .listenerChange }
@@ -89,7 +109,11 @@ public enum ControlPolicy {
             if parts[0] == "unit", parts[2] == "logs" { return .sensitiveRead }
             if ["start", "stop", "restart"].contains(parts[2]) {
                 if parts[0] == "unit" { return .serverChange }
-                if parts[0] == "service" || parts[0] == "agent" { return .macChange }
+                if parts[0] == "service" { return .macChange }
+                if parts[0] == "agent" {
+                    if namesHogHunter(String(parts[1])) { return .notRemote(reason: hogHunterReason) }
+                    return .macChange
+                }
             }
         }
         return .notRemote(reason: unknownReason)
