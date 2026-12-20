@@ -40,11 +40,13 @@ final class SnapshotCacheTests: XCTestCase {
         )
     }
 
-    func testVerifiedSnapshotRoundTrips() throws {
+    func testVerifiedSnapshotRoundTrips() async throws {
         let (cache, directory) = makeTempCache()
         defer { try? FileManager.default.removeItem(at: directory) }
-        XCTAssertTrue(cache.saveSnapshot(reportedSnapshot()))
-        let restored = try XCTUnwrap(cache.loadSnapshot())
+        let saved = await cache.saveSnapshot(reportedSnapshot())
+        XCTAssertTrue(saved)
+        let loaded = await cache.loadSnapshot()
+        let restored = try XCTUnwrap(loaded)
         XCTAssertEqual(restored.connection, .reported)
         // A saved report never claims to be a live one.
         XCTAssertEqual(restored.banner, "Saved report.\u{00A0} No host is connected.")
@@ -60,11 +62,12 @@ final class SnapshotCacheTests: XCTestCase {
         XCTAssertNil(restored.serverWidgetSummary)
     }
 
-    func testEveryReadingFieldSurvivesAndControlsNeverComeBack() throws {
+    func testEveryReadingFieldSurvivesAndControlsNeverComeBack() async throws {
         let (cache, directory) = makeTempCache()
         defer { try? FileManager.default.removeItem(at: directory) }
-        cache.saveSnapshot(reportedSnapshot())
-        let restored = try XCTUnwrap(cache.loadSnapshot())
+        _ = await cache.saveSnapshot(reportedSnapshot())
+        let loaded = await cache.loadSnapshot()
+        let restored = try XCTUnwrap(loaded)
         let row = try XCTUnwrap(restored.units.first)
         XCTAssertEqual(row.title, "reporting.timer")
         XCTAssertEqual(row.detail, "active")
@@ -81,13 +84,14 @@ final class SnapshotCacheTests: XCTestCase {
         XCTAssertTrue(restored.allOffers.isEmpty)
     }
 
-    func testSavedReportStaysOutOfDateAfterItsOwnWindow() throws {
+    func testSavedReportStaysOutOfDateAfterItsOwnWindow() async throws {
         let (cache, directory) = makeTempCache()
         defer { try? FileManager.default.removeItem(at: directory) }
         var snapshot = reportedSnapshot()
         snapshot.units[0].recovery = nil
-        cache.saveSnapshot(snapshot)
-        let restored = try XCTUnwrap(cache.loadSnapshot())
+        _ = await cache.saveSnapshot(snapshot)
+        let loaded = await cache.loadSnapshot()
+        let restored = try XCTUnwrap(loaded)
         let row = try XCTUnwrap(restored.units.first)
         XCTAssertEqual(row.displayState(at: collected), .attention)
         // A saved reading past its own window is never shown as current.
@@ -95,50 +99,57 @@ final class SnapshotCacheTests: XCTestCase {
         XCTAssertTrue(ReadingFreshness(row.observation)?.isStale(at: collected.addingTimeInterval(46 * 60)) == true)
     }
 
-    func testOnlyAReportedSnapshotIsWritten() throws {
+    func testOnlyAReportedSnapshotIsWritten() async throws {
         let (cache, directory) = makeTempCache()
         defer { try? FileManager.default.removeItem(at: directory) }
-        XCTAssertFalse(cache.saveSnapshot(.disconnected))
-        XCTAssertNil(cache.loadSnapshot())
+        let saved = await cache.saveSnapshot(.disconnected)
+        XCTAssertFalse(saved)
+        let loaded = await cache.loadSnapshot()
+        XCTAssertNil(loaded)
         XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(cache.url).path))
     }
 
-    func testMissingFileReadsAsNoCache() {
+    func testMissingFileReadsAsNoCache() async {
         let (cache, directory) = makeTempCache()
         defer { try? FileManager.default.removeItem(at: directory) }
-        XCTAssertNil(cache.loadSnapshot())
+        let loaded = await cache.loadSnapshot()
+        XCTAssertNil(loaded)
     }
 
-    func testDamagedFileIsIgnoredAndNeverFatal() throws {
+    func testDamagedFileIsIgnoredAndNeverFatal() async throws {
         let (cache, directory) = makeTempCache()
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = try XCTUnwrap(cache.url)
         try Data("not a report".utf8).write(to: url)
-        XCTAssertNil(cache.loadSnapshot())
+        var loaded = await cache.loadSnapshot()
+        XCTAssertNil(loaded)
         try Data("{ \"format\": 1".utf8).write(to: url)
-        XCTAssertNil(cache.loadSnapshot())
+        loaded = await cache.loadSnapshot()
+        XCTAssertNil(loaded)
         try Data().write(to: url)
-        XCTAssertNil(cache.loadSnapshot())
+        loaded = await cache.loadSnapshot()
+        XCTAssertNil(loaded)
     }
 
-    func testFileFromAnotherFormatIsIgnored() throws {
+    func testFileFromAnotherFormatIsIgnored() async throws {
         let (cache, directory) = makeTempCache()
         defer { try? FileManager.default.removeItem(at: directory) }
-        cache.saveSnapshot(reportedSnapshot())
+        _ = await cache.saveSnapshot(reportedSnapshot())
         let url = try XCTUnwrap(cache.url)
         var json = try XCTUnwrap(
             JSONSerialization.jsonObject(with: try Data(contentsOf: url)) as? [String: Any]
         )
         json["format"] = 99
         try JSONSerialization.data(withJSONObject: json).write(to: url)
-        XCTAssertNil(cache.loadSnapshot())
+        let loaded = await cache.loadSnapshot()
+        XCTAssertNil(loaded)
     }
 
-    func testUnknownStateIsIgnored() throws {
+    func testUnknownStateIsIgnored() async throws {
         let (cache, directory) = makeTempCache()
         defer { try? FileManager.default.removeItem(at: directory) }
-        cache.saveSnapshot(reportedSnapshot())
+        _ = await cache.saveSnapshot(reportedSnapshot())
         let url = try XCTUnwrap(cache.url)
         var json = try XCTUnwrap(
             JSONSerialization.jsonObject(with: try Data(contentsOf: url)) as? [String: Any]
@@ -147,24 +158,32 @@ final class SnapshotCacheTests: XCTestCase {
         units[0]["state"] = "exploded"
         json["units"] = units
         try JSONSerialization.data(withJSONObject: json).write(to: url)
-        XCTAssertNil(cache.loadSnapshot())
+        let loaded = await cache.loadSnapshot()
+        XCTAssertNil(loaded)
     }
 
-    func testRemovingTheCacheClearsIt() throws {
+    func testRemovingTheCacheClearsIt() async throws {
         let (cache, directory) = makeTempCache()
         defer { try? FileManager.default.removeItem(at: directory) }
-        cache.saveSnapshot(reportedSnapshot())
-        XCTAssertNotNil(cache.loadSnapshot())
-        XCTAssertTrue(cache.removeSnapshot())
-        XCTAssertNil(cache.loadSnapshot())
-        XCTAssertFalse(cache.removeSnapshot())
+        _ = await cache.saveSnapshot(reportedSnapshot())
+        var loaded = await cache.loadSnapshot()
+        XCTAssertNotNil(loaded)
+        var removed = await cache.removeSnapshot()
+        XCTAssertTrue(removed)
+        loaded = await cache.loadSnapshot()
+        XCTAssertNil(loaded)
+        removed = await cache.removeSnapshot()
+        XCTAssertFalse(removed)
     }
 
-    func testCacheWithoutADirectoryIsInert() {
+    func testCacheWithoutADirectoryIsInert() async {
         let cache = FileSnapshotCache(url: nil)
-        XCTAssertNil(cache.loadSnapshot())
-        XCTAssertFalse(cache.saveSnapshot(reportedSnapshot()))
-        XCTAssertFalse(cache.removeSnapshot())
+        let loaded = await cache.loadSnapshot()
+        XCTAssertNil(loaded)
+        let saved = await cache.saveSnapshot(reportedSnapshot())
+        XCTAssertFalse(saved)
+        let removed = await cache.removeSnapshot()
+        XCTAssertFalse(removed)
     }
 
     func testDefaultLocationIsUnderApplicationSupport() throws {

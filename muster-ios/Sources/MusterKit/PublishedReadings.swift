@@ -2538,16 +2538,34 @@ private let publishedTimePattern = try! NSRegularExpression(
     pattern: #"\A([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\.([0-9]{1,6}))?(Z|[+-]([0-9]{2}):?([0-9]{2}))\z"#
 )
 
+/// One formatter per format, built once.  A projected row with several timestamps used
+/// to allocate a formatter for each one, and a formatter costs far more than the format
+/// it performs.  The lock keeps the shared instance correct when a projection runs off
+/// the main actor beside another one.
+private let publishedTimeLock = NSLock()
+
+private let publishedInstantFormatter = ISO8601DateFormatter()
+
+private let publishedClockFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US")
+    formatter.timeZone = TimeZone(identifier: "America/Chicago")
+    formatter.dateFormat = "MMM d, yyyy h:mm a"
+    return formatter
+}()
+
 private func parseTime(_ value: String) -> Date? {
     let text = value as NSString
     guard let parts = publishedTimePattern.firstMatch(in: value, range: NSRange(location: 0, length: text.length))
     else { return nil }
 
     let whole = text.substring(with: parts.range(at: 1)) + "Z"
-    let formatter = ISO8601DateFormatter()
     // The round trip rejects impossible dates that Foundation may normalize.
-    guard !whole.hasPrefix("0000-"), let local = formatter.date(from: whole), formatter.string(from: local) == whole
-    else { return nil }
+    publishedTimeLock.lock()
+    let parsed = publishedInstantFormatter.date(from: whole)
+    let roundTrip = parsed.map { publishedInstantFormatter.string(from: $0) }
+    publishedTimeLock.unlock()
+    guard !whole.hasPrefix("0000-"), let local = parsed, roundTrip == whole else { return nil }
 
     let zone = text.substring(with: parts.range(at: 3))
     var offset = 0
@@ -2573,11 +2591,9 @@ private func parseTime(_ value: String) -> Date? {
 }
 
 private func formatTime(_ date: Date) -> String {
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US")
-    formatter.timeZone = TimeZone(identifier: "America/Chicago")
-    formatter.dateFormat = "MMM d, yyyy h:mm a"
-    return formatter.string(from: date)
+    publishedTimeLock.lock()
+    defer { publishedTimeLock.unlock() }
+    return publishedClockFormatter.string(from: date)
 }
 
 private func bytes(_ value: ReadingInteger?) -> String? {

@@ -1,6 +1,7 @@
 import MusterKit
 import SwiftUI
 
+@MainActor
 struct PanelScreen: View {
     let store: CompanionStore
     let destination: PhoneDestination
@@ -92,6 +93,7 @@ struct PanelScreen: View {
     }
 }
 
+@MainActor
 struct ReadingScreen: View {
     let store: CompanionStore
     let key: ReadingKey
@@ -239,7 +241,7 @@ struct ReadingScreen: View {
                             TextField("New CPU Weight", text: $weight)
                                 .keyboardType(.numberPad)
                                 .focused($editingWeight)
-                            Button("Review CPU Weight") { store.begin(offer, cpuWeight: proposed) }
+                            Button("Review CPU Weight") { Task { await store.begin(offer, cpuWeight: proposed) } }
                                 .disabled(store.receiptStorageWarning != nil || !(1...10_000).contains(proposed ?? 0)
                                     || row.detail == "Fixture value \(proposed ?? 0)")
                             if let problem = weightProblem {
@@ -252,7 +254,7 @@ struct ReadingScreen: View {
                             Text("Use 1 through 10,000.  Higher weights give busy workers a larger CPU share.")
                                 .font(.footnote).foregroundStyle(MusterColor.metadata)
                         } else {
-                            OfferButton(offer: offer) { store.begin(offer) }
+                            OfferButton(offer: offer) { Task { await store.begin(offer) } }
                                 .disabled(store.receiptStorageWarning != nil)
                         }
                     } else if relevant(offer) {

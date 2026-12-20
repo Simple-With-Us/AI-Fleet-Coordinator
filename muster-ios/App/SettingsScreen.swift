@@ -4,6 +4,7 @@ import MusterKit
 import SwiftUI
 import UIKit
 
+@MainActor
 struct SettingsScreen: View {
     @State private var confirmingDisconnect = false
     @Bindable var store: CompanionStore
@@ -46,7 +47,7 @@ struct SettingsScreen: View {
                 if store.snapshot.connection != .disconnected {
                     Button("Disconnect", role: .destructive) { confirmingDisconnect = true }
                         .confirmationDialog("Disconnect This Device?", isPresented: $confirmingDisconnect) {
-                            Button("Disconnect", role: .destructive) { store.disconnect() }
+                            Button("Disconnect", role: .destructive) { Task { await store.disconnect() } }
                         } message: {
                             Text("Disconnecting clears the current view.  It does not revoke a device or erase receipts.")
                         }
@@ -87,6 +88,7 @@ struct SettingsScreen: View {
     #endif
 }
 
+@MainActor
 struct AboutScreen: View {
     @Bindable var store: CompanionStore
 
@@ -131,6 +133,7 @@ struct AboutScreen: View {
 }
 
 #if DEBUG
+@MainActor
 struct PairingScreen: View {
     @Bindable var store: CompanionStore
     @State private var refusal: String?

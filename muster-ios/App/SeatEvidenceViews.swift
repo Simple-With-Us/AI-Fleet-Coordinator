@@ -8,9 +8,27 @@ struct SeatEvidenceScreen: View {
     private let route: EvidenceSessions.Route
     @State private var choosingSeats = false
     @State private var seatQuery = ""
+    /// The last grouping this screen built, so a body pass that changes nothing about
+    /// the seats, the session or the clock does not walk every check again.
+    @State private var derivation = DerivationMemo<DerivationKey, Derivation>()
     @Environment(EvidenceSessions.self) private var sessions
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.dynamicTypeSize) private var textSize
+
+    private struct DerivationKey: Equatable {
+        let seats: [SeatEvidenceSeat]
+        let selectedSeats: Set<String>
+        let mode: EvidenceSessions.Mode
+        let filter: SeatEvidenceFilter
+        let differencesOnly: Bool
+        let now: Date
+    }
+
+    private struct Derivation {
+        var matches = [SeatEvidenceMatch]()
+        var grouped = [SeatEvidenceComparisonRule]()
+        var rules = [SeatEvidenceComparisonRule]()
+    }
 
     private var session: EvidenceSessions.State {
         get { sessions[route] }
@@ -31,12 +49,22 @@ struct SeatEvidenceScreen: View {
             let now = timeline.date
             let selection = SeatEvidenceSelection(seats: seats, selectedIDs: session.selectedSeats)
             let comparing = session.mode == .compare
-            let matches = selection.matches(filter: comparing ? .all : activeFilter, at: now)
-            let grouped = SeatEvidenceComparisonRule.group(matches)
-            let rules = grouped.filter { rule in
-                !comparing || !session.differencesOnly
-                    || rule.showsDifference(selectedSeatCount: selection.seats.count, at: now)
+            let derived = derivation.value(for: DerivationKey(
+                seats: seats, selectedSeats: session.selectedSeats, mode: session.mode,
+                filter: comparing ? .all : activeFilter, differencesOnly: session.differencesOnly, now: now
+            )) {
+                var made = Derivation()
+                made.matches = selection.matches(filter: comparing ? .all : activeFilter, at: now)
+                made.grouped = SeatEvidenceComparisonRule.group(made.matches)
+                made.rules = made.grouped.filter { rule in
+                    !comparing || !session.differencesOnly
+                        || rule.showsDifference(selectedSeatCount: selection.seats.count, at: now)
+                }
+                return made
             }
+            let matches = derived.matches
+            let grouped = derived.grouped
+            let rules = derived.rules
             List {
                 RefreshNotice(store: store)
                 if showsSample {
@@ -251,24 +279,37 @@ struct SeatEvidenceScreen: View {
         }
     }
 
+    /// One pass over the matches groups them by seat and kind, so a cell of a matrix
+    /// reads its own list instead of filtering every match again.
+    private static func cellIndex(
+        _ matches: [SeatEvidenceMatch]
+    ) -> [String: [SeatEvidenceKind: [SeatEvidenceMatch]]] {
+        var cells = [String: [SeatEvidenceKind: [SeatEvidenceMatch]]]()
+        for match in matches {
+            cells[match.seat.id, default: [:]][match.check.kind, default: []].append(match)
+        }
+        return cells
+    }
+
     @ViewBuilder
     private func results(
         selection: SeatEvidenceSelection, matches: [SeatEvidenceMatch],
         rules: [SeatEvidenceComparisonRule], now: Date
     ) -> some View {
+        let cells = Self.cellIndex(matches)
         switch session.mode {
         case .bySeat:
             if width == .regular && !textSize.isAccessibilitySize {
-                seatMatrix(seats: selection.seats, matches: matches, now: now)
+                seatMatrix(seats: selection.seats, cells: cells, now: now)
             } else {
                 ForEach(selection.seats) { seat in
                     Section {
                         ForEach(kinds, id: \.self) { kind in
-                            let cells = matches.filter { $0.seat.id == seat.id && $0.check.kind == kind }
-                            if activeFilter == .all || !cells.isEmpty {
+                            let cell = cells[seat.id]?[kind] ?? []
+                            if activeFilter == .all || !cell.isEmpty {
                                 DisclosureGroup(kind.title) {
-                                    if cells.isEmpty { noReading() }
-                                    ForEach(cells) { match in
+                                    if cell.isEmpty { noReading() }
+                                    ForEach(cell) { match in
                                         checkButton(match, leading: match.check.title, now: now)
                                     }
                                 }
@@ -363,7 +404,7 @@ struct SeatEvidenceScreen: View {
     }
 
     private func seatMatrix(
-        seats: [SeatEvidenceSeat], matches: [SeatEvidenceMatch], now: Date
+        seats: [SeatEvidenceSeat], cells: [String: [SeatEvidenceKind: [SeatEvidenceMatch]]], now: Date
     ) -> some View {
         Section {
             ScrollView(.horizontal) {
@@ -385,12 +426,12 @@ struct SeatEvidenceScreen: View {
                             .frame(minWidth: 144, alignment: .leading)
                             ForEach(kinds, id: \.self) { kind in
                                 VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
-                                    let cells = matches.filter { $0.seat.id == seat.id && $0.check.kind == kind }
-                                    if cells.isEmpty {
+                                    let cell = cells[seat.id]?[kind] ?? []
+                                    if cell.isEmpty {
                                         noReading(seat.checks.contains { $0.kind == kind }
                                                   ? "Excluded By Filter" : nil)
                                     }
-                                    ForEach(cells) { match in
+                                    ForEach(cell) { match in
                                         checkButton(match, leading: match.check.title, now: now)
                                     }
                                 }

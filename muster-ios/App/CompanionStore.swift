@@ -1,6 +1,11 @@
+import Dispatch
 import Foundation
 import MusterKit
 import Observation
+
+/// The receipt archive is read, encoded and written here, never on the main actor.  The
+/// queue is serial, so two writes still land in the order the actions produced them.
+private let receiptArchiveQueue = DispatchQueue(label: "services.muster.ios.receipt-archive", qos: .userInitiated)
 
 @MainActor
 @Observable
@@ -16,6 +21,9 @@ final class CompanionStore {
             snapshotGeneration &+= 1
         }
     }
+    /// Changes whenever the snapshot does, so a screen can tell that a derivation it
+    /// already built is still current.
+    var snapshotRevision: Int { snapshotGeneration }
     var theme: ThemeChoice
     private(set) var plan: ActionPlan?
     private(set) var secondTapArmed = false
@@ -36,14 +44,24 @@ final class CompanionStore {
     private let receiptArchiveURL: URL?
     private let snapshotCache: SnapshotCaching
     private var budgets = RefreshBudget()
-    private let readReceiptArchive: (URL) throws -> Data?
-    private let writeReceiptArchive: (Data, URL) throws -> Void
+    private let readReceiptArchive: @Sendable (URL) throws -> Data?
+    private let writeReceiptArchive: @Sendable (Data, URL) throws -> Void
     private var persistedArchiveData: Data?
     private var archiveAccess: ReceiptArchiveAccess = .ready
+    /// Changes whenever the receipt archive is hydrated or committed, so a screen can
+    /// tell that a derivation built from the receipts is still current.
+    @ObservationIgnored private(set) var archiveRevision = 0
+    /// True while one action is reading or writing the receipt archive.  The archive work
+    /// leaves the main actor, so a second action waits for the first to finish instead of
+    /// starting in the gap and interleaving; this keeps actions in the order the owner
+    /// tapped them, and no action is silently dropped for arriving during the wait.
+    private var archiveBusy = false
     private var authenticationSession: UUID?
     private var spent: Set<String> = []
     private var fixtureReporter: FixtureReporter?
     private var submittedFixtureResults: [String: FixtureSubmissionResult] = [:]
+    /// The search text of the current snapshot, kept for as long as the snapshot is.
+    @ObservationIgnored private var cachedSearchIndex: (generation: Int, index: SnapshotSearchIndex)?
 
     /// The phone is drawing from the saved copy of a verified report, so every panel
     /// stays out of date until a fresh report replaces it.
@@ -58,6 +76,9 @@ final class CompanionStore {
     /// Set by the paired transport.  This build installs none, so a refresh only
     /// re-reads what the phone already holds.  The seam is async so the loading state
     /// stays visible while a paired host answers.
+    ///
+    /// The handler is retained by the store, so a transport that holds the store must
+    /// capture it weakly (`[weak store]`) or the pair keeps each other alive.
     var refreshHandler: ((RefreshKind) async -> Void)?
 
     private struct CachedPresentation {
@@ -67,7 +88,7 @@ final class CompanionStore {
         let value: PanelPresentation
     }
 
-    private struct ReceiptArchive: Codable {
+    private struct ReceiptArchive: Codable, Sendable {
         var receipts: [ActionReceipt]
         var fixtureReporter: FixtureReporter?
         var submittedFixtureResults: [String: FixtureSubmissionResult]?
@@ -92,13 +113,13 @@ final class CompanionStore {
     }
 
     /// State of the sample remote, separate from the phone's last report and receipt list.
-    private struct FixtureReporter: Codable {
+    private struct FixtureReporter: Codable, Sendable {
         let jobID: String
         let completedAt: Date
         let state: ActionObservation.State
     }
 
-    private struct FixtureSubmissionResult: Codable {
+    private struct FixtureSubmissionResult: Codable, Sendable {
         let binding: ActionReceiptBinding
         let completedAt: Date
     }
@@ -128,8 +149,10 @@ final class CompanionStore {
     init(
         defaults: UserDefaults = .standard, receiptArchiveURL: URL? = CompanionStore.defaultReceiptArchiveURL,
         snapshotCache: SnapshotCaching = FileSnapshotCache(url: FileSnapshotCache.defaultURL),
-        readReceiptArchive: @escaping (URL) throws -> Data? = CompanionStore.readArchive,
-        writeReceiptArchive: @escaping (Data, URL) throws -> Void = CompanionStore.writeAtomically
+        readReceiptArchive: @escaping @Sendable (URL) throws -> Data? = { try CompanionStore.readArchive(at: $0) },
+        writeReceiptArchive: @escaping @Sendable (Data, URL) throws -> Void = {
+            try CompanionStore.writeAtomically($0, to: $1)
+        }
     ) {
         self.defaults = defaults
         self.receiptArchiveURL = receiptArchiveURL
@@ -143,6 +166,9 @@ final class CompanionStore {
         #else
         storedSnapshot = .disconnected
         #endif
+        // The launch read stays synchronous: it is one small file read once, and the
+        // first frame must already know whether action controls are locked.  Every read
+        // and write after launch leaves the main actor.
         if let receiptArchiveURL {
             do {
                 try hydrateArchive(readReceiptArchive(receiptArchiveURL))
@@ -167,13 +193,14 @@ final class CompanionStore {
         receipts = archive?.receipts.filter { $0.source == .host } ?? []
         #endif
         archiveAccess = .ready
+        archiveRevision &+= 1
     }
 
-    func recoverInitialReceiptArchive() {
+    func recoverInitialReceiptArchive() async {
         guard archiveAccess == .awaitingInitialUnlock, let receiptArchiveURL else { return }
         do {
             // A denied read gives no evidence that the file can be safely treated as absent.
-            guard let data = try readReceiptArchive(receiptArchiveURL) else {
+            guard let data = try await readArchiveData(receiptArchiveURL) else {
                 archiveAccess = .blocked
                 return
             }
@@ -186,14 +213,58 @@ final class CompanionStore {
         }
     }
 
+    /// Reads the archive off the main actor and hands the bytes back.
+    private func readArchiveData(_ url: URL) async throws -> Data? {
+        let read = readReceiptArchive
+        return try await withCheckedThrowingContinuation { continuation in
+            receiptArchiveQueue.async {
+                continuation.resume(with: Result { try read(url) })
+            }
+        }
+    }
+
+    /// Encodes and writes the archive off the main actor, and hands the written bytes
+    /// back so the next check compares against exactly what the file now holds.
+    private func writeArchiveData(_ archive: ReceiptArchive, to url: URL) async throws -> Data {
+        let write = writeReceiptArchive
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
+            receiptArchiveQueue.async {
+                continuation.resume(with: Result {
+                    let data = try JSONEncoder().encode(archive)
+                    try write(data, url)
+                    return data
+                })
+            }
+        }
+    }
+
     func setTheme(_ choice: ThemeChoice) {
         theme = choice
         defaults.set(choice.rawValue, forKey: Self.themeKey)
     }
 
-    func begin(_ offer: ControlOffer, cpuWeight: Int? = nil) {
+    /// Waits until the action holding the receipt archive finishes.  The holder clears
+    /// the flag in a `defer` and its archive work suspends off the main actor, so the
+    /// holder runs to completion while a later action waits here.
+    /// Returns false when the wait is cancelled: the caller must stop rather than
+    /// proceed, because the archive is still held by the action that was busy.
+    private func waitForArchive() async -> Bool {
+        while archiveBusy {
+            do {
+                try await Task.sleep(nanoseconds: 10_000_000)
+            } catch {
+                return false
+            }
+        }
+        return true
+    }
+
+    func begin(_ offer: ControlOffer, cpuWeight: Int? = nil) async {
+        guard await waitForArchive() else { return }
         guard plan == nil, !inFlight, !isAuthenticating else { return }
-        guard checkArchive() else { return }
+        archiveBusy = true
+        defer { archiveBusy = false }
+        guard await checkArchive() else { return }
         if let unresolved = receipts.first(where: { $0.offerID == offer.id && ($0.isPending || needsFollowUp($0)) }) {
             openedReceiptID = unresolved.id
             return
@@ -204,7 +275,7 @@ final class CompanionStore {
             secondTapArmed = false
             dismissResult()
             if offer.kind == .readRequest {
-                execute(proposed)
+                await execute(proposed)
             }
         case .failure(let reason):
             dismissResult()
@@ -225,23 +296,30 @@ final class CompanionStore {
         return session
     }
 
-    func finishAuthentication(for reviewed: ActionPlan, session: UUID, approved: Bool) {
+    func finishAuthentication(for reviewed: ActionPlan, session: UUID, approved: Bool) async {
         guard authenticationSession == session, plan == reviewed else { return }
         authenticationSession = nil
-        if approved {
-            execute(reviewed)
-        }
+        guard approved else { return }
+        // The biometric approval is already spent at this point, so the approved action
+        // waits for the archive instead of being discarded when one is in progress.
+        guard await waitForArchive() else { return }
+        archiveBusy = true
+        defer { archiveBusy = false }
+        await execute(reviewed)
     }
 
     #if DEBUG
     /// The simulator can exercise the fixture flow without claiming biometric approval.
-    func approve() {
+    func approve() async {
+        guard await waitForArchive() else { return }
         guard let plan, snapshot.connection == .fixture, !isAuthenticating, !inFlight else { return }
         if plan.needsSecondTap && !secondTapArmed {
             armSecondTap()
             return
         }
-        execute(plan)
+        archiveBusy = true
+        defer { archiveBusy = false }
+        await execute(plan)
     }
     #endif
 
@@ -274,9 +352,12 @@ final class CompanionStore {
         fixtureCompletionTime(for: receipt) != nil
     }
 
-    func checkStatus(for id: String) {
+    func checkStatus(for id: String) async {
+        guard await waitForArchive() else { return }
         guard let index = receipts.firstIndex(where: { $0.id == id }),
               let completionTime = fixtureCompletionTime(for: receipts[index]) else { return }
+        archiveBusy = true
+        defer { archiveBusy = false }
         var archive = currentArchive
         var receipt = archive.receipts[index]
         guard receipt.recordFixtureOutcome(.completed, at: completionTime) else { return }
@@ -285,7 +366,7 @@ final class CompanionStore {
         archive.receipts.remove(at: index)
         archive.receipts.insert(receipt, at: 0)
         archive.results.removeValue(forKey: id)
-        _ = commitArchive(archive)
+        _ = await commitArchive(archive)
     }
 
     private func fixtureCompletionTime(for receipt: ActionReceipt) -> Date? {
@@ -303,16 +384,20 @@ final class CompanionStore {
         !archiveReadFailed && snapshot.connection == .fixture && needsFollowUp(receipt)
     }
 
-    func checkUnit(for id: String) {
+    func checkUnit(for id: String) async {
+        guard await waitForArchive() else { return }
         guard let reporter = fixtureReporter, let index = receipts.firstIndex(where: { $0.id == id }),
               canCheckUnit(receipts[index]) else { return }
+        archiveBusy = true
+        defer { archiveBusy = false }
         let receipt = receipts[index]
         let reading = ActionObservation(
             receiptID: id, host: receipt.binding.host, subjectID: Self.reporterID,
             generation: "fixture-\(id)", observedAt: Date(), state: reporter.state
         )
         var archive = currentArchive
-        guard archive.receipts[index].recordObservation(reading, source: .fixture), commitArchive(archive) else { return }
+        guard archive.receipts[index].recordObservation(reading, source: .fixture),
+              await commitArchive(archive) else { return }
         applyReporterObservation(reading)
     }
 
@@ -383,7 +468,7 @@ final class CompanionStore {
 
     func receiveVerifiedReport(
         session: UUID, metadata: PublishedReadingMetadata, payload: Data, now: Date
-    ) throws {
+    ) async throws {
         guard reportSession == session, snapshot.connection != .fixture else {
             throw PublishedReadingError.unsupported
         }
@@ -397,7 +482,9 @@ final class CompanionStore {
         lastFetchFailed = false
         refreshReportAges(at: now)
         restoredFromCache = false
-        _ = snapshotCache.saveSnapshot(snapshot)
+        // The saved copy is written before this returns, so a later read never finds a
+        // report the phone has already replaced.
+        _ = await snapshotCache.saveSnapshot(snapshot)
     }
 
     /// Draws the saved copy of the last verified report, so the phone never opens empty.
@@ -406,23 +493,23 @@ final class CompanionStore {
     func restoreCachedSnapshot() async {
         guard snapshot.connection == .disconnected, reportSession == nil,
               !isAuthenticating, !inFlight else { return }
-        guard let cached = snapshotCache.loadSnapshot() else { return }
+        guard let cached = await snapshotCache.loadSnapshot() else { return }
         snapshot = cached
         restoredFromCache = true
     }
 
     /// One owner-asked read, gated by the design's read budget.  A refused ask changes
-    /// nothing but the notice.  This synchronous form runs only what the phone can do
-    /// by itself; a paired transport answers through `refreshNow`.
+    /// nothing but the notice.  This form runs only what the phone can do by itself; a
+    /// paired transport answers through `refreshNow`.
     @discardableResult
-    func refresh(_ kind: RefreshKind, at now: Date = Date()) -> RefreshBudget.Decision {
+    func refresh(_ kind: RefreshKind, at now: Date = Date()) async -> RefreshBudget.Decision {
         let decision = budgets.attempt(kind, at: now)
         guard decision.isAllowed else {
             refreshNotice = Self.refusedRefreshMessage(kind, nextAllowedAt: decision.nextAllowedAt)
             return decision
         }
         refreshNotice = nil
-        refreshLocally(kind, at: now)
+        await refreshLocally(kind, at: now)
         return decision
     }
 
@@ -443,7 +530,7 @@ final class CompanionStore {
         }
         refreshNotice = nil
         guard let refreshHandler else {
-            refreshLocally(kind, at: now)
+            await refreshLocally(kind, at: now)
             return
         }
         isRefreshing = true
@@ -456,9 +543,9 @@ final class CompanionStore {
     /// see when the next one is allowed.
     var canRefresh: Bool { !inFlight && !isAuthenticating && plan == nil && !refreshInFlight }
 
-    private func refreshLocally(_ kind: RefreshKind, at now: Date) {
+    private func refreshLocally(_ kind: RefreshKind, at now: Date) async {
         if let offer = snapshot.allOffers.first(where: { $0.id == kind.rawValue }) {
-            begin(offer)
+            await begin(offer)
         } else {
             refreshReportAges(at: now)
             refreshNotice = CompanionEngine.noBridge
@@ -503,8 +590,11 @@ final class CompanionStore {
         reports = PublishedReadings()
     }
 
-    func disconnect() {
+    func disconnect() async {
+        guard await waitForArchive() else { return }
         guard !isAuthenticating, !inFlight else { return }
+        archiveBusy = true
+        defer { archiveBusy = false }
         resetReports()
         pairingDraft = ""
         snapshot = .disconnected
@@ -512,17 +602,19 @@ final class CompanionStore {
         restoredFromCache = false
         lastFetchFailed = false
         refreshNotice = nil
-        _ = snapshotCache.removeSnapshot()
         cancelPlan()
         dismissResult()
         openedReceiptID = nil
         spent.removeAll()
+        // The saved report is gone before this returns, so a relaunch cannot redraw the
+        // view the owner just cleared.
+        _ = await snapshotCache.removeSnapshot()
     }
 
-    private func execute(_ reviewed: ActionPlan) {
+    private func execute(_ reviewed: ActionPlan) async {
         guard plan == reviewed, !inFlight, !isAuthenticating,
               !reviewed.needsSecondTap || secondTapArmed else { return }
-        guard checkArchive() else {
+        guard await checkArchive() else {
             cancelPlan()
             return
         }
@@ -544,7 +636,7 @@ final class CompanionStore {
             let pending = makePendingReceipt(reviewed, id: approval.nonce, startedAt: startedAt)
             var archive = currentArchive
             archive.receipts.insert(pending, at: 0)
-            guard commitArchive(archive) else {
+            guard await commitArchive(archive) else {
                 if let failure = resultText { resultText = failure + "\u{00A0} The action did not run." }
                 cancelPlan()
                 return
@@ -566,7 +658,7 @@ final class CompanionStore {
         )
         let completedAt = Date()
         if let receipt {
-            finishRecordedAction(
+            await finishRecordedAction(
                 receipt, kind: kind, outcome: outcome, before: before, next: next,
                 submittedAt: submittedAt, completedAt: completedAt
             )
@@ -597,7 +689,7 @@ final class CompanionStore {
     private func finishRecordedAction(
         _ pending: ActionReceipt, kind: ControlClass, outcome: ApplyOutcome,
         before: CompanionSnapshot, next: CompanionSnapshot, submittedAt: Date, completedAt: Date
-    ) {
+    ) async {
         var archive = currentArchive
         var receipt = pending
         var next = next
@@ -641,7 +733,7 @@ final class CompanionStore {
 
         guard let index = archive.receipts.firstIndex(where: { $0.id == pending.id }) else { return }
         archive.receipts[index] = receipt
-        guard commitArchive(archive) else {
+        guard await commitArchive(archive) else {
             if let failure = resultText { resultText = failure + "\u{00A0} The action outcome remains unknown." }
             openedReceiptID = pending.id
             return
@@ -668,13 +760,13 @@ final class CompanionStore {
         )
     }
 
-    private func checkArchive() -> Bool {
+    private func checkArchive() async -> Bool {
         guard let receiptArchiveURL, !archiveReadFailed else {
             resultText = Self.unreadableArchiveMessage(receiptArchiveURL)
             return false
         }
         do {
-            guard try readReceiptArchive(receiptArchiveURL) == persistedArchiveData else {
+            guard try await readArchiveData(receiptArchiveURL) == persistedArchiveData else {
                 throw ReceiptArchiveError.changed
             }
             return true
@@ -685,21 +777,30 @@ final class CompanionStore {
         }
     }
 
-    private func commitArchive(_ archive: ReceiptArchive) -> Bool {
-        guard checkArchive(), let receiptArchiveURL else { return false }
+    private func commitArchive(_ archive: ReceiptArchive) async -> Bool {
+        guard await checkArchive(), let receiptArchiveURL else { return false }
         let archive = Self.retainingRecentFixtureReceipts(in: archive)
         do {
-            let data = try JSONEncoder().encode(archive)
-            try writeReceiptArchive(data, receiptArchiveURL)
+            let data = try await writeArchiveData(archive, to: receiptArchiveURL)
             persistedArchiveData = data
             receipts = archive.receipts
             fixtureReporter = archive.fixtureReporter
             submittedFixtureResults = archive.results
+            archiveRevision &+= 1
             return true
         } catch {
             resultText = "Muster could not save \(receiptArchiveURL.lastPathComponent)."
             return false
         }
+    }
+
+    /// The search text of the current snapshot, built once per snapshot instead of once
+    /// per keystroke.
+    var searchIndex: SnapshotSearchIndex {
+        if let cached = cachedSearchIndex, cached.generation == snapshotGeneration { return cached.index }
+        let made = SnapshotSearchIndex(snapshot)
+        cachedSearchIndex = (snapshotGeneration, made)
+        return made
     }
 
     nonisolated private static func readArchive(at url: URL) throws -> Data? {
