@@ -15,12 +15,15 @@ targets:
         product: MusterKit
       - package: MusterKit
         product: MusterRemote
+      - package: MusterKit
+        product: MusterPairing
       - target: MusterWidgets
         embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.simplewithus.muster.ios
         SUPPORTED_PLATFORMS: iphoneos
+        INFOPLIST_KEY_NSCameraUsageDescription: Muster uses the camera to scan the pairing code shown on the Mac.
   MusterWidgets:
     info:
       path: .build/MusterDeviceWidgets-Info.plist

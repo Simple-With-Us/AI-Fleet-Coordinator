@@ -21,6 +21,8 @@ targets:
         product: MusterKit
       - package: MusterKit
         product: MusterRemote
+      - package: MusterKit
+        product: MusterPairing
       - target: MusterWidgets
         embed: true
       - target: MusterNotifications
@@ -37,6 +39,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         INFOPLIST_KEY_NSFaceIDUsageDescription: Muster uses Face ID to approve one plan before anything runs.
+        INFOPLIST_KEY_NSCameraUsageDescription: Muster uses the camera to scan the pairing code shown on the Mac.
         INFOPLIST_KEY_NSSupportsLiveActivities: 'YES'
         TARGETED_DEVICE_FAMILY: '1,2'
         SUPPORTED_PLATFORMS: iphonesimulator

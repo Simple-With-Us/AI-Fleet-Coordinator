@@ -70,10 +70,14 @@ struct RootTabs: View {
     @State private var preferences: WorkspacePreferences
     @State private var evidenceSessions = EvidenceSessions()
     @State private var query = ""
+    @State private var onboarding: OnboardingState
+    @State private var showingOnboarding = false
+    @State private var didRestore = false
 
     init(store: CompanionStore) {
         self.store = store
         _preferences = State(initialValue: WorkspacePreferences(defaults: store.defaults))
+        _onboarding = State(initialValue: OnboardingState(store: UserDefaultsOnboardingFlags(defaults: store.defaults)))
     }
 
     var body: some View {
@@ -103,7 +107,10 @@ struct RootTabs: View {
         .environment(preferences)
         .environment(evidenceSessions)
         .background(shortcuts)
-        .task { await store.restoreCachedSnapshot() }
+        .task {
+            await store.restoreCachedSnapshot()
+            didRestore = true
+        }
         .sheet(item: Binding(get: { store.plan }, set: { if $0 == nil { store.cancelPlan() } })) { plan in
             PlanReviewSheet(plan: plan, store: store)
                 .interactiveDismissDisabled(store.isAuthenticating)
@@ -146,6 +153,29 @@ struct RootTabs: View {
             if scenePhase == .active { store.recoverInitialReceiptArchive() }
         }
         .privacySensitive()
+        // The explanation waits for the saved report to be restored, so a phone that
+        // already holds one never sees it flash before its own readings appear.
+        .onChange(of: didRestore, initial: true) { _, restored in
+            guard restored else { return }
+            showingOnboarding = onboarding.shows(connection: store.snapshot.connection)
+        }
+        .onChange(of: store.snapshot.connection) { _, connection in
+            guard didRestore else { return }
+            showingOnboarding = onboarding.shows(connection: connection)
+        }
+        .fullScreenCover(isPresented: $showingOnboarding) {
+            OnboardingScreen(store: store, onDismiss: {
+                onboarding.dismiss()
+                showingOnboarding = false
+            })
+        }
+        .safeAreaInset(edge: .bottom) {
+            // A dismissed explanation never becomes a dead end: while the phone is
+            // disconnected, this bar opens it and the pairing screen again.
+            if store.snapshot.connection == .disconnected && onboarding.isDismissed {
+                PairingReminderBar { showingOnboarding = true }
+            }
+        }
         .overlay {
             if scenePhase == .background {
                 Color(uiColor: .systemBackground).ignoresSafeArea()
@@ -253,7 +283,7 @@ struct RootTabs: View {
             #if DEBUG
             PairingScreen(store: store)
             #else
-            ContentUnavailableView("Pairing Unavailable", systemImage: "lock")
+            PairingScanScreen()
             #endif
         case let .checks(seat, rule, compare, drift):
             SeatEvidenceScreen(store: store, initialSeatID: seat, startsInComparison: compare,
