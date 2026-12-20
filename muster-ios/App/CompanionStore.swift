@@ -248,7 +248,11 @@ final class CompanionStore {
     /// holder runs to completion while a later action waits here.
     private func waitForArchive() async {
         while archiveBusy {
-            try? await Task.sleep(nanoseconds: 10_000_000)
+            do {
+                try await Task.sleep(nanoseconds: 10_000_000)
+            } catch {
+                return
+            }
         }
     }
 
