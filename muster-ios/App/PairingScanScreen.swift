@@ -190,6 +190,10 @@ final class PairingScannerController: UIViewController {
     private let session = AVCaptureSession()
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var isSessionConfigured = false
+    /// The last code handed to the parser.  The camera reports the same code on every
+    /// frame it stays in view, and each parse decodes JSON, a P-256 key and a SHA-256
+    /// fingerprint, so a repeat is dropped here.
+    private var lastScannedText: String?
 
     /// True when this device can scan at all: the data scanner where the system offers
     /// it, otherwise any video capture device.
@@ -324,7 +328,8 @@ extension PairingScannerController: AVCaptureMetadataOutputObjectsDelegate {
     ) {
         for object in metadataObjects {
             guard let code = object as? AVMetadataMachineReadableCodeObject,
-                  let text = code.stringValue, !text.isEmpty else { continue }
+                  let text = code.stringValue, !text.isEmpty, text != lastScannedText else { continue }
+            lastScannedText = text
             onCode?(text)
             return
         }
@@ -336,6 +341,9 @@ extension PairingScannerController: AVCaptureMetadataOutputObjectsDelegate {
 private final class DataScannerDelegate: NSObject, DataScannerViewControllerDelegate {
 
     private let onText: (String) -> Void
+    /// The last code handed to the parser; a repeat of the same code is dropped so one
+    /// code in view is parsed once.
+    private var lastText: String?
 
     init(onText: @escaping (String) -> Void) {
         self.onText = onText
@@ -348,7 +356,8 @@ private final class DataScannerDelegate: NSObject, DataScannerViewControllerDele
     ) {
         for item in addedItems {
             guard case .barcode(let barcode) = item,
-                  let text = barcode.payloadStringValue, !text.isEmpty else { continue }
+                  let text = barcode.payloadStringValue, !text.isEmpty, text != lastText else { continue }
+            lastText = text
             onText(text)
             return
         }
