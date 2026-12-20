@@ -177,7 +177,7 @@
       "kind": "read",
       "projection": "FleetWidgetSummary",
       "tests": [
-        "testWidgetSharesOnlyServerReportStatusAndOriginalTime",
+        "testWidgetSharesPlaceWordsCountAndOriginalTimeWithoutNames",
         "testWidgetSeparatesSampleAndIncompleteServerStatus",
         "testHostedAppCanWriteAndReopenARedactedSummaryInTheAppGroup",
         "testIdenticalSummaryMigratesItsFileProtection"
