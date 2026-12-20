@@ -1,5 +1,6 @@
 import AVFoundation
 import MusterKit
+import MusterPairing
 import SwiftUI
 import UIKit
 #if canImport(VisionKit)

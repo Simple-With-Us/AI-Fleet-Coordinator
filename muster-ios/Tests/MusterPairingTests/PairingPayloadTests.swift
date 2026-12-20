@@ -1,5 +1,5 @@
 import Foundation
-import MusterKit
+import MusterPairing
 import MusterRemote
 import XCTest
 

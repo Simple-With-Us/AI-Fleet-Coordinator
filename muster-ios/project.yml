@@ -21,6 +21,8 @@ targets:
         product: MusterKit
       - package: MusterKit
         product: MusterRemote
+      - package: MusterKit
+        product: MusterPairing
       - target: MusterWidgets
         embed: true
       - target: MusterNotifications
