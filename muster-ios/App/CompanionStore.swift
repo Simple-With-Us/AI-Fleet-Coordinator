@@ -48,8 +48,9 @@ final class CompanionStore {
     /// tell that a derivation built from the receipts is still current.
     @ObservationIgnored private(set) var archiveRevision = 0
     /// True while one action is reading or writing the receipt archive.  The archive work
-    /// leaves the main actor, so a second action could otherwise start in the gap and
-    /// interleave; this keeps actions in the order the owner tapped them.
+    /// leaves the main actor, so a second action waits for the first to finish instead of
+    /// starting in the gap and interleaving; this keeps actions in the order the owner
+    /// tapped them, and no action is silently dropped for arriving during the wait.
     private var archiveBusy = false
     private var authenticationSession: UUID?
     private var spent: Set<String> = []
@@ -238,8 +239,17 @@ final class CompanionStore {
         defaults.set(choice.rawValue, forKey: Self.themeKey)
     }
 
+    /// Waits until the action holding the receipt archive finishes.  The holder clears
+    /// the flag in a `defer` and its archive work suspends off the main actor, so the
+    /// holder runs to completion while a later action waits here.
+    private func waitForArchive() async {
+        while archiveBusy {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+    }
+
     func begin(_ offer: ControlOffer, cpuWeight: Int? = nil) async {
-        guard !archiveBusy else { return }
+        await waitForArchive()
         guard plan == nil, !inFlight, !isAuthenticating else { return }
         archiveBusy = true
         defer { archiveBusy = false }
@@ -278,7 +288,10 @@ final class CompanionStore {
     func finishAuthentication(for reviewed: ActionPlan, session: UUID, approved: Bool) async {
         guard authenticationSession == session, plan == reviewed else { return }
         authenticationSession = nil
-        guard approved, !archiveBusy else { return }
+        guard approved else { return }
+        // The biometric approval is already spent at this point, so the approved action
+        // waits for the archive instead of being discarded when one is in progress.
+        await waitForArchive()
         archiveBusy = true
         defer { archiveBusy = false }
         await execute(reviewed)
@@ -287,7 +300,7 @@ final class CompanionStore {
     #if DEBUG
     /// The simulator can exercise the fixture flow without claiming biometric approval.
     func approve() async {
-        guard !archiveBusy else { return }
+        await waitForArchive()
         guard let plan, snapshot.connection == .fixture, !isAuthenticating, !inFlight else { return }
         if plan.needsSecondTap && !secondTapArmed {
             armSecondTap()
@@ -329,7 +342,7 @@ final class CompanionStore {
     }
 
     func checkStatus(for id: String) async {
-        guard !archiveBusy else { return }
+        await waitForArchive()
         guard let index = receipts.firstIndex(where: { $0.id == id }),
               let completionTime = fixtureCompletionTime(for: receipts[index]) else { return }
         archiveBusy = true
@@ -361,7 +374,7 @@ final class CompanionStore {
     }
 
     func checkUnit(for id: String) async {
-        guard !archiveBusy else { return }
+        await waitForArchive()
         guard let reporter = fixtureReporter, let index = receipts.firstIndex(where: { $0.id == id }),
               canCheckUnit(receipts[index]) else { return }
         archiveBusy = true
@@ -530,7 +543,7 @@ final class CompanionStore {
     }
 
     func disconnect() async {
-        guard !archiveBusy else { return }
+        await waitForArchive()
         guard !isAuthenticating, !inFlight else { return }
         archiveBusy = true
         defer { archiveBusy = false }

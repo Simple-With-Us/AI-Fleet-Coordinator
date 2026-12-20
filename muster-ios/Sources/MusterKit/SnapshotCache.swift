@@ -1,6 +1,12 @@
 // URL is Sendable on the Apple platforms this app ships on; the Linux toolchain that
 // runs the package tests still reports it as preconcurrency.
 @preconcurrency import Foundation
+import Dispatch
+
+/// One serial queue for every cache file operation.  The work runs there instead of
+/// on the caller's executor, and operations land in the order they were asked for, so
+/// a save that started before a removal cannot finish after it and recreate the file.
+private let snapshotCacheQueue = DispatchQueue(label: "services.muster.snapshot-cache", qos: .utility)
 
 /// Where the phone keeps the last verified report between launches.
 ///
@@ -12,6 +18,7 @@
 /// encode and the write run on a background executor instead of on the caller's actor.
 /// A caller on the main actor therefore never holds a frame while a multi-megabyte
 /// report is decoded or written.
+
 public protocol SnapshotCaching: Sendable {
     func loadSnapshot() async -> CompanionSnapshot?
     @discardableResult func saveSnapshot(_ snapshot: CompanionSnapshot) async -> Bool
@@ -36,6 +43,10 @@ public struct FileSnapshotCache: SnapshotCaching, Sendable {
     }
 
     public func loadSnapshot() async -> CompanionSnapshot? {
+        await Self.perform { self.loadFromDisk() }
+    }
+
+    private func loadFromDisk() -> CompanionSnapshot? {
         guard let url, let data = try? Data(contentsOf: url), data.count <= Self.maximumBytes else {
             return nil
         }
@@ -47,6 +58,11 @@ public struct FileSnapshotCache: SnapshotCaching, Sendable {
     /// Only a verified report is written.  A sample or a disconnected view is not one.
     @discardableResult
     public func saveSnapshot(_ snapshot: CompanionSnapshot) async -> Bool {
+        await Self.perform { self.saveToDisk(snapshot) }
+    }
+
+    @discardableResult
+    private func saveToDisk(_ snapshot: CompanionSnapshot) -> Bool {
         guard let url, snapshot.connection == .reported else { return false }
         do {
             try FileManager.default.createDirectory(
@@ -63,12 +79,25 @@ public struct FileSnapshotCache: SnapshotCaching, Sendable {
 
     @discardableResult
     public func removeSnapshot() async -> Bool {
+        await Self.perform { self.removeFromDisk() }
+    }
+
+    @discardableResult
+    private func removeFromDisk() -> Bool {
         guard let url else { return false }
         do {
             try FileManager.default.removeItem(at: url)
             return true
         } catch {
             return false
+        }
+    }
+
+    /// Runs one file operation on the cache queue and hands its result back, so the
+    /// caller's executor is never the one reading, decoding, encoding or writing.
+    private static func perform<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        await withCheckedContinuation { continuation in
+            snapshotCacheQueue.async { continuation.resume(returning: work()) }
         }
     }
 
