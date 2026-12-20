@@ -25,7 +25,8 @@ public struct FleetSnapshot: Equatable, Sendable {
         isSample: false, mac: .unavailable, server: .unavailable, services: [], seats: []
     )
 
-    #if DEBUG
+    /// The labeled sample, available in every configuration.  No app surface reads it;
+    /// a Release preview reaches the sample through `CompanionSnapshot.fixture`.
     public static let sample = Self(
         isSample: true, mac: .healthy, server: .attention,
         services: [
@@ -37,5 +38,4 @@ public struct FleetSnapshot: Equatable, Sendable {
             .init(id: "seat-2", title: "Sample seat 2", state: .unavailable),
         ]
     )
-    #endif
 }

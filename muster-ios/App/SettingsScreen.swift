@@ -33,7 +33,14 @@ struct SettingsScreen: View {
                 #if DEBUG
                 RouteLink(route: .pairing) { Label("Pair With Fixture", systemImage: "qrcode") }
                 #else
-                Text("The live bridge is not enabled in this build.")
+                Text("Pairing opens when the live bridge is approved.\u{00A0} This build cannot pair yet.")
+                    .font(.subheadline)
+                    .foregroundStyle(MusterColor.metadata)
+                Toggle("Preview Sample Data", isOn: previewBinding)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("settings.samplePreview")
+                Text("Sample data is a labeled preview of every panel.\u{00A0} Nothing is paired, saved or sent.")
+                    .font(.footnote)
                     .foregroundStyle(MusterColor.metadata)
                 #endif
                 if store.snapshot.connection != .disconnected {
@@ -61,6 +68,23 @@ struct SettingsScreen: View {
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
     }
+
+    /// The preview toggle follows what the store actually shows, so a refused start
+    /// leaves the switch off instead of claiming a sample host that is not there.
+    #if !DEBUG
+    private var previewBinding: Binding<Bool> {
+        Binding(
+            get: { store.samplePreviewActive },
+            set: { isOn in
+                if isOn {
+                    store.startSamplePreview()
+                } else {
+                    store.stopSamplePreview()
+                }
+            }
+        )
+    }
+    #endif
 }
 
 struct AboutScreen: View {

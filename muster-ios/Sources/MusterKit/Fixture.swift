@@ -1,6 +1,8 @@
 import Foundation
 
-#if DEBUG
+/// The labeled sample host, available in every configuration.  A Release build still
+/// starts disconnected and reaches this only through the Settings sample preview, so
+/// the sample can never claim to be a paired host.
 extension CompanionSnapshot {
     /// A labeled sample.  It never claims to be the live Mac or the live server.
     public static var fixture: CompanionSnapshot { CompanionSnapshot(
@@ -202,4 +204,3 @@ private func row(
 private func offer(_ id: String, _ title: String, _ place: String, _ risk: String) -> ControlOffer {
     ControlPolicy.offer(id: id, title: title, place: place, risk: risk)
 }
-#endif

@@ -25,6 +25,10 @@ final class CompanionStore {
     private(set) var receipts: [ActionReceipt] = []
     var openedReceiptID: String?
     var pairingDraft = ""
+    /// True while the phone shows the labeled sample host on purpose.  Only
+    /// `startSamplePreview()` sets it and only `stopSamplePreview()` or `disconnect()`
+    /// clears it, so the Settings toggle always matches what the screens show.
+    private(set) var samplePreviewActive = false
 
     private var reports = PublishedReadings()
     private var reportSession: UUID?
@@ -329,6 +333,43 @@ final class CompanionStore {
     }
     #endif
 
+    /// Switches to the labeled sample host so every panel can be explored before a Mac is
+    /// paired.  Nothing is paired, nothing is written to preferences and no bridge is
+    /// contacted, so every launch still starts disconnected.  An open report session keeps
+    /// its own view: the preview does not start while one is live.
+    func startSamplePreview() {
+        guard !isAuthenticating, !inFlight, reportSession == nil else { return }
+        resetReports()
+        snapshot = Self.samplePreviewSnapshot
+        samplePreviewActive = true
+        restoredFromCache = false
+        lastFetchFailed = false
+        refreshNotice = nil
+        pairingDraft = ""
+        restoreReporterReading()
+    }
+
+    /// Returns to the disconnected first run.  Receipts stay readable exactly as they do
+    /// after `disconnect()`, and a later launch still loads only host receipts from the
+    /// archive, so nothing a preview wrote can come back as a host receipt.
+    func stopSamplePreview() {
+        guard samplePreviewActive, !isAuthenticating, !inFlight else { return }
+        resetReports()
+        snapshot = .disconnected
+        samplePreviewActive = false
+        restoredFromCache = false
+        lastFetchFailed = false
+        refreshNotice = nil
+        cancelPlan()
+        dismissResult()
+        openedReceiptID = nil
+        spent.removeAll()
+    }
+
+    /// The preview shows MusterKit's own labeled sample, so the two configurations can
+    /// never drift apart.
+    private static var samplePreviewSnapshot: CompanionSnapshot { .fixture }
+
     // Only the paired transport may establish a session or supply authenticated,
     // decrypted projections. A late callback from an old pairing cannot repopulate the UI.
     func startReportSession() -> UUID? {
@@ -467,6 +508,7 @@ final class CompanionStore {
         resetReports()
         pairingDraft = ""
         snapshot = .disconnected
+        samplePreviewActive = false
         restoredFromCache = false
         lastFetchFailed = false
         refreshNotice = nil
@@ -819,3 +861,4 @@ final class CompanionStore {
             .appendingPathComponent(filename)
     }
 }
+

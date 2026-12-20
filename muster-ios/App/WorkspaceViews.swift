@@ -111,6 +111,7 @@ struct OverviewScreen: View {
                     if snapshot.connection == .disconnected {
                         ContentUnavailableView("No Paired Host", systemImage: "desktopcomputer.trianglebadge.exclamationmark",
                             description: Text("Connect a trusted host to see fleet readings."))
+                        firstRunExplanation
                         RouteLink(route: .settings) { Label("Connection Settings", systemImage: "gearshape") }
                     } else {
                         hero(snapshot, issues: issues)
@@ -190,6 +191,28 @@ struct OverviewScreen: View {
             if phase != .active { scrollingIssues = nil }
         }
         .onDisappear { scrollingIssues = nil }
+    }
+
+    /// What a first run is waiting for, what stays on the Mac, and what pairing will
+    /// allow.  It explains the wait without offering a pairing flow this build cannot run.
+    private var firstRunExplanation: some View {
+        MusterCard {
+            VStack(alignment: .leading, spacing: MusterSpacing.small) {
+                Text("Waiting For A Paired Mac").font(.headline)
+                Text("Muster shows readings from a Mac you pair through the live bridge.\u{00A0} The bridge stays off until the owner approves it, so this build cannot pair yet.")
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Stays On The Mac").font(.subheadline.weight(.semibold))
+                Text("Folders, Keep Services Running, and Check For Updates stay on the Mac.")
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Once A Mac Is Paired").font(.subheadline.weight(.semibold))
+                Text("The phone will show readings, alerts and action receipts, and can ask for the actions the Mac allows.")
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityIdentifier("overview.firstRun")
     }
 
     /// The fleet verdict, the open-alert count and the connection line, on one card.
