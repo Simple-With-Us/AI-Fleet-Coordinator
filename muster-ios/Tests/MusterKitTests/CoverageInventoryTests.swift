@@ -46,7 +46,19 @@ final class CoverageInventoryTests: XCTestCase {
 
     private func inventory() throws -> Inventory {
         let url = root.appendingPathComponent("docs/muster-ios/coverage.json")
-        let inventory = try JSONDecoder().decode(Inventory.self, from: Data(contentsOf: url))
+        let data = try Data(contentsOf: url)
+        // The whole file is the schema.  A decoder ignores a key it does not know, so an
+        // unknown top-level section or entry field is refused here instead.
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(Set(object.keys), ["version", "coverage"],
+                       "coverage.json carries only version and coverage.")
+        let coverage = try XCTUnwrap(object["coverage"] as? [String: Any])
+        for (task, value) in coverage {
+            let entry = try XCTUnwrap(value as? [String: Any], task)
+            XCTAssertTrue(Set(entry.keys).isSubset(of: ["kind", "projection", "tests", "reason"]),
+                          "coverage.json entry \(task) carries only the schema's keys.")
+        }
+        let inventory = try JSONDecoder().decode(Inventory.self, from: data)
         XCTAssertEqual(inventory.version, 1, "docs/muster-ios/coverage.json must stay at version 1.")
         return inventory
     }

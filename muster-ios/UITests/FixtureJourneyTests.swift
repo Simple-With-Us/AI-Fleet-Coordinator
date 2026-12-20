@@ -345,7 +345,9 @@ final class FixtureJourneyTests: XCTestCase {
         let identifier = "space.\(name.lowercased())"
         let tagged = app.buttons.matching(identifier: identifier).firstMatch
         let compact = app.tabBars.buttons.matching(identifier: name).firstMatch
-        if compact.exists && compact.isHittable {
+        // The tab bar can still be animating in when a journey starts, so wait for its
+        // button to be hittable instead of deciding on one instantaneous look.
+        if compact.waitForExistence(timeout: 5), compact.wait(for: \.isHittable, toEqual: true, timeout: 5) {
             compact.tap()
             return
         }
