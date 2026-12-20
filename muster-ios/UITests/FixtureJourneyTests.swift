@@ -133,6 +133,176 @@ final class FixtureJourneyTests: XCTestCase {
     }
 
     @MainActor
+    func testSearchOpensTheNamedPanel() {
+        let app = launchFixture()
+        selectSpace("Search", in: app)
+        let field = searchField(in: app)
+        XCTAssertTrue(field.waitForExistence(timeout: 30), "The Search screen must show its search field.")
+        field.tap()
+        field.typeText("Virtual Machines")
+
+        // A whole panel name ranks first, so the first result is the panel itself.
+        let panel = labeledExactly("Virtual Machines", in: app)
+        XCTAssertTrue(panel.waitForExistence(timeout: 12), "Typing a panel name must list that panel.")
+        XCTAssertTrue(panel.wait(for: \.isHittable, toEqual: true, timeout: 12), panel.debugDescription)
+        panel.tap()
+
+        XCTAssertTrue(app.navigationBars["Virtual Machines"].waitForExistence(timeout: 12),
+                      "The panel named in the search must open.")
+        capture("Search Panel")
+    }
+
+    @MainActor
+    func testSearchVerbOpensReviewAndNeverRunsAnything() {
+        let app = launchFixture()
+        selectSpace("Search", in: app)
+        let field = searchField(in: app)
+        XCTAssertTrue(field.waitForExistence(timeout: 30), "The Search screen must show its search field.")
+        field.tap()
+        field.typeText("restart")
+
+        // A verb finds its subject and never invokes an offer.
+        let hit = element("reading.services", in: app)
+        XCTAssertTrue(hit.waitForExistence(timeout: 12), "A verb must find the reading it names.")
+        XCTAssertTrue(hit.label.contains("Sample Core Service"),
+                      "The first match must be the reading the verb names. Observed \(hit.label)")
+        XCTAssertFalse(app.navigationBars["Plan Review"].exists, "Searching a verb must not open a review.")
+        hit.tap()
+
+        XCTAssertTrue(app.navigationBars["Services"].waitForExistence(timeout: 12),
+                      "A verb opens the reading's details screen.")
+        XCTAssertTrue(element("reading.list", in: app).waitForExistence(timeout: 12))
+        XCTAssertFalse(app.navigationBars["Action Receipt"].exists, "Nothing may run from a search.")
+
+        let restart = element("offer.service.svc-core.restart", in: app)
+        seek(restart, in: element("reading.list", in: app))
+        restart.tap()
+        XCTAssertTrue(app.navigationBars["Plan Review"].waitForExistence(timeout: 12),
+                      "The verb's own control opens a review.")
+        XCTAssertFalse(app.navigationBars["Action Receipt"].exists, "Reviewing a verb must not run it.")
+        capture("Search Verb Review")
+
+        let cancel = app.buttons["Cancel"]
+        reveal(cancel, in: app)
+        cancel.tap()
+        XCTAssertTrue(app.navigationBars["Plan Review"].waitForNonExistence(timeout: 15))
+        XCTAssertTrue(app.navigationBars["Services"].waitForExistence(timeout: 12))
+        XCTAssertFalse(app.navigationBars["Action Receipt"].exists, "Cancelling a review must leave no receipt.")
+    }
+
+    @MainActor
+    func testSettingsOffersEveryThemeChoiceAndAboutNamesThisBuild() {
+        let app = launchFixture()
+        // The tab bar carries a "Settings" button too, so the row is looked up inside the
+        // Overview list: this journey is about the Overview's own link.
+        let overview = element("overview.list", in: app)
+        let settings = overview.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", "Settings")).firstMatch
+        seek(settings, in: overview)
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 12))
+
+        for choice in ["Light", "System", "Dark"] {
+            XCTAssertTrue(labeled(choice, in: app).waitForExistence(timeout: 12),
+                          "The Theme section must offer \(choice).")
+        }
+        capture("Settings Themes")
+
+        let about = labeled("About Muster", in: app)
+        XCTAssertTrue(about.waitForExistence(timeout: 12), "Settings must reach About Muster.")
+        about.tap()
+        XCTAssertTrue(app.navigationBars["About Muster"].waitForExistence(timeout: 12))
+        XCTAssertTrue(labeled("This Build", in: app).waitForExistence(timeout: 12),
+                      "About must name this build.")
+        capture("About")
+    }
+
+    @MainActor
+    func testActivityFilterSwitchesBetweenActionsAndDrift() {
+        let app = launchFixture()
+        selectSpace("Activity", in: app)
+
+        let drift = element("reading.driftHistory", in: app)
+        let audit = labeled("Fixture history", in: app)
+        XCTAssertTrue(drift.waitForExistence(timeout: 12), "The All filter shows reported drift.")
+        XCTAssertTrue(audit.waitForExistence(timeout: 12), "The All filter shows reported actions.")
+
+        let actions = activityFilter("Actions", in: app)
+        XCTAssertTrue(actions.wait(for: \.isHittable, toEqual: true, timeout: 12), actions.debugDescription)
+        actions.tap()
+        XCTAssertTrue(drift.waitForNonExistence(timeout: 15), "The Actions filter must hide drift.")
+        XCTAssertTrue(audit.waitForExistence(timeout: 12), "The Actions filter keeps reported actions.")
+        capture("Activity Actions")
+
+        let driftFilter = activityFilter("Drift", in: app)
+        XCTAssertTrue(driftFilter.wait(for: \.isHittable, toEqual: true, timeout: 12), driftFilter.debugDescription)
+        driftFilter.tap()
+        XCTAssertTrue(drift.waitForExistence(timeout: 12), "The Drift filter shows reported drift.")
+        XCTAssertTrue(audit.waitForNonExistence(timeout: 15), "The Drift filter must hide reported actions.")
+        capture("Activity Drift")
+    }
+
+    @MainActor
+    func testSimulatedApprovalShowsItsResultAndTheReceiptCanCheckStatus() {
+        let app = launchFixture()
+        let timer = element("reading.serverStatus.unit-status", in: app)
+        seek(timer, in: element("overview.list", in: app))
+        timer.tap()
+
+        let restart = element("offer.unit.unit-status.restart", in: app)
+        seek(restart, in: element("reading.list", in: app))
+        restart.tap()
+        XCTAssertTrue(app.navigationBars["Plan Review"].waitForExistence(timeout: 12))
+
+        // The sample control stands in for a biometric approval the simulator cannot give.
+        let simulate = app.buttons["Simulate Approval"]
+        reveal(simulate, in: app)
+        simulate.tap()
+
+        XCTAssertTrue(app.navigationBars["Action Receipt"].waitForExistence(timeout: 15),
+                      "An approved sample action opens its receipt.")
+        XCTAssertTrue(labeled("Sample Action", in: app).waitForExistence(timeout: 12),
+                      "The receipt must say the action was a sample.")
+        XCTAssertTrue(labeled("Muster has no confirmed final result", in: app).waitForExistence(timeout: 12),
+                      "A sample approval must not claim a final result before the status is checked.")
+        capture("Sample Approval Result")
+
+        let check = app.buttons["Check Status"]
+        reveal(check, in: app)
+        check.tap()
+
+        XCTAssertTrue(check.waitForNonExistence(timeout: 15), "A settled receipt has no status left to check.")
+        XCTAssertTrue(app.buttons["Check Unit"].waitForExistence(timeout: 12),
+                      "A settled receipt offers its follow-up observation.")
+        XCTAssertTrue(labeled("Completed", in: app).waitForExistence(timeout: 12),
+                      "Checking the status settles the receipt.")
+        capture("Checked Receipt")
+    }
+
+    @MainActor
+    func testSelectedPanelContentShowsBesideThePanelList() {
+        let app = launchFixture()
+        selectSpace("Fleet", in: app)
+        let list = element("fleet.list", in: app)
+        let machines = element("panel.virtualMachines", in: app)
+        seek(machines, in: list)
+        machines.tap()
+
+        XCTAssertTrue(app.navigationBars["Virtual Machines"].waitForExistence(timeout: 12),
+                      "The selected panel opens.")
+        let rows = element("reading.virtualMachines", in: app)
+        XCTAssertTrue(rows.waitForExistence(timeout: 12), "The selected panel shows its own readings.")
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            // The panel list keeps its own column, so these readings belong to the detail column.
+            XCTAssertTrue(list.waitForExistence(timeout: 12),
+                          "The iPad keeps the panel list beside the detail column.")
+            XCTAssertFalse(list.frame.contains(rows.frame),
+                           "The selected panel's readings must be in the detail column, not the list column.")
+        }
+        capture("Selected Panel")
+    }
+
+    @MainActor
     private func capture(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
@@ -185,7 +355,9 @@ final class FixtureJourneyTests: XCTestCase {
         let identifier = "space.\(name.lowercased())"
         let tagged = app.buttons.matching(identifier: identifier).firstMatch
         let compact = app.tabBars.buttons.matching(identifier: name).firstMatch
-        if compact.exists && compact.isHittable {
+        // The tab bar can still be animating in when a journey starts, so wait for its
+        // button to be hittable instead of deciding on one instantaneous look.
+        if compact.waitForExistence(timeout: 5), compact.wait(for: \.isHittable, toEqual: true, timeout: 5) {
             compact.tap()
             return
         }
@@ -203,6 +375,43 @@ final class FixtureJourneyTests: XCTestCase {
     @MainActor
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    /// Any element whose accessibility label carries the given words.
+    @MainActor
+    private func labeled(_ text: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
+    }
+
+    /// Any element whose accessibility label is exactly the given words.
+    @MainActor
+    private func labeledExactly(_ text: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", text)).firstMatch
+    }
+
+    @MainActor
+    private func searchField(in app: XCUIApplication) -> XCUIElement {
+        let field = app.searchFields.firstMatch
+        if field.waitForExistence(timeout: 20) { return field }
+        return app.textFields.firstMatch
+    }
+
+    @MainActor
+    private func activityFilter(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        let segmented = app.segmentedControls.buttons[name]
+        if segmented.waitForExistence(timeout: 12) { return segmented }
+        return app.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
+    }
+
+    /// Scrolls the frontmost sheet until the control can be tapped.
+    @MainActor
+    private func reveal(_ item: XCUIElement, in app: XCUIApplication,
+                        file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(item.waitForExistence(timeout: 12), "The control exists.", file: file, line: line)
+        for _ in 0..<8 where !item.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(item.isHittable, "The control is reachable in its sheet.", file: file, line: line)
     }
 
     @MainActor
