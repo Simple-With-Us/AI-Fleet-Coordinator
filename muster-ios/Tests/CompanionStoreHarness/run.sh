@@ -45,12 +45,11 @@ swiftc -I "$release_build" -L "$release_build" -lMusterKit \
   "$muster_ios_root/Tests/CompanionStoreHarness/ReleaseHarness.swift" \
   -o "$release_build/release-harness"
 
-# The same fixture API must compile against Debug and be absent from Release.
+# The labeled sample belongs to MusterKit in every configuration.  A Release build still
+# starts disconnected and reaches it only through the Settings preview, which the Release
+# sample-preview phase proves.
 printf 'import MusterKit\n_ = CompanionSnapshot.fixture\n' > "$harness_build/fixture-probe.swift"
 swiftc -typecheck -I "$debug_build" "$harness_build/fixture-probe.swift"
-if swiftc -typecheck -I "$release_build" "$harness_build/fixture-probe.swift" >/dev/null 2>&1; then
-  echo "Release MusterKit unexpectedly exposes the Debug fixture API." >&2
-  exit 1
-fi
+swiftc -typecheck -I "$release_build" "$harness_build/fixture-probe.swift"
 
 "$release_build/release-harness" "$harness_build/receipts.json" "$harness_build/retention-receipts.json"
