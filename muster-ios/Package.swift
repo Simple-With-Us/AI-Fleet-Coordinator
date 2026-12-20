@@ -15,9 +15,11 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-crypto.git", exact: "3.0.0"),
     ],
     targets: [
-        .target(name: "MusterKit"),
+        // MusterKit reads the pairing payload MusterRemote defines, so the one strict
+        // parser and the one fingerprint formatter stay the only implementations.
+        .target(name: "MusterKit", dependencies: ["MusterRemote"]),
         .target(name: "MusterRemote", dependencies: [.product(name: "Crypto", package: "swift-crypto")]),
-        .testTarget(name: "MusterKitTests", dependencies: ["MusterKit"]),
+        .testTarget(name: "MusterKitTests", dependencies: ["MusterKit", "MusterRemote"]),
         .testTarget(name: "MusterRemoteTests", dependencies: ["MusterRemote", "MusterKit"]),
     ]
 )
