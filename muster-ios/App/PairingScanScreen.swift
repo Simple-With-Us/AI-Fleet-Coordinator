@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import MusterKit
 import MusterPairing
 import SwiftUI
@@ -17,6 +18,11 @@ struct PairingScanScreen: View {
     @State private var refusal: String?
     @State private var pasted = ""
     @State private var camera: CameraState = .checking
+    /// True while one permission check is in flight, so the first appearance and a
+    /// return from Settings cannot ask the system twice.
+    @State private var isCheckingCamera = false
+    /// Bumped by "Scan Another Code" to ask the camera for a new scan.
+    @State private var scanRequest = 0
 
     private enum CameraState {
         case checking, ready, denied, unavailable
@@ -29,7 +35,7 @@ struct PairingScanScreen: View {
                 case .checking:
                     Text("Checking the camera.")
                 case .ready:
-                    PairingScannerView { text in read(text) }
+                    PairingScannerView(scanRequest: scanRequest) { text in read(text) }
                         .frame(height: 260)
                         .clipShape(.rect(cornerRadius: MusterRadius.card, style: .continuous))
                         .listRowInsets(EdgeInsets())
@@ -61,6 +67,8 @@ struct PairingScanScreen: View {
                 Section {
                     Label(refusal, systemImage: "exclamationmark.triangle")
                         .foregroundStyle(MusterColor.metadata)
+                    Button("Scan Another Code") { scanAnother() }
+                        .frame(minHeight: 44)
                 } header: {
                     MusterSectionHeader("Nothing Was Paired")
                 }
@@ -71,12 +79,8 @@ struct PairingScanScreen: View {
                 Section {
                     Text("Live pairing needs the bridge, which is off by default.\u{00A0} This build sent nothing, made no key and kept no part of this code.")
                     Text("This device's own id and keys are made when the bridge is on.\u{00A0} Scanning made none.")
-                    Button("Scan Another Code") {
-                        self.payload = nil
-                        refusal = nil
-                        pasted = ""
-                    }
-                    .frame(minHeight: 44)
+                    Button("Scan Another Code") { scanAnother() }
+                        .frame(minHeight: 44)
                 } header: {
                     MusterSectionHeader("Nothing Was Paired Yet")
                 }
@@ -85,6 +89,9 @@ struct PairingScanScreen: View {
         .navigationTitle("Pairing")
         .navigationBarTitleDisplayMode(.inline)
         .task { await prepareCamera() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            Task { await prepareCamera() }
+        }
     }
 
     @ViewBuilder private func comparison(_ payload: PairingPayload) -> some View {
@@ -118,7 +125,20 @@ struct PairingScanScreen: View {
         }
     }
 
+    /// Clears what the last code left on screen and asks the camera to scan again.  The
+    /// scanner stops itself as soon as it reads a code, so the same code can be scanned
+    /// once more only after this restarts it.
+    private func scanAnother() {
+        payload = nil
+        refusal = nil
+        pasted = ""
+        scanRequest += 1
+    }
+
     @MainActor private func prepareCamera() async {
+        guard !isCheckingCamera else { return }
+        isCheckingCamera = true
+        defer { isCheckingCamera = false }
         let available = PairingScannerController.canScan
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
@@ -166,33 +186,44 @@ struct PairingScanScreen: View {
 /// The camera surface.  It scans QR codes with VisionKit's data scanner where that is
 /// available and falls back to an AVFoundation capture session with a metadata output.
 struct PairingScannerView: UIViewControllerRepresentable {
+    /// The view bumps this to ask for another scan once the controller stopped itself.
+    let scanRequest: Int
     let onCode: (String) -> Void
 
     func makeUIViewController(context: Context) -> PairingScannerController {
         let controller = PairingScannerController()
         controller.onCode = onCode
+        controller.scanRequest = scanRequest
         return controller
     }
 
     func updateUIViewController(_ uiViewController: PairingScannerController, context: Context) {
         uiViewController.onCode = onCode
+        uiViewController.scanAgain(ifRequested: scanRequest)
     }
 }
 
 final class PairingScannerController: UIViewController {
 
     var onCode: ((String) -> Void)?
+    /// The scan request this controller last answered.  A new one starts the camera again.
+    var scanRequest = 0
 
     #if canImport(VisionKit)
     private var dataScanner: DataScannerViewController?
     private var dataScannerDelegate: DataScannerDelegate?
     #endif
     private let session = AVCaptureSession()
+    /// Serial, so a stop queued by a read always finishes before the next start.
+    private let sessionQueue = DispatchQueue(label: "muster.pairing.session", qos: .userInitiated)
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var isSessionConfigured = false
+    private var isScanning = false
     /// The last code handed to the parser.  The camera reports the same code on every
     /// frame it stays in view, and each parse decodes JSON, a P-256 key and a SHA-256
-    /// fingerprint, so a repeat is dropped here.
+    /// fingerprint, so a repeat is dropped here.  Scanning stops on the first code and
+    /// both this and the data scanner's own copy are cleared whenever scanning stops or
+    /// starts, so the same code can be scanned again.
     private var lastScannedText: String?
 
     /// True when this device can scan at all: the data scanner where the system offers
@@ -224,7 +255,18 @@ final class PairingScannerController: UIViewController {
         previewLayer?.frame = view.bounds
     }
 
+    /// Starts the camera again when the view asks for another scan.  The controller
+    /// stops itself as soon as it reads a code, so every restart comes from here.
+    func scanAgain(ifRequested request: Int) {
+        guard request != scanRequest else { return }
+        scanRequest = request
+        start()
+    }
+
     private func start() {
+        guard !isScanning else { return }
+        isScanning = true
+        lastScannedText = nil
         #if canImport(VisionKit)
         if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
             startDataScanner()
@@ -235,6 +277,8 @@ final class PairingScannerController: UIViewController {
     }
 
     private func stop() {
+        isScanning = false
+        lastScannedText = nil
         #if canImport(VisionKit)
         dataScanner?.stopScanning()
         dataScanner?.willMove(toParent: nil)
@@ -243,12 +287,21 @@ final class PairingScannerController: UIViewController {
         dataScanner = nil
         dataScannerDelegate = nil
         #endif
-        if session.isRunning {
-            let session = self.session
-            DispatchQueue.global(qos: .userInitiated).async { session.stopRunning() }
-        }
+        // Queued unconditionally on the serial queue, so a start that has not run yet
+        // cannot outlive the stop that follows a read.
+        let session = self.session
+        sessionQueue.async { session.stopRunning() }
         previewLayer?.removeFromSuperlayer()
         previewLayer = nil
+    }
+
+    /// Hands one code to the view and stops the camera first, so one code in view is
+    /// parsed once whether it parses or is refused.  A frame that arrives after the stop
+    /// finds nothing scanning and is dropped.
+    private func deliver(_ text: String) {
+        guard isScanning else { return }
+        stop()
+        onCode?(text)
     }
 
     #if canImport(VisionKit)
@@ -263,8 +316,9 @@ final class PairingScannerController: UIViewController {
             isGuidanceEnabled: true,
             isHighlightingEnabled: true
         )
+        // A new delegate each start, so the code it already read never blocks a rescan.
         let delegate = DataScannerDelegate { [weak self] text in
-            self?.onCode?(text)
+            self?.deliver(text)
         }
         scanner.delegate = delegate
         addChild(scanner)
@@ -281,10 +335,8 @@ final class PairingScannerController: UIViewController {
     private func startCaptureSession() {
         if isSessionConfigured {
             attachPreview()
-            if !session.isRunning {
-                let session = self.session
-                DispatchQueue.global(qos: .userInitiated).async { session.startRunning() }
-            }
+            let session = self.session
+            sessionQueue.async { session.startRunning() }
             return
         }
         guard let device = AVCaptureDevice.default(for: .video),
@@ -306,7 +358,7 @@ final class PairingScannerController: UIViewController {
         attachPreview()
 
         let session = self.session
-        DispatchQueue.global(qos: .userInitiated).async { session.startRunning() }
+        sessionQueue.async { session.startRunning() }
     }
 
     /// Puts the camera preview back on screen after the view disappears and returns.
@@ -330,7 +382,7 @@ extension PairingScannerController: AVCaptureMetadataOutputObjectsDelegate {
             guard let code = object as? AVMetadataMachineReadableCodeObject,
                   let text = code.stringValue, !text.isEmpty, text != lastScannedText else { continue }
             lastScannedText = text
-            onCode?(text)
+            deliver(text)
             return
         }
     }
@@ -342,7 +394,8 @@ private final class DataScannerDelegate: NSObject, DataScannerViewControllerDele
 
     private let onText: (String) -> Void
     /// The last code handed to the parser; a repeat of the same code is dropped so one
-    /// code in view is parsed once.
+    /// code in view is parsed once.  The controller makes a new delegate on every start,
+    /// so this never blocks a rescan of the same code.
     private var lastText: String?
 
     init(onText: @escaping (String) -> Void) {
