@@ -246,18 +246,21 @@ final class CompanionStore {
     /// Waits until the action holding the receipt archive finishes.  The holder clears
     /// the flag in a `defer` and its archive work suspends off the main actor, so the
     /// holder runs to completion while a later action waits here.
-    private func waitForArchive() async {
+    /// Returns false when the wait is cancelled: the caller must stop rather than
+    /// proceed, because the archive is still held by the action that was busy.
+    private func waitForArchive() async -> Bool {
         while archiveBusy {
             do {
                 try await Task.sleep(nanoseconds: 10_000_000)
             } catch {
-                return
+                return false
             }
         }
+        return true
     }
 
     func begin(_ offer: ControlOffer, cpuWeight: Int? = nil) async {
-        await waitForArchive()
+        guard await waitForArchive() else { return }
         guard plan == nil, !inFlight, !isAuthenticating else { return }
         archiveBusy = true
         defer { archiveBusy = false }
@@ -299,7 +302,7 @@ final class CompanionStore {
         guard approved else { return }
         // The biometric approval is already spent at this point, so the approved action
         // waits for the archive instead of being discarded when one is in progress.
-        await waitForArchive()
+        guard await waitForArchive() else { return }
         archiveBusy = true
         defer { archiveBusy = false }
         await execute(reviewed)
@@ -308,7 +311,7 @@ final class CompanionStore {
     #if DEBUG
     /// The simulator can exercise the fixture flow without claiming biometric approval.
     func approve() async {
-        await waitForArchive()
+        guard await waitForArchive() else { return }
         guard let plan, snapshot.connection == .fixture, !isAuthenticating, !inFlight else { return }
         if plan.needsSecondTap && !secondTapArmed {
             armSecondTap()
@@ -350,7 +353,7 @@ final class CompanionStore {
     }
 
     func checkStatus(for id: String) async {
-        await waitForArchive()
+        guard await waitForArchive() else { return }
         guard let index = receipts.firstIndex(where: { $0.id == id }),
               let completionTime = fixtureCompletionTime(for: receipts[index]) else { return }
         archiveBusy = true
@@ -382,7 +385,7 @@ final class CompanionStore {
     }
 
     func checkUnit(for id: String) async {
-        await waitForArchive()
+        guard await waitForArchive() else { return }
         guard let reporter = fixtureReporter, let index = receipts.firstIndex(where: { $0.id == id }),
               canCheckUnit(receipts[index]) else { return }
         archiveBusy = true
@@ -588,7 +591,7 @@ final class CompanionStore {
     }
 
     func disconnect() async {
-        await waitForArchive()
+        guard await waitForArchive() else { return }
         guard !isAuthenticating, !inFlight else { return }
         archiveBusy = true
         defer { archiveBusy = false }
