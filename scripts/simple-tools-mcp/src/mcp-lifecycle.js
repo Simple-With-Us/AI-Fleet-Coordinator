@@ -21,6 +21,7 @@ import { PUBLIC_HOST } from "./config.js";
 import { IdentityRouter, identityInstructions, toolListCacheKey, toolListFor, allowedIdentities, pageOf, TOOLS_LIST_PAGE } from "./delegated-identities.js";
 import { UnknownTool, hostedInstructions } from "./hosted-tools.js";
 import { readBodyBytes } from "./wake.js";
+import { noteTrafficFrame } from "./traffic-profile.js";
 import { SERVER_VERSION, serveMcpRequest } from "./mcp.js";
 import { ToolError } from "./contract.js";
 
@@ -145,8 +146,10 @@ export async function answerLifecycle(request, { seat, config }) {
   try {
     body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
+    noteTrafficFrame(null);
     return carryOn();
   }
+  noteTrafficFrame(body);
   if (!isObject(body) || body.jsonrpc !== "2.0" || typeof body.method !== "string"
     || Object.keys(body).some((key) => !["jsonrpc", "id", "method", "params"].includes(key))) return carryOn();
   const outcome = classifyInboundRequest({

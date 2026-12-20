@@ -107,6 +107,7 @@ import { serveLinearWake, LINEAR_WAKE_PATH } from "./linear-wake.js";
 import { AuditBatcher, AUDIT_FLUSH_MS } from "./audit-batch.js";
 import { IdentityCache, bearerCacheMs } from "./identity-cache.js";
 import { answerLifecycle, serveRoutedMcp } from "./mcp-lifecycle.js";
+import { noteTrafficRoute, profileTraffic } from "./traffic-profile.js";
 import { BudgetExceeded, guardOff, guardOffResponse } from "./budget-guard.mjs";
 import { countedFetch, diagnosticRowAllowed, logLimited, runInvocation, spend, withinLimit } from "./invocation.js";
 import { DiagnosticCoalescer } from "./diagnostic-coalesce.js";
@@ -1911,17 +1912,19 @@ async function serveRequest(request, env, ctx) {
     }
     // Single-host check:  a request naming any other host is not answered, aliased
     // or redirected, and gets a clean 404 like any unknown Host.
-    if (!hostAllowed(request, config.host)) return notFound();
+    if (!hostAllowed(request, config.host)) { noteTrafficRoute("host_refused"); return notFound(); }
+    const path = new URL(request.url).pathname;
     // The Linear webhook (src/linear-wake.js):  a Linear post or comment that
     // mentions or assigns a fleet seat wakes that seat.  Its own HMAC is the
     // gate, so it is answered before the path allowlist and the OAuth library.
-    if (new URL(request.url).pathname === LINEAR_WAKE_PATH) return serveLinearWake(request, env, ctx);
+    if (path === LINEAR_WAKE_PATH) { noteTrafficRoute("linear_webhook"); return serveLinearWake(request, env, ctx); }
     // The read-only git route (src/git-route.js):  the relay authenticates the caller's bearer, so it never reaches the
     // OAuth library.
-    if (isGitPath(new URL(request.url).pathname)) return serveGit(request, env);
+    if (isGitPath(path)) { noteTrafficRoute("git"); return serveGit(request, env); }
     // The bounded proof route (src/v1-proof-route.js):  two relay actions, bearer passed unchanged.
-    if (isV1ProofPath(new URL(request.url).pathname)) return serveV1Proof(request, env);
-    const route = classifyPath(new URL(request.url).pathname);
+    if (isV1ProofPath(path)) { noteTrafficRoute("proof"); return serveV1Proof(request, env); }
+    const route = classifyPath(path);
+    noteTrafficRoute(route || "unknown");
     if (!route) return notFound();
     if (route === "health") {
       // Static liveness probe for the fleet admin panel:  no seat, config or
@@ -2032,14 +2035,14 @@ export default {
   async fetch(request, env, ctx) {
     // GUARD_MODE=off is what the account watchdog sets to stop this Worker.
     if (guardOff(env)) return guardOffResponse();
-    return runInvocation(async () => {
+    return profileTraffic(request, () => runInvocation(async () => {
       try {
         return await serveRequest(request, env, ctx);
       } catch (error) {
         if (!(error instanceof BudgetExceeded)) throw error;
         return textResponse("This request went over its usage budget.", 503, { "Retry-After": "60" });
       }
-    });
+    }));
   },
   // The cron trigger in wrangler.jsonc:  the standing Linear token refresh.
   async scheduled(event, env, ctx) {
