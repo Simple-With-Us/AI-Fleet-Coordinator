@@ -694,8 +694,11 @@ struct CompanionStoreHarness {
         expect(!store.snapshot.history.isEmpty && !store.snapshot.about.isEmpty
                && !store.snapshot.overviewOffers.isEmpty,
                "The sample preview also fills the history, the about rows and the overview controls.")
-        expect(store.snapshot.banner.contains("Sample") && store.snapshot.mac.source == "Sample host",
-               "The sample host labels itself as sample data.")
+        expect(store.snapshot.banner.contains("Not the live fleet") && store.snapshot.mac.source == "Fixture host",
+               "The sample host labels itself and never claims a live reading.")
+        expect(store.snapshot.services.map(\.id) == CompanionSnapshot.fixture.services.map(\.id)
+               && store.snapshot.units.map(\.id) == CompanionSnapshot.fixture.units.map(\.id),
+               "The preview shows MusterKit's own fixture, so no second copy can drift.")
 
         guard let restart = store.snapshot.allOffers.first(where: { $0.id == reporterOffer }) else {
             fatalError("The sample preview is missing the reporting timer restart.")
