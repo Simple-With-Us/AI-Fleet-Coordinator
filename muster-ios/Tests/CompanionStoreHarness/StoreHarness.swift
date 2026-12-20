@@ -1,6 +1,7 @@
 import Foundation
 import MusterKit
 
+#if DEBUG
 /// Mutable state a harness closure shares with the store.  The store reads and writes the
 /// archive off the main actor, so a closure it holds must be sendable.
 final class Box<Value>: @unchecked Sendable {
@@ -659,3 +660,93 @@ struct CompanionStoreHarness {
         if !condition() { fatalError(message) }
     }
 }
+#else
+/// A Release store has no fixture pairing and no simulated approval, so this phase drives
+/// only what a shipped build can do: the labeled sample preview, the receipts it writes,
+/// and the disconnected first run every launch starts from.
+@main
+struct CompanionStoreHarness {
+    private static let reporterOffer = "unit/unit-status/restart"
+
+    @MainActor
+    static func main() throws {
+        let arguments = CommandLine.arguments
+        guard arguments.count == 4, let defaults = UserDefaults(suiteName: arguments[2]) else {
+            fatalError("Run using the harness script.")
+        }
+        let archive = URL(fileURLWithPath: arguments[3])
+        let store = CompanionStore(defaults: defaults, receiptArchiveURL: archive)
+        switch arguments[1] {
+        case "sample-preview": try samplePreview(store, defaults: defaults, archive: archive)
+        default: fatalError("Unknown harness phase.")
+        }
+        print("CompanionStore \(arguments[1]): passed")
+    }
+
+    @MainActor
+    private static func samplePreview(
+        _ store: CompanionStore, defaults: UserDefaults, archive: URL
+    ) throws {
+        expect(store.snapshot.connection == .disconnected && !store.samplePreviewActive,
+               "A Release store starts disconnected with the sample preview off.")
+        expect(store.snapshot.allOffers.isEmpty && store.snapshot.units.isEmpty && store.receipts.isEmpty,
+               "A disconnected Release store offers no control and holds no reading.")
+
+        store.startSamplePreview()
+        expect(store.samplePreviewActive && store.snapshot.connection == .fixture,
+               "The sample preview switches the store to the labeled sample host.")
+        for panel in PhoneDestination.allCases where panel != .overview && panel != .actionHistory {
+            expect(!store.snapshot.rows(for: panel).isEmpty, "The sample preview fills the \(panel.rawValue) panel.")
+        }
+        expect(!store.snapshot.history.isEmpty && !store.snapshot.about.isEmpty
+               && !store.snapshot.overviewOffers.isEmpty,
+               "The sample preview also fills the history, the about rows and the overview controls.")
+        expect(store.snapshot.banner.contains("Not the live fleet") && store.snapshot.mac.source == "Fixture host",
+               "The sample host labels itself and never claims a live reading.")
+        expect(store.snapshot.services.map(\.id) == CompanionSnapshot.fixture.services.map(\.id)
+               && store.snapshot.units.map(\.id) == CompanionSnapshot.fixture.units.map(\.id),
+               "The preview shows MusterKit's own fixture, so no second copy can drift.")
+
+        guard let restart = store.snapshot.allOffers.first(where: { $0.id == reporterOffer }) else {
+            fatalError("The sample preview is missing the reporting timer restart.")
+        }
+        store.begin(restart)
+        guard let reviewed = store.plan, let session = store.beginAuthentication(for: reviewed) else {
+            fatalError("The sample preview cannot review its own restart.")
+        }
+        store.finishAuthentication(for: reviewed, session: session, approved: true)
+        guard let written = store.receipts.first else {
+            fatalError("The sample preview wrote no receipt.")
+        }
+        expect(store.receipts.count == 1 && written.source == .fixture && written.offerID == reporterOffer,
+               "A preview action writes a fixture receipt, never a host receipt.")
+
+        store.stopSamplePreview()
+        expect(!store.samplePreviewActive && store.snapshot.connection == .disconnected
+               && store.snapshot.allOffers.isEmpty && store.snapshot.units.isEmpty,
+               "Stopping the preview returns the store to the disconnected first run.")
+        expect(store.receipts.allSatisfy { $0.source == .fixture },
+               "A preview receipt stays a fixture receipt in the session that wrote it.")
+
+        let persisted = try JSONDecoder().decode(ReceiptProbe.self, from: Data(contentsOf: archive))
+        expect(persisted.receipts.count == 1 && persisted.receipts[0].source == .fixture,
+               "The archive keeps the preview receipt as fixture evidence.")
+
+        let relaunched = CompanionStore(defaults: defaults, receiptArchiveURL: archive)
+        expect(relaunched.snapshot.connection == .disconnected && !relaunched.samplePreviewActive,
+               "Every launch starts disconnected, because the preview persists nothing.")
+        expect(relaunched.receipts.isEmpty && relaunched.receipts.allSatisfy { $0.source == .host },
+               "No fixture receipt a preview wrote is loaded as a host receipt.")
+        expect(relaunched.resultText == nil && relaunched.receiptStorageWarning == nil,
+               "The preview leaves a readable archive for the next launch.")
+    }
+
+    private struct ReceiptProbe: Codable {
+        let receipts: [ActionReceipt]
+    }
+
+    private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
+        if !condition() { fatalError(message) }
+    }
+}
+#endif
