@@ -38,6 +38,20 @@ final class ReadOnlyConnection {
     private var generation = UUID()
     private var coordinator: RemoteSyncCoordinator?
     private var checkpointNeedsSave = false
+    private let loadEnrollment: () throws -> ReadOnlyEnrollment?
+    private var confirmedUnpaired = false
+
+    init(loadEnrollment: @escaping () throws -> ReadOnlyEnrollment? = ReadOnlyEnrollment.load) {
+        self.loadEnrollment = loadEnrollment
+    }
+
+    // Only this app can add the record.  A locked Keychain must still be retried.
+    private func existingEnrollment() throws -> ReadOnlyEnrollment? {
+        let record = try loadEnrollment()
+        confirmedUnpaired = record == nil && !enrolled
+        if confirmedUnpaired { status = "" }
+        return record
+    }
 
     func enroll(_ code: PairingPayload, name: String, store: CompanionStore) async {
         guard !busy, !enrolled else { return }
@@ -55,7 +69,7 @@ final class ReadOnlyConnection {
 
     func restore(_ store: CompanionStore) async {
         do {
-            guard let record = try ReadOnlyEnrollment.load() else { return }
+            guard let record = try existingEnrollment() else { return }
             show(record)
             // Re-open this device's last accepted readings under its retained owner list.
             if coordinator == nil, !busy, record.wasAdmitted, let bytes = record.heldTrust,
@@ -71,6 +85,7 @@ final class ReadOnlyConnection {
     }
 
     private func show(_ record: ReadOnlyEnrollment) {
+        confirmedUnpaired = false
         enrolled = true
         comparison = record.device.comparisonFingerprint
     }
@@ -86,6 +101,7 @@ final class ReadOnlyConnection {
         generation = UUID()
         coordinator = nil
         checkpointNeedsSave = false
+        confirmedUnpaired = true
         enrolled = false
         busy = false
         comparison = ""
@@ -98,12 +114,12 @@ final class ReadOnlyConnection {
     }
 
     func refresh(_ store: CompanionStore) async {
-        guard !busy, !store.samplePreviewActive else { return }
+        guard !confirmedUnpaired, !busy, !store.samplePreviewActive else { return }
         let run = generation
         busy = true
         defer { if generation == run { busy = false } }
         do {
-            guard var record = try ReadOnlyEnrollment.load() else { return }
+            guard var record = try existingEnrollment() else { return }
             show(record)
             store.refreshHandler = { [weak self, weak store] _ in
                 if let self, let store { await self.refresh(store) }

@@ -35,7 +35,10 @@ struct SettingsScreen: View {
                 #if DEBUG
                 RouteLink(route: .pairing) { Label("Pair With Fixture", systemImage: "qrcode") }
                 #else
-                RouteLink(route: .pairing) { Label("Check a Pairing Code", systemImage: "qrcode.viewfinder") }
+                RouteLink(route: .pairing) {
+                    Label(connection.enrolled ? "View Pairing Status" : "Check a Pairing Code",
+                          systemImage: connection.enrolled ? "checkmark.shield" : "qrcode.viewfinder")
+                }
                 Text(connection.enrolled ? connection.status : "Pair with your Mac to receive encrypted health and seat readings.")
                     .font(.subheadline)
                     .foregroundStyle(MusterColor.metadata)
@@ -80,7 +83,7 @@ struct SettingsScreen: View {
 
     private var bridgeStatus: String {
         switch store.snapshot.connection {
-        case .disconnected: "Off"
+        case .disconnected: connection.enrolled ? "Awaiting Readings" : "Off"
         case .fixture: store.samplePreviewActive ? "Sample Preview" : "Sample Data"
         case .reported: "Reports"
         }

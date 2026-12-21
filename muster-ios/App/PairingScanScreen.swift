@@ -133,7 +133,7 @@ struct PairingScanScreen: View {
                 }
             }
         }
-        .navigationTitle("Check a Pairing Code")
+        .navigationTitle(connection.enrolled ? "Pairing Status" : "Check a Pairing Code")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: editing) { _, focused in
             if focused { camera = .idle }

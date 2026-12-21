@@ -15,6 +15,59 @@ private actor RedemptionCapture: HubHTTPTransport {
 
 @MainActor
 final class ReadOnlyEnrollmentTests: XCTestCase {
+    func testUnpairedRefreshSkipsKeychainUntilEnrollmentChanges() async {
+        let store = CompanionStore(receiptArchiveURL: nil)
+        var reads = 0
+        let connection = ReadOnlyConnection {
+            reads += 1
+            return nil
+        }
+        await connection.restore(store)
+        await connection.refresh(store)
+        await connection.refresh(store)
+        XCTAssertEqual(reads, 1)
+        XCTAssertFalse(connection.enrolled)
+        XCTAssertFalse(connection.busy)
+    }
+
+    func testRestoredEnrollmentReenablesRefreshAfterUnpairedLaunch() async throws {
+        let store = CompanionStore(receiptArchiveURL: nil)
+        let saved = try example()
+        var reads = 0
+        let connection = ReadOnlyConnection {
+            reads += 1
+            switch reads {
+            case 1: return nil
+            case 2: return saved
+            default: throw EnrollmentError.unavailable
+            }
+        }
+        await connection.restore(store)
+        await connection.refresh(store)
+        XCTAssertEqual(reads, 1)
+        await connection.restore(store)
+        XCTAssertTrue(connection.enrolled)
+        await connection.refresh(store)
+        XCTAssertEqual(reads, 3)
+        XCTAssertFalse(connection.busy)
+    }
+
+    func testLockedKeychainRetriesUntilAbsenceIsConfirmed() async {
+        let store = CompanionStore(receiptArchiveURL: nil)
+        var reads = 0
+        let connection = ReadOnlyConnection {
+            reads += 1
+            if reads == 1 { throw EnrollmentError.unavailable }
+            return nil
+        }
+        await connection.restore(store)
+        XCTAssertFalse(connection.status.isEmpty)
+        await connection.refresh(store)
+        await connection.refresh(store)
+        XCTAssertEqual(reads, 2)
+        XCTAssertTrue(connection.status.isEmpty)
+    }
+
     private func example() throws -> ReadOnlyEnrollment {
         let device = ReadOnlyEnrollment.PublicDevice(deviceId: "d-000000000000000000000000", name: "Test Device",
                         approvalKey: "approval", requestKey: "request", readingKey: "reading", notificationKey: "notification")
