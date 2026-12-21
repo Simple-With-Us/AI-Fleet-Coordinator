@@ -180,6 +180,47 @@ class InfisicalFallbackTests(Harness):
         self.assertIn("RuntimeError", result.err)
         self.assertNotIn(self.key, result.err)
 
+    def test_a_transient_read_failure_is_not_reported_as_a_missing_credential(self) -> None:
+        # AFC-1069:  one failed read, on a host whose keys and binding were fine, read as
+        # "no Zulip credentials found", and the seat stopped its route and reported a credential.
+        self.rc_path.unlink()
+        self.seed()
+        for category in ("fetch-error", "rate-limit", "timeout"):
+            with self.subTest(category=category):
+                self.infisical_error = Z.CredentialError(
+                    "Infisical fetch-or-auth-failure", diagnostic_category=category
+                )
+                result = self.run_cli("whoami")
+                self.assertEqual(result.code, 3)
+                self.assertIn("could not be read just now", result.err)
+                self.assertIn("[category: %s]" % category, result.err)
+                self.assertIn("retry before reporting a missing credential", result.err)
+                self.assertNotIn("no Zulip credentials found", result.err)
+                for expected in ("Fleet-OPS", "/zulip", "CLAUDE_ZULIP_EMAIL", "Claude-zuliprc"):
+                    self.assertIn(expected, result.err)
+                self.assertNotIn(self.key, result.err)
+                self.assertNotIn("other-seat-key", result.err)
+        self.assertEqual(self.fake.requests, [])
+
+    def test_a_refused_binding_keeps_the_missing_credential_wording_and_names_its_category(
+        self,
+    ) -> None:
+        self.rc_path.unlink()
+        self.seed()
+        for category in ("auth", "provenance"):
+            with self.subTest(category=category):
+                self.infisical_error = Z.CredentialError(
+                    "Infisical fetch-or-auth-failure", diagnostic_category=category
+                )
+                result = self.run_cli("whoami")
+                self.assertEqual(result.code, 3)
+                self.assertIn("no Zulip credentials found", result.err)
+                self.assertIn("[category: %s]" % category, result.err)
+                self.assertIn("a binding problem, not a missing key", result.err)
+                self.assertNotIn("retry before reporting", result.err)
+                self.assertNotIn(self.key, result.err)
+        self.assertEqual(self.fake.requests, [])
+
     def test_a_missing_key_is_named_and_values_are_not(self) -> None:
         self.rc_path.unlink()
         self.seed()
@@ -399,6 +440,78 @@ class InfisicalFallbackTests(Harness):
                     mock.patch.object(Z, "_default_infisical_fetch", Z._fetch_from_infisical),
                 ):
                     self.assertEqual(Z.prefetch_infisical(("CLAUDE",), env, self.home), expected)
+
+    def test_the_reader_s_category_reaches_the_seat_s_error_and_its_message(self) -> None:
+        env = self.fake_infisical({})
+        cases = (
+            (FI.SecretsError("fetch-failed", provider_status=503), "fetch-error"),
+            (FI.SecretsError("fetch-failed", provider_status=429), "rate-limit"),
+            (FI.SecretsTimeout(), "timeout"),
+            (FI.SecretsError("token-expired-or-invalid"), "auth"),
+        )
+        for error, category in cases:
+            with (
+                self.subTest(category=category),
+                mock.patch.dict(Z._failures, clear=True),
+                # the seat's read goes through the real reader path, not the harness's seat fake
+                mock.patch.object(Z, "_default_infisical_fetch", Z._fetch_from_infisical),
+            ):
+                self.direct_fetch.side_effect = error
+                with self.assertRaises(Z.CredentialError) as ctx:
+                    Z.resolve_credentials(env, rc_arg=None, seat="CLAUDE", home=self.home)
+                self.assertEqual(ctx.exception.diagnostic_category, category)
+                self.assertIn("[category: %s]" % category, str(ctx.exception))
+                self.assertIn("CLAUDE_ZULIP_KEY", str(ctx.exception))
+                self.assertIn(
+                    "could not be read just now"
+                    if category in Z.INFISICAL_TRANSIENT_CATEGORIES
+                    else "no Zulip credentials found",
+                    str(ctx.exception),
+                )
+
+    def test_an_unexpected_reader_exception_is_a_fetch_error_without_its_text(self) -> None:
+        env = self.fake_infisical({})
+        self.direct_fetch.side_effect = RuntimeError("private detail")
+        with self.assertRaises(Z.CredentialError) as ctx:
+            Z._fetch_from_infisical(("A",), env, self.home)
+        self.assertEqual(ctx.exception.diagnostic_category, "fetch-error")
+        self.assertNotIn("private detail", str(ctx.exception))
+        with mock.patch.object(Z, "_default_infisical_fetch", Z._fetch_from_infisical):
+            # the outage is remembered, and the warmup inside the backoff reports the same category
+            self.assertEqual(Z.prefetch_infisical(("CLAUDE",), env, self.home), "fetch-error")
+        self.assertEqual(self.direct_fetch.call_count, 1)
+
+    def test_a_names_listing_failure_keeps_its_category_through_the_backoff(self) -> None:
+        env = self.fake_infisical({})
+        self.direct_names.side_effect = FI.SecretsError("fetch-failed", provider_status=429)
+        with self.assertRaises(Z.CredentialError) as ctx:
+            Z._list_from_infisical(env, self.home)
+        self.assertEqual(ctx.exception.diagnostic_category, "rate-limit")
+        with self.assertRaises(Z.CredentialError) as ctx:  # the same listing inside the backoff
+            Z._list_from_infisical(env, self.home)
+        self.assertEqual(ctx.exception.diagnostic_category, "rate-limit")
+        self.assertIn("not retried", str(ctx.exception))
+        self.assertEqual(self.direct_names.call_count, 1)
+
+    def test_an_absent_key_and_an_uncategorised_failure_keep_the_old_wording(self) -> None:
+        env = self.fake_infisical({"CLAUDE_ZULIP_EMAIL": BOT_EMAIL, "CLAUDE_ZULIP_KEY": "v"})
+        with mock.patch.object(Z, "_default_infisical_fetch", Z._fetch_from_infisical):
+            with self.assertRaises(Z.CredentialError) as ctx:
+                Z.resolve_credentials(env, rc_arg=None, seat="CLAUDE", home=self.home)
+        self.assertIn("key-absent", str(ctx.exception))
+        self.assertIn("CLAUDE_ZULIP_SITE", str(ctx.exception))
+        self.assertEqual(ctx.exception.diagnostic_category, "missing-key")
+        self.assertIn("no Zulip credentials found", str(ctx.exception))
+        self.assertNotIn("[category:", str(ctx.exception))
+        self.assertNotIn("retry before reporting", str(ctx.exception))
+        unexpected = mock.Mock(side_effect=RuntimeError("boom"))
+        with mock.patch.object(Z, "_default_infisical_fetch", unexpected):
+            with self.assertRaises(Z.CredentialError) as ctx:
+                Z.resolve_credentials(env, rc_arg=None, seat="CLAUDE", home=self.home)
+        self.assertIn("RuntimeError", str(ctx.exception))
+        self.assertIn("no Zulip credentials found", str(ctx.exception))
+        self.assertNotIn("[category:", str(ctx.exception))
+        self.assertNotIn("boom", str(ctx.exception))
 
     def test_a_missing_key_does_not_block_other_seats(self) -> None:
         env = self.fake_infisical(
