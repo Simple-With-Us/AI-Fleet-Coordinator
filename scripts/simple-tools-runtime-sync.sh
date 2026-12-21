@@ -13,6 +13,8 @@
 #   3. smoke-tests the new code (`simple-chat --version`); on failure it goes back to the old commit and
 #      remembers the bad commit so it is not retried until origin/main moves again.  A test that does not
 #      finish in time goes back too, and is tried again next run:  a starved run says nothing about the code.
+#      The return to the old commit is written down before it is made, and the next run finishes it if
+#      this one could not.
 # The Mac listener (com.jay.operator) is retired (owner, Tue, Nov 10; AFC-836):  this sync
 # never kickstarts it.  The one listener, on the server, loads new code by its own deploy.
 # A dirty runtime worktree is logged and skipped.  It is never reset, cleaned or stashed.
@@ -30,6 +32,8 @@ STATE_DIR="$HOME/.simple-tools"
 LOCK_DIR="$STATE_DIR/runtime-sync.lock"
 PAUSE_FILE="$STATE_DIR/runtime-sync.pause"
 BAD_FILE="$STATE_DIR/runtime-sync.bad-sha"
+# "<installed commit> <commit being left>" while a return after the smoke test is still to be made.
+ROLLBACK_FILE="$STATE_DIR/runtime-sync.rollback"
 LOG="${SIMPLE_TOOLS_RUNTIME_SYNC_LOG:-$HOME/apps/logs/simple-tools-runtime-sync.log}"
 GIT_TIMEOUT=60
 PLUGIN_RE='^(plugins/simple-chat/|\.claude-plugin/)'
@@ -262,6 +266,29 @@ main() {
     exit 1
   fi
 
+  # A revision the smoke test did not clear goes back to the installed one, and that return is
+  # written down before it is attempted and struck out once it has happened (see the smoke test
+  # below).  A starved run can fail to finish it, and the runtime then sits on a revision nobody
+  # verified that would read as installed, because its HEAD already equals origin/main.  So the
+  # return is finished here, first, before anything reads the runtime;  a return that still
+  # cannot be made is a failure the fleet doctor must see on every run.
+  local pending return_to leaving installed
+  pending="$(cat "$ROLLBACK_FILE" 2>/dev/null)" || pending=""
+  if [ -n "$pending" ]; then
+    return_to="${pending%% *}"
+    leaving="${pending#* }"
+    case "$return_to$leaving" in *[!0-9a-f]*) return_to="";; esac
+    installed="$(rgit rev-parse HEAD 2>/dev/null)" || installed=""
+    if [ "${#return_to}" = 40 ] && [ "${#leaving}" = 40 ] && [ "$installed" = "$leaving" ]; then
+      if ! rgit checkout -q --detach "$return_to"; then
+        log "ROLLBACK-FAILED  the runtime is still on ${leaving:0:7}, which the smoke test did not clear; could not return to ${return_to:0:7}"
+        exit 1
+      fi
+      log "ROLLED-BACK  ${leaving:0:7} -> ${return_to:0:7}  (a return an earlier run could not finish)"
+    fi
+    rm -f "$ROLLBACK_FILE"
+  fi
+
   if [ "$retrieval" = "origin" ]; then
     # The transport this job used before:  the runtime checkout's own origin.  rgit closes
     # every interactive path git and ssh can take, because a launchd run has no terminal to
@@ -335,13 +362,23 @@ main() {
   perl -e 'alarm 60; exec @ARGV' /opt/homebrew/bin/python3 "$RUNTIME/scripts/simple-chat" --version >/dev/null 2>&1
   local smoke=$?
   if [ "$smoke" -ne 0 ]; then
-    rgit checkout -q --detach "$old" || log "ROLLBACK-FAILED  could not return to ${old:0:7}"
+    if [ "$smoke" -ne 142 ]; then
+      printf '%s\n' "$new" > "$BAD_FILE"
+    fi
+    # The return is written down first, so the next run finishes it if this one cannot (see the
+    # top of this function).  A return that fails here leaves the runtime on a revision nobody
+    # verified, which is a failure of the run whatever the smoke test's own result was.
+    printf '%s %s\n' "$old" "$new" > "$ROLLBACK_FILE"
+    if ! rgit checkout -q --detach "$old"; then
+      log "ROLLBACK-FAILED  could not return from ${new:0:7} to ${old:0:7}; the runtime is on a revision the smoke test did not clear, and the next run finishes the return"
+      exit 1
+    fi
+    rm -f "$ROLLBACK_FILE"
     if [ "$smoke" -eq 142 ]; then
       log "SMOKE-TIMEOUT  simple-chat --version did not finish in 60 seconds at ${new:0:7}; rolled back to ${old:0:7} and will try it again next run"
       exit 0
     fi
     log "SMOKE-FAILED  simple-chat --version failed at ${new:0:7}; rolled back to ${old:0:7} and will not retry it"
-    printf '%s\n' "$new" > "$BAD_FILE"
     exit 1
   fi
   rm -f "$BAD_FILE"

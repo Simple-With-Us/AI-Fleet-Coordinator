@@ -33,6 +33,8 @@ SMOKE = (
     "perl -e 'alarm 60; exec @ARGV' /opt/homebrew/bin/python3 "
     '"$RUNTIME/scripts/simple-chat" --version'
 )
+# The return to the installed commit after a smoke test that did not pass.
+RETURN = 'if ! rgit checkout -q --detach "$old"; then'
 
 
 def object_counts(repo: Path) -> dict[str, int]:
@@ -269,6 +271,17 @@ class RuntimeSyncTransportTests(unittest.TestCase):
         copy = self.tmp / f"sync-{name}.sh"
         copy.write_text(text.replace(SMOKE, replacement), encoding="utf-8")
         return copy
+
+    def with_failing_return(self, script: Path, name: str) -> Path:
+        """The same script with the return after the smoke test made to fail, as a starved one can."""
+        text = script.read_text(encoding="utf-8")
+        self.assertEqual(text.count(RETURN), 1)
+        copy = self.tmp / f"sync-{name}.sh"
+        copy.write_text(text.replace(RETURN, "if ! false; then"), encoding="utf-8")
+        return copy
+
+    def rollback_note(self) -> str:
+        return (self.state / "runtime-sync.rollback").read_text(encoding="utf-8").strip()
 
     def log_text(self) -> str:
         return self.log.read_text(encoding="utf-8") if self.log.exists() else ""
@@ -524,6 +537,76 @@ class RuntimeSyncTransportTests(unittest.TestCase):
         bad = (self.state / "runtime-sync.bad-sha").read_text(encoding="utf-8").strip()
         self.assertEqual(bad, self.second)
         self.assertEqual(ref_value(self.runtime, "HEAD"), self.first)
+
+    def test_a_return_the_smoke_test_needs_is_finished_by_the_next_run(self) -> None:
+        """Kody's finding on the first head of PR #3238 (AFC-1070).
+
+        A run whose return fails leaves the runtime on a revision the smoke test did not
+        clear, and its HEAD then equals origin/main, so the next run would read that
+        revision as installed.  The return is written down before it is attempted, the run
+        that could not make it fails, and the next run finishes it before anything else.
+        """
+        failing = self.with_failing_return(self.script_with_smoke("false", "fails"), "fails-return")
+
+        first_run = self.run_sync(failing)
+        note_after_first = self.rollback_note()
+        head_after_first = ref_value(self.runtime, "HEAD")
+        second_run = self.run_sync()
+
+        self.assertEqual(first_run.returncode, 1)
+        self.assertIn("ROLLBACK-FAILED", self.log_text())
+        # The note names the return, and the uncleared revision is what is still installed.
+        self.assertEqual(note_after_first, f"{self.first} {self.second}")
+        self.assertEqual(head_after_first, self.second)
+        # The next run finishes the return first;  a revision remembered as bad is not tried again.
+        self.assertEqual(second_run.returncode, 0)
+        self.assertIn("ROLLED-BACK", self.log_text())
+        self.assertEqual(ref_value(self.runtime, "HEAD"), self.first)
+        self.assertFalse((self.state / "runtime-sync.rollback").exists())
+        self.assertEqual((self.state / "runtime-sync.bad-sha").read_text(encoding="utf-8").strip(), self.second)
+
+    def test_a_starved_run_whose_return_fails_is_not_a_clean_run(self) -> None:
+        timing_out = self.script_with_smoke("perl -e 'alarm 1; exec @ARGV' /bin/sleep 30", "alarm")
+        failing = self.with_failing_return(timing_out, "alarm-return")
+
+        first_run = self.run_sync(failing)
+        log_after_first = self.log_text()
+        head_after_first = ref_value(self.runtime, "HEAD")
+        second_run = self.run_sync(timing_out)
+
+        # The run that could not make the return fails, whatever the smoke test's own result was.
+        self.assertEqual(first_run.returncode, 1)
+        self.assertIn("ROLLBACK-FAILED", log_after_first)
+        self.assertNotIn("SMOKE-TIMEOUT", log_after_first)
+        self.assertEqual(head_after_first, self.second)
+        self.assertFalse((self.state / "runtime-sync.bad-sha").exists())
+        # The next run finishes the return first, then goes on and tries the revision again.
+        self.assertEqual(second_run.returncode, 0)
+        self.assertIn("ROLLED-BACK", self.log_text())
+        self.assertEqual(self.log_text().count("SMOKE-TIMEOUT"), 1)
+        self.assertEqual(ref_value(self.runtime, "HEAD"), self.first)
+        self.assertFalse((self.state / "runtime-sync.rollback").exists())
+
+    def test_a_return_note_that_names_no_two_commits_is_dropped(self) -> None:
+        (self.state / "runtime-sync.rollback").write_text("not a note\n", encoding="utf-8")
+        script = self.script_with_smoke("perl -e 'alarm 1; exec @ARGV' /bin/sleep 30", "alarm")
+
+        result = self.run_sync(script)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("ROLLED-BACK", self.log_text())
+        self.assertNotIn("ROLLBACK-FAILED", self.log_text())
+        self.assertFalse((self.state / "runtime-sync.rollback").exists())
+
+    def test_the_return_after_the_smoke_test_is_written_down_before_it_is_made(self) -> None:
+        text = SCRIPT.read_text(encoding="utf-8")
+        written = text.index("""printf '%s %s\\n' "$old" "$new" > "$ROLLBACK_FILE\"""")
+        attempted = text.index(RETURN)
+        struck_out = text.index('rm -f "$ROLLBACK_FILE"', attempted)
+        self.assertLess(written, attempted)
+        self.assertLess(attempted, struck_out)
+        # The next run reads the note before it retrieves anything.
+        self.assertLess(text.index('pending="$(cat "$ROLLBACK_FILE"'), text.index("elif ! fetch_public_runtime; then"))
 
     def test_the_script_parses(self) -> None:
         result = subprocess.run(
