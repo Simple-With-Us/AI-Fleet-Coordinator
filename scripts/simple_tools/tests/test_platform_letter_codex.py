@@ -1104,6 +1104,59 @@ class ChatTests(HookBase):
             self.assertIn("error", chat.registry("show"))
             self.assertEqual(budgets, [2, 13, 2])
 
+    def test_registry_stdin_bounds_bytes_depth_and_arguments_before_json_parsing(self) -> None:
+        too_many = json.dumps(["s"] * (PL._REGISTRY_MAX_ARGS + 1))
+        wide = json.dumps(["雪" * 6000], ensure_ascii=False)
+        self.assertLess(len(wide), PL._REGISTRY_REQUEST_LIMIT)
+        self.assertGreater(len(wide.encode()), PL._REGISTRY_REQUEST_LIMIT)
+        for raw in (wide, too_many, '[["nested"]]', '[{"a":"b"}]', '[' * 6000, ']["nested"]'):
+            for stream in (io.StringIO(raw), io.TextIOWrapper(io.BytesIO(raw.encode()))):
+                out = io.StringIO()
+                with self.subTest(length=len(raw)), mock.patch.object(PL.json, "loads") as loads, \
+                        mock.patch.object(PL, "registry_main") as dispatch:
+                    self.assertEqual(PL.registry_stdin(stream, out, {}), 2)
+                    loads.assert_not_called()
+                    dispatch.assert_not_called()
+                self.assertEqual(json.loads(out.getvalue()), {"error": "registry request refused"})
+        with io.TextIOWrapper(io.BytesIO(b'["\xff"]')) as stream:
+            self.assertEqual(PL.registry_stdin(stream, io.StringIO(), {}), 2)
+
+    def test_registry_stdin_bounds_issue_json_inside_an_argument(self) -> None:
+        sid = self.add(1)
+        chat = PL.Chat(C.SPEC, self.env(), "aws", sid, now=time.time(), seat="CODEX")
+        good = json.dumps([{"id": "AFC-1067", "seen_at": "2026-12-21T18:00:00Z"}])
+        self.assertTrue(PL._forwardable(chat.argv("issues", issues=good)))
+        for text in ("[" * 1500 + "]" * 1500, "[[[]]]", json.dumps(["s"] * 100), "42"):
+            raw = json.dumps(chat.argv("issues", issues=text))
+            with mock.patch.object(PL, "registry_main") as dispatch:
+                self.assertEqual(PL.registry_stdin(io.StringIO(raw), io.StringIO(), {}), 2)
+                dispatch.assert_not_called()
+
+    def test_ssh_json_limits_do_not_count_structure_inside_strings(self) -> None:
+        argv = ['quote " and \\ and \\" ' + '[{,}]' * 12] * PL._REGISTRY_MAX_ARGS
+        raw = json.dumps(argv).encode()
+        self.assertEqual(PL._registry_json(raw, byte_limit=len(raw), max_depth=1,
+                                           max_nodes=len(argv) + 1), argv)
+        with self.assertRaises(ValueError):
+            PL._registry_json(raw, byte_limit=len(raw) - 1, max_depth=1, max_nodes=len(argv) + 1)
+
+    def test_registry_ssh_bounds_replies_and_refuses_cyclic_arguments(self) -> None:
+        sid = self.add(1)
+        argv = PL.Chat(C.SPEC, self.env(), "aws", sid, now=time.time(), seat="CODEX").argv("register")
+        transport = PL.registry_ssh("user@operator.test", self.env())
+        cyclic = []
+        cyclic.append(cyclic)
+        with mock.patch.object(PL.subprocess, "run") as run:
+            for bad in (cyclic, argv + ["--title=X"] * PL._REGISTRY_MAX_ARGS):
+                self.assertEqual(transport(bad), {"error": "registry request refused"})
+            run.assert_not_called()
+            for payload in ({"x": "a" * PL._REGISTRY_REPLY_LIMIT}, {"x": [0] * 1000}):
+                run.return_value = subprocess.CompletedProcess([], 0, json.dumps(payload).encode())
+                self.assertEqual(transport(argv), {"error": "registry SSH unavailable"})
+            deep = b'{"x":' + b'[' * 16 + b'0' + b']' * 16 + b'}'
+            run.return_value = subprocess.CompletedProcess([], 0, deep)
+            self.assertEqual(transport(argv), {"error": "registry SSH unavailable"})
+
     def test_ssh_forwards_only_scanned_registry_arguments_over_stdin(self) -> None:
         sid = self.add(1, name="Owner's Review")
         calls = []

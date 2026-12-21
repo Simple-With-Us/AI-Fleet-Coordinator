@@ -1813,15 +1813,60 @@ Transport = Callable[[list[str]], Mapping[str, Any]]
 # binds the signing credential.  Titles and other chat data never enter argv.
 _REGISTRY_SSH_COMMAND = "~/.local/bin/platform-letter registry-stdin"
 _REGISTRY_REQUEST_LIMIT = 16384
+_REGISTRY_MAX_ARGS = 64
+_REGISTRY_REPLY_LIMIT = 65536
+
+
+def _registry_json(raw: str | bytes, *, byte_limit: int, max_depth: int, max_nodes: int) -> Any:
+    """Bound the wire data before decoding JSON.  Only the JSON decoder interprets its values."""
+    if len(raw) > byte_limit or (isinstance(raw, str) and len(raw.encode("utf-8")) > byte_limit):
+        raise ValueError("registry message too large")
+    text = raw.decode("utf-8") if isinstance(raw, bytes) else raw
+    # In a valid document each container contributes at most one first child
+    # plus one child per comma.  Count even an empty container's first slot.
+    depth, nodes = 0, 1
+    quoted = escaped = False
+    for char in text:
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+        elif char == '"':
+            quoted = True
+        elif char in "[{,":
+            nodes += 1
+            if char != ",":
+                depth += 1
+            if nodes > max_nodes or depth > max_depth:
+                raise ValueError("registry message too complex")
+        elif char in "]}":
+            depth -= 1
+            if depth < 0:
+                raise ValueError("unbalanced registry message")
+    return json.loads(text)
 
 
 def _forwardable(argv: object) -> bool:
-    if not isinstance(argv, list) or not all(isinstance(s, str) and "\0" not in s for s in argv):
+    if not isinstance(argv, list) or len(argv) > _REGISTRY_MAX_ARGS:
+        return False
+    if not all(isinstance(s, str) and "\0" not in s for s in argv):
+        return False
+    if sum(map(len, argv)) > _REGISTRY_REQUEST_LIMIT:
         return False
     parser = _make_parser()
     try:
         args = parser.parse_args(argv)
-    except parser.refused:
+        if args.op == "issues":
+            # The issue list is itself JSON inside a single argument.
+            issues = _registry_json(
+                args.issues, byte_limit=_REGISTRY_REQUEST_LIMIT, max_depth=2, max_nodes=64
+            )
+            if not isinstance(issues, list):
+                return False
+    except (ValueError, RecursionError):
         return False
     spec = load_spec(args.platform)
     return bool(
@@ -1847,9 +1892,11 @@ def _forwardable(argv: object) -> bool:
 
 def registry_stdin(stdin: TextIO, stdout: TextIO, env: Mapping[str, str]) -> int:
     """Accept only a bounded request from an interactive host, through the regular registry parser."""
-    raw = stdin.read(_REGISTRY_REQUEST_LIMIT + 1)
     try:
-        argv = json.loads(raw) if len(raw) <= _REGISTRY_REQUEST_LIMIT else None
+        raw = getattr(stdin, "buffer", stdin).read(_REGISTRY_REQUEST_LIMIT + 1)
+        argv = _registry_json(
+            raw, byte_limit=_REGISTRY_REQUEST_LIMIT, max_depth=1, max_nodes=_REGISTRY_MAX_ARGS + 1
+        )
     except (ValueError, RecursionError):
         argv = None
     if not _forwardable(argv):
@@ -1871,8 +1918,10 @@ class _RegistrySSH:
         self.deadline = time.monotonic() + REGISTRY_SSH_SECONDS
 
     def __call__(self, argv: list[str], *, ancestor_timeout: int = 0) -> Mapping[str, Any]:
+        if not _forwardable(argv):
+            return {"error": "registry request refused"}
         payload = json.dumps(argv, ensure_ascii=True)
-        if len(payload) > _REGISTRY_REQUEST_LIMIT or not _forwardable(argv):
+        if len(payload) > _REGISTRY_REQUEST_LIMIT:
             return {"error": "registry request refused"}
         remaining = self.deadline - time.monotonic()
         if ancestor_timeout:
@@ -1898,7 +1947,9 @@ class _RegistrySSH:
                 timeout=remaining,
                 check=False,
             )
-            answer = json.loads(result.stdout)
+            answer = _registry_json(
+                result.stdout, byte_limit=_REGISTRY_REPLY_LIMIT, max_depth=16, max_nodes=1000
+            )
         except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
             return {"error": "registry SSH unavailable"}
         if not isinstance(answer, dict) or (result.returncode and "error" not in answer):
