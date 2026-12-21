@@ -7,6 +7,7 @@ import Observation
 private struct MailboxCheckpoint: Codable {
     var cursor: Int64 = 0
     var admission = ReadingAdmissionState()
+    var envelopes: [String: Data]?
 
     static func url(for device: String) throws -> URL {
         let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
@@ -56,10 +57,13 @@ final class ReadOnlyConnection {
         do {
             guard let record = try ReadOnlyEnrollment.load() else { return }
             show(record)
-            // Restore a saved projection only after the retained owner list still names our keys.
-            if record.wasAdmitted, let bytes = record.heldTrust,
+            // Re-open this device's last accepted readings under its retained owner list.
+            if coordinator == nil, !busy, record.wasAdmitted, let bytes = record.heldTrust,
                let held = try? SignedTrustList.parse(Array(bytes)), Self.admitted(record, by: held) {
-                await store.restoreCachedSnapshot()
+                let run = generation
+                busy = true
+                defer { if generation == run { busy = false } }
+                try await startCoordinator(for: record, trust: held, store: store)
             }
         } catch {
             status = "Unlock this device to read its enrollment."
@@ -111,19 +115,16 @@ final class ReadOnlyConnection {
                 record.pendingInvite = nil
                 try record.save()
             }
-            let bearer = record.readBearer
-            let wire = try HubWireClient(baseURL: record.hub, bearerTokenProvider: { bearer }, transport: transport)
-            let anchor = try Self.context(owner: record.owner)
             let current: SignedTrustList
             if let coordinator {
                 _ = try await coordinator.syncTrustChain()
                 guard let held = coordinator.trustSync.held else { throw EnrollmentError.invalidReply }
                 current = held
             } else {
-                let response = try await wire.fetchLatestTrustChain()
+                let response = try await Self.wire(for: record).fetchLatestTrustChain()
                 guard case .ok(let blob, _) = response else { throw EnrollmentError.invalidReply }
                 let retained = try record.heldTrust.map { try SignedTrustList.parse(Array($0)) }
-                var sync = TrustChainSync(context: anchor, held: retained)
+                var sync = try TrustChainSync(context: Self.context(owner: record.owner), held: retained)
                 _ = try sync.applyChainBytes(Array(blob.blob))
                 guard let held = sync.held else { throw EnrollmentError.invalidReply }
                 current = held
@@ -148,28 +149,17 @@ final class ReadOnlyConnection {
                 return
             }
             if coordinator == nil {
-                let checkpoint = try MailboxCheckpoint.load(record)
-                let expectedID = record.device.deviceId
-                coordinator = try RemoteSyncCoordinator(
-                    store: store, deviceId: record.device.deviceId, wireClient: wire,
-                    trustContext: anchor, initialTrustList: current,
-                    readingPrivateKeyProvider: {
-                        guard let unlocked = try ReadOnlyEnrollment.load(), unlocked.device.deviceId == expectedID else {
-                            throw EnrollmentError.unavailable
-                        }
-                        return try P256.KeyAgreement.PrivateKey(rawRepresentation: unlocked.readingScalar)
-                    },
-                    notificationPrivateKeyProvider: { throw EnrollmentError.scope },
-                    envelopeCursor: checkpoint.cursor, admissionState: checkpoint.admission, healthAndSeatsOnly: true
-                )
+                try await startCoordinator(for: record, trust: current, store: store)
             }
+            guard generation == run else { return }
             guard let coordinator else { throw EnrollmentError.unavailable }
             let previousCursor = coordinator.envelopeCursor
             let result = try await coordinator.pollEnvelopes()
             guard generation == run else { return }
             checkpointNeedsSave = checkpointNeedsSave || !record.hasCheckpoint || previousCursor != result.cursor
             if checkpointNeedsSave {
-                try MailboxCheckpoint(cursor: result.cursor, admission: coordinator.exportAdmissionState())
+                try MailboxCheckpoint(cursor: result.cursor, admission: coordinator.exportAdmissionState(),
+                                      envelopes: coordinator.currentHealthEnvelopes)
                     .save(record.device.deviceId)
                 if !record.hasCheckpoint {
                     record.hasCheckpoint = true
@@ -196,6 +186,32 @@ final class ReadOnlyConnection {
 
     private static func admitted(_ record: ReadOnlyEnrollment, by list: SignedTrustList) -> Bool {
         !list.body.closed && list.body.devices.contains(where: record.device.matches)
+    }
+
+    private static func wire(for record: ReadOnlyEnrollment) throws -> HubWireClient {
+        let bearer = record.readBearer
+        return try HubWireClient(baseURL: record.hub, bearerTokenProvider: { bearer },
+                                 transport: TLSReadingTransport(base: record.hub, deviceID: record.device.deviceId))
+    }
+
+    private func startCoordinator(for record: ReadOnlyEnrollment, trust: SignedTrustList,
+                                  store: CompanionStore) async throws {
+        let checkpoint = try MailboxCheckpoint.load(record)
+        let expectedID = record.device.deviceId
+        guard let session = try RemoteSyncCoordinator(
+            store: store, deviceId: expectedID, wireClient: Self.wire(for: record),
+            trustContext: Self.context(owner: record.owner), initialTrustList: trust,
+            readingPrivateKeyProvider: {
+                guard let unlocked = try ReadOnlyEnrollment.load(), unlocked.device.deviceId == expectedID else {
+                    throw EnrollmentError.unavailable
+                }
+                return try P256.KeyAgreement.PrivateKey(rawRepresentation: unlocked.readingScalar)
+            },
+            notificationPrivateKeyProvider: { throw EnrollmentError.scope },
+            envelopeCursor: checkpoint.cursor, admissionState: checkpoint.admission, healthAndSeatsOnly: true
+        ) else { throw EnrollmentError.unavailable }
+        coordinator = session
+        try await session.restoreHealthEnvelopes(checkpoint.envelopes ?? [:])
     }
 
     private static func context(owner: String) throws -> OwnerTrustContext {

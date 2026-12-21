@@ -48,7 +48,7 @@ final class RemoteSyncCoordinatorTests: XCTestCase {
     }
 
     private func session(_ initial: SignedTrustList, executor: String?, responses: [String: Data],
-                         healthAndSeatsOnly: Bool = false)
+                         healthAndSeatsOnly: Bool = false, admission: ReadingAdmissionState = ReadingAdmissionState())
         async throws -> (CompanionStore, RemoteSyncCoordinator) {
         let store = CompanionStore(
             defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)),
@@ -67,7 +67,7 @@ final class RemoteSyncCoordinatorTests: XCTestCase {
             trustContext: OwnerTrustContext(pin: pin, history: history), initialTrustList: initial,
             readingPrivateKeyProvider: { [keys] in keys.readingKey },
             notificationPrivateKeyProvider: { [keys] in keys.notificationKey },
-            healthAndSeatsOnly: healthAndSeatsOnly
+            admissionState: admission, healthAndSeatsOnly: healthAndSeatsOnly
         ))
         return (store, coordinator)
     }
@@ -139,5 +139,42 @@ final class RemoteSyncCoordinatorTests: XCTestCase {
         XCTAssertEqual(summary.rejectedCount, 1)
         XCTAssertEqual(store.snapshot.connection, .disconnected)
         XCTAssertNil(coordinator.actionBridge)
+    }
+
+    func testReadOnlyRelaunchRebuildsAllSourcesWithoutResettingReplayState() async throws {
+        let initial = try list(executor: nil)
+        let time = try XCTUnwrap(ReportTimestamp(text: timeText))
+        let reports = [
+            ("server-status", """
+             {"schemaVersion":1,"tool":"fleet-server-status","generatedAt":"\(timeText)",
+              "services":[{"unit":"fleet.timer","scope":"user","activeState":"active"}]}
+             """),
+            ("eavesdropper-status", """
+             {"schema":1,"generated_at":"\(timeText)","seats":[{"seat":"CODEX","connected":true}]}
+             """)
+        ]
+        let rows: [[String: Any]] = try reports.enumerated().map { index, report in
+            let envelope = try ReadingEnvelope.seal(
+                host: .server, source: report.0, schema: 1, collectedAt: time, publishedAt: time,
+                trustListVersion: 1, recipients: [(keys.deviceId, keys.readingPublicKey)],
+                plaintext: Array(report.1.utf8), signingKey: publisher
+            )
+            return ["id": index + 1, "created_at": timeText,
+                    "blob": try Data(envelope.encodedBytes()).base64EncodedString()]
+        }
+        let batch = try JSONSerialization.data(withJSONObject: ["envelopes": rows, "cursor": 2])
+        let responses = ["/v1/envelopes/\(try keys.deviceId)": batch]
+        let (firstStore, first) = try await session(initial, executor: nil, responses: responses, healthAndSeatsOnly: true)
+        let summary = try await first.pollEnvelopes(now: time.date)
+        XCTAssertEqual(summary.readingsAccepted, 2)
+        let (nextStore, next) = try await session(initial, executor: nil, responses: responses, healthAndSeatsOnly: true,
+                                                   admission: first.exportAdmissionState())
+        try await next.restoreHealthEnvelopes(first.currentHealthEnvelopes, now: time.date)
+        XCTAssertTrue(nextStore.restoredFromCache)
+        XCTAssertEqual(nextStore.snapshot.seats.map(\.seatID), ["CODEX"])
+        XCTAssertEqual(nextStore.snapshot, firstStore.snapshot)
+        let duplicate = try await next.pollEnvelopes(now: time.date)
+        XCTAssertEqual(duplicate.readingsAccepted, 0)
+        XCTAssertEqual(duplicate.rejectedCount, 2)
     }
 }

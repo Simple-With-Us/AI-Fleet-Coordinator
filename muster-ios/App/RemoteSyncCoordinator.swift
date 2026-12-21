@@ -247,6 +247,20 @@ final class RemoteSyncCoordinator {
         reportBridge.exportAdmissionState()
     }
 
+    var currentHealthEnvelopes: [String: Data] { reportBridge.currentHealthEnvelopes }
+
+    func restoreHealthEnvelopes(_ envelopes: [String: Data], now: Date = Date()) async throws {
+        guard healthAndSeatsOnly, envelopes.count <= 5 else { throw PublishedReadingError.unsupported }
+        if envelopes.isEmpty { return }
+        let key = try readingPrivateKeyProvider()
+        for bytes in envelopes.values {
+            // A previously accepted publisher key can have rotated.  Omit that source
+            // until its replacement reading arrives under the current owner list.
+            try? await reportBridge.ingest(envelopeBytes: Array(bytes), readingPrivateKey: key,
+                                           now: now, healthAndSeatsOnly: true, restoring: true)
+        }
+    }
+
     private enum EnvelopeKind {
         case reading
         case heartbeat
