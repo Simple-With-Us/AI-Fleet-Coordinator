@@ -6448,6 +6448,15 @@ def _gone_for(
 # --------------------------------------------------------------------------------------------
 
 
+# Opening a missing script directly makes Python exit 2, which can block a
+# Codex prompt.  Check from the isolated interpreter so a rollback is a no-op
+# regardless of which shell the Windows hook runner uses.
+_WINDOWS_HOOK_LAUNCHER = (
+    "import os,runpy,sys;sys.argv.pop(0);"
+    "os.path.isfile(sys.argv[0]) and runpy.run_path(sys.argv[0],run_name='__main__')"
+)
+
+
 def command_for(
     home: str, platform: str, where: str = "", mac: str = "", registry: str = ""
 ) -> str:
@@ -6460,7 +6469,9 @@ def command_for(
         paths = [value.replace("\\", "/") for value in (sys.executable or "", checkout_script())]
         if any(not re.fullmatch(r"[A-Za-z]:/[\w ./()+-]+", value) for value in paths):
             raise ValueError("the Windows hook needs plain absolute installation paths")
-        command = subprocess.list2cmdline([paths[0], "-I", "-B", "-Xutf8", paths[1]])
+        command = subprocess.list2cmdline(
+            [paths[0], "-I", "-B", "-Xutf8", "-c", _WINDOWS_HOOK_LAUNCHER, paths[1]]
+        )
     else:
         command = shlex.quote(os.path.join(home, ".local", "bin", ENTRY))
     parts = [
@@ -6608,6 +6619,9 @@ def installed_command(entry: object, platform: str) -> list[str] | None:
             # that is this command too, with no wrapper of the host's in front of it.
             words = words[1:]
             while words and words[0].startswith("-"):
+                if words[0] == "-c":
+                    words = words[2:] if words[1:2] == [_WINDOWS_HOOK_LAUNCHER] else []
+                    break
                 words = words[1:]
         program = os.path.basename(words[0]) if words else ""
         if program == ENTRY and words[1:2] == ["hook"]:

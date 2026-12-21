@@ -798,8 +798,8 @@ def codex_entry(command: str, timeout: int, event: str) -> dict[str, Any]:
     stderr, and the interpreter exits 2 when the script it is told to run is gone (a server rollback leaves the
     managed wrapper without its target), so no exit status of ours may reach Codex."""
     if sys.platform == "win32":
-        # Windows does not have the POSIX "true" executable.  The hook entry point
-        # itself returns success on registration, configuration or import failure.
+        # command_for uses the isolated Python launcher on Windows.  It exits
+        # successfully even if a rollback removed the hook script.
         return PL.command_entry(command, timeout, event)
     return PL.command_entry(command + " || true", timeout, event)
 

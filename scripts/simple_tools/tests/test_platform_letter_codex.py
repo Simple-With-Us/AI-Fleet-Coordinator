@@ -12,10 +12,12 @@ import hashlib
 import io
 import json
 import os
+import shlex
 import sqlite3
 import stat
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -1540,6 +1542,26 @@ class InstallTests(Base):
             )
         self.assertIn("trust", answer)
         self.assertIn("simple_tools.platform_letter_codex trust", answer["trust"])
+
+    def test_windows_launcher_preserves_input_and_a_missing_script_cannot_block_a_prompt(self) -> None:
+        with mock.patch.object(PL.sys, "platform", "win32"), mock.patch.object(
+            PL.sys, "executable", "C:/Program Files/Python313/python.exe"
+        ), mock.patch.object(PL, "checkout_script", return_value="C:/Fleet Tools/scripts/platform-letter"):
+            command = PL.command_for(self.home, "codex", "aws", registry="user@operator.test")
+        self.assertIsNotNone(PL.installed_command(command, "codex"))
+        self.assertIsNone(PL.installed_command(command.replace(PL._WINDOWS_HOOK_LAUNCHER, "pass"), "codex"))
+        argv = shlex.split(command)
+        script = Path(self.home) / "client folder" / "platform-letter"
+        script.parent.mkdir()
+        argv[0] = sys.executable
+        argv[argv.index("C:/Fleet Tools/scripts/platform-letter")] = str(script)
+        script.write_text("import json,sys\nprint(json.dumps([__name__,sys.argv,sys.stdin.read()]))")
+        result = subprocess.run(argv, capture_output=True, input="{}", text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), ["__main__", argv[argv.index(str(script)):], "{}"])
+        script.unlink()
+        result = subprocess.run(argv, capture_output=True, input="{}", text=True, timeout=10)
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
 
     def test_windows_unsafe_install_path_is_a_structured_refusal(self) -> None:
         self.install("--location", "server")
