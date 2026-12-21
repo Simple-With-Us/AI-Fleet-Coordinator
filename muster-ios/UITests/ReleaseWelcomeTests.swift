@@ -31,12 +31,21 @@ final class ReleaseWelcomeTests: XCTestCase {
         if !element("onboarding.preview").waitForExistence(timeout: 8) { tap("onboarding.reopen") }
         XCTAssertTrue(element("onboarding.preview").waitForExistence(timeout: 10))
         capture("Welcome")
-        tap("onboarding.dismiss")
+        // The toolbar can expose the identifier on a wrapper around the button.
+        let dismiss = app.buttons["Not Now"].firstMatch
+        XCTAssertTrue(dismiss.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        dismiss.tap()
+        XCTAssertTrue(element("onboarding.preview").waitForNonExistence(timeout: 15),
+                      "Not Now closes the welcome screen.")
+        capture("Disconnected After Dismissal")
         tap("onboarding.reopen")
         tap("onboarding.preview")
         XCTAssertTrue(element("connection.sample").waitForExistence(timeout: 15))
         capture("Sample Preview")
         tap("preview.end")
+        XCTAssertTrue(element("connection.sample").waitForNonExistence(timeout: 15),
+                      "Ending the preview removes the sample connection.")
+        capture("Disconnected After Preview")
         tap("onboarding.reopen")
         tap("onboarding.pair")
         XCTAssertTrue(element("pairing.scan").waitForExistence(timeout: 10))
