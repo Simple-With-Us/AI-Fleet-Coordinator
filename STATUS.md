@@ -2,7 +2,7 @@
 
 ### 2026-12-21 AWS Z Code Host (AFC-1068)
 
-`platform_letter_zcode.py` registers Z Code chats on the AWS Windows host (`--location aws --registry-ssh`): the store under the profile folder, a read-only store URI, a rename that counts only after a read-back, and the session id under either spelling.  The ZC rules source gains the host's own section.  Install and verify with the [rollout steps](docs/rollouts/2026-12-21-aws-zcode-host.md).
+`platform_letter_zcode.py` registers Z Code chats on the AWS Windows host (`--location aws --registry-ssh`): the store under the profile folder, a read-only store URI, a rename that counts only after a read-back, the session id under either spelling, and the `hooks.enabled` switch an install turns on when the file does not name it.  The ZC rules source gains the host's own section.  Install and verify with the [rollout steps](docs/rollouts/2026-12-21-aws-zcode-host.md).
 
 ### 2026-12-21 AWS Codex Host (AFC-1067)
 

@@ -8,6 +8,7 @@ Z Code on the AWS Windows host is an ordinary ZC seat whose chats carry the `A` 
 - The hook reaches the registry through `--registry-ssh`: one bounded, scanned request on standard input to the server's own client.  No seat credential and no registry secret is on the host.
 - A rename counts only when a reader of its own finds the new title in the store after the write.
 - The session id is read under either spelling the app sends, `session_id` or `sessionId`.
+- An install turns on `hooks.enabled` when the file does not name it, in the same write as the entries: Z Code keeps config-file hooks off until it is true and its default is off.
 - There is no wake receiver: the fleet cannot wake a chat there, and a chat reads its topics itself.
 
 ## Installation
@@ -19,13 +20,13 @@ python -I -B -Xutf8 scripts/platform-letter install --platform zcode --location 
 python -I -B -Xutf8 scripts/platform-letter install --platform zcode --check
 ```
 
-The installer adds the `SessionStart`, `UserPromptSubmit` and `Stop` entries to `%USERPROFILE%\.zcode\cli\config.json`, backs the file up first, gives each entry at least 25 seconds on Windows, and leaves every other key as it found it, the MCP entries included.  Z Code runs the hooks a config file lists and starts command hooks through `cmd.exe`, so the app has no trust step of its own; permanent entries on the real profile still wait for the owner's approval, as the Codex entries do.
+The installer adds the `SessionStart`, `UserPromptSubmit` and `Stop` entries to `%USERPROFILE%\.zcode\cli\config.json`, backs the file up first, gives each entry at least 25 seconds on Windows, and leaves every other key as it found it, the MCP entries included.  A file that does not name `hooks.enabled` gets it set to true in that same write; a value that is there is never changed, a person's `false` included, and unrelated disabled hooks are preserved.  Z Code runs the hooks a config file lists and starts command hooks through `cmd.exe`, so the app has no trust step of its own; permanent entries on the real profile still wait for the owner's approval, as the Codex entries do.
 
 The rules file is the same composed source as on every host, with its own section for this one: `python3 -m fleet_lanes.install_rules plan zcode --home <home>` renders it in a lane, and on the host it is `%USERPROFILE%\.zcode\AGENTS.md`.
 
 ## Verification
 
-1. `--check` exits 0 and reports `registry` as `{"configured": true, "transport": "ssh", "verified": false}`: the transport it was given, never a verified registry.
+1. `--check` exits 0, reports `enabled` as true, and reports `registry` as `{"configured": true, "transport": "ssh", "verified": false}`: the transport it was given, never a verified registry.
 2. A chat started or resumed in a temporary profile gets a title of the form `XX.N.A: Words` in the store, found again by a reader of its own.
 3. The actual registration is read over SSH with `platform-letter registry show --platform zcode --location aws --session-id NATIVE_ID` on the server.
 4. The entries come out with `python -I -B -Xutf8 scripts/platform-letter install --platform zcode --remove`; the native thread data and the registry history stay.

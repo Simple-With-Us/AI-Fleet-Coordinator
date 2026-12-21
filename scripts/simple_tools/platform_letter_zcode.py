@@ -52,7 +52,11 @@ same command every platform runs;  an entry an earlier install pointed at the re
 replaced in place.  On the AWS host the location is `aws` and `--registry-ssh` names the existing outbound
 destination:  the shared installer then writes the Windows command (the installed interpreter, isolated, on the
 client script by absolute path) and keeps the destination through reconciliation.  Nothing else in the config is
-touched, the MCP entries included, and there is no trust step:  ZCode runs the hooks a config file lists.
+touched, the MCP entries included, except one switch:  ZCode keeps config-file hooks off until `hooks.enabled`
+is true and its default is off, so entries in a file that does not name it would never run.  An install that
+leaves entries in such a file turns the switch on, in the same write;  a value that is there (a person's `false`
+included) is never changed, and `--check` answers `enabled` and fails while the entries sit in a file whose
+switch is not true (AFC-1068).  There is no trust step:  ZCode runs the hooks a config file lists.
 
 Python 3.11+, standard library only.
 """
@@ -740,8 +744,9 @@ SPEC = PL.PlatformSpec(
 
 
 def _locate_events(doc: dict[str, Any]) -> dict[str, Any]:
-    """Where ZCode keeps its hook events:  `hooks.events`, created when absent.  The `enabled`
-    flag beside it belongs to the user's config and is never touched here."""
+    """Where ZCode keeps its hook events:  `hooks.events`, created when absent.  The `enabled` flag beside it
+    is the installer's one other write (AFC-1068):  turned on by `_locate_switch` when an install leaves entries
+    in a file that does not name it, and never changed where the file names it."""
     hooks = doc.get("hooks")
     if hooks is None:
         hooks = doc["hooks"] = {}
@@ -755,8 +760,20 @@ def _locate_events(doc: dict[str, Any]) -> dict[str, Any]:
     return events
 
 
+def _locate_switch(doc: dict[str, Any]) -> dict[str, Any]:
+    """The object ZCode's `enabled` switch sits in:  the same `hooks` object `_locate_events` keeps the events
+    in, which exists once that has run."""
+    hooks = doc.get("hooks")
+    return hooks if isinstance(hooks, dict) else {}
+
+
 INSTALL = PL.JsonHookInstaller(
     path=".zcode/cli/config.json",
     events=HOOK_TIMEOUTS,
     locate=_locate_events,
+    # ZCode keeps config-file hooks off until `hooks.enabled` is true, and its default is off (AFC-1068):  an
+    # install that leaves entries in a file that does not name the switch turns it on, a value that is there
+    # (a person's `false` included) is never changed, and the check fails while the switch is not true.
+    enable_flag="enabled",
+    enable_in=_locate_switch,
 )

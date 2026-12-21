@@ -930,6 +930,96 @@ class Install(Base):
         self.assertEqual(code, 2)
         self.assertEqual(open(self.config, encoding="utf-8").read(), before)
 
+    def write_hooks(self, hooks: object) -> None:
+        """Replace the `hooks` part of the config file (None takes it out); the rest of the fixture stays."""
+        doc = json.load(open(self.config))
+        if hooks is None:
+            doc.pop("hooks", None)
+        else:
+            doc["hooks"] = hooks
+        with open(self.config, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+
+    def answer(self, out: str) -> dict:
+        return json.loads(out.splitlines()[-1])
+
+    def test_an_install_turns_on_the_switch_a_file_does_not_name(self) -> None:
+        # A fresh profile, as the Windows app ships it: MCP entries and no hooks key at all. ZCode keeps
+        # config-file hooks off until hooks.enabled is true, so entries without it would never run.
+        servers = {"fleet": {"command": "python", "args": ["stdio.py"]}}
+        self.write_hooks(None)
+        doc = json.load(open(self.config))
+        doc["mcpServers"] = servers
+        with open(self.config, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        code, out = self.install("--location", "aws", "--registry-ssh", "jay@server.example")
+        self.assertEqual(code, 0, out)
+        answer = self.answer(out)
+        self.assertEqual(answer["changed"], ["SessionStart", "UserPromptSubmit", "Stop", "enabled"])
+        self.assertIs(answer["enabled"], True)
+        doc = json.load(open(self.config))
+        self.assertIs(doc["hooks"]["enabled"], True)
+        self.assertEqual(doc["mcpServers"], servers)  # untouched beside the hooks
+        backup = json.load(open(answer["backup"]))
+        self.assertNotIn("hooks", backup)  # the backup is the file as it was, switch included
+
+    def test_a_switch_that_is_there_is_never_changed(self) -> None:
+        for value in (True, False):
+            self.write_hooks({"enabled": value, "events": {}})
+            code, out = self.install("--location", "server")
+            self.assertEqual(code, 0, out)
+            answer = self.answer(out)
+            self.assertEqual(answer["changed"], ["SessionStart", "UserPromptSubmit", "Stop"])
+            self.assertIs(answer["enabled"], value)
+            self.assertIs(json.load(open(self.config))["hooks"]["enabled"], value)
+            self.assertEqual(self.install("--remove")[0], 0)
+
+    def test_unrelated_disabled_hooks_are_preserved(self) -> None:
+        quiet = {"matcher": None, "hooks": [{"type": "command", "command": "/opt/quiet/hook", "disabled": True}]}
+        same = lambda: json.loads(json.dumps(quiet))  # noqa: E731
+        self.write_hooks({"enabled": False, "events": {"SessionStart": [same()], "Stop": [same()]}})
+        self.install("--location", "server")
+        hooks = json.load(open(self.config))["hooks"]
+        self.assertIs(hooks["enabled"], False)  # the person's or the platform's word stands
+        for name in ("SessionStart", "Stop"):
+            self.assertIn(quiet, hooks["events"][name])  # the other tool's disabled hook is there as it was
+
+    def test_the_check_fails_while_the_switch_is_off(self) -> None:
+        self.write_hooks({"enabled": False, "events": {}})
+        self.install("--location", "server")
+        code, out = self.install("--location", "server", "--check")
+        self.assertEqual(code, 1)
+        answer = self.answer(out)
+        self.assertTrue(all(answer["installed"].values()))  # the entries are all there
+        self.assertIs(answer["enabled"], False)
+        self.assertIn("enabled is not true", answer["hooks_off"])
+        # A file an earlier install left without the switch: the check fails the same way, and the next
+        # install turns it on although the entries themselves change nothing.
+        doc = json.load(open(self.config))
+        doc["hooks"].pop("enabled")
+        with open(self.config, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        code, out = self.install("--location", "server", "--check")
+        self.assertEqual(code, 1)
+        self.assertIsNone(self.answer(out)["enabled"])
+        code, out = self.install("--location", "server")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.answer(out)["changed"], ["enabled"])
+        code, out = self.install("--location", "server", "--check")
+        self.assertEqual(code, 0, out)
+        self.assertIs(self.answer(out)["enabled"], True)
+
+    def test_a_removal_leaves_the_switch_alone(self) -> None:
+        self.write_hooks({"events": {}})
+        self.install("--location", "server")
+        self.assertIs(json.load(open(self.config))["hooks"]["enabled"], True)
+        code, out = self.install("--remove")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("enabled", self.answer(out)["changed"])
+        hooks = json.load(open(self.config))["hooks"]
+        self.assertNotIn("SessionStart", hooks["events"])
+        self.assertIs(hooks["enabled"], True)
+
 
 class NoLetterTitles(Base):
     """The "??" title on ZCode, through the store writer (PR #1838 review):  the hook's own "??: Words" is replaced by
