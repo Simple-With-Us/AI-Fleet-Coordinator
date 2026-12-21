@@ -105,8 +105,8 @@ class JourneyRunnerTests(unittest.TestCase):
                 'cat "$MOCK_DEVICES"\n',
                 "xcodebuild": 'cat >> "$MOCK_STDIN"\n'
                 'case "$*" in\n'
-                '  *"-configuration Release "*"-only-testing:MusterJourneyTests/ReleaseWelcomeTests"*) config=Release ;;\n'
-                '  *"-configuration Debug "*"-skip-testing:MusterJourneyTests/ReleaseWelcomeTests"*) config=Debug ;;\n'
+                '  *"-scheme MusterReleaseJourney -configuration Release "*"-only-testing:MusterJourneyTests/ReleaseWelcomeTests"*) config=Release ;;\n'
+                '  *"-scheme MusterIOS -configuration Debug "*"-skip-testing:MusterJourneyTests/ReleaseWelcomeTests"*) config=Debug ;;\n'
                 "  *) exit 2 ;;\n"
                 "esac\n"
                 'while [ "$#" -gt 1 ] && [ "$1" != "-destination" ]; do shift; done\n'

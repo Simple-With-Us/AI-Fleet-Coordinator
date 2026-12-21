@@ -20,7 +20,7 @@ while read -r family udid; do
         *) printf 'Unexpected simulator family: %s\n' "$family" >&2; exit 1 ;;
     esac
     echo "Testing Muster on $family"
-    xcodebuild -project MusterUITests.xcodeproj -scheme MusterIOS -configuration Release \
+    xcodebuild -project MusterUITests.xcodeproj -scheme MusterReleaseJourney -configuration Release \
         -destination "platform=iOS Simulator,id=$udid" -parallel-testing-enabled NO \
         -only-testing:MusterJourneyTests/ReleaseWelcomeTests \
         -derivedDataPath "$results/DerivedData" -resultBundlePath "$results/$family-Release.xcresult" \
