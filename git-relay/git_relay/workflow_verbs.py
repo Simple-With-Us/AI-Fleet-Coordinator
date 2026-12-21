@@ -282,6 +282,23 @@ def _check_instant(value):
         return None, None
 
 
+def _check_receipt_detail(run):
+    started_at, started = _check_instant(run.get("started_at"))
+    output = run.get("output")
+    output = output if isinstance(output, dict) else {}
+    title, title_cut, title_held = _check_text(output.get("title"), CHECK_TITLE_MAX)
+    summary, summary_cut, summary_held = _check_text(output.get("summary"), CHECK_SUMMARY_MAX)
+    return {
+        "started_at": started_at,
+        "completed_at": _check_instant(run.get("completed_at"))[0],
+        "title": title,
+        "title_truncated": title_cut,
+        "summary": summary,
+        "summary_truncated": summary_cut,
+        "output_withheld": title_held or summary_held,
+    }, started
+
+
 MAX_WORKFLOW_TEXT = 40000
 # Opt-in bounded larger-text class (covers the 83854-byte mirror document class
 # and the ~1.1 MB BotFleet server file class); still UTF-8 validated and
@@ -7744,10 +7761,16 @@ class WorkflowVerbs(
     def wf_check_run_get(self, repo, args):
         _only(args, ("repo", "check_run_id", "head_sha"))
         ident, head = _int(args, "check_run_id"), _sha(args, "head_sha")
-        row = self._check_run_metadata(self._get(f"/repos/{repo}/check-runs/{ident}"))
+        run = self._get(f"/repos/{repo}/check-runs/{ident}")
+        row = self._check_run_metadata(run)
         if row["id"] != ident or row["head_sha"] != head:
             raise RelayGitHubError(502, "check-run identity mismatch")
-        return {"check": row}
+        detail, _ = _check_receipt_detail(run)
+        slug = run["app"].get("slug")
+        if isinstance(slug, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", slug):
+            if not find_secret(slug) and not _CHECK_PROVIDER_SHAPES.search(slug):
+                row["app_slug"] = slug
+        return {"check": {**row, **detail}}
 
     def wf_checks(self, repo, args):
         """Check runs for one EXACT commit (Kody, Seer, merge-gate and Actions jobs
@@ -7828,29 +7851,17 @@ class WorkflowVerbs(
                 if latest and not isinstance(c.get("name"), str):
                     raise RelayGitHubError(502, "check run row unverifiable")
                 seen.add(c["id"])
-                started_at, started = _check_instant(c.get("started_at"))
-                output = c.get("output")
-                output = output if isinstance(output, dict) else {}
-                title, title_cut, title_held = _check_text(output.get("title"), CHECK_TITLE_MAX)
-                summary, summary_cut, summary_held = _check_text(
-                    output.get("summary"), CHECK_SUMMARY_MAX
-                )
+                detail, started = _check_receipt_detail(c)
                 checks.append(
                     {
                         "id": c["id"],
                         "name": c.get("name"),
                         "status": c.get("status"),
                         "conclusion": c.get("conclusion"),
-                        "started_at": started_at,
-                        "completed_at": _check_instant(c.get("completed_at"))[0],
                         "head_sha": c["head_sha"],
                         "app_id": app["id"],
                         "app_slug": app["slug"],
-                        "title": title,
-                        "title_truncated": title_cut,
-                        "summary": summary,
-                        "summary_truncated": summary_cut,
-                        "output_withheld": title_held or summary_held,
+                        **detail,
                     }
                 )
                 order.append((started is not None, started or _EPOCH, c["id"]))

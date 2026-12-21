@@ -917,8 +917,15 @@ test('check names fail closed before network and get binds head',async()=>{
  const args={repo,check_run_id:7,head_sha:row.head_sha};
  assert.equal(validWfV1Response('wf_check_run_get',{check:row},args),true);
  assert.equal(validWfV1Response('wf_check_run_get',{check:{...row,head_sha:'b'.repeat(40)}},args),false);
- let calls=0;const t=harness(async(url)=>{calls++;assert.ok(url.endsWith('/v1/wf_check_run_get'));return new Response(JSON.stringify({check:row}));});
- assert.ok(!(await t.call('gr_wf_check_run_get',args)).isError);assert.equal(calls,1);
+ const detail={...row,app_slug:'review-app',started_at:'2026-01-01T12:00:00Z',completed_at:null,
+  title:'Code Review Complete',summary:'Review finished successfully',title_truncated:false,summary_truncated:false,output_withheld:false};
+ for(const bad of [{...detail,id:8},{...detail,head_sha:'b'.repeat(40)},{...detail,text:'private'},{...detail,summary:'s'.repeat(1001)},{...row,title:'unguarded'}])
+  assert.equal(validWfV1Response('wf_check_run_get',{check:bad},args),false);
+ const page={checks:[detail],head_sha:row.head_sha,check_name:'test',page:1,has_more:false};
+ assert.equal(validWfV1Response('wf_check_runs_page',page,{repo,head_sha:row.head_sha,check_name:'test'}),false);
+ let calls=0;const t=harness(async(url)=>{calls++;assert.ok(url.endsWith('/v1/wf_check_run_get'));return new Response(JSON.stringify({check:detail}));});
+ const result=await t.call('gr_wf_check_run_get',args);
+ assert.deepEqual(JSON.parse(result.content[0].text),{check:detail});assert.equal(calls,1);
 });
 
 test('file history immutable range and path correlated strict metadata receipt',async()=>{
