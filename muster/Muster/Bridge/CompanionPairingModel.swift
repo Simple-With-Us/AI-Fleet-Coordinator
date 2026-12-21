@@ -12,17 +12,42 @@ final class CompanionPairingModel {
     private(set) var expires: Date?
     private(set) var pending: [CompanionCandidate] = []
     private(set) var paired: [BridgePairedDevice] = []
+    private(set) var hubConfirmed = false
     private(set) var lastPublished: Date?
     private(set) var message = ""
     private var refresh: Task<Void, Never>?
     private var expiry: Task<Void, Never>?
     private var restored = false
-    private var session: (CompanionRelay, CompanionOwner)?
+    typealias Session = (CompanionRelay, any CompanionEnrollment)
+    private var session: Session?
+    private let loadSession: @Sendable (Bool) throws -> Session
+    private let readReports: @Sendable () -> MacReportContents
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard,
+         loadSession: @escaping @Sendable (Bool) throws -> Session = { try CompanionPairingModel.liveSession(create: $0) },
+         readReports: @escaping @Sendable () -> MacReportContents = { MacReportReader().healthAndSeats() }) {
+        self.defaults = defaults
+        self.loadSession = loadSession
+        self.readReports = readReports
+    }
+
+    nonisolated static func liveSession(create: Bool) throws -> Session {
+        let hub = try CompanionRelay.provisioned()
+        if let held = try CompanionOwner.load() {
+            guard held.origin == hub.origin, held.serverPublisher == hub.serverPublisher else {
+                throw PairingFailure.trustConflict
+            }
+            return (hub, held)
+        }
+        guard create else { throw PairingFailure.notEnrolled }
+        return (hub, try CompanionOwner.create(origin: hub.origin, serverPublisher: hub.serverPublisher))
+    }
 
     func restore() async {
         guard !restored else { return }
         restored = true
-        let saved = BridgeSettingsStore().load()
+        let saved = BridgeSettingsStore(defaults: defaults).load()
         lastPublished = saved.lastPublishAt
         // Never bootstrap keys or initiate pairing based only on an older switch.
         if saved.isEnabled { await start(create: false) }
@@ -34,36 +59,25 @@ final class CompanionPairingModel {
             await start(create: true)
         } else {
             enabled = false
-            UserDefaults.standard.set(false, forKey: BridgeSettingsKeys.enabled)
+            defaults.set(false, forKey: BridgeSettingsKeys.enabled)
             refresh?.cancel()
             refresh = nil
             hideCode()
             pending = []
             session = nil
-            message = "Mac publishing stopped.  This does not revoke a trusted device or stop the server."
+            message = "Publishing from this Mac is off.  Device approvals and server settings are unchanged."
         }
     }
 
     private func start(create: Bool) async {
         await perform {
-            let setup = try await Task.detached {
-                let hub = try CompanionRelay.provisioned()
-                let record: CompanionOwner
-                if let held = try CompanionOwner.load() {
-                    guard held.origin == hub.origin, held.serverPublisher == hub.serverPublisher else {
-                        throw PairingFailure.trustConflict
-                    }
-                    record = held
-                } else {
-                    guard create else { throw PairingFailure.notEnrolled }
-                    record = try CompanionOwner.create(origin: hub.origin, serverPublisher: hub.serverPublisher)
-                }
-                return (hub, record)
-            }.value
+            let setup = try await Task.detached { [loadSession] in try loadSession(create) }.value
+            hubAddress = setup.0.origin.absoluteString
             try display(setup.1)
+            hubConfirmed = false
             session = setup
             enabled = true
-            UserDefaults.standard.set(true, forKey: BridgeSettingsKeys.enabled)
+            defaults.set(true, forKey: BridgeSettingsKeys.enabled)
             message = paired.isEmpty ? "Create a code to pair your first device." : "Ready to check the signed list."
             refresh?.cancel()
             refresh = Task { [weak self] in
@@ -75,8 +89,7 @@ final class CompanionPairingModel {
         }
     }
 
-    private func display(_ owner: CompanionOwner) throws {
-        hubAddress = owner.origin.absoluteString
+    private func display(_ owner: any CompanionEnrollment) throws {
         ownerFingerprint = try DeviceKeyBundle.formatFingerprintForComparison(owner.ownerKey.fingerprintHex)
         paired = try owner.firstEntry == nil ? [] : owner.verifiedEntry().body.devices.map {
             BridgePairedDevice(deviceId: $0.deviceId, name: $0.name)
@@ -109,7 +122,7 @@ final class CompanionPairingModel {
         guard enabled, let (hub, owner) = session else { return }
         await perform {
             if owner.firstEntry != nil {
-                try await hub.confirm(owner.verifiedEntry(), allowInitialUpload: true)
+                try await confirm(hub, owner.verifiedEntry(), allowInitialUpload: true)
                 message = "The hub has this Mac’s signed list."
             } else {
                 pending = []
@@ -125,13 +138,14 @@ final class CompanionPairingModel {
             guard try await hub.candidates().contains(candidate), try await hub.latest() == nil else {
                 throw PairingFailure.trustConflict
             }
-            let signed = try await Task.detached { try owner.approving(candidate) }.value
+            let signed = try await Task.detached { () throws -> any CompanionEnrollment in
+                try owner.approving(candidate)
+            }.value
             session = (hub, signed)
             hideCode()
             pending = []
             try display(signed)
-            try await hub.confirm(signed.verifiedEntry(), allowInitialUpload: true)
-            message = "Approved for read-only health and seat reports."
+            try await confirm(hub, signed.verifiedEntry(), allowInitialUpload: true)
             try await sendReports(hub, signed)
         }
     }
@@ -141,12 +155,22 @@ final class CompanionPairingModel {
         await perform { try await sendReports(hub, owner) }
     }
 
-    private func sendReports(_ hub: CompanionRelay, _ owner: CompanionOwner) async throws {
+    private func confirm(_ hub: CompanionRelay, _ entry: SignedTrustList, allowInitialUpload: Bool) async throws {
+        do {
+            try await hub.confirm(entry, allowInitialUpload: allowInitialUpload, markReviewed: !hubConfirmed)
+            hubConfirmed = true
+        } catch {
+            hubConfirmed = false
+            throw error
+        }
+    }
+
+    private func sendReports(_ hub: CompanionRelay, _ owner: any CompanionEnrollment) async throws {
             let entry = try owner.verifiedEntry()
-            try await hub.confirm(entry, allowInitialUpload: false)
+            try await confirm(hub, entry, allowInitialUpload: false)
             let now = Date()
-            let reports = await Task.detached {
-                MacReadingProjections.build(from: MacReportReader().healthAndSeats(), now: now)
+            let reports = await Task.detached { [readReports] in
+                MacReadingProjections.build(from: readReports(), now: now)
             }.value
             let publisher = try MacReadingPublisher(trustList: entry, signingKey: owner.publisher)
             let uploader = MacReadingUploader(baseURL: hub.origin, transport: hub, bearerTokenProvider: { hub.token })
@@ -162,7 +186,7 @@ final class CompanionPairingModel {
                 try await uploader.upload(publisher.envelope(for: report, publishedAt: stamp))
             }
             lastPublished = now
-            UserDefaults.standard.set(now, forKey: BridgeSettingsKeys.lastPublishAt)
+            defaults.set(now, forKey: BridgeSettingsKeys.lastPublishAt)
             message = "Sent encrypted Mac reports to your approved device."
     }
 

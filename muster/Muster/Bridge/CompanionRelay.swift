@@ -7,6 +7,7 @@ struct CompanionRelay: HubHTTPTransport {
     let origin: URL
     let token: String
     let serverPublisher: String
+    var transport: (any HubHTTPTransport)?
 
     static func provisioned() throws -> Self {
         let reader = FleetSecrets()
@@ -33,8 +34,15 @@ struct CompanionRelay: HubHTTPTransport {
     func send(_ request: HubHTTPRequest) async throws -> HubHTTPResponse {
         let url = request.url
         guard url.scheme == "https", url.host == origin.host, url.port == origin.port,
-              url.user == nil, url.password == nil, url.fragment == nil, url.query == nil,
+              url.user == nil, url.password == nil, url.fragment == nil,
               url.path(percentEncoded: true) == url.path else { throw PairingFailure.configuration }
+        if request.method == "POST", url.path == "/v1/envelopes" {
+            guard let query = url.query(percentEncoded: true), query.utf8.count == 29,
+                  query.range(of: #"^to=d-[a-f0-9]{24}$"#, options: .regularExpression) != nil
+            else { throw PairingFailure.configuration }
+        } else if url.query != nil {
+            throw PairingFailure.configuration
+        }
         switch (request.method, url.path) {
         case ("POST", "/v1/pairings/invites"), ("GET", "/v1/pairings/pending"),
              ("GET", "/v1/trust-chains/latest"), ("POST", "/v1/trust-chains"),
@@ -43,6 +51,7 @@ struct CompanionRelay: HubHTTPTransport {
             of: #"^/v1/pairings/d-[a-f0-9]{24}/reviewed$"#, options: .regularExpression) != nil: break
         default: throw PairingFailure.configuration
         }
+        if let transport { return try await transport.send(request) }
         var input = URLRequest(url: url, timeoutInterval: 15)
         input.httpMethod = request.method
         input.httpBody = request.body
@@ -80,7 +89,7 @@ struct CompanionRelay: HubHTTPTransport {
         }
     }
 
-    func confirm(_ entry: SignedTrustList, allowInitialUpload: Bool) async throws {
+    func confirm(_ entry: SignedTrustList, allowInitialUpload: Bool, markReviewed: Bool) async throws {
         let expected = try Data(ChainRequestDocument(chain: [entry]).encodedBytes())
         var current = try await latest()
         if current == nil, allowInitialUpload {
@@ -88,10 +97,13 @@ struct CompanionRelay: HubHTTPTransport {
             current = try await latest()
         }
         guard current == expected else { throw PairingFailure.trustConflict }
-        if allowInitialUpload, let device = entry.body.devices.first {
+        if markReviewed, let device = entry.body.devices.first {
+            struct Reviewed: Decodable { let ok: Bool; let deviceId: String }
             let url = origin.appending(path: "v1/pairings/\(device.deviceId)/reviewed")
             let receipt = try await send(.init(method: "POST", url: url, headers: [:], body: nil))
             guard receipt.statusCode == 200 else { throw PairingFailure.unexpected }
+            let result = try JSONDecoder().decode(Reviewed.self, from: receipt.body)
+            guard result.ok, result.deviceId == device.deviceId else { throw PairingFailure.trustConflict }
         }
     }
 

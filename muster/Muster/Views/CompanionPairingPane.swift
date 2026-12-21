@@ -24,7 +24,7 @@ struct CompanionPairingPane: View {
                     if !enabled { hideInvitation() }
                     Task { await model.setEnabled(enabled) }
                 })) {
-                    Label("Share With iPhone and iPad", systemImage: "ipad.and.iphone")
+                    Label("Publish From This Mac", systemImage: "ipad.and.iphone")
                 }
                 .toggleStyle(.switch)
                 .disabled(model.busy)
@@ -40,7 +40,7 @@ struct CompanionPairingPane: View {
                         Button("Publish Now") { Task { await model.publish() } }
                             .disabled(model.paired.isEmpty)
                         Spacer()
-                        Button("Stop Sharing") {
+                        Button("Stop Mac Publishing") {
                             hideInvitation()
                             Task { await model.setEnabled(false) }
                         }
@@ -68,7 +68,7 @@ struct CompanionPairingPane: View {
             }
 
             if model.enabled && model.paired.isEmpty {
-                Section("Pair a Device") {
+                Section("Pair Your First iPhone or iPad") {
                     if showingInvitation, scenePhase == .active, let code = model.code,
                        let expires = model.expires, expires > Date() {
                         PairingQRCode(code: code)
@@ -100,9 +100,10 @@ struct CompanionPairingPane: View {
                 }
             }
 
-            Section("Paired Devices") {
+            Section("First Device") {
                 if model.paired.isEmpty {
-                    Text("No paired devices.").foregroundStyle(.secondary)
+                    Text("This Mac can enroll one iPhone or iPad as its first device.")
+                        .foregroundStyle(.secondary)
                 } else {
                     ForEach(model.paired) { device in
                         LabeledContent {
@@ -110,6 +111,12 @@ struct CompanionPairingPane: View {
                         } label: {
                             Text(verbatim: device.name)
                         }
+                    }
+                    Label(model.hubConfirmed ? "Confirmed by the Hub" : "Approved on This Mac",
+                          systemImage: model.hubConfirmed ? "checkmark.circle" : "clock")
+                    if model.enabled && !model.hubConfirmed {
+                        Text("Refresh to confirm the saved approval with the hub, then choose Publish Now.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }

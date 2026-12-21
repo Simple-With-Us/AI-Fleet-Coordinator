@@ -186,7 +186,7 @@ struct MusterSettingsView: View {
             MusterSettingsPane { BuildIdentitySettingsSection() }
                 .tabItem { Label("This Build", systemImage: "info.circle") }
             CompanionPairingPane()
-                .tabItem { Label("iPhone and iPad", systemImage: "ipad.and.iphone") }
+                .tabItem { Label("iPhone or iPad", systemImage: "ipad.and.iphone") }
         }
         .onAppear { admin.refreshLoginItem() }
         .onChange(of: scenePhase) { _, phase in

@@ -35,9 +35,17 @@ struct CompanionCandidate: Identifiable, Decodable, Equatable, Sendable {
     }
 }
 
+protocol CompanionEnrollment: Sendable {
+    var ownerKey: P256PublicKeySPKI { get throws }
+    var publisher: P256SigningKey { get throws }
+    var firstEntry: Data? { get }
+    var serverPublisher: String { get }
+    func approving(_ device: CompanionCandidate) throws -> Self
+}
+
 /// A first list can enroll one device.  A second enrollment requires the existing
 /// device's countersignature and must never manufacture a second version one.
-struct CompanionOwner: Codable, Sendable {
+struct CompanionOwner: Codable, CompanionEnrollment {
     let origin: URL
     let ownerReference: Data
     let publisherScalar: Data
@@ -109,7 +117,9 @@ struct CompanionOwner: Codable, Sendable {
                                  ownerKey: owner, closed: false, devices: [device.validated()],
                                  services: services, reopenTag: nil)
     }
+}
 
+extension CompanionEnrollment {
     func verifiedEntry() throws -> SignedTrustList {
         guard let firstEntry else { throw PairingFailure.notEnrolled }
         let list = try SignedTrustList.parse(Array(firstEntry))
@@ -125,7 +135,9 @@ struct CompanionOwner: Codable, Sendable {
         }
         return list
     }
+}
 
+extension CompanionOwner {
     func approving(_ device: CompanionCandidate) throws -> Self {
         guard firstEntry == nil, try Self.load()?.ownerReference == ownerReference else {
             throw PairingFailure.trustConflict
