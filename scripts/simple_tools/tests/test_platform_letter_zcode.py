@@ -13,6 +13,8 @@ import json
 import os
 import sqlite3
 import shlex
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -824,6 +826,17 @@ class Install(Base):
         code = PL.install_main(["--platform", "zcode", *argv], self.env(), out)
         return code, out.getvalue()
 
+    def shared_launcher(self) -> str:
+        """This host's own way of starting the shared client, as `command_for` writes it:  the installed
+        `platform-letter` by absolute path, or on Windows the interpreter that runs the client's script
+        through its launcher, so the `hook` word is not the second one there."""
+        if sys.platform == "win32":
+            paths = [value.replace("\\", "/") for value in (sys.executable, PL.checkout_script())]
+            return subprocess.list2cmdline(
+                [paths[0], "-I", "-B", "-Xutf8", "-c", PL._WINDOWS_HOOK_LAUNCHER, paths[1]]
+            )
+        return shlex.quote(os.path.join(self.home, ".local", "bin", "platform-letter"))
+
     def test_install_adds_entries_that_run_the_shared_command(self) -> None:
         code, out = self.install("--location", "server")
         self.assertEqual(code, 0)
@@ -835,9 +848,10 @@ class Install(Base):
         names = []
         for entry in events["SessionStart"]:
             for hook in entry["hooks"]:
-                words = shlex.split(hook["command"])
-                self.assertEqual(words[0], os.path.join(self.home, ".local/bin/platform-letter"))
-                self.assertEqual(words[1:], ["hook", "--platform", "zcode", "--location", "server"])
+                self.assertEqual(
+                    hook["command"],
+                    self.shared_launcher() + " hook --platform zcode --location server",
+                )
                 names.append(hook["command"])
         self.assertEqual(len(names), 1)
         # the other tool's hook keeps its matcher and its command
@@ -854,7 +868,9 @@ class Install(Base):
         events = json.load(open(self.config))["hooks"]["events"]
         commands = [h["command"] for e in events["SessionStart"] for h in e["hooks"]]
         self.assertEqual(len(commands), 1)
-        self.assertEqual(shlex.split(commands[0])[0], os.path.join(self.home, ".local/bin/platform-letter"))
+        self.assertTrue(
+            commands[0].startswith(self.shared_launcher() + " hook --platform zcode"), commands[0]
+        )
         self.assertIn("--location", commands[0])  # the location the old entry carried is kept
 
     def test_install_is_idempotent_and_check_passes(self) -> None:
@@ -882,18 +898,20 @@ class Install(Base):
         answer = json.loads(out.splitlines()[-1])
         self.assertEqual(answer["changed"], ["SessionStart", "UserPromptSubmit", "Stop"])
         events = json.load(open(self.config))["hooks"]["events"]
+        launcher = self.shared_launcher() + " hook --platform zcode"
+        checked = 0
         for event in ("SessionStart", "UserPromptSubmit", "Stop"):
             for entry in events[event]:
                 for hook in entry["hooks"]:
-                    words = shlex.split(hook["command"])
-                    if words[1:2] != ["hook"]:
+                    command = hook["command"]
+                    if not command.startswith(launcher):
                         continue
-                    self.assertEqual(words[0], os.path.join(self.home, ".local/bin/platform-letter"))
                     self.assertEqual(
-                        words[1:],
-                        ["hook", "--platform", "zcode", "--location", "aws",
-                         "--registry-ssh", "jay@server.example"],
+                        command[len(launcher) :].split(),
+                        ["--location", "aws", "--registry-ssh", "jay@server.example"],
                     )
+                    checked += 1
+        self.assertEqual(checked, 3)  # every entry of the three events was looked at
         # a later install without the flag keeps the destination it finds, and the check passes
         code, out = self.install("--location", "aws")
         self.assertEqual(code, 0, out)

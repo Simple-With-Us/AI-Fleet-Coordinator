@@ -30,7 +30,7 @@ The rules file is the same composed source as on every host, with its own sectio
 1. `--check` exits 0, reports `enabled` as true, and reports `registry` as `{"configured": true, "transport": "ssh", "verified": false}`: the transport it was given, never a verified registry.
 2. A chat started or resumed in a temporary profile gets a title of the form `XX.N.A: Words` in the store, found again by a reader of its own.
 3. The actual registration is read over SSH with `platform-letter registry show --platform zcode --location aws --session-id NATIVE_ID` on the server.
-4. The entries come out with `python -I -B -Xutf8 scripts/platform-letter install --platform zcode --remove`; the native thread data and the registry history stay.
+4. The entries come out with `python -I -B -Xutf8 scripts/platform-letter install --platform zcode --remove`; the native thread data and the registry history stay.  A removal leaves `hooks.enabled` exactly as it found it, because the installer cannot tell whose preference an explicit value is.
 
 ## Tests
 
