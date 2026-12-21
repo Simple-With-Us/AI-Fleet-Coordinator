@@ -82,13 +82,21 @@ struct PairingScanScreen: View {
                         Button("Stop Scanning") { camera = .idle }
                     case .denied:
                         Text("Camera access is off.  Allow it in Settings or paste the code below.")
-                    case .unavailable:
-                        Text("The camera couldn’t start.  Try again or paste the code below.")
-                        Button("Try Again") {
-                            camera = .idle
-                            Task { await prepareCamera() }
+                        if let settings = URL(string: UIApplication.openSettingsURLString) {
+                            Link("Open Settings", destination: settings)
                         }
+                    case .unavailable:
+                        if PairingScannerController.canScan {
+                            Text("The camera couldn’t start.  Try again or paste the code below.")
+                            Button("Try Again") {
+                                camera = .idle
+                                Task { await prepareCamera() }
+                            }
                             .accessibilityIdentifier("pairing.retry")
+                        } else {
+                            Text("No camera is available.  Paste the code below.")
+                                .accessibilityIdentifier("pairing.noCamera")
+                        }
                     }
                 } footer: {
                     Text("Check the fingerprint from your Mac without connecting or sending the code.")
@@ -120,7 +128,10 @@ struct PairingScanScreen: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active && camera == .ready { camera = .idle }
             if phase == .background { reset() }
-            if phase == .active && camera == .denied { camera = .idle }
+            if phase == .active && camera == .denied,
+               AVCaptureDevice.authorizationStatus(for: .video) == .authorized {
+                camera = .idle
+            }
         }
         .onDisappear { reset() }
     }
