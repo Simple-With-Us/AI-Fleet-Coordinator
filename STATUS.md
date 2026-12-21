@@ -1,5 +1,9 @@
 # Status
 
+### 2026-12-21 AWS Z Code Host (AFC-1068)
+
+`platform_letter_zcode.py` registers Z Code chats on the AWS Windows host (`--location aws --registry-ssh`): the store under the profile folder, a read-only store URI, a rename that counts only after a read-back, and the session id under either spelling.  The ZC rules source gains the host's own section.  Install and verify with the [rollout steps](docs/rollouts/2026-12-21-aws-zcode-host.md).
+
 ### 2026-12-21 AWS Codex Host (AFC-1067)
 
 The shared Operator recognizes AWS as `.A` and uses the existing CODEX sequence.  A Windows session registered and saved its title through the staged client.  After the server update, verify the installed hooks against the managed command using the [rollout steps](docs/rollouts/2026-12-21-aws-codex-host.md).
