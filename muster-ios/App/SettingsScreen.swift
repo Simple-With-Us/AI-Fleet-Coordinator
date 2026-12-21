@@ -30,7 +30,7 @@ struct SettingsScreen: View {
                 MusterSectionHeader("Theme")
             }
             Section {
-                LabeledContent("Bridge", value: store.snapshot.connection == .reported ? "Reports" : "Off")
+                LabeledContent("Bridge", value: bridgeStatus)
                 #if DEBUG
                 RouteLink(route: .pairing) { Label("Pair With Fixture", systemImage: "qrcode") }
                 #else
@@ -39,6 +39,7 @@ struct SettingsScreen: View {
                     .font(.subheadline)
                     .foregroundStyle(MusterColor.metadata)
                 Toggle("Preview Sample Data", isOn: previewBinding)
+                    .disabled(store.isAuthenticating || store.inFlight || store.snapshot.connection == .reported)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("settings.samplePreview")
                 Text("Explore every panel with sample data.  Sample actions stay on this device.")
@@ -69,6 +70,14 @@ struct SettingsScreen: View {
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var bridgeStatus: String {
+        switch store.snapshot.connection {
+        case .disconnected: "Off"
+        case .fixture: store.samplePreviewActive ? "Sample Preview" : "Sample Data"
+        case .reported: "Reports"
+        }
     }
 
     /// The preview toggle follows what the store actually shows, so a refused start

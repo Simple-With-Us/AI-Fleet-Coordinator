@@ -66,7 +66,13 @@ struct PairingScanScreen: View {
                         ProgressView("Checking the camera")
                     case .ready:
                         PairingScannerView { code in
-                            guard camera == .ready, scenePhase == .active else { return }
+                            guard camera == .ready else { return }
+                            // Delivery stops the scanner before this callback, even
+                            // when an interruption makes us discard the frame.
+                            guard scenePhase == .active else {
+                                camera = .idle
+                                return
+                            }
                             read(code)
                         }
                         .frame(height: 260)
@@ -105,6 +111,7 @@ struct PairingScanScreen: View {
             if focused { camera = .idle }
         }
         .onChange(of: scenePhase) { _, phase in
+            if phase != .active && camera == .ready { camera = .idle }
             if phase == .background { reset() }
             if phase == .active && camera == .denied { camera = .idle }
         }
@@ -187,6 +194,11 @@ struct PairingScannerView: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: PairingScannerController, context: Context) {
         uiViewController.onCode = onCode
     }
+
+    static func dismantleUIViewController(_ controller: PairingScannerController, coordinator: ()) {
+        controller.onCode = nil
+        controller.stop()
+    }
 }
 
 final class PairingScannerController: UIViewController {
@@ -252,7 +264,7 @@ final class PairingScannerController: UIViewController {
         startCaptureSession()
     }
 
-    private func stop() {
+    fileprivate func stop() {
         isScanning = false
         lastScannedText = nil
         #if canImport(VisionKit)
