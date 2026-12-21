@@ -22,7 +22,19 @@ export function requireValue(condition, message) {
   if (!condition) throw new VerificationError(message);
 }
 
-export async function asc(method, path, body, env = process.env) {
+// The job also holds signing material.  Pass only the scoped ASC trio to the client.
+export function ascEnvironment(source) {
+  const credentials = {};
+  for (const name of ["ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8"]) {
+    requireValue(typeof source[name] === "string" && source[name].trim().length > 0,
+      "App Store Connect credentials are incomplete.");
+    credentials[name] = source[name];
+  }
+  return credentials;
+}
+
+export async function asc(method, path, body, source = process.env) {
+  const env = ascEnvironment(source);
   const args = [client, method, path];
   if (body) args.push(JSON.stringify(body));
   try {

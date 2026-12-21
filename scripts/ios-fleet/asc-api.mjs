@@ -432,21 +432,23 @@ const MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
 const MAX_JSON_DEPTH = 64;
 const MAX_JSON_NODES = 500000;
 
-// Depth and node count of a parsed JSON value.  Iterative on purpose: a deeply
-// nested answer has to be REFUSED, not crash the walk that validates it.
-// Parsed JSON cannot hold cycles, so a plain stack is enough.
+// Visit one child at a time.  The depth cap also bounds the call stack.
 export function assertJsonBounds(value) {
   let nodes = 0;
-  const stack = [[value, 1]];
-  while (stack.length) {
-    const [node, depth] = stack.pop();
+  function visit(node, depth) {
     if (depth > MAX_JSON_DEPTH) throw new Error("App Store Connect response is nested too deeply");
     nodes += 1;
     if (nodes > MAX_JSON_NODES) throw new Error("App Store Connect response has too many nodes");
-    if (node !== null && typeof node === "object") {
-      for (const key of Object.keys(node)) stack.push([node[key], depth + 1]);
+    if (Array.isArray(node)) {
+      if (node.length > MAX_JSON_NODES - nodes) throw new Error("App Store Connect response has too many nodes");
+      for (let i = 0; i < node.length; i++) visit(node[i], depth + 1);
+    } else if (node !== null && typeof node === "object") {
+      for (const key in node) {
+        if (Object.hasOwn(node, key)) visit(node[key], depth + 1);
+      }
     }
   }
+  visit(value, 1);
   return value;
 }
 
@@ -513,12 +515,15 @@ export function readNextCursor(links) {
 // which drive this client at a local server; it is the only override and it is
 // already part of the client environment allowlist in ./asc-key.mjs.
 function ascBaseOrigin() {
-  const override = String(process.env.ASC_API_BASE || "").trim();
-  if (!override) return new URL(ASC_ORIGIN).origin;
+  const override = process.env.ASC_API_BASE;
+  const apple = new URL(ASC_ORIGIN).origin;
+  if (!override || override === apple || override === ASC_ORIGIN) return apple;
   let url;
   try { url = new URL(override); } catch { throw new Error("ASC_API_BASE is not a URL"); }
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Error("ASC_API_BASE must be an http or https URL");
+  if (!["http:", "https:"].includes(url.protocol) ||
+      !["127.0.0.1", "[::1]"].includes(url.hostname) ||
+      (override !== url.origin && override !== url.origin + "/")) {
+    throw new Error("ASC_API_BASE must be the Apple HTTPS origin or a canonical loopback origin");
   }
   return url.origin;
 }
@@ -527,13 +532,45 @@ export function resolveAscUrl(apiPath) {
   const base = ascBaseOrigin();
   let url;
   try { url = new URL(String(apiPath), `${base}/`); } catch { throw new Error("malformed App Store Connect path"); }
-  if (url.origin !== base) {
+  if (url.origin !== base || url.username || url.password) {
     throw new Error("refusing to send the App Store Connect credential to another origin");
   }
   return url;
 }
 
-// One authenticated request, with the raw answer.  The caller parses it.
+// Fetch exposes decoded bytes, even when the response was compressed or had
+// no Content-Length.  Keep a single growing buffer bounded by the byte limit.
+export async function readAscResponseText(body, limit = MAX_RESPONSE_BYTES) {
+  if (!Number.isSafeInteger(limit) || limit < 0 || limit > MAX_RESPONSE_BYTES) {
+    throw new RangeError("invalid App Store Connect response byte limit");
+  }
+  if (!body) return "";
+  const reader = body.getReader();
+  let bytes = new Uint8Array(0);
+  let length = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return new TextDecoder().decode(bytes.subarray(0, length));
+      const end = length + value.byteLength;
+      if (end > limit) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      if (end > bytes.length) {
+        const grown = new Uint8Array(Math.min(limit, Math.max(end, 4096, bytes.length * 2)));
+        grown.set(bytes.subarray(0, length));
+        bytes = grown;
+      }
+      bytes.set(value, length);
+      length = end;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+// One authenticated request, with the raw answer.  The caller parses it.
 async function ascFetch({ method, apiPath, jsonBody, token }) {
   const url = resolveAscUrl(apiPath);
   const res = await fetch(url, {
@@ -548,7 +585,7 @@ async function ascFetch({ method, apiPath, jsonBody, token }) {
   // A 3xx is never followed and never treated as an answer: the credential
   // stays on this origin and the caller sees a failure.
   const redirectRefused = res.status >= 300 && res.status < 400;
-  const text = await res.text();
+  const text = await readAscResponseText(res.body);
   return { status: res.status, ok: Boolean(res.ok) && !redirectRefused, redirectRefused, text };
 }
 
@@ -559,6 +596,9 @@ async function ascFetch({ method, apiPath, jsonBody, token }) {
 function readAscBody({ status, ok, redirectRefused, text }) {
   if (redirectRefused) {
     return { status, ok: false, parsed: {}, text: "", error: "refusing to follow an App Store Connect redirect" };
+  }
+  if (text === null) {
+    return { status, ok: false, parsed: {}, text: "", error: "App Store Connect response exceeds the byte limit" };
   }
   const raw = String(text ?? "");
   if (raw.trim() === "") return { status, ok, parsed: {}, text: raw };

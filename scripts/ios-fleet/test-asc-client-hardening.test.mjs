@@ -16,6 +16,7 @@ import {
   credentialRefusalCode,
   ensureInternalTesterGroup,
   parseAndValidateAscEnvelope,
+  readAscResponseText,
   readNextCursor,
   resolveAscUrl,
   scrubbedErrorName
@@ -111,10 +112,33 @@ test("depth and node count are bounded", () => {
   for (let i = 0; i < 100; i++) deep = { child: deep };
   assert.throws(() => assertJsonBounds(deep), /nested too deeply/);
 
-  const wide = new Array(600000).fill(0);
+  const wide = new Array(500000);
+  Object.defineProperty(wide, 0, { get() { assert.fail("over-budget array element was read"); } });
   assert.throws(() => assertJsonBounds(wide), /too many nodes/);
 
   assert.equal(assertJsonBounds({ a: [1, 2, { b: null }] }).a.length, 3);
+});
+
+test("the stream reader counts decoded bytes across chunks and cancels at the limit", async () => {
+  const chunks = [Uint8Array.of(0x61, 0xc3), Uint8Array.of(0xa9)];
+  function stream(onCancel) {
+    let index = 0;
+    return new ReadableStream({
+      pull(controller) {
+        if (index < chunks.length) controller.enqueue(chunks[index++]);
+        else controller.close();
+      },
+      cancel: onCancel
+    }, { highWaterMark: 0 });
+  }
+  assert.equal(await readAscResponseText(stream(), 3), "aé");
+  let cancelled = false;
+  const over = stream(() => { cancelled = true; });
+  assert.equal(await readAscResponseText(over, 2), null);
+  assert.equal(cancelled, true);
+  assert.equal(over.locked, false);
+  assert.equal(await readAscResponseText(null), "");
+  await assert.rejects(readAscResponseText(null, Infinity), RangeError);
 });
 
 test("credential-shaped text is refused with a field-specific code and no value", () => {
@@ -177,8 +201,18 @@ test("requests resolve against the pinned origin and refuse any other", () => {
     assert.equal(resolveAscUrl("/v1/apps").origin, "http://127.0.0.1:9");
     assert.throws(() => resolveAscUrl("https://api.appstoreconnect.apple.com/v1/apps"), /another origin/);
 
-    process.env.ASC_API_BASE = "not a url";
-    assert.throws(() => resolveAscUrl("/v1/apps"), /ASC_API_BASE/);
+    for (const base of ["https://api.appstoreconnect.apple.com/", "http://[::1]:8080"]) {
+      process.env.ASC_API_BASE = base;
+      assert.equal(resolveAscUrl("/v1/apps").origin, new URL(base).origin);
+    }
+    for (const base of [
+      "not a url", "https://example.invalid", "http://api.appstoreconnect.apple.com",
+      "http://user@127.0.0.1:8080", "http://127.0.0.1:8080/path",
+      "http://127.0.0.1:8080/?", "http://127.0.0.1:8080/#", "http://127.1:8080"
+    ]) {
+      process.env.ASC_API_BASE = base;
+      assert.throws(() => resolveAscUrl("/v1/apps"), /ASC_API_BASE/);
+    }
   } finally {
     if (saved === undefined) delete process.env.ASC_API_BASE;
     else process.env.ASC_API_BASE = saved;

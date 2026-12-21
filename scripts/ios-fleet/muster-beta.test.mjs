@@ -2,7 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { verifyMusterBeta, notes } from "./muster-beta.mjs";
+import { ascEnvironment, verifyMusterBeta, notes } from "./muster-beta.mjs";
+
+test("the Apple verifier cannot inherit an endpoint override or signing material", () => {
+  const expected = { ASC_KEY_ID: "fixture", ASC_ISSUER_ID: "fixture", ASC_KEY_P8: "fixture" };
+  assert.deepEqual(ascEnvironment({ ...expected, ASC_API_BASE: "http://127.0.0.1:1",
+    NODE_OPTIONS: "--inspect", IOS_DIST_P12_PASSWORD: "fixture" }), expected);
+  for (const name of Object.keys(expected)) {
+    assert.throws(() => ascEnvironment({ ...expected, [name]: "  " }), /credentials are incomplete/);
+  }
+});
 
 const number = "202612210901";
 const app = { type: "apps", id: "6849623980", attributes: { bundleId: "com.simplewithus.muster.ios" } };

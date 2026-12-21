@@ -4,6 +4,8 @@ set +x
 set -euo pipefail
 [[ "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ && "${RELEASE_BUILD:-}" =~ ^[1-9][0-9]{11}$ ]] || exit 2
 : "${GITHUB_WORKSPACE:?}" "${GITHUB_OUTPUT:?}"
+# Offline clients can target a local fixture.  The live shipper always uses Apple.
+unset ASC_API_BASE
 state="$HOME/.cache/ios-fleet/last-ship-muster.txt"
 previous=$(cat "$state" 2>/dev/null || true)
 args=(--repo-root "$GITHUB_WORKSPACE" --build "$RELEASE_BUILD" --skip-xcodegen)

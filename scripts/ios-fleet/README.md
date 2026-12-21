@@ -164,12 +164,12 @@ node ../fleet-apps-sheet-sync.mjs                    # refresh the sheet, from a
 
 ## Vendored TestFlight ship script (AFC-1057)
 
-The shared files below are byte-identical copies from `Simple-With-Us/ContactLogo`.  The base revision is `5f6c81115c110b6739e14a3fd45c85a068c25c8b`.  The ASC client, key staging and ship scripts come from CL-214 at `cba54b359939133e88e5ea7aa99cf4033c626667`.  The iOS preparation and import scripts come from [ContactLogo #385](https://github.com/Simple-With-Us/ContactLogo/pull/385) at `40154a84c51bde182092b4dbb825f6c0ee98c9a9`.  These revisions are review candidates.  Verify each upstream revision and its checksums before promotion.
+The shared files below are byte-identical copies from `Simple-With-Us/ContactLogo`.  The base revision is `5f6c81115c110b6739e14a3fd45c85a068c25c8b`.  The staging and ship scripts come from [ContactLogo #381](https://github.com/Simple-With-Us/ContactLogo/pull/381) at `a2ef92697450a9b73a8feea6b53da15a546de53a`.  The iOS preparation and import scripts come from [ContactLogo #385](https://github.com/Simple-With-Us/ContactLogo/pull/385) at `40154a84c51bde182092b4dbb825f6c0ee98c9a9`.  The ASC client and its transport and hardening tests are pinned to [ContactLogo #386](https://github.com/Simple-With-Us/ContactLogo/pull/386) at `be7ec1aaef18c049595ee9034fd222c1e128d795`.  Verify the checksums before promotion.
 
 | File | sha256 |
 |---|---|
 | `ship-testflight.sh` | `23c72cdc3939e6c08f05cb03542c94cb32e84d1b43aacf4ec44b6a4840a44b09` |
-| `asc-api.mjs` | `bc0865cc7785fe46312cb0e0cacfa2750cdef3c432d88efc91172888d8929882` |
+| `asc-api.mjs` | `b9ea0d7168ac1cb8450f17d7a2112199801f74f7c98bb8b87411e2a4795cb0fe` |
 | `asc-key.mjs` | `95435f6a814d51fd002c679f55a5d0239478f2c6c2eed35a35f62f975d17c4d0` |
 | `shared-build.mjs` | `b05a55bcc572301129bd3b330d7c0d68f108a2fcc15f61c66a072aad2413d633` |
 | `version-plan.mjs` | `c2f45059b2462a1c6d0c204999cb6da3c50ea2d74b5d829254b143a252dff221` |

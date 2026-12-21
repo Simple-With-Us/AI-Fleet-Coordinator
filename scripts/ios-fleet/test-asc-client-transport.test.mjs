@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
+import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 
 const execFileAsync = promisify(execFile);
@@ -74,6 +75,13 @@ function ascHandler(scenario) {
     if (scenario === "not-json" && path === "/v1/apps") {
       res.writeHead(200, { "content-type": "text/html" });
       res.end("<html>gateway</html>");
+      return;
+    }
+    if (scenario === "gzip-chunked" && path === "/v1/apps") {
+      res.writeHead(200, { "content-encoding": "gzip", "content-type": "application/json" });
+      const bytes = gzipSync(JSON.stringify({ data: { id: "café" } }));
+      res.write(bytes.subarray(0, 10));
+      res.end(bytes.subarray(10));
       return;
     }
     if (scenario === "write-5xx" && path === "/v1/apps") {
@@ -222,6 +230,21 @@ test("an answer that is not JSON is never printed", async () => {
     assert.equal(res.code, 2);
     assert.equal(res.stdout, "");
     assert.match(res.stderr, /invalid JSON/);
+  });
+});
+
+test("the generic client decodes chunked gzip and preserves an unreadable write outcome", async () => {
+  await withServers("gzip-chunked", async ({ base }) => {
+    const res = await runClient(base, ["GET", "/v1/apps"]);
+    assert.equal(res.code, 0, res.stderr);
+    assert.equal(JSON.parse(res.stdout).data.id, "café");
+  });
+  await withServers("not-json", async ({ base }) => {
+    const res = await runClient(base, ["POST", "/v1/apps", "{}"]);
+    assert.equal(res.code, 2);
+    assert.match(res.stderr, /HTTP 200/);
+    assert.match(res.stderr, /outcome=outcome_unknown/);
+    assert.equal(res.stdout, "");
   });
 });
 

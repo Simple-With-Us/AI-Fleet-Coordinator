@@ -5,9 +5,11 @@ temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 export HOME="$temp" GITHUB_WORKSPACE="$temp" GITHUB_OUTPUT="$temp/output"
 export GITHUB_SHA=0123456789abcdef0123456789abcdef01234567 RELEASE_BUILD=202612210910
+export ASC_API_BASE=http://127.0.0.1:1
 mkdir -p "$temp/scripts/ios-fleet" "$temp/.cache/ios-fleet"
 cat > "$temp/scripts/ios-fleet/ship-testflight.sh" <<'STUB'
 set -eu
+[[ -z "${ASC_API_BASE+x}" ]]
 [[ "$IOS_TF_RELEASE_NOTES" == 0 ]]
 [[ "$IOS_TF_READY_RECHECK" == "$EXPECTED_RECHECK" ]]
 [[ "$1" == muster && "$5" == "$RELEASE_BUILD" && "$6" == --skip-xcodegen ]]

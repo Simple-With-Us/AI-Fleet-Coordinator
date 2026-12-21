@@ -57,7 +57,7 @@ struct SettingsScreen: View {
                                 }
                             }
                         } message: {
-                            Text("Disconnecting deletes this device’s local enrollment and cached readings.  To revoke it on the fleet, remove it on your Mac.")
+                            Text("This deletes enrollment and cached readings from this device.  The fleet still trusts it until the owner revokes access.  You’ll need the owner’s help to reconnect.")
                         }
                         .frame(minHeight: 44)
                 }
