@@ -1,7 +1,7 @@
 import plistlib
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 from verify_device_archive import verify
 
@@ -21,9 +21,14 @@ class DeviceArchiveTests(unittest.TestCase):
         identifier = "com.simplewithus.muster.ios"
         if path == self.widget:
             identifier += ".widgets"
-        info = dict(CFBundleIdentifier=identifier, CFBundleExecutable=path.stem,
-                    CFBundleSupportedPlatforms=["iPhoneOS"], UIDeviceFamily=[1, 2],
-                    CFBundleVersion="45", CFBundleShortVersionString="1.0.0")
+        info = dict(
+            CFBundleIdentifier=identifier,
+            CFBundleExecutable=path.stem,
+            CFBundleSupportedPlatforms=["iPhoneOS"],
+            UIDeviceFamily=[1, 2],
+            CFBundleVersion="45",
+            CFBundleShortVersionString="1.0.0",
+        )
         info.update(changes)
         (path / path.stem).touch()
         (path / "Info.plist").write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))

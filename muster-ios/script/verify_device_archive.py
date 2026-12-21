@@ -1,8 +1,8 @@
 """Check the products that actually entered the Muster device archive."""
 
 import argparse
-from pathlib import Path
 import plistlib
+from pathlib import Path
 
 
 def check_bundle(bundle, identifier):
