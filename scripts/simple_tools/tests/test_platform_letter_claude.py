@@ -512,18 +512,21 @@ class HookBase(TableBase):
 class WindowsHookTests(HookBase):
     def test_cli_uses_aws_transport_and_closes_only_on_explicit_end(self) -> None:
         env = self.env(CLAUDE_CODE_ENTRYPOINT="cli", SESSION_LETTER_LOCATION="aws",
-                       SESSION_LETTER_CLOSE_ON="shutdown")
+                       SESSION_LETTER_CLOSE_ON="shutdown", ProgramFiles=os.path.join(self.home, "Program Files"))
         transport = PL.registry_ssh("user@operator.test", env)
         sent = []
 
         def ssh(cmd, **kwargs):
+            self.assertEqual(cmd[0], os.path.join(env["ProgramFiles"], "Tailscale", "tailscale.exe"))
             payload = kwargs["input"].decode("ascii")
             sent.append(json.loads(payload))
             out = io.StringIO()
             status = PL.registry_stdin(io.StringIO(payload), out, self.env())
             return subprocess.CompletedProcess(cmd, status, out.getvalue().encode())
 
-        with mock.patch.object(PL.subprocess, "run", side_effect=ssh):
+        with mock.patch.object(PL.sys, "platform", "win32"), mock.patch.object(
+            PL.subprocess, "run", side_effect=ssh
+        ):
             answer = self.begin(PARENT_CLI, env=env, transport=transport)
             self.assertIn("AA.1.A", answer["sessionTitle"])
             self.assertIn("AWS", answer["additionalContext"])
