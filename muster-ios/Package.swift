@@ -13,7 +13,7 @@ let package = Package(
         // Apple platforms use the system CryptoKit through canImport; this dependency
         // exists so the same sources build and test on Linux (`swift test` in Docker),
         // where the toolchain has no CryptoKit module.
-        .package(url: "https://github.com/apple/swift-crypto.git", exact: "3.0.0"),
+        .package(url: "https://github.com/apple/swift-crypto.git", exact: "3.15.1"),
     ],
     targets: [
         .target(name: "MusterKit"),
