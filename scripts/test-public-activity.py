@@ -403,18 +403,27 @@ class PublicActivityTests(unittest.TestCase):
             ZoneInfo("America/Chicago"),
             "https://example.com",
         )
-        for path, label in (("/", "Home"), ("/#about", "About"), ("/#work", "Work"), ("/#apps", "Apps")):
-            self.assertEqual(rendered.count(f'<a href="https://jays.services{path}">{label}</a>'), 2)
+        for path, label in (
+            ("/", "Home"),
+            ("/#about", "About"),
+            ("/#work", "Work"),
+            ("/#apps", "Apps"),
+        ):
+            self.assertEqual(
+                rendered.count(f'<a href="https://jays.services{path}">{label}</a>'), 2
+            )
         self.assertEqual(
-            rendered.count('<a href="https://activity.jays.services/" aria-current="page">Activity</a>'),
+            rendered.count(
+                '<a href="https://activity.jays.services/" aria-current="page">Activity</a>'
+            ),
             2,
         )
         self.assertIn('<details class="site-menu">', rendered)
         self.assertIn('href="#activity-main"', rendered)
         self.assertIn('aria-label="Activity downloads"', rendered)
-        self.assertIn('>Markdown</a>', rendered)
-        self.assertIn('>ICS - daily</a>', rendered)
-        self.assertIn('>ICS - per commit</a>', rendered)
+        self.assertIn(">Markdown</a>", rendered)
+        self.assertIn(">ICS - daily</a>", rendered)
+        self.assertIn(">ICS - per commit</a>", rendered)
 
     def test_refreshed_seat_and_clutch_logos_resolve(self) -> None:
         for slug in (
