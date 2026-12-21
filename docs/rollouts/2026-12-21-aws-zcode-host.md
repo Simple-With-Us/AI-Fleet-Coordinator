@@ -9,6 +9,7 @@ Z Code on the AWS Windows host is an ordinary ZC seat whose chats carry the `A` 
 - A rename counts only when a reader of its own finds the new title in the store after the write.
 - The session id is read under either spelling the app sends, `session_id` or `sessionId`.
 - An install turns on `hooks.enabled` when the file does not name it, in the same write as the entries: Z Code keeps config-file hooks off until it is true and its default is off.
+- An install refuses (`switch_unnamed_with_other_hooks`) and changes nothing when that file already holds another tool's hook: the switch stays off and that hook keeps its state.
 - There is no wake receiver: the fleet cannot wake a chat there, and a chat reads its topics itself.
 
 ## Installation
@@ -20,7 +21,7 @@ python -I -B -Xutf8 scripts/platform-letter install --platform zcode --location 
 python -I -B -Xutf8 scripts/platform-letter install --platform zcode --check
 ```
 
-The installer adds the `SessionStart`, `UserPromptSubmit` and `Stop` entries to `%USERPROFILE%\.zcode\cli\config.json`, backs the file up first, gives each entry at least 25 seconds on Windows, and leaves every other key as it found it, the MCP entries included.  A file that does not name `hooks.enabled` gets it set to true in that same write; a value that is there is never changed, a person's `false` included, and unrelated disabled hooks are preserved.  Z Code runs the hooks a config file lists and starts command hooks through `cmd.exe`, so the app has no trust step of its own; permanent entries on the real profile still wait for the owner's approval, as the Codex entries do.
+The installer adds the `SessionStart`, `UserPromptSubmit` and `Stop` entries to `%USERPROFILE%\.zcode\cli\config.json`, backs the file up first, gives each entry at least 25 seconds on Windows, and leaves every other key as it found it, the MCP entries included.  A file that does not name `hooks.enabled` gets it set to true in that same write; a value that is there is never changed, a person's `false` included, and unrelated disabled hooks are preserved.  When that file already holds a hook that is not this platform's, the install refuses with `switch_unnamed_with_other_hooks` and writes nothing, because turning the switch on would start a hook nobody asked for.  Z Code runs the hooks a config file lists and starts command hooks through `cmd.exe`, so the app has no trust step of its own; permanent entries on the real profile still wait for the owner's approval, as the Codex entries do.
 
 The rules file is the same composed source as on every host, with its own section for this one: `python3 -m fleet_lanes.install_rules plan zcode --home <home>` renders it in a lane, and on the host it is `%USERPROFILE%\.zcode\AGENTS.md`.
 
@@ -39,3 +40,5 @@ python3 -B -m unittest simple_tools.tests.test_platform_letter_zcode simple_tool
 ```
 
 A Windows host is shaped by its environment in the tests (`OS=Windows_NT`, `USERPROFILE`), so they run on any test host.
+
+The rules source is one of the files the installer renders, and the seeded manifest `fleet-seats.json` records the hash of the block it writes, so a change to `scripts/fleet_lanes/rules/seat-identity.zcode.md` goes stale there until the manifest is reseeded from `scripts/`:  `python3 -m fleet_config.seed_manifest` writes it, `python3 -m fleet_config.seed_manifest --check` confirms it, and `fleet_config.tests.test_manifest` and `fleet_config.tests.test_compliance` fail until then.
