@@ -23,6 +23,7 @@ import hashlib
 import json
 import os
 import pathlib
+import secrets
 import sys
 import tempfile
 import threading
@@ -49,8 +50,8 @@ from .. import (
 from ._vectors import test_private_key
 
 _FIXTURE_HUB_TOKEN = "fixture-e2e-hub-bearer-token-0123456789"
-_FIXTURE_PAIRING_TOKEN = "fixture-e2e-pairing-bearer"
-_FIXTURE_PUBLISHER_TOKEN = "fixture-e2e-publisher-bearer"
+_FIXTURE_PAIRING_TOKEN = secrets.token_urlsafe(32)
+_FIXTURE_PUBLISHER_TOKEN = secrets.token_urlsafe(32)
 
 
 def _write_pem_0600(path: str, key) -> None:
