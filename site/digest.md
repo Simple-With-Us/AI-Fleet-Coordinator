@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-21 05:37 CST · timezone America/Chicago_
+_Generated 2026-12-21 07:58 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,19 +11,24 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-21
 
-*21 PRs merged · 5 issues opened · 2 issues closed*
+*28 PRs merged · 5 issues opened · 3 issues closed*
 
 ### Merged PRs
 
 - **AFC** `Codex` [#3220](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3220): Verify the Muster Device Archive Before TestFlight _(by jaywedgeworth22)_
+- **AFC** `Codex` [#3221](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3221): Give Muster Testers a Sample Tour and a Local Code Check _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#3222](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3222): Explain fleet coordination and Muster companion scope _(by jaywedgeworth22)_
 - **AFC** [#3224](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3224): chore: net.dealdex 0.1.0 _(by jaywedgeworth22)_
 - **AFC** `Codex` [#3225](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3225): Deliver Zulip Mentions During Active — Turns _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3227](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3227): Restore hosted Operator listener reads without Worker wakes _(by jaywedgeworth22)_
+- **AFC** [#3229](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3229): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Instinct` [#2558](https://github.com/Simple-With-Us/BotFleet/pull/2558): Document recent BotFleet Mac and iPhone workflows _(by jaywedgeworth22)_
+- **BF** [#2559](https://github.com/Simple-With-Us/BotFleet/pull/2559): Update non-major dependencies _(by renovate[bot])_
 - **C** [#459](https://github.com/Simple-With-Us/Clutch/pull/459): Update non-major dependencies _(by renovate[bot])_
 - **CT** [#3325](https://github.com/Simple-With-Us/Congress.Trade/pull/3325): Update non-major dependencies _(by renovate[bot])_
 - **CL** [#382](https://github.com/Simple-With-Us/ContactLogo/pull/382): Update non-major dependencies _(by renovate[bot])_
 - **CL** `Codex` [#383](https://github.com/Simple-With-Us/ContactLogo/pull/383): Protect Passwords During iOS Distribution Keychain Import _(by jaywedgeworth22)_
+- **CL** [#384](https://github.com/Simple-With-Us/ContactLogo/pull/384): Update non-major dependencies _(by renovate[bot])_
 - **DD** [#656](https://github.com/Simple-With-Us/DealDex/pull/656): chore(deps): update non-major dependencies _(by renovate[bot])_
 - **PS** `Instinct` [#325](https://github.com/Simple-With-Us/Personal-Site/pull/325): Refresh the public fleet portfolio _(by jaywedgeworth22)_
 - **PS** [#326](https://github.com/Simple-With-Us/Personal-Site/pull/326): Update non-major dependencies _(by renovate[bot])_
@@ -35,10 +40,13 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **SWU** `Instinct` [#131](https://github.com/Simple-With-Us/Simple-With-Us/pull/131): Correct FleetLink availability and show Muster in use _(by jaywedgeworth22)_
 - **SWU** `Instinct` [#132](https://github.com/Simple-With-Us/Simple-With-Us/pull/132): Refresh the public fleet product pages _(by jaywedgeworth22)_
 - **SWU** `Instinct` [#133](https://github.com/Simple-With-Us/Simple-With-Us/pull/133): Use separate artwork for AI Fleet Coordinator and Muster _(by jaywedgeworth22)_
+- **ST** [#5618](https://github.com/Simple-With-Us/Socratic-Trade/pull/5618): Update dependency next to v16.5.2 _(by renovate[bot])_
+- **ST** [#5619](https://github.com/Simple-With-Us/Socratic-Trade/pull/5619): Update dependency @playwright/test to v1.66.0 _(by renovate[bot])_
 - **CTS** [#438](https://github.com/Simple-With-Us/congress-trading-shared/pull/438): Update non-major dependencies _(by renovate[bot])_
 
 ### Issues closed
 
+- **AFC** `Codex` [AFC-1063](https://linear.app/simple-with-us/issue/AFC-1063/make-the-muster-testflight-first-run-usable-on-iphone-and-ipad): Make the Muster TestFlight First Run Usable on iPhone and iPad
 - **AFC** `Codex` [AFC-1064](https://linear.app/simple-with-us/issue/AFC-1064/deliver-zulip-wakes-into-active-codex-server-turns): Deliver Zulip Wakes Into Active — Server Turns
 - **CL** `Codex` [CL-215](https://linear.app/simple-with-us/issue/CL-215/protect-signing-passwords-in-the-shared-ios-keychain-setup): Protect Signing Passwords in the Shared iOS Keychain Setup
 
