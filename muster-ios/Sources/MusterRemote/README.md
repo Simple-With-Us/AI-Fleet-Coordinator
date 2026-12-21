@@ -18,7 +18,7 @@ Dependencies:  Foundation and the system CryptoKit on Apple platforms.  The `s
 | `ApprovalChecker.swift` | The helper's check order Y2 to Y9 as a pure function, with the spec's exact refusal words. |
 | `Requests.swift` | The plan, current and chain request documents and the framing limits of spec section 5. |
 | `SignedAnswers.swift` | The signed answer envelope and bodies of spec section 13, the canonical plan objects, and the phone's plan check. |
-| `Sealing.swift` | HPKE sealing built from CryptoKit primitives. |
+| `SystemHPKE.swift`, `Sealing.swift` | iOS uses CryptoKit's HPKE implementation.  The portable engine compiles only on non-iOS hosts. |
 | `ReadingEnvelope.swift` | `muster-reading/1` envelope verification and HPKE opening, `muster-pub/1` signed heartbeats with trust-list contradiction detection, and `ReadingAdmissionGuard` replay protection. |
 | `ReadRequestEnvelope.swift` | `muster-read-request/1` device-signed, HPKE-sealed read-request envelopes verified against `device.requestKey` (never `approvalKey`) with 2-minute lifetime and trust-list checks. |
 | `HubClient.swift` | The helper-level hub client protocol and its request and response types only. |

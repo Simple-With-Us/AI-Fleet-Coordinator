@@ -47,11 +47,6 @@ on:
         required: false
         default: true
         type: boolean
-      confirm_export_classification:
-        description: 'Declare usesNonExemptEncryption=false only if the classification is confirmed'
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -211,7 +206,6 @@ jobs:
         if: steps.gate.outputs.should_ship == '1'
         env:
           EXPORT_ONLY_INPUT: ${{ inputs.export_only }}
-          CONFIRM_CLASSIFICATION: ${{ inputs.confirm_export_classification }}
           RELEASE_BUILD: ${{ steps.build.outputs.build }}
         run: bash scripts/ios-fleet/muster-ship.sh
 

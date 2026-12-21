@@ -29,6 +29,7 @@ class SignedExportTests(unittest.TestCase):
                 info = dict(
                     CFBundleIdentifier=identifier,
                     CFBundleExecutable=bundle.stem,
+                    ITSAppUsesNonExemptEncryption=False,
                     CFBundleSupportedPlatforms=["iPhoneOS"],
                     UIDeviceFamily=[1, 2],
                     CFBundleVersion=widget_build if bundle == self.widget else "45",
@@ -58,6 +59,7 @@ class SignedExportTests(unittest.TestCase):
         return signed, profile
 
     def apple_tool(self, args, **kwargs):
+        self.assertEqual(kwargs["timeout"], 60)
         if args[0] == "/usr/bin/security":
             self.assertEqual(args[1:4], ("cms", "-D", "-i"))
             identifier = args[-1].read_text()
@@ -133,6 +135,18 @@ class SignedExportTests(unittest.TestCase):
                 ][key] = value
                 with self.assertRaises(ValueError):
                     export.check_profile(self.app, export.BUNDLE_ID, claimed, decoded, self.leaf)
+
+    def test_timeout_does_not_log_tool_arguments_or_partial_output(self):
+        failure = subprocess.TimeoutExpired(
+            ["private-argument"], 60, output=b"private-output", stderr=b"private-error"
+        )
+        with (
+            patch.object(subprocess, "run", side_effect=failure),
+            self.assertRaisesRegex(
+                ValueError, r"^MusterIOS.app timed out during distribution signature verification$"
+            ),
+        ):
+            export.verify(self.ipa, "45", "0.1.0")
 
     def test_tool_failure_does_not_log_profile_data(self):
         failed = subprocess.CompletedProcess(

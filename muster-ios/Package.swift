@@ -17,7 +17,9 @@ let package = Package(
     ],
     targets: [
         .target(name: "MusterKit"),
-        .target(name: "MusterRemote", dependencies: [.product(name: "Crypto", package: "swift-crypto")]),
+        .target(name: "MusterRemote", dependencies: [
+            .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),
+        ]),
         // The pairing parser reads the payload MusterRemote defines, so the one strict
         // parser and the one fingerprint formatter stay the only implementations.  It
         // lives in its own target because MusterKit stays free of any in-package

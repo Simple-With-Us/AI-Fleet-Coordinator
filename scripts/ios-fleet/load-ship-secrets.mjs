@@ -53,7 +53,7 @@ export async function load({ env = process.env, fetchImpl = fetch, log = (line) 
     });
     for (const name of source.names) {
       const value = values.get(name) || "";
-      if (!value) {
+      if (!value.trim()) {
         throw new Error(`${name} is empty or absent in ${source.path}.`);
       }
       if (isUnresolvedReference(value)) {

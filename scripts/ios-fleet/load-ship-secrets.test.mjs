@@ -95,6 +95,16 @@ test("a present token with the wrong scope fails instead of reading as missing",
   await assert.rejects(load({ env, fetchImpl: wide, log: () => {} }));
 });
 
+test("blank key input names ASC_KEY_P8 before staging it", async () => {
+  for (const empty of ["", " \r\n\t "]) {
+    const env = environment({ ...TOKENS, INFISICAL_FLEET_OPS_PROJECT_ID: FLEET_OPS });
+    const blank = { ...FULL, "/asc": { ...FULL["/asc"], ASC_KEY_P8: empty } };
+    await assert.rejects(load({ env, fetchImpl: stand_in(blank), log: () => {} }),
+      /ASC_KEY_P8 is empty or absent in \/asc/);
+    assert.ok(!exported_names(env).includes("ASC_KEY_P8"));
+  }
+});
+
 test("an unresolved reference fails the job", async () => {
   const env = environment({ ...TOKENS, INFISICAL_FLEET_OPS_PROJECT_ID: FLEET_OPS });
   const referenced = { ...FULL, "/asc": { ...FULL["/asc"], ASC_KEY_ID: "${prod.asc.ASC_KEY_ID}" } };

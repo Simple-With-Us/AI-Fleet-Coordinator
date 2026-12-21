@@ -36,7 +36,10 @@ def extract_payload(ipa, destination):
 
 
 def signing_tool(bundle, operation, *args):
-    result = subprocess.run(args, capture_output=True, check=False)
+    try:
+        result = subprocess.run(args, capture_output=True, check=False, timeout=60)
+    except subprocess.TimeoutExpired:
+        raise ValueError(f"{bundle.name} timed out during {operation}") from None
     if result.returncode:
         raise ValueError(f"{bundle.name} failed {operation} (exit {result.returncode})")
     return result.stdout

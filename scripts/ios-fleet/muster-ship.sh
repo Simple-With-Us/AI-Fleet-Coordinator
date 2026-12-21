@@ -14,10 +14,9 @@ case "${EXPORT_ONLY_INPUT:-}" in
 esac
 # Publish curated sample instructions after locating this exact build at Apple.
 export IOS_TF_RELEASE_NOTES=0
+# The device Info.plist supplies the reviewed answer.  Never override Apple's
+# compliance record from a workflow input.
 export IOS_TF_READY_RECHECK=1
-if [[ "${CONFIRM_CLASSIFICATION:-}" == true ]]; then
-  export IOS_TF_READY_RECHECK=0
-fi
 bash "$GITHUB_WORKSPACE/scripts/ios-fleet/ship-testflight.sh" muster "${args[@]}"
 if [[ "$EXPORT_ONLY_INPUT" == true ]]; then
   result=exported
