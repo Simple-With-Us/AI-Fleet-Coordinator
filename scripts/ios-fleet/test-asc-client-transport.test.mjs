@@ -302,7 +302,7 @@ test("credential-shaped release notes are refused before any log or write", asyn
     const res = await runClient(base, ["ensure-tf-ready", BUNDLE, BUILD_VERSION], {
       IOS_TF_RELEASE_NOTES: "1",
       IOS_TF_NOTES_REPO: repo,
-      IOS_TF_NOTES_APP: "ContactLogo",
+      IOS_TF_NOTES_APP: "FixtureApp",
       IOS_TF_READY_TIMEOUT_SEC: "30"
     });
     assert.equal(res.code, 0, res.stderr);
@@ -323,7 +323,7 @@ test("ordinary release notes are still published", async () => {
     const res = await runClient(base, ["ensure-tf-ready", BUNDLE, BUILD_VERSION], {
       IOS_TF_RELEASE_NOTES: "1",
       IOS_TF_NOTES_REPO: repo,
-      IOS_TF_NOTES_APP: "ContactLogo",
+      IOS_TF_NOTES_APP: "FixtureApp",
       IOS_TF_READY_TIMEOUT_SEC: "30"
     });
     assert.equal(res.code, 0, res.stderr);
@@ -340,7 +340,7 @@ test("a failed release-note write is surfaced, not swallowed", async () => {
     const res = await runClient(base, ["ensure-tf-ready", BUNDLE, BUILD_VERSION], {
       IOS_TF_RELEASE_NOTES: "1",
       IOS_TF_NOTES_REPO: repo,
-      IOS_TF_NOTES_APP: "ContactLogo",
+      IOS_TF_NOTES_APP: "FixtureApp",
       IOS_TF_READY_TIMEOUT_SEC: "30"
     });
     // The ship is not failed by a notes problem, but the outcome is reported.
