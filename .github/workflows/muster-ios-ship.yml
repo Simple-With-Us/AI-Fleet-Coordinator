@@ -39,16 +39,8 @@ name: Muster iOS TestFlight Ship (Manual)
 # INFISICAL_FLEET_OPS_PROJECT_ID.  Every value is masked before it reaches the job's
 # environment.  A missing token or project id, an empty value or an unresolved reference
 # fails the run before Xcode, and uploads nothing.
-# Vendored files (byte-identical, verified by sha256):  scripts/ios-fleet/ship-testflight.sh,
-# asc-api.mjs, asc-key.mjs, shared-build.mjs, version-plan.mjs, ExportOptions-appstore.plist,
-# ExportOptions-export-ipa.plist, ios-stage-asc-key.sh and ios-appstore-gm-prepare.sh come
-# from Simple-With-Us/ContactLogo at commit 5f6c81115c110b6739e14a3fd45c85a068c25c8b
-# (scripts/ios-fleet last changed in 7b8305fab6ce8bf641520b6d614ae5ec339447ae).  The
-# one vendored file that differs from its source is scripts/ios-fleet/apps.json, which is
-# that file plus the muster row.  scripts/ios-fleet/publish-ios-versions.sh is this
-# repository's canonical copy and is not vendored from anywhere.
-# scripts/ios-fleet/load-ship-secrets.mjs and its test are this repository's own, not
-# vendored.
+# See scripts/ios-fleet/README.md for the source revisions and pins of the ship client,
+# including the protected keychain importer.  The default dispatch only exports an IPA.
 on:
   workflow_dispatch:
     inputs:
@@ -58,6 +50,11 @@ on:
         type: string
       export_only:
         description: 'Archive + export the IPA only; do not upload (signing check)'
+        required: false
+        default: true
+        type: boolean
+      confirm_export_classification:
+        description: 'Upload only after confirming the app qualifies for usesNonExemptEncryption=false'
         required: false
         default: false
         type: boolean
@@ -84,6 +81,8 @@ jobs:
         id: gate
         env:
           SHIP_ENABLED: ${{ vars.MUSTER_IOS_SHIP_ENABLED }}
+          EXPORT_ONLY: ${{ inputs.export_only }}
+          CLASSIFICATION_CONFIRMED: ${{ inputs.confirm_export_classification }}
         run: |
           set -euo pipefail
           reasons=""
@@ -93,18 +92,22 @@ jobs:
           if [ "$GITHUB_REF" != "refs/heads/main" ]; then
             reasons="${reasons:+$reasons; }this run was dispatched from $GITHUB_REF and ships only from refs/heads/main"
           fi
+          if [ -z "$reasons" ] && [ "$EXPORT_ONLY" != true ] && [ "$CLASSIFICATION_CONFIRMED" != true ]; then
+            printf '%s\n' "::error::The upload client declares usesNonExemptEncryption=false.  Confirm that classification or choose export only."
+            exit 1
+          fi
           if [ -z "$reasons" ]; then
-            echo "should_ship=1" >> "$GITHUB_OUTPUT"
-            echo "MUSTER_IOS_SHIP_ENABLED is true on refs/heads/main; this run may archive, export and upload."
+            printf '%s\n' "should_ship=1" >> "$GITHUB_OUTPUT"
+            printf '%s\n' "MUSTER_IOS_SHIP_ENABLED is true on refs/heads/main; this run may archive, export and upload."
             exit 0
           fi
-          echo "should_ship=0" >> "$GITHUB_OUTPUT"
-          echo "::notice title=Muster iOS ship is off::Nothing was archived, exported or uploaded: $reasons."
+          printf '%s\n' "should_ship=0" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "::notice title=Muster iOS ship is off::Nothing was archived, exported or uploaded: $reasons."
           {
-            echo "### Muster iOS TestFlight ship"
-            echo
-            echo "- Nothing was archived, exported or uploaded."
-            echo "- Reason: $reasons."
+            printf '%s\n' "### Muster iOS TestFlight ship"
+            printf '\n'
+            printf '%s\n' "- Nothing was archived, exported or uploaded."
+            printf '%s\n' "- Reason: $reasons."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Checkout
@@ -140,24 +143,24 @@ jobs:
         if: steps.gate.outputs.should_ship == '1'
         run: |
           set -euo pipefail
-          echo "DEVELOPER_DIR=${DEVELOPER_DIR}"
+          printf '%s\n' "DEVELOPER_DIR=${DEVELOPER_DIR}"
           xcodebuild -version
           case "$DEVELOPER_DIR" in
             *[Bb]eta*)
-              echo "::error::DEVELOPER_DIR resolves to a beta Xcode: $DEVELOPER_DIR"
+              printf '%s\n' "::error::DEVELOPER_DIR resolves to a beta Xcode: $DEVELOPER_DIR"
               exit 1
               ;;
           esac
           if xcodebuild -version | grep -qi beta; then
-            echo "::error::xcodebuild reports a beta Xcode toolchain"
+            printf '%s\n' "::error::xcodebuild reports a beta Xcode toolchain"
             exit 1
           fi
           # Apple stamps BuildMachineOSBuild into the IPA; a beta host (26A5406e) is Invalid Binary.
           os="$(sw_vers -productVersion)"
           build="$(sw_vers -buildVersion)"
-          echo "macOS ${os} (${build})"
-          if echo "$build" | grep -Eq '[0-9][a-z]$'; then
-            echo "::error::macOS ${os} build ${build} is a beta host.  App Store rejects these as INVALID_BINARY."
+          printf '%s\n' "macOS ${os} (${build})"
+          if printf '%s\n' "$build" | grep -Eq '[0-9][a-z]$'; then
+            printf '%s\n' "::error::macOS ${os} build ${build} is a beta host.  App Store rejects these as INVALID_BINARY."
             exit 1
           fi
 
@@ -220,16 +223,16 @@ jobs:
         run: |
           set -euo pipefail
           if [ -n "${BUILD_INPUT:-}" ]; then
-            [[ "$BUILD_INPUT" =~ ^[1-9][0-9]{11}$ ]] || { echo "::error::build input is not a 12-digit merge-timestamp build"; exit 1; }
+            [[ "$BUILD_INPUT" =~ ^[1-9][0-9]{11}$ ]] || { printf '%s\n' "::error::build input is not a 12-digit merge-timestamp build"; exit 1; }
             build="$BUILD_INPUT"
-            echo "[ios-ship] release build from the dispatch input: $build"
+            printf '%s\n' "[ios-ship] release build from the dispatch input: $build"
           else
-            echo "[ios-ship] no build input; planning it on this runner"
+            printf '%s\n' "[ios-ship] no build input; planning it on this runner"
             build="$(bash scripts/ios-fleet/ship-testflight.sh muster --repo-root "$GITHUB_WORKSPACE" --plan-build-only)"
-            [[ "$build" =~ ^[1-9][0-9]{11}$ ]] || { echo "::error::plan-build: malformed build '${build}'"; exit 1; }
-            echo "[ios-ship] planned release build: $build"
+            [[ "$build" =~ ^[1-9][0-9]{11}$ ]] || { printf '%s\n' "::error::plan-build: malformed build '${build}'"; exit 1; }
+            printf '%s\n' "[ios-ship] planned release build: $build"
           fi
-          echo "build=${build}" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "build=${build}" >> "$GITHUB_OUTPUT"
 
       # Owner binding 2026-09-08:  What to Test is published on every upload.
       # export_only=true archives and exports the IPA and uploads nothing.
@@ -243,18 +246,27 @@ jobs:
         run: |
           set +e
           args=(--repo-root "$GITHUB_WORKSPACE" --build "$RELEASE_BUILD" --skip-xcodegen)
-          uploaded=false
+          state="$HOME/.cache/ios-fleet/last-ship-muster.txt"
+          previous=$(cat "$state" 2>/dev/null || true)
+          uploaded=unconfirmed
           if [ "${EXPORT_ONLY_INPUT:-false}" = "true" ]; then
-            echo "[ios-ship] export_only=true: archive + export the IPA, no upload"
+            printf '%s\n' "[ios-ship] export_only=true: archive + export the IPA, no upload"
+            uploaded=false
             args+=(--export-only)
           fi
           bash scripts/ios-fleet/ship-testflight.sh muster ${args[@]+"${args[@]}"}
           ship_rc=$?
           set -e
           if [ "$ship_rc" -eq 0 ] && [ "${EXPORT_ONLY_INPUT:-false}" != "true" ]; then
-            uploaded=true
+            recorded=$(cat "$state" 2>/dev/null || true)
+            if [[ "$previous" != "$recorded" && "$recorded" == *" $GITHUB_SHA" ]]; then
+              uploaded=true
+            else
+              uploaded=false
+              printf '%s\n' "::notice::No new successful upload recorded for this commit."
+            fi
           fi
-          echo "uploaded=${uploaded}" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "uploaded=${uploaded}" >> "$GITHUB_OUTPUT"
           exit "$ship_rc"
 
       - name: Ship Summary
@@ -265,15 +277,17 @@ jobs:
           EXPORT_ONLY_INPUT: ${{ inputs.export_only }}
         run: |
           {
-            echo "### Muster iOS TestFlight"
-            echo
-            echo "- Build: \`${RELEASE_BUILD:-unknown}\`"
-            echo "- export_only input: \`${EXPORT_ONLY_INPUT:-false}\`"
-            echo "- Uploaded: \`${UPLOADED:-unknown}\`"
+            printf '%s\n' "### Muster iOS TestFlight"
+            printf '\n'
+            printf '%s\n' "- Build: \`${RELEASE_BUILD:-unknown}\`"
+            printf '%s\n' "- export_only input: \`${EXPORT_ONLY_INPUT:-false}\`"
+            printf '%s\n' "- Uploaded: \`${UPLOADED:-unknown}\`"
             if [ "${UPLOADED:-false}" = "true" ]; then
-              echo "- What to Test notes: requested with IOS_TF_RELEASE_NOTES=1 and published by ship-testflight.sh on the uploaded build."
+              printf '%s\n' "- What to Test notes: requested.  Verify the notes, processing and tester access in App Store Connect."
+            elif [ "${EXPORT_ONLY_INPUT:-false}" = "true" ]; then
+              printf '%s\n' "- Export only.  No upload was requested."
             else
-              echo "- Nothing was uploaded, so no What to Test notes were published."
+              printf '%s\n' "- Upload unconfirmed.  Check App Store Connect before retrying."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -296,7 +310,6 @@ jobs:
           set +o xtrace
           set -euo pipefail
           security delete-keychain "$RUNNER_TEMP/app-signing.keychain-db" >/dev/null 2>&1 || true
-          rm -f "$RUNNER_TEMP/app-signing-kc-pass"
           if [[ -n "${ASC_KEY_PATH:-}" && "$ASC_KEY_PATH" == "$RUNNER_TEMP"/asc-signing.*/AuthKey.p8 ]]; then
             rm -rf "$(dirname "$ASC_KEY_PATH")"
           fi

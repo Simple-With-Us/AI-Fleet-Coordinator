@@ -1721,6 +1721,10 @@ acquire_archive_lock() {
   mkdir -p "$STATE_DIR"
   local tries=0
   until mkdir "$ARCHIVE_LOCK_DIR" 2>/dev/null; do
+    # A failed mkdir is a HELD lock only when the directory really is there.
+    # A permission or filesystem error is not contention, so it fails now
+    # instead of being retried into a "lock timeout" that misreports it.
+    [[ -d "$ARCHIVE_LOCK_DIR" ]] || die "archive lock acquisition failed (${ARCHIVE_LOCK_DIR})"
     tries=$((tries + 1))
     if [[ "$tries" -gt 180 ]]; then
       die "archive lock timeout (${ARCHIVE_LOCK_DIR})"

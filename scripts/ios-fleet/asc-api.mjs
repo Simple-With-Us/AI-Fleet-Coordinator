@@ -419,10 +419,220 @@ const ascRows = (res) => (res && res.ok && Array.isArray(res.parsed?.data) ? res
 const ASC_ORIGIN = "https://api.appstoreconnect.apple.com/";
 const ASC_MAX_PAGES = 50;
 
+// ---------------------------------------------------------------------------
+// UNTRUSTED BOUNDARY DATA: size, complexity and shape
+// ---------------------------------------------------------------------------
+// An App Store Connect answer is untrusted input: it is read into memory and
+// parsed before anything else looks at it.  The raw body is capped BEFORE
+// JSON.parse, and the parsed value is then checked for depth and node count, so
+// a hostile or broken answer cannot exhaust memory or the stack.  The limits sit
+// far above any real answer: the largest page this client asks for is 200 rows
+// with their includes, a few hundred kilobytes.
+const MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
+const MAX_JSON_DEPTH = 64;
+const MAX_JSON_NODES = 500000;
+
+// Depth and node count of a parsed JSON value.  Iterative on purpose: a deeply
+// nested answer has to be REFUSED, not crash the walk that validates it.
+// Parsed JSON cannot hold cycles, so a plain stack is enough.
+export function assertJsonBounds(value) {
+  let nodes = 0;
+  const stack = [[value, 1]];
+  while (stack.length) {
+    const [node, depth] = stack.pop();
+    if (depth > MAX_JSON_DEPTH) throw new Error("App Store Connect response is nested too deeply");
+    nodes += 1;
+    if (nodes > MAX_JSON_NODES) throw new Error("App Store Connect response has too many nodes");
+    if (node !== null && typeof node === "object") {
+      for (const key of Object.keys(node)) stack.push([node[key], depth + 1]);
+    }
+  }
+  return value;
+}
+
+// A JSON:API envelope from App Store Connect: the shared byte cap first, then
+// the parse, then the bounds, then the top-level shape.  Everything downstream
+// (including the generic command, which prints the answer) reads a value that
+// has already been through this.
+export function parseAndValidateAscEnvelope(text) {
+  const raw = String(text ?? "");
+  if (Buffer.byteLength(raw, "utf8") > MAX_RESPONSE_BYTES) {
+    throw new Error("App Store Connect response exceeds the byte limit");
+  }
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { throw new Error("App Store Connect returned invalid JSON"); }
+  assertJsonBounds(parsed);
+  const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  if (!isObject(parsed)) throw new Error("App Store Connect returned a body that is not a JSON object");
+  // A member that is present but null reads as absent (JSON:API allows it); a
+  // member of the WRONG type is a malformed envelope, never a usable one.
+  const present = (v) => v !== undefined && v !== null;
+  if (present(parsed.data) && !isObject(parsed.data) && !Array.isArray(parsed.data)) {
+    throw new Error("App Store Connect envelope has a malformed data member");
+  }
+  if (present(parsed.errors) && !Array.isArray(parsed.errors)) {
+    throw new Error("App Store Connect envelope has a malformed errors member");
+  }
+  if (present(parsed.included) && !Array.isArray(parsed.included)) {
+    throw new Error("App Store Connect envelope has a malformed included member");
+  }
+  if (present(parsed.meta) && !isObject(parsed.meta)) {
+    throw new Error("App Store Connect envelope has a malformed meta member");
+  }
+  return parsed;
+}
+
+// The next-page cursor of a collection.  ONLY an absent or null next link ends
+// a walk: an empty string, a non-string value or a links member that is not an
+// object is a malformed page, never the end of the inventory, so it fails closed
+// instead of silently truncating the collection into a low answer.
+export function readNextCursor(links) {
+  if (links !== undefined && (links === null || typeof links !== "object" || Array.isArray(links))) {
+    throw new TypeError("malformed pagination links");
+  }
+  const value = links?.next;
+  if (value !== undefined && value !== null && (typeof value !== "string" || value.length === 0)) {
+    throw new TypeError("malformed pagination cursor");
+  }
+  return value ?? "";
+}
+
+// ---------------------------------------------------------------------------
+// THE AUTHENTICATED REQUEST
+// ---------------------------------------------------------------------------
+// The bearer token may only ever reach ONE origin.  Every path is resolved
+// against it, an absolute URL naming another origin is refused before the
+// request is built, redirects are never followed (fetch is asked for them
+// manually) and a 3xx answer is a failure, so nothing can replay the credential
+// to another host.  ASC_API_BASE re-pins that origin for the offline suites,
+// which drive this client at a local server; it is the only override and it is
+// already part of the client environment allowlist in ./asc-key.mjs.
+function ascBaseOrigin() {
+  const override = String(process.env.ASC_API_BASE || "").trim();
+  if (!override) return new URL(ASC_ORIGIN).origin;
+  let url;
+  try { url = new URL(override); } catch { throw new Error("ASC_API_BASE is not a URL"); }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error("ASC_API_BASE must be an http or https URL");
+  }
+  return url.origin;
+}
+
+export function resolveAscUrl(apiPath) {
+  const base = ascBaseOrigin();
+  let url;
+  try { url = new URL(String(apiPath), `${base}/`); } catch { throw new Error("malformed App Store Connect path"); }
+  if (url.origin !== base) {
+    throw new Error("refusing to send the App Store Connect credential to another origin");
+  }
+  return url;
+}
+
+// One authenticated request, with the raw answer.  The caller parses it.
+async function ascFetch({ method, apiPath, jsonBody, token }) {
+  const url = resolveAscUrl(apiPath);
+  const res = await fetch(url, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json"
+    },
+    body: jsonBody ? jsonBody : undefined,
+    redirect: "manual"
+  });
+  // A 3xx is never followed and never treated as an answer: the credential
+  // stays on this origin and the caller sees a failure.
+  const redirectRefused = res.status >= 300 && res.status < 400;
+  const text = await res.text();
+  return { status: res.status, ok: Boolean(res.ok) && !redirectRefused, redirectRefused, text };
+}
+
+// The parsed body of an answer, or a failure the caller must treat as
+// unreadable: a refused redirect, a body over the byte limit, one that is not
+// JSON, or one outside the bounds.  An EMPTY body is a real answer (a
+// relationship POST answers 204), so it keeps its status and its ok.
+function readAscBody({ status, ok, redirectRefused, text }) {
+  if (redirectRefused) {
+    return { status, ok: false, parsed: {}, text: "", error: "refusing to follow an App Store Connect redirect" };
+  }
+  const raw = String(text ?? "");
+  if (raw.trim() === "") return { status, ok, parsed: {}, text: raw };
+  try {
+    return { status, ok, parsed: parseAndValidateAscEnvelope(raw), text: raw };
+  } catch (err) {
+    return { status, ok: false, parsed: {}, text: "", error: err && err.message ? err.message : "unreadable App Store Connect response" };
+  }
+}
+
+// What a failed WRITE means for the caller.  A write that never got an answer,
+// a 408 and a 5xx may all have been applied, so they are ONE classification:
+// outcome_unknown.  Any other non-success answer was refused, and an answer
+// this client could not read is unknown too.  Reads are not classified.
+const OUTCOME_UNKNOWN = "outcome_unknown";
+function classifyWrite(method, { httpOk, status, bodyOk }) {
+  if (String(method || "GET").toUpperCase() === "GET") return null;
+  if (httpOk && bodyOk) return "applied";
+  if (httpOk) return OUTCOME_UNKNOWN;
+  if (!status || status === 408 || status >= 500) return OUTCOME_UNKNOWN;
+  return "refused";
+}
+
+// An error that carries its own outcome, so a caller can say what a failed
+// write means instead of guessing from a raw status.
+function classifiedError(message, { outcome = null, status = 0, code = "" } = {}) {
+  const error = new Error(message);
+  error.name = "AscClientError";
+  if (outcome) error.outcome = outcome;
+  error.status = status;
+  if (code) error.code = code;
+  return error;
+}
+
+// Only the NAME of a caught error is ever recorded: a message can carry request
+// data or a value from the answer, an error name cannot.
+export function scrubbedErrorName(err) {
+  const name = err && typeof err.name === "string" ? err.name : "";
+  return /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(name) ? name : "network_error";
+}
+
+// ---------------------------------------------------------------------------
+// CREDENTIAL SCAN FOR USER-SUPPLIED TEXT
+// ---------------------------------------------------------------------------
+// Release notes are rendered from commit subjects nobody reviewed and are then
+// logged and (opt in) published to TestFlight, so the FULLY RENDERED body is
+// scanned before the first log line and before any write.  A hit refuses the
+// text with one field-specific code; the suspected value, and any prefix of it,
+// is never echoed.  These are credential SHAPES, not entropy guesses: a commit
+// subject is full of hashes and long identifiers, and a generic high-entropy
+// rule would drop ordinary notes.
+const CREDENTIAL_SHAPES = [
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/,
+  /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/,
+  /\bgh[pousr]_[A-Za-z0-9]{20,}\b/,
+  /\bgithub_pat_[A-Za-z0-9_]{20,}\b/,
+  /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/,
+  /\bsk-[A-Za-z0-9_-]{20,}\b/,
+  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/,
+  /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/i,
+  /\b(?:api[_-]?key|apikey|secret|token|password|passwd|pwd|credential|authorization|auth[_-]?token)\b\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{16,}/i,
+  /\b[a-z][a-z0-9+.-]*:\/\/[^\s/@]+:[^\s/@]{6,}@[^\s/]+/i
+];
+
+// The refusal code for one field, or null when the text carries nothing
+// credential-shaped.  The code names the FIELD and nothing else.
+export function credentialRefusalCode(field, text) {
+  const value = String(text ?? "");
+  for (const shape of CREDENTIAL_SHAPES) {
+    if (shape.test(value)) return `secret:${field}`;
+  }
+  return null;
+}
+
 // Every row of a collection, following links.next.  Never returns a partial list
-// as if it were whole: a failed page, a next link that leaves App Store Connect
-// (the bearer token must not follow it), or more than ASC_MAX_PAGES pages all
-// answer { ok: false }, and callers treat that as "unreadable".
+// as if it were whole: a failed page, a malformed pager, a next link that leaves
+// App Store Connect (the bearer token must not follow it), or more than
+// ASC_MAX_PAGES pages all answer { ok: false }, and callers treat that as
+// "unreadable".
 export async function ascAllRows({ api, url }) {
   const rows = [];
   let next = url;
@@ -430,7 +640,14 @@ export async function ascAllRows({ api, url }) {
     const res = await api("GET", next);
     if (!res.ok) return { ok: false, error: ascErrorText(res), rows: [] };
     rows.push(...ascRows(res));
-    next = res.parsed?.links?.next || "";
+    let cursor;
+    try {
+      cursor = readNextCursor(res.parsed?.links);
+    } catch {
+      // A malformed pager is an unreadable collection, never the end of it.
+      return { ok: false, error: "malformed pagination", rows: [] };
+    }
+    next = cursor;
     if (next && !next.startsWith(ASC_ORIGIN) && !next.startsWith("/")) {
       return { ok: false, error: "next link leaves App Store Connect", rows: [] };
     }
@@ -439,9 +656,15 @@ export async function ascAllRows({ api, url }) {
   return { ok: true, rows };
 }
 
+// What may be said about a failed App Store Connect call: the HTTP status and
+// Apple's stable error code, nothing else.  Free-form detail and title fields
+// are not on the allowlist (they can carry request data), and a missing or
+// non-token code reads as unknown_error.
 export function ascErrorText(res) {
-  const e = (res?.parsed?.errors || [])[0] || {};
-  return `HTTP ${res?.status} ${e.code || ""} ${e.detail || e.title || ""}`.trim();
+  const errors = Array.isArray(res?.parsed?.errors) ? res.parsed.errors : [];
+  const e = errors.find((item) => item && typeof item === "object") || {};
+  const code = typeof e.code === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(e.code) ? e.code : "unknown_error";
+  return `HTTP ${res?.status ?? "unknown"} ${code}`;
 }
 
 export function maskEmail(email) {
@@ -617,7 +840,16 @@ export async function ensureInternalTesterGroup({ api, appId, emails, log, warn 
       log(`${maskEmail(email)} is not an App Store Connect user; external group only`);
       continue;
     }
-    const added = await addTesterToGroup({ api, appId, groupId: group.id, email, createFirst: true });
+    // One tester's failure must never abort the batch: the remaining standing
+    // emails are independent work, so a thrown request error is recorded (by
+    // its scrubbed NAME only) and the loop continues.
+    let added;
+    try {
+      added = await addTesterToGroup({ api, appId, groupId: group.id, email, createFirst: true });
+    } catch (err) {
+      fail(`could not add ${maskEmail(email)} to internal group (${scrubbedErrorName(err)})`);
+      continue;
+    }
     if (added.ok) {
       out.added += 1;
       inGroup.add(key);
@@ -631,6 +863,16 @@ export async function ensureInternalTesterGroup({ api, appId, emails, log, warn 
     fail("the internal group has no tester: none of the standing emails is an App Store Connect user, so nobody can install builds without Beta App Review.  Add an App Store Connect user to ASC_STANDING_TESTERS or to TestFlight > Internal Testing by hand");
   }
   return out;
+}
+
+// A failed or unreadable release-note write is THROWN, never swallowed: the
+// caller has to be able to say the notes did not land, or may not have.  The
+// message carries the HTTP status and the outcome, and nothing from Apple's
+// answer.
+function releaseNotesFailure(what, res) {
+  const status = Number(res?.status) || 0;
+  const outcome = res?.outcome || (!status || status === 408 || status >= 500 ? OUTCOME_UNKNOWN : "refused");
+  return classifiedError(`release-notes: ${what} (HTTP ${status || "unknown"}, ${outcome})`, { outcome, status });
 }
 
 async function setWhatToTest({ api, buildId, appId, marketing }) {
@@ -655,6 +897,18 @@ async function setWhatToTest({ api, buildId, appId, marketing }) {
     marketing, displayName, title, subjects, iosPathPrefix, repoRoot, prevSha
   });
 
+  // Scan the FULLY RENDERED body before the first log line and before any
+  // write.  Commit subjects are user-supplied text, so a credential-shaped one
+  // must never reach a log or TestFlight; the refusal names the field only, and
+  // never the suspected value or a prefix of it.
+  const refusal = credentialRefusalCode("release_notes", bodyText);
+  if (refusal) {
+    throw classifiedError(
+      `release-notes: refused (${refusal}); the rendered body was not logged or written`,
+      { code: refusal, outcome: "refused" }
+    );
+  }
+
   console.error("release-notes: rendered body follows");
   for (const line of bodyText.split("\n")) console.error(`release-notes:   ${line}`);
 
@@ -672,17 +926,15 @@ async function setWhatToTest({ api, buildId, appId, marketing }) {
 
   const existing = await api("GET", `/v1/builds/${buildId}/betaBuildLocalizations`);
   if (!existing.ok) {
-    console.error(`release-notes: could not read localizations (HTTP ${existing.status}); skipping`);
-    return;
+    throw releaseNotesFailure("could not read localizations", existing);
   }
   const enUs = (existing.parsed.data || []).find((x) => x.attributes?.locale === "en-US");
   if (enUs) {
     const res = await api("PATCH", `/v1/betaBuildLocalizations/${enUs.id}`, JSON.stringify({
       data: { type: "betaBuildLocalizations", id: enUs.id, attributes: { whatsNew: bodyText } }
     }));
-    console.error(res.ok
-      ? `release-notes: updated en-US What to Test (${bodyText.length} chars)`
-      : `release-notes: PATCH failed HTTP ${res.status}`);
+    if (!res.ok) throw releaseNotesFailure("update failed", res);
+    console.error(`release-notes: updated en-US What to Test (${bodyText.length} chars)`);
     return;
   }
   // No row exists yet -- CREATE it. This POST shape was NOT verified against a
@@ -710,9 +962,8 @@ async function setWhatToTest({ api, buildId, appId, marketing }) {
       }));
     }
   }
-  console.error(res.ok
-    ? `release-notes: created What to Test (${bodyText.length} chars)`
-    : `release-notes: POST failed HTTP ${res.status}`);
+  if (!res.ok) throw releaseNotesFailure("create failed", res);
+  console.error(`release-notes: created What to Test (${bodyText.length} chars)`);
 }
 
 async function main() {
@@ -750,20 +1001,39 @@ async function main() {
     process.exit(1);
   }
 
+  // One authenticated call.  The credential only ever reaches the pinned
+  // origin, redirects are refused (ascFetch), the answer is capped and
+  // validated before anything reads it (readAscBody), and a WRITE that may or
+  // may not have been applied carries outcome_unknown.
   async function api(methodName, apiPath, jsonBody) {
-    const url = apiPath.startsWith("http") ? apiPath : `https://api.appstoreconnect.apple.com${apiPath}`;
-    const res = await fetch(url, {
-      method: methodName,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json"
-      },
-      body: jsonBody ? jsonBody : undefined
-    });
-    const text = await res.text();
-    let parsed;
-    try { parsed = JSON.parse(text); } catch { parsed = { raw: text }; }
-    return { status: res.status, ok: res.ok, parsed, text };
+    const verb = String(methodName || "GET").toUpperCase();
+    let res;
+    try {
+      res = await ascFetch({ method: verb, apiPath, jsonBody, token });
+    } catch (err) {
+      if (verb === "GET") throw err;
+      // A write whose answer never arrived may still have been applied.
+      throw classifiedError(`App Store Connect ${verb} failed before an answer (network error)`, {
+        outcome: OUTCOME_UNKNOWN,
+        status: 0
+      });
+    }
+    const out = readAscBody(res);
+    const outcome = classifyWrite(verb, { httpOk: res.ok, status: res.status, bodyOk: out.ok });
+    if (outcome) out.outcome = outcome;
+    return out;
+  }
+
+  // The next page of a walk, or a refusal.  Only an absent or null cursor ends
+  // a walk: a malformed pager must never truncate an inventory into a low
+  // answer, so it exits "could not determine" instead.
+  function nextPage(command, res) {
+    try {
+      return readNextCursor(res.parsed?.links);
+    } catch {
+      console.error(`${command}: malformed pagination; cannot verify the train`);
+      process.exit(2);
+    }
   }
 
   // filter[bundleId] is a PREFIX match on Apple's side (app.botfleet also
@@ -895,7 +1165,13 @@ async function main() {
         seenVersions++;
         consider(v.attributes?.version);
       }
-      url = res.parsed.links?.next || "";
+      url = nextPage("latest-build-seq", res);
+    }
+    // A cursor still pending at the cap means the inventory is incomplete, and
+    // an incomplete inventory must never authorize a duplicate build number.
+    if (url) {
+      console.error("latest-build-seq: incomplete preReleaseVersions pagination; cannot verify the train");
+      process.exit(2);
     }
 
     // 2) Build numbers, so the floor can never regress below what the previous
@@ -912,7 +1188,11 @@ async function main() {
         seenBuilds++;
         consider(b.attributes?.version);
       }
-      url = res.parsed.links?.next || "";
+      url = nextPage("latest-build-seq", res);
+    }
+    if (url) {
+      console.error("latest-build-seq: incomplete builds pagination; cannot verify the train");
+      process.exit(2);
     }
 
     console.error(
@@ -1035,18 +1315,20 @@ async function main() {
         if (!v) continue;
         if (best === null || cmpVersions(v, best) > 0) best = v;
       }
-      const next = body2.links?.next;
-      if (next && typeof next !== "string") {
-        console.error("latest-build-in-train: malformed next link; cannot verify the train");
-        process.exit(2);
-      }
+      const next = nextPage("latest-build-in-train", res);
       // The bearer token must never follow a link that leaves App Store
       // Connect, so a hostile or malformed next link ends the query.
-      if (next && !next.startsWith("https://api.appstoreconnect.apple.com/") && !next.startsWith("/")) {
+      if (next && !next.startsWith(ASC_ORIGIN) && !next.startsWith("/")) {
         console.error("latest-build-in-train: next link leaves App Store Connect; cannot verify the train");
         process.exit(2);
       }
-      url = next || "";
+      url = next;
+    }
+    // A cursor still pending at the cap means the train was not read whole, and
+    // an unread train must never answer "no build yet".
+    if (url) {
+      console.error("latest-build-in-train: incomplete builds pagination; cannot verify the train");
+      process.exit(2);
     }
 
     // The answer must be a plain integer the caller can bump: Apple orders
@@ -1142,7 +1424,13 @@ async function main() {
         if (!validVersion(bv)) return { ok: false, status: `malformed build ${b?.id || "?"}`, builds: out };
         out.push(bv);
       }
-      url = res.parsed.links?.next || "";
+      let next;
+      try {
+        next = readNextCursor(res.parsed?.links);
+      } catch {
+        return { ok: false, status: "malformed pagination", builds: out };
+      }
+      url = next;
     }
     if (url) return { ok: false, status: "build list longer than 50 pages", builds: out };
     return { ok: true, status: 200, builds: out };
@@ -1182,7 +1470,13 @@ async function main() {
         }
         trains.push({ version: v.attributes.version, builds });
       }
-      url = res.parsed.links?.next || "";
+      let next;
+      try {
+        next = readNextCursor(res.parsed?.links);
+      } catch {
+        return { ok: false, status: "malformed pagination", trains };
+      }
+      url = next;
     }
     if (url) return { ok: false, status: "more than 10 pages of trains", trains };
     return { ok: true, status: 200, trains };
@@ -1294,7 +1588,12 @@ async function main() {
         }
         trainBuilds.push(b.attributes.version);
       }
-      url = res.parsed.links?.next || "";
+      url = nextPage("build-floor", res);
+    }
+    // A cursor still pending at the cap means the train was not read whole.
+    if (url) {
+      console.error("build-floor: incomplete train builds pagination; cannot verify the floor");
+      process.exit(2);
     }
 
     const appBuilds = [];
@@ -1315,7 +1614,13 @@ async function main() {
         }
         appBuilds.push(b.attributes.version);
       }
-      url = res.parsed.links?.next || "";
+      url = nextPage("build-floor", res);
+    }
+    // A cursor still pending at the cap means the app inventory was not read
+    // whole, and a partial inventory must never raise the floor.
+    if (url) {
+      console.error("build-floor: incomplete app builds pagination; cannot verify the floor");
+      process.exit(2);
     }
 
     const floor = buildFloor({ trainBuilds, appBuilds, platform });
@@ -1346,24 +1651,18 @@ async function main() {
       for (const b of res.parsed.data) out.push(b?.attributes?.version);
       // The pager shape is checked before links.next is read:  a malformed
       // page must fail the query, never truncate the inventory into a low
-      // build.
+      // build.  Only an absent or null cursor ends the walk.
       const parsed = res.parsed;
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
         console.error(`${command}: malformed pagination`);
         process.exit(2);
       }
       let next = "";
-      if (parsed.links !== undefined) {
-        if (!parsed.links || typeof parsed.links !== "object" || Array.isArray(parsed.links)) {
-          console.error(`${command}: malformed pagination`);
-          process.exit(2);
-        }
-        const rawNext = parsed.links.next;
-        if (rawNext !== undefined && rawNext !== null && typeof rawNext !== "string") {
-          console.error(`${command}: malformed pagination`);
-          process.exit(2);
-        }
-        next = rawNext || "";
+      try {
+        next = readNextCursor(parsed.links);
+      } catch {
+        console.error(`${command}: malformed pagination`);
+        process.exit(2);
       }
       url = next;
     }
@@ -1802,7 +2101,16 @@ async function main() {
         console.error(`${prefix}: ${mask(email)} already in group`);
         continue;
       }
-      const added = await addTesterToGroup({ api, appId, groupId: group.id, email });
+      // One tester's failure must never abort the batch: the remaining
+      // standing emails are independent work, so a thrown request error is
+      // recorded by its scrubbed NAME only and the loop continues.
+      let added;
+      try {
+        added = await addTesterToGroup({ api, appId, groupId: group.id, email });
+      } catch (err) {
+        warn(`could not add ${mask(email)} to group (${scrubbedErrorName(err)})`);
+        continue;
+      }
       const res = added.res;
       const existing = added.existing;
       if (res.ok || res.status === 204) {
@@ -1853,8 +2161,9 @@ async function main() {
       if (sub.ok) {
         console.error(`${prefix}: submitted ${buildLabel} for Beta App Review; testers are notified when Apple approves`);
       } else {
-        const errs = (sub.parsed?.errors || []).map((e) => `${e.code || ""}: ${e.detail || e.title || ""}`).join(" | ");
-        warn(`Beta App Review submission failed (HTTP ${sub.status}) ${errs}.  Fill the TestFlight Test Information (beta app description, feedback email, review contact) in App Store Connect for app ${appId}`);
+        // Apple's free-form detail and title are not on the log allowlist: the
+        // status and the stable error code are all that is said.
+        warn(`Beta App Review submission failed (${errText(sub)}).  Fill the TestFlight Test Information (beta app description, feedback email, review contact) in App Store Connect for app ${appId}`);
       }
     } else if (["BETA_REJECTED", "MISSING_EXPORT_COMPLIANCE", "PROCESSING_EXCEPTION", "EXPIRED"].includes(ext)) {
       warn(`${buildLabel} cannot reach external testers (externalBuildState=${ext})`);
@@ -2031,19 +2340,33 @@ async function main() {
     process.exit(3);
   }
 
-  const url = path.startsWith("http") ? path : `https://api.appstoreconnect.apple.com${path}`;
-  const res = await fetch(url, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json"
-    },
-    body: body ? body : undefined
-  });
-  const text = await res.text();
+  // The generic command.  The answer is untrusted boundary data even when it is
+  // only printed, so it is capped, parsed and validated before it reaches
+  // stdout; the credential never leaves the pinned origin and a redirect is
+  // never followed (ascFetch).
+  const verb = String(method || "GET").toUpperCase();
+  let res;
+  try {
+    res = await ascFetch({ method: verb, apiPath: path, jsonBody: body, token });
+  } catch (err) {
+    console.error(`asc: ${err && err.message ? err.message : err}`);
+    const failed = classifyWrite(verb, { httpOk: false, status: 0, bodyOk: false });
+    if (failed) console.error(`asc: outcome=${failed}`);
+    process.exit(2);
+  }
   console.error(`HTTP ${res.status}`);
-  console.log(text);
-  if (!res.ok) process.exit(2);
+  const answer = readAscBody(res);
+  const outcome = classifyWrite(verb, { httpOk: res.ok, status: res.status, bodyOk: answer.ok });
+  if (answer.error) {
+    console.error(`asc: ${answer.error}`);
+    if (outcome && outcome !== "applied") console.error(`asc: outcome=${outcome}`);
+    process.exit(2);
+  }
+  console.log(answer.text.trim() === "" ? answer.text : JSON.stringify(answer.parsed));
+  if (!res.ok) {
+    if (outcome && outcome !== "applied") console.error(`asc: outcome=${outcome}`);
+    process.exit(2);
+  }
 }
 
 // Run only when invoked as a script, so a test can import the helpers above.

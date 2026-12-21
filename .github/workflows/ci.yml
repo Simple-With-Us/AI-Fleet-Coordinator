@@ -499,9 +499,13 @@ jobs:
       run: node --test muster/script/load_release_secrets.test.mjs
     # The Muster iOS ship's credential loader (AFC-1057):  the five ship names read from
     # Infisical through the scoped readers, masked, with any missing one failing the job.
-    - name: Muster iOS ship credential loader tests
+    - name: Muster iOS Ship Client Tests
       timeout-minutes: 10
-      run: node --test scripts/ios-fleet/load-ship-secrets.test.mjs
+      run: |
+        node --test scripts/ios-fleet/load-ship-secrets.test.mjs \
+          scripts/ios-fleet/test-asc-client-hardening.test.mjs \
+          scripts/ios-fleet/test-asc-client-transport.test.mjs
+        bash scripts/ios-fleet/test-archive-lock.sh
     - name: Muster guard live proof tests
       timeout-minutes: 10
       run: python3 scripts/test_muster_guard_live_proof.py

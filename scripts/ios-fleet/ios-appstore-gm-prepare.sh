@@ -23,6 +23,7 @@ fi
 : "${ASC_KEY_PATH:?ASC_KEY_PATH required; stage the key file first}"
 : "${IOS_DIST_P12_BASE64:?IOS_DIST_P12_BASE64 required}"
 : "${IOS_DIST_P12_PASSWORD:?IOS_DIST_P12_PASSWORD required}"
+export -n IOS_DIST_P12_PASSWORD IOS_DIST_P12_BASE64
 
 # AFC-359: nothing is written under the old secrets folder.  Scratch files live in a
 # private temp dir that is removed on exit.  The ship step reads ASC_KEY_ID /
@@ -42,19 +43,11 @@ chmod 600 "$P12_PATH"
 
 KC_DIR="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 KC_PATH="${KC_DIR}/app-signing.keychain-db"
-KC_PASS_FILE="${KC_DIR}/app-signing-kc-pass"
-openssl rand -base64 24 > "$KC_PASS_FILE"
-chmod 600 "$KC_PASS_FILE"
-KC_PASS=$(cat "$KC_PASS_FILE")
-
 security delete-keychain "$KC_PATH" >/dev/null 2>&1 || true
-security create-keychain -p "$KC_PASS" "$KC_PATH"
-security set-keychain-settings -lut 21600 "$KC_PATH"
-security unlock-keychain -p "$KC_PASS" "$KC_PATH"
-security import "$P12_PATH" -k "$KC_PATH" -P "$IOS_DIST_P12_PASSWORD" \
-  -T /usr/bin/codesign -T /usr/bin/security -T /usr/bin/xcodebuild >/dev/null
+builtin printf '%s\n' "$IOS_DIST_P12_PASSWORD" |
+  bash "$(dirname "${BASH_SOURCE[0]}")/ios-import-distribution.sh" "$P12_PATH" "$KC_PATH"
+unset IOS_DIST_P12_PASSWORD IOS_DIST_P12_BASE64
 rm -f "$P12_PATH"
-security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PASS" "$KC_PATH" >/dev/null
 security list-keychain -d user -s "$KC_PATH" login.keychain-db
 
 # Identity names only — never dump the p12.
