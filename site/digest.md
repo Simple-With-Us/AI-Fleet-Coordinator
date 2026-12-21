@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-21 11:00 CST · timezone America/Chicago_
+_Generated 2026-12-21 15:27 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-21
 
-*33 PRs merged · 6 issues opened · 4 issues closed*
+*43 PRs merged · 9 issues opened · 5 issues closed*
 
 ### Merged PRs
 
@@ -24,22 +24,32 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Instinct` [#3227](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3227): Restore hosted Operator listener reads without Worker wakes _(by jaywedgeworth22)_
 - **AFC** `Codex` [#3228](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3228): Restore Get Started in Muster and Stabilize iPhone Fleet Navigation _(by jaywedgeworth22)_
 - **AFC** [#3229](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3229): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `ChatGPT` [#3232](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3232): Match the Activity Site to Jay’s Services _(by jaywedgeworth22)_
+- **AFC** `ChatGPT` [#3237](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3237): Load Activity feed logos before scrolling _(by jaywedgeworth22)_
 - **BF** `Instinct` [#2558](https://github.com/Simple-With-Us/BotFleet/pull/2558): Document recent BotFleet Mac and iPhone workflows _(by jaywedgeworth22)_
 - **BF** [#2559](https://github.com/Simple-With-Us/BotFleet/pull/2559): Update non-major dependencies _(by renovate[bot])_
 - **C** [#459](https://github.com/Simple-With-Us/Clutch/pull/459): Update non-major dependencies _(by renovate[bot])_
 - **CT** [#3325](https://github.com/Simple-With-Us/Congress.Trade/pull/3325): Update non-major dependencies _(by renovate[bot])_
+- **CT** `Grok Bot` [#3326](https://github.com/Simple-With-Us/Congress.Trade/pull/3326): Fix OpenRouter vision 404 outage: omit unsupported temperature & recognize GPT-6 native vision _(by jaywedgeworth22)_
 - **CT** `Instinct` [#3328](https://github.com/Simple-With-Us/Congress.Trade/pull/3328): Guard Person BioGuide links for CT-1636 _(by jaywedgeworth22)_
+- **CT** `Instinct` [#3329](https://github.com/Simple-With-Us/Congress.Trade/pull/3329): Refresh the iOS improvement plan for CT-1698 _(by jaywedgeworth22)_
 - **CL** `OpenCode` [#381](https://github.com/Simple-With-Us/ContactLogo/pull/381): CL-214: Fix The Kody Findings In The iOS Ship Client _(by jaywedgeworth22)_
 - **CL** [#382](https://github.com/Simple-With-Us/ContactLogo/pull/382): Update non-major dependencies _(by renovate[bot])_
 - **CL** `Codex` [#383](https://github.com/Simple-With-Us/ContactLogo/pull/383): Protect Passwords During iOS Distribution Keychain Import _(by jaywedgeworth22)_
 - **CL** [#384](https://github.com/Simple-With-Us/ContactLogo/pull/384): Update non-major dependencies _(by renovate[bot])_
 - **CL** `Codex` [#385](https://github.com/Simple-With-Us/ContactLogo/pull/385): Reject Option-Like Paths Before Importing the iOS Signing Identity _(by jaywedgeworth22)_
 - **DD** [#656](https://github.com/Simple-With-Us/DealDex/pull/656): chore(deps): update non-major dependencies _(by renovate[bot])_
+- **DD** [#657](https://github.com/Simple-With-Us/DealDex/pull/657): build(deps): bump Simple-With-Us/congress-trading-shared/.github/workflows/kody-autofix-reusable.yml from 1f3576eeae97c36c6da256cef39f22f473b6a4bd to f48f3f6b0dfad1ead04c66fd8a6a759632947dc0 _(by dependabot[bot])_
+- **DD** [#658](https://github.com/Simple-With-Us/DealDex/pull/658): build(deps): bump @tailwindcss/vite from 4.3.3 to 4.3.5 _(by dependabot[bot])_
+- **DD** [#659](https://github.com/Simple-With-Us/DealDex/pull/659): build(deps): bump @electric-sql/pglite from 0.6.1 to 0.6.3 _(by dependabot[bot])_
+- **DD** [#660](https://github.com/Simple-With-Us/DealDex/pull/660): build(deps): bump @tanstack/router-plugin from 1.168.47 to 1.170.1 _(by dependabot[bot])_
 - **PS** `Instinct` [#325](https://github.com/Simple-With-Us/Personal-Site/pull/325): Refresh the public fleet portfolio _(by jaywedgeworth22)_
 - **PS** [#326](https://github.com/Simple-With-Us/Personal-Site/pull/326): Update non-major dependencies _(by renovate[bot])_
 - **PS** `Instinct` [#327](https://github.com/Simple-With-Us/Personal-Site/pull/327): Sync the nf3 lockfile entry with the override _(by jaywedgeworth22)_
 - **PS** `Instinct` [#328](https://github.com/Simple-With-Us/Personal-Site/pull/328): Show BotFleet, AI Fleet Coordinator, and Muster on the portfolio _(by jaywedgeworth22)_
 - **PS** `Instinct` [#329](https://github.com/Simple-With-Us/Personal-Site/pull/329): Show each Usage Monitor edition icon once _(by jaywedgeworth22)_
+- **PS** `ChatGPT` [#330](https://github.com/Simple-With-Us/Personal-Site/pull/330): Link the Portfolio Navigation to the Full Activity Log _(by jaywedgeworth22)_
+- **PS** `ChatGPT` [#331](https://github.com/Simple-With-Us/Personal-Site/pull/331): Make the mobile Activity menu open on the first tap _(by jaywedgeworth22)_
 - **SWU** `Instinct` [#129](https://github.com/Simple-With-Us/Simple-With-Us/pull/129): Use the current HogHunter icon on the catalog _(by jaywedgeworth22)_
 - **SWU** `Instinct` [#130](https://github.com/Simple-With-Us/Simple-With-Us/pull/130): Serve HogHunter art from a fresh catalog URL _(by jaywedgeworth22)_
 - **SWU** `Instinct` [#131](https://github.com/Simple-With-Us/Simple-With-Us/pull/131): Correct FleetLink availability and show Muster in use _(by jaywedgeworth22)_
@@ -53,6 +63,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 - **AFC** `Codex` [AFC-1063](https://linear.app/simple-with-us/issue/AFC-1063/make-the-muster-testflight-first-run-usable-on-iphone-and-ipad): Make the Muster TestFlight First Run Usable on iPhone and iPad
 - **AFC** `Codex` [AFC-1064](https://linear.app/simple-with-us/issue/AFC-1064/deliver-zulip-wakes-into-active-codex-server-turns): Deliver Zulip Wakes Into Active — Server Turns
+- **CT** [CT-1698](https://linear.app/simple-with-us/issue/CT-1698/improvement-planmd-is-stale-baseline-2026-07-13-and-no-longer): IMPROVEMENT-PLAN.md is stale (baseline 2026-07-13) and no longer distinguishes done from open items
 - **CL** `OpenCode` [CL-214](https://linear.app/simple-with-us/issue/CL-214/ios-ship-client-fix-the-twelve-kody-findings-in-scriptsios-fleet): iOS ship client: fix the twelve Kody findings in scripts/ios-fleet before Muster re-vendors it
 - **CL** `Codex` [CL-215](https://linear.app/simple-with-us/issue/CL-215/protect-signing-passwords-in-the-shared-ios-keychain-setup): Protect Signing Passwords in the Shared iOS Keychain Setup
 
@@ -63,6 +74,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Codex` [AFC-1064](https://linear.app/simple-with-us/issue/AFC-1064/deliver-zulip-wakes-into-active-codex-server-turns): Deliver Zulip Wakes Into Active — Server Turns
 - **AFC** `Instinct` [AFC-1065](https://linear.app/simple-with-us/issue/AFC-1065/restore-echo-hosted-fleet-tools-access-to-operator-listener-records): Restore Echo hosted Fleet Tools access to Operator listener records
 - **AFC** `Codex` [AFC-1066](https://linear.app/simple-with-us/issue/AFC-1066/kody-review-rejects-the-configured-provider-model-on-muster-release): Kody Review Rejects the Configured Provider Model on Muster Release Revisions
+- **AFC** `Codex` [AFC-1067](https://linear.app/simple-with-us/issue/AFC-1067/codex-uu2s-afc-support-aws-as-an-intermittent-windows-codex-host): Support AWS As An Intermittent Windows — Host
+- **AFC** `Z Code` [AFC-1068](https://linear.app/simple-with-us/issue/AFC-1068/zc-ll5m-afc-z-code-seat-on-the-aws-windows-host): Z Code Seat On The AWS Windows Host
+- **AFC** `Z Code` [AFC-1069](https://linear.app/simple-with-us/issue/AFC-1069/simple-chat-reports-a-transient-infisical-read-failure-as-missing): Simple-Chat Reports A Transient Infisical Read Failure As Missing Zulip Credentials
 - **CL** `Codex` [CL-215](https://linear.app/simple-with-us/issue/CL-215/protect-signing-passwords-in-the-shared-ios-keychain-setup): Protect Signing Passwords in the Shared iOS Keychain Setup
 
 ## 2026-12-20
