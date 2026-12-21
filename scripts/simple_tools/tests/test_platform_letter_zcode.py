@@ -1,9 +1,10 @@
 """The ZCode adapter of `platform-letter` (OPS-1048): Operator session letters and "XX.1.M: Title" names for ZCode
-chats on the server and the Mac.  ZCode's own store is a temporary SQLite file shaped like the real
-`~/.zcode/cli/db/db.sqlite` (`session`), the registry is a temporary one in the double (pair) letter space, and the
-hook config is a temporary `~/.zcode/cli/config.json` that already carries another tool's hooks.  No test depends
-on which pair the registry hands out first, only on its being a pair, and on the child landing after its parent in
-the parent's row."""
+chats on the server, the Mac and the AWS Windows host (AFC-1068).  ZCode's own store is a temporary SQLite file
+shaped like the real `~/.zcode/cli/db/db.sqlite` (`session`), the registry is a temporary one in the double (pair)
+letter space, and the hook config is a temporary `~/.zcode/cli/config.json` that already carries another tool's
+hooks.  No test depends on which pair the registry hands out first, only on its being a pair, and on the child
+landing after its parent in the parent's row.  A Windows host is shaped by its environment (`OS=Windows_NT`,
+`USERPROFILE`), so those tests run on any test host."""
 
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ import shlex
 import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from simple_tools import listener_api as API
@@ -121,7 +123,9 @@ class Spec(Base):
         self.assertEqual(spec.platform, "zcode")
         self.assertEqual(spec.seat_for({}, self.env()), "ZC")
         self.assertEqual(spec.display, "ZCode")
-        self.assertEqual(spec.locations, ("mac", "server"))
+        # every location the shared client opens, the intermittent AWS host included (AFC-1068)
+        self.assertEqual(spec.locations, PL.LOCATIONS)
+        self.assertEqual(set(spec.locations), set(PL.HOST_CODES) - {"cloud"})
         self.assertEqual(spec.events["SessionStart"], "start")
         self.assertEqual(spec.events["UserPromptSubmit"], "prompt")
         self.assertEqual(spec.events["Stop"], "turn")
@@ -872,6 +876,60 @@ class Install(Base):
         self.assertNotIn("Stop", events)
         self.assertIn("PreToolUse", events)
 
+    def test_install_on_aws_carries_the_registry_destination(self) -> None:
+        code, out = self.install("--location", "aws", "--registry-ssh", "jay@server.example")
+        self.assertEqual(code, 0, out)
+        answer = json.loads(out.splitlines()[-1])
+        self.assertEqual(answer["changed"], ["SessionStart", "UserPromptSubmit", "Stop"])
+        events = json.load(open(self.config))["hooks"]["events"]
+        for event in ("SessionStart", "UserPromptSubmit", "Stop"):
+            for entry in events[event]:
+                for hook in entry["hooks"]:
+                    words = shlex.split(hook["command"])
+                    if words[1:2] != ["hook"]:
+                        continue
+                    self.assertEqual(words[0], os.path.join(self.home, ".local/bin/platform-letter"))
+                    self.assertEqual(
+                        words[1:],
+                        ["hook", "--platform", "zcode", "--location", "aws",
+                         "--registry-ssh", "jay@server.example"],
+                    )
+        # a later install without the flag keeps the destination it finds, and the check passes
+        code, out = self.install("--location", "aws")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(json.loads(out.splitlines()[-1])["changed"], [])
+        code, out = self.install("--location", "aws", "--check")
+        self.assertEqual(code, 0, out)
+        # the check reports the transport it was given, never a verified registry (AFC-1067)
+        self.assertEqual(
+            json.loads(out.splitlines()[-1])["registry"],
+            {"configured": True, "transport": "ssh", "verified": False},
+        )
+        commands = [
+            h["command"]
+            for e in json.load(open(self.config))["hooks"]["events"]["SessionStart"]
+            for h in e["hooks"]
+        ]
+        self.assertEqual(len(commands), 1)
+        self.assertIn("--registry-ssh jay@server.example", commands[0])
+        # the other tool's hook and the user's flag survive beside ours
+        events = json.load(open(self.config))["hooks"]
+        self.assertTrue(events["enabled"])
+        self.assertIn("lane-guard-hook", events["events"]["PreToolUse"][0]["hooks"][0]["command"])
+
+    def test_aws_without_a_registry_destination_is_refused_and_nothing_is_written(self) -> None:
+        before = open(self.config, encoding="utf-8").read()
+        code, out = self.install("--location", "aws")
+        self.assertEqual(code, 2)
+        self.assertIn("--registry-ssh", json.loads(out.splitlines()[-1])["error"])
+        self.assertEqual(open(self.config, encoding="utf-8").read(), before)
+
+    def test_a_registry_destination_belongs_to_aws_only(self) -> None:
+        before = open(self.config, encoding="utf-8").read()
+        code, out = self.install("--location", "server", "--registry-ssh", "jay@server.example")
+        self.assertEqual(code, 2)
+        self.assertEqual(open(self.config, encoding="utf-8").read(), before)
+
 
 class NoLetterTitles(Base):
     """The "??" title on ZCode, through the store writer (PR #1838 review):  the hook's own "??: Words" is replaced by
@@ -1224,3 +1282,265 @@ class ServerShapedHome(Base):
         record = OR.SessionRegistry(self.db).lookup("zcode", "server", "default", sid)
         self.assertTrue(record)
         self.assertRegex(record["label"], PAIR)
+
+
+class WindowsHome(Base):
+    """A Windows host (AFC-1068):  the app keeps its store under the profile folder, and a `HOME` some POSIX layer
+    set there names another folder with a store of its own.  The shape is the environment's (`OS=Windows_NT`,
+    `USERPROFILE`), so every test here runs on any test host."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.posix_home = os.path.join(self.tmp.name, "posix-home")
+        self.decoy = self._store_under(self.posix_home)
+        self.profile = os.path.join(self.tmp.name, "profile")
+        self.windows_store = self._store_under(self.profile)
+
+    @staticmethod
+    def _store_under(home: str) -> str:
+        path = os.path.join(home, ".zcode", "cli", "db", "db.sqlite")
+        os.makedirs(os.path.dirname(path))
+        conn = sqlite3.connect(path)
+        with conn:
+            conn.execute(SESSION_DDL)
+        conn.close()
+        return path
+
+    def windows_env(self, **extra: str) -> dict[str, str]:
+        env = self.env(USERPROFILE=self.profile, OS="Windows_NT")
+        env["HOME"] = self.posix_home
+        env.update(extra)
+        return env
+
+    def add_to(self, store: str, sid: str, title: str = "") -> None:
+        conn = sqlite3.connect(store)
+        with conn:
+            conn.execute(
+                "INSERT INTO session (id, parent_id, task_type, title, title_source, directory,"
+                " time_created, time_updated) VALUES (?, NULL, 'interactive', ?, 'first_input', 'C:/work', 1, 1)",
+                (sid, title),
+            )
+        conn.close()
+
+    def count(self, store: str) -> int:
+        conn = sqlite3.connect(store)
+        try:
+            return conn.execute("SELECT count(*) FROM session").fetchone()[0]
+        finally:
+            conn.close()
+
+    def test_the_store_is_the_one_under_the_profile_folder(self) -> None:
+        self.assertEqual(Z.store_file(self.windows_env()), self.windows_store)
+        # a read-only URI is a URI whatever the path is written with:  a space is escaped, not left to split it
+        spaced = os.path.join(self.tmp.name, "a b", "db.sqlite")
+        self.assertEqual(Z._read_uri(spaced), Path(spaced).as_uri() + "?mode=ro")
+        self.assertIn("%20", Z._read_uri(spaced))
+
+    def test_the_hook_reads_and_titles_the_store_under_the_profile_folder(self) -> None:
+        sid = sess(60)
+        self.add_to(self.windows_store, sid, "Set up the fleet on Windows")
+        code, out = self.run_hook(
+            {"sessionId": sid, "hook_event_name": "SessionStart", "source": "startup"},
+            location="aws",
+            env=self.windows_env(),
+        )
+        self.assertEqual(code, 0)
+        conn = sqlite3.connect(self.windows_store)
+        title, source = conn.execute("SELECT title, title_source FROM session WHERE id = ?", (sid,)).fetchone()
+        conn.close()
+        self.assertRegex(title, r"^[A-Z]{2}\.1\.A: Set up the fleet on Windows$")
+        self.assertEqual(source, "custom")
+        record = OR.SessionRegistry(self.db).lookup("zcode", "aws", "default", sid)
+        self.assertTrue(record, out)
+        # the stores under either HOME were neither read nor written
+        self.assertEqual(self.count(self.decoy), 0)
+        self.assertEqual(self.count(self.store), 0)
+
+    def test_a_stored_title_is_read_through_the_same_home(self) -> None:
+        sid = sess(61)
+        self.add_to(self.windows_store, sid, "AA.1.A: Kept words")
+        payload = {"session_id": sid}
+        self.assertEqual(Z.zcode_stored_title(payload, self.windows_env()), "AA.1.A: Kept words")
+        self.assertEqual(Z.zcode_kind(payload, self.windows_env()), "chat")
+        # no profile folder to name:  HOME is the fallback, and its store does not know the chat
+        self.assertEqual(Z.zcode_stored_title(payload, self.windows_env(USERPROFILE="")), "")
+
+    def test_where_the_platform_has_a_home_the_home_still_rules(self) -> None:
+        self.assertEqual(Z.store_file(self.env()), self.store)
+        self.assertEqual(Z.store_file(self.env(OS="Windows_NT")), self.store)
+
+
+class PayloadSpellings(Base):
+    """The installed CLI names the chat `session_id` or `sessionId`;  either finds the same store row."""
+
+    def test_either_spelling_finds_the_store_row(self) -> None:
+        sid = sess(62)
+        self.add_session(sid, title="Words")
+        for payload in ({"session_id": sid}, {"sessionId": sid}, {"sessionId": sid, "session_id": sid}):
+            self.assertEqual(Z.zcode_session_id(payload, self.env()), sid)
+            self.assertEqual(Z.zcode_stored_title(payload, self.env()), "Words")
+            self.assertEqual(Z.zcode_kind(payload, self.env()), "chat")
+
+    def test_the_hook_takes_a_letter_for_either_spelling(self) -> None:
+        registry = OR.SessionRegistry(self.db)
+        for sid, payload in ((sess(63), {"session_id": sess(63)}), (sess(64), {"sessionId": sess(64)})):
+            self.add_session(sid, title="Words")
+            code, out = self.run_hook({**payload, "hook_event_name": "SessionStart", "source": "startup"})
+            self.assertEqual(code, 0)
+            record = registry.lookup("zcode", "mac", "default", sid)
+            self.assertTrue(record, out)
+            self.assertRegex(record["label"], PAIR)
+
+
+class AwsHost(Base):
+    """The intermittent Windows host (AFC-1068):  a hook installed `--location aws` registers the chat there,
+    titles it with the `A` host code and records its thread link, and nowhere else."""
+
+    def env_with_link(self) -> dict[str, str]:
+        return self.env(
+            SESSION_LETTER_LOCATION="aws",
+            SIMPLE_TOOLS_OPERATOR_REGISTRY_INFISICAL_TOKEN="fake.bootstrap",
+            INFISICAL_TOKEN="fake.project", INFISICAL_AI_FLEET_COORDINATOR_TOKEN="fake.afc",
+            FLEET_RECALL_INFISICAL_TOKEN="fake.recall",
+        )
+
+    def test_a_hook_on_aws_registers_there_and_titles_with_the_host_code(self) -> None:
+        sid = sess(65)
+        self.add_session(sid, title="AWS Fleet Setup")
+        code, out = self.run_hook(
+            {"session_id": sid, "hook_event_name": "SessionStart", "source": "startup"},
+            location="aws",
+            env=self.env_with_link(),
+        )
+        self.assertEqual(code, 0)
+        rows = dict((r[0], (r[1], r[2])) for r in self.rows())
+        self.assertRegex(rows[sid][0], r"^[A-Z]{2}\.1\.A: AWS Fleet Setup$")
+        self.assertEqual(rows[sid][1], "custom")
+        registry = OR.SessionRegistry(self.db)
+        record = registry.lookup("zcode", "aws", "default", sid)
+        self.assertTrue(record, out)
+        self.assertIsNone(registry.lookup("zcode", "server", "default", sid))
+        self.assertIsNone(registry.lookup("zcode", "mac", "default", sid))
+        connection = sqlite3.connect(self.db)
+        try:
+            row = connection.execute(
+                "SELECT thread_link FROM sessions WHERE native_session_id = ?", (sid,)
+            ).fetchone()
+        finally:
+            connection.close()
+        self.assertEqual(row[0], "zcode://session/%s" % sid)
+
+
+class RenameReadback(Base):
+    """A rename counts only when a reader of its own finds the new title in the store after the write (AFC-1068)."""
+
+    def request(self, sid: str, env: dict[str, str] | None = None, **fields) -> PL.TitleRequest:
+        values = dict(
+            platform=Z.PLATFORM,
+            session_id=sid,
+            label="AA",
+            title="AA.1.M: Words",
+            words="Words",
+            current="Words",
+            reason="start",
+            data={},
+            env=env if env is not None else self.env(),
+        )
+        values.update(fields)
+        return PL.TitleRequest(**values)
+
+    def test_a_rename_counts_once_a_reader_of_its_own_finds_the_title(self) -> None:
+        sid = sess(67)
+        self.add_session(sid, title="Words")
+        self.assertTrue(Z.zcode_rename(self.request(sid)))
+        rows = dict((r[0], (r[1], r[2])) for r in self.rows())
+        self.assertEqual(rows[sid], ("AA.1.M: Words", "custom"))
+
+    def test_a_title_replaced_before_the_readback_is_not_reported_saved(self) -> None:
+        sid = sess(68)
+        self.add_session(sid, title="Words")
+        looked = []
+
+        def replaced(path: str, who: str) -> str:
+            looked.append((path, who))  # the app put its own title back between the write and the read
+            return "Words"
+
+        with mock.patch.object(Z, "_saved_title", replaced):
+            self.assertFalse(Z.zcode_rename(self.request(sid)))
+        self.assertEqual(looked, [(self.store, sid)])
+
+    def test_no_link_is_recorded_for_a_title_that_did_not_stick(self) -> None:
+        sid = sess(69)
+        self.add_session(sid, title="Words")
+        record = mock.Mock(return_value={})
+        request = self.request(sid, record_thread_link=record)
+        with mock.patch.object(Z, "_saved_title", lambda path, who: ""):
+            self.assertFalse(Z.zcode_rename(request))
+        record.assert_not_called()
+
+    def test_a_readback_that_cannot_open_the_store_is_not_proof(self) -> None:
+        self.assertEqual(Z._saved_title(os.path.join(self.tmp.name, "nowhere.sqlite"), sess(70)), "")
+
+
+class StandaloneThreadLink(Base):
+    """A caller that builds its own `TitleRequest` has no identity-bound recorder, so it names the location itself
+    (`_standalone_location`):  the environment's word, then the host code on the title, and never a guess on
+    Windows."""
+
+    def request(self, sid: str, prefix: str = "", env: dict[str, str] | None = None) -> PL.TitleRequest:
+        return PL.TitleRequest(
+            platform=Z.PLATFORM,
+            session_id=sid,
+            label="AA",
+            title=prefix + "Words",
+            words="Words",
+            current="Words",
+            reason="start",
+            data={},
+            env=env if env is not None else self.env(),
+            prefix=prefix,
+        )
+
+    def test_the_environment_names_the_location(self) -> None:
+        env = self.env(SESSION_LETTER_LOCATION="aws")
+        self.assertEqual(Z._standalone_location(env, self.request(sess(71), env=env)), "aws")
+
+    def test_the_titles_own_host_code_names_the_location(self) -> None:
+        env = self.env(OS="Windows_NT")
+        for prefix, place in (
+            ("AA.1.A: ", "aws"), ("BB.2.S: ", "server"), ("AA.1.M: ", "mac"), ("CC.1.C: ", "cloud"),
+        ):
+            self.assertEqual(Z._standalone_location(env, self.request(sess(71), prefix, env)), place)
+
+    def test_nothing_is_guessed_on_windows(self) -> None:
+        env = self.env(OS="Windows_NT", SESSION_LETTER_LOCATION="")
+        for prefix in ("", "AA: ", "AA.4: ", "??: "):
+            self.assertEqual(Z._standalone_location(env, self.request(sess(71), prefix, env)), "")
+
+    def test_an_aws_title_sends_its_update_with_the_aws_location(self) -> None:
+        from simple_tools import registry_api as RA
+
+        sid = sess(72)
+        self.add_session(sid, title="Words")
+        env = self.env(OS="Windows_NT", SESSION_LETTER_LOCATION="")
+        with mock.patch.object(RA, "base_url", return_value="http://127.0.0.1:1"), mock.patch.object(
+            RA, "call", return_value={}
+        ) as call:
+            self.assertTrue(Z.zcode_rename(self.request(sid, "AA.1.A: ", env)))
+        self.assertEqual(call.call_args.args[1], "update")
+        self.assertEqual(call.call_args.args[2]["location"], "aws")
+        self.assertEqual(call.call_args.args[2]["thread_link"], "zcode://session/%s" % sid)
+
+    def test_an_unstated_location_on_windows_sends_nothing(self) -> None:
+        from simple_tools import registry_api as RA
+
+        sid = sess(73)
+        self.add_session(sid, title="Words")
+        env = self.env(OS="Windows_NT", SESSION_LETTER_LOCATION="")
+        said = io.StringIO()
+        with mock.patch.object(RA, "base_url", return_value="http://127.0.0.1:1"), mock.patch.object(
+            RA, "call", return_value={}
+        ) as call, mock.patch("sys.stderr", said):
+            self.assertTrue(Z.zcode_rename(self.request(sid, "", env)))
+        call.assert_not_called()
+        self.assertIn("thread-link update skipped", said.getvalue())

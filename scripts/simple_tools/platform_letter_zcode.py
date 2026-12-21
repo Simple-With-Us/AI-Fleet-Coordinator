@@ -1,7 +1,7 @@
 """ZCode on `platform-letter` (OPS-1048, owner request Nov 7, 2026):  an Operator session letter, and the title
-"XX: Title", on every ZCode chat, on the server (the ZCode server the desktop app drives) and on the Mac
-(the desktop app's local chats).  The library (`platform_letter`) does the registering, the note, the retries and
-the title flow; this file is what is ZCode's own.
+"XX: Title", on every ZCode chat, on the server (the ZCode server the desktop app drives), on the Mac
+(the desktop app's local chats) and on the AWS Windows host (AFC-1068).  The library (`platform_letter`) does the
+registering, the note, the retries and the title flow; this file is what is ZCode's own.
 
 How it fits together.
 - ZCode keeps Claude-style hooks in `~/.zcode/cli/config.json` under `hooks.events`, and its payloads carry the
@@ -16,6 +16,12 @@ How it fits together.
   a `subagent_child` row is a sub-thread of the row its `parent_id` names, and takes the pair after its parent's
   in the parent's row (parent CC, child CD), exactly as every other platform places them.  A session the store
   does not know yet registers as a chat and is named at its next prompt.
+- On Windows the store sits under the profile folder:  the app's own `os.homedir()` reads `USERPROFILE` there and
+  never `HOME`, so the profile folder is the home (`_home`), whatever `HOME` a POSIX layer set.  That host is the
+  intermittent AWS machine (host code `A`):  its hook reaches the registry through the shared client's
+  `--registry-ssh` transport, one bounded request over the server's own client, and no seat credential and no
+  registry secret is on Windows.  A rename counts only when a reader of its own finds the new title in the store
+  after the write (`_saved_title`).
 - ZCode runs no hook inside a sub-agent session, so no child of its own ever registers itself:  a lettered
   parent's own turn end enrolls the children the store names for it (`platform_letter.enroll_children`, on the
   Stop pass), and the repair pass lists a lettered parent's children too (`zcode_unlettered_sessions`).  A
@@ -39,11 +45,14 @@ How it fits together.
 Who takes a letter.  Every ZCode session the hooks see, except one a launcher started (`AGENT_LAUNCHER`, the
 wake runs among them) and one SESSION_LETTER=0 turns off.
 
-Installing.  `platform-letter install --platform zcode [--location server|mac] [--check | --remove]` adds this
-adapter's entries to `~/.zcode/cli/config.json` `hooks.events` with the shared JSON installer, idempotently, with
-the file backed up first.  The entries run `~/.local/bin/platform-letter`, the same command every platform runs;
-an entry an earlier install pointed at the retired `zc-letter` wrapper is replaced in place.  Nothing else in the
-config is touched, and there is no trust step:  ZCode runs the hooks a config file lists.
+Installing.  `platform-letter install --platform zcode [--location server|mac|aws] [--registry-ssh USER@SERVER]
+[--check | --remove]` adds this adapter's entries to `~/.zcode/cli/config.json` `hooks.events` with the shared
+JSON installer, idempotently, with the file backed up first.  The entries run `~/.local/bin/platform-letter`, the
+same command every platform runs;  an entry an earlier install pointed at the retired `zc-letter` wrapper is
+replaced in place.  On the AWS host the location is `aws` and `--registry-ssh` names the existing outbound
+destination:  the shared installer then writes the Windows command (the installed interpreter, isolated, on the
+client script by absolute path) and keeps the destination through reconciliation.  Nothing else in the config is
+touched, the MCP entries included, and there is no trust step:  ZCode runs the hooks a config file lists.
 
 Python 3.11+, standard library only.
 """
@@ -92,10 +101,30 @@ _TASK_KINDS = {
 CHILD_TASK_SQL = "task_type IN ('subagent_child', 'selection_side_chat')"
 
 
+def _is_windows(env: Mapping[str, str]) -> bool:
+    """True on a Windows host:  the platform the interpreter runs on, or the marker Windows itself puts in every
+    environment (`OS=Windows_NT`), which is also how a test shapes one."""
+    return sys.platform == "win32" or str(env.get("OS") or "").strip().upper() == "WINDOWS_NT"
+
+
+def _home(env: Mapping[str, str]) -> str:
+    """The folder the app itself calls home.  Where the platform has a `HOME` (the Mac, the server), that is it.
+    On Windows the app's own `os.homedir()` reads the profile folder (`USERPROFILE`) and never `HOME`, so a `HOME`
+    some POSIX layer set there names another folder than the app's, and the profile folder wins (AFC-1068)."""
+    if _is_windows(env) and str(env.get("USERPROFILE") or "").strip():
+        return str(env["USERPROFILE"])
+    return str(env.get("HOME") or os.path.expanduser("~"))
+
+
 def store_file(env: Mapping[str, str]) -> str:
-    """The session store on this host, under the home directory."""
-    home = str(env.get("HOME") or os.path.expanduser("~"))
-    return os.path.join(home, STORE_SUBPATH)
+    """The session store on this host, under the app's home directory (`_home`)."""
+    return os.path.join(_home(env), STORE_SUBPATH)
+
+
+def _read_uri(path: str) -> str:
+    """A read-only SQLite URI for `path`, in the form the listings already use (`Path.as_uri`):  `file:` followed
+    by the path as written is no URI on Windows, where the store path carries a drive letter and backslashes."""
+    return "%s?mode=ro" % Path(path).as_uri()
 
 
 class _Store:
@@ -124,9 +153,9 @@ class _Store:
         if not os.path.isfile(self.path):
             return False
         try:
-            self._conn = sqlite3.connect("file:%s?mode=ro" % self.path, uri=True, timeout=5)
+            self._conn = sqlite3.connect(_read_uri(self.path), uri=True, timeout=5)
             return True
-        except sqlite3.Error:
+        except (sqlite3.Error, ValueError):
             return False
 
     def row(self, sid: str) -> dict[str, Any] | None:
@@ -179,6 +208,8 @@ def _sid_of(payload: Mapping[str, Any]) -> str:
 
 
 def zcode_session_id(payload: Mapping[str, Any], env: Mapping[str, str]) -> str:
+    """The chat's native id from the payload, under either spelling the app has sent:  `session_id` first, then
+    `sessionId` (`_sid_of`)."""
     return _sid_of(payload)
 
 
@@ -560,8 +591,13 @@ def zcode_rename(request: Any) -> bool:
                     done = cur.rowcount == 1
             finally:
                 conn.close()
-            if done:
-                _record_thread_link(env, sid, record=getattr(request, "record_thread_link", None))
+            if done and _saved_title(path, sid) == title:
+                _record_thread_link(
+                    env,
+                    sid,
+                    record=getattr(request, "record_thread_link", None),
+                    location=_standalone_location(env, request),
+                )
                 return True
             return False
         except sqlite3.Error:
@@ -571,21 +607,58 @@ def zcode_rename(request: Any) -> bool:
     return False
 
 
-def _record_thread_link(env: Mapping[str, str], sid: str, *, record: Any = None) -> None:
+def _saved_title(path: str, sid: str) -> str:
+    """The title the store shows a reader now, through a connection of its own opened after the write was
+    committed:  the proof a rename needs before it counts (AFC-1068), so a title something else put back between
+    the write and this read is reported unsaved and the hook's next event tries again.  A store or a row that
+    cannot be read answers ""."""
+    row = None
+    try:
+        conn = sqlite3.connect(_read_uri(path), uri=True, timeout=4)
+        try:
+            row = conn.execute("SELECT title FROM session WHERE id = ?", (sid,)).fetchone()
+        finally:
+            conn.close()
+    except (sqlite3.Error, ValueError):
+        return ""
+    return str(row[0]) if row and isinstance(row[0], str) else ""
+
+
+def _standalone_location(env: Mapping[str, str], request: Any = None) -> str:
+    """The location a thread-link update names when no identity-bound recorder rides the request (a caller that
+    builds its own `TitleRequest`, as the tests do).  The environment's own word first (SESSION_LETTER_LOCATION),
+    then the host code the title itself carries ("AA.1.A: " is an AWS chat), then the Mac, which `darwin` is by
+    itself.  Anything else answers "", and an update with no location is not sent:  on Windows the location is
+    never guessed to be the server (AFC-1068)."""
+    forced = str(env.get("SESSION_LETTER_LOCATION") or "").strip().lower()
+    if forced in PL.HOST_CODES:
+        return forced
+    match = re.fullmatch(
+        r"[A-Z]{1,2}\.[1-9][0-9]*\.([A-Z]): ", str(getattr(request, "prefix", "") or "")
+    )
+    if match:
+        return next((place for place, code in PL.HOST_CODES.items() if code == match.group(1)), "")
+    return "mac" if sys.platform == "darwin" and not _is_windows(env) else ""
+
+
+def _record_thread_link(
+    env: Mapping[str, str], sid: str, *, record: Any = None, location: str = ""
+) -> None:
     """Put this chat's thread link on its registry row (one update op, failures swallowed).
 
     The registry's Sessions tab carries a Thread Link column and the Sheets drain exports
     it, so the row is where a reader looks;  the link is the locator convention because
     ZCode mints no share URLs and has no URI scheme (checked live:  zero share_url values
-    in the store).  The location is the install's own rule read from the environment
-    (SESSION_LETTER_LOCATION, else the platform), the same way the hook command carries it."""
+    in the store).  A hook passes its identity-bound recorder (`record`), which names the
+    chat's own location;  a caller without one passes `location` from `_standalone_location`,
+    and none is guessed where it is not stated."""
     from . import registry_api as RA
 
     if record is None and not RA.base_url(env):
         return
-    location = str(env.get("SESSION_LETTER_LOCATION") or "").strip() or (
-        "mac" if sys.platform == "darwin" else "server"
-    )
+    if record is None and not location:
+        print("platform-letter: thread-link update skipped (no stated location)", file=sys.stderr)
+        return
     try:
         answer = (
             record(THREAD_LINK_FORM.format(sid=sid))
@@ -637,7 +710,9 @@ SPEC = PL.PlatformSpec(
     seat=SEAT,
     source=SOURCE,
     display=DISPLAY,
-    session_id=PL.from_payload("session_id"),
+    # both spellings the app has sent, the Claude-style `session_id` first (AFC-1068):  a payload that names the
+    # chat `sessionId` only, as the installed Windows CLI may, is still this adapter's chat
+    session_id=zcode_session_id,
     parent_id=zcode_parent,
     kind=zcode_kind,
     current_title=zcode_current_title,
@@ -650,7 +725,9 @@ SPEC = PL.PlatformSpec(
     backfill_sessions=zcode_backfill_sessions,
     child_sessions=zcode_child_sessions,
     title_writer=zcode_rename,
-    locations=("mac", "server"),
+    # Every location the shared client opens:  the Mac, the server and the intermittent AWS host (AFC-1068),
+    # whose hook reaches the registry over the shared `--registry-ssh` transport.
+    locations=PL.LOCATIONS,
     # The wrapper the retired ZCode client left on a host:  `install --check` names it while it is there.
     retired_files=(".local/bin/zc-letter",),
     hook_budget=PL.tightest_budget(HOOK_TIMEOUTS),
