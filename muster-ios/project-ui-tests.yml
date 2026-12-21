@@ -3,6 +3,19 @@ include:
 
 name: MusterUITests
 
+# Xcode builds every test bundle in a scheme before applying -only-testing.
+# The hosted widget tests use @testable import and belong to Debug only.
+schemes:
+  MusterReleaseJourney:
+    build:
+      targets:
+        MusterIOS: all
+        MusterJourneyTests: [test]
+    test:
+      config: Release
+      targets:
+        - MusterJourneyTests
+
 targets:
   MusterIOS:
     scheme:

@@ -17,7 +17,9 @@ jobs:
   simulator:
     name: Muster iOS simulator build and model tests
     runs-on: macos-latest
-    timeout-minutes: 45
+    # Both device families run the Release welcome flow and the full Debug suite.
+    # The Debug journeys and device archive alone took 39 minutes on this runner.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
