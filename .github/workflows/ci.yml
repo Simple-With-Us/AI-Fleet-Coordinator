@@ -504,6 +504,7 @@ jobs:
       run: |
         node --test scripts/ios-fleet/load-ship-secrets.test.mjs \
           scripts/ios-fleet/muster-beta.test.mjs \
+          scripts/ios-fleet/muster-external.test.mjs \
           scripts/ios-fleet/test-asc-client-hardening.test.mjs \
           scripts/ios-fleet/test-asc-client-transport.test.mjs
         bash scripts/ios-fleet/test-archive-lock.sh

@@ -6,7 +6,7 @@ import { readNextCursor } from "./asc-api.mjs";
 
 const exec = promisify(execFile);
 const client = fileURLToPath(new URL("./asc-api.mjs", import.meta.url));
-const appId = "6849623980";
+export const appId = "6849623980";
 const marketing = "0.1.0";
 const resourceId = /^[a-zA-Z0-9_-]{1,128}$/;
 const externalStates = new Set([
@@ -16,17 +16,17 @@ const externalStates = new Set([
 ]);
 export const notes = "Start the offline sample preview on iPhone or iPad.  Open Fleet, read the sample host details and navigate back.  Scan or paste a pairing code and compare the fingerprint shown on your device with the one on your Mac.";
 
-class VerificationError extends Error {}
+export class VerificationError extends Error {}
 
-function requireValue(condition, message) {
+export function requireValue(condition, message) {
   if (!condition) throw new VerificationError(message);
 }
 
-async function asc(method, path, body) {
+export async function asc(method, path, body, env = process.env) {
   const args = [client, method, path];
   if (body) args.push(JSON.stringify(body));
   try {
-    const { stdout } = await exec(process.execPath, args, { timeout: 30_000, maxBuffer: 1024 * 1024 });
+    const { stdout } = await exec(process.execPath, args, { env, timeout: 30_000, maxBuffer: 1024 * 1024 });
     return stdout.trim() ? JSON.parse(stdout) : null;
   } catch {
     // Error objects from execFile include argv, stdout and stderr.
@@ -34,13 +34,13 @@ async function asc(method, path, body) {
   }
 }
 
-function rows(response) {
+export function rows(response) {
   requireValue(Array.isArray(response?.data) && !readNextCursor(response.links) && !response.errors,
     "Incomplete App Store Connect collection.");
   return response.data;
 }
 
-function validId(id) {
+export function validId(id) {
   return typeof id === "string" && resourceId.test(id);
 }
 
@@ -52,7 +52,7 @@ function linked(build, included, name, type) {
   return matches[0];
 }
 
-async function readBuild(api, number) {
+export async function readBuild(api, number) {
   const path = `/v1/builds?filter[app]=${appId}&filter[version]=${number}&filter[preReleaseVersion.version]=${marketing}`
     + "&filter[preReleaseVersion.platform]=IOS&limit=2&include=app,preReleaseVersion,buildBetaDetail"
     + "&fields[apps]=bundleId&fields[preReleaseVersions]=version,platform&fields[buildBetaDetails]=externalBuildState";
@@ -77,10 +77,11 @@ async function readBuild(api, number) {
   requireValue(externalStates.has(external), "Unrecognized external TestFlight state.");
   const encryption = build.attributes.usesNonExemptEncryption;
   requireValue([true, false, null].includes(encryption), "Unrecognized export compliance response.");
-  return { id: build.id, processing, external, usesNonExemptEncryption: encryption };
+  return { id: build.id, processing, external, audience: build.attributes.buildAudienceType,
+    usesNonExemptEncryption: encryption };
 }
 
-async function readEnglishNotes(api, buildId) {
+export async function readEnglishNotes(api, buildId) {
   const response = await api("GET", `/v1/builds/${buildId}/betaBuildLocalizations?limit=200&fields[betaBuildLocalizations]=locale,whatsNew`);
   const localizations = rows(response);
   for (const row of localizations) {
