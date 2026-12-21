@@ -139,7 +139,7 @@ import tempfile
 import time
 import unicodedata
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, TextIO
 
@@ -601,6 +601,11 @@ class PlatformSpec:
             raise ValueError("events must map to %s" % ", ".join(EVENTS))
         if not self.locations or any(v not in LOCATIONS for v in self.locations):
             raise ValueError("locations must be some of %s" % ", ".join(LOCATIONS))
+
+    @property
+    def gone_locations(self) -> tuple[str, ...]:
+        """Only hosts with archive evidence can participate in desktop gone reports."""
+        return tuple(where for where in self.locations if where in DEFAULT_LOCATIONS)
 
     @property
     def titles(self) -> bool:
@@ -1314,6 +1319,11 @@ def _register_api(
     if args.location == "aws":
         # No always-on receiver.  Never advertise the server daemon as this chat's transport.
         params["wake_capability"] = OR.WAKE_NONE
+        # The managed side derives the native locator from the adapter and the
+        # validated ID.  An SSH caller cannot supply an arbitrary URL or update.
+        form = getattr(load_adapter(args.platform), "THREAD_LINK_FORM", "")
+        if form:
+            params["thread_link"] = form.format(sid=sid)
     if parent:
         params["parent_session_id"] = parent
     if project:
@@ -1358,6 +1368,8 @@ def _register_api(
             "title_display": OR.display_title(reopened["label"], title),
         }
     carried = ({"title": title} if title else {}) | ({"project": project} if project else {})
+    if "thread_link" in params:
+        carried["thread_link"] = params["thread_link"]
     if carried and out.get("outcome") in ("resumed", "reopened"):
         updated = _call_api(
             env,
@@ -1671,6 +1683,7 @@ def _make_parser() -> Any:
     parser.add_argument("--title", default="")
     parser.add_argument("--project", default="")
     parser.add_argument("--issues", default="[]")  # the `issues` op's list, as JSON (AFC-694)
+    parser.add_argument("--end-reason", default="")
     parser.add_argument("--gone", default="[]")  # the `report-gone` op's session ids, as JSON
     parser.add_argument("--source", default="")
     parser.add_argument("--parent-session-id", default="")
@@ -1808,7 +1821,14 @@ def _forwardable(argv: object) -> bool:
         and args.location in spec.locations
         and args.seat == spec.seat
         and args.source == spec.source
-        and args.op in {"register", "show", "touch", "title", "issues"}
+        and (
+            args.op in {"register", "show", "touch", "title", "issues"}
+            or (
+                args.op == "close"
+                and "end" in spec.events.values()
+                and args.end_reason in (spec.close_reasons or ())
+            )
+        )
         and args.session_id
         and args.letter_space == "double"
         and args.letter_pick == "auto"
@@ -2052,11 +2072,12 @@ class Chat:
         issues: str = "",
         timeout: int = 0,
         project: str = "",
+        end_reason: str = "",
     ) -> dict[str, Any]:
         """One call to the registry side, answered as its JSON.  Whatever goes wrong, on the way or in the registry
         side, is an error answer: a hook never blocks a chat, and never stops on a call that failed."""
         try:
-            return self._registry(op, title, parent, issues, timeout, project)
+            return self._registry(op, title, parent, issues, timeout, project, end_reason)
         except Exception as exc:  # noqa: BLE001 - the hook never blocks a chat
             return {"error": "the registry call failed (%s)" % type(exc).__name__}
 
@@ -2068,10 +2089,13 @@ class Chat:
         issues: str = "",
         timeout: int = 0,
         project: str = "",
+        end_reason: str = "",
     ) -> dict[str, Any]:
         if not self.location:
             return {"error": NO_LOCATION}
         argv = self.argv(op, title, parent, issues, project)
+        if op == "close" and isinstance(self.transport, _RegistrySSH):
+            argv.append("--end-reason=" + end_reason)
         if timeout and isinstance(self.transport, _RegistrySSH):
             return _answer(dict(self.transport(argv, ancestor_timeout=timeout)))
         return _registry_side(
@@ -2356,6 +2380,9 @@ def _thread_link_recorder(chat: Chat) -> Callable[[str], dict[str, Any]]:
         known = tuple(chat.env.get(name, "") for name in _OPERATOR_CHILD_SECRETS)
         if secretscan.scan(link, known):
             return {"code": "thread_link_secret_detected", "error": "thread_link_secret_detected"}
+        if isinstance(chat.transport, _RegistrySSH):
+            # Registration already supplies the adapter's canonical locator.
+            return {}
         if not registry_api.base_url(chat.env):
             return {}
         return registry_api.call(
@@ -4010,8 +4037,11 @@ def on_end(chat: Chat, data: Mapping[str, Any]) -> int:
         if named
         else chat.spec.close_reasons
     )
+    if isinstance(chat.transport, _RegistrySSH):
+        # A local override cannot turn disconnection or shutdown into a close.
+        closing = chat.spec.close_reasons or ()
     if (closing is None or reason in closing) and note.get("state") == "open":
-        answer = chat.registry("close")
+        answer = chat.registry("close", end_reason=reason)
         if answer.get("closed") or _gone(answer):
             note["state"] = "closed"  # a registration the Operator no longer has needs no closing
     chat.write(note)
@@ -6290,7 +6320,7 @@ def _report_gone_after_start(chat: Chat, stdout: TextIO) -> None:
     spec = chat.spec
     if spec.gone_sessions is None and spec.gone_elsewhere is None:
         return
-    if chat.location not in LOCATIONS:
+    if chat.location not in spec.gone_locations:
         return
     try:
         stdout.flush()
@@ -6308,7 +6338,7 @@ def _report_gone_after_start(chat: Chat, stdout: TextIO) -> None:
         )
     except Exception:  # noqa: BLE001 - a report never blocks a chat, whatever an adapter or the host does
         pass
-    for there in spec.locations:
+    for there in spec.gone_locations:
         if there == chat.location:
             continue
         try:
@@ -6392,7 +6422,9 @@ def _gone_for(
     the report when `apply`.  The worst exit status of them."""
     seat = spec.seat_for({}, env)
     code = 0
-    for there in (where, *(loc for loc in spec.locations if loc != where)):
+    if where not in spec.gone_locations:
+        return 0
+    for there in (where, *(loc for loc in spec.gone_locations if loc != where)):
         local = there == where
         if (spec.gone_sessions if local else spec.gone_elsewhere) is None or not seat:
             continue
@@ -6827,6 +6859,16 @@ class JsonHookInstaller:
     trust: str = ""
     timeout_cap: int = 0
 
+    def for_host(self, platform: str) -> JsonHookInstaller:
+        """Reserve time for local title writes after a slow registry hop."""
+        if sys.platform != "win32":
+            return self
+        spec = load_spec(platform)
+        if not spec or "aws" not in spec.locations:
+            return self
+        minimum = REGISTRY_SSH_SECONDS + 10
+        return replace(self, events={k: max(t, minimum) for k, t in self.events.items()})
+
 
 @dataclass(frozen=True)
 class InstallOptions:
@@ -6928,6 +6970,7 @@ def install_json_hooks(
     are named in the answer and never deleted here, and `--check` answers exit 1 while either is still there.  With
     the Mac's ssh destination on the command, the answer carries the authorized_keys line for the Mac's owner to
     add (`parent_key_line`)."""
+    installer = installer.for_host(opts.platform)
     home = str(env.get("HOME") or os.path.expanduser("~"))
     path = installer.path if os.path.isabs(installer.path) else os.path.join(home, installer.path)
     if opts.location and opts.location not in LOCATIONS:
@@ -7156,6 +7199,7 @@ def reconcile_hooks(platform: str, env: Mapping[str, str]) -> dict[str, Any]:
     installer = getattr(adapter, "INSTALL", None)
     if not isinstance(installer, JsonHookInstaller):
         return {}
+    installer = installer.for_host(platform)
     home = str(env.get("HOME") or os.path.expanduser("~"))
     path = installer.path if os.path.isabs(installer.path) else os.path.join(home, installer.path)
     if os.path.islink(os.path.dirname(path)):

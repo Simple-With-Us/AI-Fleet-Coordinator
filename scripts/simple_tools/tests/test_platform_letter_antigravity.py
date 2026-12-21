@@ -276,6 +276,25 @@ class KindTests(Base):
         for words in chats:
             self.assertFalse(PA.one_shot(words), words)
 
+    def test_windows_uses_only_the_ancestor_cli_mode_flags(self) -> None:
+        with mock.patch.object(PA.sys, "platform", "win32"), mock.patch.dict(
+            os.environ, {"SystemRoot": self.home}
+        ), mock.patch.object(PA.subprocess, "run") as run:
+            for output, expected in (("agy\n-p", True), ("agy\n-p\n--input-format=stream-json", False),
+                                     ("agy", False)):
+                run.return_value = subprocess.CompletedProcess([], 0, stdout=output)
+                self.assertEqual(PA.one_shot(REAL_AGY_ARGUMENTS(900)), expected)
+            command = run.call_args.args[0]
+            self.assertTrue(os.path.isabs(command[0]))
+            self.assertIn("-NoProfile", command)
+            self.assertIn("$id = 900", command[-1])
+            self.assertIn("ProcessId=$id", command[-1])
+            self.assertNotIn("HOME", run.call_args.kwargs["env"])
+            run.side_effect = subprocess.TimeoutExpired("powershell", 2)
+            self.assertEqual(REAL_AGY_ARGUMENTS(900), [])
+            self.agy = []
+            self.assertEqual(PA.antigravity_kind(start_payload(), self.env()), "headless")
+
     def test_the_agy_process_is_found_above_the_shell(self) -> None:
         rows = {
             900: (800, ["sh", "-c", "platform-letter hook"]),
@@ -777,6 +796,20 @@ class HookTests(Base):
             self.assertEqual(self.hook(start_payload(), env=env), {}, env)
         self.assertEqual(self.calls, [])
 
+    def test_aws_context_and_native_title_keep_the_aws_identity(self) -> None:
+        env = self.env(SESSION_LETTER_LOCATION="aws")
+        root = self.summaries({CID: "Fleet Tools"})
+        answer = self.hook(start_payload(), env=env)
+        text = self.said(answer)
+        self.assertIn("AWS", text)
+        self.assertIn("AA.1.A: ", text)
+        self.assertEqual(self.note()["location"], "aws")
+        self.assertTrue(PL._forwardable(self.calls[0]))
+        self.assertFalse(PL._forwardable(["close", *self.calls[0][1:]]))
+        self.assertIn("AA.1.A: Fleet Tools", Path(root, "annotations", CID + ".pbtxt").read_text())
+        self.hook(start_payload(), env=env)
+        self.assertEqual(self.note()["label"], "AA")
+
     def test_server_location_registers_and_renders_on_the_server(self) -> None:
         answer = self.hook(start_payload(), env=self.env(SESSION_LETTER_LOCATION="server"))
         label = self.note()["label"]
@@ -1136,6 +1169,30 @@ class InstallTests(Base):
     def load(self) -> dict:
         with open(self.hooks_path()) as fh:
             return json.load(fh)
+
+    def test_windows_install_checks_script_and_preserves_groups(self) -> None:
+        self.seed()
+        os.unlink(self.command())
+        script = "C:/Fleet Tools/scripts/platform-letter"
+        python = "C:/Program Files/Python313/python.exe"
+        real_file, real_access = os.path.isfile, os.access
+        with mock.patch.object(PL.sys, "platform", "win32"), mock.patch.object(
+            PL.sys, "executable", python
+        ), mock.patch.object(PL, "checkout_script", return_value=script), mock.patch.object(
+            os.path, "isfile", side_effect=lambda p: p in (script, python) or real_file(p)
+        ), mock.patch.object(os, "access", side_effect=lambda p, m: m == os.R_OK if p == script else real_access(p, m)):
+            code, out = self.install(location="aws", registry_ssh="user@operator.test")
+            self.assertEqual(code, 0, out)
+            doc = self.load()
+            for event in PA.HOOK_TIMEOUTS:
+                handler = doc[PA.GROUP][event][0]
+                self.assertEqual(handler["timeout"], 25)
+                self.assertIn("--location aws --registry-ssh user@operator.test", handler["command"])
+                self.assertEqual(PL.installed_command(handler, PA.PLATFORM)[0], script)
+            self.assertEqual(self.install(check=True)[0], 0)
+            self.assertEqual(PL.reconcile_hooks(PA.PLATFORM, self.env()), {})
+            self.assertEqual(self.install(remove=True)[0], 0)
+            self.assertEqual(self.load(), OWNERS_HOOKS)
 
     def test_install_adds_one_group_and_leaves_the_others_as_they_are(self) -> None:
         original = self.seed()

@@ -165,10 +165,55 @@ def process_row(pid: int) -> tuple[int, list[str]]:
     return int(words[0]), words[1:]
 
 
+def _windows_agy_arguments(pid: int, hops: int) -> list[str]:
+    """Only ask about this hook's ancestors.  Return mode flags, never the prompt."""
+    root = os.environ.get("SystemRoot", "")
+    if not os.path.isabs(root) or pid <= 1 or hops < 1:
+        return []
+    shell = os.path.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    # Keep command lines inside the query.  Quoted prompt text is a single
+    # token, so words like '--input-format' within a prompt are not flags.
+    query = r"""
+$ErrorActionPreference = 'Stop'
+$id = %d
+for ($i = 0; $i -lt %d -and $id -gt 1; ++$i) {
+    $row = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -Property Name,ParentProcessId
+    if (!$row) { break }
+    if ($row.Name -eq 'agy.exe') {
+        $line = (Get-CimInstance Win32_Process -Filter "ProcessId=$id" -Property CommandLine).CommandLine
+        if (!$line) { break }
+        'agy'
+        foreach ($part in [regex]::Matches($line, '(?:[^\s"]|"(?:\\.|[^"\\])*")+')) {
+            $word = $part.Value.Trim('"')
+            if ($word -cmatch '^(-p|--print|--prompt|-i|--prompt-interactive)(?:=|$)') { $Matches[1] }
+            elseif ($word -cin @('--input-format','stream-json','--input-format=stream-json')) { $word }
+        }
+        break
+    }
+    $id = $row.ParentProcessId
+}
+""" % (pid, min(hops, PROCESS_HOPS))
+    try:
+        proc = subprocess.run(
+            [shell, "-NoProfile", "-NonInteractive", "-Command", query],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=PS_WAIT,
+            env={"SystemRoot": root, "PATH": os.path.join(root, "System32")},
+        )
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return []
+    words = proc.stdout.split() if proc.returncode == 0 else []
+    return words if words[:1] == ["agy"] else []
+
+
 def agy_arguments(pid: int | None = None, hops: int = PROCESS_HOPS) -> list[str]:
     """The arguments of the `agy` process that runs this hook, or [] when none is found within `hops` parents (the
     app and the IDE run hooks from a language server, not from `agy`)."""
     pid = os.getppid() if pid is None else pid
+    if sys.platform == "win32":
+        return _windows_agy_arguments(pid, hops)
     for _ in range(hops):
         if pid <= 1:
             return []
@@ -201,8 +246,9 @@ def one_shot(words: list[str]) -> bool:
 
 def antigravity_kind(payload: Mapping[str, Any], env: Mapping[str, str]) -> str:
     """ "headless" for a one-shot `agy -p` run (and the sub-agents inside it), "subagent" for a conversation another
-    one started, else "chat".  A host where no process can be read counts as a chat."""
-    if one_shot(agy_arguments()):
+    one started, else "chat".  Windows supports verified CLI sessions only."""
+    words = agy_arguments()
+    if (sys.platform == "win32" and not words) or one_shot(words):
         return "headless"
     return "subagent" if antigravity_parent(payload, env) else "chat"
 
@@ -624,7 +670,7 @@ SPEC = PL.PlatformSpec(
     unlettered_sessions=antigravity_unlettered_sessions,
     title_writer=antigravity_rename,
     output="json",
-    locations=("mac", "server"),
+    locations=PL.LOCATIONS,
     hook_budget=PL.tightest_budget(HOOK_TIMEOUTS),
 )
 
@@ -654,16 +700,20 @@ def message_for(body: Mapping[str, Any], env: Mapping[str, str], sid: str) -> st
         return context
     note = _note(env, sid)
     gen = note.get("generation") or 1
-    where = "server" if (note.get("location") == "server" or ", on the server." in tail) else "Mac"
+    location = note.get("location")
+    if not location:
+        if ", on the AWS." in tail:
+            location = "aws"
+        elif ", on the server." in tail:
+            location = "server"
+    where = {"aws": "AWS", "server": "server"}.get(location, "Mac")
     ref = "%s %s%s" % (
         DISPLAY,
         label,
         " (gen %d)" % gen if isinstance(gen, int) and gen > 1 else "",
     )
     # The whole identity the hook's title carries (AFC-974):  the note's location, else the one the line names.
-    located = (
-        note if note.get("location") else dict(note, location="server" if where == "server" else "")
-    )
+    located = dict(note, location=location or "")
     # Rendered copy: a sentence gap is U+00A0 plus a space.
     return (
         '%sOperator session letter: %s, on the %s.  This chat is addressed as "@**%s** %s", and its title '
@@ -797,6 +847,8 @@ def enable_group(path: str) -> str:
 
 def command_path(home: str) -> str:
     """Where the hook command this adapter writes lives: the host's own `platform-letter`."""
+    if sys.platform == "win32":
+        return PL.checkout_script()
     return os.path.join(home, ".local", "bin", PL.ENTRY)
 
 
@@ -805,6 +857,12 @@ def unrunnable(path: str) -> str:
     that points nowhere is not a file."""
     if not os.path.isfile(path):
         return "does not exist"
+    if sys.platform == "win32":
+        # The isolated interpreter opens this file as a script.  A Windows
+        # file association and the Unix executable bit are irrelevant.
+        if not os.path.isfile(sys.executable):
+            return "has no Python interpreter"
+        return "" if os.access(path, os.R_OK) else "is not readable"
     if not os.access(path, os.X_OK):
         return "is not executable"
     return ""
@@ -861,9 +919,8 @@ def install(options: PL.InstallOptions, env: Mapping[str, str], stdout: TextIO) 
                     "platform": PLATFORM,
                     "changed": [],
                     "path": path,
-                    "error": "nothing written: the hook command %s %s.  The Mac links it with "
-                    "scripts/simple_tools/install.sh, and the server gets it from the fleet-cli release."
-                    % (command, why),
+                    "error": "nothing written: the hook command %s %s.  Check the shared "
+                    "client installation and the Python interpreter." % (command, why),
                 },
                 2,
             )

@@ -509,6 +509,44 @@ class HookBase(TableBase):
         return self.fake.lookup("claude", location, PL.SCOPE, sid)
 
 
+class WindowsHookTests(HookBase):
+    def test_cli_uses_aws_transport_and_closes_only_on_explicit_end(self) -> None:
+        env = self.env(CLAUDE_CODE_ENTRYPOINT="cli", SESSION_LETTER_LOCATION="aws",
+                       SESSION_LETTER_CLOSE_ON="shutdown")
+        transport = PL.registry_ssh("user@operator.test", env)
+        sent = []
+
+        def ssh(cmd, **kwargs):
+            payload = kwargs["input"].decode("ascii")
+            sent.append(json.loads(payload))
+            out = io.StringIO()
+            status = PL.registry_stdin(io.StringIO(payload), out, self.env())
+            return subprocess.CompletedProcess(cmd, status, out.getvalue().encode())
+
+        with mock.patch.object(PL.subprocess, "run", side_effect=ssh):
+            answer = self.begin(PARENT_CLI, env=env, transport=transport)
+            self.assertIn("AA.1.A", answer["sessionTitle"])
+            self.assertIn("AWS", answer["additionalContext"])
+            self.assertEqual(self.note("CLAUDE", PARENT_CLI)["location"], "aws")
+            self.assertEqual([a[0] for a in sent], ["register"])
+            self.assertFalse(PL._forwardable(sent[0] + ["--seat", "CODEX"]))
+            self.assertFalse(PL._forwardable(["report-gone", *sent[0][1:]]))
+            self.assertFalse(PL._forwardable(["close", *sent[0][1:]]))
+            self.assertFalse(PL._forwardable(["close", *sent[0][1:], "--end-reason=shutdown"]))
+            end = {"hook_event_name": "SessionEnd", "session_id": PARENT_CLI}
+            self.answer(dict(end, reason="shutdown"), env=env, transport=transport)
+            self.assertEqual([a[0] for a in sent], ["register"])
+            self.answer(dict(end, reason="logout"), env=env, transport=transport)
+            self.assertEqual([a[0] for a in sent], ["register", "close"])
+            self.assertEqual(self.note("CLAUDE", PARENT_CLI)["state"], "closed")
+
+    def test_headless_windows_entrypoint_does_not_register(self) -> None:
+        env = self.env(CLAUDE_CODE_ENTRYPOINT="sdk-py", SESSION_LETTER_LOCATION="aws")
+        calls = mock.Mock()
+        self.assertEqual(self.begin(PARENT_CLI, env=env, transport=calls), {})
+        calls.assert_not_called()
+
+
 class SubThreadTests(HookBase):
     """A chat the app started from another chat takes the pair after its parent's, and its parent is registered
     first when this host's app runs it and it holds no letter yet."""

@@ -1033,6 +1033,7 @@ SPEC = PL.PlatformSpec(
     stored_title=claude_stored_title,
     events=EVENTS,
     close_reasons=CLOSE_REASONS,
+    locations=PL.LOCATIONS,
     title_in_output=True,
     output="hook",
     chat_payload=claude_chat_payload,

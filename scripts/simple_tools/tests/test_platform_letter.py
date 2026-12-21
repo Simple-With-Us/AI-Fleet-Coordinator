@@ -501,6 +501,26 @@ class RowContractTests(unittest.TestCase):
 
 
 class RegistrySideTests(Base):
+    def test_aws_locator_comes_only_from_the_adapter_and_native_id(self) -> None:
+        sid = "sess_0000000001-0000-0000-0000-000000000000"
+        spec = make_spec(platform="zcode", seat="ZC", source="zcode-letter-hook", locations=PL.LOCATIONS)
+        argv = PL.Chat(spec, self.env(), "aws", sid, now=time.time(), seat="ZC").argv("register")
+        with mock.patch.dict(PL.SPECS, {"zcode": spec}):
+            self.assertFalse(PL._forwardable(argv + ["--thread-link=https://example.invalid"]))
+            for _ in range(2):
+                out = io.StringIO()
+                self.assertEqual(PL.registry_stdin(io.StringIO(json.dumps(argv)), out, self.env()), 0,
+                                 out.getvalue())
+                reg = OR.SessionRegistry(self.db)
+                try:
+                    row = reg.session_by_identity(platform="zcode", verified_host="aws", profile_scope=PL.SCOPE,
+                                                  native_session_id=sid)
+                    self.assertEqual(row["thread_link"], "zcode://session/" + sid)
+                    self.assertEqual(row["wake_capability"], "none")
+                finally:
+                    reg.close_db()
+                self.assertIsNone(self.lookup(sid, "server", "zcode"))
+
     def test_a_host_with_no_registry_api_is_not_configured_and_writes_nothing(self) -> None:
         other = os.path.join(self.tmp.name, "elsewhere")
         out = io.StringIO()
