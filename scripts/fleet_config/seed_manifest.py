@@ -1209,9 +1209,11 @@ def _build_seats() -> dict[str, dict[str, object]]:
     #   MA:  "Muse Assist runs on a cloud VM" (its skills cover above);  the MA rules read the Mac only as
     #        evidence, so the seat itself is not a Mac seat (EE, Nov 8).
     #   GROK-BOT:  "Grok Bot runs as Cursor cloud agents" (its not-applicable reasons above).
-    seats["CLAUDE"]["runsOn"] = ["mac", "server"]
+    # The Operator reports these four seats on Mac and server.  AWS is their
+    # intermittent Windows host (AFC-1067 and AFC-1068), with no wake receiver.
+    for tag in ("AG", "CLAUDE", "CODEX", "ZC"):
+        seats[tag]["runsOn"] = ["mac", "server", "aws"]
     seats["OPENCODE"]["runsOn"] = ["mac", "server"]
-    seats["ZC"]["runsOn"] = ["mac", "server"]
     seats["MA"]["runsOn"] = ["vm"]
     seats["GROK-BOT"]["runsOn"] = ["cloud"]
     return seats

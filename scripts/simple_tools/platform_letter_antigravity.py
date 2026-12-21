@@ -259,7 +259,7 @@ def antigravity_kind(payload: Mapping[str, Any], env: Mapping[str, str]) -> str:
 
 
 def _home(env: Mapping[str, str] | None = None) -> str:
-    return _text((env if env is not None else os.environ).get("HOME")) or os.path.expanduser("~")
+    return PL.profile_home(env if env is not None else os.environ)
 
 
 def summaries_db(payload: Mapping[str, Any], env: Mapping[str, str] | None = None) -> str:
@@ -907,7 +907,7 @@ def install(options: PL.InstallOptions, env: Mapping[str, str], stdout: TextIO) 
     command before every model call; it switches the group on if it is off.  `--check` adds `problems` and `healthy`
     to the answer, and exits 1 for a group that is off or a command that is missing; `current` then reads false for
     every event, since a healthy install is not what is there.  `--remove` needs neither."""
-    home = str(env.get("HOME") or os.path.expanduser("~"))
+    home = _home(env)
     path = os.path.join(home, HOOKS_FILE)
     command = command_path(home)
     if not (options.check or options.remove):

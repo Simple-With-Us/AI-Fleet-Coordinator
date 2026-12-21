@@ -540,6 +540,33 @@ class WindowsHookTests(HookBase):
             self.assertEqual([a[0] for a in sent], ["register", "close"])
             self.assertEqual(self.note("CLAUDE", PARENT_CLI)["state"], "closed")
 
+    def test_installer_and_reconcile_use_the_native_windows_profile(self) -> None:
+        profile = Path(self.home, "Native Profile")
+        env = self.env(USERPROFILE=str(profile))
+        settings = profile / ".claude" / "settings.json"
+        settings.parent.mkdir(parents=True)
+        other = {"mcpServers": {"existing": {"command": "example"}}}
+        settings.write_text(json.dumps(other))
+        with mock.patch.object(PL.sys, "platform", "win32"), mock.patch.object(
+            PL.sys, "executable", "C:/Python/python.exe"
+        ), mock.patch.object(PL, "checkout_script", return_value="C:/Fleet Tools/scripts/platform-letter"):
+            args = ["--platform", "claude"]
+            out = io.StringIO()
+            self.assertEqual(PL.install_main(args + ["--location", "aws", "--registry-ssh", "user@operator.test"],
+                                             env, out), 0, out.getvalue())
+            self.assertEqual(PC._home(env), str(profile))
+            self.assertFalse(Path(self.home, ".claude").exists())
+            saved = json.loads(settings.read_text())
+            self.assertEqual(saved["mcpServers"], other["mcpServers"])
+            del saved["hooks"]["Stop"]
+            settings.write_text(json.dumps(saved))
+            PL.reconcile_hooks("claude", env)
+            self.assertIn("Stop", json.loads(settings.read_text())["hooks"])
+            self.assertEqual(PL.install_main(args + ["--check"], env, io.StringIO()), 0)
+            self.assertEqual(PL.install_main(args + ["--remove"], env, io.StringIO()), 0)
+            self.assertFalse(json.loads(settings.read_text()).get("hooks"))
+            self.assertFalse(Path(self.home, ".claude").exists())
+
     def test_headless_windows_entrypoint_does_not_register(self) -> None:
         env = self.env(CLAUDE_CODE_ENTRYPOINT="sdk-py", SESSION_LETTER_LOCATION="aws")
         calls = mock.Mock()

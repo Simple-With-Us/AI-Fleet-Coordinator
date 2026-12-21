@@ -209,7 +209,7 @@ ARCHIVE_SCAN_SECONDS = 2.0
 
 
 def _home(env: Mapping[str, str]) -> str:
-    return str(env.get("HOME") or os.path.expanduser("~"))
+    return PL.profile_home(env)
 
 
 def store_root(home: str) -> str:

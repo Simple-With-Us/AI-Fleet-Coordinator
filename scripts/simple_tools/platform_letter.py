@@ -691,6 +691,15 @@ def mac_ssh(env: Mapping[str, str]) -> str:
     return dest if MAC_SSH_RE.fullmatch(dest) else ""
 
 
+def profile_home(env: Mapping[str, str]) -> str:
+    """The native hook configuration directory, even when a Windows shell overrides HOME."""
+    if sys.platform == "win32":
+        profile = _text(env.get("USERPROFILE"))
+        if os.path.isabs(profile):
+            return profile
+    return str(env.get("HOME") or os.path.expanduser("~"))
+
+
 def note_path(env: Mapping[str, str], who: str, sid: str) -> str:
     """Where a chat's note lives: under the state root, in a folder named by a plain seat token only, so a seat
     value with a separator can never place the note anywhere else."""
@@ -6971,7 +6980,7 @@ def install_json_hooks(
     the Mac's ssh destination on the command, the answer carries the authorized_keys line for the Mac's owner to
     add (`parent_key_line`)."""
     installer = installer.for_host(opts.platform)
-    home = str(env.get("HOME") or os.path.expanduser("~"))
+    home = profile_home(env)
     path = installer.path if os.path.isabs(installer.path) else os.path.join(home, installer.path)
     if opts.location and opts.location not in LOCATIONS:
         return _emit(stdout, {"error": "--location must be mac, server or aws"}, 2)
@@ -7200,7 +7209,7 @@ def reconcile_hooks(platform: str, env: Mapping[str, str]) -> dict[str, Any]:
     if not isinstance(installer, JsonHookInstaller):
         return {}
     installer = installer.for_host(platform)
-    home = str(env.get("HOME") or os.path.expanduser("~"))
+    home = profile_home(env)
     path = installer.path if os.path.isabs(installer.path) else os.path.join(home, installer.path)
     if os.path.islink(os.path.dirname(path)):
         # A hooks folder that is a link is not ours to write through:  the file would land wherever the link

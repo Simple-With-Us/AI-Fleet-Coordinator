@@ -17,6 +17,14 @@ python -I -B -Xutf8 scripts/platform-letter install --platform codex --check
 
 The shared client sends a bounded, scanned JSON argument list on standard input to one fixed server command.  The managed server client binds its own registry grant.  Startup and prompt hooks retry missing registrations.  An SSH outage leaves an existing assignment in place.  An unregistered chat shows `??` until the Operator answers.  For an immediate retry use `request --platform codex --location aws --registry-ssh USER@SERVER --session-id NATIVE_ID` with the same client.
 
+## Other Windows Clients
+
+The fleet inventory lists AWS for Codex, Claude Code, Antigravity and Z Code.  This describes where sessions can run.  It does not show which clients have authenticated or where a wake receiver is listening.
+
+Use the same install, check and removal commands with `--platform claude` or `--platform antigravity`.  Z Code needs the adapter from AFC-1068.  Use each seat's own authorized tool route.  On Windows the shared installer selects the native user profile.  For a temporary test, point both `USERPROFILE` and `HOME` at the same isolated folder.  Keep the existing MCP entries and unrelated hooks intact.  Review any required activation separately for each platform.
+
+Claude Code handles start, prompt, stop and end.  Only an explicit clear or logout closes a Claude session over the AWS connection.  Antigravity handles start, first invocation and stop.  Its Windows hook checks for the installed CLI in its parent process chain and skips one-shot or unverified launches.  Test the signed-in interactive session separately from installer checks.
+
 ## Offline Behavior And Removal
 
 No inbound service, power scheduler or always-on wake receiver is required.  A silent host supplies no evidence that a specific thread was archived.  Host activity reports and closures are scoped to that host.  Check the fleet inbox with `simple-chat inbox --peek` after reconnecting.  The server's Codex receiver refuses an AWS target.

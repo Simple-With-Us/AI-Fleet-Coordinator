@@ -151,9 +151,7 @@ def _emit(stdout: TextIO, payload: Mapping[str, Any], code: int) -> int:
 
 
 def codex_home(env: Mapping[str, str]) -> str:
-    return _text(env.get(ENV_HOME)) or os.path.join(
-        _text(env.get("HOME")) or os.path.expanduser("~"), ".codex"
-    )
+    return _text(env.get(ENV_HOME)) or os.path.join(PL.profile_home(env), ".codex")
 
 
 def store_file(env: Mapping[str, str]) -> str:

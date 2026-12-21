@@ -513,6 +513,11 @@
           "source": "",
           "ttlSeconds": 900
         }
+      ],
+      "runsOn": [
+        "mac",
+        "server",
+        "aws"
       ]
     },
     "CLAUDE": {
@@ -761,7 +766,8 @@
       ],
       "runsOn": [
         "mac",
-        "server"
+        "server",
+        "aws"
       ]
     },
     "CLUTCH": {
@@ -1214,6 +1220,11 @@
           "source": "",
           "ttlSeconds": 900
         }
+      ],
+      "runsOn": [
+        "mac",
+        "server",
+        "aws"
       ]
     },
     "CURSOR": {
@@ -3260,7 +3271,8 @@
       ],
       "runsOn": [
         "mac",
-        "server"
+        "server",
+        "aws"
       ]
     }
   }
