@@ -37,6 +37,8 @@ export async function asc(method, path, body, env = process.env) {
 export function rows(response) {
   requireValue(Array.isArray(response?.data) && !readNextCursor(response.links) && !response.errors,
     "Incomplete App Store Connect collection.");
+  const total = response.meta?.paging?.total;
+  requireValue(total === undefined || total === response.data.length, "Incomplete App Store Connect collection count.");
   return response.data;
 }
 
@@ -55,7 +57,7 @@ function linked(build, included, name, type) {
 export async function readBuild(api, number) {
   const path = `/v1/builds?filter[app]=${appId}&filter[version]=${number}&filter[preReleaseVersion.version]=${marketing}`
     + "&filter[preReleaseVersion.platform]=IOS&limit=2&include=app,preReleaseVersion,buildBetaDetail"
-    + "&fields[apps]=bundleId&fields[preReleaseVersions]=version,platform&fields[buildBetaDetails]=externalBuildState";
+    + "&fields[apps]=bundleId&fields[preReleaseVersions]=version,platform&fields[buildBetaDetails]=externalBuildState,autoNotifyEnabled";
   const response = await api("GET", path);
   const builds = rows(response);
   if (!builds.length) return null;
@@ -78,6 +80,7 @@ export async function readBuild(api, number) {
   const encryption = build.attributes.usesNonExemptEncryption;
   requireValue([true, false, null].includes(encryption), "Unrecognized export compliance response.");
   return { id: build.id, processing, external, audience: build.attributes.buildAudienceType,
+    autoNotifyEnabled: detail.attributes.autoNotifyEnabled,
     usesNonExemptEncryption: encryption };
 }
 

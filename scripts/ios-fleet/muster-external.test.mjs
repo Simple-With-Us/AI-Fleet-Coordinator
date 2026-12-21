@@ -9,10 +9,18 @@ const appId = "6849623980";
 const group = { type: "betaGroups", id: "group", attributes: {
   name: "Muster Private External", isInternalGroup: false, publicLinkEnabled: false, hasAccessToAllBuilds: false,
 } };
+const manual = { type: "betaGroups", id: "manual", attributes: {
+  name: "Existing Manual", isInternalGroup: true, hasAccessToAllBuilds: false,
+} };
+const prerequisite = { type: "betaGroups", id: "internal", attributes: {
+  name: "Muster External Review Prerequisite", isInternalGroup: true, hasAccessToAllBuilds: false,
+} };
 const tester = { type: "betaTesters", id: "external1", attributes: { email: "one@example.invalid" } };
 const app = { type: "apps", id: appId, attributes: { bundleId: "com.simplewithus.muster.ios" } };
 const train = { type: "preReleaseVersions", id: "train", attributes: { version: "0.1.0", platform: "IOS" } };
-const detail = { type: "buildBetaDetails", id: "detail", attributes: { externalBuildState: "READY_FOR_BETA_SUBMISSION" } };
+const detail = { type: "buildBetaDetails", id: "detail", attributes: {
+  externalBuildState: "READY_FOR_BETA_SUBMISSION", autoNotifyEnabled: false,
+} };
 const ref = ({ type, id }) => ({ data: { type, id } });
 const build = { type: "builds", id: "build", attributes: { version: number, expired: false,
   processingState: "VALID", usesNonExemptEncryption: false, buildAudienceType: "APP_STORE_ELIGIBLE" },
@@ -21,7 +29,8 @@ const review = { type: "betaAppReviewSubmissions", id: "review", relationships: 
   attributes: { betaReviewState: "WAITING_FOR_REVIEW" } };
 
 function fixture() {
-  const state = structuredClone({ builds: { data: [build], included: [app, train, detail] }, groups: [],
+  const state = structuredClone({ builds: { data: [build], included: [app, train, detail] }, groups: [manual],
+    internalTesters: [], internalBuilds: [],
     assigned: [], testers: [], individual: [], reviews: [], localizations: [
       { type: "betaBuildLocalizations", id: "locale", attributes: { locale: "en-US", whatsNew: "Read Fleet." } },
     ] });
@@ -35,6 +44,9 @@ function fixture() {
       if (path === "/v1/builds/build/individualTesters") return { data: state.individual };
       if (path === `/v1/apps/${appId}/betaGroups`) return { data: state.groups };
       if (path === "/v1/betaGroups/group/betaTesters") return { data: state.testers };
+      if (path === "/v1/betaGroups/group/relationships/builds") return { data: state.assigned.some(g => g.id === group.id) ? [ref(build).data] : [] };
+      if (path === "/v1/betaGroups/internal/relationships/betaTesters") return { data: state.internalTesters };
+      if (path === "/v1/betaGroups/internal/relationships/builds") return { data: state.internalBuilds };
       if (path === "/v1/betaGroups") {
         assert.equal(url.searchParams.get("filter[app]"), appId);
         assert.equal(url.searchParams.get("filter[builds]"), "build");
@@ -48,13 +60,14 @@ function fixture() {
       assert.equal(method, "POST");
       writes.push(path);
       if (path === "/v1/betaGroups") {
-        assert.deepEqual(body.data, { type: "betaGroups", attributes: group.attributes, relationships: { app: ref(app) } });
-        state.groups.push(structuredClone(group));
-        return { data: { type: group.type, id: group.id } };
+        const created = body.data.attributes.isInternalGroup ? prerequisite : group;
+        assert.deepEqual(body.data, { type: "betaGroups", attributes: created.attributes, relationships: { app: ref(app) } });
+        state.groups.push(structuredClone(created));
+        return { data: { type: created.type, id: created.id } };
       }
       if (path === "/v1/betaGroups/group/relationships/builds") {
         assert.deepEqual(body.data, [ref(build).data]);
-        state.assigned = structuredClone(state.groups);
+        state.assigned = [structuredClone(state.groups.find(row => row.id === group.id))];
         return null;
       }
       if (path === "/v1/betaAppReviewSubmissions") {
@@ -103,6 +116,8 @@ test("rejects unsafe build, audience, tester list, notes, or submission before a
     ({ state }) => { state.builds.included[1].attributes.platform = "MAC_OS"; },
     ({ state }) => { state.builds.included[0].id = "elsewhere"; },
     ({ state }) => { state.builds.included[2].attributes.externalBuildState = "MISSING_EXPORT_COMPLIANCE"; },
+    ({ state }) => { state.builds.included[2].attributes.autoNotifyEnabled = true; },
+    ({ state }) => { delete state.builds.included[2].attributes.autoNotifyEnabled; },
     ({ state }) => { state.groups[0].attributes.isInternalGroup = true; },
     ({ state }) => { state.groups[0].attributes.publicLinkEnabled = true; },
     ({ state }) => { state.groups[0].attributes.hasAccessToAllBuilds = true; },
@@ -112,6 +127,9 @@ test("rejects unsafe build, audience, tester list, notes, or submission before a
     ({ state }) => { state.testers[0].attributes.email = "outsider@example.invalid"; },
     f => { f.standing = undefined; }, f => { f.standing = "one@example.invalid"; },
     f => { f.standing = "one@example.invalid not-an-address"; },
+    f => { f.standing = "one@example.invalid ONE@example.invalid"; },
+    f => { f.standing = "one@example.invalid two@example.invalid three@example.invalid four@example.invalid"; },
+    ({ state }) => { delete state.testers[0].attributes.email; },
     ({ state }) => { state.localizations[0].attributes.whatsNew = " "; },
     ({ state }) => { state.reviews = [{ ...review, relationships: { build: ref({ type: "builds", id: "different" }) } }]; },
   ]) {
@@ -156,7 +174,7 @@ test("rechecks the audience after linking, refuses unconfirmed writes and does n
       const response = await f.api(method, path, body);
       if (method === "POST" && path === "/v1/betaGroups" && change === "bad-create") return { data: { type: "builds", id: "other" } };
       if (method === "POST" && path.endsWith("/relationships/builds")) {
-        if (change === "audience") f.state.groups[0].attributes.publicLinkEnabled = true;
+        if (change === "audience") f.state.groups.find(row => row.id === group.id).attributes.publicLinkEnabled = true;
         if (change === "not-linked") f.state.assigned = [];
       }
       return response;
@@ -171,4 +189,82 @@ test("invalid inputs exit before loading a credential", () => {
   const script = fileURLToPath(new URL("./muster-external.mjs", import.meta.url));
   assert.throws(() => execFileSync(process.execPath, [script, "any", number], { env: {}, stdio: "pipe" }),
     error => error.status === 1 && String(error.stderr).trim() === "Expected status or submit and a 12-digit build number.");
+});
+
+test("only explicit submission with zero groups may create the empty internal prerequisite", async () => {
+  const f = fixture();
+  f.state.groups = [];
+  assert.equal((await externalReview("status", number, { ...f, allowEmptyInternal: true })).emptyPrerequisite, "required");
+  await assert.rejects(externalReview("submit", number, f), /opt-in prerequisite/);
+  assert.deepEqual(f.writes, []);
+  const result = await externalReview("submit", number, { ...f, allowEmptyInternal: true });
+  assert.equal(result.emptyPrerequisite, "verified");
+  assert.deepEqual(f.writes, ["/v1/betaGroups", "/v1/betaGroups", "/v1/betaGroups/group/relationships/builds",
+    "/v1/betaAppReviewSubmissions"]);
+  assert.deepEqual(f.state.internalBuilds, []);
+  assert.deepEqual(f.state.internalTesters, []);
+  assert.deepEqual(await externalReview("status", number, f), result);
+  assert.equal(f.writes.length, 4);
+});
+
+test("existing manual group satisfies the prerequisite unchanged; unrelated external groups prevent fallback", async () => {
+  for (const existing of [manual, { ...group, attributes: { ...group.attributes, name: "Someone Else's Group" } }]) {
+    const f = fixture();
+    f.state.groups = [structuredClone(existing)];
+    if (existing === manual) {
+      await externalReview("submit", number, { ...f, allowEmptyInternal: true });
+      assert.deepEqual(f.state.groups[0], manual);
+      assert.equal(f.writes.filter(path => path === "/v1/betaGroups").length, 1);
+    } else {
+      await assert.rejects(externalReview("submit", number, { ...f, allowEmptyInternal: true }), /only when this app has no groups/);
+      assert.deepEqual(f.writes, []);
+    }
+  }
+});
+
+test("stops when Apple readback cannot prove a private, empty, manual internal prerequisite", async () => {
+  for (const issue of ["automatic", "wrong-id", "external", "link", "testers", "builds", "partial", "duplicate"]) {
+    const f = fixture();
+    f.state.groups = [];
+    const api = async (method, path, body) => {
+      const response = await f.api(method, path, body);
+      if (method === "POST") {
+        const created = f.state.groups[0];
+        if (issue === "automatic") created.attributes.hasAccessToAllBuilds = true;
+        if (issue === "wrong-id") response.data.id = "other";
+        if (issue === "external") created.attributes.isInternalGroup = false;
+        if (issue === "link") created.attributes.publicLinkEnabled = true;
+        if (issue === "testers") f.state.internalTesters = [ref(tester).data];
+        if (issue === "builds") f.state.internalBuilds = [ref(build).data];
+        if (issue === "duplicate") f.state.groups.push({ ...created, id: "duplicate" });
+      } else if (issue === "partial" && path.includes("internal/relationships")) {
+        response.meta = { paging: { total: 1 } };
+      }
+      return response;
+    };
+    await assert.rejects(externalReview("submit", number, { ...f, api, allowEmptyInternal: true }));
+    assert.deepEqual(f.writes, ["/v1/betaGroups"]);
+  }
+});
+
+test("rechecks the internal prerequisite before review after the external group receives the build", async () => {
+  const f = fixture();
+  f.state.groups = [structuredClone(prerequisite), structuredClone(group)];
+  const api = async (method, path, body) => {
+    const response = await f.api(method, path, body);
+    if (method === "POST") f.state.internalTesters.push(ref(tester).data);
+    return response;
+  };
+  await assert.rejects(externalReview("submit", number, { ...f, api }), /zero testers/);
+  assert.deepEqual(f.writes, ["/v1/betaGroups/group/relationships/builds"]);
+});
+
+test("filtered assignments must agree with the group's own build IDs", async () => {
+  const f = fixture();
+  f.state.groups = [structuredClone(group)];
+  f.state.assigned = [structuredClone(group)];
+  const api = (method, path, body) => method === "GET" && path.includes("group/relationships/builds")
+    ? { data: [{ type: "builds", id: "another" }] } : f.api(method, path, body);
+  await assert.rejects(externalReview("submit", number, { ...f, api }), /disagrees/);
+  assert.deepEqual(f.writes, []);
 });

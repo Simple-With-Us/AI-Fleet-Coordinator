@@ -17,6 +17,11 @@ on:
         options: [status, submit]
         default: status
         required: true
+      allow_empty_internal_prerequisite:
+        description: In submit mode, create an empty internal group only if this app has no groups
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -34,6 +39,7 @@ jobs:
       REQUESTED_SHA: ${{ inputs.release_sha }}
       RELEASE_BUILD: ${{ inputs.build }}
       REVIEW_MODE: ${{ inputs.mode }}
+      ALLOW_EMPTY_INTERNAL_PREREQUISITE: ${{ inputs.allow_empty_internal_prerequisite }}
     steps:
       - name: Verify the Requested Main Revision and Build
         run: |
