@@ -1,4 +1,4 @@
-# Exact check-run pages and metadata reads
+# Exact Check-Run Pages And Receipts
 
 Two default-off own-App checks:read commands address fleet review/merge-gate
 inspection.  `wf_check_runs_page` pins a commit SHA and exact check name, requests
@@ -6,10 +6,13 @@ filter=all and one page1-1000 of at most50runs.  `wf_check_run_get` pins an exac
 ID and expected commit SHA.  Missing checks permission is refused before mint;
 no seat permissions are configured or widened by this source.
 
-Receipts from these two commands contain ID, head SHA, name, status/conclusion and
-originating App ID.  They return no output summary/text, annotations, arbitrary URL
-or nested author data; the bounded title and summary come from wf_checks alone (see
-"wf_checks receipt detail" below).
+Both commands return the run ID, head SHA, name, status, conclusion and originating
+App ID.  History pages contain only those fields.  To inspect an older attempt that
+a later run superseded, select its ID from the page and pass it with the same head
+SHA to `wf_check_run_get`.  After verifying both, the relay returns the timestamps,
+bounded title and summary, and truncation and withholding flags described below.
+It includes the App slug when available as a safe identifier.  Neither command
+returns output text, annotations, arbitrary URLs or nested author data.
 Names are bounded255UTF-8bytes and scanned.  All page rows must match exact head
 and name.  Malformed/oversized pages or wrong run identities are refused rather
 than skipped.  Full-page has_more is conservative, not complete-history proof.
@@ -28,9 +31,9 @@ reads, not authorization to enable other unreleased source actions.
 Fleet relevance: auto-merge-reusable.yml explicitly filters/paginates check names;
 hold-guard reads merge-gate check runs before create/update.  Existing wf_checks
 remains compatible: it reads up to 10 provider pages with filter=latest and says
-in `complete` (true, false or "unknown") whether that was every run on the commit.
+in `complete` (true, false or "unknown") whether it exhausted the provider’s filtered census.
 
-## wf_checks receipt detail
+## Check Receipt Detail
 
 Each wf_checks row carries what a seat needs to tell a real review from a skipped
 one in one call: `id`, `name`, `status`, `conclusion`, `started_at`, `completed_at`,
@@ -52,7 +55,7 @@ The hosted front refuses an answer over 1 MiB, and the relay escapes every non-A
 character, so the relay counts each row's bytes as written.  Once 900,000 bytes are
 spent, the remaining rows carry null `title` and `summary` with the matching
 `_truncated` flag true, and every other key as usual.  A null with its flag true means
-"not returned here"; read that run with a smaller answer (`latest_per_name`).
+"not returned here".  Use `wf_check_run_get` with that run ID and head SHA.
 
 `latest_per_name` (optional boolean; null and every other type are refused) keeps
 only the newest run of each app and check name, keyed on `app_id` and `name`, so two
@@ -61,7 +64,7 @@ apps that publish the same name each keep a row and neither hides the other: new
 `started_at` loses to one that has it.  The answer always carries `latest_per_name`,
 true when the filter was applied.  The filter covers the pages read, so it is the
 latest run for the whole commit only when `complete` is true; on false or "unknown"
-treat it as incomplete.  Without the argument every run is returned as before.
+treat it as incomplete.  Without the argument every row from the provider’s `filter=latest` pages is returned.  Use `wf_check_runs_page` to discover older attempts.
 
 Release order: deploy the hosted front (scripts/simple-tools-mcp) before the relay.
 A front that predates these row keys refuses the new answer whole, so the relay goes
