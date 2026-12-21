@@ -100,6 +100,19 @@ class Base(unittest.TestCase):
         self.db = self.fake.db
         self.spec = make_spec()
 
+    def assert_mode(self, path: str, mode: int) -> None:
+        # Windows exposes the read-only attribute through chmod.  Its ACL is separate.
+        mask = stat.S_IREAD | stat.S_IWRITE if os.name == "nt" else 0o777
+        self.assertEqual(os.stat(path).st_mode & mask, mode & mask, path)
+
+    def launcher(self, home: str | None = None) -> str:
+        if sys.platform == "win32":
+            return subprocess.list2cmdline([
+                Path(sys.executable).as_posix(), "-I", "-B", "-Xutf8", "-c",
+                PL._WINDOWS_HOOK_LAUNCHER, ENTRY.as_posix(),
+            ])
+        return shlex.quote(os.path.join(home or self.home, ".local", "bin", "platform-letter"))
+
     def env(self, **extra: str) -> dict[str, str]:
         env = {"HOME": self.home, "SIMPLE_TOOLS_STATE_DIR": self.state, **self.fake.env()}
         env.update(extra)
@@ -365,8 +378,8 @@ class SpecTests(unittest.TestCase):
 
     def test_a_note_stays_under_the_state_root(self) -> None:
         env = {"SIMPLE_TOOLS_STATE_DIR": "/state"}
-        self.assertEqual(PL.note_path(env, "CODEX", "s-0001"), "/state/CODEX/letters/s-0001.json")
-        self.assertEqual(PL.note_path(env, "../../tmp/x", "s-0001"), "/state/UNKNOWN/letters/s-0001.json")
+        self.assertEqual(PL.note_path(env, "CODEX", "s-0001"), os.path.join("/state", "CODEX", "letters", "s-0001.json"))
+        self.assertEqual(PL.note_path(env, "../../tmp/x", "s-0001"), os.path.join("/state", "UNKNOWN", "letters", "s-0001.json"))
 
     def test_adapters_are_found_by_a_checked_name(self) -> None:
         spec = make_spec(platform="testbot", seat="TESTBOT")
@@ -789,8 +802,8 @@ class HookTests(Base):
     def test_the_note_is_private_and_where_the_claude_notes_are(self) -> None:
         self.start("s-0001")
         path = os.path.join(self.state, "CODEX", "letters", "s-0001.json")
-        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
-        self.assertEqual(os.stat(os.path.dirname(path)).st_mode & 0o777, 0o700)
+        self.assert_mode(path, 0o600)
+        self.assert_mode(os.path.dirname(path), 0o700)
         self.assertEqual(self.note("s-0001")["platform"], "codex")
 
     def test_mac_registers_through_the_api_like_every_host(self) -> None:
@@ -1418,7 +1431,8 @@ class HookTests(Base):
         lines, scan = PL.read_new_lines(path, root, scan)
         self.assertEqual(lines, ["three AFC-3"])  # the line still being written waits
         self.assertEqual(PL.read_new_lines(path, root, scan)[0], [])
-        with mock.patch.object(PL, "ISSUE_SCAN_BYTES", 16):
+        # Include the preceding LF in the byte budget even when the file uses CRLF.
+        with mock.patch.object(PL, "ISSUE_SCAN_BYTES", len(b"line 49 AFC-49") + len(os.linesep) + 1):
             big = self.transcript(*["line %d AFC-%d" % (n, n) for n in range(50)], name="big.jsonl")
             lines, scan = PL.read_new_lines(big, root, None)
         self.assertEqual(lines, ["line 49 AFC-49"])  # only the tail, from its first whole line
@@ -4652,7 +4666,7 @@ class RetiredNoteTests(Base):
         self.assertEqual(note["updated_at"], 7.0)  # a read is not a hook event:  the old client's stamp stays
         self.assertEqual({k: note[k] for k in ("label", "state", "title", "record_id", "generation")},
                          {"label": "QR", "state": "open", "title": "Fix Login", "record_id": "rec-1", "generation": 2})
-        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        self.assert_mode(path, 0o600)
         # A second read changes nothing, and a note of this client is never touched.
         before = os.stat(path).st_mtime_ns
         self.assertEqual(chat.read(), note)
@@ -4881,7 +4895,8 @@ class ParentTests(Base):
         script = PL.checkout_script()
         self.assertEqual(
             PL.parent_key_line(),
-            'restrict,from="<server-ip>",command="%s parent-ssh-gate" <key-type> <public-key> letter-parent' % script,
+            'restrict,from="<server-ip>",command="%s parent-ssh-gate" <key-type> <public-key> letter-parent'
+            % ("<absolute path of scripts/platform-letter>" if os.name == "nt" else script),
         )
         # It names the checkout's own script by absolute path, not the host's wrapper that sources the registry
         # settings, and that path exists and runs.
@@ -4943,7 +4958,7 @@ class ParentTests(Base):
                 hooks = json.load(fh)["hooks"]
             return {h["command"] for groups in hooks.values() for group in groups for h in group["hooks"]}
 
-        entry = shlex.quote(os.path.join(self.home, ".local", "bin", "platform-letter"))
+        entry = self.launcher()
         code, answer = install("--location", "server", "--mac-ssh", "jay@mac.example")
         self.assertEqual(code, 0, answer)
         want = entry + " hook --platform faux --location server --mac-ssh jay@mac.example"
@@ -4965,8 +4980,8 @@ class ParentTests(Base):
             code, answer = install("--mac-ssh=" + bad)
             self.assertEqual((code, answer), (2, {"error": "--mac-ssh must name an ssh destination"}), bad)
         self.assertEqual(commands(), {entry + " hook --platform faux --location server --mac-ssh mini"})
-        self.assertEqual(PL.command_for("/h", "faux", "server", "-bad"), "/h/.local/bin/platform-letter hook "
-                         "--platform faux --location server")
+        self.assertEqual(PL.command_for("/h", "faux", "server", "-bad"),
+                         self.launcher("/h") + " hook --platform faux --location server")
 
 
 class RetiredClientTests(Base):
@@ -5094,7 +5109,8 @@ class RetiredClientTests(Base):
         self.assertEqual(hooks["PreToolUse"], [{"matcher": "Bash", "hooks": [{"type": "command",
                                                                              "command": "other-tool check"}]}])
         self.assertEqual(text.count("other-tool stop"), 1)
-        self.assertEqual(text.count("platform-letter hook --platform minimax"), 2)
+        launcher = self.launcher() + " hook --platform minimax"
+        self.assertEqual(sum(cmd.startswith(launcher) for cmd in PL._strings(hooks)), 2)
         self.assertEqual(self.install("--check"), (0, {
             "platform": "minimax", "path": os.path.join(self.home, ".minimax", "hooks.json"),
             "installed": {"SessionStart": True, "Stop": True}, "current": {"SessionStart": True, "Stop": True},
@@ -5117,7 +5133,7 @@ class RetiredClientTests(Base):
             with open(os.path.join(bin_dir, name), "w", encoding="utf-8") as fh:
                 fh.write("#!/bin/sh\n")
             os.chmod(os.path.join(bin_dir, name), 0o755)
-        old = os.path.join(bin_dir, "simple-chat") + " letter hook"
+        old = shlex.quote(Path(bin_dir, "simple-chat").as_posix()) + " letter hook"
         entry = lambda command: [{"hooks": [{"type": "command", "command": command}]}]  # noqa: E731
         settings = {"env": {"CLAUDE_LETTER_LOCATION": "server", "CLAUDE_LETTER_REMOTE": "fixture@mac"},
                     "hooks": {"SessionStart": entry(old), "UserPromptSubmit": entry(old), "SessionEnd": entry(old),
@@ -5142,7 +5158,8 @@ class RetiredClientTests(Base):
             hooks = json.load(fh)["hooks"]
         self.assertNotIn("simple-chat letter hook", json.dumps(hooks))  # replaced in place, and the stray one gone
         self.assertNotIn("PreToolUse", hooks)
-        self.assertEqual(json.dumps(hooks).count("platform-letter hook --platform claude"), 4)
+        launcher = self.launcher() + " hook --platform claude"
+        self.assertEqual(sum(cmd.startswith(launcher) for cmd in PL._strings(hooks)), 4)
         for event in ("SessionStart", "UserPromptSubmit", "SessionEnd"):
             command = PL.installed_command(hooks[event][0], "claude")
             self.assertEqual(PL._flag(command, "--location"), "server")
@@ -5169,9 +5186,11 @@ class RetiredClientTests(Base):
             with open(wrapper, "w") as fh:
                 fh.write("#!/bin/sh\n")
         code, answer = self.install("--check")
-        self.assertEqual((code, answer["retired"]), (1, {"hooks": [], "files": wrappers}))
+        retired = [os.path.normpath(name) for name in answer["retired"]["files"]]
+        self.assertEqual((code, answer["retired"]["hooks"], retired), (1, [], wrappers))
         code, answer = self.install()
-        self.assertEqual((code, answer["changed"], answer["retired_files"]), (0, [], wrappers))
+        self.assertEqual((code, answer["changed"], list(map(os.path.normpath, answer["retired_files"]))),
+                         (0, [], wrappers))
         self.assertTrue(all(os.path.exists(wrapper) for wrapper in wrappers))  # the owner retires them, not this
         for wrapper in wrappers:
             os.remove(wrapper)
@@ -5303,8 +5322,7 @@ class ShowTests(Base):
 
 
 class DurableWriteTests(Base):
-    """A file renamed into place survives a crash only when its folder is flushed too:  the note, the gone stamp and
-    a platform's hook file are each fsynced, renamed, and then their folder is fsynced."""
+    """Flush file content before replacing a note, stamp or hook file.  On POSIX, also flush the directory."""
 
     @contextmanager
     def writes(self):
@@ -5330,11 +5348,17 @@ class DurableWriteTests(Base):
         info = os.stat(os.path.dirname(path))
         return info.st_dev, info.st_ino
 
+    def write_events(self, path: str) -> list[tuple[str, object]]:
+        events: list[tuple[str, object]] = [("file", None), ("replace", path)]
+        if os.name != "nt":  # Windows cannot open a directory for fsync.
+            events.append(("folder", self.folder_id(path)))
+        return events
+
     def test_a_note_is_fsynced_renamed_and_then_its_folder_is_fsynced(self) -> None:
         chat = PL.Chat(self.spec, self.env(), "mac", "s-0001", now=1.0)
         with self.writes() as seen:
             self.assertTrue(chat.write({"state": "open", "label": "AA"}))
-        self.assertEqual(seen, [("file", None), ("replace", chat.path), ("folder", self.folder_id(chat.path))])
+        self.assertEqual(seen, self.write_events(chat.path))
         self.assertEqual(chat.read()["label"], "AA")
 
     def test_a_note_is_not_written_through_a_link_in_its_folder_path(self) -> None:
@@ -5365,7 +5389,7 @@ class DurableWriteTests(Base):
         path = PL.gone_stamp_path(self.env(), "CODEX", "codex", "mac")
         with self.writes() as seen:
             self.assertTrue(PL._save_json(path, {"at": 1.0}))
-        self.assertEqual(seen, [("file", None), ("replace", path), ("folder", self.folder_id(path))])
+        self.assertEqual(seen, self.write_events(path))
 
     def test_a_hook_file_is_fsynced_renamed_and_then_its_folder_is_fsynced(self) -> None:
         # The file is written where the path really leads (a link in the way is written through).
@@ -5373,13 +5397,14 @@ class DurableWriteTests(Base):
         out = io.StringIO()
         with self.writes() as seen:
             self.assertEqual(PL.install_main(["--platform", "claude"], self.env(), out), 0)
-        self.assertEqual(seen[-3:], [("file", None), ("replace", path), ("folder", self.folder_id(path))])
+        expected = self.write_events(path)
+        self.assertEqual(seen[-len(expected):], expected)
         # The same holds when the file is there already (it is backed up first, then replaced).
         with open(path, "w", encoding="utf-8") as fh:
             json.dump({"hooks": {}}, fh)
         with self.writes() as seen:
             self.assertEqual(PL.install_main(["--platform", "claude"], self.env(), out), 0)
-        self.assertEqual(seen[-2:], [("replace", path), ("folder", self.folder_id(path))])
+        self.assertEqual(seen[-len(expected):], expected)
         # A folder that cannot be flushed is an install that failed, not one reported as done.
         with open(path, "w", encoding="utf-8") as fh:
             json.dump({"hooks": {}}, fh)
@@ -5468,7 +5493,7 @@ class InstallTests(Base):
 
     def test_the_installer_refuses_a_timeout_the_runtime_would_reject(self) -> None:
         # A runtime that refuses the timeout never runs the hook, so the installer writes nothing at all.
-        code, out = self.run_install(self.installer(events={"SessionStart": 20}, timeout_cap=10))
+        code, out = self.run_install(self.installer(events={"SessionStart": 20}, timeout_cap=10), platform="faux")
         self.assertEqual(code, 1)
         self.assertEqual(out["refused"], "timeout_over_cap")
         self.assertEqual((out["cap"], out["timeouts"]), (10, {"SessionStart": 20}))
@@ -5478,13 +5503,13 @@ class InstallTests(Base):
         # The entry is installed and reads as right, and the runtime refuses its timeout:  it is not current, and the
         # answer says which timeout the runtime would not take.
         installer = self.installer(events={"SessionStart": 10}, timeout_cap=10)
-        self.assertEqual(self.run_install(installer)[0], 0)
+        self.assertEqual(self.run_install(installer, platform="faux")[0], 0)
         doc = self.load()
         for group in doc["hooks"]["SessionStart"]:
             for hook in group["hooks"]:
                 hook["timeout"] = 20
         self.seed(doc)
-        code, out = self.run_install(installer, check=True)
+        code, out = self.run_install(installer, platform="faux", check=True)
         self.assertEqual(code, 1)
         self.assertEqual(out["over_cap"], {"SessionStart": [20]})
         self.assertFalse(out["current"]["SessionStart"])
@@ -5492,15 +5517,15 @@ class InstallTests(Base):
     def test_an_install_replaces_a_longer_installed_timeout(self) -> None:
         # The entry the runtime refuses is replaced in place by one it runs.
         installer = self.installer(events={"SessionStart": 10}, timeout_cap=10)
-        self.assertEqual(self.run_install(installer)[0], 0)
+        self.assertEqual(self.run_install(installer, platform="faux")[0], 0)
         doc = self.load()
         for group in doc["hooks"]["SessionStart"]:
             for hook in group["hooks"]:
                 hook["timeout"] = 20
         self.seed(doc)
-        code, out = self.run_install(installer)
+        code, out = self.run_install(installer, platform="faux")
         self.assertEqual((code, out["changed"]), (0, ["SessionStart"]))
-        self.assertEqual(self.run_install(installer, check=True)[0], 0)
+        self.assertEqual(self.run_install(installer, platform="faux", check=True)[0], 0)
         for group in self.load()["hooks"]["SessionStart"]:
             for hook in group["hooks"]:
                 self.assertEqual(hook["timeout"], 10)
@@ -5511,18 +5536,17 @@ class InstallTests(Base):
         code, out = self.run_install(location="server")
         self.assertEqual((code, sorted(out["changed"])), (0, ["SessionEnd", "SessionStart", "UserPromptSubmit"]))
         self.assertEqual(out["trust"], "re-trust the new hook entries")
-        self.assertEqual(os.stat(out["backup"]).st_mode & 0o777, 0o600)  # a backup is private whatever the source
-        self.assertEqual(os.stat(self.hooks_path()).st_mode & 0o777, 0o640)  # the file keeps its own mode
+        self.assert_mode(out["backup"], 0o600)  # a backup is private whatever the source
+        self.assert_mode(self.hooks_path(), 0o640)  # the file keeps its own mode
         doc = self.load()
         self.assertEqual(doc["features"], {"hooks": True})
         self.assertEqual(doc["hooks"]["SessionStart"][0], other)
         entry = doc["hooks"]["SessionEnd"][0]["hooks"][0]
         self.assertEqual(
             entry["command"],
-            "%s hook --platform codex --location server"
-            % os.path.join(self.home, ".local", "bin", "platform-letter"),
+            self.launcher() + " hook --platform codex --location server",
         )
-        self.assertEqual(entry["timeout"], 15)
+        self.assertEqual(entry["timeout"], 25 if sys.platform == "win32" else 15)
         again = self.run_install(location="server")[1]
         self.assertEqual((again["changed"], "trust" in again), ([], False))
         bare_again = self.run_install()[1]  # no flags: the installed ones are kept
@@ -5555,7 +5579,7 @@ class InstallTests(Base):
         self.assertEqual(self.run_install()[1]["changed"], ["SessionStart"])
         entries = self.load()["hooks"]["SessionStart"]
         self.assertEqual(entries[0], first)
-        self.assertEqual(entries[1]["hooks"][0]["timeout"], 20)
+        self.assertEqual(entries[1]["hooks"][0]["timeout"], 25 if sys.platform == "win32" else 20)
         self.assertEqual(len(entries), 2)
 
     def test_only_this_platforms_entries_are_ours(self) -> None:
@@ -5591,7 +5615,7 @@ class InstallTests(Base):
             doc = json.load(fh)
         self.assertEqual(doc["features"], {"hooks": True})
         self.assertIn("SessionStart", doc["hooks"])  # the real file holds the new entries
-        self.assertEqual(os.stat(real).st_mode & 0o777, 0o640)  # and keeps its mode
+        self.assert_mode(real, 0o640)  # and keeps its mode
         self.assertEqual(sorted(n for n in os.listdir(elsewhere) if n.startswith(".letter-")), [])
         code, out = self.run_install(location="server", remove=True)
         self.assertEqual(code, 0, out)
@@ -5658,8 +5682,8 @@ class InstallTests(Base):
             PL.install_json_hooks(self.installer(), PL.InstallOptions("codex", "mac"), {"HOME": fresh}, out), 0
         )
         path = os.path.join(fresh, ".codex", "hooks.json")
-        self.assertEqual(os.stat(os.path.dirname(path)).st_mode & 0o777, 0o700)
-        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        self.assert_mode(os.path.dirname(path), 0o700)
+        self.assert_mode(path, 0o600)
         self.assertEqual(json.loads(out.getvalue())["backup"], "")  # nothing to back up
 
     def test_the_hook_file_is_never_written_through_a_planted_symlink(self) -> None:
@@ -5677,11 +5701,13 @@ class InstallTests(Base):
         with open(victim) as fh:
             self.assertEqual(fh.read(), "keep me")
         self.assertTrue(os.path.exists(path))
-        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        self.assert_mode(path, 0o600)
 
     def test_check_and_remove_on_an_absent_file_write_nothing(self) -> None:
         self.assertEqual(self.run_install(check=True)[0], 1)
-        self.assertEqual(self.run_install(remove=True), (0, {"platform": "codex", "changed": [], "path": self.hooks_path()}))
+        code, result = self.run_install(remove=True)
+        self.assertEqual(Path(result.pop("path")), Path(self.hooks_path()))
+        self.assertEqual((code, result), (0, {"platform": "codex", "changed": []}))
         self.assertFalse(os.path.exists(self.hooks_path()))
 
     def test_a_file_of_named_groups(self) -> None:
@@ -5699,7 +5725,7 @@ class InstallTests(Base):
             doc = json.load(fh)
         self.assertEqual(doc["lane-guard"], {"enabled": True, "PreToolUse": [{"command": "/x"}]})
         self.assertTrue(doc["session-letter"]["enabled"])
-        self.assertEqual(doc["session-letter"]["SessionEnd"][0]["timeout_ms"], 15000)
+        self.assertEqual(doc["session-letter"]["SessionEnd"][0]["timeout_ms"], 25000 if sys.platform == "win32" else 15000)
         self.assertEqual(self.run_install(installer, platform="antigravity")[1]["changed"], [])
         self.run_install(installer, platform="antigravity", remove=True)
         with open(path) as fh:
@@ -5713,10 +5739,10 @@ class InstallTests(Base):
         out = self.run_install(installer, platform="grok", remove=True)[1]
         self.assertTrue(out["removed_file"])
         self.assertFalse(os.path.exists(path))
-        self.assertEqual(os.stat(out["backup"]).st_mode & 0o777, 0o600)
+        self.assert_mode(out["backup"], 0o600)
 
     def ours(self, timeout: int = 1, platform: str = "codex") -> dict:
-        command = "%s hook --platform %s" % (os.path.join(self.home, ".local", "bin", "platform-letter"), platform)
+        command = "%s hook --platform %s" % (self.launcher(), platform)
         return {"type": "command", "command": command, "timeout": timeout}
 
     def test_a_group_that_holds_another_tools_hook_keeps_it_and_its_matcher(self) -> None:
@@ -5730,7 +5756,7 @@ class InstallTests(Base):
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["matcher"], "startup|resume")  # the owner's matcher stays
         self.assertEqual(entries[0]["hooks"][0], foreign)  # and so does the other tool's hook, first
-        self.assertEqual(entries[0]["hooks"][1]["timeout"], 20)  # ours is replaced where it stood
+        self.assertEqual(entries[0]["hooks"][1]["timeout"], 25 if sys.platform == "win32" else 20)  # ours is replaced where it stood
         self.assertTrue(entries[0]["hooks"][1]["command"].endswith("--location server"))
         self.assertEqual(self.run_install()[1]["changed"], [])
         code, check = self.run_install(check=True)
@@ -5750,8 +5776,8 @@ class InstallTests(Base):
         self.seed({"hooks": {"SessionStart": [{"hooks": [self.ours()]}, {"hooks": [self.ours(), foreign]}]}})
         self.run_install()
         self.assertEqual(
-            [[h["command"].split()[0] for h in g["hooks"]] for g in self.load()["hooks"]["SessionStart"]],
-            [[os.path.join(self.home, ".local", "bin", "platform-letter")], ["/opt/other/keep-me.sh"]],
+            [[h["command"] for h in g["hooks"]] for g in self.load()["hooks"]["SessionStart"]],
+            [[self.launcher() + " hook --platform codex"], ["/opt/other/keep-me.sh"]],
         )
 
     def test_a_whole_file_adapter_keeps_a_file_that_still_holds_other_hooks(self) -> None:
@@ -5784,13 +5810,13 @@ class InstallTests(Base):
         with open(second, "rb") as fh:
             self.assertIn(b"platform-letter", fh.read())
         for name in (first, second, third):
-            self.assertEqual(os.stat(name).st_mode & 0o777, 0o600)
+            self.assert_mode(name, 0o600)
 
     def test_the_command_names_this_hosts_own_script(self) -> None:
-        self.assertEqual(PL.command_for("/h", "codex"), "/h/.local/bin/platform-letter hook --platform codex")
+        self.assertEqual(PL.command_for("/h", "codex"), self.launcher("/h") + " hook --platform codex")
         self.assertEqual(
             PL.command_for("/my home", "codex", "server"),
-            "'/my home/.local/bin/platform-letter' hook --platform codex --location server",
+            self.launcher("/my home") + " hook --platform codex --location server",
         )
 
     def test_install_main_finds_the_adapter(self) -> None:
@@ -5845,7 +5871,8 @@ class EntryScriptTests(unittest.TestCase):
                 [sys.executable, "-I", "-B", str(ENTRY), "registry", "touch", "--platform", "codex",
                  "--location", "server", "--session-id", "s-0001"],
                 capture_output=True, text=True, timeout=60,
-                env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp, "SIMPLE_TOOLS_STATE_DIR": tmp},
+                env={**{k: os.environ[k] for k in ("PATH", "SystemRoot") if k in os.environ},
+                     "HOME": tmp, "USERPROFILE": tmp, "SIMPLE_TOOLS_STATE_DIR": tmp},
             )
             self.assertEqual(result.returncode, 5)
             self.assertIn("not_configured", result.stdout)
@@ -5853,9 +5880,8 @@ class EntryScriptTests(unittest.TestCase):
 
 
 class HostWrapperTests(Base):
-    """A hook is launched with no profile, so the registry settings reach it only through the host's own
-    `platform-letter` (a script of the host's, outside this repository, that sets them and runs the checkout's).
-    Every installed hook therefore runs that path, and the retired `simple-chat letter` line is re-run through it."""
+    """A hook launches without a shell profile.  Require the host wrapper on POSIX and the isolated
+    interpreter and installed script on Windows, including when replacing a retired command."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -5911,11 +5937,13 @@ class HostWrapperTests(Base):
                             continue
                         for old in ("zc-letter", "mm-session-letter", "operator-registry-env", "mm-registry-env"):
                             self.assertNotIn(old, text, (file, old))
-                        found += re.findall(r"\S*platform-letter(?= hook)", text.replace("\\/", "/"))
+                        # JSON escapes quoted launcher paths, which can include spaces.
+                        plain = text.replace("\\/", "/").replace('\\"', '"')
+                        for match in re.finditer(r"""platform-letter['"]?(?= hook)""", plain):
+                            self.assertTrue(plain[:match.end()].endswith(self.launcher(home)), platform)
+                            found.append(file)
                 if found:
                     installed.append(platform)
-                for program in found:
-                    self.assertEqual(program.strip("'\""), mine, platform)
         # The hook-file platforms are all among them, Claude, MiniMax and ZCode included.
         for platform in ("claude", "minimax", "zcode", "codex"):
             self.assertIn(platform, installed)
@@ -5923,7 +5951,7 @@ class HostWrapperTests(Base):
     def test_an_entry_that_does_not_go_through_the_wrapper_is_not_current_and_is_replaced(self) -> None:
         installer = PL.JsonHookInstaller(path=os.path.join(".faux", "hooks.json"), events={"SessionStart": 20, "Stop": 15})
         path = os.path.join(self.home, ".faux", "hooks.json")
-        want = "%s hook --platform faux --location server" % self.wrapper_path()
+        want = "%s hook --platform faux --location server" % self.launcher()
         os.makedirs(os.path.dirname(self.wrapper_path()), exist_ok=True)
         with open(self.wrapper_path(), "w", encoding="utf-8") as fh:
             fh.write("#!/bin/sh\n")
@@ -5931,7 +5959,8 @@ class HostWrapperTests(Base):
         retired = (
             "/runtime/scripts/platform-letter hook --platform faux --location server",
             "python3 -I -B /runtime/scripts/platform-letter hook --platform faux --location server",
-            "%s hook --platform faux --location server" % os.path.join(self.home, ".local", "bin", "zc-letter", "platform-letter"),
+            "%s hook --platform faux --location server" % shlex.quote(
+                Path(self.home, ".local", "bin", "zc-letter", "platform-letter").as_posix()),
             "/opt/homebrew/bin/python3 /runtime/scripts/platform-letter hook --platform faux",
         )
 
@@ -6551,8 +6580,8 @@ class ReconcileHookFileTests(Base):
             raise AssertionError("the hooks directory is a link")
         os.makedirs(folder, mode=0o700, exist_ok=True)
         self.assertFalse(os.path.islink(folder))
-        self.assertEqual(os.stat(folder).st_mode & 0o777, 0o700)
-        command = "%s hook --platform minimax" % os.path.join(self.home, ".local", "bin", "platform-letter")
+        self.assert_mode(folder, 0o700)
+        command = "%s hook --platform minimax" % self.launcher()
         doc = {
             "enabled": True,
             "hooks": {
@@ -6628,7 +6657,7 @@ class ReconcileHookFileTests(Base):
         doc = self.load(path)
         self.assertEqual(
             doc["hooks"]["SessionStart"][0]["hooks"][0]["command"],
-            "%s hook --platform minimax" % os.path.join(self.home, ".local", "bin", "platform-letter"),
+            "%s hook --platform minimax" % self.launcher(),
         )
         # Nothing is left to do, and a second pass leaves the file exactly as it is.
         with open(path) as fh:
