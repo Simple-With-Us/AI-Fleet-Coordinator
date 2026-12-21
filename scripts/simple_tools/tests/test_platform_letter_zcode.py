@@ -1020,6 +1020,81 @@ class Install(Base):
         self.assertNotIn("SessionStart", hooks["events"])
         self.assertIs(hooks["enabled"], True)
 
+    def test_an_unnamed_switch_is_never_turned_on_over_another_tools_hook(self) -> None:
+        # The case the review found (AFC-1068): no global switch, so nothing in the file runs, and a Stop handler
+        # another tool left there. Turning the switch on would start that handler, so nothing is written.
+        other = {"matcher": None, "hooks": [{"type": "command", "command": "/opt/other/stop-hook"}]}
+        self.write_hooks({"events": {"Stop": [other]}})
+        before = open(self.config, encoding="utf-8").read()
+        code, out = self.install("--location", "server")
+        self.assertEqual(code, 1)
+        answer = self.answer(out)
+        self.assertEqual(answer["refused"], "switch_unnamed_with_other_hooks")
+        self.assertEqual(answer["other_hooks"], {"Stop": 1})
+        self.assertIsNone(answer["enabled"])
+        self.assertEqual(open(self.config, encoding="utf-8").read(), before)
+        # the check names the same hooks, and a removal is never refused
+        code, out = self.install("--location", "server", "--check")
+        self.assertEqual(code, 1)
+        answer = self.answer(out)
+        self.assertEqual(answer["other_hooks"], {"Stop": 1})
+        self.assertIn("left it alone", answer["hooks_off"])
+        self.assertEqual(self.install("--remove")[0], 0)
+        # once the owner names the switch, the install goes through and the other hook is there as it was
+        doc = json.load(open(self.config))
+        doc["hooks"]["enabled"] = True
+        with open(self.config, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        code, out = self.install("--location", "server")
+        self.assertEqual(code, 0, out)
+        hooks = json.load(open(self.config))["hooks"]
+        self.assertIs(hooks["enabled"], True)
+        self.assertIn(other, hooks["events"]["Stop"])
+        self.assertEqual(self.install("--location", "server", "--check")[0], 0)
+
+    def test_a_hook_under_a_nonstandard_event_counts_as_well(self) -> None:
+        guard = {"matcher": "Bash", "hooks": [{"type": "command", "command": "/opt/other/guard"}]}
+        note = {"hooks": [{"type": "command", "command": "/opt/other/notify"}]}
+        self.write_hooks({"events": {"PreToolUse": [guard], "Notification": [note]}})
+        code, out = self.install("--location", "server")
+        self.assertEqual(code, 1)
+        self.assertEqual(self.answer(out)["other_hooks"], {"PreToolUse": 1, "Notification": 1})
+
+    def test_a_retired_hook_of_this_platform_is_no_other_tools_hook(self) -> None:
+        old = os.path.join(self.home, ".local/bin/zc-letter/platform-letter") + " hook --platform zcode --location server"
+        self.write_hooks({"events": {"Stop": [{"hooks": [{"type": "command", "command": old}]}]}})
+        code, out = self.install("--location", "server")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.answer(out)["changed"], ["SessionStart", "UserPromptSubmit", "Stop", "enabled"])
+        self.assertIs(json.load(open(self.config))["hooks"]["enabled"], True)
+
+    def test_a_global_false_stays_false_beside_another_tools_hook(self) -> None:
+        other = {"hooks": [{"type": "command", "command": "/opt/other/stop-hook"}]}
+        self.write_hooks({"enabled": False, "events": {"Stop": [other]}})
+        code, out = self.install("--location", "server")
+        self.assertEqual(code, 0, out)
+        self.assertIs(self.answer(out)["enabled"], False)
+        hooks = json.load(open(self.config))["hooks"]
+        self.assertIs(hooks["enabled"], False)
+        self.assertIn(other, hooks["events"]["Stop"])
+        code, out = self.install("--location", "server", "--check")
+        self.assertEqual(code, 1)
+        self.assertIs(self.answer(out)["enabled"], False)
+
+    def test_the_reconcile_never_turns_the_switch_on_over_another_tools_hook(self) -> None:
+        other = {"hooks": [{"type": "command", "command": "/opt/other/stop-hook"}]}
+        self.write_hooks({"events": {"Stop": [other]}})
+        before = open(self.config, encoding="utf-8").read()
+        done = PL.reconcile_hooks("zcode", self.env())
+        self.assertEqual(done.get("missing"), ["SessionStart", "UserPromptSubmit", "Stop"])
+        self.assertEqual(done["installed"].get("refused"), "switch_unnamed_with_other_hooks")
+        self.assertEqual(open(self.config, encoding="utf-8").read(), before)
+        # with no other hook in the file, the same reconcile adds the entries and turns the switch on
+        self.write_hooks({"events": {}})
+        done = PL.reconcile_hooks("zcode", self.env())
+        self.assertEqual(done["installed"]["changed"], ["SessionStart", "UserPromptSubmit", "Stop", "enabled"])
+        self.assertIs(json.load(open(self.config))["hooks"]["enabled"], True)
+
 
 class NoLetterTitles(Base):
     """The "??" title on ZCode, through the store writer (PR #1838 review):  the hook's own "??: Words" is replaced by
