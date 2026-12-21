@@ -8,11 +8,19 @@ stands still behind main with nothing but a log line (AFC-906).
 The behaviour is checked against a scratch runtime, a scratch published repository and a
 scratch ``HOME``:  the real runtime worktree, the real state directory and the real log are
 never touched, and no test run reaches the network.
+
+The same file covers how the public-source retrieval starts (one alternates entry and one
+ref at what the runtime already holds, never a local copy, AFC-1070) and what the job does
+with a smoke test that does not finish in time (it goes back and tries again, and does not
+remember a good revision as bad).
 """
 
 from __future__ import annotations
 
 import os
+import re
+import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -20,6 +28,30 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[2] / "simple-tools-runtime-sync.sh"
 PUBLIC_URL = "https://github.com/Simple-With-Us/AI-Fleet-Coordinator.git"
+# The one command a scratch runtime cannot run honestly, so a test may replace exactly it.
+SMOKE = (
+    "perl -e 'alarm 60; exec @ARGV' /opt/homebrew/bin/python3 "
+    '"$RUNTIME/scripts/simple-chat" --version'
+)
+
+
+def object_counts(repo: Path) -> dict[str, int]:
+    """What ``git count-objects -v`` says the repository holds itself, alternates aside."""
+    fields = dict(
+        line.split(": ", 1) for line in git("-C", str(repo), "count-objects", "-v", cwd=repo).splitlines()
+    )
+    return {key: int(fields[key]) for key in ("count", "in-pack")}
+
+
+def ref_value(repo: Path, ref: str) -> str:
+    """The id a ref names, or an empty string when the repository has no such ref."""
+    result = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--verify", "-q", ref],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    return result.stdout.strip()
 
 
 def git(*arguments: str, cwd: Path) -> str:
@@ -53,17 +85,38 @@ def shell_branch(text: str, opener: str) -> tuple[str, str]:
     raise AssertionError("the branch that %r opens never closes" % opener)
 
 
+NESTED_FUNCTION = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\(\) \{$")
+
+
 def function_body(text: str, name: str) -> str:
-    """The body of a shell function, up to its closing brace or paren on a line of its own.
+    """The body of a shell function, up to its own closing brace or paren on a line of its own.
 
     A shell function body is not a branch, so it closes on `}` or `)` rather than on
-    `fi`;  a subshell function carries `(` in place of `{`.
+    `fi`;  a subshell function carries `(` in place of `{`.  A function defined inside this
+    one closes on a brace of its own too, and that one is not the outer function's:  the
+    body runs to the closer that matches the opener, nested functions whole.
     """
     start = text.index(f"{name}() ")
     lines = text[start:].splitlines()
+    opener = lines[0].rstrip()
+    if opener.endswith("{"):
+        closer = "}"
+    elif opener.endswith("("):
+        closer = ")"
+    else:
+        raise AssertionError("the function %s does not open on its own line" % name)
+    nested = 0
     for index, line in enumerate(lines[1:], start=1):
-        if line.strip() in ("}", ")"):
-            return "\n".join(lines[1:index])
+        stripped = line.strip()
+        if NESTED_FUNCTION.fullmatch(stripped):
+            nested += 1
+        elif stripped in ("}", ")"):
+            if nested and stripped == "}":
+                nested -= 1
+            elif stripped == closer:
+                return "\n".join(lines[1:index])
+            else:
+                raise AssertionError("the function %s closes on %r, not %r" % (name, stripped, closer))
     raise AssertionError("the function %s never closes" % name)
 
 
@@ -118,6 +171,12 @@ class ShellBranchTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             function_body("rgit() {\n  true\n", "rgit")
 
+    def test_a_function_defined_inside_another_does_not_close_it(self) -> None:
+        script = "outer() (\n  inner() {\n    true\n  }\n  after_inner\n)\n"
+        # The nested function's brace is not the outer function's, and it is not skipped either.
+        self.assertEqual(function_body(script, "outer"), "  inner() {\n    true\n  }\n  after_inner")
+        self.assertEqual(function_body(script, "inner"), "    true")
+
 
 class RuntimeSyncTransportTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -142,6 +201,7 @@ class RuntimeSyncTransportTests(unittest.TestCase):
         git("commit", "-q", "-m", "one", cwd=self.seed)
         git("remote", "add", "origin", str(self.origin), cwd=self.seed)
         git("push", "-q", "origin", "main", cwd=self.seed)
+        self.first = git("rev-parse", "HEAD", cwd=self.seed)
 
         # The runtime worktree the job updates.
         self.runtime = self.tmp / "runtime"
@@ -155,7 +215,7 @@ class RuntimeSyncTransportTests(unittest.TestCase):
         git("push", "-q", "origin", "main", cwd=self.seed)
         self.second = git("rev-parse", "HEAD", cwd=self.seed)
 
-    def run_sync(self) -> subprocess.CompletedProcess[str]:
+    def run_sync(self, script: Path = SCRIPT) -> subprocess.CompletedProcess[str]:
         environment = {
             "HOME": str(self.home),
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
@@ -163,12 +223,52 @@ class RuntimeSyncTransportTests(unittest.TestCase):
             "SIMPLE_TOOLS_RUNTIME_SYNC_LOG": str(self.log),
         }
         return subprocess.run(
-            ["bash", str(SCRIPT)],
+            ["bash", str(script)],
             capture_output=True,
             text=True,
             env=environment,
             timeout=180,
         )
+
+    def run_seed(
+        self, stage: Path, home: Path, runtime: Path | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        """The script's real ``seed_public_stage`` and ``rgit``, run against a scratch stage."""
+        text = SCRIPT.read_text(encoding="utf-8")
+        harness = self.tmp / "seed-harness.sh"
+        harness.write_text(
+            "set -u\n"
+            f"RUNTIME={shlex.quote(str(runtime or self.runtime))}\n"
+            "GIT_TIMEOUT=60\n"
+            "rgit() {\n" + function_body(text, "rgit") + "\n}\n"
+            "seed_public_stage() {\n" + function_body(text, "seed_public_stage") + "\n}\n"
+            f"seed_public_stage {shlex.quote(str(stage))} {shlex.quote(str(home))}\n",
+            encoding="utf-8",
+        )
+        return subprocess.run(
+            ["bash", str(harness)], capture_output=True, text=True, timeout=60
+        )
+
+    def new_stage(self, prefix: str) -> tuple[Path, Path]:
+        """A fresh bare stage and the empty HOME its isolated Git runs under."""
+        stage = self.tmp / f"{prefix}.git"
+        home = self.tmp / f"{prefix}-home"
+        home.mkdir()
+        git("init", "-q", "--bare", str(stage), cwd=self.tmp)
+        return stage, home
+
+    def script_with_smoke(self, replacement: str, name: str) -> Path:
+        """The real script with only its smoke-test command replaced.
+
+        The smoke test starts the real ``simple-chat``, which a scratch runtime does not
+        have, so a test swaps that one command for one that behaves as the step under test
+        does:  a run that outlasts its alarm, or one that fails outright.
+        """
+        text = SCRIPT.read_text(encoding="utf-8")
+        self.assertEqual(text.count(SMOKE), 1)
+        copy = self.tmp / f"sync-{name}.sh"
+        copy.write_text(text.replace(SMOKE, replacement), encoding="utf-8")
+        return copy
 
     def log_text(self) -> str:
         return self.log.read_text(encoding="utf-8") if self.log.exists() else ""
@@ -276,6 +376,154 @@ class RuntimeSyncTransportTests(unittest.TestCase):
             "-c core.hooksPath=/dev/null",
         ):
             self.assertIn(guard, body)
+
+    def test_the_public_source_retrieval_starts_from_the_runtime_without_a_local_copy(self) -> None:
+        text = SCRIPT.read_text(encoding="utf-8")
+        retrieval = function_body(text, "fetch_public_runtime")
+        self.assertIn('seed_public_stage "$stage/repo" "$stage/home" || true', retrieval)
+        self.assertNotIn("seed_local_objects", text)
+        seed = function_body(text, "seed_public_stage")
+        # The stage's own Git is as isolated here as it is for the retrieval itself.
+        for guard in (
+            "env -i HOME=",
+            "GIT_CONFIG_NOSYSTEM=1",
+            "GIT_CONFIG_GLOBAL=/dev/null",
+            "-c credential.helper=",
+            "-c core.hooksPath=/dev/null",
+        ):
+            self.assertIn(guard, seed)
+        # The runtime is only asked where its objects are and which commits it holds.
+        reads = [line.strip() for line in seed.splitlines() if re.search(r"\brgit\b", line)]
+        self.assertEqual(len(reads), 2)
+        for line in reads:
+            self.assertIn("rgit rev-parse", line)
+
+    def test_the_stage_starts_from_the_runtime_without_copying_its_objects(self) -> None:
+        """The finding this fixes:  the start of the retrieval must not be a local copy.
+
+        That copy packed and indexed everything reachable from the runtime's origin/main on
+        every run, about 14 seconds of CPU, which a job launchd starts at about 1% of a core
+        never finished inside its alarm (AFC-1070).
+        """
+        stage, home = self.new_stage("stage")
+
+        result = self.run_seed(stage, home)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # One ref at a commit the runtime already holds:  the "have" the retrieval starts from.
+        self.assertEqual(ref_value(stage, "refs/heads/approved-main"), self.first)
+        # Nothing was copied:  the stage's own object store is empty.
+        self.assertEqual(object_counts(stage), {"count": 0, "in-pack": 0})
+        # It reads the runtime's objects through one alternates entry instead.
+        objects = git(
+            "-C", str(self.runtime), "rev-parse", "--path-format=absolute", "--git-common-dir", cwd=self.tmp
+        ) + "/objects"
+        entry = (stage / "objects/info/alternates").read_text(encoding="utf-8").strip()
+        self.assertEqual(os.path.realpath(entry), os.path.realpath(objects))
+
+    def test_a_started_stage_carries_only_the_change_and_the_import_leaves_the_runtime_self_reliant(
+        self,
+    ) -> None:
+        stage, home = self.new_stage("stage")
+        self.assertEqual(self.run_seed(stage, home).returncode, 0)
+
+        # The published repository moved, and the retrieval into the stage carries the change.
+        git(
+            "-C", str(stage), "fetch", "-q", "--no-tags", "--no-recurse-submodules", str(self.origin),
+            "+refs/heads/main:refs/heads/approved-main", cwd=self.tmp,
+        )
+        self.assertEqual(ref_value(stage, "refs/heads/approved-main"), self.second)
+        change = git("rev-list", "--objects", self.second, "--not", self.first, cwd=self.seed).splitlines()
+        whole = git("rev-list", "--objects", self.second, cwd=self.seed).splitlines()
+        self.assertLess(len(change), len(whole))
+        held = object_counts(stage)
+        self.assertEqual(held["count"] + held["in-pack"], len(change))
+
+        # The import into the runtime is the local fetch it always was.  Afterwards the
+        # runtime holds the change itself:  it takes nothing from the stage, which is gone.
+        git(
+            "-C", str(self.runtime), "fetch", "-q", "--no-tags", "--no-recurse-submodules", str(stage),
+            "+refs/heads/approved-main:refs/remotes/origin/main", cwd=self.tmp,
+        )
+        self.assertEqual(ref_value(self.runtime, "refs/remotes/origin/main"), self.second)
+        self.assertFalse((self.runtime / ".git/objects/info/alternates").exists())
+        shutil.rmtree(stage)
+        held = git("-C", str(self.runtime), "rev-list", "--objects", self.second, cwd=self.tmp).splitlines()
+        self.assertEqual(len(held), len(whole))
+
+    def test_a_runtime_without_origin_main_starts_the_stage_from_its_head(self) -> None:
+        git("update-ref", "-d", "refs/remotes/origin/main", cwd=self.runtime)
+        stage, home = self.new_stage("stage")
+
+        result = self.run_seed(stage, home)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(ref_value(stage, "refs/heads/approved-main"), ref_value(self.runtime, "HEAD"))
+
+    def test_a_runtime_that_is_a_linked_worktree_starts_from_the_common_object_directory(self) -> None:
+        """The Mac's runtime is a linked worktree:  its objects are not under its own git directory."""
+        holder = self.tmp / "holder"
+        git("clone", "-q", str(self.origin), str(holder), cwd=self.tmp)
+        worktree = self.tmp / "runtime-worktree"
+        git("-C", str(holder), "worktree", "add", "-q", "--detach", str(worktree), self.first, cwd=self.tmp)
+        stage, home = self.new_stage("stage")
+
+        result = self.run_seed(stage, home, runtime=worktree)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        entry = (stage / "objects/info/alternates").read_text(encoding="utf-8").strip()
+        self.assertEqual(os.path.realpath(entry), os.path.realpath(holder / ".git" / "objects"))
+        # The worktree is one commit behind what its repository already holds, and the
+        # stage starts from that newer commit:  more "have", less to carry.
+        self.assertEqual(ref_value(worktree, "HEAD"), self.first)
+        self.assertEqual(ref_value(stage, "refs/heads/approved-main"), self.second)
+
+    def test_a_runtime_that_cannot_be_read_leaves_the_stage_unseeded(self) -> None:
+        """A host with nothing to start from fetches the history once, as it always did."""
+        empty = self.tmp / "empty-runtime"
+        empty.mkdir()
+        stage, home = self.new_stage("stage")
+
+        result = self.run_seed(stage, home, runtime=empty)
+
+        self.assertEqual(result.returncode, 1)
+        self.assertFalse((stage / "objects/info/alternates").exists())
+        self.assertEqual(ref_value(stage, "refs/heads/approved-main"), "")
+
+    def test_a_smoke_test_that_does_not_finish_is_tried_again_and_not_remembered_as_bad(self) -> None:
+        """A run that outlasts its alarm says nothing about the code (AFC-1070).
+
+        The job launchd starts receives about 1% of a core on a busy Mac, and there even
+        ``--version`` can outlast the minute.  Remembering that as a bad revision would keep
+        a good one off the Mac until main moved again, and a non-zero exit is what the fleet
+        doctor reports about this job.
+        """
+        script = self.script_with_smoke("perl -e 'alarm 1; exec @ARGV' /bin/sleep 30", "alarm")
+
+        first_run = self.run_sync(script)
+        second_run = self.run_sync(script)
+
+        self.assertEqual(
+            (first_run.returncode, second_run.returncode), (0, 0), first_run.stderr + second_run.stderr
+        )
+        self.assertEqual(self.log_text().count("SMOKE-TIMEOUT"), 2)
+        self.assertNotIn("SMOKE-FAILED", self.log_text())
+        self.assertFalse((self.state / "runtime-sync.bad-sha").exists())
+        # Each run went back to the installed commit, after the retrieval itself had happened.
+        self.assertEqual(ref_value(self.runtime, "HEAD"), self.first)
+        self.assertEqual(ref_value(self.runtime, "refs/remotes/origin/main"), self.second)
+
+    def test_a_smoke_test_that_fails_is_still_remembered_as_bad(self) -> None:
+        script = self.script_with_smoke("false", "fails")
+
+        first_run = self.run_sync(script)
+        second_run = self.run_sync(script)
+
+        self.assertEqual((first_run.returncode, second_run.returncode), (1, 0))
+        self.assertEqual(self.log_text().count("SMOKE-FAILED"), 1)
+        bad = (self.state / "runtime-sync.bad-sha").read_text(encoding="utf-8").strip()
+        self.assertEqual(bad, self.second)
+        self.assertEqual(ref_value(self.runtime, "HEAD"), self.first)
 
     def test_the_script_parses(self) -> None:
         result = subprocess.run(

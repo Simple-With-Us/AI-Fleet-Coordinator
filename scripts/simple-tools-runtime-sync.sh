@@ -11,7 +11,8 @@
 #   2. if origin/main differs from the runtime HEAD AND the worktree has no tracked changes, checks out
 #      origin/main detached;
 #   3. smoke-tests the new code (`simple-chat --version`); on failure it goes back to the old commit and
-#      remembers the bad commit so it is not retried until origin/main moves again;
+#      remembers the bad commit so it is not retried until origin/main moves again.  A test that does not
+#      finish in time goes back too, and is tried again next run:  a starved run says nothing about the code.
 # The Mac listener (com.jay.operator) is retired (owner, Tue, Nov 10; AFC-836):  this sync
 # never kickstarts it.  The one listener, on the server, loads new code by its own deploy.
 # A dirty runtime worktree is logged and skipped.  It is never reset, cleaned or stashed.
@@ -90,6 +91,48 @@ content_on_main() {
   return 0
 }
 
+# Point a fresh bare stage at the objects this host already holds, instead of copying them.
+#
+# The stage is where the isolated network Git writes what it retrieves, and it needs a place
+# to start from so that the retrieval carries the change since the last run and not the
+# whole history.  That start used to be a local fetch into the stage, which packs and indexes
+# everything reachable from the runtime's origin/main on every run (about 62,000 objects and
+# 14 seconds of CPU on a Mac that holds the fleet tools).  With that Mac at a load of 220 on
+# December 21, 2026, the job launchd starts received about 1% of a core, so that copy ran
+# into its 60-second alarm twice on every run, the stage stayed empty, and the retrieval then
+# had to carry the whole history and ran into its own alarm (AFC-1070).  An alternates entry
+# costs no measurable CPU:  the stage reads the runtime's objects where they lie, and one ref
+# at a commit the runtime already holds is the "have" the retrieval negotiates from.
+#
+# Only objects are shared this way, and read-only:  the stage keeps its own configuration, and
+# the network Git still sees no host Git config, credential, agent, hook or proxy.  A host
+# whose runtime offers nothing the stage can read gets no starting point and fetches the
+# history once, as a fresh host always did.  1 means the stage could not be pointed at the
+# runtime at all;  either way the caller goes on to the retrieval.
+seed_public_stage() {
+  local stage_repo="$1" stage_home="$2" objects seed sha
+  stage_git() {
+    env -i HOME="$stage_home" PATH=/usr/bin:/bin:/usr/sbin:/sbin \
+      GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+      GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never \
+      perl -e 'alarm shift; exec @ARGV' 60 /usr/bin/git \
+      -c credential.helper= -c http.followRedirects=false \
+      -c protocol.allow=never -c protocol.https.allow=always \
+      -c core.hooksPath=/dev/null "$@"
+  }
+  objects="$(rgit rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/objects" || return 1
+  [ -d "$objects" ] || return 1
+  mkdir -p "$stage_repo/objects/info" || return 1
+  printf '%s\n' "$objects" > "$stage_repo/objects/info/alternates" || return 1
+  for seed in refs/remotes/origin/main HEAD; do
+    sha="$(rgit rev-parse --verify -q "${seed}^{commit}" 2>/dev/null)" || continue
+    # A commit the stage cannot read through the alternates entry is no "have" at all.
+    stage_git -C "$stage_repo" cat-file -e "${sha}^{commit}" 2>/dev/null || continue
+    stage_git -C "$stage_repo" update-ref refs/heads/approved-main "$sha" 2>/dev/null && return 0
+  done
+  return 0
+}
+
 # Retrieve exactly one approved public repository/ref in an isolated bare repo.
 # Public-source updater, approved by the owner Nov 18, 2026.  Network Git sees no host
 # Git config, credentials, SSH agent, hooks or proxy.  Import is local-only;  the runtime
@@ -109,22 +152,10 @@ fetch_public_runtime() (
       -c core.hooksPath=/dev/null "$@"
   }
   clean_git init --bare -q "$stage/repo" || exit 1
-  # Seed the stage with the objects this host already holds:  a local copy, with no network and
-  # no origin configuration consulted, so the retrieval below carries the change since the last
-  # run instead of the whole history.  A fresh host has nothing to seed and fetches the history
-  # once, as it did before.
-  seed_local_objects() {
-    env -i HOME="$stage/home" PATH=/usr/bin:/bin:/usr/sbin:/sbin \
-      GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
-      GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never \
-      perl -e 'alarm shift; exec @ARGV' 60 /usr/bin/git \
-      -c credential.helper= -c http.followRedirects=false \
-      -c protocol.allow=never -c protocol.file.allow=always -c protocol.https.allow=always \
-      -c core.hooksPath=/dev/null \
-      -C "$stage/repo" fetch --no-tags --no-recurse-submodules -q "$RUNTIME" \
-      "$1":refs/heads/approved-main >/dev/null 2>&1
-  }
-  seed_local_objects +refs/remotes/origin/main || seed_local_objects +HEAD || true
+  # Start the stage from what this host already holds (see seed_public_stage), so the retrieval
+  # below carries the change since the last run.  A fresh host has nothing to start from and
+  # fetches the history once, as it did before.
+  seed_public_stage "$stage/repo" "$stage/home" || true
   clean_git -C "$stage/repo" fetch --no-tags --no-recurse-submodules -q \
     https://github.com/Simple-With-Us/AI-Fleet-Coordinator.git \
     +refs/heads/main:refs/heads/approved-main || exit 1
@@ -296,10 +327,20 @@ main() {
     exit 1
   fi
 
-  # Smoke test the new code before any restart can take the listener down with it.
-  if ! perl -e 'alarm 60; exec @ARGV' /opt/homebrew/bin/python3 "$RUNTIME/scripts/simple-chat" --version >/dev/null 2>&1; then
-    log "SMOKE-FAILED  simple-chat --version failed at ${new:0:7}; rolled back to ${old:0:7} and will not retry it"
+  # Smoke test the new code before any restart can take the listener down with it.  A run that
+  # did not finish (its alarm, 142) says nothing about the code:  on a busy Mac the job launchd
+  # starts can receive about 1% of a core, and there even `--version` can outlast the minute.
+  # That revision is tried again on the next run;  only a run that finished and failed is
+  # remembered as bad.
+  perl -e 'alarm 60; exec @ARGV' /opt/homebrew/bin/python3 "$RUNTIME/scripts/simple-chat" --version >/dev/null 2>&1
+  local smoke=$?
+  if [ "$smoke" -ne 0 ]; then
     rgit checkout -q --detach "$old" || log "ROLLBACK-FAILED  could not return to ${old:0:7}"
+    if [ "$smoke" -eq 142 ]; then
+      log "SMOKE-TIMEOUT  simple-chat --version did not finish in 60 seconds at ${new:0:7}; rolled back to ${old:0:7} and will try it again next run"
+      exit 0
+    fi
+    log "SMOKE-FAILED  simple-chat --version failed at ${new:0:7}; rolled back to ${old:0:7} and will not retry it"
     printf '%s\n' "$new" > "$BAD_FILE"
     exit 1
   fi
