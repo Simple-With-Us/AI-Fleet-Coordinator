@@ -65,7 +65,9 @@ struct PairingScanScreen: View {
                     case .checking:
                         ProgressView("Checking the camera")
                     case .ready:
-                        PairingScannerView { code in
+                        PairingScannerView(onUnavailable: {
+                            if camera == .ready { camera = .unavailable }
+                        }) { code in
                             guard camera == .ready else { return }
                             // Delivery stops the scanner before this callback, even
                             // when an interruption makes us discard the frame.
@@ -81,7 +83,12 @@ struct PairingScanScreen: View {
                     case .denied:
                         Text("Camera access is off.  Allow it in Settings or paste the code below.")
                     case .unavailable:
-                        Text("No camera is available.  Paste the code below.")
+                        Text("The camera couldn’t start.  Try again or paste the code below.")
+                        Button("Try Again") {
+                            camera = .idle
+                            Task { await prepareCamera() }
+                        }
+                            .accessibilityIdentifier("pairing.retry")
                     }
                 } footer: {
                     Text("Check the fingerprint from your Mac without connecting or sending the code.")
@@ -182,27 +189,32 @@ struct PairingScanScreen: View {
 /// The camera surface.  It scans QR codes with VisionKit's data scanner where that is
 /// available and falls back to an AVFoundation capture session with a metadata output.
 struct PairingScannerView: UIViewControllerRepresentable {
+    let onUnavailable: () -> Void
     /// Deliver only the first code from this scanner presentation.
     let onCode: (String) -> Void
 
     func makeUIViewController(context: Context) -> PairingScannerController {
         let controller = PairingScannerController()
+        controller.onUnavailable = onUnavailable
         controller.onCode = onCode
         return controller
     }
 
     func updateUIViewController(_ uiViewController: PairingScannerController, context: Context) {
+        uiViewController.onUnavailable = onUnavailable
         uiViewController.onCode = onCode
     }
 
     static func dismantleUIViewController(_ controller: PairingScannerController, coordinator: ()) {
         controller.onCode = nil
+        controller.onUnavailable = nil
         controller.stop()
     }
 }
 
 final class PairingScannerController: UIViewController {
 
+    var onUnavailable: (() -> Void)?
     var onCode: ((String) -> Void)?
 
     #if canImport(VisionKit)
@@ -292,6 +304,12 @@ final class PairingScannerController: UIViewController {
         onCode?(text)
     }
 
+    private func unavailable() {
+        guard isScanning else { return }
+        stop()
+        onUnavailable?()
+    }
+
     #if canImport(VisionKit)
     private func startDataScanner() {
         guard dataScanner == nil else { return }
@@ -305,7 +323,10 @@ final class PairingScannerController: UIViewController {
             isHighlightingEnabled: true
         )
         // A new delegate each start, so the code it already read never blocks a rescan.
-        let delegate = DataScannerDelegate { [weak self] text in
+        let delegate = DataScannerDelegate(onUnavailable: { [weak self, weak scanner] in
+            guard let self, let scanner, self.dataScanner === scanner else { return }
+            self.unavailable()
+        }) { [weak self] text in
             self?.deliver(text)
         }
         scanner.delegate = delegate
@@ -316,7 +337,11 @@ final class PairingScannerController: UIViewController {
         scanner.didMove(toParent: self)
         dataScanner = scanner
         dataScannerDelegate = delegate
-        try? scanner.startScanning()
+        do {
+            try scanner.startScanning()
+        } catch {
+            unavailable()
+        }
     }
     #endif
 
@@ -329,15 +354,27 @@ final class PairingScannerController: UIViewController {
         }
         guard let device = AVCaptureDevice.default(for: .video),
               let input = try? AVCaptureDeviceInput(device: device),
-              session.canAddInput(input) else { return }
+              session.canAddInput(input) else {
+            unavailable()
+            return
+        }
         session.beginConfiguration()
         session.addInput(input)
         let output = AVCaptureMetadataOutput()
         guard session.canAddOutput(output) else {
+            session.removeInput(input)
             session.commitConfiguration()
+            unavailable()
             return
         }
         session.addOutput(output)
+        guard output.availableMetadataObjectTypes.contains(.qr) else {
+            session.removeOutput(output)
+            session.removeInput(input)
+            session.commitConfiguration()
+            unavailable()
+            return
+        }
         output.setMetadataObjectsDelegate(self, queue: .main)
         output.metadataObjectTypes = [.qr]
         session.commitConfiguration()
@@ -380,13 +417,15 @@ extension PairingScannerController: AVCaptureMetadataOutputObjectsDelegate {
 @MainActor
 private final class DataScannerDelegate: NSObject, DataScannerViewControllerDelegate {
 
+    private let onUnavailable: () -> Void
     private let onText: (String) -> Void
     /// The last code handed to the parser; a repeat of the same code is dropped so one
     /// code in view is parsed once.  The controller makes a new delegate on every start,
     /// so this never blocks a rescan of the same code.
     private var lastText: String?
 
-    init(onText: @escaping (String) -> Void) {
+    init(onUnavailable: @escaping () -> Void, onText: @escaping (String) -> Void) {
+        self.onUnavailable = onUnavailable
         self.onText = onText
     }
 
@@ -419,6 +458,8 @@ private final class DataScannerDelegate: NSObject, DataScannerViewControllerDele
     func dataScanner(
         _ dataScanner: DataScannerViewController,
         becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable
-    ) {}
+    ) {
+        onUnavailable()
+    }
 }
 #endif
