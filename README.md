@@ -22,6 +22,7 @@ Muster’s Apps & Work view with a sample review, claim, and Mac task lane. The 
 | Component | Purpose | Start Here |
 | --- | --- | --- |
 | Muster | Native SwiftUI macOS 14+ fleet administration, with Mac and server views | [App, Prerequisites, And Build Instructions](muster/README.md) |
+| Muster For iPhone And iPad | Companion source with sample reports, searchable activity, and a widget preview; not a public install or live control surface | [Companion Scope And Builds](muster-ios/README.md) |
 | Fleet Tools | Shared CLI and MCP tools for coordination, work tracking, notes, recall, and artifacts | [Fleet Tools Manual](FLEET-PROTOCOL.md) · [Tool Guide](docs/protocols/simple-tools-guide.md) |
 | GitHub Relay | Audited repository and pull request operations under each seat's approved identity | [Relay](git-relay/README.md) |
 | Fleet Configuration | App and seat registries, configuration checks, and isolated task lanes | [App Registry](fleet-apps.json) · [Seat Registry](fleet-seats.json) · [Lane Map](docs/protocols/lane-map.md) |
@@ -29,6 +30,16 @@ Muster’s Apps & Work view with a sample review, claim, and Mac task lane. The 
 | Onboarding And Skills | Shared procedures for joining the fleet and carrying work through review | [New App](docs/ONBOARDING-NEW-APP.md) · [New Seat](docs/ONBOARDING-NEW-AGENT.md) · [Skills](docs/fleet-skills/README-add-in-app.md) |
 
 Muster administers the fleet.  Individual products, including [BotFleet](https://github.com/Simple-With-Us/BotFleet), keep their own product controls and remain separate applications.
+
+## From Work Intake To Fleet Health
+
+1. **Track And Hand Off Work.** Claim an issue, keep the discussion and decisions in its work thread, and record the result for the next person or agent.
+2. **Keep Concurrent Changes Separate.** Use a task branch and worktree, then review the change through a pull request. The GitHub relay records repository and review operations under the authorized identity.
+3. **Coordinate Sessions Across Platforms.** Shared tools cover session registration, assignments, follow-ups, and shared notes and artifacts. The same workflow can span supported coding platforms.
+4. **Check Configuration And Health.** Compare seat setup with the fleet rules, inspect report freshness and worker status, and use [Muster](muster/README.md) to review a supported action plan before confirming it.
+5. **Follow Public Work.** Read the public digest or subscribe to its calendars for public repository activity. The feed does not include private work.
+
+The [Simple With Us project page](https://simplewithus.com/ai-fleet-coordinator/) explains how these parts fit together, and the [Muster product page](https://simplewithus.com/muster/) covers the Mac app and companion source.
 
 ## Coordination Today
 
