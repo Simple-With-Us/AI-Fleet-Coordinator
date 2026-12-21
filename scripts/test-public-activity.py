@@ -104,6 +104,34 @@ class PublicActivityTests(unittest.TestCase):
         self.assertEqual(digest.DEFAULT_REPOS, PUBLIC_REPOS)
         self.assertEqual(agent_calendar.DEFAULT_REPOS, PUBLIC_REPOS)
 
+    def test_expanded_activity_loads_repo_and_agent_logos_without_scrolling(self) -> None:
+        def item(repo: str, number: int) -> dict[str, object]:
+            return {
+                "repo": repo,
+                "number": number,
+                "title": "[ECHO] Activity row",
+                "url": f"https://github.com/Simple-With-Us/{repo}/pull/{number}",
+            }
+
+        newest = date(2026, 12, 21)
+        previous = date(2026, 12, 20)
+        page = digest.build_html(
+            [
+                digest.DayBucket(day=newest, merged_prs=[item("Personal-Site", 325)]),
+                digest.DayBucket(day=previous, merged_prs=[item("Simple-With-Us", 129)]),
+            ],
+            datetime(2026, 12, 21, 20, tzinfo=UTC),
+            ZoneInfo("America/Chicago"),
+            "https://example.com",
+        )
+        current = page.split(f'<section class="day" id="{newest}">', 1)[1].split("</section>")[0]
+        history = page.split(f'<details class="day" id="{previous}">', 1)[1].split("</details>")[0]
+        for filename in ("app-ps.png", "instinct.png"):
+            self.assertRegex(current, rf'<img[^>]+/{re.escape(filename)}"[^>]+loading="eager"')
+        for filename in ("app-swu.png", "instinct.png"):
+            self.assertRegex(history, rf'<img[^>]+/{re.escape(filename)}"[^>]+loading="lazy"')
+        self.assertNotIn("content-visibility: auto", page)
+
     def test_live_seats_render_attribution_without_missing_marks(self) -> None:
         registry = json.loads((Path(__file__).resolve().parents[1] / "fleet-apps.json").read_text())
         for seat in registry["seats"]:
@@ -345,7 +373,7 @@ class PublicActivityTests(unittest.TestCase):
         self.assertIn(pr["url"], rendered[0])
         self.assertIn(pr["url"], rendered[1])
 
-    def test_html_day_cards_use_content_visibility_and_details_for_older_days(self) -> None:
+    def test_html_day_cards_use_native_details_for_older_days(self) -> None:
         days = [
             digest.DayBucket(
                 day=date(2026, 9, 27),
@@ -378,7 +406,6 @@ class PublicActivityTests(unittest.TestCase):
             ZoneInfo("America/Chicago"),
             "https://example.com",
         )
-        self.assertIn("content-visibility", rendered)
         self.assertIn("<details", rendered)
         # newest day stays a plain expanded section; older days collapse
         self.assertIn('<section class="day"', rendered)

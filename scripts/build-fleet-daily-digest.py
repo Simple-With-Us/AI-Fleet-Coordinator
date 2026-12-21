@@ -1223,12 +1223,13 @@ def logo_file(slug: str) -> str:
     return ""
 
 
-def agent_icons_html(agents: list[str]) -> str:
+def agent_icons_html(agents: list[str], *, eager: bool = False) -> str:
     """White-tile logo chips; title attribute keeps accessible name."""
     if not agents:
         return ""
     parts: list[str] = []
     labels: list[str] = []
+    loading = "eager" if eager else "lazy"
     for slug in agents:
         label = _agent_label(slug)
         labels.append(label)
@@ -1240,7 +1241,7 @@ def agent_icons_html(agents: list[str]) -> str:
         src = html.escape(f"agent-logos/{filename}")
         parts.append(
             f'<span class="agent" title="{lab}">'
-            f'<img src="{src}" alt="{lab}" width="14" height="14" loading="lazy" decoding="async" />'
+            f'<img src="{src}" alt="{lab}" width="14" height="14" loading="{loading}" decoding="async" />'
             f"</span>"
         )
     aria = html.escape(", ".join(labels))
@@ -1443,11 +1444,13 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
         url: str = "",
         extra_agents: list[str] | None = None,
         state_note: str = "",
+        eager_logos: bool = False,
     ) -> str:
         title_agents, clean = extract_agents_and_clean(title_raw, repo)
         agents = _dedupe_slugs(title_agents + [str(s) for s in (extra_agents or []) if s])
         short, css = repo_badge(repo)
-        icons = agent_icons_html(agents)
+        icons = agent_icons_html(agents, eager=eager_logos)
+        loading = "eager" if eager_logos else "lazy"
         title_t = esc(clean)
         app_icon = REPO_APP_ICON.get(repo)
         if app_icon:
@@ -1455,7 +1458,7 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
             repo_html = (
                 f'<span class="repo repo-with-icon repo-icon-only {esc(css)}" title="{esc(repo)}">'
                 f'<img class="repo-app-icon" src="{esc(app_icon)}" alt="{esc(repo)}" '
-                f'width="16" height="16" loading="lazy" decoding="async" /></span>'
+                f'width="16" height="16" loading="{loading}" decoding="async" /></span>'
             )
         else:
             repo_html = f'<span class="repo {esc(css)}" title="{esc(repo)}">{esc(short)}</span>'
@@ -1471,34 +1474,36 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
         body = f'<span class="item-body">{mid}{title_t}{state_html}</span>'
         return f"<li>{lead}{body}</li>"
 
+    def list_block(title: str, items: list[dict[str, Any]], kind: str, *, eager_logos: bool) -> str:
+        if not items:
+            return ""
+        rows = [
+            item_row(
+                str(p.get("repo") or ""),
+                str(p.get("title") or ""),
+                number=p.get("number"),
+                identifier=str(p.get("identifier") or ""),
+                url=str(p.get("url") or ""),
+                extra_agents=p.get("agents"),
+                state_note=_issue_state_note(p) if kind == "closed" else "",
+                eager_logos=eager_logos,
+            )
+            for p in items
+        ]
+        return f'<h3>{esc(title)}</h3><ul class="{kind}">' + "".join(rows) + "</ul>"
+
     sections: list[str] = []
     first = True
     for day in days:
         if day.is_empty():
             continue
-        blocks: list[str] = []
-
-        def list_block(title: str, items: list[dict[str, Any]], kind: str) -> None:
-            if not items:
-                return
-            lis = [
-                item_row(
-                    str(p.get("repo") or ""),
-                    str(p.get("title") or ""),
-                    number=p.get("number"),
-                    identifier=str(p.get("identifier") or ""),
-                    url=str(p.get("url") or ""),
-                    extra_agents=p.get("agents"),
-                    state_note=_issue_state_note(p) if kind == "closed" else "",
-                )
-                for p in items
-            ]
-            blocks.append(f'<h3>{esc(title)}</h3><ul class="{kind}">' + "".join(lis) + "</ul>")
-
-        list_block("Merged PRs", day.merged_prs, "prs")
-        list_block("Issues closed", day.issues_closed, "closed")
-        list_block("Issues opened", day.issues_opened, "opened")
-
+        # Start the expanded day's image requests before the reader scrolls.
+        # Dates behind a disclosure still defer their row images.
+        blocks = (
+            list_block("Merged PRs", day.merged_prs, "prs", eager_logos=first),
+            list_block("Issues closed", day.issues_closed, "closed", eager_logos=first),
+            list_block("Issues opened", day.issues_opened, "opened", eager_logos=first),
+        )
         day_label = esc(_format_day_heading(day.day))
         if first:
             first = False
@@ -1581,8 +1586,6 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
       padding: 1rem 1.15rem 1.15rem;
       margin-bottom: 1rem;
       box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-      content-visibility: auto;
-      contain-intrinsic-size: auto 40rem;
     }}
     details.day > summary {{ cursor: pointer; }}
     .meta {{ color: var(--muted); font-size: 0.9rem; margin: 0 0 0.5rem; }}
