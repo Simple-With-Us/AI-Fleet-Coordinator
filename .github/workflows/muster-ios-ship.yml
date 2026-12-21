@@ -14,7 +14,7 @@ name: Muster iOS TestFlight Ship (Manual)
 # which this repository bans):
 #   1. checks out the full history, because the What to Test notes read the commit range
 #      since the last ship;
-#   2. generates the device project:  xcodegen generate --spec project-device.yml, which
+#   2. generates the device project:  xcodegen generate --spec project-testflight.yml, which
 #      carries the device bundle identifiers and iphoneos;
 #   3. archives and exports with scripts/ios-fleet/ship-testflight.sh, and uploads through
 #      that same script unless the export_only input is true;
@@ -165,16 +165,28 @@ jobs:
           fi
           xcodegen --version
 
-      # The device spec includes project.yml and overrides the app and widget targets with
-      # the device identifiers and iphoneos.  The ship script is called with
+      # The TestFlight spec inherits the device identifiers and entitlements, and clears
+      # the default development identity only for Release.  The ship script is called with
       # --skip-xcodegen so it never regenerates the simulator project over it.
       - name: Generate The Device Project
         if: steps.gate.outputs.should_ship == '1'
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE/muster-ios"
-          xcodegen generate --spec project-device.yml
+          xcodegen generate --spec project-testflight.yml
           test -d MusterIOSDevice.xcodeproj
+          for target in MusterIOS MusterWidgets; do
+            settings="$RUNNER_TEMP/$target-release-settings.txt"
+            xcodebuild -project MusterIOSDevice.xcodeproj -target "$target" \
+              -configuration Release -sdk iphoneos -showBuildSettings > "$settings"
+            for key in CODE_SIGNING_ALLOWED CODE_SIGNING_REQUIRED; do
+              grep -Eq "^[[:space:]]*$key = YES$" "$settings"
+            done
+            if grep -Eq '^[[:space:]]*CODE_SIGN_IDENTITY = .+' "$settings"; then
+              printf '::error::%s must let Xcode select the signing identity.\n' "$target"
+              exit 1
+            fi
+          done
 
       # Reads Infisical and writes the five names to the job environment, masked.  Any
       # missing token, project id or value fails here:  before Xcode and before any upload.
