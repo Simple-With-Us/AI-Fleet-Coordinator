@@ -10,7 +10,9 @@ settings:
 
 targets:
   MusterIOS:
-    dependencies:
+    # XcodeGen appends included arrays by default.  Replace the simulator list so
+    # only provisioned extensions enter the device archive.
+    dependencies:REPLACE:
       - package: MusterKit
         product: MusterKit
       - package: MusterKit
