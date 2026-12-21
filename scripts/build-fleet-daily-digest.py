@@ -1520,25 +1520,39 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
 
     body = "\n".join(sections) if sections else "<p>No activity in the lookback window.</p>"
 
+    # Mirror Personal-Site's primary navigation and light editorial tokens.
+    # Keep URLs canonical so the same generated page works on either host.
+    nav_links = (
+        '<a href="https://jays.services/">Home</a>'
+        '<a href="https://jays.services/#about">About</a>'
+        '<a href="https://jays.services/#work">Work</a>'
+        '<a href="https://jays.services/#apps">Apps</a>'
+        '<a href="https://activity.jays.services/" aria-current="page">Activity</a>'
+    )
+
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="light" />
-  <title>Jay's Daily Log</title>
+  <title>Activity | Jay Wedgeworth</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&amp;display=swap" />
   <link rel="icon" type="image/png" href="agent-logos/app-afc.png" />
   <link rel="icon" type="image/webp" href="agent-logos/app-afc-dark.webp" media="(prefers-color-scheme: dark)" />
   <style>
     :root {{
       color-scheme: only light;
-      --bg: #f4f6f9;
+      --bg: #fafafa;
+      --subtle: #f1f1f3;
       --card: #ffffff;
-      --text: #1a2332;
-      --muted: #5b6b82;
-      --accent: #0f766e;
-      --link: #0369a1;
-      --border: #e2e8f0;
+      --text: #141417;
+      --muted: #52525b;
+      --accent: #18181b;
+      --link: #2563eb;
+      --border: #e4e4e7;
       --st: #2563eb;
       --ct: #7c3aed;
       --um: #c2410c;
@@ -1558,15 +1572,76 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
     * {{ box-sizing: border-box; }}
     body {{
       margin: 0;
-      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      font-family: "Lato", ui-sans-serif, system-ui, -apple-system, sans-serif;
       background: var(--bg);
       color: var(--text);
       line-height: 1.5;
-      padding: 1.5rem clamp(1rem, 4vw, 2.5rem) 3rem;
-      max-width: 54rem;
-      margin-inline: auto;
     }}
-    h1 {{ font-size: 1.6rem; margin: 0 0 0.35rem; letter-spacing: -0.02em; color: #0f172a; }}
+    .site-header {{
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      border-bottom: 1px solid var(--border);
+      background: rgb(250 250 250 / 95%);
+      backdrop-filter: blur(12px);
+    }}
+    .site-frame {{ max-width: 64rem; margin-inline: auto; padding-inline: 1rem; }}
+    .site-header-inner {{ display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 4rem; }}
+    .site-brand {{
+      color: var(--text);
+      font-size: clamp(1.35rem, 6vw, 2.05rem);
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      font-weight: 700;
+    }}
+    .site-brand:not(:hover), .site-nav a:not(:hover) {{ text-decoration-color: transparent; }}
+    .site-nav {{ display: flex; align-items: center; gap: 0.25rem; }}
+    .site-nav a, .site-menu summary {{
+      display: inline-flex;
+      min-height: 44px;
+      align-items: center;
+      padding: 0 0.75rem;
+      border-radius: 8px;
+      color: var(--muted);
+      font-size: 0.875rem;
+    }}
+    .site-nav a:hover, .site-nav [aria-current], .site-menu summary:hover {{
+      background: var(--subtle);
+      color: var(--text);
+    }}
+    .site-nav [aria-current] {{ font-weight: 700; }}
+    .desktop-nav {{ display: none; }}
+    .site-menu {{ position: relative; flex: none; }}
+    .site-menu summary {{ cursor: pointer; list-style: none; }}
+    .site-menu summary::-webkit-details-marker {{ display: none; }}
+    .site-menu[open] .site-nav {{
+      position: absolute;
+      top: calc(100% + 0.35rem);
+      right: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      width: min(14rem, calc(100vw - 2rem));
+      padding: 0.25rem;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgb(15 23 42 / 8%);
+    }}
+    .site-menu summary:focus-visible {{ outline: 2px solid var(--link); outline-offset: 3px; }}
+    .skip-link {{ position: absolute; clip-path: inset(50%); }}
+    .skip-link:focus {{ z-index: 20; top: 0.5rem; left: 1rem; clip-path: none; background: var(--card); padding: 0.5rem; }}
+    .activity-main {{ padding-block: 2rem 3rem; scroll-margin-top: 5rem; }}
+    .eyebrow {{ color: #71717a; font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; margin: 0 0 0.5rem; }}
+    @media (min-width: 768px) {{
+      .site-frame {{ padding-inline: 1.5rem; }}
+      .site-header-inner {{ min-height: 4.25rem; }}
+      .site-brand {{ font-size: 2.35rem; }}
+      .desktop-nav {{ display: flex; }}
+      .site-menu {{ display: none; }}
+      .activity-main {{ padding-top: 2.5rem; }}
+    }}
+    h1 {{ font-size: clamp(1.875rem, 4vw, 2.5rem); margin: 0 0 0.35rem; letter-spacing: -0.03em; line-height: 1.15; }}
     h2 {{ font-size: 1.2rem; margin: 0 0 0.35rem; color: var(--accent); }}
     h3 {{ font-size: 0.8rem; margin: 1rem 0 0.4rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }}
     .lede {{ color: var(--muted); margin: 0 0 2rem; }}
@@ -1577,7 +1652,7 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
     .day {{
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 16px;
       padding: 1rem 1.15rem 1.15rem;
       margin-bottom: 1rem;
       box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
@@ -1598,7 +1673,7 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
       gap: 0.35rem 0.55rem;
       line-height: 1.4;
     }}
-    li:nth-child(even) {{ background: #f8fafc; }}
+    li:nth-child(even) {{ background: var(--bg); }}
     .item-lead {{
       display: inline-flex;
       flex-direction: column;
@@ -1731,6 +1806,19 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#activity-main">Skip to Content</a>
+  <header class="site-header">
+    <div class="site-frame site-header-inner">
+      <a class="site-brand" href="https://jays.services/">Jay Wedgeworth</a>
+      <nav class="site-nav desktop-nav" aria-label="Primary">{nav_links}</nav>
+      <details class="site-menu">
+        <summary>Menu</summary>
+        <nav class="site-nav" aria-label="Primary">{nav_links}</nav>
+      </details>
+    </div>
+  </header>
+  <main class="site-frame activity-main" id="activity-main" tabindex="-1">
+  <p class="eyebrow">Activity</p>
   <h1>Jay's Daily Log</h1>
   <p class="lede">{created_lede}</p>
   <div class="legend" aria-label="Legend">
@@ -1747,7 +1835,7 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
       </div>
     </div>
   </div>
-  <nav class="links">
+  <nav class="links" aria-label="Activity downloads">
     <a href="{md_href}">Markdown</a>
     <a href="{ics_daily}">ICS - daily</a>
     <a href="{ics_act}">ICS - per commit</a>
@@ -1761,6 +1849,7 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
     Calendar (From URL).
 
   </footer>
+  </main>
 </body>
 </html>
 """
