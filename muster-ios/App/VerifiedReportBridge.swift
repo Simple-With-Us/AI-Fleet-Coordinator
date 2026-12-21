@@ -10,6 +10,10 @@ import MusterRemote
 /// disconnected until an explicit, owner-approved transport establishes a session.
 @MainActor
 final class VerifiedReportBridge {
+    static let healthSources: [ReadingHost: Set<String>] = [
+        .server: ["server-status", "eavesdropper-status"],
+        .mac: ["place-summary", "fleet-services", "seat-activity", "mac-agents", "worker-health", "doctor-report"]
+    ]
 
     private var guardState: ReadingAdmissionGuard
     private(set) var currentHealthEnvelopes = [String: Data]()
@@ -63,17 +67,12 @@ final class VerifiedReportBridge {
             readingPrivateKey: readingPrivateKey,
             now: now
         )
-        if healthAndSeatsOnly {
-            switch (opened.host, opened.source) {
-            case (.server, "server-status"), (.server, "eavesdropper-status"),
-                 (.mac, "place-summary"), (.mac, "fleet-services"), (.mac, "seat-activity"):
-                break
-            default: throw PublishedReadingError.unsupported
-            }
+        if healthAndSeatsOnly && Self.healthSources[opened.host]?.contains(opened.source) != true {
+            throw PublishedReadingError.unsupported
         }
         let key = opened.host.rawValue + "|" + opened.source
         if restoring {
-            // These five sources each have a single, unpartitioned watermark.
+            // Each approved health source has a single, unpartitioned watermark.
             guard healthAndSeatsOnly,
                   guardState.exportState().highWaterMicroseconds[key + "|"] == opened.collectedAt.epochMicroseconds
             else { throw PublishedReadingError.superseded }

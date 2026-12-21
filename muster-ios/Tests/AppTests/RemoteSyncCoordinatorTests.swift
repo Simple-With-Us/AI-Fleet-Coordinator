@@ -20,12 +20,13 @@ final class RemoteSyncCoordinatorTests: XCTestCase {
     private let keys = DeviceKeyBundle.generate()
     private let owner = P256SigningKey()
     private let publisher = P256SigningKey()
+    private let macPublisher = P256SigningKey()
     private let timeText = "2026-12-17T12:00:00Z"
 
     private func list(executor: P256PublicKeySPKI?, previous: SignedTrustList? = nil,
                       closed: Bool = false) throws -> SignedTrustList {
         let services = try TrustListServices(keys: [
-            .macPublisher: nil, .macExecutor: nil, .macAgreement: nil,
+            .macPublisher: macPublisher.publicKey, .macExecutor: nil, .macAgreement: nil,
             .serverPublisher: publisher.publicKey, .serverExecutor: nil,
             .serverExecutorAgreement: executor, .serverHelper: nil
         ])
@@ -176,5 +177,36 @@ final class RemoteSyncCoordinatorTests: XCTestCase {
         let duplicate = try await next.pollEnvelopes(now: time.date)
         XCTAssertEqual(duplicate.readingsAccepted, 0)
         XCTAssertEqual(duplicate.rejectedCount, 2)
+    }
+
+    func testReadOnlyMacHealthSourcesAreBoundToMacPublisher() async throws {
+        let initial = try list(executor: nil)
+        let time = try XCTUnwrap(ReportTimestamp(text: timeText))
+        let reports = [
+            ("mac-agents", #"{"schemaVersion":1,"generatedAt":"\#(timeText)","agents":[]}"#),
+            ("worker-health", #"{"schemaVersion":1,"generatedAt":"\#(timeText)","workers":[]}"#),
+            ("doctor-report", #"{"generatedAt":"\#(timeText)","tools":[]}"#)
+        ]
+        var rows = [[String: Any]]()
+        for (source, payload) in reports {
+            for host in [ReadingHost.mac, .server] {
+                let envelope = try ReadingEnvelope.seal(
+                    host: host, source: source, schema: 1, collectedAt: time, publishedAt: time,
+                    trustListVersion: 1, recipients: [(keys.deviceId, keys.readingPublicKey)],
+                    plaintext: Array(payload.utf8), signingKey: host == .mac ? macPublisher : publisher
+                )
+                rows.append(["id": rows.count + 1, "created_at": timeText,
+                             "blob": try Data(envelope.encodedBytes()).base64EncodedString()])
+            }
+        }
+        let batch = try JSONSerialization.data(withJSONObject: ["envelopes": rows, "cursor": rows.count])
+        let (store, sync) = try await session(initial, executor: nil, responses: [
+            "/v1/envelopes/\(try keys.deviceId)": batch
+        ], healthAndSeatsOnly: true)
+        let summary = try await sync.pollEnvelopes(now: time.date)
+        XCTAssertEqual(summary.readingsAccepted, 3)
+        XCTAssertEqual(summary.rejectedCount, 3)
+        XCTAssertEqual(Set(sync.currentHealthEnvelopes.keys), Set(reports.map { "mac|" + $0.0 }))
+        XCTAssertEqual(store.snapshot.connection, .reported)
     }
 }

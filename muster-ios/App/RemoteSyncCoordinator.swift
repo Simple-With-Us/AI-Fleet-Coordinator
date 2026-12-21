@@ -250,7 +250,8 @@ final class RemoteSyncCoordinator {
     var currentHealthEnvelopes: [String: Data] { reportBridge.currentHealthEnvelopes }
 
     func restoreHealthEnvelopes(_ envelopes: [String: Data], now: Date = Date()) async throws {
-        guard healthAndSeatsOnly, envelopes.count <= 5 else { throw PublishedReadingError.unsupported }
+        let maximum = VerifiedReportBridge.healthSources.values.reduce(0) { $0 + $1.count }
+        guard healthAndSeatsOnly, envelopes.count <= maximum else { throw PublishedReadingError.unsupported }
         if envelopes.isEmpty { return }
         let key = try readingPrivateKeyProvider()
         for bytes in envelopes.values {
