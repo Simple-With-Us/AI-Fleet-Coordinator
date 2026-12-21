@@ -46,8 +46,36 @@ export async function asc(method, path, body, source = process.env) {
   }
 }
 
+const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
+
+function resource(value) {
+  return object(value) && typeof value.type === "string" && validId(value.id)
+    && (value.attributes === undefined || object(value.attributes))
+    && (value.relationships === undefined || object(value.relationships));
+}
+
+// These runner scripts execute with stock Node and no package installation.
+// Validate the JSON:API container before applying each endpoint's field checks.
+function envelope(response) {
+  requireValue(object(response) && !Object.hasOwn(response, "errors")
+    && (response.links === undefined || object(response.links))
+    && (response.meta === undefined || object(response.meta))
+    && (response.meta?.paging === undefined || object(response.meta.paging))
+    && (response.included === undefined ||
+        (Array.isArray(response.included) && response.included.every(resource))),
+  "Malformed App Store Connect response.");
+  return response;
+}
+
+export function createdResource(response, expectedType) {
+  const { data } = envelope(response);
+  requireValue(resource(data) && data.type === expectedType, "Unverified creation receipt.");
+  return data;
+}
+
 export function rows(response) {
-  requireValue(Array.isArray(response?.data) && !readNextCursor(response.links) && !response.errors,
+  envelope(response);
+  requireValue(Array.isArray(response.data) && response.data.every(resource) && !readNextCursor(response.links),
     "Incomplete App Store Connect collection.");
   const total = response.meta?.paging?.total;
   requireValue(total === undefined || total === response.data.length, "Incomplete App Store Connect collection count.");
@@ -59,8 +87,9 @@ export function validId(id) {
 }
 
 function linked(build, included, name, type) {
-  const relation = build.relationships?.[name]?.data;
-  requireValue(relation?.type === type && validId(relation.id), "Unverified build relationship.");
+  const link = build.relationships?.[name];
+  const relation = link?.data;
+  requireValue(object(link) && resource(relation) && relation.type === type, "Unverified build relationship.");
   const matches = included.filter(row => row?.type === type && row.id === relation.id);
   requireValue(matches.length === 1, "Missing or ambiguous build relationship.");
   return matches[0];

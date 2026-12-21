@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { isUnresolvedReference, listSecretsRaw } from "../infisical-fetch.mjs";
 import { SOURCES } from "./load-ship-secrets.mjs";
-import { appId, asc, readBuild, readEnglishNotes, requireValue, rows, validId, VerificationError } from "./muster-beta.mjs";
+import { appId, asc, createdResource, readBuild, readEnglishNotes, requireValue, rows, validId, VerificationError } from "./muster-beta.mjs";
 
 const groupName = "Muster Private External";
 const prerequisiteName = "Muster External Review Prerequisite";
@@ -144,9 +144,13 @@ export async function externalReview(mode, number, { api, standing, allowEmptyIn
     attempted.add(operation);
     const receipt = await api("POST", path, body);
     if (path === "/v1/betaGroups") {
-      requireValue(receipt?.data?.type === "betaGroups" && validId(receipt.data.id), "Unverified group creation receipt.");
-      if (needsInternal) prerequisiteId = receipt.data.id;
-      else groupId = receipt.data.id;
+      const created = createdResource(receipt, "betaGroups");
+      if (needsInternal) prerequisiteId = created.id;
+      else groupId = created.id;
+    } else if (path === "/v1/betaAppReviewSubmissions") {
+      createdResource(receipt, "betaAppReviewSubmissions");
+    } else {
+      requireValue(receipt === null, "Unexpected group assignment response.  Check status before retrying.");
     }
   }
 }

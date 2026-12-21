@@ -83,6 +83,9 @@ test("fills an existing empty row and preserves existing text without printing i
 
 test("rejects a wrong app, train, ambiguous build, malformed ID, expired or failed processing before write", async () => {
   for (const change of [
+    p => { p.meta = []; }, p => { p.meta = { paging: "bad" }; }, p => { p.errors = false; },
+    p => { p.included.push(null); }, p => { p.data[0].relationships = []; },
+    p => { p.data[0].attributes = []; }, p => { p.data[0].relationships.app.data = []; },
     p => { p.data.push(p.data[0]); }, p => { p.links = { next: "unexpected" }; },
     p => { p.data[0].id = "../other"; }, p => { p.data[0].attributes.version = "999"; },
     p => { p.included[0].attributes.bundleId = "other"; }, p => { p.included[1].attributes.version = "0.2.0"; },

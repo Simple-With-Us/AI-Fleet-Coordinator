@@ -142,6 +142,25 @@ test("rejects unsafe build, audience, tester list, notes, or submission before a
   }
 });
 
+test("malformed collection and mutation receipts halt before another audience write", async () => {
+  for (const [endpoint, body, count] of [
+    ["individualTesters", { data: [], included: [false] }, 0],
+    ["/v1/betaGroups", { data: { type: "betaGroups", id: "group" }, errors: [] }, 1],
+    ["relationships/builds", { data: [] }, 2],
+    ["/v1/betaAppReviewSubmissions", { data: { type: "builds", id: "build" } }, 3],
+  ]) {
+    const f = fixture();
+    const api = async (method, path, input) => {
+      const actual = await f.api(method, path, input);
+      if (method === "GET" && endpoint === "individualTesters" && path.includes(endpoint)) return body;
+      if (method === "POST" && path.endsWith(endpoint)) return body;
+      return actual;
+    };
+    await assert.rejects(externalReview("submit", number, { ...f, api }));
+    assert.equal(f.writes.length, count);
+  }
+});
+
 test("pagination is refused even when the first audience page looks safe", async () => {
   for (const fragment of ["individualTesters", "/apps/", "/betaTesters", "filter[builds]", "betaAppReviewSubmissions"]) {
     const f = fixture();
