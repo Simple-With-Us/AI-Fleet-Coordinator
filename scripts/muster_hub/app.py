@@ -19,6 +19,7 @@ import json
 import logging
 import math
 import re
+import secrets
 import threading
 import time
 import traceback
@@ -26,7 +27,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import audit
 from .config import ConfigError
-from .db import JOB_QUEUE_CLASSES, Database, DeliveryError, utc_now
+from .db import JOB_QUEUE_CLASSES, Database, DeliveryError, PairingError, utc_now
 
 DEVICE_ID_RE = re.compile(r"^d-[0-9a-f]{24}$")
 RECOVERABLE_ID_RE = re.compile(r"[0-9a-f]{32}")
@@ -40,6 +41,22 @@ MAX_JSON_NAME_CHARS = 256
 MAX_JSON_SCALAR_CHARS = 8_192
 RESULT_TOKEN_RE = re.compile(r"[0-9a-f]{64}")
 RESULT_TOKEN_HEADER = "X-Muster-Result-Token"
+PAIRING_TTL_SECONDS = 600
+PAIRING_BODY_BYTES = 2_048
+PAIRING_FIELDS = ("approvalKey", "requestKey", "readingKey", "notificationKey")
+P256_SPKI_PREFIX = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d03010703420004")
+NO_STORE = {"Cache-Control": "no-store"}
+PAIRING_SERVICE_ROUTES = frozenset(
+    (
+        "pairing_invites",
+        "pairing_pending",
+        "pairing_reviewed",
+        "trust_chains_latest",
+        "trust_chains_post",
+        "envelopes_post",
+    )
+)
+PUBLISHER_ROUTES = frozenset(("envelopes_post", "heartbeats_post", "trust_chains_latest"))
 JOB_CLASSES = ("read job", "change job")
 READ_REQUEST_CLASS = "read request"
 _WAKE_SLICE_SECONDS = 1.0
@@ -215,7 +232,18 @@ def _check_json_limits(text: str, opaque_field: str | None) -> None:
             raise ApiError(413, "payload_too_large")
 
 
-def _json_object(body: bytes, *, opaque_field: str | None = None) -> dict:
+def _unique_pairs(pairs: list[tuple[str, object]]) -> dict:
+    result: dict = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate key")
+        result[key] = value
+    return result
+
+
+def _json_object(
+    body: bytes, *, opaque_field: str | None = None, reject_duplicates: bool = False
+) -> dict:
     if not body:
         raise ApiError(400, "empty_body")
     try:
@@ -224,7 +252,7 @@ def _json_object(body: bytes, *, opaque_field: str | None = None) -> dict:
         raise ApiError(400, "bad_utf8") from None
     _check_json_limits(text, opaque_field)
     try:
-        parsed = json.loads(text)
+        parsed = json.loads(text, object_pairs_hook=_unique_pairs if reject_duplicates else None)
     except RecursionError:
         raise ApiError(413, "payload_too_large") from None
     except ValueError:
@@ -232,6 +260,53 @@ def _json_object(body: bytes, *, opaque_field: str | None = None) -> dict:
     if not isinstance(parsed, dict):
         raise ApiError(400, "not_an_object")
     return parsed
+
+
+def _canonical_base64url(value: object, size: int) -> bytes:
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", value):
+        raise ValueError("invalid base64url")
+    try:
+        decoded = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+    except binascii.Error:
+        raise ValueError("invalid base64url") from None
+    if len(decoded) != size or base64.urlsafe_b64encode(decoded).rstrip(b"=") != value.encode(
+        "ascii"
+    ):
+        raise ValueError("invalid base64url")
+    return decoded
+
+
+def _read_bearer_digest(token: str) -> bytes:
+    if len(token) != 43:
+        raise ValueError("invalid bearer")
+    _canonical_base64url(token, 32)
+    return hashlib.sha256(token.encode("ascii")).digest()
+
+
+def _pairing_record(payload: dict) -> tuple[dict, str, bytes]:
+    if set(payload) != {"device", "readTokenSHA256"}:
+        raise ApiError(400, "bad_pairing_record")
+    device = payload["device"]
+    if not isinstance(device, dict) or set(device) != {"deviceId", "name", *PAIRING_FIELDS}:
+        raise ApiError(400, "bad_pairing_record")
+    name = device["name"]
+    digest = payload["readTokenSHA256"]
+    if not isinstance(name, str) or not re.fullmatch(r"[ -~]{1,40}", name):
+        raise ApiError(400, "bad_pairing_record")
+    if not isinstance(digest, str) or not RESULT_TOKEN_RE.fullmatch(digest):
+        raise ApiError(400, "bad_pairing_record")
+    try:
+        keys = [_canonical_base64url(device[field], 91) for field in PAIRING_FIELDS]
+    except ValueError:
+        raise ApiError(400, "bad_pairing_record") from None
+    # Only check the wire shape here. The owner parses the actual public keys and
+    # compares the independent all-key fingerprint before issuing signed trust.
+    if any(not key.startswith(P256_SPKI_PREFIX) for key in keys) or len(set(keys)) != len(keys):
+        raise ApiError(400, "bad_pairing_record")
+    fingerprint = hashlib.sha256(keys[0]).hexdigest()
+    if device["deviceId"] != "d-" + fingerprint[:24]:
+        raise ApiError(400, "bad_pairing_record")
+    return device, fingerprint, bytes.fromhex(digest)
 
 
 def _b64_field(payload: dict, key: str) -> bytes:
@@ -321,6 +396,7 @@ class HubApp:
             started = time.perf_counter()
             self.waiters.wait(device_id, min(remaining, _WAKE_SLICE_SECONDS))
             wait_ms += int((time.perf_counter() - started) * 1000)
+            self._device_or_raise(device_id)
             rows = self.db.envelopes_since(device_id, since, MAX_ENVELOPES_PER_FETCH)
         cursor = rows[-1]["id"] if rows else since
         etag = f'"e{device_id}-{cursor}"'
@@ -560,6 +636,30 @@ class HubApp:
 
     # Devices (pairing registry).
 
+    def create_pairing_invite(self) -> dict:
+        now = int(time.time())
+        expires_at = now + PAIRING_TTL_SECONDS
+        token = secrets.token_urlsafe(32)
+        self.db.create_pairing_invite(_read_bearer_digest(token), now, expires_at)
+        expires_text = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(expires_at))
+        return {"pairingToken": token, "expiresAt": expires_text}
+
+    def redeem_pairing(self, invite_digest: bytes, payload: dict) -> dict:
+        device, fingerprint, read_digest = _pairing_record(payload)
+        if hmac.compare_digest(invite_digest, read_digest):
+            raise ApiError(400, "bad_pairing_record")
+        device_id = device["deviceId"]
+        self.db.redeem_pairing_invite(
+            invite_digest,
+            read_digest,
+            device_id,
+            fingerprint,
+            json.dumps(device, sort_keys=True, separators=(",", ":")),
+            int(time.time()),
+            utc_now(),
+        )
+        return {"ok": True, "deviceId": device_id}
+
     def add_device(self, payload: dict) -> dict:
         raw_id = payload.get("id")
         if not isinstance(raw_id, str) or not _valid_device_id(raw_id.strip()):
@@ -610,6 +710,10 @@ ROUTES = (
     ("POST", re.compile(r"^/v1/heartbeats$"), "heartbeats_post"),
     ("POST", re.compile(r"^/v1/trust-chains$"), "trust_chains_post"),
     ("GET", re.compile(r"^/v1/trust-chains/latest$"), "trust_chains_latest"),
+    ("POST", re.compile(r"^/v1/pairings/invites$"), "pairing_invites"),
+    ("POST", re.compile(r"^/v1/pairings/redeem$"), "pairing_redeem"),
+    ("GET", re.compile(r"^/v1/pairings/pending$"), "pairing_pending"),
+    ("POST", re.compile(r"^/v1/pairings/([^/]+)/reviewed$"), "pairing_reviewed"),
     ("POST", re.compile(r"^/v1/devices$"), "devices_post"),
     ("GET", re.compile(r"^/v1/devices$"), "devices_get"),
 )
@@ -660,6 +764,10 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
                 "payload_too_large": 413,
             }.get(code, 409)
             self._send_api_error(ApiError(status, code))
+        except PairingError as err:
+            code = str(err)
+            status = {"unauthorized": 401, "pairing_capacity": 429}.get(code, 409)
+            self._send_api_error(ApiError(status, code))
         except (BrokenPipeError, ConnectionResetError):
             self.close_connection = True
         except Exception as error:  # noqa: BLE001 - handle failures at the HTTP boundary
@@ -669,18 +777,48 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             )
             self._send_api_error(ApiError(500, "internal_error"))
 
-    def _authorized(self, name: str) -> None:
-        """Every route except /healthz needs the hub's bearer token.
-
-        The token rides the environment, injected by the deployment from
-        Infisical; a caller without it learns only that it is unauthorized.
-        """
+    def _authorize(self, name: str, match: re.Match) -> bytes | None:
+        """Operator bearer, scoped reading bearer or one-use invite on redemption."""
         if name == "healthz":
-            return
-        expected = "Bearer " + self.app.config.read_token
-        got = self.headers.get("Authorization", "")
-        if not hmac.compare_digest(got.encode("utf-8"), expected.encode("utf-8")):
+            return None
+        values = self.headers.get_all("Authorization", [])
+        if len(values) != 1:
             raise ApiError(401, "unauthorized")
+        got = values[0].encode("utf-8")
+        expected = "Bearer " + self.app.config.read_token
+        operator = hmac.compare_digest(got, expected.encode("utf-8"))
+        if operator and name != "pairing_redeem":
+            return None
+        for token, routes in (
+            (self.app.config.pairing_token, PAIRING_SERVICE_ROUTES),
+            (self.app.config.publisher_token, PUBLISHER_ROUTES),
+        ):
+            if token is not None and hmac.compare_digest(got, ("Bearer " + token).encode("utf-8")):
+                if name in routes:
+                    return None
+                raise ApiError(401, "unauthorized")
+        if (
+            not operator
+            and got.startswith(b"Bearer ")
+            and name
+            in {
+                "pairing_redeem",
+                "envelopes_get",
+                "trust_chains_latest",
+            }
+        ):
+            try:
+                digest = _read_bearer_digest(got[7:].decode("ascii"))
+            except ValueError:
+                raise ApiError(401, "unauthorized") from None
+            if name == "pairing_redeem":
+                return digest
+            device_id = self.app.db.read_binding_device(digest)
+            if device_id is not None and (
+                name == "trust_chains_latest" or match.group(1) == device_id
+            ):
+                return None
+        raise ApiError(401, "unauthorized")
 
     def _route(self, method: str) -> None:
         parsed = urlsplit(self.path)
@@ -694,14 +832,16 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             if route_method != method:
                 allowed.append(route_method)
                 continue
-            self._authorized(name)
-            self._handle(name, match, query)
+            invite_digest = self._authorize(name, match)
+            self._handle(name, match, query, invite_digest)
             return
         if allowed:
             raise ApiError(405, "method_not_allowed", allow=sorted(set(allowed)))
         raise ApiError(404, "not_found")
 
-    def _handle(self, name: str, match: re.Match, query: dict[str, list[str]]) -> None:
+    def _handle(
+        self, name: str, match: re.Match, query: dict[str, list[str]], invite_digest: bytes | None
+    ) -> None:
         app = self.app
         host = str(self.client_address[0])
         if name == "healthz":
@@ -715,6 +855,7 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             status, payload, headers = app.fetch_envelopes(
                 match.group(1), since, wait, self.headers.get("If-None-Match"), host
             )
+            headers.update(NO_STORE)
             if status == 304:
                 self._send_empty(304, headers)
             else:
@@ -761,10 +902,30 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(200, app.store_trust_chain(body, host))
         elif name == "trust_chains_latest":
             status, payload, headers = app.latest_trust_chain(self.headers.get("If-None-Match"))
+            headers.update(NO_STORE)
             if status == 304:
                 self._send_empty(304, headers)
             else:
                 self._send_json(status, payload, headers)
+        elif name == "pairing_invites":
+            body = self._read_body(maximum=PAIRING_BODY_BYTES)
+            if body and _json_object(body, reject_duplicates=True) != {}:
+                raise ApiError(400, "bad_pairing_invite")
+            self._send_json(200, app.create_pairing_invite(), NO_STORE)
+        elif name == "pairing_redeem":
+            if invite_digest is None:
+                raise ApiError(401, "unauthorized")
+            body = self._read_body(maximum=PAIRING_BODY_BYTES)
+            payload = _json_object(body, reject_duplicates=True)
+            self._send_json(200, app.redeem_pairing(invite_digest, payload), NO_STORE)
+        elif name == "pairing_pending":
+            devices = [json.loads(record) for record in app.db.pending_pairings()]
+            self._send_json(200, {"devices": devices}, NO_STORE)
+        elif name == "pairing_reviewed":
+            device_id = _required_device_id(match.group(1))
+            if not app.db.mark_pairing_reviewed(device_id):
+                raise ApiError(404, "unknown_pairing")
+            self._send_json(200, {"ok": True, "deviceId": device_id}, NO_STORE)
         elif name == "devices_post":
             payload = _json_object(self._read_body())
             self._send_json(200, app.add_device(payload))
@@ -779,7 +940,7 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             return None
         return hashlib.sha256(bytes.fromhex(values[0])).digest()
 
-    def _read_body(self) -> bytes:
+    def _read_body(self, *, maximum: int | None = None) -> bytes:
         if self.headers.get("Transfer-Encoding"):
             raise ApiError(400, "transfer_encoding_unsupported")
         raw_length = self.headers.get("Content-Length")
@@ -791,7 +952,8 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             raise ApiError(400, "bad_content_length") from None
         if length < 0:
             raise ApiError(400, "bad_content_length")
-        if length > self.app.config.max_body_bytes:
+        limit = self.app.config.max_body_bytes
+        if length > (limit if maximum is None else min(limit, maximum)):
             self.close_connection = True
             raise ApiError(413, "payload_too_large")
         body = self.rfile.read(length) if length else b""
@@ -820,7 +982,9 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
 
     def _send_api_error(self, err: ApiError) -> None:
         headers: dict[str, str] = {}
-        if self.path.startswith("/v1/recoverable-jobs"):
+        if self.path.startswith(
+            ("/v1/recoverable-jobs", "/v1/pairings/", "/v1/envelopes/", "/v1/trust-chains/")
+        ):
             headers["Cache-Control"] = "no-store"
         if err.allow:
             headers["Allow"] = ", ".join(err.allow)

@@ -19,6 +19,7 @@ Exercises every default-off component together inside an isolated temporary dire
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import pathlib
@@ -26,6 +27,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
 
 from cryptography.hazmat.primitives import serialization
@@ -42,10 +44,13 @@ from .. import (
     muster_pub,
     muster_pub_cli,
     muster_spool,
+    muster_spool_cli,
 )
 from ._vectors import test_private_key
 
 _FIXTURE_HUB_TOKEN = "fixture-e2e-hub-bearer-token-0123456789"
+_FIXTURE_PAIRING_TOKEN = "fixture-e2e-pairing-bearer"
+_FIXTURE_PUBLISHER_TOKEN = "fixture-e2e-publisher-bearer"
 
 
 def _write_pem_0600(path: str, key) -> None:
@@ -116,6 +121,180 @@ def _signed_trust_list_v1(
 
 
 class EndToEndPipelineTests(unittest.TestCase):
+    def test_scoped_pairing_and_unattended_publisher_bootstrap_from_owner_chain(self) -> None:
+        owner = test_private_key("read bridge owner")
+        publisher = test_private_key("read bridge publisher")
+        approval, request, reading, notification = [
+            test_private_key(f"read bridge phone {role}")
+            for role in ("approval", "request", "reading", "notification")
+        ]
+        device_id = "d-" + muster_pub.key_fingerprint(approval.public_key())[:24]
+        entry = _signed_trust_list_v1(
+            owner_key=owner,
+            server_pub_key=publisher,
+            server_exec_agreement_key=publisher,
+            server_helper_key=publisher,
+            device_id=device_id,
+            device_approval_key=approval,
+            device_request_key=request,
+            device_reading_key=reading,
+            device_notification_key=notification,
+        )
+        read_token = muster_pub.b64url_encode(os.urandom(32))
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg = hub_config.Config(
+                db_path=os.path.join(tmpdir, "hub.sqlite3"),
+                read_token=_FIXTURE_HUB_TOKEN,
+                bind_host="127.0.0.1",
+                bind_port=0,
+                pairing_token=_FIXTURE_PAIRING_TOKEN,
+                publisher_token=_FIXTURE_PUBLISHER_TOKEN,
+            )
+            database = hub_db.Database(cfg.db_path)
+            self.addCleanup(database.close)
+            server = hub_app.make_server(cfg, db=database)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            self.addCleanup(thread.join, 5)
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            url = f"http://127.0.0.1:{server.server_address[1]}"
+
+            def json_http(path, token, payload=None):
+                request = urllib.request.Request(
+                    url + path,
+                    data=None if payload is None else json.dumps(payload).encode(),
+                    headers={
+                        "Authorization": f"Bearer {token}",
+                        "Content-Type": "application/json",
+                    },
+                )
+                with urllib.request.urlopen(request, timeout=5) as response:
+                    return json.load(response)
+
+            owner_transport = hub_transport.HubTransport(
+                url, lambda: _FIXTURE_PAIRING_TOKEN, allow_loopback_http=True
+            )
+            invite = json_http("/v1/pairings/invites", _FIXTURE_PAIRING_TOKEN, {})
+            paired = json_http(
+                "/v1/pairings/redeem",
+                invite["pairingToken"],
+                {
+                    "device": entry["body"]["devices"][0],
+                    "readTokenSHA256": hashlib.sha256(read_token.encode()).hexdigest(),
+                },
+            )
+            self.assertEqual(paired, {"ok": True, "deviceId": device_id})
+            mailbox = f"/v1/envelopes/{device_id}"
+            self.assertEqual(json_http(mailbox, read_token)["envelopes"], [])
+            with self.assertRaises(urllib.error.HTTPError) as missing:
+                json_http("/v1/trust-chains/latest", read_token)
+            with missing.exception as error:
+                self.assertEqual(error.code, 404)
+
+            etc_dir = os.path.join(tmpdir, "etc")
+            os.mkdir(etc_dir, 0o755)
+            muster_agent_cli.install_pin(
+                etc_dir, _pub_b64url(owner.public_key()), root_uid=os.getuid()
+            )
+            spool_dir = os.path.join(tmpdir, "spool")
+            os.mkdir(spool_dir, 0o770)
+            os.chmod(spool_dir, 0o770)
+            status_path = pathlib.Path(tmpdir) / "server-status.json"
+            status_path.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "tool": "fleet-server-status",
+                        "generatedAt": "2026-12-19T05:10:00Z",
+                        "durationSeconds": 1.25,
+                        "hostMetrics": {"loadAverage": [1.25, 2.5, 3.75]},
+                        "processes": [
+                            {"name": "fixture", "cpuPercent": 5.2, "command": "private command"}
+                        ],
+                        "files": [{"path": "/private/config", "drift": "unknown"}],
+                        "services": [
+                            {"unit": "fixture.service", "scope": "user", "activeState": "active"}
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            status_path.chmod(0o600)
+            reduced_path = pathlib.Path(tmpdir) / "eavesdropper.json"
+            reduced_path.write_text(
+                json.dumps(
+                    {
+                        "schema": 1,
+                        "generated_at": "2026-12-19T05:10:00Z",
+                        "instance": "server",
+                        "seats": [
+                            {"seat": "CODEX", "connected": True, "message": "private chat text"}
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            reduced_path.chmod(0o600)
+            muster_spool_cli.stage_readings(spool_dir, str(status_path), str(reduced_path))
+            with muster_spool.Spool(spool_dir) as spool:
+                self.assertNotIn(b"private command", spool.read_bytes(muster_spool.SERVER_STATUS))
+                self.assertNotIn(
+                    b"private chat text", spool.read_bytes(muster_spool.EAVESDROPPER_STATUS)
+                )
+                spool.write_bytes(muster_spool.OPS_ALLOWLIST, b'{"rows":[]}')
+
+            pem = os.path.join(tmpdir, "publisher.pem")
+            _write_pem_0600(pem, publisher)
+            held = os.path.join(tmpdir, "held.json")
+            config = muster_pub_cli.PubCLIConfig(
+                url,
+                _FIXTURE_PUBLISHER_TOKEN,
+                "fixture-publisher",
+                spool_dir,
+                etc_dir,
+                held,
+                pem,
+                allow_loopback_http=True,
+                trust_root_uid=os.getuid(),
+            )
+            self.assertEqual(muster_pub_cli.run_once(config, read_bridge=True).readings, [])
+            self.assertFalse(os.path.exists(held))
+
+            chain = muster_pub.canonical_encode({"chain": [entry]})
+            owner_transport.store_trust_chain(chain)
+            self.assertEqual(
+                base64.b64decode(json_http("/v1/trust-chains/latest", read_token)["blob"]), chain
+            )
+            report = muster_pub_cli.run_once(config, read_bridge=True)
+            self.assertEqual(
+                [row["source"] for row in report.readings], ["server-status", "eavesdropper-status"]
+            )
+            self.assertEqual(muster_pub.read_stored_list(held), entry)
+            envelopes = json_http(mailbox, read_token)
+            actual = {}
+            for row in envelopes["envelopes"]:
+                envelope = muster_pub.canonical_parse(base64.b64decode(row["blob"]))
+                clear = muster_pub.open_reading(
+                    envelope, device_id, reading, publisher_key=publisher.public_key()
+                )
+                actual[envelope["source"]] = muster_pub.canonical_parse(clear)
+            self.assertEqual(actual["server-status"]["hostMetrics"]["loadAverage"], "1.25")
+            self.assertEqual(actual["server-status"]["processes"][0]["cpuPercent"], "5.2")
+            self.assertNotIn("files", actual["server-status"])
+            self.assertEqual(
+                actual["eavesdropper-status"]["seats"], [{"seat": "CODEX", "connected": True}]
+            )
+
+            wrong_entry = {**entry, "ownerSignature": "bad"}
+            owner_transport.store_trust_chain(muster_pub.canonical_encode({"chain": [wrong_entry]}))
+            with self.assertRaises(muster_pub.ChainRefused):
+                muster_pub_cli.run_once(config, read_bridge=True)
+            self.assertEqual(muster_pub.read_stored_list(held), entry)
+            self.assertEqual(
+                json_http(f"{mailbox}?since={envelopes['cursor']}", read_token)["envelopes"], []
+            )
+
     def test_spool_to_pub_to_hub_to_exec_roundtrip(self) -> None:
         owner_key = test_private_key("e2e owner")
         server_pub_key = test_private_key("e2e server publisher")
