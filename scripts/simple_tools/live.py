@@ -24,7 +24,6 @@ Python 3.11+, standard library only.
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import re
@@ -177,6 +176,7 @@ class locked:
         self.fd = -1
 
     def __enter__(self) -> locked:
+        import fcntl  # Only the Unix listener uses these locks.
         private_dir(os.path.dirname(self.path))
         self.thread_lock.acquire()
         try:
@@ -190,6 +190,8 @@ class locked:
         return self
 
     def __exit__(self, *exc: object) -> None:
+        import fcntl
+
         try:
             fcntl.flock(self.fd, fcntl.LOCK_UN)
         finally:
@@ -1046,6 +1048,8 @@ def reset_streak(paths: SeatPaths, lease_id: str, key: str) -> None:
 
 def watcher_alive(paths: SeatPaths, lease_id: str) -> bool:
     """True while a rewake watcher holds the lease's rewake lock."""
+    import fcntl
+
     path = paths.rewake_lock(lease_id)
     try:
         fd = os.open(path, os.O_RDWR)

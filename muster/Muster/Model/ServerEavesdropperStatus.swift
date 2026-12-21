@@ -1226,6 +1226,7 @@ extension ServerSeatSession {
         case "mac"?: return "The Mac"
         case "server"?: return "The server"
         case "cloud"?: return "The cloud"
+        case "aws"?: return "AWS"
         default: return EavesdropperStatusText.notReported
         }
     }

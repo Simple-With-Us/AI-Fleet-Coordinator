@@ -373,7 +373,10 @@ def codex_stored_title(payload: Mapping[str, Any], env: Mapping[str, str]) -> st
     thread = thread_row(env, codex_session_id(payload, env))
     if thread is None:
         return ""
-    return thread.name or PL.title_from_prompt(thread.first_message or thread.title)
+    if thread.name:
+        # A resume before the first prompt can read our own placeholder back.
+        return "" if PL.bare(thread.name) == PL.PLACEHOLDER else thread.name
+    return PL.title_from_prompt(thread.first_message or thread.title)
 
 
 # --------------------------------------------------------------------------------------------
@@ -392,6 +395,17 @@ class RpcRejected(RpcError):
         super().__init__(f"{method} failed (code {code})")
         self.method = method
         self.code = code
+
+
+def _available_bytes(fd: int) -> int:
+    import _winapi
+    import msvcrt
+
+    try:
+        available, _ = _winapi.PeekNamedPipe(msvcrt.get_osfhandle(fd), 0)
+    except OSError as exc:
+        raise RpcError("the app-server closed its output") from exc
+    return available
 
 
 class Rpc:
@@ -446,10 +460,19 @@ class Rpc:
             left = self.deadline - time.monotonic()
             if left <= 0:
                 raise RpcError("the app-server did not answer in time")
-            ready, _, _ = select.select([fd], [], [], min(left, 0.5))
-            if not ready:
-                continue
-            chunk = os.read(fd, 65536)
+            size = 65536
+            if sys.platform == "win32":
+                # select on Windows only supports sockets.  Peek without consuming
+                # or waiting past the RPC deadline, then read the available bytes.
+                size = min(size, _available_bytes(fd))
+                if not size:
+                    time.sleep(min(left, 0.01))
+                    continue
+            else:
+                ready, _, _ = select.select([fd], [], [], min(left, 0.5))
+                if not ready:
+                    continue
+            chunk = os.read(fd, size)
             if not chunk:
                 raise RpcError("the app-server closed its output")
             self.buf += chunk
@@ -584,7 +607,17 @@ def codex_binary(env: Mapping[str, str]) -> str:
     """The codex program to ask: CODEX_LETTER_BIN, else the PATH, else where Codex is usually installed."""
     named = _text(env.get(ENV_BIN))
     if named:
-        return named if os.access(named, os.X_OK) else ""
+        return named if (sys.platform != "win32" or os.path.isabs(named)) and os.access(named, os.X_OK) else ""
+    if sys.platform == "win32":
+        # A project may contain its own codex.exe.  Never implicitly search the
+        # working directory or a relative PATH entry from a trusted hook.
+        for directory in env.get("PATH", "").split(os.pathsep):
+            if os.path.isabs(directory):
+                for name in ("codex.exe", "codex.cmd"):
+                    candidate = os.path.join(directory, name)
+                    if os.path.isfile(candidate):
+                        return candidate
+        return ""
     found = shutil.which("codex", path=env.get("PATH") or os.defpath)
     if found:
         return found
@@ -728,6 +761,7 @@ SPEC = PL.PlatformSpec(
     seat=SEAT,
     source=SOURCE,
     display="Codex",
+    locations=PL.LOCATIONS,
     session_id=codex_session_id,
     parent_id=codex_parent,
     kind=codex_kind,
@@ -753,6 +787,10 @@ def codex_entry(command: str, timeout: int, event: str) -> dict[str, Any]:
     """One hook entry.  The command ends in `|| true`: Codex refuses a prompt when a hook exits 2 with a message on
     stderr, and the interpreter exits 2 when the script it is told to run is gone (a server rollback leaves the
     managed wrapper without its target), so no exit status of ours may reach Codex."""
+    if sys.platform == "win32":
+        # Windows does not have the POSIX "true" executable.  The hook entry point
+        # itself returns success on registration, configuration or import failure.
+        return PL.command_entry(command, timeout, event)
     return PL.command_entry(command + " || true", timeout, event)
 
 

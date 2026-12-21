@@ -144,7 +144,7 @@ _SEAT_TAG_PREFIX_RE = re.compile(
     r"|"
     r"(?:\s*\u2192[^\]]*)?\]"
     r"|"
-    r"(?P<thread>\s*:\s*[A-Za-z0-9]+(?:[.-]\d+[.-][MSC]))?"
+    r"(?P<thread>\s*:\s*[A-Za-z0-9]+(?:[.-]\d+[.-][MSCA]))?"
     r"(?:\s*[📁📂][^\]]*|\s*(?:\u2192|->)[^\]]*)?\]"
     r")"
     r"\s*"
@@ -154,7 +154,7 @@ _SEAT_TAG_PREFIX_RE = re.compile(
 _COMPACT_INTRO_RE = re.compile(
     r"^(?P<marker>(?:👀|:eyes:)\s*)?"
     r"\[(?P<seat>[A-Z0-9][A-Z0-9_-]*)"
-    r"(?P<thread>\s*:\s*[A-Za-z0-9]+(?:[.-]\d+[.-][MSC]))?"
+    r"(?P<thread>\s*:\s*[A-Za-z0-9]+(?:[.-]\d+[.-][MSCA]))?"
     r"(?:\s+[📁📂]|\s*(?=\u2192|->))(?P<after>[^\]]*)\]"
 )
 _FOLDER_TOKEN_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
@@ -904,7 +904,7 @@ def classify(message: Mapping[str, Any], me: SeatIdentity, ctx: Context) -> Clas
 
 #: The `thread` group of a compact intro whose letter is a pair:  `: XY.1.S` (or the legacy `XY-1-S`).
 #: Exactly two capitals:  `xy`, `XYZ` and a bare `: XY` are not a chat's letter here.
-_PAIR_THREAD_RE = re.compile(r"\s*:\s*([A-Z]{2})[.-]\d+[.-][MSC]")
+_PAIR_THREAD_RE = re.compile(r"\s*:\s*([A-Z]{2})[.-]\d+[.-][MSCA]")
 
 
 def _lettered_mentions(text: str, me: SeatIdentity, *, silent: bool = False) -> list[str]:

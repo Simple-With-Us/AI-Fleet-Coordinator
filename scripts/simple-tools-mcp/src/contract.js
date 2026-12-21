@@ -629,7 +629,7 @@ export function normalizeHeader(text, { seat = null, context = "message" } = {})
   const thread = sender.groups.thread ?? "";
   let transport = sender.groups.transport ?? "";
   // PRs omit private transport; an Operator letter also identifies ordinary message threads without it.
-  if (isPr || /^[A-Z]{1,2}[.-]\d+[.-][MSC]$/u.test(thread)) transport = "";
+  if (isPr || /^[A-Z]{1,2}[.-]\d+[.-][MSCA]$/u.test(thread)) transport = "";
   let inner = sender.groups.seat + transport;
   if (thread) inner += `:${HEADER_AFTER_COLON}${thread}`;
   if (repos.length && !isPr) inner += `${HEADER_BEFORE_FOLDER}📂${HEADER_AFTER_FOLDER}${repos.join(HEADER_REPO_SEPARATOR)}`;

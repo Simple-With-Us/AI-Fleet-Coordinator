@@ -55,7 +55,7 @@ The document:
                           "cap_hour": null, "source": token | null, "reason": token | null},
                 "leases": [{"letter": "A".."ZZ" | null, "platform": token | null,
                             "alive": bool | null, "pending": int | null,
-                            "verified_host": "mac" | "server" | "cloud" | null,
+                            "verified_host": "mac" | "server" | "cloud" | "aws" | null,
                             "why": token | null, "topics": int | null,
                             "watcher": bool | null}],
                 "letters": {"known": bool, "why": "partial" | null},
@@ -281,7 +281,7 @@ _ST_PREFIX_RE = re.compile(r"st\.", re.IGNORECASE)
 _LABEL_SPLIT_RE = re.compile(r"[:=]")
 
 _WAKES = ("inbox", "muse", "http", "claude", "openrouter", "mcode", "fallback")
-_HOSTS = ("mac", "server", "cloud")
+_HOSTS = ("mac", "server", "cloud", "aws")
 # The source's liveness reasons (`Daemon.lease_alive`), and the token each one becomes.
 _LEASE_WHY = {
     "ok": "ok",

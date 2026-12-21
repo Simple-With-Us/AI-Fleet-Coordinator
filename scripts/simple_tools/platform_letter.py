@@ -48,7 +48,7 @@ What the hook does.
 - A start event registers the chat, or resumes its registration, and titles it: "<LL.G.H>: <Title>" when the chat
   already has a title (or a stored one the adapter finds), else "<LL.G.H>: New Chat" until its first prompt.  A
   `compact` start only reminds the model of the letter.  The prefix is the chat's whole identity, the one its PR
-  titles and post headers carry:  the pair, the generation (1 included) and the host (M Mac, S Server, C Cloud),
+  titles and post headers carry:  the pair, the generation (1 included) and the host (M Mac, S Server, C Cloud, A AWS),
   so a generation-2 server chat is "PP.2.S: Fix Login" (AFC-974).
 - A prompt event titles a chat that is still on the placeholder from its first prompt, asks again for a missing
   letter (at most every ten minutes), puts the letter back on a chat whose name dropped it and sends the new words to
@@ -117,7 +117,7 @@ The hook never blocks a chat: every failure is a line of context, or nothing, an
 take part: a launcher-run session never does (`identity.launched`, unless the spec names that launcher), nor a
 headless or exec run, nor a sub-agent run unless the platform records the chat that started it.  SESSION_LETTER=0
 turns it off, the same switch on every platform.  The location is the fleet location, never a guess: darwin is the
-Mac, and any other host must say `--location server` (or SESSION_LETTER_LOCATION), and a chat on a host that does not
+Mac, and any other host must state its location (`server` or `aws`).  A chat on a host that does not
 say is a "??" chat until it does.  Titles go through the fleet's secret scanner before they are stored or relayed.
 
 Python 3.11+, standard library only.
@@ -147,17 +147,14 @@ from . import identity as I
 from . import live as L
 from . import secretscan
 from . import session_ids as SI
-from . import wake_pending as WP
 
 ENTRY = "platform-letter"
 SCOPE = "default"
-LOCATIONS = ("mac", "server")
-# The locations the registry side takes:  a hook runs on the Mac or the server, and a chat no hook runs in (a Cursor
-# Cloud agent, which the shared Operator feed registers from the Cursor API) is in the cloud.
-REGISTRY_LOCATIONS = LOCATIONS + ("cloud",)
-#: The host code a title carries for each location (AFC-974):  the same M, S and C the PR-title
-#: identity and the post header carry, so a chat's title reads "PP.2.S: Fix Login".
-HOST_CODES = {"mac": "M", "server": "S", "cloud": "C"}
+# Only adapters explicitly enabled on the intermittent host register there.
+DEFAULT_LOCATIONS = ("mac", "server")
+LOCATIONS = DEFAULT_LOCATIONS + ("aws",)
+HOST_CODES = I.HOST_CODES
+REGISTRY_LOCATIONS = tuple(HOST_CODES)
 PLATFORM_RE = re.compile(r"[a-z][a-z0-9-]{1,31}")
 LABEL_RE = re.compile(r"[A-Z]{1,2}")
 
@@ -288,7 +285,7 @@ _HOOK_NAMES = {"start": "SessionStart", "prompt": "UserPromptSubmit", "rename": 
 
 #: A letter at the head of a title, in every form a title has carried:  "AA: " (generation one, before AFC-974),
 #: "AA.4: " (a later generation, before AFC-974) and "AA.4.S: " (the whole identity, every title since).
-LETTER_FORM = r"(?:\.[1-9][0-9]*(?:\.[MSC])?)?"
+LETTER_FORM = rf"(?:\.[1-9][0-9]*(?:\.{I.HOST_PATTERN})?)?"
 LETTER_PREFIX = re.compile(r"^[A-Z]{1,2}%s: " % LETTER_FORM)
 #: The no-letter mark at the head of a title, as many times as a platform stacked it.
 UNLETTERED_PREFIX = re.compile(r"^(?:\?\?: ?)+")
@@ -569,7 +566,7 @@ class PlatformSpec:
     output: str = "hook"
     launchers: tuple[str, ...] = ()
     title_sources: tuple[str, ...] = TITLE_SOURCES
-    locations: tuple[str, ...] = LOCATIONS
+    locations: tuple[str, ...] = DEFAULT_LOCATIONS
     call_timeout: int = 0
     parent_call_timeout: int = 0
     hook_budget: int = 0
@@ -869,7 +866,7 @@ def bare(title: object, labels: tuple[str, ...] | list[str] = ()) -> str:
 
 
 def host_code(location: object) -> str:
-    """The host code of a location ("mac" M, "server" S, "cloud" C), or "" for one this fleet does not name."""
+    """The host code of a location ("mac" M, "server" S, "cloud" C, "aws" A), or "" for one this fleet does not name."""
     return HOST_CODES.get(str(location or "").strip().lower(), "")
 
 
@@ -1314,6 +1311,9 @@ def _register_api(
         "letter_space": args.letter_space,
         "letter_pick": pick,
     }
+    if args.location == "aws":
+        # No always-on receiver.  Never advertise the server daemon as this chat's transport.
+        params["wake_capability"] = OR.WAKE_NONE
     if parent:
         params["parent_session_id"] = parent
     if project:
@@ -1787,9 +1787,79 @@ def _answer(value: dict[str, Any] | None) -> dict[str, Any]:
 Transport = Callable[[list[str]], Mapping[str, Any]]
 
 
+# SSH carries one structured request to the managed client.  Only the server
+# binds the signing credential.  Titles and other chat data never enter argv.
+_REGISTRY_SSH_COMMAND = "~/.local/bin/platform-letter registry-stdin"
+_REGISTRY_REQUEST_LIMIT = 16384
+
+
+def _forwardable(argv: object) -> bool:
+    if not isinstance(argv, list) or not all(isinstance(s, str) and "\0" not in s for s in argv):
+        return False
+    parser = _make_parser()
+    try:
+        args = parser.parse_args(argv)
+    except parser.refused:
+        return False
+    spec = load_spec(args.platform)
+    return bool(
+        args.location == "aws"
+        and spec and args.location in spec.locations and args.seat == spec.seat
+        and args.source == spec.source
+        and args.op in {"register", "show", "touch", "title", "issues"}
+        and args.session_id
+        and args.letter_space == "double" and args.letter_pick == "auto"
+        and not any(secretscan.scan(s) for s in argv)
+    )
+
+
+def registry_stdin(stdin: TextIO, stdout: TextIO, env: Mapping[str, str]) -> int:
+    """Accept only a bounded request from an interactive host, through the regular registry parser."""
+    raw = stdin.read(_REGISTRY_REQUEST_LIMIT + 1)
+    try:
+        argv = json.loads(raw) if len(raw) <= _REGISTRY_REQUEST_LIMIT else None
+    except (ValueError, RecursionError):
+        argv = None
+    if not _forwardable(argv):
+        return _emit(stdout, {"error": "registry request refused"}, 2)
+    return registry_main(argv, env=env, stdout=stdout, call_timeout=4)
+
+
+def registry_ssh(destination: str, env: Mapping[str, str]) -> Transport:
+    """Send only to the operator host explicitly selected at installation."""
+    if not MAC_SSH_RE.fullmatch(destination):
+        raise ValueError("invalid registry SSH destination")
+
+    def send(argv: list[str]) -> Mapping[str, Any]:
+        payload = json.dumps(argv, ensure_ascii=True)
+        if len(payload) > _REGISTRY_REQUEST_LIMIT or not _forwardable(argv):
+            return {"error": "registry request refused"}
+        executable = "tailscale"
+        if sys.platform == "win32":
+            # Never resolve an executable from the project's working directory.
+            executable = os.path.join(os.environ["ProgramFiles"], "Tailscale", "tailscale.exe")
+        try:
+            result = subprocess.run(
+                [executable, "ssh", destination, _REGISTRY_SSH_COMMAND],
+                input=payload.encode("ascii"), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                env=child_process_env(env), timeout=7, check=False,
+            )
+            answer = json.loads(result.stdout)
+        except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
+            return {"error": "registry SSH unavailable"}
+        if not isinstance(answer, dict) or (result.returncode and "error" not in answer):
+            return {"error": "registry SSH unavailable"}
+        return _answer(answer)
+
+    return send
+
+
 def _sync_folder(folder: str) -> None:
     """Flush a folder to disk after a file was renamed into it, so the rename itself survives a crash:  the file's
     own fsync covers its bytes, not the folder entry that names it."""
+    if os.name == "nt":
+        # The file was flushed before replacement.  Windows has no POSIX directory descriptors.
+        return
     dir_fd = os.open(folder, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
     try:
         os.fsync(dir_fd)
@@ -2045,7 +2115,7 @@ def reminder(spec: PlatformSpec, note: Mapping[str, Any]) -> str:
     return (
         'Operator session letter: %s, on the %s.  This chat is addressed as "@**%s** %s", and its title '
         'starts with "%s" in English; keep that prefix if the chat is renamed.'
-        % (ref, note.get("location"), spec.display, label, note_prefix(note, label))
+        % (ref, "AWS" if note.get("location") == "aws" else note.get("location"), spec.display, label, note_prefix(note, label))
     )
 
 
@@ -2069,7 +2139,7 @@ def untitled_context(
         note = {}
     note = note if isinstance(note, dict) else {}
     gen = note.get("generation") or 1
-    where = "server" if note.get("location") == "server" else "Mac"
+    where = {"server": "server", "aws": "AWS"}.get(note.get("location"), "Mac")
     ref = "%s %s%s" % (
         display,
         label,
@@ -3661,6 +3731,8 @@ def peek_wakes(chat: Chat) -> tuple[str, list[str]]:
     if _text(chat.env.get("MUSE_LETTER_HELPER")):
         return "", []
     try:
+        from . import wake_pending as WP
+
         pending = WP.peek(WP.state_dir(_wake_home(chat)), chat.session_id)
     except Exception:
         return "", []
@@ -3673,6 +3745,8 @@ def consume_wakes(chat: Chat, wake_ids: list[str]) -> None:
     if not wake_ids:
         return
     try:
+        from . import wake_pending as WP
+
         WP.consume(WP.state_dir(_wake_home(chat)), chat.session_id, wake_ids)
     except Exception:
         pass
@@ -6197,7 +6271,7 @@ def _report_gone_after_start(chat: Chat, stdout: TextIO) -> None:
         )
     except Exception:  # noqa: BLE001 - a report never blocks a chat, whatever an adapter or the host does
         pass
-    for there in LOCATIONS:
+    for there in spec.locations:
         if there == chat.location:
             continue
         try:
@@ -6281,7 +6355,7 @@ def _gone_for(
     the report when `apply`.  The worst exit status of them."""
     seat = spec.seat_for({}, env)
     code = 0
-    for there in (where, *(loc for loc in LOCATIONS if loc != where)):
+    for there in (where, *(loc for loc in spec.locations if loc != where)):
         local = there == where
         if (spec.gone_sessions if local else spec.gone_elsewhere) is None or not seat:
             continue
@@ -6337,12 +6411,23 @@ def _gone_for(
 # --------------------------------------------------------------------------------------------
 
 
-def command_for(home: str, platform: str, where: str = "", mac: str = "") -> str:
+def command_for(
+    home: str, platform: str, where: str = "", mac: str = "", registry: str = ""
+) -> str:
     """The hook command an adapter's hook file carries: this host's own `platform-letter` by absolute path, with the
     location, and the Mac's ssh destination when the host was given one, as flags (a hook file has no env block to
     put them in)."""
+    if sys.platform == "win32":
+        # Hooks start in the project's working directory.  Use the installed interpreter
+        # and script explicitly, without relying on a file association or PATH lookup.
+        paths = [value.replace("\\", "/") for value in (sys.executable, checkout_script())]
+        if any(not re.fullmatch(r"[A-Za-z]:/[\w ./()+-]+", value) for value in paths):
+            raise ValueError("the Windows hook needs plain absolute installation paths")
+        command = subprocess.list2cmdline([paths[0], "-I", "-B", "-Xutf8", paths[1]])
+    else:
+        command = shlex.quote(os.path.join(home, ".local", "bin", ENTRY))
     parts = [
-        shlex.quote(os.path.join(home, ".local", "bin", ENTRY)),
+        command,
         "hook",
         "--platform",
         platform,
@@ -6351,6 +6436,8 @@ def command_for(home: str, platform: str, where: str = "", mac: str = "") -> str
         parts += ["--location", where]
     if mac and MAC_SSH_RE.fullmatch(mac):
         parts += ["--mac-ssh", mac]
+    if registry and MAC_SSH_RE.fullmatch(registry):
+        parts += ["--registry-ssh", registry]
     return " ".join(parts)
 
 
@@ -6477,7 +6564,7 @@ def installed_command(entry: object, platform: str) -> list[str] | None:
             words = shlex.split(text)
         except ValueError:
             continue
-        if words and re.fullmatch(r"python[0-9.]*", os.path.basename(words[0])):
+        if words and re.fullmatch(r"python[0-9.]*(?:\.exe)?", os.path.basename(words[0]), re.I):
             # An interpreter run on the script by path (`python3 -I -B <checkout>/scripts/platform-letter hook ...`):
             # that is this command too, with no wrapper of the host's in front of it.
             words = words[1:]
@@ -6695,6 +6782,7 @@ class InstallOptions:
     check: bool = False
     remove: bool = False
     mac_ssh: str = ""
+    registry_ssh: str = ""
 
 
 def _write_private(path: str, data: bytes, mode: int, *, exclusive: bool = False) -> None:
@@ -6790,7 +6878,7 @@ def install_json_hooks(
     home = str(env.get("HOME") or os.path.expanduser("~"))
     path = installer.path if os.path.isabs(installer.path) else os.path.join(home, installer.path)
     if opts.location and opts.location not in LOCATIONS:
-        return _emit(stdout, {"error": "--location must be mac or server"}, 2)
+        return _emit(stdout, {"error": "--location must be mac, server or aws"}, 2)
     if os.path.islink(os.path.dirname(path)):
         # A hooks folder that is a link is not ours to write through:  the file would land wherever the link
         # points, and a folder someone else owns would take the host's hooks.
@@ -6846,7 +6934,12 @@ def install_json_hooks(
             where = old_where.strip()
         if not mac and isinstance(old_mac, str) and MAC_SSH_RE.fullmatch(old_mac.strip()):
             mac = old_mac.strip()
-    command = command_for(home, platform, where, mac)
+    registry = opts.registry_ssh or _flag(inherited, "--registry-ssh")
+    if where == "aws" and not opts.remove and not registry:
+        return _emit(stdout, {"error": "--location aws needs --registry-ssh"}, 2)
+    if registry and (where != "aws" or not MAC_SSH_RE.fullmatch(registry)):
+        return _emit(stdout, {"error": "invalid registry SSH destination or location"}, 2)
+    command = command_for(home, platform, where, mac, registry)
     have = {
         ev: any(installed_command(e, platform) for e in events.get(ev) or [])
         for ev in installer.events
@@ -6900,7 +6993,8 @@ def install_json_hooks(
             "path": path,
             "installed": have,
             "current": current,
-            "registry": RA.configuration(env),
+            "registry": ({"configured": True, "transport": "ssh", "verified": False}
+                         if registry else RA.configuration(env)),
             **({"over_cap": over_cap} if over_cap else {}),
             **key,
         }
@@ -7028,7 +7122,8 @@ def reconcile_hooks(platform: str, env: Mapping[str, str]) -> dict[str, Any]:
     ]
     inherited = next((w for w in already if w), [])
     command = command_for(
-        home, platform, _flag(inherited, "--location"), _flag(inherited, "--mac-ssh")
+        home, platform, _flag(inherited, "--location"), _flag(inherited, "--mac-ssh"),
+        _flag(inherited, "--registry-ssh"),
     )
     missing = []
     stale = []
@@ -7080,7 +7175,7 @@ def reconcile_hooks(platform: str, env: Mapping[str, str]) -> dict[str, Any]:
 
 
 def install_main(argv: list[str], env: Mapping[str, str], stdout: TextIO) -> int:
-    """`install --platform P [--location server|mac] [--mac-ssh DEST] [--check | --remove]`: find the platform's
+    """`install --platform P [--location server|mac|aws] [--mac-ssh DEST] [--check | --remove]`: find the platform's
     adapter and run its installer.  `--mac-ssh` names the ssh destination of the Mac for a host that is not the Mac
     (SESSION_LETTER_MAC_SSH):  the hook command carries it, and an install without the flag keeps the one it finds.  An adapter with its own `install(options, env, stdout)` (a plugin directory, a
     bundle) is called as it is; one with an `INSTALL` (a JsonHookInstaller) gets `install_json_hooks`."""
@@ -7090,17 +7185,24 @@ def install_main(argv: list[str], env: Mapping[str, str], stdout: TextIO) -> int
     parser.add_argument("--platform", required=True)
     parser.add_argument("--location", choices=LOCATIONS)
     parser.add_argument("--mac-ssh", default="")
+    parser.add_argument("--registry-ssh", default="")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--remove", action="store_true")
     args = parser.parse_args(argv)
     if args.mac_ssh and not MAC_SSH_RE.fullmatch(args.mac_ssh):
         return _emit(stdout, {"error": "--mac-ssh must name an ssh destination"}, 2)
-    opts = InstallOptions(args.platform, args.location or "", args.check, args.remove, args.mac_ssh)
+    if args.registry_ssh and (args.location != "aws" or not MAC_SSH_RE.fullmatch(args.registry_ssh)):
+        return _emit(stdout, {"error": "--registry-ssh needs an SSH destination and --location aws"}, 2)
+    opts = InstallOptions(
+        args.platform, args.location or "", args.check, args.remove, args.mac_ssh, args.registry_ssh
+    )
     spec = load_spec(args.platform)
     adapter = load_adapter(args.platform)
     if spec is None:
         return _emit(stdout, {"error": "no adapter for the platform %r" % args.platform}, 2)
+    if opts.location == "aws" and opts.location not in spec.locations:
+        return _emit(stdout, {"error": "this platform does not run on AWS"}, 2)
     custom = getattr(adapter, "install", None)
     if callable(custom):
         return int(custom(opts, env, stdout))
@@ -7115,11 +7217,11 @@ def install_main(argv: list[str], env: Mapping[str, str], stdout: TextIO) -> int
 # --------------------------------------------------------------------------------------------
 
 USAGE = (
-    "usage: platform-letter {hook --platform P [--location L]\n"
+    "usage: platform-letter {hook --platform P [--location L] [--registry-ssh DEST]\n"
     "                        | registry OP --platform P ...\n"
     "                        | show [--platform P] [--session-id S]\n"
-    "                        | install --platform P [--location L] [--mac-ssh DEST] [--check | --remove]\n"
-    "                        | request [--session-id S]\n"
+    "                        | install --platform P [--location L] [--mac-ssh DEST | --registry-ssh DEST] [--check | --remove]\n"
+    "                        | request [--session-id S] [--registry-ssh DEST]\n"
     "                        | gone [--platform P] [--location L] [--apply]\n"
     "                        | repair [--platform P] [--location L] [--force]\n"
     "                        | parent --platform P --session-id S [--app-id A] [--source SRC]\n"
@@ -7173,6 +7275,22 @@ def main(
     if not argv or argv[0] in ("-h", "--help"):
         stdout.write(USAGE)
         return 0 if argv else 2
+    if argv[0] == "registry-stdin":
+        if len(argv) != 1:
+            return _emit(stdout, {"error": "registry request refused"}, 2)
+        return registry_stdin(stdin, stdout, env)
+    if argv[0] in ("hook", "request"):
+        for i, word in enumerate(argv):
+            if word.startswith("--registry-ssh="):
+                argv = [*argv[:i], "--registry-ssh", word.split("=", 1)[1], *argv[i + 1:]]
+                break
+    if argv[0] in ("hook", "request") and "--registry-ssh" in argv:
+        index = argv.index("--registry-ssh")
+        try:
+            transport = registry_ssh(argv[index + 1], env)
+        except (IndexError, ValueError):
+            return 0 if argv[0] == "hook" else 2
+        argv = argv[:index] + argv[index + 2:]
     if argv[0] == "hook":
         try:
             # A command line this hook cannot read (a retired flag) is a hook that does nothing and exits 0:  the hook

@@ -7,6 +7,7 @@ the registry hands out first, only on its being a pair that the Operator, the no
 from __future__ import annotations
 
 import base64
+from contextlib import closing
 import hashlib
 import io
 import json
@@ -633,6 +634,14 @@ class RpcTests(unittest.TestCase):
         rpc = C.Rpc(["codex"], {}, deadline(), framing=framing, popen=lambda argv, **k: server)
         return server, rpc
 
+    def test_windows_stdio_waits_for_pipe_bytes_without_select(self) -> None:
+        server, rpc = self.conversation("lines")
+        with mock.patch.object(C.sys, "platform", "win32"), mock.patch.object(
+            C, "_available_bytes", side_effect=[0, 65536, 65536]
+        ), mock.patch.object(C.select, "select", side_effect=AssertionError), rpc:
+            self.assertEqual(rpc.call("thread/name/set", {"threadId": "t", "name": "n"}), {})
+        server.wait(2)
+
     def test_both_framings_initialize_then_answer(self) -> None:
         for framing in ("lines", "ws"):
             server, rpc = self.conversation(framing)
@@ -1017,6 +1026,68 @@ class ChatTests(HookBase):
         self.assertRegex(self.lookup(sid, "server")["label"], PAIR)
         self.assertEqual(self.stored_name(sid), "%sNew Chat" % PL.note_prefix(self.note(sid)))
         self.assertIn("server", out["additionalContext"])
+
+    def test_explicit_aws_registration_and_resume_keep_the_same_identity(self) -> None:
+        sid = self.add(1, originator="codex-tui", source="cli")
+        flags = {"platform": "win32", "location_flag": "aws"}
+        out = self.start(sid, **flags)
+        original = self.lookup(sid, "aws")
+        self.assertIn("AWS", out["additionalContext"])
+        self.assertIn("AA.1.A: ", out["additionalContext"])
+        self.assertEqual(self.stored_name(sid), "AA.1.A: New Chat")
+        registry = OR.SessionRegistry(self.db)
+        try:
+            registry.correct_stale_wake_claims(actor="OPERATOR")
+            row = registry.session_by_identity(
+                platform="codex", verified_host="aws", profile_scope=PL.SCOPE, native_session_id=sid
+            )
+            self.assertEqual(row["wake_capability"], "none")
+            # An older listener may have promoted a live row using only its platform.
+            with closing(sqlite3.connect(self.db)) as db, db:
+                db.execute("UPDATE sessions SET wake_capability = 'code-supported' WHERE record_id = ?",
+                           (original["record_id"],))
+        finally:
+            registry.close_db()
+        self.assertIsNone(self.lookup(sid, "server"))
+        self.start(self.add(2), platform="linux", location_flag="server")
+        self.assertEqual(self.lookup(tid(2), "server")["label"], "BB")
+        self.start(sid, source="resume", **flags)
+        self.assertEqual(self.lookup(sid, "aws")["record_id"], original["record_id"])
+        with closing(sqlite3.connect(self.db)) as db, db:
+            wake = db.execute("SELECT wake_capability FROM sessions WHERE record_id = ?",
+                              (original["record_id"],)).fetchone()
+            self.assertEqual(wake, ("none",))
+        self.assertEqual(self.stored_name(sid), "AA.1.A: New Chat")
+
+    def test_ssh_forwards_only_scanned_registry_arguments_over_stdin(self) -> None:
+        sid = self.add(1, name="Owner's Review")
+        calls = []
+
+        def ssh(cmd, **kwargs):
+            calls.append(cmd)
+            self.assertEqual(cmd, ["tailscale", "ssh", "user@operator.test",
+                                   "~/.local/bin/platform-letter registry-stdin"])
+            self.assertFalse(PL._OPERATOR_CHILD_SECRETS.intersection(kwargs["env"]))
+            payload = io.StringIO(kwargs["input"].decode("ascii"))
+            out = io.StringIO()
+            status = PL.main(["registry-stdin"], env=self.env(), stdin=payload, stdout=out)
+            return subprocess.CompletedProcess(cmd, status, out.getvalue().encode())
+
+        transport = PL.registry_ssh("user@operator.test", self.env())
+        with mock.patch.object(PL.subprocess, "run", side_effect=ssh):
+            out = self.start(sid, source="resume", platform="win32", location_flag="aws", transport=transport)
+            self.assertIn("AA.1.A", out["additionalContext"])
+            self.assertEqual(self.lookup(sid, "aws")["title"], "Owner's Review")
+            self.assertTrue(calls)
+            argv = PL.Chat(C.SPEC, self.env(), "aws", sid, now=time.time(), seat="CODEX").argv("register")
+            for bad in [argv + ["--seat", "OTHER"], argv + ["--location", "server"],
+                        argv + ["--title=" + secret_word()], ["close", *argv[1:]], ["x" * 17000]]:
+                before = len(calls)
+                self.assertIn("error", transport(bad))
+                self.assertEqual(len(calls), before)
+                self.assertEqual(PL.registry_stdin(io.StringIO(json.dumps(bad)), io.StringIO(), self.env()), 2)
+        with mock.patch.object(PL.subprocess, "run", side_effect=subprocess.TimeoutExpired("ssh", 7)):
+            self.assertIn("error", transport(argv))
 
     def test_a_host_that_is_not_named_takes_no_letter(self) -> None:
         sid = self.add(1)
@@ -1426,6 +1497,23 @@ class InstallTests(Base):
             )
         self.assertIn("trust", answer)
         self.assertIn("simple_tools.platform_letter_codex trust", answer["trust"])
+
+    def test_windows_install_preserves_ssh_destination_through_reconcile(self) -> None:
+        with mock.patch.object(PL.sys, "platform", "win32"), mock.patch.object(
+            PL.sys, "executable", "C:/Program Files/Python313/python.exe"
+        ), mock.patch.object(PL, "checkout_script", return_value="C:/Fleet Tools/scripts/platform-letter"):
+            self.assertEqual(self.install("--location", "aws")[0], 2)
+            code, answer = self.install("--location", "aws", "--registry-ssh", "user@operator.test")
+            self.assertEqual(code, 0, answer)
+            for command in self.commands():
+                self.assertIn('--location aws --registry-ssh user@operator.test', command)
+                self.assertNotIn("|| true", command)
+                self.assertIsNotNone(PL.installed_command(command, "codex"))
+            self.assertEqual(self.install()[1]["changed"], [])
+            self.assertEqual(PL.reconcile_hooks("codex", self.env()), {})
+            self.assertEqual(self.install("--check")[1]["registry"],
+                             {"configured": True, "transport": "ssh", "verified": False})
+            self.assertEqual(self.install("--location", "aws", "--registry-ssh=-oProxyCommand=x")[0], 2)
 
     def test_the_mac_install_carries_no_location(self) -> None:
         self.install()

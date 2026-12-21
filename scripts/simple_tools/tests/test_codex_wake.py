@@ -913,6 +913,17 @@ class CodexWakeTests(unittest.TestCase):
             platform.deliver(mac_target, self.wake)
         self.assertEqual(builds, ["server", "mac"])
 
+    def test_aws_never_falls_through_to_mac_or_server_delivery(self):
+        for host in ("mac", "server"):
+            platform = CW.router_platform(
+                {"HOME": self.tmp.name}, {"local_host": host, "mac_ssh": "test@example.test"},
+                transport=self.transport,
+            )
+            target = TargetWithGeneration(SID, letter="BC", host="aws", generation=7)
+            with patch.object(CW, "native_transport", side_effect=AssertionError):
+                delivery = platform.deliver(target, self.wake)
+            self.assertEqual((delivery.outcome, delivery.code), ("refused", "unknown-host"))
+
     def test_the_server_refuses_a_host_it_cannot_reach(self):
         platform = CW.router_platform(
             {"HOME": self.tmp.name},

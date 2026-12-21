@@ -13,6 +13,7 @@ import time
 import urllib.request
 from pathlib import Path
 
+from simple_tools.identity import HOST_CODES
 from simple_tools.wake_router import (
     NAME_CHARS,
     SESSION_ID_RE,
@@ -155,7 +156,7 @@ def _validate_topic_bindings(bindings):
             or not re.fullmatch(r"[A-Z]{1,2}", letter)
             or type(generation) is not int
             or generation < 1
-            or host not in ("", "mac", "server", "cloud")
+            or host not in ("", *HOST_CODES)
             or type(at) not in (int, float)
             or at < 0
             or (type(at) is float and not math.isfinite(at))

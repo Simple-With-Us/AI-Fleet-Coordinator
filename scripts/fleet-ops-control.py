@@ -619,7 +619,7 @@ OPERATOR_WAKE_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}")
 OPERATOR_ISO_RE = re.compile(
     r"([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\.[0-9]{1,6})?(?:Z|\+00:00)"
 )
-OPERATOR_HOSTS = {"mac": "M", "server": "S", "cloud": "C"}
+OPERATOR_HOSTS = {"mac": "M", "server": "S", "cloud": "C", "aws": "A"}
 OPERATOR_SESSION_STATES = ("active", "closed")
 OPERATOR_WAKE_CAPABILITIES = ("code-supported", "none", "unknown")
 # The ledger states of a wake that never went to an adapter:  only then is the row's `reason` a
@@ -656,7 +656,7 @@ TEST_WAKE_VERB = "test-wake"
 # The target word:  `CLAUDE.BB.2.S` (seat, letter, generation, host code).  A seat name holds no `.`.
 TEST_WAKE_TARGET_RE = re.compile(
     r"(?P<seat>[A-Z0-9][A-Z0-9_-]{0,31})\.(?P<letter>[A-Z]{1,2})\.(?P<generation>[1-9][0-9]{0,5})"
-    r"\.(?P<host>[MSC])"
+    r"\.(?P<host>[MSCA])"
 )
 # What refuses a target before anything is sent, with the plain sentence for `detail`.
 TEST_WAKE_TARGET_REFUSALS = {
@@ -2960,8 +2960,8 @@ def reduce_operator_sessions(document, now):
          "counts": {"active": int | null, "closed": int | null},
          "truncated": bool, "dropped": int,
          "sessions": [{"letter": "A".."ZZ" | null, "generation": int | null, "seat": name,
-                       "platform": token | null, "host": "mac" | "server" | "cloud" | null,
-                       "host_code": "M" | "S" | "C" | null, "status": "active" | "closed" | null,
+                       "platform": token | null, "host": "mac" | "server" | "cloud" | "aws" | null,
+                       "host_code": "M" | "S" | "C" | "A" | null, "status": "active" | "closed" | null,
                        "wake": "code-supported" | "none" | "unknown" | null,
                        "registered_at": ISO | null, "last_seen_at": ISO | null,
                        "title": free text | null, "project": free text | null,
@@ -3337,8 +3337,8 @@ def router_health_read(ctx, target, mode):
 def test_wake_target(target):
     """The chat a `server test-wake SEAT.LETTER.GENERATION.HOST` names, or Refused.
 
-    {"seat": name, "letter": "A".."ZZ", "generation": int, "host": "mac" | "server" | "cloud",
-     "host_code": "M" | "S" | "C"}"""
+    {"seat": name, "letter": "A".."ZZ", "generation": int, "host": "mac" | "server" | "cloud" | "aws",
+     "host_code": "M" | "S" | "C" | "A"}"""
     match = TEST_WAKE_TARGET_RE.fullmatch(target) if isinstance(target, str) else None
     if match is None:
         raise Refused("the target is not SEAT.LETTER.GENERATION.HOST")
@@ -3439,7 +3439,7 @@ def reduce_test_wake(report, chat):
      "wakeId": id | null, "httpStatus": int | null, "error": word | null,
      "router": {"healthy": bool | null, "delivery": bool | null, "reason": word | null},
      "answer": {"status": word | null, "pick": word | null, "pickedLetter": letters | null,
-                "pickedGeneration": int | null, "host": "mac" | "server" | "cloud" | null,
+                "pickedGeneration": int | null, "host": "mac" | "server" | "cloud" | "aws" | null,
                 "reason": word | null, "delivered": bool | null, "letterLive": bool | null,
                 "candidates": int | null}}
 

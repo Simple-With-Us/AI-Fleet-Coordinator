@@ -1,5 +1,9 @@
 # Status
 
+### 2026-12-21 AWS Codex Host (AFC-1067)
+
+The shared Operator recognizes AWS as `.A` and uses the existing CODEX sequence.  A Windows session registered and saved its title through the staged client.  After the server update, verify the installed hooks against the managed command using the [rollout steps](docs/rollouts/2026-12-21-aws-codex-host.md).
+
 ### 2026-12-02 MA — gr_open_pr Outcome Reporting Re-Verified (OPS-1110)
 
 [OPS-1110](https://linear.app/simple-with-us/issue/OPS-1110) recorded that `gr_open_pr` answered `outcome_unknown` for every attempt against Simple-With-Us/Clutch on 2026-11-22, with no pull request created, forcing a `gh` fallback.  Re-verified live on 2026-12-02 as MA: this pull request was itself opened through `gr_open_pr` on the hosted relay, and its existence was read back through the relay before merge, so the verb now reports a true outcome on the supported route.  The hosted front's create path also distinguishes a lost response from a refused write: a real 5xx, oversize, echoed, or badly shaped upstream answer carries an unknown outcome, while a parsed relay refusal is returned as data to the caller (`scripts/simple-tools-mcp/src/gr-tools.js`, `GrRelayClient.call`).  No relay code changed in this verification.
