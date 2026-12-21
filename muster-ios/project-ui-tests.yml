@@ -27,7 +27,7 @@ targets:
     platform: iOS
     sources:
       - Tests/MusterKitTests/FleetWidgetProtectionTests.swift
-      - Tests/AppTests/RemoteSyncCoordinatorTests.swift
+      - Tests/AppTests
     dependencies:
       - target: MusterIOS
       - package: MusterKit

@@ -50,7 +50,7 @@ final class VerifiedReportBridge {
     func ingest(
         envelopeBytes: [UInt8],
         readingPrivateKey: P256.KeyAgreement.PrivateKey,
-        now: Date
+        now: Date, healthAndSeatsOnly: Bool = false
     ) async throws {
         guard let store else { throw PublishedReadingError.unsupported }
         var candidateGuard = guardState
@@ -59,6 +59,14 @@ final class VerifiedReportBridge {
             readingPrivateKey: readingPrivateKey,
             now: now
         )
+        if healthAndSeatsOnly {
+            switch (opened.host, opened.source) {
+            case (.server, "server-status"), (.server, "eavesdropper-status"),
+                 (.mac, "place-summary"), (.mac, "fleet-services"), (.mac, "seat-activity"):
+                break
+            default: throw PublishedReadingError.unsupported
+            }
+        }
         let metadata = try PublishedReadingMetadata(
             host: opened.host.rawValue,
             source: opened.source,

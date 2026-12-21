@@ -73,9 +73,8 @@ final class CompanionStore {
     private(set) var lastFetchFailed = false
     /// What the last refresh attempt said, shown until the next one.
     private(set) var refreshNotice: String?
-    /// Set by the paired transport.  This build installs none, so a refresh only
-    /// re-reads what the phone already holds.  The seam is async so the loading state
-    /// stays visible while a paired host answers.
+    /// Enrollment installs a mailbox read here.  Before enrollment a refresh only
+    /// re-reads what the phone already holds.
     ///
     /// The handler is retained by the store, so a transport that holds the store must
     /// capture it weakly (`[weak store]`) or the pair keeps each other alive.

@@ -47,7 +47,8 @@ final class RemoteSyncCoordinatorTests: XCTestCase {
                                    countersignatures: countersignatures)
     }
 
-    private func session(_ initial: SignedTrustList, executor: String?, responses: [String: Data])
+    private func session(_ initial: SignedTrustList, executor: String?, responses: [String: Data],
+                         healthAndSeatsOnly: Bool = false)
         async throws -> (CompanionStore, RemoteSyncCoordinator) {
         let store = CompanionStore(
             defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)),
@@ -65,7 +66,8 @@ final class RemoteSyncCoordinatorTests: XCTestCase {
             store: store, deviceId: keys.deviceId, executorId: executor, wireClient: client,
             trustContext: OwnerTrustContext(pin: pin, history: history), initialTrustList: initial,
             readingPrivateKeyProvider: { [keys] in keys.readingKey },
-            notificationPrivateKeyProvider: { [keys] in keys.notificationKey }
+            notificationPrivateKeyProvider: { [keys] in keys.notificationKey },
+            healthAndSeatsOnly: healthAndSeatsOnly
         ))
         return (store, coordinator)
     }
@@ -116,5 +118,26 @@ final class RemoteSyncCoordinatorTests: XCTestCase {
         }
         let (_, disabled) = try await session(initial, executor: nil, responses: [:])
         XCTAssertNil(disabled.actionBridge)
+    }
+
+    func testReadOnlyEnrollmentRejectsSignedReadingsOutsideHealthAndSeats() async throws {
+        let initial = try list(executor: nil)
+        let time = try XCTUnwrap(ReportTimestamp(text: timeText))
+        let reading = try ReadingEnvelope.seal(
+            host: .server, source: "ops-allowlist", schema: 1, collectedAt: time, publishedAt: time,
+            trustListVersion: 1, recipients: [(keys.deviceId, keys.readingPublicKey)],
+            plaintext: Array(#"{"schemaVersion":1}"#.utf8), signingKey: publisher
+        )
+        let row: [String: Any] = ["id": 1, "created_at": timeText,
+                                  "blob": try Data(reading.encodedBytes()).base64EncodedString()]
+        let batch = try JSONSerialization.data(withJSONObject: ["envelopes": [row], "cursor": 1])
+        let (store, coordinator) = try await session(initial, executor: nil, responses: [
+            "/v1/envelopes/\(try keys.deviceId)": batch
+        ], healthAndSeatsOnly: true)
+        let summary = try await coordinator.pollEnvelopes(now: time.date)
+        XCTAssertEqual(summary.readingsAccepted, 0)
+        XCTAssertEqual(summary.rejectedCount, 1)
+        XCTAssertEqual(store.snapshot.connection, .disconnected)
+        XCTAssertNil(coordinator.actionBridge)
     }
 }

@@ -28,6 +28,7 @@ final class RemoteSyncCoordinator {
     private let readingPrivateKeyProvider: @Sendable () throws -> P256.KeyAgreement.PrivateKey
     private let notificationPrivateKeyProvider: @Sendable () throws -> P256.KeyAgreement.PrivateKey
     private let reportBridge: VerifiedReportBridge
+    private let healthAndSeatsOnly: Bool
 
     private(set) var trustSync: TrustChainSync
     private(set) var eventDeduplicator: NotificationEventDeduplicator
@@ -47,8 +48,11 @@ final class RemoteSyncCoordinator {
         notificationPrivateKeyProvider: @escaping @Sendable () throws -> P256.KeyAgreement.PrivateKey,
         envelopeCursor: Int64 = 0,
         admissionState: ReadingAdmissionState = ReadingAdmissionState(),
-        seenAttentionEvents: [String: Int64] = [:]
+        seenAttentionEvents: [String: Int64] = [:],
+        healthAndSeatsOnly: Bool = false
     ) throws {
+        guard !healthAndSeatsOnly || executorId == nil else { return nil }
+        self.healthAndSeatsOnly = healthAndSeatsOnly
         let actionBridge = try Self.makeActionBridge(
             trustList: initialTrustList,
             wireClient: wireClient,
@@ -146,7 +150,6 @@ final class RemoteSyncCoordinator {
             )
         case .ok(let batch, let etag):
             let readingKey = try readingPrivateKeyProvider()
-            let notificationKey = try notificationPrivateKeyProvider()
             var readingsAccepted = 0
             var acceptedEvents = [AttentionEventPayload]()
             var latestWidget: WidgetSummaryPayload?
@@ -155,13 +158,18 @@ final class RemoteSyncCoordinator {
 
             for stored in batch.envelopes {
                 let rawBytes = Array(stored.blob)
-                switch Self.peekEnvelopeKind(rawBytes) {
+                let kind = Self.peekEnvelopeKind(rawBytes)
+                if healthAndSeatsOnly && kind != .reading {
+                    rejectedCount += 1
+                    continue
+                }
+                switch kind {
                 case .reading:
                     do {
                         try await reportBridge.ingest(
                             envelopeBytes: rawBytes,
                             readingPrivateKey: readingKey,
-                            now: now
+                            now: now, healthAndSeatsOnly: healthAndSeatsOnly
                         )
                         readingsAccepted += 1
                     } catch {
@@ -178,7 +186,7 @@ final class RemoteSyncCoordinator {
                         let event = try AttentionEventEnvelope.open(
                             rawBytes,
                             expectedDeviceId: deviceId,
-                            notificationPrivateKey: notificationKey,
+                            notificationPrivateKey: notificationPrivateKeyProvider(),
                             appliedTrustList: heldTrustList,
                             now: now
                         )
@@ -193,7 +201,7 @@ final class RemoteSyncCoordinator {
                         let widget = try WidgetSummaryEnvelope.open(
                             rawBytes,
                             expectedDeviceId: deviceId,
-                            notificationPrivateKey: notificationKey,
+                            notificationPrivateKey: notificationPrivateKeyProvider(),
                             appliedTrustList: heldTrustList,
                             now: now
                         )

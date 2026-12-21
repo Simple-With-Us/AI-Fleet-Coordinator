@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 struct OnboardingScreen: View {
     let store: CompanionStore
+    @Environment(ReadOnlyConnection.self) private var connection
     let onDismiss: () -> Void
     @State private var unavailable = false
 
@@ -30,6 +31,7 @@ struct OnboardingScreen: View {
                     }
                     .buttonStyle(MusterPrimaryButtonStyle())
                     .accessibilityIdentifier("onboarding.preview")
+                    .disabled(connection.enrolled)
                     if unavailable {
                         Text("Finish the current session before starting a preview.")
                             .foregroundStyle(MusterColor.metadata)
@@ -46,7 +48,7 @@ struct OnboardingScreen: View {
                             #if DEBUG
                             Text("Use the fixture code to reconnect to the sample fleet.")
                             #else
-                            Text("Scan or paste a code to compare the full fingerprint with your Mac.  This build can’t connect to a live fleet or change your machines.")
+                            Text("Scan or paste a code, compare fingerprints with your Mac, and choose whether to receive read-only health and seat status.")
                             #endif
                             NavigationLink { pairingScreen } label: {
                                 #if DEBUG
@@ -80,7 +82,7 @@ struct OnboardingScreen: View {
         #if DEBUG
         PairingScreen(store: store)
         #else
-        PairingScanScreen()
+        PairingScanScreen(store: store)
         #endif
     }
 }

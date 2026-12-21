@@ -61,6 +61,7 @@ struct RouteLink<Content: View>: View {
 @MainActor
 struct RootTabs: View {
     @Bindable var store: CompanionStore
+    @Environment(ReadOnlyConnection.self) private var connection
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.scenePhase) private var scenePhase
@@ -108,9 +109,22 @@ struct RootTabs: View {
         .environment(preferences)
         .environment(evidenceSessions)
         .background(shortcuts)
-        .task {
-            await store.restoreCachedSnapshot()
-            didRestore = true
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            if !didRestore {
+                #if DEBUG
+                await store.restoreCachedSnapshot()
+                #else
+                await connection.restore(store)
+                #endif
+                didRestore = true
+            }
+            #if !DEBUG
+            while !Task.isCancelled {
+                await connection.refresh(store)
+                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+            }
+            #endif
         }
         .sheet(item: Binding(get: { store.plan }, set: { if $0 == nil { store.cancelPlan() } })) { plan in
             PlanReviewSheet(plan: plan, store: store)
@@ -197,7 +211,10 @@ struct RootTabs: View {
     }
 
     private func updateProgress() {
-        ReceiptProgress.shared.update(receipts: store.receipts, snapshot: store.snapshot)
+        // This enrollment authorizes health inside the unlocked app, not lock-screen publication.
+        let snapshot: CompanionSnapshot = connection.enrolled && store.snapshot.connection == .reported
+            ? .disconnected : store.snapshot
+        ReceiptProgress.shared.update(receipts: store.receipts, snapshot: snapshot)
     }
 
     private var followUps: Int { store.receipts.filter { $0.isPending || store.needsFollowUp($0) }.count }
@@ -295,7 +312,7 @@ struct RootTabs: View {
             #if DEBUG
             PairingScreen(store: store)
             #else
-            PairingScanScreen()
+            PairingScanScreen(store: store)
             #endif
         case let .checks(seat, rule, compare, drift):
             SeatEvidenceScreen(store: store, initialSeatID: seat, startsInComparison: compare,
