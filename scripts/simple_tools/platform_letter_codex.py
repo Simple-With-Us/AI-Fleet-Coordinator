@@ -385,6 +385,15 @@ class RpcError(RuntimeError):
     """The app-server did not answer the way the hook needs.  The message never holds a request's contents."""
 
 
+class RpcRejected(RpcError):
+    """A correlated, explicit JSON-RPC rejection, distinct from a lost reply."""
+
+    def __init__(self, method: str, code: int):
+        super().__init__(f"{method} failed (code {code})")
+        self.method = method
+        self.code = code
+
+
 class Rpc:
     """One short conversation with a Codex app-server over a child process: `codex app-server proxy` (the daemon's
     socket, which speaks WebSocket) or `codex app-server` (stdio, one JSON object per line).  A hard deadline covers
@@ -536,11 +545,17 @@ class Rpc:
         self._send({"id": want, "method": method, "params": params})
         while True:
             msg = self._recv()
-            if msg.get("id") != want or "method" in msg:
+            if type(msg.get("id")) is not int or msg["id"] != want or "method" in msg:
                 continue
             if "error" in msg:
                 error = msg["error"] if isinstance(msg["error"], dict) else {}
-                raise RpcError("%s failed (code %s)" % (method, error.get("code")))
+                if (
+                    "result" not in msg
+                    and type(error.get("code")) is int
+                    and isinstance(error.get("message"), str)
+                ):
+                    raise RpcRejected(method, error["code"])
+                raise RpcError(f"{method} returned a malformed error")
             result = msg.get("result")
             return result if isinstance(result, dict) else {}
 

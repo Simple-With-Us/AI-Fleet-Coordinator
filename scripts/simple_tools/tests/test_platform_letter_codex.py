@@ -660,10 +660,24 @@ class RpcTests(unittest.TestCase):
     def test_an_error_is_an_rpc_error_that_never_repeats_the_request(self) -> None:
         server, rpc = self.conversation("lines")
         with rpc:
-            with self.assertRaises(C.RpcError) as caught:
+            with self.assertRaises(C.RpcRejected) as caught:
                 rpc.call("thread/read", {"threadId": "t", "name": secret_word()})
+        self.assertEqual((caught.exception.method, caught.exception.code), ("thread/read", -32601))
         self.assertIn("thread/read", str(caught.exception))
         self.assertNotIn("ghp_", str(caught.exception))
+
+    def test_only_a_correlated_well_formed_error_is_an_explicit_rejection(self) -> None:
+        def malformed(server: FakeServer, msg: dict) -> None:
+            if msg["method"] == "initialize":
+                return standard(server, msg)
+            error = {"code": -32601, "message": "no"}
+            server.send({"id": float(msg["id"]), "error": error})
+            server.send({"id": msg["id"], "error": error, "result": {}})
+
+        _, rpc = self.conversation("lines", malformed)
+        with rpc, self.assertRaises(C.RpcError) as caught:
+            rpc.call("turn/steer", {})
+        self.assertNotIsInstance(caught.exception, C.RpcRejected)
 
     def test_a_server_that_never_answers_runs_out_of_time(self) -> None:
         server = FakeServer("lines", lambda s, m: None)

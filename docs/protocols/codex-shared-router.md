@@ -53,6 +53,8 @@ The native receipt probe distinguishes four observations:
 
 A new native enqueue is sent with ack unknown.  The server records delivered null until actual transcript arrival is proven.  Every prompt includes picked, reason, the validated link_note, and exact session/letter/generation.  Recency selection tells the chat the router is unsure; assigned_at fallback is assignment order rather than proof of recent activity.  The Operator never posts, asks or answers.
 
+A positive-ID Zulip wake for an active server chat can also return `sent` with code `steered` and acknowledgement unknown.  The daemon must return the expected turn ID.  Only the matching user input in the target transcript confirms arrival.  Existing queued or observed wakes keep their receipts and are never resubmitted to the active turn.
+
 ## End-To-End Acceptance
 
 The runtime ships the read-only wake-acceptance helper:
@@ -105,6 +107,8 @@ not keep one entry for every thread it ever asked about.  The transport is buil
 once per host kind and kept, so the cached answer is the answer a later wake uses, and the
 delivery and the exclusion each read the host setting when they act, so a refreshed host
 moves both of them.
+
+For a new Zulip wake, the server rechecks the registry permit and compares the daemon's fresh thread ID, workspace and rollout path with the validated local binding.  An active thread accepting direct input with no waiting flags can receive the metadata-only reminder during its current turn.  The server reads one turn without its contents and passes its in-progress ID to `turn/steer` as `expectedTurnId`.  Idle chats, approval or input waits, and clients lacking the optional API use the durable queue with its own fresh permit.  A timeout or ambiguous steer reply ends the attempt without replay.  Direct review alerts and Mac wakes continue through their existing queue paths.
 
 ## The pinned owner
 
