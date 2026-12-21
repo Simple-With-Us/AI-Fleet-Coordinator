@@ -18,7 +18,7 @@ chmod 700 "$staging_dir"
 tr -d '\r' | sed 's/[[:space:]]*$//' > "$key_path"
 chmod 600 "$key_path"
 if ! grep -q '[^[:space:]]' "$key_path"; then
-  echo 'error: empty ASC key material' >&2
+  echo 'error: empty ASC key material on stdin (Muster supplies ASC_KEY_P8)' >&2
   exit 1
 fi
 

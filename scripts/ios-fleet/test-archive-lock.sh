@@ -23,6 +23,7 @@ extract_lock() {
 }
 
 extract_lock > "${tmp}/lock.sh"
+sed -n '/^release_archive_lock() {/,/^}/p' "$script" >> "${tmp}/lock.sh"
 grep -q '^acquire_archive_lock()' "${tmp}/lock.sh" || fail "acquire_archive_lock not found in ship-testflight.sh"
 
 # log/die/cleanup_asc_tmp/sleep are stubs: sleep must not really wait, so the
@@ -34,11 +35,34 @@ run_lock() {
     echo 'die() { echo "die: $*" >&2; exit 1; }'
     echo 'cleanup_asc_tmp() { :; }'
     echo 'sleep() { :; }'
+    if [[ "${3:-}" == release-before-stat ]]; then
+      # Interleave a real release after the real mkdir gets EEXIST and
+      # immediately before its lstat.  The next mkdir must acquire the lock.
+      cat <<'STUB'
+python3() {
+  {
+    cat <<'PY'
+import os
+original_lstat = os.lstat
+def release_then_stat(path):
+    os.rmdir(path)
+    return original_lstat(path)
+os.lstat = release_then_stat
+PY
+    cat
+  } | command python3 "$@"
+}
+STUB
+    fi
     echo "STATE_DIR=\"${state_dir}\""
     echo "ARCHIVE_LOCK_DIR=\"${lock_dir}\""
     cat "${tmp}/lock.sh"
     echo 'acquire_archive_lock'
     echo 'echo acquired'
+    if [[ "${3:-}" == successor ]]; then
+      echo 'release_archive_lock'
+      echo 'mkdir "$ARCHIVE_LOCK_DIR"'
+    fi
   } > "${tmp}/harness.sh"
   local out rc=0
   out="$(bash "${tmp}/harness.sh" 2>&1)" || rc=$?
@@ -72,4 +96,17 @@ grep -q 'archive lock busy; waiting' <<<"$out" && fail "a non-contention mkdir e
 grep -q 'archive lock timeout' <<<"$out" && fail "a non-contention mkdir error was reported as a lock timeout"
 grep -q -- '--rc=1' <<<"$out" || fail "a non-contention mkdir error did not exit non-zero: ${out}"
 
-echo "ok: archive lock retries only a held lock and fails fast on any other mkdir error"
+mkdir -p "${tmp}/race/archive.lockdir"
+out="$(run_lock "${tmp}/race" "${tmp}/race/archive.lockdir" release-before-stat)"
+grep -q '^acquired$' <<<"$out" || fail "a lock released during inspection was not acquired: ${out}"
+[[ ! -e "${tmp}/race/archive.lockdir" ]] || fail "acquired lock was not released"
+
+out="$(run_lock "${tmp}/race" "${tmp}/race/archive.lockdir" successor)"
+[[ -d "${tmp}/race/archive.lockdir" ]] || fail "early release removed its successor's lock: ${out}"
+
+: > "${tmp}/free/archive.lockdir"
+out="$(run_lock "${tmp}/free" "${tmp}/free/archive.lockdir")"
+grep -q 'archive lock acquisition failed' <<<"$out" || fail "regular file lock collision: ${out}"
+grep -q 'archive lock busy' <<<"$out" && fail "a regular file was reported busy"
+
+echo "ok: archive lock retries contention and fails fast on other mkdir errors"

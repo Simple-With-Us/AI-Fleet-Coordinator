@@ -494,7 +494,12 @@ export function readNextCursor(links) {
   if (value !== undefined && value !== null && (typeof value !== "string" || value.length === 0)) {
     throw new TypeError("malformed pagination cursor");
   }
-  return value ?? "";
+  if (value == null) return "";
+  if (!value.startsWith("/") && !/^https?:\/\//i.test(value)) {
+    throw new TypeError("malformed pagination cursor");
+  }
+  resolveAscUrl(value);
+  return value;
 }
 
 // ---------------------------------------------------------------------------
@@ -640,16 +645,11 @@ export async function ascAllRows({ api, url }) {
     const res = await api("GET", next);
     if (!res.ok) return { ok: false, error: ascErrorText(res), rows: [] };
     rows.push(...ascRows(res));
-    let cursor;
     try {
-      cursor = readNextCursor(res.parsed?.links);
+      next = readNextCursor(res.parsed?.links);
     } catch {
       // A malformed pager is an unreadable collection, never the end of it.
       return { ok: false, error: "malformed pagination", rows: [] };
-    }
-    next = cursor;
-    if (next && !next.startsWith(ASC_ORIGIN) && !next.startsWith("/")) {
-      return { ok: false, error: "next link leaves App Store Connect", rows: [] };
     }
   }
   if (next) return { ok: false, error: `more than ${ASC_MAX_PAGES} pages`, rows: [] };
@@ -1315,14 +1315,7 @@ async function main() {
         if (!v) continue;
         if (best === null || cmpVersions(v, best) > 0) best = v;
       }
-      const next = nextPage("latest-build-in-train", res);
-      // The bearer token must never follow a link that leaves App Store
-      // Connect, so a hostile or malformed next link ends the query.
-      if (next && !next.startsWith(ASC_ORIGIN) && !next.startsWith("/")) {
-        console.error("latest-build-in-train: next link leaves App Store Connect; cannot verify the train");
-        process.exit(2);
-      }
-      url = next;
+      url = nextPage("latest-build-in-train", res);
     }
     // A cursor still pending at the cap means the train was not read whole, and
     // an unread train must never answer "no build yet".

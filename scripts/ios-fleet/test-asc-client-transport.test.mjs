@@ -97,6 +97,11 @@ function ascHandler(scenario) {
       }
       if (scenario === "cursor-number") { json(res, { data: [row], links: { next: 42 } }); return; }
       if (scenario === "cursor-empty") { json(res, { data: [row], links: { next: "" } }); return; }
+      if (scenario === "cursor-other-origin") { json(res, { data: [row], links: { next: "//other.invalid/page" } }); return; }
+      if (scenario === "cursor-local" && page === 1) {
+        json(res, { data: [row], links: { next: `http://${req.headers.host}/v1/preReleaseVersions?filter[app]=app-1&page=2` } });
+        return;
+      }
       if (scenario === "links-string") { json(res, { data: [row], links: "oops" }); return; }
       json(res, { data: [{ id: "prv-1", attributes: { version: "1.0.7", platform: "IOS" } }], links: {} });
       return;
@@ -275,6 +280,7 @@ test("a malformed cursor ends the walk with an error, not with an answer", async
   for (const [scenario, needle] of [
     ["cursor-number", /malformed pagination/],
     ["cursor-empty", /malformed pagination/],
+    ["cursor-other-origin", /malformed pagination; cannot verify the train/],
     ["links-string", /malformed pagination/]
   ]) {
     await withServers(scenario, async ({ base }) => {
@@ -284,6 +290,15 @@ test("a malformed cursor ends the walk with an error, not with an answer", async
       assert.match(res.stderr, needle, scenario);
     });
   }
+});
+
+test("a walk follows an absolute next link on the configured ASC origin", async () => {
+  await withServers("cursor-local", async ({ base, requests }) => {
+    const res = await runClient(base, ["latest-build-seq", BUNDLE, "1.0"]);
+    assert.equal(res.code, 0, res.stderr);
+    assert.equal(res.stdout.trim(), "7");
+    assert.ok(requests.some(r => r.query.includes("page=2")));
+  });
 });
 
 test("a complete walk still answers", async () => {
@@ -302,7 +317,7 @@ test("credential-shaped release notes are refused before any log or write", asyn
     const res = await runClient(base, ["ensure-tf-ready", BUNDLE, BUILD_VERSION], {
       IOS_TF_RELEASE_NOTES: "1",
       IOS_TF_NOTES_REPO: repo,
-      IOS_TF_NOTES_APP: "FixtureApp",
+      IOS_TF_NOTES_APP: "ContactLogo",
       IOS_TF_READY_TIMEOUT_SEC: "30"
     });
     assert.equal(res.code, 0, res.stderr);
@@ -323,7 +338,7 @@ test("ordinary release notes are still published", async () => {
     const res = await runClient(base, ["ensure-tf-ready", BUNDLE, BUILD_VERSION], {
       IOS_TF_RELEASE_NOTES: "1",
       IOS_TF_NOTES_REPO: repo,
-      IOS_TF_NOTES_APP: "FixtureApp",
+      IOS_TF_NOTES_APP: "ContactLogo",
       IOS_TF_READY_TIMEOUT_SEC: "30"
     });
     assert.equal(res.code, 0, res.stderr);
@@ -340,7 +355,7 @@ test("a failed release-note write is surfaced, not swallowed", async () => {
     const res = await runClient(base, ["ensure-tf-ready", BUNDLE, BUILD_VERSION], {
       IOS_TF_RELEASE_NOTES: "1",
       IOS_TF_NOTES_REPO: repo,
-      IOS_TF_NOTES_APP: "FixtureApp",
+      IOS_TF_NOTES_APP: "ContactLogo",
       IOS_TF_READY_TIMEOUT_SEC: "30"
     });
     // The ship is not failed by a notes problem, but the outcome is reported.

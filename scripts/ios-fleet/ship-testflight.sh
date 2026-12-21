@@ -1719,12 +1719,28 @@ mac_manual_export_pkg() {
 ARCHIVE_LOCK_DIR="${STATE_DIR}/archive.lockdir"
 acquire_archive_lock() {
   mkdir -p "$STATE_DIR"
-  local tries=0
-  until mkdir "$ARCHIVE_LOCK_DIR" 2>/dev/null; do
-    # A failed mkdir is a HELD lock only when the directory really is there.
-    # A permission or filesystem error is not contention, so it fails now
-    # instead of being retried into a "lock timeout" that misreports it.
-    [[ -d "$ARCHIVE_LOCK_DIR" ]] || die "archive lock acquisition failed (${ARCHIVE_LOCK_DIR})"
+  local tries=0 rc
+  while :; do
+    # Keep mkdir's errno even if the holder releases the directory before
+    # inspection.  A collision with a file or symlink is an error.
+    rc=0
+    python3 -I - "$ARCHIVE_LOCK_DIR" <<'PYLOCK' || rc=$?
+import os
+import stat
+import sys
+
+path = sys.argv[1]
+try:
+    os.mkdir(path)
+except FileExistsError:
+    try:
+        mode = os.lstat(path).st_mode
+    except FileNotFoundError:
+        sys.exit(75)  # The holder already released it.
+    sys.exit(75 if stat.S_ISDIR(mode) else 1)
+PYLOCK
+    [[ "$rc" -ne 0 ]] || break
+    [[ "$rc" -eq 75 ]] || die "archive lock acquisition failed (${ARCHIVE_LOCK_DIR})"
     tries=$((tries + 1))
     if [[ "$tries" -gt 180 ]]; then
       die "archive lock timeout (${ARCHIVE_LOCK_DIR})"
@@ -1732,10 +1748,11 @@ acquire_archive_lock() {
     log "archive lock busy; waiting (${tries})"
     sleep 10
   done
-  # shellcheck disable=SC2064
-  trap "rmdir '$ARCHIVE_LOCK_DIR' 2>/dev/null || true; cleanup_asc_tmp" EXIT
+  trap 'rmdir "$ARCHIVE_LOCK_DIR" 2>/dev/null || true; cleanup_asc_tmp' EXIT
 }
 release_archive_lock() {
+  # A later EXIT must not remove the next archive's lock.
+  trap cleanup_asc_tmp EXIT
   rmdir "$ARCHIVE_LOCK_DIR" 2>/dev/null || true
 }
 

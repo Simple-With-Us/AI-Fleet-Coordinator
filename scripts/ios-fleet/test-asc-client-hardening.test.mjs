@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  ascAllRows,
   ascErrorText,
   assertJsonBounds,
   credentialRefusalCode,
@@ -74,6 +75,16 @@ test("a malformed pager is an error, never the end of the inventory", () => {
   ]) {
     assert.throws(() => readNextCursor(links), TypeError, JSON.stringify(links ?? null));
   }
+});
+
+test("collection pagination discards partial rows when the next origin differs", async () => {
+  let calls = 0;
+  const api = async () => {
+    assert.equal(++calls, 1);
+    return { ok: true, parsed: { data: [{ id: "partial" }], links: { next: "//other.invalid/page" } } };
+  };
+  const result = await ascAllRows({ api, url: "/v1/users" });
+  assert.deepEqual(result, { ok: false, error: "malformed pagination", rows: [] });
 });
 
 test("a response is capped before it is parsed and bounded after it", () => {
