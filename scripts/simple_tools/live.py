@@ -177,6 +177,7 @@ class locked:
 
     def __enter__(self) -> locked:
         import fcntl  # Only the Unix listener uses these locks.
+
         private_dir(os.path.dirname(self.path))
         self.thread_lock.acquire()
         try:

@@ -1804,11 +1804,14 @@ def _forwardable(argv: object) -> bool:
     spec = load_spec(args.platform)
     return bool(
         args.location == "aws"
-        and spec and args.location in spec.locations and args.seat == spec.seat
+        and spec
+        and args.location in spec.locations
+        and args.seat == spec.seat
         and args.source == spec.source
         and args.op in {"register", "show", "touch", "title", "issues"}
         and args.session_id
-        and args.letter_space == "double" and args.letter_pick == "auto"
+        and args.letter_space == "double"
+        and args.letter_pick == "auto"
         and not any(secretscan.scan(s) for s in argv)
     )
 
@@ -1841,8 +1844,12 @@ def registry_ssh(destination: str, env: Mapping[str, str]) -> Transport:
         try:
             result = subprocess.run(
                 [executable, "ssh", destination, _REGISTRY_SSH_COMMAND],
-                input=payload.encode("ascii"), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                env=child_process_env(env), timeout=7, check=False,
+                input=payload.encode("ascii"),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                env=child_process_env(env),
+                timeout=7,
+                check=False,
             )
             answer = json.loads(result.stdout)
         except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
@@ -2115,7 +2122,13 @@ def reminder(spec: PlatformSpec, note: Mapping[str, Any]) -> str:
     return (
         'Operator session letter: %s, on the %s.  This chat is addressed as "@**%s** %s", and its title '
         'starts with "%s" in English; keep that prefix if the chat is renamed.'
-        % (ref, "AWS" if note.get("location") == "aws" else note.get("location"), spec.display, label, note_prefix(note, label))
+        % (
+            ref,
+            "AWS" if note.get("location") == "aws" else note.get("location"),
+            spec.display,
+            label,
+            note_prefix(note, label),
+        )
     )
 
 
@@ -6564,7 +6577,9 @@ def installed_command(entry: object, platform: str) -> list[str] | None:
             words = shlex.split(text)
         except ValueError:
             continue
-        if words and re.fullmatch(r"python[0-9.]*(?:\.exe)?", os.path.basename(words[0]), re.I):
+        if words and re.fullmatch(
+            r"python[0-9.]*(?:\.exe)?", os.path.basename(words[0]), re.IGNORECASE
+        ):
             # An interpreter run on the script by path (`python3 -I -B <checkout>/scripts/platform-letter hook ...`):
             # that is this command too, with no wrapper of the host's in front of it.
             words = words[1:]
@@ -6993,8 +7008,11 @@ def install_json_hooks(
             "path": path,
             "installed": have,
             "current": current,
-            "registry": ({"configured": True, "transport": "ssh", "verified": False}
-                         if registry else RA.configuration(env)),
+            "registry": (
+                {"configured": True, "transport": "ssh", "verified": False}
+                if registry
+                else RA.configuration(env)
+            ),
             **({"over_cap": over_cap} if over_cap else {}),
             **key,
         }
@@ -7122,7 +7140,10 @@ def reconcile_hooks(platform: str, env: Mapping[str, str]) -> dict[str, Any]:
     ]
     inherited = next((w for w in already if w), [])
     command = command_for(
-        home, platform, _flag(inherited, "--location"), _flag(inherited, "--mac-ssh"),
+        home,
+        platform,
+        _flag(inherited, "--location"),
+        _flag(inherited, "--mac-ssh"),
         _flag(inherited, "--registry-ssh"),
     )
     missing = []
@@ -7192,8 +7213,12 @@ def install_main(argv: list[str], env: Mapping[str, str], stdout: TextIO) -> int
     args = parser.parse_args(argv)
     if args.mac_ssh and not MAC_SSH_RE.fullmatch(args.mac_ssh):
         return _emit(stdout, {"error": "--mac-ssh must name an ssh destination"}, 2)
-    if args.registry_ssh and (args.location != "aws" or not MAC_SSH_RE.fullmatch(args.registry_ssh)):
-        return _emit(stdout, {"error": "--registry-ssh needs an SSH destination and --location aws"}, 2)
+    if args.registry_ssh and (
+        args.location != "aws" or not MAC_SSH_RE.fullmatch(args.registry_ssh)
+    ):
+        return _emit(
+            stdout, {"error": "--registry-ssh needs an SSH destination and --location aws"}, 2
+        )
     opts = InstallOptions(
         args.platform, args.location or "", args.check, args.remove, args.mac_ssh, args.registry_ssh
     )
@@ -7282,7 +7307,7 @@ def main(
     if argv[0] in ("hook", "request"):
         for i, word in enumerate(argv):
             if word.startswith("--registry-ssh="):
-                argv = [*argv[:i], "--registry-ssh", word.split("=", 1)[1], *argv[i + 1:]]
+                argv = [*argv[:i], "--registry-ssh", word.split("=", 1)[1], *argv[i + 1 :]]
                 break
     if argv[0] in ("hook", "request") and "--registry-ssh" in argv:
         index = argv.index("--registry-ssh")
@@ -7290,7 +7315,7 @@ def main(
             transport = registry_ssh(argv[index + 1], env)
         except (IndexError, ValueError):
             return 0 if argv[0] == "hook" else 2
-        argv = argv[:index] + argv[index + 2:]
+        argv = argv[:index] + argv[index + 2 :]
     if argv[0] == "hook":
         try:
             # A command line this hook cannot read (a retired flag) is a hook that does nothing and exits 0:  the hook

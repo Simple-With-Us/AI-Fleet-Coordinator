@@ -1465,7 +1465,10 @@ class SessionRegistry:
                 stored = str(row["wake_capability"] or "unknown").strip().lower()
                 if stored not in (WAKE_NONE, WAKE_UNKNOWN):
                     continue
-                if row["verified_host"] == "aws" or wake_capability_for_platform(row["platform"]) != WAKE_SUPPORTED:
+                if (
+                    row["verified_host"] == "aws"
+                    or wake_capability_for_platform(row["platform"]) != WAKE_SUPPORTED
+                ):
                     continue
                 if row["closed_at"]:
                     skipped_closed += 1
@@ -3811,7 +3814,9 @@ def main(argv: list[str] | None = None, *, env: Mapping[str, str] | None = None)
     )
     rl.add_argument("--db", default="", help="the registry file (default: the shared path)")
     rl.add_argument("--platform", required=True, help="the platform namespace, such as minimax")
-    rl.add_argument("--location", required=True, help="the fleet location (mac, server, cloud, aws)")
+    rl.add_argument(
+        "--location", required=True, help="the fleet location (mac, server, cloud, aws)"
+    )
     rl.add_argument("--scope", required=True, help="the profile scope")
     rl.add_argument("--session-id", required=True, help="the native session id")
     rl.add_argument("--seat", required=True)

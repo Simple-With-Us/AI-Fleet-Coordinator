@@ -607,7 +607,11 @@ def codex_binary(env: Mapping[str, str]) -> str:
     """The codex program to ask: CODEX_LETTER_BIN, else the PATH, else where Codex is usually installed."""
     named = _text(env.get(ENV_BIN))
     if named:
-        return named if (sys.platform != "win32" or os.path.isabs(named)) and os.access(named, os.X_OK) else ""
+        return (
+            named
+            if (sys.platform != "win32" or os.path.isabs(named)) and os.access(named, os.X_OK)
+            else ""
+        )
     if sys.platform == "win32":
         # A project may contain its own codex.exe.  Never implicitly search the
         # working directory or a relative PATH entry from a trusted hook.
