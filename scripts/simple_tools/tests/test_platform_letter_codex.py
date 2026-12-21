@@ -634,6 +634,17 @@ class RpcTests(unittest.TestCase):
         rpc = C.Rpc(["codex"], {}, deadline(), framing=framing, popen=lambda argv, **k: server)
         return server, rpc
 
+    def test_windows_zero_size_peek_returns_counts_without_a_data_buffer(self) -> None:
+        api, crt = mock.Mock(), mock.Mock()
+        crt.get_osfhandle.return_value = 19
+        api.PeekNamedPipe.return_value = (42, 0)
+        with mock.patch.dict(C.sys.modules, {"_winapi": api, "msvcrt": crt}):
+            self.assertEqual(C._available_bytes(7), 42)
+            api.PeekNamedPipe.assert_called_once_with(19, 0)
+            api.PeekNamedPipe.side_effect = BrokenPipeError()
+            with self.assertRaises(C.RpcError):
+                C._available_bytes(7)
+
     def test_windows_stdio_waits_for_pipe_bytes_without_select(self) -> None:
         server, rpc = self.conversation("lines")
         with mock.patch.object(C.sys, "platform", "win32"), mock.patch.object(
@@ -1058,6 +1069,15 @@ class ChatTests(HookBase):
                               (original["record_id"],)).fetchone()
             self.assertEqual(wake, ("none",))
         self.assertEqual(self.stored_name(sid), "AA.1.A: New Chat")
+
+    def test_missing_program_files_never_starts_ssh_from_the_project(self) -> None:
+        sid = self.add(1)
+        argv = PL.Chat(C.SPEC, self.env(), "aws", sid, now=time.time(), seat="CODEX").argv("register")
+        with mock.patch.object(PL.sys, "platform", "win32"), mock.patch.object(PL.subprocess, "run") as run:
+            for env in ({}, {"ProgramFiles": ""}, {"PROGRAMFILES": "relative"}):
+                result = PL.registry_ssh("user@operator.test", env)(argv)
+                self.assertEqual(result, {"error": "registry SSH unavailable"})
+            run.assert_not_called()
 
     def test_slow_ssh_hops_share_one_deadline_and_leave_room_for_the_thread(self) -> None:
         sid = self.add(1, name="Slow Start")
@@ -1520,6 +1540,18 @@ class InstallTests(Base):
             )
         self.assertIn("trust", answer)
         self.assertIn("simple_tools.platform_letter_codex trust", answer["trust"])
+
+    def test_windows_unsafe_install_path_is_a_structured_refusal(self) -> None:
+        self.install("--location", "server")
+        before = self.hooks()
+        with mock.patch.object(PL.sys, "platform", "win32"), mock.patch.object(
+            PL.sys, "executable", "C:/Python/python.exe"
+        ), mock.patch.object(PL, "checkout_script", return_value="C:/A&B/scripts/platform-letter"):
+            code, answer = self.install("--location", "aws", "--registry-ssh", "user@operator.test")
+            self.assertEqual(code, 2)
+            self.assertIn("plain absolute", answer["error"])
+            self.assertIn("plain absolute", PL.reconcile_hooks("codex", self.env())["error"])
+            self.assertEqual(before, self.hooks())
 
     def test_windows_install_preserves_ssh_destination_through_reconcile(self) -> None:
         with mock.patch.object(PL.sys, "platform", "win32"), mock.patch.object(

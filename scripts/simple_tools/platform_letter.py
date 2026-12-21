@@ -1855,7 +1855,10 @@ class _RegistrySSH:
         executable = "tailscale"
         if sys.platform == "win32":
             # Never resolve an executable from the project's working directory.
-            executable = os.path.join(os.environ["ProgramFiles"], "Tailscale", "tailscale.exe")
+            root = self.env.get("ProgramFiles") or self.env.get("PROGRAMFILES")
+            if not root or not os.path.isabs(root):
+                return {"error": "registry SSH unavailable"}
+            executable = os.path.join(root, "Tailscale", "tailscale.exe")
         try:
             result = subprocess.run(
                 [executable, "ssh", self.destination, _REGISTRY_SSH_COMMAND],
@@ -6454,7 +6457,7 @@ def command_for(
     if sys.platform == "win32":
         # Hooks start in the project's working directory.  Use the installed interpreter
         # and script explicitly, without relying on a file association or PATH lookup.
-        paths = [value.replace("\\", "/") for value in (sys.executable, checkout_script())]
+        paths = [value.replace("\\", "/") for value in (sys.executable or "", checkout_script())]
         if any(not re.fullmatch(r"[A-Za-z]:/[\w ./()+-]+", value) for value in paths):
             raise ValueError("the Windows hook needs plain absolute installation paths")
         command = subprocess.list2cmdline([paths[0], "-I", "-B", "-Xutf8", paths[1]])
@@ -6975,7 +6978,10 @@ def install_json_hooks(
         return _emit(stdout, {"error": "--location aws needs --registry-ssh"}, 2)
     if registry and (where != "aws" or not MAC_SSH_RE.fullmatch(registry)):
         return _emit(stdout, {"error": "invalid registry SSH destination or location"}, 2)
-    command = command_for(home, platform, where, mac, registry)
+    try:
+        command = "" if opts.remove else command_for(home, platform, where, mac, registry)
+    except ValueError as exc:
+        return _emit(stdout, {"error": str(exc)}, 2)
     have = {
         ev: any(installed_command(e, platform) for e in events.get(ev) or [])
         for ev in installer.events
@@ -7160,13 +7166,16 @@ def reconcile_hooks(platform: str, env: Mapping[str, str]) -> dict[str, Any]:
         installed_command(e, platform) for ev in installer.events for e in events.get(ev) or []
     ]
     inherited = next((w for w in already if w), [])
-    command = command_for(
-        home,
-        platform,
-        _flag(inherited, "--location"),
-        _flag(inherited, "--mac-ssh"),
-        _flag(inherited, "--registry-ssh"),
-    )
+    try:
+        command = command_for(
+            home,
+            platform,
+            _flag(inherited, "--location"),
+            _flag(inherited, "--mac-ssh"),
+            _flag(inherited, "--registry-ssh"),
+        )
+    except ValueError as exc:
+        return {"platform": platform, "error": str(exc)}
     missing = []
     stale = []
     for ev, timeout in installer.events.items():

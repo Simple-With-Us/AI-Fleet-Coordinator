@@ -406,6 +406,8 @@ def _available_bytes(fd: int) -> int:
     import msvcrt
 
     try:
+        # At size zero CPython returns (available, left).  A positive size
+        # would also return a leading bytes object (Modules/_winapi.c).
         available, _ = _winapi.PeekNamedPipe(msvcrt.get_osfhandle(fd), 0)
     except OSError as exc:
         raise RpcError("the app-server closed its output") from exc
