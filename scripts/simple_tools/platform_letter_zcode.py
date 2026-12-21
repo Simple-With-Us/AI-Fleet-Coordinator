@@ -112,11 +112,13 @@ def _is_windows(env: Mapping[str, str]) -> bool:
 
 
 def _home(env: Mapping[str, str]) -> str:
-    """The folder the app itself calls home.  Where the platform has a `HOME` (the Mac, the server), that is it.
-    On Windows the app's own `os.homedir()` reads the profile folder (`USERPROFILE`) and never `HOME`, so a `HOME`
-    some POSIX layer set there names another folder than the app's, and the profile folder wins (AFC-1068)."""
-    if _is_windows(env) and str(env.get("USERPROFILE") or "").strip():
-        return str(env["USERPROFILE"])
+    """The folder the app itself calls home, by the shared installer's own rule for the hook file
+    (`platform_letter.profile_home`), so the two never part:  on Windows the native profile folder (`USERPROFILE`,
+    when it is absolute), which is what the app's `os.homedir()` reads there and never a `HOME` some POSIX layer
+    set;  elsewhere `HOME` (AFC-1068)."""
+    profile = str(env.get("USERPROFILE") or "").strip()
+    if _is_windows(env) and os.path.isabs(profile):
+        return profile
     return str(env.get("HOME") or os.path.expanduser("~"))
 
 

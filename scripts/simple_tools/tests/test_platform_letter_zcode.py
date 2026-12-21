@@ -1452,8 +1452,11 @@ class WindowsHome(Base):
         payload = {"session_id": sid}
         self.assertEqual(Z.zcode_stored_title(payload, self.windows_env()), "AA.1.A: Kept words")
         self.assertEqual(Z.zcode_kind(payload, self.windows_env()), "chat")
-        # no profile folder to name:  HOME is the fallback, and its store does not know the chat
+        # no profile folder to name, or one that is not an absolute path: HOME is the fallback, the shared
+        # installer's own rule for the hook file, and the store under HOME does not know the chat
         self.assertEqual(Z.zcode_stored_title(payload, self.windows_env(USERPROFILE="")), "")
+        self.assertEqual(Z.zcode_stored_title(payload, self.windows_env(USERPROFILE="relative/profile")), "")
+        self.assertEqual(Z._home(self.windows_env()), self.profile)
 
     def test_where_the_platform_has_a_home_the_home_still_rules(self) -> None:
         self.assertEqual(Z.store_file(self.env()), self.store)
