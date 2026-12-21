@@ -27,14 +27,22 @@ class DeviceArchiveTests(unittest.TestCase):
             CFBundleSupportedPlatforms=["iPhoneOS"],
             UIDeviceFamily=[1, 2],
             CFBundleVersion="45",
-            CFBundleShortVersionString="1.0.0",
+            CFBundleShortVersionString="0.1.0",
         )
         info.update(changes)
         (path / path.stem).touch()
         (path / "Info.plist").write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
 
     def test_device_archive(self):
-        self.assertEqual(verify(self.archive), ("1.0.0", "45"))
+        self.assertEqual(verify(self.archive), ("0.1.0", "45"))
+
+    def test_missing_version_even_when_app_and_widget_match(self):
+        for key in ("CFBundleShortVersionString", "CFBundleVersion"):
+            with self.subTest(key=key):
+                self.bundle(self.app, **{key: ""})
+                self.bundle(self.widget, **{key: ""})
+                with self.assertRaisesRegex(ValueError, "Missing marketing version or build"):
+                    verify(self.archive)
 
     def test_inherited_notification_extension(self):
         (self.widget.parent / "MusterNotifications.appex").mkdir()
@@ -52,7 +60,6 @@ class DeviceArchiveTests(unittest.TestCase):
             (self.widget, "CFBundleIdentifier", "services.jays.Muster.ios.ci.Widgets"),
             (self.app, "UIDeviceFamily", [1]),
             (self.widget, "CFBundleVersion", "44"),
-            (self.app, "CFBundleShortVersionString", ""),
             (self.widget, "CFBundleExecutable", "missing"),
         ]:
             with self.subTest(key=key):
