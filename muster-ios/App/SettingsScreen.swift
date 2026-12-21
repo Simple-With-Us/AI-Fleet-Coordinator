@@ -30,21 +30,22 @@ struct SettingsScreen: View {
                 MusterSectionHeader("Theme")
             }
             Section {
-                LabeledContent("Bridge", value: store.snapshot.connection == .disconnected ? "Off" : (store.snapshot.connection == .fixture ? "Fixture" : "Reports"))
+                LabeledContent("Bridge", value: store.snapshot.connection == .reported ? "Reports" : "Off")
                 #if DEBUG
                 RouteLink(route: .pairing) { Label("Pair With Fixture", systemImage: "qrcode") }
                 #else
-                Text("Pairing opens when the live bridge is approved.\u{00A0} This build cannot pair yet.")
+                RouteLink(route: .pairing) { Label("Check a Pairing Code", systemImage: "qrcode.viewfinder") }
+                Text("Compare fingerprints locally.  Live pairing is unavailable in this build.")
                     .font(.subheadline)
                     .foregroundStyle(MusterColor.metadata)
                 Toggle("Preview Sample Data", isOn: previewBinding)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("settings.samplePreview")
-                Text("Sample data is a labeled preview of every panel.\u{00A0} Nothing is paired, saved or sent.")
+                Text("Explore every panel with sample data.  Sample actions stay on this device.")
                     .font(.footnote)
                     .foregroundStyle(MusterColor.metadata)
                 #endif
-                if store.snapshot.connection != .disconnected {
+                if store.snapshot.connection != .disconnected && !store.samplePreviewActive {
                     Button("Disconnect", role: .destructive) { confirmingDisconnect = true }
                         .confirmationDialog("Disconnect This Device?", isPresented: $confirmingDisconnect) {
                             Button("Disconnect", role: .destructive) { Task { await store.disconnect() } }

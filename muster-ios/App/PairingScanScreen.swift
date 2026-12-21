@@ -1,5 +1,4 @@
 import AVFoundation
-import Combine
 import MusterKit
 import MusterPairing
 import SwiftUI
@@ -14,147 +13,137 @@ import VisionKit
 /// It contacts nothing, makes no key and keeps no code; the live bridge is off by
 /// default, so a valid code stops at the comparison.
 struct PairingScanScreen: View {
-    @State private var payload: PairingPayload?
+    private struct Comparison {
+        let hub: String
+        let fingerprint: String
+    }
+
+    @State private var comparison: Comparison?
     @State private var refusal: String?
     @State private var pasted = ""
-    @State private var camera: CameraState = .checking
-    /// True while one permission check is in flight, so the first appearance and a
-    /// return from Settings cannot ask the system twice.
-    @State private var isCheckingCamera = false
-    /// Bumped by "Scan Another Code" to ask the camera for a new scan.
-    @State private var scanRequest = 0
+    @State private var camera: CameraState = .idle
+    @Environment(\.scenePhase) private var scenePhase
+    @FocusState private var editing: Bool
 
     private enum CameraState {
-        case checking, ready, denied, unavailable
+        case idle, checking, ready, denied, unavailable
     }
 
     var body: some View {
         List {
-            Section {
-                switch camera {
-                case .checking:
-                    Text("Checking the camera.")
-                case .ready:
-                    PairingScannerView(scanRequest: scanRequest) { text in read(text) }
+            if let comparison {
+                Section {
+                    LabeledContent("Hub", value: comparison.hub)
+                    Text("Owner Key Fingerprint").font(.headline)
+                    Text(comparison.fingerprint)
+                        .font(.callout.monospaced())
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("pairing.fingerprint")
+                    Text("Compare every group with the fingerprint on your Mac.  If any character differs, discard the code.")
+                } header: {
+                    MusterSectionHeader("Compare Fingerprints")
+                }
+                Section {
+                    Text("The check ran on this device.  No connection was made.")
+                    Button("Check Another Code") { reset() }
+                        .accessibilityIdentifier("pairing.reset")
+                }
+            } else {
+                if let refusal {
+                    Label(refusal, systemImage: "exclamationmark.triangle")
+                        .accessibilityIdentifier("pairing.refusal")
+                }
+                Section {
+                    switch camera {
+                    case .idle:
+                        Button {
+                            Task { await prepareCamera() }
+                        } label: {
+                            Label("Scan With Camera", systemImage: "qrcode.viewfinder")
+                        }
+                        .accessibilityIdentifier("pairing.scan")
+                    case .checking:
+                        ProgressView("Checking the camera")
+                    case .ready:
+                        PairingScannerView { code in
+                            guard camera == .ready, scenePhase == .active else { return }
+                            read(code)
+                        }
                         .frame(height: 260)
                         .clipShape(.rect(cornerRadius: MusterRadius.card, style: .continuous))
-                        .listRowInsets(EdgeInsets())
-                    Text("Point the camera at the pairing code Muster shows on the Mac.")
-                case .denied:
-                    Text("Camera access is off for Muster.\u{00A0} Turn it on in Settings, or paste the code below.")
-                case .unavailable:
-                    Text("This device has no camera Muster can use.\u{00A0} Paste the code below.")
+                        Button("Stop Scanning") { camera = .idle }
+                    case .denied:
+                        Text("Camera access is off.  Allow it in Settings or paste the code below.")
+                    case .unavailable:
+                        Text("No camera is available.  Paste the code below.")
+                    }
+                } footer: {
+                    Text("Check the fingerprint from your Mac without connecting or sending the code.")
                 }
-            } header: {
-                MusterSectionHeader("Scan The Pairing Code")
-            }
-
-            Section {
-                TextField("Paste the pairing code", text: $pasted, axis: .vertical)
-                    .lineLimit(3...6)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .font(.callout.monospaced())
-                    .accessibilityLabel("Pairing code")
-                Button("Check The Code") { read(pasted) }
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("pairing.check")
-            } header: {
-                MusterSectionHeader("Or Paste The Code")
-            }
-
-            if let refusal {
                 Section {
-                    Label(refusal, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(MusterColor.metadata)
-                    Button("Scan Another Code") { scanAnother() }
+                    TextField("Paste the pairing code", text: $pasted, axis: .vertical)
+                        .lineLimit(3...6)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.callout.monospaced())
+                        .focused($editing)
+                        .privacySensitive()
+                        .accessibilityLabel("Pairing code")
+                        .accessibilityIdentifier("pairing.input")
+                    Button("Check the Code") { read(pasted) }
                         .frame(minHeight: 44)
+                        .disabled(pasted.isEmpty)
+                        .accessibilityIdentifier("pairing.check")
                 } header: {
-                    MusterSectionHeader("Nothing Was Paired")
-                }
-            }
-
-            if let payload {
-                comparison(payload)
-                Section {
-                    Text("Live pairing needs the bridge, which is off by default.\u{00A0} This build sent nothing, made no key and kept no part of this code.")
-                    Text("This device's own id and keys are made when the bridge is on.\u{00A0} Scanning made none.")
-                    Button("Scan Another Code") { scanAnother() }
-                        .frame(minHeight: 44)
-                } header: {
-                    MusterSectionHeader("Nothing Was Paired Yet")
+                    MusterSectionHeader("Paste a Code")
                 }
             }
         }
-        .navigationTitle("Pairing")
+        .navigationTitle("Check a Pairing Code")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await prepareCamera() }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-            Task { await prepareCamera() }
+        .onChange(of: editing) { _, focused in
+            if focused { camera = .idle }
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { reset() }
+            if phase == .active && camera == .denied { camera = .idle }
+        }
+        .onDisappear { reset() }
     }
 
-    @ViewBuilder private func comparison(_ payload: PairingPayload) -> some View {
-        Section {
-            LabeledContent("Hub", value: payload.hubURL.absoluteString)
-            VStack(alignment: .leading, spacing: MusterSpacing.xSmall) {
-                Text("Owner Key Fingerprint").font(.headline)
-                Text(payload.comparisonFingerprint)
-                    .font(.caption.monospaced())
-                    .textSelection(.enabled)
-            }
-            .padding(.vertical, MusterSpacing.xSmall)
-            Text("Compare every group with the fingerprint Muster shows on the Mac.\u{00A0} Do not pair if any character differs.")
-        } header: {
-            MusterSectionHeader("Compare These Fingerprints")
-        }
-    }
-
-    /// Reads one scanned or pasted line.  A refusal replaces what is shown and pairs
-    /// nothing; an accepted code stops at the comparison, because the bridge is off.
     private func read(_ text: String) {
+        reset()
         do {
-            payload = try PairingPayload.parse(text: text)
-            refusal = nil
+            let code = try PairingPayload.parse(text: text)
+            comparison = Comparison(hub: code.hubURL.absoluteString, fingerprint: code.comparisonFingerprint)
         } catch let error as PairingPayloadError {
-            payload = nil
             refusal = Self.message(for: error)
         } catch {
-            payload = nil
-            refusal = "That code could not be read.\u{00A0} Nothing was paired."
+            refusal = "That code could not be read.  Nothing was paired."
         }
     }
 
-    /// Clears what the last code left on screen and asks the camera to scan again.  The
-    /// scanner stops itself as soon as it reads a code, so the same code can be scanned
-    /// once more only after this restarts it.
-    private func scanAnother() {
-        payload = nil
-        refusal = nil
+    private func reset() {
+        camera = .idle
+        editing = false
         pasted = ""
-        scanRequest += 1
+        comparison = nil
+        refusal = nil
     }
 
     @MainActor private func prepareCamera() async {
-        guard !isCheckingCamera else { return }
-        isCheckingCamera = true
-        defer { isCheckingCamera = false }
-        let available = PairingScannerController.canScan
-        switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized:
-            camera = available ? .ready : .unavailable
-        case .notDetermined:
-            let granted = await withCheckedContinuation { continuation in
-                AVCaptureDevice.requestAccess(for: .video) { allowed in
-                    continuation.resume(returning: allowed)
-                }
-            }
-            camera = granted ? (available ? .ready : .unavailable) : .denied
-        case .denied, .restricted:
-            camera = .denied
-        @unknown default:
+        guard camera == .idle, comparison == nil else { return }
+        guard PairingScannerController.canScan else {
             camera = .unavailable
+            return
         }
+        editing = false
+        pasted = ""
+        refusal = nil
+        camera = .checking
+        let granted = await AVCaptureDevice.requestAccess(for: .video)
+        guard camera == .checking, !Task.isCancelled else { return }
+        camera = granted ? .ready : .denied
     }
 
     private static func message(for error: PairingPayloadError) -> String {
@@ -186,28 +175,23 @@ struct PairingScanScreen: View {
 /// The camera surface.  It scans QR codes with VisionKit's data scanner where that is
 /// available and falls back to an AVFoundation capture session with a metadata output.
 struct PairingScannerView: UIViewControllerRepresentable {
-    /// The view bumps this to ask for another scan once the controller stopped itself.
-    let scanRequest: Int
+    /// Deliver only the first code from this scanner presentation.
     let onCode: (String) -> Void
 
     func makeUIViewController(context: Context) -> PairingScannerController {
         let controller = PairingScannerController()
         controller.onCode = onCode
-        controller.scanRequest = scanRequest
         return controller
     }
 
     func updateUIViewController(_ uiViewController: PairingScannerController, context: Context) {
         uiViewController.onCode = onCode
-        uiViewController.scanAgain(ifRequested: scanRequest)
     }
 }
 
 final class PairingScannerController: UIViewController {
 
     var onCode: ((String) -> Void)?
-    /// The scan request this controller last answered.  A new one starts the camera again.
-    var scanRequest = 0
 
     #if canImport(VisionKit)
     private var dataScanner: DataScannerViewController?
@@ -253,14 +237,6 @@ final class PairingScannerController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         previewLayer?.frame = view.bounds
-    }
-
-    /// Starts the camera again when the view asks for another scan.  The controller
-    /// stops itself as soon as it reads a code, so every restart comes from here.
-    func scanAgain(ifRequested request: Int) {
-        guard request != scanRequest else { return }
-        scanRequest = request
-        start()
     }
 
     private func start() {

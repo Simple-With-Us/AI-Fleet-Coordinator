@@ -177,6 +177,15 @@ struct RootTabs: View {
             // disconnected, this bar opens it and the pairing screen again.
             if store.snapshot.connection == .disconnected && onboarding.isDismissed {
                 PairingReminderBar { showingOnboarding = true }
+            } else if store.samplePreviewActive {
+                Button { store.stopSamplePreview() } label: {
+                    Label("End Sample Preview", systemImage: "stop.circle")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .disabled(store.isAuthenticating || store.inFlight)
+                .background(.regularMaterial)
+                .accessibilityIdentifier("preview.end")
             }
         }
         .overlay {
