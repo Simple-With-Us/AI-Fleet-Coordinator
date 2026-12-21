@@ -986,7 +986,7 @@ class SetTests(Base):
                 # or Fleet-OPS prod /zulip where the seat's copy lives there).
                 (
                     r"/wake",
-                    r"^WAKE_HMAC_KEY_(MA|ZC|AG|CLUTCH|FX|GROK|KIMI|MC|MM|OPENCODE|AMP"
+                    r"^WAKE_HMAC_KEY_(MA|ECHO|ZC|AG|CLUTCH|FX|GROK|KIMI|MC|MM|OPENCODE|AMP"
                     r"|GB_[A-Z]+|BF_[A-Z]+)$",
                 ),
             ),

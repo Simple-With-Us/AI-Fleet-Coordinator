@@ -286,6 +286,24 @@ test("a seat on another seat's bot reads that seat's records:  JET-CHAT signs as
   assert.equal(listenerClientFromEnv({ LISTENER_API_URL: BASE }, "JET-CHAT", { fetch: async () => new Response("{}") }), null);
 });
 
+test("AFC-1065: ECHO reads its own records without opting into hosted wakes", async () => {
+  assert.equal(listenerSecretName("ECHO"), "WAKE_HMAC_KEY_ECHO");
+  assert.equal(LISTENER_READ_SECRETS.ECHO, "WAKE_HMAC_KEY_ECHO");
+  assert.ok(!Object.hasOwn(WAKE_SECRETS, "ECHO"), "no Worker wake, spike or Events path");
+  assert.equal(WAKE_SECRETS.WISE, "WAKE_HMAC_KEY_INSTINCT", "leave WISE unchanged");
+  const now = () => Date.parse("2026-12-21T11:00:00Z");
+  const api = fakeListener({ views: { status: { wakes_24h: 2 }, "pending-inbox": { count: 0, latest_seq: 0 } }, seat: "ECHO", now });
+  const env = { LISTENER_API_URL: BASE };
+  assert.equal(listenerClientFromEnv(env, "ECHO", { fetch: api.fetch, now }), null);
+  const client = listenerClientFromEnv(env, "ECHO", { wakeKey: KEY, fetch: api.fetch, now });
+  assert.equal(client.seat, "ECHO");
+  assert.equal((await client.read("status")).wakes_24h, 2);
+  assert.equal((await client.read("pending-inbox")).count, 0);
+  assert.deepEqual(api.requests.map(({ url }) => new URL(url).pathname), [
+    "/listener/v1/ECHO/status", "/listener/v1/ECHO/pending-inbox",
+  ]);
+});
+
 test("the key-separation list covers every wake key and every read key, so a spike, health or WhatsApp key equal to any of them is refused (kody on #1768)", () => {
   for (const name of [...Object.values(WAKE_SECRETS), ...Object.values(LISTENER_READ_SECRETS)]) {
     assert.ok(LISTENER_KEY_SECRET_NAMES.includes(name), name);
