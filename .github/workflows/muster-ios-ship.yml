@@ -21,13 +21,9 @@ name: Muster iOS TestFlight Ship (Manual)
 #   4. publishes the What to Test notes (IOS_TF_RELEASE_NOTES=1) and declares export
 #      compliance on the uploaded build, both inside that script.
 #
-# Versioning (fixed mode):  the marketing version is the fixedMarketingVersion in
-# scripts/ios-fleet/apps.json (1.0.0, the value AFC-1056 puts in the project) and the
-# build is the shared merge-timestamp value max(S, M + 1) planned once per release.  Leave
-# the build input empty and this runner plans it with the script's read-only
-# --plan-build-only;  pass a planned build and it is used exactly.  The script's own
-# rate gate and same-HEAD skip stay at their defaults:  never set IOS_TF_MIN_INTERVAL_SEC
-# or --force-ship in this file.
+# Take one build timestamp on the runner.  The fixed marketing version is 0.1.0.
+# The shared client checks the supplied build against the current iOS inventory
+# and refuses collisions.  Keep its rate and same-commit checks enabled.
 #
 # Credentials (names only;  no value is ever printed):  the App Store Connect API key
 # ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8, and the Apple Distribution certificate
@@ -44,10 +40,6 @@ name: Muster iOS TestFlight Ship (Manual)
 on:
   workflow_dispatch:
     inputs:
-      build:
-        description: 'Planned 12-digit merge-timestamp build (leave empty to plan it on the runner)'
-        required: false
-        type: string
       export_only:
         description: 'Archive + export the IPA only; do not upload (signing check)'
         required: false
@@ -212,27 +204,14 @@ jobs:
           export ASC_KEY_PATH
           bash "$GITHUB_WORKSPACE/scripts/ios-fleet/ios-appstore-gm-prepare.sh"
 
-      # A dispatch without a build plans one here, with the same read-only
-      # --plan-build-only the release workflows run, on the App Store Connect credential
-      # above.  It reads App Store Connect and writes nothing.
-      - name: Resolve The Release Build
+      - name: Capture the Build Run Timestamp
         id: build
         if: steps.gate.outputs.should_ship == '1'
-        env:
-          BUILD_INPUT: ${{ inputs.build }}
         run: |
           set -euo pipefail
-          if [ -n "${BUILD_INPUT:-}" ]; then
-            [[ "$BUILD_INPUT" =~ ^[1-9][0-9]{11}$ ]] || { printf '%s\n' "::error::build input is not a 12-digit merge-timestamp build"; exit 1; }
-            build="$BUILD_INPUT"
-            printf '%s\n' "[ios-ship] release build from the dispatch input: $build"
-          else
-            printf '%s\n' "[ios-ship] no build input; planning it on this runner"
-            build="$(bash scripts/ios-fleet/ship-testflight.sh muster --repo-root "$GITHUB_WORKSPACE" --plan-build-only)"
-            [[ "$build" =~ ^[1-9][0-9]{11}$ ]] || { printf '%s\n' "::error::plan-build: malformed build '${build}'"; exit 1; }
-            printf '%s\n' "[ios-ship] planned release build: $build"
-          fi
-          printf '%s\n' "build=${build}" >> "$GITHUB_OUTPUT"
+          build="$(TZ=America/Chicago date +%Y%m%d%H%M)"
+          [[ "$build" =~ ^[1-9][0-9]{11}$ ]] || exit 1
+          printf 'build=%s\n' "$build" >> "$GITHUB_OUTPUT"
 
       # Owner binding 2026-09-08:  What to Test is published on every upload.
       # export_only=true archives and exports the IPA and uploads nothing.
