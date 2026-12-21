@@ -340,20 +340,20 @@ class CodexChatTransport:
             seen.add(cursor)
         raise ValueError("Queue pagination exceeds bounded capacity window")
 
-    def preflight(self, binding):
+    def preflight(self, binding, *, prefer_active=False):
         if not self._valid(binding):
             return "invalid"
         if not self._prerequisites() or not os.path.isdir(binding["cwd"]):
             return "busy"
-        if self._full(binding) or time.monotonic() < self._probe_failures.get(
-            self._key(binding), 0
-        ):
+        if (
+            not prefer_active and self._full(binding)
+        ) or time.monotonic() < self._probe_failures.get(self._key(binding), 0):
             return "busy"
         rpc = None
         try:
             rpc = self.rpc_factory()
             self._thread(rpc, binding)
-            if len(self._queue(rpc, binding)) >= QUEUE_CAPACITY:
+            if not prefer_active and len(self._queue(rpc, binding)) >= QUEUE_CAPACITY:
                 self._mark_full(binding)
                 return "busy"
             return "ready"
@@ -368,10 +368,10 @@ class CodexChatTransport:
             if rpc:
                 rpc.close()
 
-    def _receipt_snapshot(self, binding):
+    def _receipt_snapshot(self, binding, *, fresh=False):
         key = self._key(binding)
         cached = self._receipts.get(key)
-        if cached and time.monotonic() < cached[0]:
+        if not fresh and cached and time.monotonic() < cached[0]:
             return cached[1], cached[2]
         rpc = self.rpc_factory()
         try:
@@ -438,7 +438,7 @@ class CodexChatTransport:
         finally:
             rpc.close()
 
-    def receipt_state(self, binding, text):
+    def receipt_state(self, binding, text, *, fresh=False):
         """Distinguish actual user input, a queued submission, absence and an unreadable probe.
 
         A failed queue/transcript read is never proof of absence: callers deciding
@@ -447,7 +447,7 @@ class CodexChatTransport:
         if not self._valid(binding):
             return "unavailable"
         try:
-            items, messages = self._receipt_snapshot(binding)
+            items, messages = self._receipt_snapshot(binding, fresh=fresh)
             client_id = message_id(binding, text)
             digest = hashlib.sha256(text.encode()).digest()
             if digest in messages:
@@ -461,7 +461,11 @@ class CodexChatTransport:
     def receipt(self, binding, text):
         return self.receipt_state(binding, text) in ("observed", "queued")
 
-    def send(self, binding, text, *, permit: Callable[[], bool] | None = None):
+    def _active_delivery(self, thread, submission, permit):
+        """Only a live turn owner can steer.  None selects the durable queue."""
+        return None  # noqa: RET501 - the Desktop implementation always selects the queue
+
+    def send(self, binding, text, *, permit: Callable[[], bool] | None = None, prefer_active=False):
         self.hold_reason = None
         # A malformed or mismatched binding can never succeed, so it is held rather than left on
         # the retryable path: the daemon re-checks policy gates but not the physical probe here,
@@ -471,13 +475,28 @@ class CodexChatTransport:
             return "held"
         # Repeat the workspace availability check preflight made: it can disappear between the
         # two calls, and send() is reachable directly.  Deferred, not held, so the wake retries.
-        if not os.path.isdir(binding["cwd"]) or not self._prerequisites() or self._full(binding):
+        if not os.path.isdir(binding["cwd"]) or not self._prerequisites():
+            return "deferred"
+        if not prefer_active and self._full(binding):
             return "deferred"
         rpc = None
         sent = False
         try:
             rpc = self.rpc_factory()
             thread = self._thread(rpc, binding)
+            submission = {
+                "threadId": binding["session_id"],
+                "input": [{"type": "text", "text": text, "textElements": []}],
+                "clientUserMessageId": message_id(binding, text),
+            }
+            if prefer_active:
+                active = self._active_delivery(thread, submission, permit)
+                if active is not None:
+                    if active == "steered":
+                        self._receipts.pop(self._key(binding), None)
+                    return active
+                if self._full(binding):
+                    return "deferred"
             # The native add atomically rejects full queues; avoid repeating preflight's listing.
             if permit is not None and not permit():
                 return "deferred"
@@ -486,14 +505,7 @@ class CodexChatTransport:
             if not self._is_loaded(thread, fresh=True):
                 return "deferred"
             sent = True
-            result = rpc.request(
-                "thread/queue/add",
-                {
-                    "threadId": binding["session_id"],
-                    "input": [{"type": "text", "text": text, "textElements": []}],
-                    "clientUserMessageId": message_id(binding, text),
-                },
-            )
+            result = rpc.request("thread/queue/add", submission)
             # Exact correlated queue record acknowledges durable enqueue, not chat pickup.
             queued = result.get("queuedSubmission")
             if (

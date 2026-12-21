@@ -6,9 +6,8 @@ right now:  a one-shot app-server of our own reports every thread as `notLoaded`
 one included, so its own status proves nothing.  The queue is a shared store, so the queue
 calls still go through a one-shot app-server, exactly as they do on the Mac.
 
-The two never mix:  the daemon says which thread has a live owner, and the one-shot
-app-server carries the queue.  The daemon refuses the queue calls, and the one-shot
-app-server cannot say which thread is loaded, so each is asked only what it knows.
+Only the live daemon can steer a running turn.  The one-shot server still handles
+the durable queue for idle threads and clients without active input support.
 """
 
 from __future__ import annotations
@@ -56,7 +55,9 @@ def daemon_status(
     except Exception:  # noqa: BLE001 - an unreadable daemon is no proof either way
         return ""
     thread = result.get("thread") if isinstance(result, Mapping) else None
-    status = thread.get("status") if isinstance(thread, Mapping) else None
+    if not isinstance(thread, Mapping) or thread.get("id") != thread_id:
+        return ""
+    status = thread.get("status")
     kind = status.get("type") if isinstance(status, Mapping) else None
     return kind if isinstance(kind, str) else ""
 
@@ -113,8 +114,7 @@ class DaemonStatus:
 class CodexServerChatTransport(CT.CodexChatTransport):
     """The queue transport for a host whose live chats live in the app-server daemon.
 
-    The queue calls are the ones the Mac makes, against the same shared store.  Only the
-    proof that a thread has a live owner is different, because the daemon is what knows.
+    The daemon owns active turns.  Queue calls use the same store as the Mac transport.
     """
 
     def __init__(
@@ -143,6 +143,66 @@ class CodexServerChatTransport(CT.CodexChatTransport):
 
             self.rpc_factory = factory
         self.status = status or DaemonStatus(self.env)
+
+    def _active_delivery(self, thread, submission, permit):
+        """Use a fresh daemon proof after permission and bind the write to its current turn."""
+        if permit is None or not permit():
+            return "deferred"
+        sid = thread["id"]
+        attempted = False
+        try:
+            opener = self.status.opener or PLC.open_rpc
+            with opener(self.env, time.monotonic() + DEADLINE, daemon=True) as rpc:
+                live = rpc.call("thread/read", {"threadId": sid, "includeTurns": False}).get(
+                    "thread"
+                )
+                if not isinstance(live, dict) or any(
+                    live.get(key) != thread[key] for key in ("id", "cwd", "path")
+                ):
+                    return "deferred"
+                if live.get("archived") or live.get("readOnly"):
+                    return "deferred"
+                status = live.get("status")
+                if not isinstance(status, dict):
+                    return "deferred"
+                if status.get("type") == "idle":
+                    return None
+                if status.get("type") != "active":
+                    return "deferred"
+                if status.get("activeFlags") != [] or live.get("canAcceptDirectInput") is not True:
+                    # Approval or input waits and older clients retain their ordinary queue.
+                    return None
+                turns = rpc.call(
+                    "thread/turns/list",
+                    {
+                        "threadId": sid,
+                        "limit": 1,
+                        "sortDirection": "desc",
+                        "itemsView": "notLoaded",
+                    },
+                ).get("data")
+                if not isinstance(turns, list) or len(turns) != 1 or not isinstance(turns[0], dict):
+                    return "deferred"
+                turn_id = turns[0].get("id")
+                if (
+                    turns[0].get("status") != "inProgress"
+                    or not isinstance(turn_id, str)
+                    or not turn_id
+                ):
+                    return "deferred"
+                attempted = True
+                reply = rpc.call("turn/steer", {**submission, "expectedTurnId": turn_id})
+                return "steered" if reply.get("turnId") == turn_id else "unknown"
+        except PLC.RpcRejected as error:
+            # Only a correlated rejection of the optional API permits the queue fallback.
+            if error.method in ("thread/turns/list", "turn/steer") and error.code in (
+                -32601,
+                -32602,
+            ):
+                return None
+            return "unknown" if attempted else "deferred"
+        except (PLC.RpcError, OSError, ValueError):
+            return "unknown" if attempted else "deferred"
 
     def _is_loaded(self, thread: Any, *, fresh: bool = False) -> bool:
         thread_id = thread.get("id") if isinstance(thread, Mapping) else None

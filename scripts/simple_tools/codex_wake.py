@@ -298,8 +298,9 @@ class CodexDelivery:
             "cwd": meta["cwd"],
         }
         text = wake_text(target, wake, routing=routing)
+        prefer_active = self.route == ROUTE_DAEMON and wake.message_id > 0
         try:
-            preflight = self.transport.preflight(binding)
+            preflight = self.transport.preflight(binding, prefer_active=prefer_active)
         except Exception:  # noqa: BLE001 - plugin errors must keep a safe delivery outcome
             return WR.Delivery("busy", route=self.route, code="preflight-error")
         if preflight == "invalid":
@@ -308,7 +309,7 @@ class CodexDelivery:
             return WR.Delivery("busy", route=self.route, code="unavailable")
 
         try:
-            receipt = self.transport.receipt_state(binding, text)
+            receipt = self.transport.receipt_state(binding, text, fresh=prefer_active)
         except Exception:  # noqa: BLE001 - plugin errors must keep a safe delivery outcome
             return WR.Delivery("busy", route=self.route, code="receipt-unavailable")
         if receipt == "observed":
@@ -330,13 +331,20 @@ class CodexDelivery:
             return True
 
         try:
-            outcome = self.transport.send(binding, text, permit=permit)
+            outcome = self.transport.send(
+                binding,
+                text,
+                permit=permit,
+                prefer_active=prefer_active,
+            )
         except Exception:  # noqa: BLE001 - plugin errors must keep a safe delivery outcome
             if permit_result:
                 return permit_result[0]
             return WR.Delivery("refused", route=self.route, code="delivery-unknown")
         if permit_result:
             return permit_result[0]
+        if outcome == "steered":
+            return WR.Delivery("sent", route=self.route, ack="unknown", code="steered")
         if outcome == "accepted":
             return WR.Delivery("sent", route=self.route, ack="unknown", code="queued")
         if outcome == "deferred":
@@ -345,7 +353,7 @@ class CodexDelivery:
             return WR.Delivery("failed", route=self.route, code="rejected")
         if outcome == "held":
             return WR.Delivery("refused", route=self.route, code="held")
-        # Unknown acknowledgments are final: the native add may have succeeded.
+        # Unknown acknowledgments are final: the native write may have succeeded.
         return WR.Delivery("refused", route=self.route, code="delivery-unknown")
 
     def _owner_problem(self, thread: Any) -> str:
@@ -453,7 +461,7 @@ def native_transport(env: Mapping[str, str], local_host: str) -> Any:
 
     The Mac runs the Codex Desktop app, and its transport drives that app.  Every other
     host runs the app-server daemon, and its transport asks the daemon which thread has a
-    live owner, then drives the same shared queue the Mac drives.
+    live owner, then delivers to its active turn or durable queue.
     """
     if local_host == "mac":
         return CT.CodexChatTransport(home=env.get("HOME") or None)
