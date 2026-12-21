@@ -80,7 +80,7 @@ WRITE_ALLOWLIST: tuple[tuple[str, str], ...] = (
     # here is written once and never replaced (CREATE_ONLY_FOLDERS).
     (
         r"/wake",
-        r"^WAKE_HMAC_KEY_(MA|ZC|AG|CLUTCH|FX|GROK|KIMI|MC|MM|OPENCODE|AMP"
+        r"^WAKE_HMAC_KEY_(MA|ECHO|ZC|AG|CLUTCH|FX|GROK|KIMI|MC|MM|OPENCODE|AMP"
         r"|GB_[A-Z]+|BF_[A-Z]+)$",
     ),
 )
