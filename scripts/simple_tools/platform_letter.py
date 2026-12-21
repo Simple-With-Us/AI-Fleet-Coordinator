@@ -1828,27 +1828,42 @@ def registry_stdin(stdin: TextIO, stdout: TextIO, env: Mapping[str, str]) -> int
     return registry_main(argv, env=env, stdout=stdout, call_timeout=4)
 
 
-def registry_ssh(destination: str, env: Mapping[str, str]) -> Transport:
-    """Send only to the operator host explicitly selected at installation."""
-    if not MAC_SSH_RE.fullmatch(destination):
-        raise ValueError("invalid registry SSH destination")
+# One wall-clock allowance across every registry operation in a hook.  A loaded
+# Windows host can spend eleven seconds on the first Tailscale round trip.
+REGISTRY_SSH_SECONDS = 15
 
-    def send(argv: list[str]) -> Mapping[str, Any]:
+
+class _RegistrySSH:
+    def __init__(self, destination: str, env: Mapping[str, str]) -> None:
+        if not MAC_SSH_RE.fullmatch(destination):
+            raise ValueError("invalid registry SSH destination")
+        self.destination = destination
+        self.env = env
+        self.deadline = time.monotonic() + REGISTRY_SSH_SECONDS
+
+    def __call__(self, argv: list[str], *, ancestor_timeout: int = 0) -> Mapping[str, Any]:
         payload = json.dumps(argv, ensure_ascii=True)
         if len(payload) > _REGISTRY_REQUEST_LIMIT or not _forwardable(argv):
             return {"error": "registry request refused"}
+        remaining = self.deadline - time.monotonic()
+        if ancestor_timeout:
+            # Ancestor lookups share three seconds.  Reserve a full slow hop
+            # for the thread that actually started this hook.
+            remaining = min(float(ancestor_timeout), remaining - (REGISTRY_SSH_SECONDS - 3))
+        if remaining <= 0:
+            return {"error": "registry SSH unavailable"}
         executable = "tailscale"
         if sys.platform == "win32":
             # Never resolve an executable from the project's working directory.
             executable = os.path.join(os.environ["ProgramFiles"], "Tailscale", "tailscale.exe")
         try:
             result = subprocess.run(
-                [executable, "ssh", destination, _REGISTRY_SSH_COMMAND],
+                [executable, "ssh", self.destination, _REGISTRY_SSH_COMMAND],
                 input=payload.encode("ascii"),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
-                env=child_process_env(env),
-                timeout=7,
+                env=child_process_env(self.env),
+                timeout=remaining,
                 check=False,
             )
             answer = json.loads(result.stdout)
@@ -1858,7 +1873,10 @@ def registry_ssh(destination: str, env: Mapping[str, str]) -> Transport:
             return {"error": "registry SSH unavailable"}
         return _answer(answer)
 
-    return send
+
+def registry_ssh(destination: str, env: Mapping[str, str]) -> Transport:
+    """Create one transport per hook invocation for the explicitly selected host."""
+    return _RegistrySSH(destination, env)
 
 
 def _sync_folder(folder: str) -> None:
@@ -2050,8 +2068,11 @@ class Chat:
     ) -> dict[str, Any]:
         if not self.location:
             return {"error": NO_LOCATION}
+        argv = self.argv(op, title, parent, issues, project)
+        if timeout and isinstance(self.transport, _RegistrySSH):
+            return _answer(dict(self.transport(argv, ancestor_timeout=timeout)))
         return _registry_side(
-            self.argv(op, title, parent, issues, project),
+            argv,
             self.env,
             self.transport,
             timeout or registry_call_timeout(self.spec),

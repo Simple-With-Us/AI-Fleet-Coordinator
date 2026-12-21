@@ -119,6 +119,10 @@ HOOK_TIMEOUTS = {
     "SubagentStart": 20,
     "SubagentStop": 15,
 }
+if sys.platform == "win32":
+    # Reserve the full title RPC plus process startup and thread-store time
+    # even when a busy Tailscale client uses the entire SSH allowance.
+    HOOK_TIMEOUTS = dict.fromkeys(HOOK_TIMEOUTS, PL.REGISTRY_SSH_SECONDS + int(RPC_SECONDS) + 4)
 
 CLIENT_INFO = {"name": "platform-letter", "title": "Operator Session Letters", "version": "1"}
 WS_GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"

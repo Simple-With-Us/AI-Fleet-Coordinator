@@ -1059,6 +1059,29 @@ class ChatTests(HookBase):
             self.assertEqual(wake, ("none",))
         self.assertEqual(self.stored_name(sid), "AA.1.A: New Chat")
 
+    def test_slow_ssh_hops_share_one_deadline_and_leave_room_for_the_thread(self) -> None:
+        sid = self.add(1, name="Slow Start")
+        now = [100.0]
+        budgets = []
+
+        def ssh(cmd, **kwargs):
+            budgets.append(kwargs["timeout"])
+            return subprocess.CompletedProcess(cmd, 0, b'{"label":"AA","generation":1}')
+
+        with mock.patch.object(PL.time, "monotonic", side_effect=lambda: now[0]), mock.patch.object(
+            PL.subprocess, "run", side_effect=ssh
+        ):
+            transport = PL.registry_ssh("user@operator.test", self.env())
+            chat = PL.Chat(C.SPEC, self.env(), "aws", sid, now=time.time(), seat="CODEX", transport=transport)
+            chat.registry("register", timeout=2)  # ancestor cannot consume the main thread's hop
+            now[0] += 2
+            self.assertEqual(chat.registry("register")["label"], "AA")
+            now[0] += 11  # the time measured for a slow Windows round trip
+            chat.registry("touch")
+            now[0] += 2
+            self.assertIn("error", chat.registry("show"))
+            self.assertEqual(budgets, [2, 13, 2])
+
     def test_ssh_forwards_only_scanned_registry_arguments_over_stdin(self) -> None:
         sid = self.add(1, name="Owner's Review")
         calls = []
