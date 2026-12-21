@@ -67,7 +67,7 @@ struct CompanionPairingPane: View {
                 }
             }
 
-            if model.enabled {
+            if model.enabled && model.paired.isEmpty {
                 Section("Pair a Device") {
                     if showingInvitation, scenePhase == .active, let code = model.code,
                        let expires = model.expires, expires > Date() {
