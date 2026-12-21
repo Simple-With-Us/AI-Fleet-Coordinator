@@ -204,6 +204,18 @@ test("rechecks the audience after linking, refuses unconfirmed writes and does n
   }
 });
 
+test("the external command names only the missing reader setting before fetching", () => {
+  const script = fileURLToPath(new URL("./muster-external.mjs", import.meta.url));
+  for (const [name, env] of [
+    ["INFISICAL_ASC_READ_TOKEN", { INFISICAL_ASC_READ_TOKEN: "  " }],
+    ["INFISICAL_FLEET_OPS_PROJECT_ID", { INFISICAL_ASC_READ_TOKEN: "fixture-reader" }],
+  ]) {
+    assert.throws(() => execFileSync(process.execPath, [script, "status", number], { env, stdio: "pipe" }),
+      error => error.status === 1 && error.stdout.length === 0 &&
+        error.stderr.toString().trim() === `Missing scoped reader setting ${name}.`);
+  }
+});
+
 test("invalid inputs exit before loading a credential", () => {
   const script = fileURLToPath(new URL("./muster-external.mjs", import.meta.url));
   assert.throws(() => execFileSync(process.execPath, [script, "any", number], { env: {}, stdio: "pipe" }),

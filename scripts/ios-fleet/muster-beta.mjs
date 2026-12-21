@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { setTimeout as sleep } from "node:timers/promises";
+import { isUnresolvedReference } from "../infisical-fetch.mjs";
 import { readNextCursor } from "./asc-api.mjs";
 
 const exec = promisify(execFile);
@@ -26,9 +27,10 @@ export function requireValue(condition, message) {
 export function ascEnvironment(source) {
   const credentials = {};
   for (const name of ["ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8"]) {
-    requireValue(typeof source[name] === "string" && source[name].trim().length > 0,
-      "App Store Connect credentials are incomplete.");
-    credentials[name] = source[name];
+    const value = source[name];
+    requireValue(typeof value === "string" && value.trim().length > 0 && !isUnresolvedReference(value),
+      `Missing or invalid App Store Connect credential ${name}.`);
+    credentials[name] = value;
   }
   return credentials;
 }

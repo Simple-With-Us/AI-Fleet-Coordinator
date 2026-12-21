@@ -9,11 +9,21 @@ test("the Apple verifier cannot inherit an endpoint override or signing material
   assert.deepEqual(ascEnvironment({ ...expected, ASC_API_BASE: "http://127.0.0.1:1",
     NODE_OPTIONS: "--inspect", IOS_DIST_P12_PASSWORD: "fixture" }), expected);
   for (const name of Object.keys(expected)) {
-    assert.throws(() => ascEnvironment({ ...expected, [name]: "  " }), /credentials are incomplete/);
+    for (const invalid of [undefined, null, 123, "", "  ", "${unresolved.example}"]) {
+      assert.throws(() => ascEnvironment({ ...expected, [name]: invalid }),
+        { message: `Missing or invalid App Store Connect credential ${name}.` });
+    }
   }
 });
 
 const number = "202612210901";
+test("the verification command reports only the missing setting", () => {
+  const script = fileURLToPath(new URL("./muster-beta.mjs", import.meta.url));
+  assert.throws(() => execFileSync(process.execPath, [script, number], {
+    env: { ASC_KEY_ID: "fixture-id", ASC_KEY_P8: "fixture-key" }, stdio: "pipe",
+  }), error => error.status === 1 && error.stdout.length === 0 &&
+    error.stderr.toString().trim() === "Missing or invalid App Store Connect credential ASC_ISSUER_ID.");
+});
 const app = { type: "apps", id: "6849623980", attributes: { bundleId: "com.simplewithus.muster.ios" } };
 const train = { type: "preReleaseVersions", id: "train", attributes: { version: "0.1.0", platform: "IOS" } };
 const beta = { type: "buildBetaDetails", id: "detail", attributes: { externalBuildState: "MISSING_EXPORT_COMPLIANCE" } };

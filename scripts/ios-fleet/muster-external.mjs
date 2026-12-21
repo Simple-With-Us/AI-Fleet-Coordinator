@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
-import { isUnresolvedReference, listSecretsRaw } from "../infisical-fetch.mjs";
+import { listSecretsRaw } from "../infisical-fetch.mjs";
 import { SOURCES } from "./load-ship-secrets.mjs";
-import { appId, asc, createdResource, readBuild, readEnglishNotes, requireValue, rows, validId, VerificationError } from "./muster-beta.mjs";
+import { appId, asc, ascEnvironment, createdResource, readBuild, readEnglishNotes, requireValue, rows, validId, VerificationError } from "./muster-beta.mjs";
 
 const groupName = "Muster Private External";
 const prerequisiteName = "Muster External Review Prerequisite";
@@ -160,16 +160,12 @@ async function run() {
   requireValue(process.argv.length === 4 && ["status", "submit"].includes(mode) && /^[1-9][0-9]{11}$/.test(number),
     "Expected status or submit and a 12-digit build number.");
   const source = SOURCES.find(row => row.path === "/asc");
-  const token = process.env[source.token], projectId = process.env[source.projectFrom];
-  requireValue(token && projectId, "The scoped App Store Connect reader is unavailable.");
+  const token = process.env[source.token]?.trim(), projectId = process.env[source.projectFrom]?.trim();
+  requireValue(token, `Missing scoped reader setting ${source.token}.`);
+  requireValue(projectId, `Missing scoped reader setting ${source.projectFrom}.`);
   const values = await listSecretsRaw({ siteUrl: "https://app.infisical.com", token, projectId,
     environment: "prod", secretPath: source.path });
-  const env = {};
-  for (const name of source.names) {
-    const value = values.get(name);
-    requireValue(value && !isUnresolvedReference(value), "App Store Connect credentials are incomplete.");
-    env[name] = value;
-  }
+  const env = ascEnvironment(Object.fromEntries(source.names.map(name => [name, values.get(name)])));
   const api = (method, path, body) => asc(method, path, body, env);
   console.log(JSON.stringify(await externalReview(mode, number, { api, standing: values.get("ASC_STANDING_TESTERS"),
     allowEmptyInternal: process.env.ALLOW_EMPTY_INTERNAL_PREREQUISITE === "true" })));
