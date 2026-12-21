@@ -22,9 +22,9 @@ struct RemotePollSummary: Equatable {
 final class RemoteSyncCoordinator {
 
     let deviceId: String
-    let executorId: String
+    let executorId: String?
     let wireClient: HubWireClient
-    private(set) var actionBridge: HubActionBridge
+    private(set) var actionBridge: HubActionBridge?
     private let readingPrivateKeyProvider: @Sendable () throws -> P256.KeyAgreement.PrivateKey
     private let notificationPrivateKeyProvider: @Sendable () throws -> P256.KeyAgreement.PrivateKey
     private let reportBridge: VerifiedReportBridge
@@ -39,7 +39,7 @@ final class RemoteSyncCoordinator {
     init?(
         store: CompanionStore,
         deviceId: String,
-        executorId: String,
+        executorId: String? = nil,
         wireClient: HubWireClient,
         trustContext: OwnerTrustContext,
         initialTrustList: SignedTrustList,
@@ -49,14 +49,11 @@ final class RemoteSyncCoordinator {
         admissionState: ReadingAdmissionState = ReadingAdmissionState(),
         seenAttentionEvents: [String: Int64] = [:]
     ) throws {
-        guard let executorKey = initialTrustList.body.services.key(.serverExecutorAgreement) else {
-            return nil
-        }
-        let actionBridge = try HubActionBridge(
+        let actionBridge = try Self.makeActionBridge(
+            trustList: initialTrustList,
             wireClient: wireClient,
             deviceId: deviceId,
             executorId: executorId,
-            executorAgreementPublicKey: executorKey,
             readingPrivateKeyProvider: readingPrivateKeyProvider
         )
         guard let reportBridge = try VerifiedReportBridge(
@@ -94,30 +91,33 @@ final class RemoteSyncCoordinator {
         case .ok(let blob, let etag):
             var candidateSync = trustSync
             let outcome = try candidateSync.applyChainBytes(Array(blob.blob))
-            let updatedActionBridge: HubActionBridge?
-            if let updated = candidateSync.held,
-               let executorKey = updated.body.services.key(.serverExecutorAgreement),
-               executorKey != actionBridge.executorAgreementPublicKey {
-                updatedActionBridge = try HubActionBridge(
-                    wireClient: wireClient,
-                    deviceId: deviceId,
-                    executorId: executorId,
-                    executorAgreementPublicKey: executorKey,
-                    readingPrivateKeyProvider: readingPrivateKeyProvider
-                )
-            } else {
-                updatedActionBridge = nil
-            }
+            guard let updated = candidateSync.held else { throw TrustChainSyncError.noHeldTrustList }
+            let updatedActionBridge = try Self.makeActionBridge(
+                trustList: updated, wireClient: wireClient, deviceId: deviceId,
+                executorId: executorId, readingPrivateKeyProvider: readingPrivateKeyProvider
+            )
             trustSync = candidateSync
+            actionBridge = updatedActionBridge
+            reportBridge.updateTrustList(updated)
             if let etag { trustChainETag = etag }
-            if let updatedActionBridge {
-                actionBridge = updatedActionBridge
-            }
-            if let updated = trustSync.held {
-                reportBridge.updateTrustList(updated)
-            }
             return outcome
         }
+    }
+
+    private static func makeActionBridge(
+        trustList: SignedTrustList, wireClient: HubWireClient, deviceId: String,
+        executorId: String?,
+        readingPrivateKeyProvider: @escaping @Sendable () throws -> P256.KeyAgreement.PrivateKey
+    ) throws -> HubActionBridge? {
+        guard let executorId, !trustList.body.closed,
+              trustList.body.devices.contains(where: { $0.deviceId == deviceId }),
+              let executorKey = trustList.body.services.key(.serverExecutorAgreement) else {
+            return nil
+        }
+        return try HubActionBridge(
+            wireClient: wireClient, deviceId: deviceId, executorId: executorId,
+            executorAgreementPublicKey: executorKey, readingPrivateKeyProvider: readingPrivateKeyProvider
+        )
     }
 
     /// Pulls new envelopes from `/v1/envelopes/<deviceId>`, authenticates and routes each

@@ -161,3 +161,28 @@ python3 fleet_icon_fix_alpha.py --app <key>          # stage the fix, inspect it
 node fleet-icon-audit.mjs --approve                  # accept the new icon; land icon-lock.json by PR
 node ../fleet-apps-sheet-sync.mjs                    # refresh the sheet, from an AFC lane at origin/main
 ```
+
+## Vendored TestFlight ship script (AFC-1057)
+
+The shared files below are byte-identical copies from `Simple-With-Us/ContactLogo`.  The base revision is `5f6c81115c110b6739e14a3fd45c85a068c25c8b`.  The ASC client and ship script come from CL-214 at `02c5c00ba51130a5f7b46d1eeed6f9542ae95ab0`.  The iOS preparation and import scripts come from [ContactLogo #385](https://github.com/Simple-With-Us/ContactLogo/pull/385) at `40154a84c51bde182092b4dbb825f6c0ee98c9a9`.  These revisions are review candidates.  Verify each upstream revision and its checksums before promotion.
+
+| File | sha256 |
+|---|---|
+| `ship-testflight.sh` | `79cc40909609707c26cbffc2e3fcaaa19f04bffb69bf13f621b11ca4f501125e` |
+| `asc-api.mjs` | `4110b84df89ea88f55597ebf4c60ce8f609cf52d00e75402e356e2a614e9cc38` |
+| `asc-key.mjs` | `95435f6a814d51fd002c679f55a5d0239478f2c6c2eed35a35f62f975d17c4d0` |
+| `shared-build.mjs` | `b05a55bcc572301129bd3b330d7c0d68f108a2fcc15f61c66a072aad2413d633` |
+| `version-plan.mjs` | `c2f45059b2462a1c6d0c204999cb6da3c50ea2d74b5d829254b143a252dff221` |
+| `ExportOptions-appstore.plist` | `9aa720f20672f52cd4f8450d836a0efb5aadf706ecce36a79cc7d03842fa6337` |
+| `ExportOptions-export-ipa.plist` | `6399bf571f45b61018a822c8ed21ec84bfda56d699c3d3ab4560c82fde8b1ff1` |
+| `ios-stage-asc-key.sh` | `f191d13a65c0e9181b7ea1648a11493c9884a856fc8ea03014988b9d717d7fa2` |
+| `ios-appstore-gm-prepare.sh` | `31a9a1fe2372c1005b52b7d4c1059580127f9e6201231bb471a8a7d6b817a868` |
+| `ios-import-distribution.sh` | `76ac2909eed575dbbb301147d9a4757693e476f28e3a73f9c563b7678c22ad9f` |
+
+The last three come from the reference repository's `scripts/`, not its `scripts/ios-fleet/`.  `apps.json`
+is the reference file plus the `muster` row, and `publish-ios-versions.sh` stays this
+repository's canonical publisher, which the ship script calls after a successful upload.
+
+Dispatch `.github/workflows/muster-ios-ship.yml` from main with the reviewed full commit in `release_sha`.  The default run verifies a signed IPA for the app and widget.  To upload the same revision, set `export_only` to false.  Leave `confirm_export_classification` off unless the app's export classification has been confirmed.  Without confirmation the shared client uses its read-only compliance check.  The separate notes step looks up the exact build and verifies What to Test.  A successful upload alone does not establish Beta App Review approval or tester access.
+
+`load-ship-secrets.mjs` and `load-ship-secrets.test.mjs` are this repository's own, not vendored.  The ship workflow reads the App Store Connect key and the Apple Distribution certificate from Infisical through the repository's existing scoped readers (`INFISICAL_ASC_READ_TOKEN`, `INFISICAL_MAC_CERTS_READ_TOKEN`, `INFISICAL_FLEET_OPS_PROJECT_ID`) and keeps no credential as a repository secret.  A missing token, project id or value fails the run before Xcode.
