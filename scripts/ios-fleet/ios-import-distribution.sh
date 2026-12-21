@@ -5,9 +5,11 @@ set +o xtrace
 set -euo pipefail
 umask 077
 
-[[ $# == 2 && -s "$1" && ! -e "$2" ]] || exit 2
+[[ $# == 2 ]] || exit 2
 p12=$1
 keychain=$2
+# Quoting keeps spaces intact, but security still parses leading dashes as options.
+[[ "$p12" != -* && -s "$p12" && -n "$keychain" && "$keychain" != -* && ! -e "$keychain" ]] || exit 2
 invalid_password() {
   builtin printf 'Missing or invalid %s.\n' "$1" >&2
   exit 2
