@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-22 09:08 CST · timezone America/Chicago_
+_Generated 2026-12-22 12:20 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,19 +11,34 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-22
 
-*4 PRs merged · 0 issues opened · 2 issues closed*
+*9 PRs merged · 3 issues opened · 6 issues closed*
 
 ### Merged PRs
 
 - **AFC** `Codex` [#3233](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3233): Add AWS as an Intermittent — Host _(by jaywedgeworth22)_
 - **AFC** `Z Code` [#3238](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3238): Start The Mac Runtime Updater's Stage From Alternates Instead Of A Local Copy _(by jaywedgeworth22)_
 - **AFC** `Z Code` [#3242](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3242): Keep The Secret Scanner Parity Test's Random Run From Reading As A Key _(by jaywedgeworth22)_
+- **AFC** `MiniMax` [#3243](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3243): Document The Lane Commit Identity Rule _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3244](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3244): Deploy The Activity Site When The How The Fleet Works Page Changes _(by jaywedgeworth22)_
 - **PS** `Claude` [#332](https://github.com/Simple-With-Us/Personal-Site/pull/332): Add Tree Farm Analysis Map Page Source _(by jaywedgeworth22)_
+- **PS** `Claude` [#333](https://github.com/Simple-With-Us/Personal-Site/pull/333): Fix Farm Map Margins, Tabs and Headings _(by jaywedgeworth22)_
+- **PS** `Claude` [#334](https://github.com/Simple-With-Us/Personal-Site/pull/334): Add Farm Map Data and August 2024 _(by jaywedgeworth22)_
+- **UM** `Instinct` [#2178](https://github.com/Simple-With-Us/Usage-Monitor/pull/2178): Retain Verified R2 Archive Generations _(by jaywedgeworth22)_
 
 ### Issues closed
 
+- **AFC** `MiniMax` [AFC-1013](https://linear.app/simple-with-us/issue/AFC-1013/every-ai-fleet-coordinator-lane-on-this-mac-commits-as-swu-wise-the): Every AI-Fleet-Coordinator lane on this Mac commits as swu-wise: the integration tree's git config pins another seat's identity
 - **AFC** `Z Code` [AFC-1070](https://linear.app/simple-with-us/issue/AFC-1070/mac-runtime-updater-fails-every-tick-on-a-loaded-mac-because-its-seed): Mac Runtime Updater Fails Every Tick On A Loaded Mac Because Its Seed Copy Exceeds The 60-Second Cap
 - **AFC** `Z Code` [AFC-1073](https://linear.app/simple-with-us/issue/AFC-1073/ci-the-secret-scanner-parity-test-fails-at-random): CI: The Secret Scanner Parity Test Fails At Random
+- **CT** `Grok` [CT-1115](https://linear.app/simple-with-us/issue/CT-1115/2026-08-14-grok-in-progress-onboarding-links-subagenteconomics-wording): 2026-08-14 — IN PROGRESS — Onboarding links + subagent/economics wording (branch grok/docs-onboard-links, worktree ~/apps/congress — links)
+- **CT** `Grok` [CT-1143](https://linear.app/simple-with-us/issue/CT-1143/2026-08-16-grok-in-pr-rename-apple-note-pointer-to-background-jobs): 2026-08-16 — IN PR — Rename Apple Note pointer to ⭐️ Background Jobs Master List (branch grok/note-title, worktree ~/apps/congress — title)
+- **CT** [CT-1612](https://linear.app/simple-with-us/issue/CT-1612/html-document-has-no-cache-control-etag-or-last-modified-every): HTML document has no Cache-Control, ETag or Last-Modified — every reload/return visit re-downloads ~190 KB and hits origin
+
+### Issues opened
+
+- **AFC** `MiniMax` [AFC-1074](https://linear.app/simple-with-us/issue/AFC-1074/the-macs-ssh-host-key-pair-is-inconsistent-sshd-serves-a-key-its-pub): The Mac's SSH host key pair is inconsistent: sshd serves a key its .pub file does not match, and no client has authenticated in 24 hours
+- **AFC** `MiniMax` [AFC-1075](https://linear.app/simple-with-us/issue/AFC-1075/backup-reposyml-failed-again-on-main-the-archive-fleet-repositories): backup-repos.yml failed again on main: the Archive fleet repositories step failed on Dec 22
+- **AFC** `MiniMax` [AFC-1076](https://linear.app/simple-with-us/issue/AFC-1076/deploy-reviewed-alert-workers-failed-again-on-main-the-verify-reviews): Deploy reviewed alert Workers failed again on main: the Verify reviews and release exact alert targets step failed on Dec 22
 
 ## 2026-12-21
 
