@@ -356,7 +356,9 @@ def build_seat(
         raise SeatDown("platform-name-mismatch")
     if platform.target_re.pattern != builder.session_re:
         raise SeatDown("session-pattern-mismatch")
-    # No decider is configured:  a wake the rules cannot link goes to the most recent live chat.
+    # No decider is configured (`consult=None`):  a wake the rules cannot link is held for
+    # review until a person assigns it or a topic binding names its chat (AFC-988).  Recency
+    # is left only for a repick after a chat proved it can never take the wake (AFC-977).
     router = WR.Router(
         platform,
         settings.registry_env(env),
