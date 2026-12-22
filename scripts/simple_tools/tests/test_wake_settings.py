@@ -92,6 +92,7 @@ class Registered(Settings):
         from simple_tools import wake_service as SVC
 
         handled = {*WS.INT_KNOBS, *WS.HOST_FACTS, "delivery_enabled", "retry_backoff", "mac_ssh"}
+        handled |= set(WS.BOOL_KNOBS)
         defaults: set[str] = set()
         # The one platform table is the list of modules, so a platform's module lands with its
         # own facts and this test never has to name a module.
@@ -124,6 +125,7 @@ class Registered(Settings):
         names = {*WS.INT_KNOBS.values(), WS.DELIVERY_ENABLED, WS.DELIVERY_SEATS}
         names |= {WS.RETRY_BACKOFF, WS.MAC_SSH, WS.REFRESH_SECONDS}
         names |= {WS.KEY_KNOB, WS.REGISTRY_URL, WS.REGISTRY_KEY}
+        names |= set(WS.BOOL_KNOBS.values())
         self.assertEqual(WS.FOLDER, "/wake-router")
         in_folder = {name for name, spec in BY_NAME.items() if spec.folder == WS.FOLDER}
         self.assertEqual(in_folder, names, "the router's token must reach every knob it reads")
@@ -424,6 +426,41 @@ class Reading(Settings):
         self.fake.set(mode="fail")
         self.assertEqual(self.starting_on_the_copy()["max_attempts"], 9)
 
+    def test_a_chat_may_take_a_held_wake_only_when_a_fetch_that_worked_says_so(self) -> None:
+        # AFC-1071:  whether a chat may assign work to itself is the owner's decision, so the
+        # switch is off unset, off when Infisical says false, and on only when it says true.
+        self.assertIs(self.loaded()["held_take_enabled"], False)
+        for text, want in (("true", True), ("false", False)):
+            with self.subTest(text=text):
+                self.new_process()
+                settings = self.loaded(**{WS.HELD_TAKE_ENABLED: text})
+                self.assertIs(settings["held_take_enabled"], want)
+
+    def test_an_old_copy_cannot_turn_taking_on_during_an_outage(self) -> None:
+        on = {WS.HELD_TAKE_ENABLED: "true"}
+        self.assertIs(self.loaded(**on)["held_take_enabled"], True)
+        self.new_process()
+        self.fake.set(mode="fail")
+        settings = self.starting_on_the_copy()
+        self.assertIs(settings["held_take_enabled"], False)
+        self.assertFalse(settings.confirmed)
+
+    def test_an_environment_variable_cannot_turn_taking_on(self) -> None:
+        with mock.patch.dict(os.environ, {WS.HELD_TAKE_ENABLED: "true"}):
+            self.assertIs(self.loaded()["held_take_enabled"], False)
+
+    def test_the_new_caps_read_their_knobs(self) -> None:
+        settings = self.loaded(
+            WAKE_ROUTER_REPLY_SECONDS="90", WAKE_ROUTER_MAC_UNREACHABLE_DEGRADED_AFTER="7"
+        )
+        self.assertEqual(settings["reply_seconds"], 90)
+        self.assertEqual(settings["mac_unreachable_degraded_after"], 7)
+        self.new_process()
+        settings = self.loaded(WAKE_ROUTER_MAC_UNREACHABLE_DEGRADED_AFTER="0")  # below its floor
+        self.assertEqual(
+            settings["mac_unreachable_degraded_after"], CW.DEFAULTS["mac_unreachable_degraded_after"]
+        )
+
     def test_a_non_prod_environment_stops_the_router(self) -> None:
         os.environ[source.ENV_NAMES[0]] = "dev"
         self.addCleanup(os.environ.pop, source.ENV_NAMES[0], None)
@@ -440,6 +477,14 @@ class LocalFile(Settings):
     def test_a_local_file_can_turn_delivery_off(self) -> None:
         self.local(delivery_enabled=False)
         self.assertIs(self.loaded(**ARMED)["delivery_enabled"], False)
+
+    def test_a_local_file_cannot_turn_taking_on_and_can_turn_it_off(self) -> None:
+        self.local(held_take_enabled=True)
+        self.assertIs(self.loaded()["held_take_enabled"], False)
+        self.assertIn("local-ignored %s" % WS.HELD_TAKE_ENABLED, self.stderr.getvalue())
+        self.new_process()
+        self.local(held_take_enabled=False)
+        self.assertIs(self.loaded(**{WS.HELD_TAKE_ENABLED: "true"})["held_take_enabled"], False)
 
     def test_a_local_file_can_lower_a_cap_and_not_raise_it(self) -> None:
         self.local(workers=2)

@@ -98,6 +98,19 @@ ungated one alike, so whether the Mac forces the router's key to its gate is a c
 on the gate's own refusal.  Neither field is there before the first answer or check in this
 process, and neither changes `healthy`.
 
+A Mac that stops answering (AFC-1071).  `healthy` is about the router, and a router whose Mac is
+unreachable still delivers to every chat on its own host, so `healthy` stays true.  What changes is
+said beside it:  once the route's last `mac_unreachable_degraded_after` answers in a row were
+`unreachable` (`Router.route_degraded`), the seat's health carries `degraded: true` and
+`degraded_reason: "mac-route-unreachable"`, and the whole health names the seats in a `degraded`
+list.  The fields are there only while it is true.  They clear at the next answer from the route
+that is not `unreachable`, or when a gate check reaches the Mac, and the count is this process's
+own, so a restart starts it again.  `mac_route_answer` also says `why` when ssh said why (one word
+of `ROUTE_UNREACHABLE_WHYS`, such as `key-refused`):  a Mac that is up and refuses the key reads
+`unreachable` to the preflight exactly as a Mac that is off does, and only this word tells them
+apart.  An unreachable Mac never holds up a chat on another host:  a waiting wake blocks only the
+chat it was picked for (`_claim`), and each seat has its own queue.
+
 A reply link.  The listener may add `"linked_by": "reply"` when the message answers one a chat
 posted, with the letter of that chat.  Any other value is ignored.  It changes no step of the pick:
 when that letter picks the chat, the receipt says `picked: "reply"` and `reason: "reply"`, and the
@@ -144,6 +157,12 @@ It returns a `Delivery` whose `outcome` is one of:
                  classified target-ineligible never-run refusal on an unaddressed pick
     unknown      it may have run the wake and nobody can tell;  it is not retried (a retry could
                  run the turn twice) and not recorded as delivered;  the receipt keeps it visible
+
+A `failed` whose code is one of `REPLY_FAILURE_CODES` (AFC-1071) is the one `failed` whose prompt
+did reach the chat:  the chat's own record shows that the first reply to it was an API error (a
+sign-in that failed, a rate limit), which ends the turn before anything runs.  It is retried like
+any other `failed`, to the same chat, and the platform's last mile then sends a short retry line
+in place of the prompt, so a chat never holds one wake's prompt twice (What a turn did, below).
 
 Any exception counts as `failed`, so a `deliver` that may already have started the turn must catch
 its own errors from that point on and return `refused`.  `route`, `code` and `note` are short fixed
@@ -265,6 +284,44 @@ A delivery can run for many minutes, so it does not keep a place in the worker p
 starts one hands its place to a fresh thread and ends once that wake is settled, and a chat that
 hangs cannot starve another chat.  `max_deliveries` caps how many run at once, because each may be a
 whole headless turn;  a wake over the cap waits and uses up no attempt.
+
+What a turn did (AFC-1071).  A prompt in a chat's transcript proves the hand-over and nothing
+more:  the turn it starts can end at once on an API error (a sign-in that failed, a rate limit),
+and a receipt that says `delivered` for that is false.  A platform that can read the chat's own
+record therefore reads the first reply after the prompt, through one shared contract:  its
+`classify(record, wake_id)` names each record `TURN_PROMPT`, `TURN_REPLY`, one of
+`REPLY_FAILURE_CODES` or "", `reply_evidence` walks the record with it (`await_reply` waits a
+bounded time for the first reply), and `delivery_after_reply` is the one decision:  a first reply
+that is an API error makes the delivery `failed` with that code, and anything else leaves it as
+the platform had it.  Only a code is kept, never the reply's text and never a child's output.
+The retry is the ordinary counted one (`_retry`), to the same chat, with no loop of its own.
+Before a platform sends, it reads the same record for this wake id:  no prompt, and the prompt
+goes;  a prompt whose first reply ran, or has not come yet, and nothing is sent (`ALREADY_IN_CHAT`);
+a prompt whose first reply was an API error, and only a short retry line of the router's own
+words goes, so one wake's prompt is never in a chat twice.  A wake that still fails after
+`max_attempts` ends `dead` with the reply's code and `delivered: false`.
+
+Held wakes can be read and taken (AFC-1071).  A wake the rules cannot route waits, named
+`held-for-review`, until someone routes it (AFC-988), and a wait nobody can see is a wake nobody
+routes.  The count stays off the keyless health for the reason given there:  health needs no key,
+and a count that moves shows when a seat was woken.  So the reader is the seat's own state, which
+only the router's account can open:  `read_held` lists a seat's held wakes from its pending files
+as pointers (`held_pointer`:  the id, the age, the channel, topic, sender, message id and link,
+never a body, which no record holds), and `simple-chat wake-router held` prints that for the
+seat that asks.  A chat takes one with `simple-chat wake-router take <id>`:  the command leaves
+one private request file in the seat's take folder (`request_take`), a worker answers it
+(`serve_takes`, at most once a second and never twice), and `take_held` assigns it.  The take
+folder is the service's own, beside the seats' queues and never inside one (`Router.takes`):  a
+queue folder holds custody, and the upgrade's census refuses a name it does not know in one that
+a last mile shares (`router_upgrade._muse_spool`), so a chat asking must never add one.  The take is
+the person's assignment made by the chat itself:  the wake's topic goes through `_assign_held`
+unchanged, the pick's `assigned` step delivers it, the topic is bound to the chat as any
+assignment binds it, and the receipt says `picked: assigned`, `reason: taken`.  Before it
+assigns anything the router asks its own pick, dry, and refuses a chat the wake cannot go to
+(`TAKE_CODES`).  Whether a chat may assign work to itself is the owner's decision, so `take_held`
+refuses everything unless `held_take_enabled` is true (WAKE_ROUTER_HELD_TAKE_ENABLED, off until
+he turns it on);  the listing does not depend on it.  No post is made for any of this:  the
+Operator sends no message, and the listing is read when a chat asks for it.
 
 The test flag.  A body with `"test": true` is answered at once with the whole pick and its note (the
 fields in `test_answer`), writes a receipt marked as a test and delivers nothing.  It never calls
@@ -478,6 +535,29 @@ ROUTE_ANSWERS = (ROUTE_ANSWERED, ROUTE_UNREACHABLE, ROUTE_REFUSED, ROUTE_NO_ANSW
 # answer each one is.  A test drives each of the sender's paths through `route_answer`.
 ROUTE_NOT_ASKED = frozenset({"no-ssh-destination", "bad-session-id", "unknown-platform"})
 ROUTE_UNREACHABLE_CODES = frozenset({"ssh-preflight-timeout", "ssh-unreachable", "ssh-dropped"})
+# Why ssh itself could not get through, when it said (AFC-1071):  the one word the ssh sender reads
+# from ssh's own fixed phrases (claude_wake.ssh_failure_word) and puts in the note of an
+# `unreachable` delivery.  A closed list:  health carries one of these words or none, never ssh's
+# text, which names the host.  "Unreachable" covers a host that is off and a host that answers
+# and will not take the key, and only this word tells an operator which.
+ROUTE_UNREACHABLE_WHYS = frozenset(
+    {
+        "key-refused",
+        "host-key-refused",
+        "connection-refused",
+        "connection-timed-out",
+        "connection-closed",
+        "no-route",
+        "name-unresolved",
+    }
+)
+# What a seat's health says once the Mac route has answered `unreachable`
+# `mac_unreachable_degraded_after` times in a row (AFC-1071).  It sits beside `healthy` and never
+# changes it:  the router itself works, and only the wakes for chats on the Mac wait.
+MAC_ROUTE_DEGRADED = "mac-route-unreachable"
+# The gate check's answers that show the Mac answered and let this router's key in (the words of
+# claude_wake.ROUTE_CHECKS, which a test keeps in step):  one of them clears the degraded mark.
+ROUTE_CHECK_REACHED = frozenset({"gated", "unrestricted", "another-command"})
 # AFC-977 (R1).  The shared codes no platform may declare as an ineligible target
 # (`TARGET_INELIGIBLE`):  they say something about the host, the route or the request, never about
 # the chat, so a re-pick on one would only move the wake for a fault that is not the chat's.  A
@@ -594,6 +674,46 @@ ASSIGNED_PICKS = frozenset({"letter", "reply", "session-id"})
 #: serves a topic;  the oldest goes first when the table is full.
 TOPIC_BINDINGS_MAX = 256
 TOPIC_BINDINGS_FILE = "topics.json"
+#: Held wakes can be read and taken (AFC-1071;  module docstring).  A chat of the seat leaves a
+#: take request as one private file in the seat's take folder, `requests/<wake id>.json`, and the
+#: router answers it in `answers/`.  The take folders of every seat are under this one name in the
+#: service's own state (`wake_service.takes_root`), never in a seat's queue folder.  A request
+#: older than HELD_TAKE_REQUEST_SECONDS is answered as expired and never served, so a request left
+#: while the router was down cannot assign a wake long after its chat stopped waiting.
+HELD_TAKES_FOLDER = "held-takes"
+HELD_TAKE_REQUEST_SECONDS = 120
+HELD_TAKE_KEEP_SECONDS = 3600
+HELD_TAKE_SCAN_SECONDS = 1.0
+HELD_TAKE_BUSY_SECONDS = 5.0
+HELD_TAKE_FILE_BYTES = 4096
+HELD_TAKES_PER_SCAN = 16
+HELD_TAKE_NONCE_RE = re.compile(r"[0-9a-f]{16,64}")
+#: What a refused take says, as a code and nothing else.
+TAKE_DISABLED = "held-take-disabled"  # the setting is off, which it is until the owner turns it on
+TAKE_BAD_WAKE = "bad-wake-id"
+TAKE_BAD_SESSION = "bad-session-id"
+TAKE_NOT_HELD = "not-held"  # no such wake waits for someone to route it (any more)
+TAKE_NOT_ELIGIBLE = "session-not-eligible"  # not a live chat of this seat the wake can go to
+TAKE_ROUTED = "routed-elsewhere"  # an earlier rule than an assignment now says where it goes
+TAKE_BUSY = "wake-busy"  # a worker is trying the wake this moment:  ask again
+TAKE_EXPIRED = "request-expired"
+TAKE_BAD_REQUEST = "bad-request"
+TAKE_ERROR = "take-error"  # the router failed while it served the request:  list again and see
+TAKE_CODES = frozenset(
+    {
+        TAKE_DISABLED,
+        TAKE_BAD_WAKE,
+        TAKE_BAD_SESSION,
+        TAKE_NOT_HELD,
+        TAKE_NOT_ELIGIBLE,
+        TAKE_ROUTED,
+        TAKE_BUSY,
+        TAKE_EXPIRED,
+        TAKE_BAD_REQUEST,
+        TAKE_ERROR,
+        REGISTRY_UNAVAILABLE,
+    }
+)
 LINK_NOTES = {
     "required-session": "This wake is for the exact originating session.",
     "letter": "The router linked this wake to this chat because the sender addressed its letter.",
@@ -607,10 +727,14 @@ LINK_NOTES = {
     "as the most recent of several equal matches.",
     "topic-bound": "This topic's work chat is this chat, so the router linked this wake to it.",
     "assigned": "A person assigned this wake to this chat in its topic.",
+    # AFC-1071:  the chat took the wake itself (`Router.take_held`), so no person is named.
+    "taken": "This chat took this wake from its seat's held wakes.",
     "consultant-pick": "The router's decider chose this chat for this wake, " + UNSURE,
-    # The two below are no longer produced:  an unmatched wake is held, not delivered to a
-    # default inbox (AFC-988, the owner's ruling of Dec 10, 2026).  They stay because a pending
-    # file written before that still carries one, and a loaded pick is checked against this table.
+    # An unmatched wake is held, not delivered to a default inbox (AFC-988, the owner's ruling
+    # of Dec 10, 2026), so `sole-live-chat` is no longer produced:  it stays because a pending
+    # file written before that still carries it, and a loaded pick is checked against this
+    # table.  `most-recent` is produced for a re-pick alone (AFC-977):  a wake that was routed,
+    # tried and refused by a chat that can never take it goes to the most recent chat left.
     "sole-live-chat": "The router could not link this wake to any chat and this is the only "
     "live one, " + UNSURE,
     "most-recent": "The router could not link this wake to any chat and this is the most "
@@ -724,6 +848,13 @@ ROUTER_DEFAULTS: dict[str, Any] = {
     # deliver_turn uses more (module docstring, Turns).  `_turn_cap` treats anything that is
     # not an int as off, so an unreadable knob also means single wakes.
     "turn_max_wakes": 1,
+    # AFC-1071:  how many unreachable answers in a row from the Mac route mark this seat's health
+    # degraded (module docstring, A Mac that stops answering).  `healthy` is not changed by it.
+    "mac_unreachable_degraded_after": 3,
+    # AFC-1071:  whether a live chat of this seat may take one of the seat's held wakes (module
+    # docstring, Held wakes can be read and taken).  Off until the owner turns it on, and on
+    # only after a settings read that worked;  listing the held wakes never needs it.
+    "held_take_enabled": False,
 }
 
 
@@ -1132,6 +1263,125 @@ def delivery_after_nonzero_exit(
     if landed:
         return Delivery("sent", route, ack="unknown", note="%s:%s" % (landed_note, code))
     return Delivery("refused", route, code=code)
+
+
+# ---- what a turn did after the hand-over (AFC-1071;  module docstring, What a turn did) --------
+#
+# What a platform's `classify(record, wake_id)` may call one record of a chat's own transcript.
+# Anything else it answers, and anything it raises, reads as "" here:  not a record that matters.
+TURN_PROMPT = "prompt"  # a prompt for this wake id:  the wake's own text, or a retry line for it
+TURN_REPLY = "reply"  # the chat's reply, and it is not an API error
+# The first reply to a wake's prompt was an API error, so the turn ended before anything ran.  A
+# closed list:  a platform maps what its record says onto one of these and never passes the
+# record's own word through, so a receipt and a ledger carry these codes and nothing else.
+REPLY_AUTH_FAILED = "reply-auth-failed"  # the model's sign-in was refused
+REPLY_RATE_LIMITED = "reply-rate-limited"  # the model's rate or usage limit answered
+REPLY_API_ERROR = "reply-api-error"  # any other API error the platform does not name
+REPLY_FAILURE_CODES = frozenset({REPLY_AUTH_FAILED, REPLY_RATE_LIMITED, REPLY_API_ERROR})
+#: The note of a delivery that sent nothing, because the chat already holds this wake's prompt
+#: and no API error ended its turn.
+ALREADY_IN_CHAT = "prompt-already-in-chat"
+#: The route of that delivery:  the answer was read from the chat's record and nothing was sent.
+TRANSCRIPT_ROUTE = "transcript"
+#: How often `await_reply` reads the record again while the first reply has not come.
+REPLY_POLL_SECONDS = 0.5
+
+Classify = Callable[[Mapping[str, Any], str], str]
+
+
+@dataclass(frozen=True)
+class ReplyEvidence:
+    """What a chat's own record says about one wake:  how many prompts for it the record holds,
+    whether the newest of them has a first reply after it, and that reply's failure (one of
+    REPLY_FAILURE_CODES) or "" when it is a reply that ran."""
+
+    prompts: int = 0
+    replied: bool = False
+    code: str = ""
+
+    @property
+    def failed(self) -> bool:
+        """Whether the newest prompt's turn ended on an API error before anything ran."""
+        return self.prompts > 0 and self.replied and self.code in REPLY_FAILURE_CODES
+
+
+def reply_evidence(
+    path: Path | None, wake_id: str, classify: Classify, *, offset: int = 0
+) -> ReplyEvidence:
+    """Read a chat's JSON Lines record from `offset` for this wake's prompts and the first reply
+    after the newest one.  The platform's `classify` says what each record is;  this walk is the
+    same for every platform.  A line is parsed only if it names the wake id or a prompt is still
+    waiting for its reply, so a long record costs a byte search and little else.  A record that
+    cannot be read, or holds no prompt for the wake, is no evidence:  the empty answer."""
+    if path is None or not isinstance(wake_id, str) or not wake_id:
+        return ReplyEvidence()
+    needle = wake_id.encode("utf-8")
+    prompts, waiting, replied, code = 0, False, False, ""
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(max(0, int(offset)))
+            for raw in fh:
+                if not waiting and needle not in raw:
+                    continue
+                try:
+                    record = json.loads(raw)
+                except (ValueError, RecursionError):
+                    continue  # a line still being written, or not JSON:  the next read has it
+                if not isinstance(record, dict):
+                    continue
+                try:
+                    kind = classify(record, wake_id)
+                except Exception:  # noqa: BLE001 - a record nobody can read is not evidence
+                    kind = ""
+                if kind == TURN_PROMPT:
+                    prompts, waiting, replied, code = prompts + 1, True, False, ""
+                elif waiting and (kind == TURN_REPLY or kind in REPLY_FAILURE_CODES):
+                    waiting, replied = False, True
+                    code = "" if kind == TURN_REPLY else kind
+    except OSError:
+        return ReplyEvidence()
+    return ReplyEvidence(prompts, replied, code)
+
+
+def await_reply(
+    path: Path | None,
+    wake_id: str,
+    classify: Classify,
+    seconds: float,
+    *,
+    offset: int = 0,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> ReplyEvidence:
+    """`reply_evidence`, read again until the newest prompt has its first reply or `seconds`
+    have passed.  With no prompt for the wake in the record there is nothing to wait for, so that
+    answers at once:  a platform whose record this cannot read keeps what it had."""
+    deadline = clock() + max(0.0, float(seconds))
+    while True:
+        evidence = reply_evidence(path, wake_id, classify, offset=offset)
+        if evidence.prompts == 0 or evidence.replied or clock() >= deadline:
+            return evidence
+        sleep(REPLY_POLL_SECONDS)
+
+
+def delivery_after_reply(delivery: Delivery, evidence: ReplyEvidence) -> Delivery:
+    """The delivery a platform records once it has read the first reply to the wake's prompt.
+
+    A prompt in the chat proves the hand-over, not the turn.  When the chat's own record shows
+    that the first reply was an API error (`evidence.failed`), the turn ended before anything
+    ran, so the delivery is `failed` with the reply's code and the router retries it like any
+    other failed try.  The platform's own code for the try (a child's exit, say) moves to the
+    note, so the receipt keeps both.  Without that proof the delivery stays exactly as the
+    platform had it:  no reply yet, a reply that ran, and a record this cannot read all change
+    nothing, so this never turns a delivery that may have run into a retry.
+
+    This is the one rule every platform shares, as `delivery_after_nonzero_exit` is for a child's
+    exit:  a platform supplies the classifier for its own record and never writes its own copy of
+    the decision."""
+    if not evidence.failed:
+        return delivery
+    note = delivery.code or delivery.note
+    return Delivery("failed", delivery.route, code=evidence.code, note=note)
 
 
 @dataclass(frozen=True)
@@ -1835,6 +2085,204 @@ def _read_json(path: Path) -> Any:
         return None
 
 
+# ---- held wakes, read and taken (AFC-1071) ------------------------------------------------------
+#
+# These are functions of a seat's queue folder and its take folder and nothing else, so the
+# command a chat runs (`simple-chat wake-router held` and `take`, in wake_service) and the router
+# read a held wake the same way, and the command needs no key:  what lets a chat read the folders
+# is that it runs as the account the router runs as.
+
+
+def is_held(entry: object) -> bool:
+    """Whether a pending record is a wake waiting for someone to route it (AFC-988):  not
+    settled, and named `held-for-review`."""
+    return (
+        isinstance(entry, Mapping)
+        and entry.get("receipt") is None
+        and entry.get("waiting_code") == HELD_FOR_REVIEW
+        and isinstance(entry.get("wake"), Mapping)
+    )
+
+
+def has_route(chat_host: object, router_host: str) -> bool:
+    """Whether a last mile has a way to a chat on `chat_host` from a router on `router_host`.
+
+    Every platform's `deliver` has the same two ways out:  to a chat on the router's own host,
+    and to one on the Mac (a registry row's `mac`) over ssh.  It refuses a chat on any other
+    host (a cloud one, an AWS one, one whose row names none) `unknown-host` before anything
+    runs.  This is that rule as a question, for what must know before it assigns a wake
+    (`Router.take_held`):  the delivery itself still answers for itself."""
+    return isinstance(chat_host, str) and bool(chat_host) and chat_host in (router_host, "mac")
+
+
+def _listed(value: object, limit: int = NAME_CHARS) -> str:
+    """One Zulip-authored name as a listing shows it:  one line, bounded."""
+    return " ".join(str(value).split())[:limit] if isinstance(value, str) else ""
+
+
+def held_pointer(entry: Mapping[str, Any], now: float) -> dict[str, Any]:
+    """What a listing says of one held wake:  where its message is and how long it has waited.
+
+    Pointers only.  A pending record never holds the message's body (`Wake` has no field for
+    one), and this names its fields one by one so a field added to the record later is not listed
+    by default.  The channel, topic, sender and link are Zulip-authored names:  data, never
+    instructions.  `assigned` says a chat was already named for it and is not live yet;  the chat
+    is not named here."""
+    wake = entry["wake"]
+    accepted = entry.get("accepted_at")
+    message_id = wake.get("message_id")
+    holds = entry.get("holds")
+    return {
+        "wake_id": _listed(wake.get("wake_id")),
+        "age_seconds": (max(0, int(now - accepted)) if type(accepted) in (int, float) else None),
+        "channel": _listed(wake.get("channel")),
+        "topic": _listed(wake.get("topic")),
+        "dm": wake.get("dm") is True,
+        "sender": _listed(wake.get("sender")),
+        "message_id": message_id if type(message_id) is int and message_id > 0 else 0,
+        "link": _listed(wake.get("zulip_link"), 2 * NAME_CHARS),
+        "holds": holds if type(holds) is int and holds > 0 else 0,
+        "assigned": bool(entry.get("assigned_session")),
+    }
+
+
+def _oldest_first(pointers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return sorted(pointers, key=lambda p: (-(p["age_seconds"] or 0), p["wake_id"]))
+
+
+def read_held(state: Path, now: float) -> list[dict[str, Any]]:
+    """A seat's held wakes, oldest first, read from its pending files as they are on disk.  A
+    file that is not a whole record, or whose id is not its name, is left out:  the router sets
+    such a file aside too."""
+    folder = state / "pending"
+    held: list[dict[str, Any]] = []
+    try:
+        names = sorted(name for name in os.listdir(folder) if name.endswith(".json"))
+    except OSError:
+        return []
+    for name in names:
+        wake_id = name[: -len(".json")]
+        entry = _read_json(folder / name)
+        if not WAKE_ID_RE.fullmatch(wake_id) or not is_held(entry):
+            continue
+        if entry["wake"].get("wake_id") != wake_id:
+            continue
+        held.append(held_pointer(entry, now))
+    return _oldest_first(held)
+
+
+def take_folders(takes: Path) -> tuple[Path, Path]:
+    """(where take requests are left, where their answers are written) in a seat's take folder."""
+    return takes / "requests", takes / "answers"
+
+
+def request_take(state: Path, takes: Path, wake_id: str, session_id: str, now: float) -> str:
+    """Leave one take request for a seat and answer its nonce, which the answer repeats.
+
+    `state` is the seat's queue folder, which is only looked at, and `takes` its take folder,
+    which is the only place written.  One private file, written whole and then linked into place,
+    so the router never reads half of one and a second request for the same wake cannot replace
+    the first:  that raises FileExistsError, unless the first is older than
+    HELD_TAKE_REQUEST_SECONDS and so can only be answered as expired.  The take folder is private
+    to the account the router runs as, so the request needs no key.  Raises ValueError for an id
+    no wake has, and OSError when no router has run here or the folder cannot be written."""
+    if not isinstance(wake_id, str) or not WAKE_ID_RE.fullmatch(wake_id):
+        raise ValueError(TAKE_BAD_WAKE)
+    if not isinstance(session_id, str) or not 0 < len(session_id) <= NAME_CHARS:
+        raise ValueError(TAKE_BAD_SESSION)
+    if not (state / "pending").is_dir():
+        # No router has run for this seat on this host, so nobody would answer:  nothing is made.
+        raise FileNotFoundError(errno.ENOENT, "no router state for this seat on this host")
+    requests, _answers = take_folders(takes)
+    for folder in (takes.parent, takes, requests):  # each level private, not only the last
+        private_dir(folder)
+    final = requests / (wake_id + ".json")
+    nonce = secrets.token_hex(16)
+    record = {"wake_id": wake_id, "session_id": session_id, "requested_at": now, "nonce": nonce}
+    tmp = requests / ("%s.%d.%s.tmp" % (wake_id, os.getpid(), nonce))
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, sort_keys=True) + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        try:
+            os.link(tmp, final)
+        except FileExistsError:
+            waiting = read_take_file(final)
+            asked = waiting.get("requested_at") if waiting else None
+            fresh = type(asked) in (int, float) and now - asked <= HELD_TAKE_REQUEST_SECONDS
+            if fresh:
+                raise
+            os.replace(tmp, final)  # the one waiting is stale or unreadable:  this one stands
+            return nonce
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+    return nonce
+
+
+def read_take_file(path: Path) -> dict[str, Any] | None:
+    """One take request or answer as a dict, or None.  Only a small regular file of this
+    account's own is read, and a symlink is never followed:  the folder is private, and this is
+    the second lock on the same door."""
+    import stat  # as `review_alert_key` does:  only these two readers need it
+
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid():
+            return None
+        if info.st_size > HELD_TAKE_FILE_BYTES:
+            return None
+        data = os.read(fd, HELD_TAKE_FILE_BYTES + 1)
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+    try:
+        record = json.loads(data.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    return record if isinstance(record, dict) else None
+
+
+def withdraw_take(takes: Path, wake_id: str, nonce: str) -> bool:
+    """Take back a request the router has not served, and answer whether it was still there.
+    Only the request with this nonce:  another chat's request for the same wake stays."""
+    requests, _answers = take_folders(takes)
+    path = requests / (wake_id + ".json")
+    waiting = read_take_file(path)
+    if not waiting or waiting.get("nonce") != nonce:
+        return False
+    try:
+        os.unlink(path)
+    except OSError:
+        return False
+    return True
+
+
+def read_take_answer(takes: Path, wake_id: str, nonce: str) -> dict[str, Any] | None:
+    """The router's answer to the request with this nonce, or None while there is none.  The
+    answer is `taken` and, when it was refused, a `code` of TAKE_CODES."""
+    _requests, answers = take_folders(takes)
+    answer = read_take_file(answers / (wake_id + ".json"))
+    if not answer or answer.get("nonce") != nonce or type(answer.get("taken")) is not bool:
+        return None
+    code = answer.get("code", "")
+    return {
+        "taken": answer["taken"],
+        "wake_id": wake_id,
+        **({"code": code} if code in TAKE_CODES else {}),
+        **({"also": answer["also"]} if type(answer.get("also")) is int else {}),
+    }
+
+
 def load_config(
     path: Path, defaults: Mapping[str, Any], *, required: bool = False
 ) -> dict[str, Any]:
@@ -2236,6 +2684,7 @@ class Router:
         target_ineligible: Iterable[str] = (),
         occupied: Iterable[str] = (),
         parked: Iterable[str] = (),
+        takes: Path | None = None,
     ) -> None:
         self.platform = platform
         # The refusals known to come before anything ran:  this module's, and the platform's own
@@ -2284,12 +2733,24 @@ class Router:
         self._route_lock = threading.Lock()
         self._route_last: str | None = None
         self._route_streak = 0
+        # AFC-1071:  why ssh said the last `unreachable` answer could not get through, one word of
+        # ROUTE_UNREACHABLE_WHYS or "", and whether a gate check has reached the Mac since.
+        self._route_why = ""
+        self._route_reached = False
         self._route_check: dict[str, Any] | None = None
         self._route_check_stamp: float | None = None
         self._route_check_exit: int | None = None
         self._route_check_dest: str | None = None
         self._route_checking = False
         self._route_runner = route_runner or subprocess.run
+        # AFC-1071:  where this seat's take requests are left and answered, or None for a router
+        # that serves none (a canary, a test).  It is never inside `state`:  that folder is the
+        # queue, and the upgrade's census refuses a name it does not know in one a last mile
+        # shares.  Requests are answered by one worker at a time, and the folder is looked at no
+        # more than once every HELD_TAKE_SCAN_SECONDS of real time (`_takes_due`).
+        self.takes = takes
+        self._takes_lock = threading.Lock()
+        self._takes_next = 0.0
 
     def review_key(self) -> tuple[str, str]:
         try:
@@ -2355,19 +2816,46 @@ class Router:
         answer = route_answer(delivery)
         if answer is None:
             return
+        why = delivery.note if answer == ROUTE_UNREACHABLE else ""
         with self._route_lock:
             self._route_streak = self._route_streak + 1 if answer == self._route_last else 1
             self._route_last = answer
+            self._route_why = why if why in ROUTE_UNREACHABLE_WHYS else ""
+            if answer == ROUTE_UNREACHABLE:
+                self._route_reached = False  # a check that reached the Mac is older than this
 
     def route_answer_health(self) -> dict[str, Any]:
         """What this seat's health says about its Mac route's answers:  the latest as a code word
         and how many answers in a row gave it, or {} until the route has answered in this process.
+        An `unreachable` answer also says `why` when ssh said why (AFC-1071):  one word of
+        ROUTE_UNREACHABLE_WHYS, so a refused key does not read as a Mac that is off.
         Never when:  health needs no key, and the time of an answer is the time of a wake.  The
         words are ROUTE_ANSWERS and no others, and none of it changes `healthy`."""
         with self._route_lock:
             if self._route_last is None:
                 return {}
-            return {"last": self._route_last, "in_a_row": self._route_streak}
+            health: dict[str, Any] = {"last": self._route_last, "in_a_row": self._route_streak}
+            if self._route_why:
+                health["why"] = self._route_why
+            return health
+
+    def route_degraded(self) -> str:
+        """MAC_ROUTE_DEGRADED when the Mac route's last `mac_unreachable_degraded_after` answers
+        in a row were `unreachable` and no gate check has reached the Mac since, else "" (AFC-1071).
+
+        A router whose Mac stops answering still works for every chat on its own host, so
+        `healthy` stays true:  this is the separate word that says the wakes for chats on the Mac
+        are waiting.  It counts the route's own answers to deliveries, the streak health already
+        shows, so a delivery to a chat on this host neither sets it nor clears it.  It clears at
+        the next answer from the route that is not `unreachable`, or when a gate check reaches
+        the Mac.  The streak is this process's, so a restart starts it again from nothing."""
+        default = ROUTER_DEFAULTS["mac_unreachable_degraded_after"]
+        after = self.config.get("mac_unreachable_degraded_after", default)
+        if type(after) is not int or after < 1:
+            after = default
+        with self._route_lock:
+            unreachable = self._route_last == ROUTE_UNREACHABLE and self._route_streak >= after
+            return MAC_ROUTE_DEGRADED if unreachable and not self._route_reached else ""
 
     def route_check_health(self) -> dict[str, Any]:
         """The last gate check (`route_check`) in this process:  its answer, when it was made and
@@ -2420,6 +2908,9 @@ class Router:
             self._route_check_stamp = self.clock()
             self._route_check_exit = check.get("exit")
             self._route_check_dest = dest
+            # A check that got through says the route works now, whatever the last delivery
+            # heard (AFC-1071):  it clears the degraded mark until the route is unreachable again.
+            self._route_reached = check["answer"] in ROUTE_CHECK_REACHED
         return 200, {**answer, "check": {**kept, "exit": check.get("exit")}}
 
     def other_seat_health(self) -> dict[str, Any]:
@@ -2480,6 +2971,7 @@ class Router:
         timeout: int = REGISTRY_TIMEOUT,
         rejected_targets: Sequence[Mapping[str, Any]] = (),
         dry: bool = False,
+        assigned_session: str = "",
     ) -> Pick:
         """The rules, in order:  an addressed letter;  a session-id fragment;  the chat this topic
         is bound to;  a Linear issue;  the chat whose title best shares the topic's words;  the
@@ -2497,6 +2989,10 @@ class Router:
         A dry pick (`dry`) is a test wake's answer:  it routes the wake and says what it would
         do, but it writes nothing.  No topic is bound, no held wake is assigned, and nothing is
         reserved or delivered.
+
+        `assigned_session` asks what the pick would be if the wake were assigned to that chat
+        (AFC-1071):  `take_held` asks it, dry, before it assigns anything, so a take is refused
+        for exactly the chats the assigned step itself would pass over.
         """
         letter_live = False
         letter_other_seat = ""
@@ -2700,11 +3196,14 @@ class Router:
         # The chat a person assigned this wake to, in its topic (AFC-988):  the assignment is
         # remembered on the wake, and it comes before the topic's own chat, because a person who
         # named a chat for a waiting wake is saying where that wake goes.
-        assigned = self._assigned_session(wake)
+        assigned = assigned_session or self._assigned_session(wake)
         if assigned:
             fit = next((t for t in candidates if t.session_id == assigned), None)
             if fit is not None:
-                return chosen(fit, "assigned", "assigned")
+                # The same step and the same pick, whoever assigned it.  The reason says which:
+                # a chat that took the wake itself is not told a person named it (AFC-1071).
+                took = bool(assigned_session) or self._taken_by(wake) == assigned
+                return chosen(fit, "assigned", "taken" if took else "assigned")
 
         # The topic's own chat, when it is still one of the live candidates (AFC-988:  one work
         # chat per topic, and a follow-up in that topic follows the same chat).  An exact address
@@ -2986,6 +3485,214 @@ class Router:
                 return ""
             session = entry.get("assigned_session")
         return session if isinstance(session, str) else ""
+
+    def _taken_by(self, wake: Wake) -> str:
+        """The chat that took this wake itself (`take_held`), or "".  It says how the wake came
+        to be assigned, and only while it names the chat the wake is assigned to:  a person who
+        names another chat afterwards has assigned it, and that is what the reason then says."""
+        with self._cond:
+            entry = self._entries.get(wake.wake_id)
+            if not isinstance(entry, Mapping):
+                return ""
+            session = entry.get("taken_by")
+        return session if isinstance(session, str) else ""
+
+    # ---- held wakes, read and taken (AFC-1071) -----------------------------------------------
+
+    def held_wakes(self) -> list[dict[str, Any]]:
+        """This seat's held wakes as pointers, oldest first (`held_pointer`):  what
+        `simple-chat wake-router held` reads from the same records on disk."""
+        now = self.clock()
+        with self._cond:
+            held = [held_pointer(e, now) for e in self._entries.values() if is_held(e)]
+        return _oldest_first(held)
+
+    def take_held(self, wake_id: object, session_id: object) -> dict[str, Any]:
+        """Assign one held wake to a live chat of this seat that asked for it, and answer
+        `taken`, with a `code` of TAKE_CODES when it is refused.
+
+        It is the person's assignment (AFC-988), made by the chat itself:  the wake's topic is
+        assigned through `_assign_held`, unchanged, so the topic's other held wakes go to the
+        same chat (`also` counts them), each is tried at once, the pick is the `assigned` step,
+        and that pick claims the topic for the chat when the topic has no chat of its own, as
+        any assignment does.  A wake with no topic (a direct message) is assigned alone.  The
+        wake is marked `taken_by`, so its pick's reason is `taken` and no chat is told a person
+        named it;  a wake a person had already assigned to this chat keeps that reason, and the
+        take only brings its next try forward.
+
+        Whether a chat may assign work to itself is the owner's decision, so this is refused
+        unless `held_take_enabled` is true, which it is only after a settings read that worked
+        said so.  Before anything is assigned the router asks its own pick, dry, what it would
+        do with the assignment:  the chat must be a live chat of this seat that the wake can go
+        to (registered, open, and not the wake's sender), or nothing is changed.  A rule that
+        comes before an assignment and now names another chat refuses the take too, and the
+        answer never says whose chat that is.
+
+        The pick does not ask where a chat is, so the take does (`has_route`):  a chat on a host
+        no last mile has a way to (in the cloud, on AWS) is refused like a chat that is not
+        live.  Its delivery would be refused `unknown-host`, which is final, and a wake that
+        waits for someone who can take it would end there with its topic claimed for that chat.
+        A platform that names no host for its router is asked nothing;  every seat's names one.
+
+        The session id is the one the request names.  Nothing here proves which chat sent it:
+        what stands between seats, and between a seat's chats, is that the request file can
+        only be written by the account the router runs as (`request_take`)."""
+
+        named = wake_id if isinstance(wake_id, str) and WAKE_ID_RE.fullmatch(wake_id) else ""
+
+        def refused(code: str) -> dict[str, Any]:
+            self._log("held-take-refused:" + code, named or "-")
+            return {"taken": False, "code": code}
+
+        if not named:
+            return refused(TAKE_BAD_WAKE)
+        if self.config.get("held_take_enabled") is not True:
+            return refused(TAKE_DISABLED)
+        if not isinstance(session_id, str) or not self.platform.target_re.fullmatch(session_id):
+            return refused(TAKE_BAD_SESSION)
+        with self._cond:
+            entry = self._entries.get(named)
+            if not is_held(entry):
+                return refused(TAKE_NOT_HELD)
+            wake = Wake(**entry["wake"])
+            rejected = list(entry.get("rejected_targets", []))
+        host = self._host()
+        pick = self.pick(
+            wake,
+            host=host,
+            consult=False,
+            timeout=TEST_REGISTRY_TIMEOUT,
+            rejected_targets=rejected,
+            dry=True,
+            assigned_session=session_id,
+        )
+        if pick.target is None and pick.reason in (
+            REGISTRY_UNAVAILABLE,
+            NOT_CONFIGURED,
+            UNREADABLE_ANSWER,
+        ):
+            return refused(REGISTRY_UNAVAILABLE)
+        if pick.target is None:
+            return refused(TAKE_NOT_ELIGIBLE)
+        if pick.target.session_id != session_id:
+            # A rule that comes before an assignment (an address that has since come alive)
+            # already says where this wake goes.  Whose chat that is, is not said.
+            return refused(TAKE_ROUTED)
+        if host and not has_route(pick.target.host, host):
+            # No last mile has a way to this chat's host:  the wake stays held.
+            return refused(TAKE_NOT_ELIGIBLE)
+        key = _topic_key(wake.topic)
+        with self._cond:
+            # A worker that is trying the wake this instant owns it (`_held_entries` leaves such
+            # a wake alone), and its try ends within the registry's timeout:  wait for it, bounded.
+            deadline = time.monotonic() + HELD_TAKE_BUSY_SECONDS
+            entry = self._entries.get(named)
+            while is_held(entry) and entry.get("running") and time.monotonic() < deadline:
+                self._cond.wait(timeout=0.1)
+                entry = self._entries.get(named)
+            if not is_held(entry):
+                return refused(TAKE_NOT_HELD)  # it was routed while this was being asked
+            if entry.get("running"):
+                return refused(TAKE_BUSY)
+            mine = self._held_entries(key) if key else [entry]
+            # A wake a person already assigned to this chat stays a person's assignment:  the
+            # take only brings its next try forward.
+            newly = [e for e in mine if e.get("assigned_session") != session_id]
+            if key:
+                self._assign_held(key, session_id)
+            else:
+                entry["assigned_session"] = session_id
+            now = self.clock()
+            for taken in mine:
+                if any(taken is e for e in newly):
+                    taken["taken_by"] = session_id
+                taken["next_at"] = now  # tried now, whatever backoff it was waiting out
+                taken["holds"] = 0
+                self._save(taken)
+            self._cond.notify_all()
+        self._log("held-take", named)
+        return {"taken": True, "also": len(mine) - 1}
+
+    def _takes_due(self) -> bool:
+        """Whether a worker should look for take requests now:  at most once every
+        HELD_TAKE_SCAN_SECONDS of real time for the whole pool.  Called under `_cond`."""
+        now = time.monotonic()
+        if self.takes is None or now < self._takes_next:
+            return False
+        self._takes_next = now + HELD_TAKE_SCAN_SECONDS
+        return True
+
+    def serve_takes(self) -> int:
+        """Answer the take requests waiting in this seat's take folder, and say how many.
+
+        A request is one small private file a chat of the seat left (`request_take`).  It is
+        removed before it is served, so no request is ever served twice, and its answer is
+        written beside the requests under the same name with the request's nonce.  A request
+        that cannot be read, names another wake than its file does, or is older than
+        HELD_TAKE_REQUEST_SECONDS assigns nothing.  One worker at a time."""
+        if self.takes is None or not self._takes_lock.acquire(blocking=False):
+            return 0
+        try:
+            requests, answers = take_folders(self.takes)
+            try:
+                names = sorted(name for name in os.listdir(requests) if name.endswith(".json"))
+            except OSError:
+                return 0  # no request was ever left here
+            served = 0
+            for name in names[:HELD_TAKES_PER_SCAN]:
+                wake_id = name[: -len(".json")]
+                request = read_take_file(requests / name)
+                try:
+                    os.unlink(requests / name)
+                except OSError:
+                    continue  # it cannot be consumed, so it is not served:  never twice
+                served += 1
+                if not WAKE_ID_RE.fullmatch(wake_id):
+                    continue
+                nonce = request.get("nonce") if request else None
+                asked = request.get("requested_at") if request else None
+                if (
+                    request is None
+                    or request.get("wake_id") != wake_id
+                    or not isinstance(nonce, str)
+                    or not HELD_TAKE_NONCE_RE.fullmatch(nonce)
+                    or type(asked) not in (int, float)
+                ):
+                    self._log("held-take-refused:" + TAKE_BAD_REQUEST, wake_id)
+                    continue  # nobody can be answered:  the answer goes by the nonce
+                if abs(self.clock() - asked) > HELD_TAKE_REQUEST_SECONDS:
+                    self._log("held-take-refused:" + TAKE_EXPIRED, wake_id)
+                    answer: dict[str, Any] = {"taken": False, "code": TAKE_EXPIRED}
+                else:
+                    try:
+                        answer = self.take_held(wake_id, request.get("session_id"))
+                    except Exception as exc:  # noqa: BLE001 - the chat that asked is still answered
+                        self._log("held-take-error-%s" % type(exc).__name__, wake_id)
+                        answer = {"taken": False, "code": TAKE_ERROR}
+                try:
+                    atomic_write(answers / name, {**answer, "wake_id": wake_id, "nonce": nonce})
+                except OSError as exc:
+                    self._log("held-take-answer-failed-%s" % type(exc).__name__, wake_id)
+            self._prune_takes(requests, answers)
+            return served
+        finally:
+            self._takes_lock.release()
+
+    def _prune_takes(self, *folders: Path) -> None:
+        """Drop answers nobody read and files a request left half-made, once they are old."""
+        cutoff = self.clock() - HELD_TAKE_KEEP_SECONDS
+        for folder in folders:
+            try:
+                names = os.listdir(folder)
+            except OSError:
+                continue
+            for name in names:
+                path = folder / name
+                try:
+                    if path.lstat().st_mtime < cutoff:
+                        path.unlink()
+                except OSError:
+                    pass
 
     @staticmethod
     def _on_issue(
@@ -3356,10 +4063,16 @@ class Router:
                     if self._stopping or current in self._retiring:
                         self._retiring.discard(current)
                         return
-                    entry = self._claim()
-                    if entry is None:
+                    # Take requests first (AFC-1071), so a busy queue cannot starve them:  one
+                    # look at the folder a second for the whole pool, outside the lock.
+                    takes = self._takes_due()
+                    entry = None if takes else self._claim()
+                    if entry is None and not takes:
                         self._cond.wait(timeout=1.0)
                         continue
+                if entry is None:
+                    self.serve_takes()
+                    continue
                 self._run(entry)
             except Exception as exc:  # noqa: BLE001 - a dead worker would still look healthy
                 self._log("worker-loop-error-%s" % type(exc).__name__, "-")
@@ -5078,6 +5791,13 @@ class Seats:
             checked = router.route_check_health()
             if checked:
                 answer["mac_route_check"] = checked
+            # A Mac that stops answering leaves the seat healthy, and says so here (AFC-1071):
+            # both fields are there only while it is true, so nothing that reads `healthy`
+            # changes its answer.
+            degraded = router.route_degraded()
+            if degraded:
+                answer["degraded"] = True
+                answer["degraded_reason"] = degraded
         key, why = router.routine_key()
         if not key:
             reason = "routine-key-unavailable:" + why
@@ -5098,7 +5818,12 @@ class Seats:
             every[seat] = state
         counted = [state for seat, state in every.items() if seat not in self.not_installed]
         healthy = bool(counted) and all(state["healthy"] for state in counted)
-        answer = {"healthy": healthy, "seats": every}
+        answer: dict[str, Any] = {"healthy": healthy, "seats": every}
+        # The seats whose Mac route is degraded (AFC-1071), named at the top so one read shows
+        # it.  Absent when there is none, and `healthy` and the status do not change for it.
+        degraded = sorted(seat for seat, state in every.items() if state.get("degraded") is True)
+        if degraded:
+            answer["degraded"] = degraded
         if hasattr(self, "upgrade_quiesced"):
             answer["upgrade_quiesced"] = self.upgrade_quiesced
         return (200 if healthy else 503), answer
