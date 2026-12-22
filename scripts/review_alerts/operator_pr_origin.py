@@ -56,6 +56,7 @@ HOLD_REASONS = frozenset(
         "platform-not-configured",
         "seat-changed",
         "resolve-unavailable",
+        "origin-closed",
         "platform-mismatch",
         # registry_call / StopAwareRead, reachable inside a cycle
         "operator-stopping",
