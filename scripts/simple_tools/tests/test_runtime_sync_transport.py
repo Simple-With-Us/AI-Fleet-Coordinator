@@ -11,8 +11,9 @@ never touched, and no test run reaches the network.
 
 The same file covers how the public-source retrieval starts (one alternates entry and one
 ref at what the runtime already holds, never a local copy, AFC-1070) and what the job does
-with a smoke test that does not finish in time (it goes back and tries again, and does not
-remember a good revision as bad).
+with a smoke test that does not finish in time (it goes back and tries again, does not
+remember a good revision as bad, and finishes a return it could not make before anything
+runs from the checkout).
 """
 
 from __future__ import annotations
@@ -96,9 +97,13 @@ def function_body(text: str, name: str) -> str:
     A shell function body is not a branch, so it closes on `}` or `)` rather than on
     `fi`;  a subshell function carries `(` in place of `{`.  A function defined inside this
     one closes on a brace of its own too, and that one is not the outer function's:  the
-    body runs to the closer that matches the opener, nested functions whole.
+    body runs to the closer that matches the opener, nested functions whole.  The function
+    is found by its whole name on its own line, so `main` is not read inside `content_on_main`.
     """
-    start = text.index(f"{name}() ")
+    opener_line = re.search(rf"(?m)^[ \t]*{re.escape(name)}\(\) ", text)
+    if opener_line is None:
+        raise AssertionError("the function %s is not defined" % name)
+    start = opener_line.start()
     lines = text[start:].splitlines()
     opener = lines[0].rstrip()
     if opener.endswith("{"):
@@ -178,6 +183,12 @@ class ShellBranchTests(unittest.TestCase):
         # The nested function's brace is not the outer function's, and it is not skipped either.
         self.assertEqual(function_body(script, "outer"), "  inner() {\n    true\n  }\n  after_inner")
         self.assertEqual(function_body(script, "inner"), "    true")
+
+    def test_a_function_is_found_by_its_whole_name_on_its_own_line(self) -> None:
+        script = "content_on_main() {\n  true\n}\n\nmain() {\n  run\n}\n\nmain \"$@\"\n"
+        self.assertEqual(function_body(script, "main"), "  run")
+        with self.assertRaises(AssertionError):
+            function_body(script, "missing")
 
 
 class RuntimeSyncTransportTests(unittest.TestCase):
@@ -597,6 +608,96 @@ class RuntimeSyncTransportTests(unittest.TestCase):
         self.assertNotIn("ROLLED-BACK", self.log_text())
         self.assertNotIn("ROLLBACK-FAILED", self.log_text())
         self.assertFalse((self.state / "runtime-sync.rollback").exists())
+
+    def watch_the_runtime(self) -> Path:
+        """Make every step that starts a script from the checkout say which revision it ran under.
+
+        The repair tick, the GitOps check and the Coolify sync each start a file in the runtime
+        worktree.  Each of those files here writes its own name and the checkout's HEAD to one
+        probe file, so a test can see which revision each step ran under, and in what order.
+        The files are untracked, as the steps ignore an untracked worktree.
+        """
+        seen = self.tmp / "probe-ran"
+        shell_probe = (
+            "#!/bin/sh\n"
+            'git -C "$SIMPLE_TOOLS_RUNTIME" rev-parse HEAD > "$HOME/probe-head"\n'
+            'echo "{name} $(cat "$HOME/probe-head")" >> "{seen}"\n'
+        )
+        python_probe = (
+            "import os\n"
+            "import pathlib\n"
+            "import subprocess\n"
+            "head = subprocess.run(\n"
+            "    [\"git\", \"-C\", os.environ[\"SIMPLE_TOOLS_RUNTIME\"], \"rev-parse\", \"HEAD\"],\n"
+            "    capture_output=True,\n"
+            "    text=True,\n"
+            ").stdout.strip()\n"
+            "with pathlib.Path({seen!r}).open(\"a\", encoding=\"utf-8\") as probe:\n"
+            "    probe.write({name!r} + \" \" + head + \"\\n\")\n"
+        )
+        probes = [
+            (self.home / ".local/bin/platform-letter", "repair", shell_probe),
+            (self.runtime / "scripts/mac-gitops-reconcile.py", "gitops", python_probe),
+            (self.runtime / "scripts/fleet-cli-sync.py", "coolify", python_probe),
+        ]
+        for path, name, program in probes:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(program.format(name=name, seen=str(seen)), encoding="utf-8")
+            path.chmod(0o755)
+        (self.runtime / "deploy/mac").mkdir(parents=True, exist_ok=True)
+        (self.runtime / "deploy/mac/manifest.toml").write_text("", encoding="utf-8")
+        (self.state / "mac-gitops-check.enabled").write_text("", encoding="utf-8")
+        (self.state / "coolify-cli-sync.enabled").write_text("", encoding="utf-8")
+        return seen
+
+    def test_nothing_from_the_runtime_runs_before_a_pending_return_is_finished(self) -> None:
+        """Kody's finding on the second head of PR #3238 (AFC-1070).
+
+        The return an earlier run could not make used to wait for steps that start scripts
+        from the checkout, so a later run could run the revision the smoke test did not clear
+        before it went back.  Every such step now runs under the installed commit.
+        """
+        seen = self.watch_the_runtime()
+        # What the run that could not make its return leaves behind:  the note, and the runtime
+        # still on the revision the smoke test did not clear.
+        note = self.state / "runtime-sync.rollback"
+        note.write_text(f"{self.first} {self.second}\n", encoding="utf-8")
+        git("fetch", "-q", "origin", cwd=self.runtime)
+        git("checkout", "-q", "--detach", self.second, cwd=self.runtime)
+
+        result = self.run_sync(self.script_with_smoke("true", "passes"))
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # The return came first, and the run then went on to try the revision again.
+        self.assertLess(self.log_text().index("ROLLED-BACK"), self.log_text().index("UPDATED"))
+        runs = [line.split() for line in seen.read_text(encoding="utf-8").splitlines()]
+        names = [name for name, _ in runs]
+        self.assertIn("repair", names)
+        if os.path.exists("/opt/homebrew/bin/python3"):
+            self.assertEqual(names, ["repair", "gitops", "coolify"])
+        for name, head in runs:
+            self.assertEqual(head, self.first, name)
+
+    def test_a_pending_return_is_finished_before_any_script_of_the_runtime_runs(self) -> None:
+        body = function_body(SCRIPT.read_text(encoding="utf-8"), "main")
+        lock = "trap 'rmdir \"$LOCK_DIR\" 2>/dev/null' EXIT"
+        block = "local pending return_to leaving installed"
+        self.assertLess(body.index(lock), body.index(block))
+        # Nothing but the comment stands between the lock and the return.
+        between = body[body.index(lock) + len(lock) : body.index(block)]
+        commands = [
+            line for line in between.splitlines() if line.strip() and not line.strip().startswith("#")
+        ]
+        self.assertEqual(commands, [])
+        for step in (
+            'platform-letter" repair --location mac',
+            "mac-gitops-reconcile.py",
+            "fleet-cli-sync.py",
+            "rgit fetch -q origin",
+            "fetch_public_runtime; then",
+            "deploy_tick",
+        ):
+            self.assertLess(body.index(block), body.index(step), step)
 
     def test_the_return_after_the_smoke_test_is_written_down_before_it_is_made(self) -> None:
         text = SCRIPT.read_text(encoding="utf-8")

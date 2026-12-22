@@ -226,6 +226,31 @@ main() {
   fi
   trap 'rmdir "$LOCK_DIR" 2>/dev/null' EXIT
 
+  # A revision the smoke test did not clear goes back to the installed one, and that return is
+  # written down before it is attempted and struck out once it has happened (see the smoke test
+  # below).  A starved run can fail to finish it, and the runtime then sits on a revision nobody
+  # verified that would read as installed, because its HEAD already equals origin/main.  So the
+  # return is finished here, first:  right after the lock is taken, before anything reads the
+  # runtime or runs a script from it (the repair tick, the GitOps check and the Coolify sync
+  # below all start files in the checkout).  A return that still cannot be made is a failure the
+  # fleet doctor must see on every run.
+  local pending return_to leaving installed
+  pending="$(cat "$ROLLBACK_FILE" 2>/dev/null)" || pending=""
+  if [ -n "$pending" ]; then
+    return_to="${pending%% *}"
+    leaving="${pending#* }"
+    case "$return_to$leaving" in *[!0-9a-f]*) return_to="";; esac
+    installed="$(rgit rev-parse HEAD 2>/dev/null)" || installed=""
+    if [ "${#return_to}" = 40 ] && [ "${#leaving}" = 40 ] && [ "$installed" = "$leaving" ]; then
+      if ! rgit checkout -q --detach "$return_to"; then
+        log "ROLLBACK-FAILED  the runtime is still on ${leaving:0:7}, which the smoke test did not clear; could not return to ${return_to:0:7}"
+        exit 1
+      fi
+      log "ROLLED-BACK  ${leaving:0:7} -> ${return_to:0:7}  (a return an earlier run could not finish)"
+    fi
+    rm -f "$ROLLBACK_FILE"
+  fi
+
   # Unlettered-repair tick:  replay the start of this Mac's chats still showing "??: " - an app-driven
   # chat's hook never runs, so only a scheduled tick reaches it.  platform-letter's own stamp throttles the
   # pass to hourly;  a failure here never blocks the sync, and the 30s alarm keeps even a stalled tick well
@@ -264,29 +289,6 @@ main() {
   if ! git -C "$RUNTIME" rev-parse --git-dir >/dev/null 2>&1; then
     log "ERROR  $RUNTIME is not a git worktree"
     exit 1
-  fi
-
-  # A revision the smoke test did not clear goes back to the installed one, and that return is
-  # written down before it is attempted and struck out once it has happened (see the smoke test
-  # below).  A starved run can fail to finish it, and the runtime then sits on a revision nobody
-  # verified that would read as installed, because its HEAD already equals origin/main.  So the
-  # return is finished here, first, before anything reads the runtime;  a return that still
-  # cannot be made is a failure the fleet doctor must see on every run.
-  local pending return_to leaving installed
-  pending="$(cat "$ROLLBACK_FILE" 2>/dev/null)" || pending=""
-  if [ -n "$pending" ]; then
-    return_to="${pending%% *}"
-    leaving="${pending#* }"
-    case "$return_to$leaving" in *[!0-9a-f]*) return_to="";; esac
-    installed="$(rgit rev-parse HEAD 2>/dev/null)" || installed=""
-    if [ "${#return_to}" = 40 ] && [ "${#leaving}" = 40 ] && [ "$installed" = "$leaving" ]; then
-      if ! rgit checkout -q --detach "$return_to"; then
-        log "ROLLBACK-FAILED  the runtime is still on ${leaving:0:7}, which the smoke test did not clear; could not return to ${return_to:0:7}"
-        exit 1
-      fi
-      log "ROLLED-BACK  ${leaving:0:7} -> ${return_to:0:7}  (a return an earlier run could not finish)"
-    fi
-    rm -f "$ROLLBACK_FILE"
   fi
 
   if [ "$retrieval" = "origin" ]; then
