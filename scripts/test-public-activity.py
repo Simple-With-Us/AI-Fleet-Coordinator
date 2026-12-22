@@ -108,6 +108,21 @@ class PublicActivityTests(unittest.TestCase):
         self.assertEqual(digest.DEFAULT_REPOS, PUBLIC_REPOS)
         self.assertEqual(agent_calendar.DEFAULT_REPOS, PUBLIC_REPOS)
 
+    def test_site_workflow_deploys_on_every_local_generator_input(self) -> None:
+        # A push that changes only a module the generators import must still
+        # deploy the site, so each local import is in the workflow's push paths.
+        scripts = Path(__file__).resolve().parent
+        workflow = (
+            scripts.parent / ".github" / "workflows" / "fleet-activity-site.yml"
+        ).read_text()
+        for generator in ("build-fleet-daily-digest.py", "build-agent-calendar.py"):
+            self.assertIn(f'- "scripts/{generator}"', workflow)
+            source = (scripts / generator).read_text()
+            for module in re.findall(r"^(?:from|import) (\w+)", source, re.MULTILINE):
+                if (scripts / f"{module}.py").is_file():
+                    with self.subTest(generator=generator, module=module):
+                        self.assertIn(f'- "scripts/{module}.py"', workflow)
+
     def test_expanded_activity_loads_repo_and_agent_logos_without_scrolling(self) -> None:
         def item(repo: str, number: int) -> dict[str, object]:
             return {
