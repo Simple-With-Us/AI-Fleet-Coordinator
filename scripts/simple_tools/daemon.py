@@ -7052,6 +7052,10 @@ class Daemon:
                         "last": None,
                         "routine": sent or routine,
                         "inferred": not awaited,
+                        # AFC-971:  an `unknown` the deadline wrote, read on late, and the hold
+                        # the ledger last recorded, so a restart writes no second hold row.
+                        "late": W.deadline_unknown(views[wake_id]),
+                        "held": views[wake_id].get("router_held") is True,
                     },
                 )
 
@@ -7118,28 +7122,40 @@ class Daemon:
         taken up from a `done` row that does not say it went to the router (`inferred`,
         _recover_receipts) is settled only by a terminal receipt that names it:  at its deadline
         it is left as it was instead (_receipt_final).  Returns the counts `due`, `reads` and
-        `outcomes`."""
+        `outcomes`.
+
+        AFC-971:  a wake whose recorded hold says the router holds it for review is not written
+        `unknown` at the deadline;  it is read every RECEIPT_EVERY until a terminal receipt or
+        RECEIPT_BACKFILL.  A change of that hold is one `router_held` row (_receipt_held_note).
+        A deadline `unknown` is read on late, every RECEIPT_LATE_EVERY until RECEIPT_BACKFILL,
+        so a terminal receipt can still replace it."""
         now = self.clock.time() if now is None else float(now)
         began = self.clock.monotonic()
-        due: list[tuple[float, float, str, SeatRunner, C.RoutineConfig | None, bool]] = []
+        due: list[tuple[float, float, str, SeatRunner, C.RoutineConfig | None, bool, bool]] = []
         with self._receipt_lock:
             for runner in list(self.seats.values()):
                 for wake_id, wait in runner.receipt_waits.items():
-                    at = W.receipt_next_read(wait["done_at"], wait["read_at"])
+                    late = wait.get("late") is True
+                    at = self._receipt_due(wait, late)
                     if at <= now:
                         sent_with, inferred = wait.get("routine"), wait.get("inferred") is True
-                        due.append((at, wait["done_at"], wake_id, runner, sent_with, inferred))
+                        due.append((at, wait["done_at"], wake_id, runner, sent_with, inferred, late))
         due.sort(key=lambda entry: (entry[0], entry[1], entry[2]))
         with self.hidden_lock:
             known = list(self.hidden)
         resolved: dict[tuple[int, int], tuple[Any, ...]] = {}
         reads = outcomes = 0
-        for _at, done_at, wake_id, runner, sent_with, inferred in due:
+        for _at, done_at, wake_id, runner, sent_with, inferred, late in due:
             if self.stop.is_set():
                 break
             if self.seats.get(runner.seat) is not runner:
                 continue  # a reload removed the seat
-            final = now >= done_at + W.RECEIPT_DEADLINE
+            if late and now >= done_at + W.RECEIPT_BACKFILL:
+                self._receipt_late_end(runner, wake_id)
+                continue
+            # A late read (AFC-971) has no deadline of its own:  it settles only on a terminal
+            # receipt, and ends unread at RECEIPT_BACKFILL.
+            final = not late and now >= done_at + W.RECEIPT_DEADLINE
             capped = (
                 reads >= RECEIPT_READS_PER_PASS
                 or self.clock.monotonic() - began >= RECEIPT_PASS_BUDGET_SECONDS
@@ -7168,11 +7184,79 @@ class Daemon:
                 outcomes += self._receipt_settle(runner, wake_id, *settled)
                 continue
             last = W.receipt_read_word(read.status, read.body, read.error)
+            # Only the router's own answer changes the recorded hold:  `held_for_review` begins
+            # one and a plain `accepted` ends it.  A failed read (a timeout, a 5xx, no answer)
+            # says nothing about the hold and leaves it as recorded.
+            if not late and last in (W.RECEIPT_HELD_WORD, "accepted"):
+                self._receipt_held_note(runner, wake_id, last == W.RECEIPT_HELD_WORD)
+            with self._receipt_lock:
+                wait = runner.receipt_waits.get(wake_id)
+                held = last == W.RECEIPT_HELD_WORD or (
+                    wait is not None and wait.get("held") is True and last != "accepted"
+                )
+            if final and held and now < done_at + W.RECEIPT_BACKFILL:
+                # AFC-971:  the router still holds it for review, and a held wake does not age
+                # there.  Not `unknown`:  read on every RECEIPT_EVERY.
+                final = False
             if final:
                 outcomes += self._receipt_final(runner, wake_id, last, inferred)
             else:
                 self._receipt_note(runner, wake_id, now, last)
         return {"due": len(due), "reads": reads, "outcomes": outcomes}
+
+    @staticmethod
+    def _receipt_due(wait: Mapping[str, Any], late: bool) -> float:
+        """When a wait is next due:  the schedule of wakes.receipt_next_read, or for a late read
+        (AFC-971) RECEIPT_LATE_EVERY after the last read (at once after a restart, whose waits
+        know no read)."""
+        if not late:
+            return W.receipt_next_read(wait["done_at"], wait["read_at"])
+        read_at = wait.get("read_at")
+        if read_at is None:
+            return float(wait["done_at"])
+        return float(read_at) + W.RECEIPT_LATE_EVERY
+
+    def _receipt_late_end(self, runner: SeatRunner, wake_id: str) -> None:
+        """A late read past RECEIPT_BACKFILL, when the router keeps no receipt any more:  its
+        reads end and its `unknown` stands."""
+        with self._receipt_lock:
+            if self.seats.get(runner.seat) is not runner:
+                return
+            if runner.receipt_waits.pop(wake_id, None) is None:
+                return
+        self.log.write("wake-receipt-late-ended", seat=runner.seat, wake_id=wake_id)
+
+    def _receipt_held_note(self, runner: SeatRunner, wake_id: str, held: bool) -> None:
+        """Record a change of the router's review hold on a wake as one `router_held` row
+        (AFC-971):  the first read that finds it held, and the first that finds it released.
+        An unchanged hold writes nothing.  The check and the append run under _receipt_lock,
+        as _receipt_settle's do;  a row that cannot be written is tried again at the next read."""
+        row: dict[str, Any] = {
+            "ts": self.clock.time(),
+            "wake_id": wake_id,
+            "seat": runner.seat,
+            "state": W.ROUTER_HELD,
+            "router_held": held,
+        }
+        if held:
+            row["waiting_code"] = W.RECEIPT_HELD_CODE
+        failed: str | None = None
+        with self._receipt_lock:
+            if self.stop.is_set() or self.seats.get(runner.seat) is not runner:
+                return
+            wait = runner.receipt_waits.get(wake_id)
+            if wait is None or (wait.get("held") is True) == held:
+                return
+            try:
+                runner.ledger.append(row)
+            except OSError as exc:
+                failed = type(exc).__name__
+            else:
+                wait["held"] = held
+        if failed is not None:
+            self.log.write("wake-receipt-error", seat=runner.seat, wake_id=wake_id, error=failed)
+            return
+        self.log.write("wake-router-held", seat=runner.seat, wake_id=wake_id, held=held)
 
     def _receipt_source(
         self,
@@ -7230,7 +7314,10 @@ class Daemon:
         `wake-receipt-unclaimed` line says so;  a restart reads it once more while the router
         keeps receipts (W.RECEIPT_BACKFILL).  Returns 1 for an outcome row, else 0."""
         if not inferred:
-            return self._receipt_settle(runner, wake_id, "unknown", {"receipt_last": last})
+            # AFC-971:  the wait stays, read late, so a terminal receipt can still replace it.
+            return self._receipt_settle(
+                runner, wake_id, "unknown", {"receipt_last": last}, keep_late=True
+            )
         with self._receipt_lock:
             if (
                 self.stop.is_set()
@@ -7244,7 +7331,13 @@ class Daemon:
         return 0
 
     def _receipt_settle(
-        self, runner: SeatRunner, wake_id: str, state: str, fields: Mapping[str, Any]
+        self,
+        runner: SeatRunner,
+        wake_id: str,
+        state: str,
+        fields: Mapping[str, Any],
+        *,
+        keep_late: bool = False,
     ) -> int:
         """Append the wake's one outcome row (only the receipt fields wakes.receipt_row_fields let
         through, or the daemon's own `receipt_last`), end its reads, and log every outcome but
@@ -7277,7 +7370,13 @@ class Daemon:
                     wait = runner.receipt_waits[wake_id]
                     wait["read_at"] = self.clock.time()
                     wait["last"] = "ledger_unwritable"
-            if failed is None:
+            if failed is None and keep_late:
+                # A deadline `unknown` (AFC-971):  read on late until RECEIPT_BACKFILL.
+                wait = runner.receipt_waits[wake_id]
+                wait["late"] = True
+                wait["read_at"] = self.clock.time()
+                wait["last"] = fields.get("receipt_last")
+            elif failed is None:
                 runner.receipt_waits.pop(wake_id, None)
         if failed is not None:
             self.log.write("wake-receipt-error", seat=runner.seat, wake_id=wake_id, error=failed)
