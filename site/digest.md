@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-22 12:20 CST · timezone America/Chicago_
+_Generated 2026-12-22 17:54 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,28 +11,49 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-22
 
-*9 PRs merged · 3 issues opened · 6 issues closed*
+*18 PRs merged · 3 issues opened · 18 issues closed*
 
 ### Merged PRs
 
 - **AFC** `Codex` [#3233](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3233): Add AWS as an Intermittent — Host _(by jaywedgeworth22)_
 - **AFC** `Z Code` [#3238](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3238): Start The Mac Runtime Updater's Stage From Alternates Instead Of A Local Copy _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3241](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3241): Wake Delivery Truth: Record Turn Outcomes, List and Take Held Wakes, Degrade Health When the Mac Is Unreachable (AFC-1071) _(by jaywedgeworth22)_
 - **AFC** `Z Code` [#3242](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3242): Keep The Secret Scanner Parity Test's Random Run From Reading As A Key _(by jaywedgeworth22)_
 - **AFC** `MiniMax` [#3243](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3243): Document The Lane Commit Identity Rule _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3244](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3244): Deploy The Activity Site When The How The Fleet Works Page Changes _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3245](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3245): Say Why A Receipt Read Failed _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3246](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3246): Wake Delivery Truth Follow-Up: One Take Per Wake, A Person's Assignment Wins, Count A Later Reply As Ran (AFC-1071) _(by jaywedgeworth22)_
+- **AFC** `Claude` `Codex` `Cursor` [#3247](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3247): Let The Wake-Key Writer Create , — And — Read Keys (AFC-1065) _(by jaywedgeworth22)_
+- **CL** [#387](https://github.com/Simple-With-Us/ContactLogo/pull/387): chore(deps): bump better-auth from 1.7.7 to 1.7.16 in /backups/crest _(by dependabot[bot])_
+- **DD** [#666](https://github.com/Simple-With-Us/DealDex/pull/666): build(deps): bump better-auth from 1.7.10 to 1.7.16 _(by dependabot[bot])_
+- **DD** [#667](https://github.com/Simple-With-Us/DealDex/pull/667): build(deps): bump es-toolkit from 1.52.0 to 1.54.0 _(by dependabot[bot])_
 - **PS** `Claude` [#332](https://github.com/Simple-With-Us/Personal-Site/pull/332): Add Tree Farm Analysis Map Page Source _(by jaywedgeworth22)_
 - **PS** `Claude` [#333](https://github.com/Simple-With-Us/Personal-Site/pull/333): Fix Farm Map Margins, Tabs and Headings _(by jaywedgeworth22)_
 - **PS** `Claude` [#334](https://github.com/Simple-With-Us/Personal-Site/pull/334): Add Farm Map Data and August 2024 _(by jaywedgeworth22)_
+- **PS** `Claude` [#335](https://github.com/Simple-With-Us/Personal-Site/pull/335): Mark Paths and Roads on Older Farm Map Dates _(by jaywedgeworth22)_
+- **PS** `Claude` [#336](https://github.com/Simple-With-Us/Personal-Site/pull/336): Say Why Hardwoods Aren't Marked on Some Farm Map Dates _(by jaywedgeworth22)_
 - **UM** `Instinct` [#2178](https://github.com/Simple-With-Us/Usage-Monitor/pull/2178): Retain Verified R2 Archive Generations _(by jaywedgeworth22)_
 
 ### Issues closed
 
+- **AFC** `Muse Assist` [AFC-472](https://linear.app/simple-with-us/issue/AFC-472/alert-ingress-track-pagerduty-support-edited-status-posts-stay-in): Alert ingress: track PagerDuty support (edited status posts stay in Alerts, Incident-Response left for discussion)
+- **AFC** `Muse Assist` [AFC-494](https://linear.app/simple-with-us/issue/AFC-494/alert-ingress-the-merged-worker-cannot-be-deployed-until-the-kv): Alert ingress: the merged worker cannot be deployed until the KV namespace and the ALERT_WRITER binding are supplied
+- **AFC** `Sentry` `Muse Assist` [AFC-501](https://linear.app/simple-with-us/issue/AFC-501/the-live-alert-ingress-deployment-is-a-pre-merge-build-the-sentry): The live alert-ingress deployment is a pre-merge build: the — source and the vendor routing are merged but not running
 - **AFC** `MiniMax` [AFC-1013](https://linear.app/simple-with-us/issue/AFC-1013/every-ai-fleet-coordinator-lane-on-this-mac-commits-as-swu-wise-the): Every AI-Fleet-Coordinator lane on this Mac commits as swu-wise: the integration tree's git config pins another seat's identity
 - **AFC** `Z Code` [AFC-1070](https://linear.app/simple-with-us/issue/AFC-1070/mac-runtime-updater-fails-every-tick-on-a-loaded-mac-because-its-seed): Mac Runtime Updater Fails Every Tick On A Loaded Mac Because Its Seed Copy Exceeds The 60-Second Cap
 - **AFC** `Z Code` [AFC-1073](https://linear.app/simple-with-us/issue/AFC-1073/ci-the-secret-scanner-parity-test-fails-at-random): CI: The Secret Scanner Parity Test Fails At Random
+- **AR** `Cursor` `Sentry` `Claude` `Muse Assist` [AR-218](https://linear.app/simple-with-us/issue/AR-218/2026-09-19-cursor-in-pr-238-sentry-release-tagging-web-source-map): 2026-09-19 — IN PR #238 — release tagging + web source-map upload ( -cap takeover of claude/ci-permissions — release)
 - **CT** `Grok` [CT-1115](https://linear.app/simple-with-us/issue/CT-1115/2026-08-14-grok-in-progress-onboarding-links-subagenteconomics-wording): 2026-08-14 — IN PROGRESS — Onboarding links + subagent/economics wording (branch grok/docs-onboard-links, worktree ~/apps/congress — links)
 - **CT** `Grok` [CT-1143](https://linear.app/simple-with-us/issue/CT-1143/2026-08-16-grok-in-pr-rename-apple-note-pointer-to-background-jobs): 2026-08-16 — IN PR — Rename Apple Note pointer to ⭐️ Background Jobs Master List (branch grok/note-title, worktree ~/apps/congress — title)
 - **CT** [CT-1612](https://linear.app/simple-with-us/issue/CT-1612/html-document-has-no-cache-control-etag-or-last-modified-every): HTML document has no Cache-Control, ETag or Last-Modified — every reload/return visit re-downloads ~190 KB and hits origin
+- **CL** `Antigravity` `Muse Assist` [CL-191](https://linear.app/simple-with-us/issue/CL-191/2026-10-01-ag-in-progress-fix-contact-discovery-search-limits-and): 2026-10-01 — IN PROGRESS — Fix contact discovery search limits & integrate Logo.dev provider (issue #103, PR #128, branch ag/search-limit-and-logodev)
+- **DD** `Cursor` `Muse Assist` [DD-71](https://linear.app/simple-with-us/issue/DD-71/2026-08-18-cursor-in-progress-ios-bundle-id-onlinedealdex-pr-82): 2026-08-18 — IN PROGRESS — iOS bundle ID online.dealdex (PR #82)
+- **DD** `Cursor` `Muse Assist` [DD-77](https://linear.app/simple-with-us/issue/DD-77/2026-08-20-cursor-in-pr-94-apache-license-20-at-repo-root-branch): 2026-08-20 — IN PR #94 — Apache License 2.0 at repo root. Branch
+- **DD** `Cursor` `Muse Assist` [DD-81](https://linear.app/simple-with-us/issue/DD-81/2026-08-20-cursor-in-pr-96-shipping-docs-github-about-branch): 2026-08-20 — IN PR #96 — Shipping docs + GitHub About. Branch
+- **DD** `Claude` `Muse Assist` [DD-354](https://linear.app/simple-with-us/issue/DD-354/2026-09-18-claude-in-pr-seer-code-review-fixup-for-ios-ship-state): 2026-09-18 — IN PR — Seer Code Review fixup for ios-ship-state-cache
+- **DD** `Claude` `Muse Assist` [DD-355](https://linear.app/simple-with-us/issue/DD-355/2026-09-18-claude-in-pr-329-seer-code-review-fixup-for-ios-ship-state): 2026-09-18 — IN PR #329 — Seer Code Review fixup for ios-ship-state-cache (PR #291 follow-up, branch claude/seer-fixup-20260918, worktree ~/apps/dea
+- **PS** `Grok` `Muse Assist` [PS-68](https://linear.app/simple-with-us/issue/PS-68/2026-09-01-grok-in-progress-datadog-free-tier-fail-closed): 2026-09-01 — IN PROGRESS — Datadog Free-tier fail-closed
+- **ST** `Muse Assist` [ST-4577](https://linear.app/simple-with-us/issue/ST-4577/deployer-handoff-socratic-trade-4929-merged-09faded2-required-verify): Deployer handoff: Socratic-Trade #4929 merged 09faded2 — required verify + gitleaks green on the merge commit (deploy already live; do NOT click Deploy)
 
 ### Issues opened
 
