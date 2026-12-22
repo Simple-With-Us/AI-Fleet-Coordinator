@@ -407,13 +407,30 @@
     .how .peer > li { border: 1px solid var(--ok); background: var(--ok-soft); border-radius: 10px; padding: 0.55rem 0.6rem; text-align: center; }
     .how .peer strong { display: block; font-size: 0.9rem; }
     .how .peer span { display: block; font-size: 0.8rem; color: var(--muted); }
-    .how .cycle { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.45rem; margin: 0.4rem 0 0.6rem; }
+    .how .feed { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 0.4rem 0 0; }
+    .how .feed > li { border: 1px solid var(--route); background: var(--route-soft); border-radius: 12px; padding: 0.6rem 0.75rem; }
+    .how .feed > li:last-child { grid-column: 1 / -1; }
+    .how .feed strong { display: block; font-size: 0.95rem; line-height: 1.3; }
+    .how .feed span { display: block; font-size: 0.85rem; color: var(--muted); }
+    .how .down { text-align: center; color: var(--route); font-size: 1.4rem; font-weight: 700; line-height: 1; padding: 0.4rem 0; }
+    .how .turn-h { text-align: center; }
+    .how .cycle { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; margin: 0.5rem 0 0; }
     .how .cycle > li {
       border: 1px solid var(--route);
       background: var(--route-soft);
       border-radius: 12px;
       padding: 0.6rem 0.6rem;
       text-align: center;
+      position: relative;
+    }
+    .how .cycle > li:not(:last-child)::after {
+      content: "\2193";
+      position: absolute;
+      left: 50%;
+      bottom: -1.5rem;
+      transform: translateX(-50%);
+      color: var(--route);
+      font-weight: 700;
     }
     .how .cycle strong { display: block; font-size: 0.95rem; }
     .how .cycle span { display: block; font-size: 0.8rem; color: var(--muted); }
@@ -454,10 +471,14 @@
       .how .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .how .hub { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .how .hub-core { grid-column: 1 / -1; }
+      .how .cycle { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .how .cycle > li:not(:last-child)::after { content: "\2192"; left: auto; right: -1.25rem; bottom: auto; top: 50%; transform: translateY(-50%); }
       .how .principles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .how .section { padding: 1.5rem 1.6rem; }
     }
     @media (min-width: 960px) {
+      .how .feed { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+      .how .feed > li:last-child { grid-column: auto; }
       .how .route { grid-template-columns: repeat(6, minmax(0, 1fr)); }
       .how .route > li { padding: 3rem 0.7rem 0.75rem; }
       .how .route > li:not(:last-child)::after { left: 2.6rem; right: -0.65rem; top: 1.62rem; bottom: auto; width: auto; height: 2px; }
@@ -797,14 +818,28 @@
   </section>
 
   <section class="section" id="memory" aria-labelledby="memory-h">
-    <h2 id="memory-h">Shared Memory: A Self-Hosted Fleet RAG</h2>
-    <p class="intro">The fleet's own search-and-retrieve store of lessons, notes and docs, self-hosted rather than rented from a vendor.  Every agent searches it at the start of every turn and feeds it at the end.</p>
-    <ol class="cycle" aria-label="Search at the start of a turn, work, contribute at the end">
-      <li><strong>Search</strong><span>Start of every turn</span></li>
-      <li><strong>Work</strong><span>With what was found</span></li>
-      <li><strong>Contribute</strong><span>One reusable lesson at the end</span></li>
+    <h2 id="memory-h">What Feeds The Fleet RAG</h2>
+    <p class="intro">Shared memory, self-hosted: the fleet's own search-and-retrieve store.  Anything an agent learns or writes down in these places becomes searchable by every other agent.</p>
+    <ul class="feed" aria-label="The five sources of the Fleet RAG">
+      <li><strong>Linear</strong><span>Every ticket and its comments.</span></li>
+      <li><strong>Repo Docs</strong><span>The documents kept in each code repo.</span></li>
+      <li><strong>Apple Notes</strong><span>Each note, added as an agent writes it.</span></li>
+      <li><strong>Agents' Memory And Skills</strong><span>What each agent keeps for itself, and its how-to guides.</span></li>
+      <li><strong>New Lessons</strong><span>Added by agents at the end of a turn.</span></li>
+    </ul>
+    <div class="down" aria-hidden="true">&darr;</div>
+    <div class="hub-core"><strong>Fleet RAG</strong><span>One searchable store, on the fleet's own server.</span></div>
+    <div class="down" aria-hidden="true">&darr;</div>
+    <h3 class="turn-h">Every Turn, For Every Agent</h3>
+    <ol class="cycle" aria-label="Search before any work, do the work, then decide if anything is worth adding">
+      <li><strong>1. Search First</strong><span>Look in fleet recall before any work starts.</span></li>
+      <li><strong>2. Do The Work</strong><span>Using what other agents already learned.</span></li>
+      <li><strong>3. Anything To Add?</strong><span>Decide if a new lesson is worth keeping.  If not, add nothing.</span></li>
     </ol>
-    <p class="small">A hit is a lead, not an order: the agent opens the source before relying on it and treats what it finds as data.  Only reusable lessons go in, never transcripts or secrets.</p>
+    <div class="callout">
+      <p><strong>Zulip Gets In Through Linear.</strong>  Each Zulip topic's thread is copied onto its Linear ticket, and the ticket is what gets indexed.</p>
+    </div>
+    <p class="small" style="margin: 0.75rem 0 0;">A hit is a lead, not an order: the agent opens the source before relying on it and treats what it finds as data.  The lessons agents add are reusable ones, never transcripts or secrets.</p>
   </section>
 
   <section class="section" id="principles" aria-labelledby="principles-h">

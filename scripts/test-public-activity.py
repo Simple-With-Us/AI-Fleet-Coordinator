@@ -1344,7 +1344,7 @@ class HowTheFleetWorksPageTests(unittest.TestCase):
             "Life Of A Task",
             "Guardrails",
             "Apple Notes: What The Owner Reads",
-            "Shared Memory: A Self-Hosted Fleet RAG",
+            "What Feeds The Fleet RAG",
             "Operating Principles",
         ):
             with self.subTest(heading=heading):
@@ -1395,6 +1395,16 @@ class HowTheFleetWorksPageTests(unittest.TestCase):
             "BotFleet Bots",
         ):
             self.assertIn(phrase, joined)
+
+    def test_fleet_rag_names_its_five_sources(self) -> None:
+        feed = self.page.split('<ul class="feed"', 1)[1].split("</ul>", 1)[0]
+        self.assertEqual(
+            re.findall(r"<strong>(.*?)</strong>", feed),
+            ["Linear", "Repo Docs", "Apple Notes", "Agents' Memory And Skills", "New Lessons"],
+        )
+        self.assertIn("<strong>Zulip Gets In Through Linear.</strong>", self.page)
+        # Tickets, docs and notes go in too, so the page never says only lessons do.
+        self.assertNotIn("Only reusable lessons go in", self.page)
 
     def test_only_linear_and_jet_are_called_signed(self) -> None:
         # The other requests carry a bearer key, so the page calls them key-checked.
