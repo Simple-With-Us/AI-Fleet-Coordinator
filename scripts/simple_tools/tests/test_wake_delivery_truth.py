@@ -20,6 +20,7 @@ from simple_tools.tests.test_wake_router import (
     SID_B,
     FakeInbox,
     WR,
+    issue,
     row,
 )
 from simple_tools.tests.test_wake_router import Base as _RouterBase
@@ -568,6 +569,375 @@ class RouterRetry(_RouterBase):
         # The Mac's own `wake-deliver` classifies, and its answer crosses as a code.
         crossed = WR.Delivery("failed", "ssh:socket", code=WR.REPLY_RATE_LIMITED)
         self.assertEqual(WR.route_answer(crossed), WR.ROUTE_ANSWERED)
+
+
+MAC_DEST = "owner-mac-tailnet-alias"
+UNREACHABLE = WR.Delivery("unreachable", "ssh", code="ssh-unreachable")
+ANSWERED = WR.Delivery("sent", "ssh:socket", ack="confirmed")
+
+
+class MacRouteDegraded(_RouterBase):
+    """A Mac that stops answering leaves the seat healthy and says degraded beside it."""
+
+    def mac_router(self, route_runner=None, **config) -> WR.Router:
+        config.setdefault("mac_unreachable_degraded_after", 3)
+        router = self.router(route_runner=route_runner, **config)
+        router.config["mac_ssh"] = MAC_DEST
+        return router
+
+    def seat(self, router: WR.Router) -> dict:
+        status, answer = WR.Seats([router]).seat_health("CLAUDE")
+        self.assertEqual((status, answer["healthy"]), (200, True), "never unhealthy for this")
+        return answer
+
+    def unreachable(self, router: WR.Router, times: int, note: str = "") -> None:
+        for _ in range(times):
+            router._route_answered(replace(UNREACHABLE, note=note))
+
+    def test_health_says_degraded_after_that_many_unreachable_answers_in_a_row(self) -> None:
+        router = self.mac_router()
+        self.assertNotIn("degraded", self.seat(router))
+        self.unreachable(router, 2)
+        answer = self.seat(router)
+        self.assertEqual(answer["mac_route_answer"], {"last": "unreachable", "in_a_row": 2})
+        self.assertNotIn("degraded", answer)
+        self.assertNotIn("degraded_reason", answer)
+        self.unreachable(router, 1)
+        answer = self.seat(router)
+        self.assertEqual(
+            (answer["degraded"], answer["degraded_reason"]), (True, WR.MAC_ROUTE_DEGRADED)
+        )
+        self.assertEqual(answer["degraded_reason"], "mac-route-unreachable")
+        self.assertEqual(answer["mac_route_answer"], {"last": "unreachable", "in_a_row": 3})
+        # Health needs no key:  nothing here names the Mac, a time or a wake.
+        self.assertNotIn(MAC_DEST, json.dumps(answer))
+
+    def test_the_whole_health_names_the_degraded_seats_and_stays_healthy(self) -> None:
+        router = self.mac_router()
+        state = Path(self.tmp) / "zc-state"
+        state.mkdir(mode=0o700)
+        platform = WR.Platform(
+            seat="ZC",
+            platform="zcode",
+            mention="ZCode",
+            target_re=CW.SESSION_RE,
+            deliver=self.fake_deliver,
+        )
+        other = WR.Router(
+            platform, self.router_env(), self.config(), state, self.key_source, clock=self.clock
+        )
+        seats = WR.Seats([router, other])
+        status, every = seats.health()
+        self.assertEqual((status, every["healthy"]), (200, True))
+        self.assertNotIn("degraded", every)
+        self.unreachable(router, 3)
+        status, every = seats.health()
+        self.assertEqual((status, every["healthy"], every["degraded"]), (200, True, ["CLAUDE"]))
+        self.assertIs(every["seats"]["CLAUDE"]["degraded"], True)
+        self.assertNotIn("degraded", every["seats"]["ZC"])
+        # Another seat's route is its own:  its answers are counted apart.
+        for _ in range(3):
+            other._route_answered(UNREACHABLE)
+        other.config["mac_ssh"] = MAC_DEST
+        self.assertEqual(seats.health()[1]["degraded"], ["CLAUDE", "ZC"])
+
+    def test_the_next_answer_that_is_not_unreachable_clears_it(self) -> None:
+        cleared_by = (
+            ANSWERED,
+            WR.Delivery("failed", "ssh", code="ssh-preflight-exit-126"),
+            WR.Delivery("refused", "ssh", code="ssh-timeout"),
+            WR.Delivery("failed", "ssh:socket", code=WR.REPLY_RATE_LIMITED),
+        )
+        for delivery in cleared_by:
+            with self.subTest(delivery=delivery):
+                router = self.mac_router()
+                self.unreachable(router, 4)
+                self.assertIs(self.seat(router)["degraded"], True)
+                router._route_answered(delivery)
+                self.assertNotIn("degraded", self.seat(router))
+                # And it takes the whole count again to come back.
+                self.unreachable(router, 2)
+                self.assertNotIn("degraded", self.seat(router))
+                self.unreachable(router, 1)
+                self.assertIs(self.seat(router)["degraded"], True)
+
+    def test_a_delivery_on_this_host_neither_sets_nor_clears_it(self) -> None:
+        router = self.mac_router()
+        local = (
+            WR.Delivery("completed", "resume", ack="confirmed"),
+            WR.Delivery("sent", "socket", ack="confirmed"),
+            WR.Delivery("unreachable", code=WR.HELD_FOR_REVIEW),
+            WR.Delivery("refused", "", code="no-ssh-destination"),
+        )
+        for delivery in local * 3:
+            router._route_answered(delivery)
+        self.assertNotIn("degraded", self.seat(router))
+        self.unreachable(router, 3)
+        for delivery in local:
+            router._route_answered(delivery)
+        self.assertIs(self.seat(router)["degraded"], True)
+
+    def test_the_count_is_the_setting_and_a_bad_one_is_the_default(self) -> None:
+        self.assertEqual(WR.ROUTER_DEFAULTS["mac_unreachable_degraded_after"], 3)
+        once = self.mac_router(mac_unreachable_degraded_after=1)
+        self.unreachable(once, 1)
+        self.assertIs(self.seat(once)["degraded"], True)
+        for bad in (0, -1, None, "2", 2.0, True):
+            with self.subTest(bad=bad):
+                router = self.mac_router(mac_unreachable_degraded_after=bad)
+                self.unreachable(router, 2)
+                self.assertNotIn("degraded", self.seat(router))
+                self.unreachable(router, 1)
+                self.assertIs(self.seat(router)["degraded"], True)
+
+    def test_a_changed_setting_is_read_at_the_next_health(self) -> None:
+        router = self.mac_router(mac_unreachable_degraded_after=5)
+        self.unreachable(router, 3)
+        self.assertNotIn("degraded", self.seat(router))
+        router.config["mac_unreachable_degraded_after"] = 2
+        self.assertIs(self.seat(router)["degraded"], True)
+
+    def test_why_is_one_word_of_the_closed_list_and_only_while_unreachable(self) -> None:
+        router = self.mac_router()
+        self.unreachable(router, 1, note="key-refused")
+        self.assertEqual(
+            self.seat(router)["mac_route_answer"],
+            {"last": "unreachable", "in_a_row": 1, "why": "key-refused"},
+        )
+        # Anything that is not one of the words is dropped, never repeated.
+        for note in ("Permission denied (publickey).", MAC_DEST, "resume-exit-1", ""):
+            self.unreachable(router, 1, note=note)
+            self.assertNotIn("why", self.seat(router)["mac_route_answer"], note)
+        self.unreachable(router, 1, note="host-key-refused")
+        router._route_answered(ANSWERED)
+        self.assertEqual(self.seat(router)["mac_route_answer"], {"last": "answered", "in_a_row": 1})
+        # A note on an answer that is not `unreachable` is not a why.
+        router._route_answered(replace(ANSWERED, note="key-refused"))
+        self.assertNotIn("why", self.seat(router)["mac_route_answer"])
+
+    def probe(self, returncode: int, stderr: str = "", stdout: str = ""):
+        return lambda *argv, **kwargs: SimpleNamespace(
+            returncode=returncode, stdout=stdout, stderr=stderr
+        )
+
+    def test_a_gate_check_that_reaches_the_mac_clears_it_until_the_next_unreachable(self) -> None:
+        router = self.mac_router(route_runner=self.probe(CW.GATE_REFUSED, CW.GATE_REFUSED_LINE))
+        self.unreachable(router, 3)
+        self.assertIs(self.seat(router)["degraded"], True)
+        status, answer = router.route_check()
+        self.assertEqual((status, answer["check"]["answer"]), (200, CW.CHECK_GATED))
+        after = self.seat(router)
+        self.assertNotIn("degraded", after)
+        # The last delivery's answer is still said as it was:  only the mark is cleared.
+        self.assertEqual(after["mac_route_answer"], {"last": "unreachable", "in_a_row": 3})
+        self.unreachable(router, 1)
+        self.assertIs(self.seat(router)["degraded"], True)
+
+    def test_a_gate_check_that_did_not_reach_the_mac_leaves_it(self) -> None:
+        answers = {
+            CW.CHECK_KEY_REFUSED: self.probe(255, "x@y: Permission denied (publickey)."),
+            CW.CHECK_UNREACHABLE: self.probe(255, "ssh: connect to host y port 22: timed out"),
+            CW.CHECK_FAILED: self.probe(1),
+        }
+        for want, runner in answers.items():
+            with self.subTest(want=want):
+                router = self.mac_router(route_runner=runner)
+                self.unreachable(router, 3)
+                self.assertEqual(router.route_check()[1]["check"]["answer"], want)
+                self.assertIs(self.seat(router)["degraded"], True)
+
+    def test_the_words_two_modules_share_are_kept_in_step(self) -> None:
+        self.assertEqual(
+            WR.ROUTE_CHECK_REACHED,
+            {CW.CHECK_GATED, CW.CHECK_UNRESTRICTED, CW.CHECK_OTHER_COMMAND},
+        )
+        self.assertLess(WR.ROUTE_CHECK_REACHED, set(CW.ROUTE_CHECKS))
+        self.assertEqual(
+            WR.ROUTE_UNREACHABLE_WHYS, {word for _phrase, word in CW.SSH_FAILURE_PHRASES}
+        )
+        for word in WR.ROUTE_UNREACHABLE_WHYS:
+            self.assertEqual(CW._short(word), word)
+
+    def test_a_wake_for_a_mac_chat_that_cannot_be_reached_degrades_through_the_router(self) -> None:
+        mac = row(SID_A, "AA", "Mac chat", host="mac")
+        self.registry.rows = [mac]
+        self.registry.letters = {"AA": mac}
+        self.results = [replace(UNREACHABLE, note="key-refused") for _ in range(3)]
+        router = self.mac_router()
+        router.accept(self.wake("w-mac", letter="AA"))
+        for _ in range(3):
+            self.drain(router)
+            self.clock.now += WR.ROUTER_DEFAULTS["unreachable_retry_seconds"]
+        answer = self.seat(router)
+        self.assertEqual((answer["degraded"], answer["degraded_reason"]), (True, WR.MAC_ROUTE_DEGRADED))
+        self.assertEqual(answer["mac_route_answer"]["why"], "key-refused")
+        # The wake is not failed for it:  it waits, with its pick, and spends no attempt.
+        saved = json.loads(self.pending("w-mac").read_text(encoding="utf-8"))
+        self.assertEqual((saved["waiting_code"], saved["failures"]), ("ssh-unreachable", 0))
+        self.assertFalse((self.state / "done" / "w-mac.json").exists())
+
+
+class SshFailureWord(_ClaudeBase):
+    """Why ssh could not get through:  one word, from ssh's own fixed phrases."""
+
+    LINES = {
+        "u@mac: Permission denied (publickey,password,keyboard-interactive).": "key-refused",
+        "Received disconnect from 192.0.2.1 port 22:2: Too many authentication failures": (
+            "key-refused"
+        ),
+        "Host key verification failed.": "host-key-refused",
+        "ssh: connect to host mac port 22: Connection refused": "connection-refused",
+        "ssh: connect to host mac port 22: Connection timed out": "connection-timed-out",
+        "ssh: connect to host mac port 22: Operation timed out": "connection-timed-out",
+        "ssh: connect to host mac port 22: No route to host": "no-route",
+        "ssh: connect to host mac port 22: Network is unreachable": "no-route",
+        "ssh: Could not resolve hostname mac: Name or service not known": "name-unresolved",
+        "Connection closed by 192.0.2.1 port 22": "connection-closed",
+        "kex_exchange_identification: read: Connection reset by peer": "connection-closed",
+    }
+
+    def test_each_phrase_has_its_word(self) -> None:
+        for line, word in self.LINES.items():
+            self.assertEqual(CW.ssh_failure_word(line + "\n"), word, line)
+        self.assertEqual({w for w in self.LINES.values()}, set(WR.ROUTE_UNREACHABLE_WHYS))
+
+    def test_anything_else_is_no_word(self) -> None:
+        for text in ("", None, 0, 7, "ssh: something new went wrong", "permission DENIED", "\n"):
+            self.assertEqual(CW.ssh_failure_word(text), "", repr(text))
+
+    def mac_delivery(self, returncode: int, stderr: str) -> WR.Delivery:
+        target = WR.Target(session_id=SID_A, letter="AA", host="mac", generation=1)
+
+        def runner(argv, **kwargs):
+            self.runs.append((argv, kwargs))
+            return SimpleNamespace(returncode=returncode, stdout="", stderr=stderr)
+
+        cfg = {**self.cfg, "mac_ssh": MAC_DEST}
+        delivery, answer, started = CW._remote(
+            self.env, cfg, target, self.w, {"wake_id": self.w.wake_id}, platform="claude",
+            runner=runner,
+        )
+        self.assertEqual((answer, started), (None, False), "nothing ran on the Mac")
+        return delivery
+
+    def test_the_preflight_keeps_the_outcome_and_the_code_and_adds_the_word(self) -> None:
+        for line, word in self.LINES.items():
+            with self.subTest(word=word, line=line):
+                self.runs.clear()
+                delivery = self.mac_delivery(255, line + "\n")
+                self.assertEqual(
+                    delivery, WR.Delivery("unreachable", "ssh", code="ssh-unreachable", note=word)
+                )
+                self.assertEqual(WR.route_answer(delivery), WR.ROUTE_UNREACHABLE)
+                self.assertEqual(len(self.runs), 1, "the preflight alone:  no command was sent")
+                for field in (delivery.code, delivery.note, delivery.route):
+                    self.assertNotIn("mac", field.replace("mac-route", ""))
+
+    def test_a_line_it_does_not_know_adds_nothing(self) -> None:
+        delivery = self.mac_delivery(255, "ssh: an error nobody listed, on %s\n" % MAC_DEST)
+        self.assertEqual(delivery, UNREACHABLE)
+
+    def test_the_word_is_read_only_for_sshs_own_exit(self) -> None:
+        # 126 is the gate's refusal, not ssh's:  its stderr is not ssh's line.
+        delivery = self.mac_delivery(126, "Permission denied\n")
+        self.assertEqual(delivery, WR.Delivery("failed", "ssh", code="ssh-preflight-exit-126"))
+
+    def test_the_gate_check_reads_the_same_word(self) -> None:
+        def check(returncode: int, stderr: str) -> str:
+            proc = SimpleNamespace(returncode=returncode, stdout="", stderr=stderr)
+            return CW.gate_check(MAC_DEST, runner=lambda *a, **k: proc)["answer"]
+
+        self.assertEqual(check(255, "u@mac: Permission denied (publickey)."), CW.CHECK_KEY_REFUSED)
+        self.assertEqual(
+            check(255, "Received disconnect: Too many authentication failures"),
+            CW.CHECK_KEY_REFUSED,
+        )
+        # Every other reason ssh gives stays `unreachable` to the check, as before.
+        for line, word in self.LINES.items():
+            if word != CW.CHECK_KEY_REFUSED:
+                self.assertEqual(check(255, line), CW.CHECK_UNREACHABLE, line)
+
+
+class HeadOfLine(_RouterBase):
+    """A Mac that does not answer holds up its own chat's wakes and nobody else's."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.mac = row(SID_A, "AA", "Mac chat", host="mac")
+        self.server = row(SID_B, "BB", "Server chat")
+        self.registry.rows = [self.mac, self.server]
+        self.registry.letters = {"AA": self.mac, "BB": self.server}
+        self.mac_up = False
+
+    def deliver(self, target: WR.Target, wake: WR.Wake, host: str = "") -> WR.Delivery:
+        self.delivered.append((target.session_id, wake.wake_id))
+        if target.session_id == SID_A and not self.mac_up:
+            return replace(UNREACHABLE, note="connection-timed-out")
+        route = "ssh:socket" if target.session_id == SID_A else "resume"
+        return WR.Delivery("completed", route, ack="confirmed")
+
+    def saved(self, wake_id: str) -> dict:
+        return json.loads(self.pending(wake_id).read_text(encoding="utf-8"))
+
+    def test_a_server_chat_behind_an_unreachable_mac_head_is_still_delivered(self) -> None:
+        router = self.router(deliver=self.deliver, mac_unreachable_degraded_after=1)
+        router.config["mac_ssh"] = MAC_DEST
+        # The Mac chat's wake came first, then another for it, then the server chat's, in a
+        # different topic and matched on its own.
+        router.accept(self.wake("w-mac-1", letter="AA", topic="AFC-1 mac work"))
+        self.clock.now += 1
+        router.accept(self.wake("w-mac-2", letter="AA", topic="AFC-1 mac work"))
+        self.clock.now += 1
+        router.accept(self.wake("w-server", letter="BB", topic="AFC-2 server work"))
+        self.drain(router)
+
+        self.assertEqual(self.delivered, [(SID_A, "w-mac-1"), (SID_B, "w-server")])
+        receipt = self.done("w-server")
+        self.assertEqual(
+            (receipt["status"], receipt["delivered"], receipt["session_id"]),
+            ("delivered", True, SID_B),
+        )
+        # The head waits with its pick, not failed and not released to another chat.
+        head = self.saved("w-mac-1")
+        self.assertEqual((head["waiting_code"], head["failures"]), ("ssh-unreachable", 0))
+        self.assertEqual(head["pick"]["target"]["session_id"], SID_A)
+        self.assertNotIn("in_flight", head)
+        # The wake behind it for the same chat is the only one held up:  untried, in its place.
+        behind = self.saved("w-mac-2")
+        self.assertEqual((behind["attempts"], behind["failures"]), (0, 0))
+        for wake_id in ("w-mac-1", "w-mac-2"):
+            self.assertFalse((self.state / "done" / (wake_id + ".json")).exists())
+        # And health says the Mac route is why, while the seat stays healthy.
+        status, health = WR.Seats([router]).seat_health("CLAUDE")
+        self.assertEqual((status, health["healthy"], health["degraded"]), (200, True, True))
+
+        # More server wakes keep flowing while the Mac stays away.
+        self.clock.now += 1
+        router.accept(self.wake("w-server-2", letter="BB", topic="AFC-2 server work"))
+        self.drain(router)
+        self.assertEqual(self.done("w-server-2")["status"], "delivered")
+        self.assertEqual(self.delivered[-1], (SID_B, "w-server-2"))
+
+        # The Mac comes back:  its wakes go in the order they came, each once.
+        self.mac_up = True
+        self.clock.now += WR.ROUTER_DEFAULTS["unreachable_retry_seconds"]
+        self.drain(router)
+        self.assertEqual(self.delivered[-2:], [(SID_A, "w-mac-1"), (SID_A, "w-mac-2")])
+        self.assertEqual(
+            [self.done(w)["status"] for w in ("w-mac-1", "w-mac-2")], ["delivered", "delivered"]
+        )
+        self.assertNotIn("degraded", WR.Seats([router]).seat_health("CLAUDE")[1])
+
+    def test_an_unaddressed_wake_for_the_server_chat_is_not_held_up_either(self) -> None:
+        # The server wake is matched by its own topic's issue, not by a letter.
+        self.server["issues"] = [issue("AFC-2")]
+        router = self.router(deliver=self.deliver)
+        router.accept(self.wake("w-mac-1", letter="AA", topic="AFC-1 mac work"))
+        self.clock.now += 1
+        router.accept(self.wake("w-server", topic="AFC-2 server work"))
+        self.drain(router)
+        self.assertEqual(self.done("w-server")["session_id"], SID_B)
+        self.assertEqual(self.saved("w-mac-1")["waiting_code"], "ssh-unreachable")
 
 
 if __name__ == "__main__":

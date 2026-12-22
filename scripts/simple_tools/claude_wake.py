@@ -187,6 +187,23 @@ ROUTE_CHECKS = (
     CHECK_FAILED,
     CHECK_NO_DESTINATION,
 )
+#: Why ssh itself could not get through (AFC-1071):  ssh's own fixed phrases, each with the one
+#: word kept for it, read in this order.  The gate check and the sender's preflight both read ssh's
+#: stderr through `ssh_failure_word`, so "the key was refused" is one word in both.  The words are
+#: wake_router.ROUTE_UNREACHABLE_WHYS, which a test keeps equal to these.
+SSH_FAILURE_PHRASES = (
+    ("Permission denied", CHECK_KEY_REFUSED),
+    ("Too many authentication failures", CHECK_KEY_REFUSED),
+    ("Host key verification failed", "host-key-refused"),
+    ("Connection refused", "connection-refused"),
+    ("Connection timed out", "connection-timed-out"),
+    ("Operation timed out", "connection-timed-out"),
+    ("No route to host", "no-route"),
+    ("Network is unreachable", "no-route"),
+    ("Could not resolve hostname", "name-unresolved"),
+    ("Connection closed by", "connection-closed"),
+    ("Connection reset by", "connection-closed"),
+)
 #: One source an authorized_keys `from=` may name here:  an address or a host name, nothing that
 #: closes a quote or opens an option.  A line may name several, separated by commas.
 KEY_FROM_RE = re.compile(r"[A-Za-z0-9.:*?\-]{1,255}")
@@ -850,6 +867,17 @@ def _ssh_to(dest: str) -> list[str]:
     ]
 
 
+def ssh_failure_word(stderr: object) -> str:
+    """Why ssh said it could not get through, as one word of SSH_FAILURE_PHRASES, or "" when it
+    said none of them (AFC-1071).  Only the word leaves here:  ssh's own line names the host and
+    the account, and a caller keeps neither."""
+    text = str(stderr or "")
+    for phrase, word in SSH_FAILURE_PHRASES:
+        if phrase in text:
+            return word
+    return ""
+
+
 def gate_check(dest: object, *, runner: Runner = subprocess.run) -> dict[str, Any]:
     """Whether the key this host offers `dest` is forced to the gate (AFC-836), one word of
     ROUTE_CHECKS and the exit status.  It sends `GATE_PROBE_COMMAND` by the router's own invocation.
@@ -879,7 +907,7 @@ def gate_check(dest: object, *, runner: Runner = subprocess.run) -> dict[str, An
         answer = CHECK_GATED if GATE_REFUSED_LINE in str(proc.stderr or "") else CHECK_OTHER_COMMAND
     elif GATE_PROBE in [line.strip() for line in str(proc.stdout or "").splitlines()]:
         answer = CHECK_UNRESTRICTED
-    elif "Permission denied" in str(proc.stderr or ""):
+    elif ssh_failure_word(proc.stderr) == CHECK_KEY_REFUSED:
         answer = CHECK_KEY_REFUSED
     elif proc.returncode == SSH_UNREACHABLE:
         answer = CHECK_UNREACHABLE
@@ -930,7 +958,11 @@ def _remote(
     except OSError as exc:
         return WR.Delivery("failed", "ssh", code="ssh-%s" % type(exc).__name__), None, False
     if check.returncode == SSH_UNREACHABLE:
-        return WR.Delivery("unreachable", "ssh", code="ssh-unreachable"), None, False
+        # ssh's own failure.  The outcome and the code are what they always were, so the wake
+        # waits and is tried again;  the note adds why, when ssh said (AFC-1071), because a Mac
+        # that is up and will not take the key is not a Mac that is off.
+        why = ssh_failure_word(getattr(check, "stderr", ""))  # a runner may give no stderr
+        return WR.Delivery("unreachable", "ssh", code="ssh-unreachable", note=why), None, False
     if check.returncode != 0:
         failed = WR.Delivery("failed", "ssh", code="ssh-preflight-exit-%d" % check.returncode)
         return failed, None, False
