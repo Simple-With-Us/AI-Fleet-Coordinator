@@ -120,15 +120,47 @@ class Evidence(unittest.TestCase):
             self.line(WR.REPLY_RATE_LIMITED),
         )
         self.assertEqual(self.read(), WR.ReplyEvidence(1, True, ""))
-        # And a reply that came after a first reply that failed does not undo the failure.
-        self.path.write_text("", encoding="utf-8")
+
+    def test_a_reply_after_a_failure_counts_as_ran(self) -> None:
+        # Someone carried on in the chat after the first reply failed:  the work may have run.
         write(
             self.path,
             self.line(WR.TURN_PROMPT),
             self.line(WR.REPLY_AUTH_FAILED),
+            {"is": "", "other": "a person's message"},
             self.line(WR.TURN_REPLY),
         )
+        self.assertEqual(self.read(), WR.ReplyEvidence(1, True, ""))
+        self.assertFalse(self.read().failed)
+        # A later API error does not take that back:  something ran in between.
+        write(self.path, self.line(WR.REPLY_RATE_LIMITED))
+        self.assertEqual(self.read(), WR.ReplyEvidence(1, True, ""))
+
+    def test_a_failure_with_nothing_run_after_it_stands(self) -> None:
+        # A record the classifier names nothing (a sub-agent's reply, a person's message) and
+        # further API errors leave it a failure.
+        write(
+            self.path,
+            self.line(WR.TURN_PROMPT),
+            self.line(WR.REPLY_RATE_LIMITED),
+            {"is": "", "other": "a sub-agent's reply"},
+            self.line(WR.REPLY_AUTH_FAILED),
+        )
+        self.assertEqual(self.read(), WR.ReplyEvidence(1, True, WR.REPLY_RATE_LIMITED))
         self.assertTrue(self.read().failed)
+
+    def test_a_retry_line_starts_the_count_again(self) -> None:
+        write(
+            self.path,
+            self.line(WR.TURN_PROMPT),
+            self.line(WR.REPLY_RATE_LIMITED),
+            self.line(WR.TURN_PROMPT),  # the retry line
+        )
+        self.assertEqual(self.read(), WR.ReplyEvidence(prompts=2))
+        write(self.path, self.line(WR.REPLY_AUTH_FAILED))
+        self.assertEqual(self.read(), WR.ReplyEvidence(2, True, WR.REPLY_AUTH_FAILED))
+        write(self.path, self.line(WR.TURN_REPLY))
+        self.assertEqual(self.read(), WR.ReplyEvidence(2, True, ""))
 
     def test_the_newest_prompt_decides(self) -> None:
         write(
@@ -441,6 +473,34 @@ class SocketTruth(_Chat):
                 self.assertFalse(inbox.done.wait(timeout=0.2))
                 self.assertEqual((self.sent, self.runs), ([], []))
 
+    def test_a_chat_that_carried_on_after_a_failed_reply_is_sent_nothing(self) -> None:
+        # Review of PR 3241, finding 1:  the first reply failed, then a person carried on in the
+        # chat and the prompt's work ran.  A retry line now could run it a second time.
+        write(
+            self.path,
+            socket_user(CW.wake_text(self.w)),
+            api_error("authentication_failed"),
+            user("ok, the login is fixed, carry on"),
+            reply("Done: answered the thread."),
+        )
+        inbox = self.chat(reply())
+        result = self.deliver()
+        self.assertEqual(
+            result,
+            WR.Delivery("sent", WR.TRANSCRIPT_ROUTE, ack="confirmed", note=WR.ALREADY_IN_CHAT),
+        )
+        self.assertFalse(inbox.done.wait(timeout=0.2))
+        self.assertEqual((self.sent, self.runs), ([], []))
+
+    def test_a_sub_agents_reply_after_a_failed_reply_is_not_the_chat_carrying_on(self) -> None:
+        sidechain = reply("A sub-agent's answer.")
+        sidechain["isSidechain"] = True
+        write(self.path, socket_user(CW.wake_text(self.w)), api_error("rate_limit"), sidechain)
+        inbox = self.chat(reply())
+        self.assertEqual(self.deliver(), WR.Delivery("sent", "socket", ack="confirmed"))
+        self.assertTrue(inbox.done.wait(timeout=5))
+        self.assertEqual(self.sent, [CW.retry_text(self.w)])
+
     def test_a_review_alerts_retry_line_points_at_the_prompt_alone(self) -> None:
         line = CW.retry_text(replace(self.w, wake_id="ra-7", message_id=0))
         self.assertIn("(wake id ra-7)", line)
@@ -636,6 +696,25 @@ class RouterThroughTheRealLastMile(_Chat):
         self.later(router)
         self.assertEqual((len(self.sent), self.turns_that_ran()), (2, 1))
 
+    def test_a_chat_that_carried_on_before_the_retry_ends_delivered_with_nothing_sent(self) -> None:
+        router = self.router(deliver=self.through)
+        first = self.chat(api_error("rate_limit"))
+        router.accept(self.w)
+        self.drain(router)
+        self.assertTrue(first.done.wait(timeout=5))
+        self.assertFalse((self.state / "done" / "w-claude.json").exists())
+        # A person carries on in the chat before the backoff has passed, and the work runs.
+        write(self.path, user("carry on, please"), reply("Done: answered the thread."))
+        later = self.chat(reply())
+        self.later(router)
+        self.assertFalse(later.done.wait(timeout=0.2))
+        receipt = self.done("w-claude")
+        self.assertEqual((receipt["status"], receipt["delivered"]), ("delivered", True))
+        self.assertEqual(receipt["attempts"], 2)
+        # The prompt once, no retry line, and the one turn that ran is the person's.
+        self.assertEqual(self.sent, [CW.wake_text(self.handed[0])])
+        self.assertEqual((self.full_prompts(), self.turns_that_ran()), (1, 1))
+
     def test_replies_that_keep_failing_end_dead_with_the_code_and_one_prompt(self) -> None:
         router = self.router(deliver=self.through)
         tries = WR.ROUTER_DEFAULTS["max_attempts"]
@@ -826,18 +905,32 @@ class MacRouteDegraded(_RouterBase):
             returncode=returncode, stdout=stdout, stderr=stderr
         )
 
-    def test_a_gate_check_that_reaches_the_mac_clears_it_until_the_next_unreachable(self) -> None:
-        router = self.mac_router(route_runner=self.probe(CW.GATE_REFUSED, CW.GATE_REFUSED_LINE))
-        self.unreachable(router, 3)
-        self.assertIs(self.seat(router)["degraded"], True)
-        status, answer = router.route_check()
-        self.assertEqual((status, answer["check"]["answer"]), (200, CW.CHECK_GATED))
-        after = self.seat(router)
-        self.assertNotIn("degraded", after)
-        # The last delivery's answer is still said as it was:  only the mark is cleared.
-        self.assertEqual(after["mac_route_answer"], {"last": "unreachable", "in_a_row": 3})
-        self.unreachable(router, 1)
-        self.assertIs(self.seat(router)["degraded"], True)
+    def test_a_gate_check_that_reaches_the_mac_clears_it_and_starts_the_count_again(self) -> None:
+        # Review of PR 3241, finding 7:  one more unreachable answer used to bring it straight back.
+        for reached in sorted(WR.ROUTE_CHECK_REACHED):
+            with self.subTest(reached=reached):
+                runners = {
+                    CW.CHECK_GATED: self.probe(CW.GATE_REFUSED, CW.GATE_REFUSED_LINE),
+                    CW.CHECK_UNRESTRICTED: self.probe(0, stdout=CW.GATE_PROBE + "\n"),
+                    CW.CHECK_OTHER_COMMAND: self.probe(CW.GATE_REFUSED, "another command"),
+                }
+                router = self.mac_router(route_runner=runners[reached])
+                self.unreachable(router, 3)
+                self.assertIs(self.seat(router)["degraded"], True)
+                status, answer = router.route_check()
+                self.assertEqual((status, answer["check"]["answer"]), (200, reached))
+                after = self.seat(router)
+                self.assertNotIn("degraded", after)
+                # The last delivery's word is still said;  the count starts again from the check.
+                self.assertEqual(after["mac_route_answer"], {"last": "unreachable", "in_a_row": 0})
+                self.unreachable(router, 1)
+                answer = self.seat(router)
+                self.assertNotIn("degraded", answer)
+                self.assertEqual(answer["mac_route_answer"], {"last": "unreachable", "in_a_row": 1})
+                self.unreachable(router, 1)
+                self.assertNotIn("degraded", self.seat(router))
+                self.unreachable(router, 1)
+                self.assertIs(self.seat(router)["degraded"], True)
 
     def test_a_gate_check_that_did_not_reach_the_mac_leaves_it(self) -> None:
         answers = {
