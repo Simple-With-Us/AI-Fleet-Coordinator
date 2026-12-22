@@ -493,12 +493,12 @@ def wake_item(view: Mapping[str, Any], now: float | None = None) -> dict[str, An
         item.update(W.outcome_fields(view))
     elif view.get("state") == "done" and view.get("receipt_awaited") is True:
         item["receipt_awaited"] = True
-        # AFC-971:  the router holds it for review, and since when.
-        since = view.get("router_held_since")
-        if view.get("router_held") is True and isinstance(since, (int, float)):
-            item["router_held"] = True
-            at = time.time() if now is None else now
-            item["router_held_seconds"] = max(0, int(at - since))
+    # AFC-971:  the router holds it for review, and since when (the rule the held count uses).
+    at = time.time() if now is None else now
+    since = view.get("router_held_since")
+    if W.router_held_view(view, at) and isinstance(since, (int, float)):
+        item["router_held"] = True
+        item["router_held_seconds"] = max(0, int(at - since))
     not_woken = own_tags_not_woken(view)
     if not_woken:
         item["own_tags_not_woken"] = not_woken
@@ -522,10 +522,14 @@ def wakes_view(
     state: str | None = None,
     limit: int = 30,
     now: float | None = None,
+    views: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
+    """The wakes view.  `views` are the seat's merged ledger views when the caller already read
+    them (status_view), so the ledger is parsed once."""
     paths = seat_paths(root, seat)
     now = time.time() if now is None else now
-    views = W.Ledger(_private(paths.wakes, "wake ledger")).wakes()
+    if views is None:
+        views = W.Ledger(_private(paths.wakes, "wake ledger")).wakes()
     since = now - float(since_hours) * 3600 if since_hours else 0
     rows = sorted(
         (
@@ -561,7 +565,12 @@ def wakes_view(
 
 
 def held_back_view(
-    root: str, seat: str, *, limit: int = 50, now: float | None = None
+    root: str,
+    seat: str,
+    *,
+    limit: int = 50,
+    now: float | None = None,
+    views: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     paths = seat_paths(root, seat)
     _check_private(HELD.path_for(paths), "held-back file")
@@ -569,23 +578,36 @@ def held_back_view(
     data = HELD.load(paths)
     entries = data["overflow"] + data["records"]
     summary = HELD.summary(paths, now)
-    return {
+    result = {
         "seat": seat,
         "count": len(entries),
         "lost": int(summary.get("evicted") or 0),
         "reasons": summary.get("reasons") or {},
         "items": [HELD.item(e) for e in entries[: max(0, limit)]],
-        # AFC-971:  wakes the router holds for review, oldest first, with the age of each hold.
-        # They ran and wait at the router;  they are not held-back messages and are not counted
-        # in `count`.
-        "router_held": router_held(root, seat, now=now),
     }
+    # AFC-971:  wakes the router holds for review, oldest first, with the age of each hold.  They
+    # ran and wait at the router;  they are not held-back messages and are not counted in
+    # `count`.  A wake ledger that cannot be read leaves the key out and the view stands.
+    held = router_held(root, seat, now=now, views=views)
+    if held is not None:
+        result["router_held"] = held
+    return result
 
 
-def router_held(root: str, seat: str, *, now: float | None = None) -> list[dict[str, Any]]:
-    """The seat's wakes the router holds for review right now (wakes.router_held_wakes)."""
-    paths = seat_paths(root, seat)
-    views = W.Ledger(_private(paths.wakes, "wake ledger")).wakes()
+def router_held(
+    root: str,
+    seat: str,
+    *,
+    now: float | None = None,
+    views: Mapping[str, Mapping[str, Any]] | None = None,
+) -> list[dict[str, Any]] | None:
+    """The seat's wakes the router holds for review right now (wakes.router_held_wakes), from
+    `views` when the caller already read them;  None when the wake ledger cannot be read."""
+    if views is None:
+        try:
+            views = W.Ledger(_private(seat_paths(root, seat).wakes, "wake ledger")).wakes()
+        except (UsageError, OSError):
+            return None
     return W.router_held_wakes(views, time.time() if now is None else now)
 
 
@@ -703,8 +725,11 @@ def status_view(root: str, seat: str, *, now: float | None = None) -> dict[str, 
     paths = seat_paths(root, seat)
     inbox = inbox_view(root, seat, limit=0)
     owner = owner_queue_view(root, seat, limit=0)
-    wakes = wakes_view(root, seat, since_hours=24, limit=0, now=now)
-    held = held_back_view(root, seat, limit=0, now=now)
+    # The wake ledger is parsed once, for the wakes counts and the held count both.
+    views = W.Ledger(_private(paths.wakes, "wake ledger")).wakes()
+    wakes = wakes_view(root, seat, since_hours=24, limit=0, now=now, views=views)
+    held = held_back_view(root, seat, limit=0, now=now, views=views)
+    router = held.get("router_held") or []
     leases = len(L.list_lease_ids(paths)) if os.path.isdir(paths.leases) else 0
     nudges = nudges_view(root, seat)
     return {
@@ -724,8 +749,8 @@ def status_view(root: str, seat: str, *, now: float | None = None) -> dict[str, 
         "wake_outcomes_24h": wakes["outcomes"],
         # AFC-971:  how many wakes the router holds for review now, and the oldest hold's age.
         "router_held": {
-            "count": len(held["router_held"]),
-            "oldest_seconds": held["router_held"][0]["held_seconds"] if held["router_held"] else None,
+            "count": len(router),
+            "oldest_seconds": router[0]["held_seconds"] if router else None,
         },
         "leases": leases,
         "nudges_pending": sum(

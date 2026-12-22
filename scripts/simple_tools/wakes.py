@@ -59,9 +59,21 @@ OUTCOME_STATES = (DELIVERED, "undelivered", "unknown")
 # waiting_code `held-for-review`).  The listener records each change of that hold as one row of
 # this state.  It is a note on the wake, not a step:  it moves neither the merged `state` (which
 # stays `done`, so every reader of a wake awaiting its receipt still sees it) nor `ts`
-# (Ledger.wakes).
+# (Ledger.wakes).  The row names its wake in NOTE_WAKE_KEY, never in `wake_id`:  code from before
+# AFC-971 merges only rows with a `wake_id`, so after a rollback it skips these rows and every
+# held wake stays `done` and awaited there.
 ROUTER_HELD = "router_held"
 NOTE_STATES = (ROUTER_HELD,)
+NOTE_WAKE_KEY = "note_wake_id"
+
+
+def row_wake_id(row: Mapping[str, Any]) -> Any:
+    """The wake a ledger row belongs to:  its `wake_id`, or for a note row NOTE_WAKE_KEY."""
+    if row.get("state") in NOTE_STATES and "wake_id" not in row:
+        return row.get(NOTE_WAKE_KEY)
+    return row.get("wake_id")
+
+
 FINAL_STATES = (
     "done",
     "failed",
@@ -124,13 +136,16 @@ class Ledger:
         never from a field an earlier row of the wake carried."""
         merged: dict[str, dict[str, Any]] = {}
         for row in self.rows():
+            if row.get("state") in NOTE_STATES:
+                noted_id = row_wake_id(row)
+                noted = merged.get(noted_id) if isinstance(noted_id, str) else None
+                if noted is not None:
+                    _note_router_held(noted, row)
+                continue
             wake_id = row.get("wake_id")
             if not isinstance(wake_id, str):
                 continue
             view = merged.setdefault(wake_id, {"times": {}})
-            if row.get("state") in NOTE_STATES:
-                _note_router_held(view, row)
-                continue
             outcome = row.get("state") in OUTCOME_STATES
             skip = ("times", "outcome_row", "ts") if outcome else ("times", "outcome_row")
             view.update({k: v for k, v in row.items() if k not in skip})
@@ -146,9 +161,9 @@ class Ledger:
             first: dict[str, float] = {}
             for row in rows:
                 if isinstance(row.get("ts"), (int, float)):
-                    first.setdefault(str(row.get("wake_id")), float(row["ts"]))
+                    first.setdefault(str(row_wake_id(row)), float(row["ts"]))
             keep = [
-                r for r in rows if now - first.get(str(r.get("wake_id")), now) < LEDGER_KEEP_SECONDS
+                r for r in rows if now - first.get(str(row_wake_id(r)), now) < LEDGER_KEEP_SECONDS
             ]
             if len(keep) != len(rows):
                 tmp = self.path + ".prune"
@@ -183,29 +198,40 @@ class Ledger:
 
 
 def _note_router_held(view: dict[str, Any], row: Mapping[str, Any]) -> None:
-    """Fold one `router_held` row into a merged view (AFC-971):  `router_held` (bool) and, while
-    held, `router_held_since` (the time of the row that began the current hold).  Nothing else of
-    the row is copied, and `state`, `ts` and `outcome_row` are left as they were."""
+    """Fold one `router_held` row into a merged view (AFC-971):  `router_held` (bool, the last
+    row's word) and `router_held_since`, the time of the FIRST row that found the wake held:  a
+    router that switches between `held-for-review` and another waiting code does not reset the
+    hold's age.  Nothing else of the row is copied, and `state`, `ts` and `outcome_row` are left
+    as they were."""
     at = _gate_number(row.get("ts"))
     held = row.get("router_held") is True
-    if held and view.get("router_held") is not True:
+    if held and at is not None and "router_held_since" not in view:
         view["router_held_since"] = at
-    elif not held:
-        view.pop("router_held_since", None)
     view["router_held"] = held
     if at is not None:
         view["times"].setdefault(ROUTER_HELD, at)
 
 
-def router_held_wakes(
-    views: Mapping[str, Mapping[str, Any]], now: float
-) -> list[dict[str, Any]]:
-    """The wakes the router holds for review right now (AFC-971), oldest hold first:  a `done`
-    view still awaiting its receipt whose last `router_held` row says held.  Each is
-    {"wake_id", "held_seconds"}, the age of its current hold."""
+def router_held_view(view: Mapping[str, Any], now: float) -> bool:
+    """Whether a merged view is a wake the router holds for review now (AFC-971):  its last
+    `router_held` row says held, it has no settled outcome (it is `done`, or `unknown` only by the
+    listener's own deadline, which a late read replaces), and it ran less than RECEIPT_BACKFILL
+    ago, so a hold whose reads ended without an outcome (a seat removed by a reload, an inferred
+    wait that ran out) leaves the list once the router keeps no receipt for it."""
+    if view.get("router_held") is not True:
+        return False
+    if view.get("state") != "done" and not deadline_unknown(view):
+        return False
+    done_at = _gate_number((view.get("times") or {}).get("done"))
+    return done_at is not None and now - done_at < RECEIPT_BACKFILL
+
+
+def router_held_wakes(views: Mapping[str, Mapping[str, Any]], now: float) -> list[dict[str, Any]]:
+    """The wakes the router holds for review right now (router_held_view), oldest hold first,
+    each {"wake_id", "held_seconds"}:  the age since the hold was first seen."""
     out: list[tuple[float, str]] = []
     for wake_id, view in views.items():
-        if view.get("state") != "done" or view.get("router_held") is not True:
+        if not router_held_view(view, now):
             continue
         since = _gate_number(view.get("router_held_since"))
         if since is not None:
