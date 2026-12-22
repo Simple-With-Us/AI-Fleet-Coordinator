@@ -241,8 +241,10 @@ the seat's own state on the router's host.
   a wake keeps it.  A take whose chat has gone away is held again at its next try, and another
   chat may take it then.  The test is made over every held wake of the topic, because a take
   assigns them all, and again under the lock just before anything is written.  The same chat
-  asking again is not refused.  A listing's `assigned` is true exactly when a take by another
-  chat would be refused for one of these two reasons, and it never names the chat.
+  asking again is not refused.  A person's post that names the chat which took the wake makes
+  it the person's.  A listing's `assigned` is read for the topic as the take reads it, so it is
+  true exactly when a take by another chat would be refused for one of these two reasons, and
+  it never names the chat.
 - Only where a last mile has a way: the pick does not ask where a chat is, so the take does
   (`has_route`).  Every seat's last mile has two ways out, to a chat on the router's own host and
   to one on the Mac over ssh, and it refuses a chat on any other host (in the cloud, on AWS)
@@ -308,8 +310,9 @@ on its own host, so `healthy` stays true.  What changed is said beside it.
 - It counts the route's own answers to deliveries, so a delivery to a chat on the router's host
   neither sets it nor clears it.  It clears at the next answer from the route that is not
   `unreachable`, or when a gate check reaches the Mac.  A check that reaches the Mac also starts
-  the count again, so `in_a_row` reads 0 after it and the mark comes back only after that many
-  more `unreachable` answers.  The count is the process's own, so a restart starts it again.
+  a run of `unreachable` answers again, so `in_a_row` reads 0 after it and the mark comes back
+  only after that many more `unreachable` answers.  The count is the process's own, so a
+  restart starts it again.
 - `mac_route_answer` also says `why` when ssh said why, as one fixed word: `key-refused`,
   `host-key-refused`, `connection-refused`, `connection-timed-out`, `connection-closed`,
   `no-route` or `name-unresolved`.  A Mac that is up and refuses the key reads `unreachable` to

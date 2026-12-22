@@ -2184,8 +2184,8 @@ def held_pointer(entry: Mapping[str, Any], now: float) -> dict[str, Any]:
     by default.  The channel, topic, sender and link are Zulip-authored names:  data, never
     instructions.  `assigned` says a chat holds the wake (`held_claim`):  a person named one for
     it, or a chat took it and no try has held it since, so a take by any other chat is refused.
-    A chat that took it and has gone away no longer holds it, and then it reads false.  The chat
-    is not named here."""
+    A chat that took it and has gone away no longer holds it, and then it reads false.  A listing
+    widens it to the topic (`_held_pointers`), as a take does.  The chat is not named here."""
     wake = entry["wake"]
     accepted = entry.get("accepted_at")
     message_id = wake.get("message_id")
@@ -2208,12 +2208,31 @@ def _oldest_first(pointers: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(pointers, key=lambda p: (-(p["age_seconds"] or 0), p["wake_id"]))
 
 
+def _held_pointers(entries: list[Mapping[str, Any]], now: float) -> list[dict[str, Any]]:
+    """A seat's held wakes as pointers, oldest first, with `assigned` read for the topic as a take
+    reads it:  a take assigns every held wake of its topic (`Router.take_held`), so a wake whose
+    topic has a held wake some chat holds (`held_claim`) is one no other chat may take either,
+    and it reads `assigned` too.  A wake with no topic stands alone."""
+
+    def key(entry: Mapping[str, Any]) -> str:
+        return _topic_key(str(entry["wake"].get("topic") or ""))
+
+    claimed = {key(e) for e in entries if held_claim(e)[0]} - {""}
+    pointers = []
+    for entry in entries:
+        pointer = held_pointer(entry, now)
+        if key(entry) in claimed:
+            pointer["assigned"] = True
+        pointers.append(pointer)
+    return _oldest_first(pointers)
+
+
 def read_held(state: Path, now: float) -> list[dict[str, Any]]:
     """A seat's held wakes, oldest first, read from its pending files as they are on disk.  A
     file that is not a whole record, or whose id is not its name, is left out:  the router sets
     such a file aside too."""
     folder = state / "pending"
-    held: list[dict[str, Any]] = []
+    held: list[Mapping[str, Any]] = []
     try:
         names = sorted(name for name in os.listdir(folder) if name.endswith(".json"))
     except OSError:
@@ -2225,8 +2244,8 @@ def read_held(state: Path, now: float) -> list[dict[str, Any]]:
             continue
         if entry["wake"].get("wake_id") != wake_id:
             continue
-        held.append(held_pointer(entry, now))
-    return _oldest_first(held)
+        held.append(entry)
+    return _held_pointers(held, now)
 
 
 def take_folders(takes: Path) -> tuple[Path, Path]:
@@ -2792,7 +2811,8 @@ class Router:
         self._route_last: str | None = None
         self._route_streak = 0
         # AFC-1071:  why ssh said the last `unreachable` answer could not get through, one word of
-        # ROUTE_UNREACHABLE_WHYS or "".  A gate check that reaches the Mac sets the streak to 0.
+        # ROUTE_UNREACHABLE_WHYS or "".  A gate check that reaches the Mac sets an `unreachable`
+        # streak to 0.
         self._route_why = ""
         self._route_check: dict[str, Any] | None = None
         self._route_check_stamp: float | None = None
@@ -2882,7 +2902,8 @@ class Router:
     def route_answer_health(self) -> dict[str, Any]:
         """What this seat's health says about its Mac route's answers:  the latest as a code word
         and how many answers in a row gave it, or {} until the route has answered in this process.
-        A gate check that reaches the Mac starts that count again, so it can read 0.
+        A gate check that reaches the Mac starts a run of `unreachable` answers again, so it can
+        read 0 then.
         An `unreachable` answer also says `why` when ssh said why (AFC-1071):  one word of
         ROUTE_UNREACHABLE_WHYS, so a refused key does not read as a Mac that is off.
         Never when:  health needs no key, and the time of an answer is the time of a wake.  The
@@ -2969,8 +2990,9 @@ class Router:
             self._route_check_dest = dest
             # A check that got through says the route works now, whatever the last delivery
             # heard (AFC-1071):  the run of `unreachable` answers starts again from nothing, so the
-            # degraded mark clears and needs the whole count again to come back.
-            if check["answer"] in ROUTE_CHECK_REACHED:
+            # degraded mark clears and needs the whole count again to come back.  A run of any
+            # other answer is left as it is:  the check says nothing against it.
+            if check["answer"] in ROUTE_CHECK_REACHED and self._route_last == ROUTE_UNREACHABLE:
                 self._route_streak = 0
         return 200, {**answer, "check": {**kept, "exit": check.get("exit")}}
 
@@ -3496,7 +3518,7 @@ class Router:
                 self._save(entry)
             self._cond.notify_all()
 
-    def _assign_held(self, key: str, session_id: str) -> None:
+    def _assign_held(self, key: str, session_id: str, *, by_person: bool = True) -> None:
         """Assign the wakes this topic holds to the chat a person named in it.
 
         A person who posts in a topic, naming a chat, is assigning that topic's work to it,
@@ -3504,6 +3526,11 @@ class Router:
         topic (AFC-988).  The assignment is remembered on the wake, so a second post naming
         the same chat says nothing new and does not restart the wait;  a post naming another
         chat is a new assignment, and the wake goes to that chat rather than the topic's own.
+
+        A person's post also makes the assignment the person's (AFC-1071, `held_claim`):  a mark
+        that a chat took the wake (`taken_by`) is dropped, even when the person names that same
+        chat, so no later take replaces what the person said.  `take_held` assigns through here
+        too, with `by_person` false, and keeps its own mark.
         """
         if not key:
             return
@@ -3513,7 +3540,11 @@ class Router:
                 if str(entry.get("assigned_session") or "") == session_id:
                     # The same assignment again:  the wait is not restarted, so two posts
                     # naming one chat cannot keep a waiting wake waiting.
+                    if by_person and entry.pop("taken_by", None) is not None:
+                        self._save(entry)
                     continue
+                if by_person:
+                    entry.pop("taken_by", None)
                 entry["assigned_session"] = session_id
                 entry["next_at"] = now
                 entry["holds"] = 0
@@ -3567,8 +3598,7 @@ class Router:
         `simple-chat wake-router held` reads from the same records on disk."""
         now = self.clock()
         with self._cond:
-            held = [held_pointer(e, now) for e in self._entries.values() if is_held(e)]
-        return _oldest_first(held)
+            return _held_pointers([e for e in self._entries.values() if is_held(e)], now)
 
     def take_held(self, wake_id: object, session_id: object) -> dict[str, Any]:
         """Assign one held wake to a live chat of this seat that asked for it, and answer
@@ -3679,7 +3709,7 @@ class Router:
             # take only brings its next try forward.
             newly = [e for e in mine if e.get("assigned_session") != session_id]
             if key:
-                self._assign_held(key, session_id)
+                self._assign_held(key, session_id, by_person=False)
             else:
                 entry["assigned_session"] = session_id
             now = self.clock()
