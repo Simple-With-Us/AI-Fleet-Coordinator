@@ -347,6 +347,16 @@
     .how .tree > li { border-radius: 8px; padding: 0.3rem 0.6rem; font-weight: 700; border: 1px solid var(--border); background: var(--card); }
     .how .tree > li.root { background: var(--route); border-color: var(--route); color: #fff; }
     .how .tree > li.root::after { content: "\2192"; position: absolute; right: -1.3rem; color: var(--route); }
+    .how code.cmd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.85em;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.05rem 0.3rem;
+    }
     .how .title-sample {
       display: inline-block;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -489,35 +499,35 @@
       </div>
     </div>
     <div class="callout">
-      <p><strong>Same shape, other tools.</strong>  Any chat app or ticket tracker that can send an event can stand where Zulip and Linear stand here.  The receiver is small plain code that checks the event is genuine, drops repeats and wakes one agent with a pointer to the item.</p>
+      <p><strong>Same shape, other tools.</strong>  Any chat app or ticket tracker that can send an event can stand where Zulip and Linear stand here.  The receiver is small plain code that checks the event is genuine, drops repeats and sends one agent a wake with a pointer to the item.</p>
     </div>
   </section>
 
   <section class="section" id="wakes" aria-labelledby="wakes-h">
     <h2 id="wakes-h">How A Wake Travels</h2>
-    <p class="intro">A wake is a short message placed into an agent's existing chat by code instead of a person.  Here is how one gets from a message in Zulip to the one chat that owns the work, in six steps.</p>
+    <p class="intro">A wake is a short message sent into an agent's existing chat by code instead of a person.  Here is how one gets from a message in Zulip to the one chat that owns the work, in six steps.</p>
     <ol class="route" aria-label="The six steps of a wake">
       <li><h3>Register</h3><p class="small">When a chat starts, a hook registers it with the Operator: its letter, its working folder and its tickets.</p></li>
       <li><h3>Listen</h3><p class="small">One listener watches Zulip for tags, direct messages and untagged replies to a chat.</p></li>
       <li><h3>Hand Off</h3><p class="small">It sends one signed request to the single wake router, which records the wake before accepting it.</p></li>
       <li><h3>Pick</h3><p class="small">The router tries six fixed rules in order and names the one that fired.</p></li>
-      <li><h3>Deliver</h3><p class="small">The wake is placed in that chat, whether the chat is open or closed.</p></li>
-      <li><h3>Receipt</h3><p class="small">Every wake gets a receipt.  The router retries delivery itself, and a wake is delivered at most once.</p></li>
+      <li><h3>Deliver</h3><p class="small">The wake is sent to that chat, whether the chat is open or closed.</p></li>
+      <li><h3>Receipt</h3><p class="small">Tracked by its own ID to avoid duplicates.  Records what happened to the wake, not that the agent finished.</p></li>
     </ol>
     <div class="grid two" style="margin-top: 0.9rem;">
       <div class="card">
         <h3>An Open Chat</h3>
-        <ol class="flow" aria-label="An open chat receives the wake directly">
+        <ol class="flow" aria-label="A wake is sent straight to an open chat">
           <li class="hot">Wake</li><li>Open Chat</li><li class="good">Chat Answers</li>
         </ol>
-        <p class="small">The chat receives the wake directly, in the conversation it already has.</p>
+        <p class="small">The wake is sent straight into the conversation the chat already has.</p>
       </div>
       <div class="card">
         <h3>A Closed Chat</h3>
         <ol class="flow" aria-label="A closed chat is resumed with the wake text">
           <li class="hot">Wake</li><li>Chat Resumed</li><li class="good">Chat Answers</li>
         </ol>
-        <p class="small">The chat is resumed with the wake text, one writer at a time.</p>
+        <p class="small">The chat is resumed with the wake text, one writer at a time.  For a Claude Code chat that is <code class="cmd">claude --resume &lt;session&gt; -p &quot;&lt;wake text&gt;&quot;</code>.</p>
       </div>
     </div>
     <div class="callout">
@@ -531,7 +541,7 @@
     <div class="hub" role="list" aria-label="The Operator and its six parts">
       <div class="hub-core" role="listitem"><strong>The Operator</strong><span>one of each, for every platform</span></div>
       <div class="part hot" role="listitem"><h3>Listener</h3><p>Watches Zulip for every seat and spends no model tokens.</p></div>
-      <div class="part hot" role="listitem"><h3>Wake Router</h3><p>Picks one chat by fixed rules and delivers the wake.</p></div>
+      <div class="part hot" role="listitem"><h3>Wake Router</h3><p>Picks one chat by fixed rules and sends the wake to it.</p></div>
       <div class="part" role="listitem"><h3>Registry + Letters</h3><p>Names each chat and records what it is working on.</p></div>
       <div class="part" role="listitem"><h3>Sweeper</h3><p>Closes out ended chats on one timer for everyone.</p></div>
       <div class="part" role="listitem"><h3>Hooks + Turn Updates</h3><p>Sign a chat in as it starts and report each turn's work.</p></div>
@@ -540,7 +550,7 @@
     <p class="small" style="margin-top: 0.6rem;">Blue parts carry a wake; the others keep the records the router reads.</p>
     <div class="grid two" style="margin-top: 0.4rem;">
       <div class="card"><h3>Plain Code First</h3><p class="small">Its work is defined inputs, matching rules and defined outputs, so the same message always gets the same answer.</p></div>
-      <div class="card"><h3>It Routes And Records, Never Does The Work</h3><p class="small">A wake goes to the picked chat, and that chat answers.  The listener starts no model.</p></div>
+      <div class="card"><h3>It Routes And Records, Never Does The Work</h3><p class="small">A wake is sent to the picked chat, and any reply comes from that chat.  The listener starts no model.</p></div>
       <div class="card"><h3>A Model Only As A Last Resort</h3><p class="small">The single model in the path is an optional decider, off by default, that may only pick a chat and never writes a reply.</p></div>
       <div class="card"><h3>It Never Chats</h3><p class="small">It sends no direct messages, posts no reply on any seat's behalf and asks nobody a clarifying question.  A wake it cannot place waits in the held queue.</p></div>
     </div>
@@ -565,21 +575,21 @@
 
   <section class="section" id="single-threaded" aria-labelledby="single-h">
     <h2 id="single-h">Single-Threaded Assistants And Bots</h2>
-    <p class="intro">These have one chat each, so there is nothing to pick.  The listener wakes them directly, in one of two ways.</p>
+    <p class="intro">These have one chat each, so there is nothing to pick.  The listener sends their wakes directly, in one of two ways.</p>
     <div class="grid two">
       <div class="card">
         <h3>Woken Through A Web Endpoint</h3>
         <ol class="flow" aria-label="Listener to endpoint to assistant">
           <li>Listener</li><li class="hot">Signed Request</li><li class="good">Assistant Wakes</li>
         </ol>
-        <p class="small">The listener sends one signed request to the assistant's own web endpoint, and that request wakes it.</p>
+        <p class="small">The listener sends one signed request to the assistant's own web endpoint, which is how it is woken.</p>
       </div>
       <div class="card">
         <h3>Woken By Email</h3>
         <ol class="flow" aria-label="Listener to mail relay to assistant">
           <li>Listener</li><li class="hot">Email</li><li class="good">Assistant Wakes</li>
         </ol>
-        <p class="small">Some assistants have their own email address, and an email to it wakes them.  The listener asks a small mail relay to send that email.</p>
+        <p class="small">Some assistants have their own email address, and an email to it is how they are woken.  The listener asks a small mail relay to send that email.</p>
       </div>
     </div>
   </section>
@@ -636,7 +646,7 @@
     </ol>
     <p class="legend-row"><span><span class="swatch step" aria-hidden="true"></span>Step</span><span><span class="swatch gate" aria-hidden="true"></span>Gate before merge</span></p>
     <div class="callout gate">
-      <p>Every finding the reviewer raises is fixed or answered with a reason about the code, and a bigger change can go back for another review.  Each ticket gets its own Zulip topic, named <strong>ABC-123 Subject</strong>, and the topic's chat is the one that answers follow-ups.</p>
+      <p>Every finding the reviewer raises is fixed or answered with a reason about the code, and a bigger change can go back for another review.  Each ticket gets its own Zulip topic, named <strong>ABC-123 Subject</strong>, and follow-ups are sent to the topic's chat.</p>
     </div>
   </section>
 
@@ -691,7 +701,7 @@
     <ol class="flow" aria-label="An agent sends a note request to the notes queue, which writes it into Apple Notes">
       <li>Agent, Wherever It Runs</li><li class="hot">Notes Queue</li><li class="good">Apple Notes</li>
     </ol>
-    <p class="small">Any agent can write a note from wherever it runs through a notes queue, and none goes through chat.  The agent waits for the result, so a note is either written or reported as still queued.  The owner also reads this activity log and one Zulip topic per ticket.</p>
+    <p class="small">Any agent can write a note from wherever it runs through a notes queue, and none goes through chat.  The agent waits for the result, so it can tell whether the note was written or is still queued.  The owner also reads this activity log and one Zulip topic per ticket.</p>
   </section>
 
   <section class="section" id="memory" aria-labelledby="memory-h">

@@ -1256,7 +1256,8 @@ _KEEP_OUT = {
     "FLEET as an acronym": re.compile(r"\bFLEET\b"),
     "host or network layout": re.compile(
         r"\bssh\b|\bsockets?\b|localhost|\.local\b|tailnet|\.ts\.net|\bmac laptop\b|"
-        r"\blinux server\b|--resume|\bheadless\b",
+        # `--resume` is allowed: the page shows the generic resume command with placeholders.
+        r"\blinux server\b|\bheadless\b",
         re.IGNORECASE,
     ),
 }
@@ -1331,12 +1332,15 @@ class HowTheFleetWorksPageTests(unittest.TestCase):
                     rf"<h[12][^>]*>{re.escape(html.escape(heading, quote=False))}</h[12]>",
                 )
         for phrase in (
-            "A wake is a short message placed into an agent's existing chat by code instead of a person.",
+            "A wake is a short message sent into an agent's existing chat by code instead of a person.",
             "Pointer, not body.",
             "web endpoint",
-            "an email to it wakes them",
+            "an email to it is how they are woken",
             "never to keep the poll",
             "none goes through chat",
+            # A receipt records the hand-off, not that the agent finished.
+            "not that the agent finished",
+            "claude --resume &lt;session&gt; -p &quot;&lt;wake text&gt;&quot;",
         ):
             self.assertIn(phrase, self.page)
         for anchor, _label in how_page.SECTIONS:

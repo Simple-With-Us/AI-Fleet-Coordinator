@@ -84,3 +84,13 @@ for (const viewport of viewports) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
+
+test('how the fleet works page has no sideways scroll at 320', async ({ page }) => {
+  // The resume command in the wake section must wrap on the narrowest phones.
+  await page.setViewportSize({ width: 320, height: 700 });
+  await serveRepo(page);
+  await page.goto(HOW_FIXTURE_PATH);
+  await expect(page.locator('code.cmd')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(serveErrors(page)).toEqual([]);
+});
