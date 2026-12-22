@@ -2104,6 +2104,17 @@ def is_held(entry: object) -> bool:
     )
 
 
+def has_route(chat_host: object, router_host: str) -> bool:
+    """Whether a last mile has a way to a chat on `chat_host` from a router on `router_host`.
+
+    Every platform's `deliver` has the same two ways out:  to a chat on the router's own host,
+    and to one on the Mac (a registry row's `mac`) over ssh.  It refuses a chat on any other
+    host (a cloud one, an AWS one, one whose row names none) `unknown-host` before anything
+    runs.  This is that rule as a question, for what must know before it assigns a wake
+    (`Router.take_held`):  the delivery itself still answers for itself."""
+    return isinstance(chat_host, str) and bool(chat_host) and chat_host in (router_host, "mac")
+
+
 def _listed(value: object, limit: int = NAME_CHARS) -> str:
     """One Zulip-authored name as a listing shows it:  one line, bounded."""
     return " ".join(str(value).split())[:limit] if isinstance(value, str) else ""
@@ -3513,9 +3524,15 @@ class Router:
         unless `held_take_enabled` is true, which it is only after a settings read that worked
         said so.  Before anything is assigned the router asks its own pick, dry, what it would
         do with the assignment:  the chat must be a live chat of this seat that the wake can go
-        to (registered, open, on a host this router delivers to, and not the wake's sender), or
-        nothing is changed.  A rule that comes before an assignment and now names another chat
-        refuses the take too, and the answer never says whose chat that is.
+        to (registered, open, and not the wake's sender), or nothing is changed.  A rule that
+        comes before an assignment and now names another chat refuses the take too, and the
+        answer never says whose chat that is.
+
+        The pick does not ask where a chat is, so the take does (`has_route`):  a chat on a host
+        no last mile has a way to (in the cloud, on AWS) is refused like a chat that is not
+        live.  Its delivery would be refused `unknown-host`, which is final, and a wake that
+        waits for someone who can take it would end there with its topic claimed for that chat.
+        A platform that names no host for its router is asked nothing;  every seat's names one.
 
         The session id is the one the request names.  Nothing here proves which chat sent it:
         what stands between seats, and between a seat's chats, is that the request file can
@@ -3539,9 +3556,10 @@ class Router:
                 return refused(TAKE_NOT_HELD)
             wake = Wake(**entry["wake"])
             rejected = list(entry.get("rejected_targets", []))
+        host = self._host()
         pick = self.pick(
             wake,
-            host=self._host(),
+            host=host,
             consult=False,
             timeout=TEST_REGISTRY_TIMEOUT,
             rejected_targets=rejected,
@@ -3560,6 +3578,9 @@ class Router:
             # A rule that comes before an assignment (an address that has since come alive)
             # already says where this wake goes.  Whose chat that is, is not said.
             return refused(TAKE_ROUTED)
+        if host and not has_route(pick.target.host, host):
+            # No last mile has a way to this chat's host:  the wake stays held.
+            return refused(TAKE_NOT_ELIGIBLE)
         key = _topic_key(wake.topic)
         with self._cond:
             # A worker that is trying the wake this instant owns it (`_held_entries` leaves such
