@@ -20,6 +20,7 @@ Python 3.11+, standard library only.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import hmac
 import http.client
@@ -939,11 +940,53 @@ class ReceiptRead:
     `request_refused`).  The answer is untrusted:  wakes.receipt_outcome decides what counts."""
 
     def __init__(
-        self, status: int | None = None, body: Any = None, error: str | None = None
+        self,
+        status: int | None = None,
+        body: Any = None,
+        error: str | None = None,
+        reason: str | None = None,
     ) -> None:
+        # `reason` (AFC-971) says why a read with an `error` failed (receipt_failure_reason), for
+        # the log only:  the `error` word is what the ledger and the read API keep.
         self.status = status
         self.body = body
         self.error = error
+        self.reason = reason
+
+
+#: The longest receipt_failure_reason (AFC-971);  it holds only letters, digits and dashes.
+RECEIPT_REASON_MAX = 80
+RECEIPT_REASON_RE = re.compile(rf"[A-Za-z0-9-]{{1,{RECEIPT_REASON_MAX}}}")
+_REASON_UNSAFE_RE = re.compile(r"[^A-Za-z0-9-]+")
+_SSL_REASON_RE = re.compile(r"[A-Z0-9_]{1,48}")
+
+
+def _reason_token(value: str, limit: int = 48) -> str:
+    return _REASON_UNSAFE_RE.sub("-", value).strip("-")[:limit].strip("-")
+
+
+def receipt_failure_reason(exc: BaseException) -> str:
+    """Why a receipt read failed (AFC-971), as letters, digits and dashes, at most
+    RECEIPT_REASON_MAX long:  the exception's class name, then for an OSError its errno name
+    (`ECONNREFUSED`) and for a TLS error its reason code (`CERTIFICATE-VERIFY-FAILED`).  A urllib
+    URLError is read through to the error it wraps.  Only those come from the exception, never its
+    message, so no URL, host, port, header, key or body can reach it."""
+    inner: BaseException = exc
+    wrapped = getattr(exc, "reason", None)
+    if isinstance(exc, urllib.error.URLError) and isinstance(wrapped, BaseException):
+        inner = wrapped
+    parts = [_reason_token(type(inner).__name__)]
+    if isinstance(inner, ssl.SSLError):
+        code = getattr(inner, "reason", None)
+        if isinstance(code, str) and _SSL_REASON_RE.fullmatch(code):
+            parts.append(_reason_token(code))
+    elif isinstance(inner, OSError):  # an SSLError's number is OpenSSL's, not an errno
+        number = inner.errno
+        name = errno.errorcode.get(number) if isinstance(number, int) else None
+        if name:
+            parts.append(_reason_token(name))
+    reason = "-".join(part for part in parts if part)
+    return reason[:RECEIPT_REASON_MAX].strip("-") or "unknown"
 
 
 def _read_by(response: Any, deadline: float, clock: Callable[[], float]) -> bytes:
@@ -1098,12 +1141,14 @@ class RoutineRunner:
         except urllib.error.HTTPError as exc:
             exc.close()  # only a 200 is a receipt, so an error answer's body is never read
             return ReceiptRead(status=int(exc.code))
-        except ValueError:
-            return ReceiptRead(error="request_refused")
+        except ValueError as exc:
+            return ReceiptRead(error="request_refused", reason=receipt_failure_reason(exc))
         except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
             reason = getattr(exc, "reason", exc)
             timed_out = isinstance(exc, TimeoutError) or isinstance(reason, TimeoutError)
-            return ReceiptRead(error="timeout" if timed_out else "network")
+            return ReceiptRead(
+                error="timeout" if timed_out else "network", reason=receipt_failure_reason(exc)
+            )
         body: Any = None
         if status == 200:
             try:
