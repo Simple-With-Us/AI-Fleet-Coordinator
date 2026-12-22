@@ -513,9 +513,28 @@ class OneTakePerWake(_Held):
         self.drain(router)
         self.hold(router, "w-2")  # came after the person's post:  not assigned itself
         self.assertNotIn("assigned_session", self.saved("w-2"))
+        # The listing reads the topic as the take does, so it does not invite the take either.
+        for listed in (WR.read_held(self.state, self.clock.now), router.held_wakes()):
+            self.assertEqual({p["wake_id"]: p["assigned"] for p in listed}, {"w-1": True, "w-2": True})
         first, second = self.saved("w-1"), self.saved("w-2")
         self.refused(router, SID_B, WR.TAKE_PERSON_ASSIGNED, "w-2")
         self.assertEqual((self.saved("w-1"), self.saved("w-2")), (first, second))
+        # Another topic's held wake is free, and says so.
+        self.hold(router, "w-3", topic="another subject")
+        listed = {p["wake_id"]: p["assigned"] for p in router.held_wakes()}
+        self.assertIs(listed["w-3"], False)
+
+    def test_a_person_naming_the_chat_that_took_it_makes_it_the_persons(self) -> None:
+        router = self.taking()
+        self.hold(router)
+        router.take_held("w-1", SID_B)
+        self.registry.rows = [row(SID_A, "AA", "One")]  # Claude BB goes away
+        self.drain(router)
+        self.assertEqual(WR.held_claim(self.saved()), ("", ""))  # held again:  free to take
+        router._assign_held(WR._topic_key(TOPIC), SID_B)  # then a person names Claude BB
+        self.assertNotIn("taken_by", self.saved())
+        self.assertEqual(WR.held_claim(self.saved()), (WR.TAKE_PERSON_ASSIGNED, SID_B))
+        self.refused(router, SID_A, WR.TAKE_PERSON_ASSIGNED)
 
     def test_a_later_wake_of_the_topic_cannot_carry_a_take_over_another_take(self) -> None:
         router = self.taking()
@@ -527,6 +546,8 @@ class OneTakePerWake(_Held):
             entry.update(assigned_session=SID_B, taken_by=SID_B, holds=0)
             router._save(entry)
         first, second = self.saved("w-1"), self.saved("w-2")
+        listed = {p["wake_id"]: p["assigned"] for p in WR.read_held(self.state, self.clock.now)}
+        self.assertEqual(listed, {"w-1": True, "w-2": True})
         self.refused(router, SID_A, WR.TAKE_ALREADY_TAKEN, "w-2")
         self.assertEqual((self.saved("w-1"), self.saved("w-2")), (first, second))
         # Claude BB itself may take the rest of its topic.

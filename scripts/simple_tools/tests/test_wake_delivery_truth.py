@@ -932,6 +932,13 @@ class MacRouteDegraded(_RouterBase):
                 self.unreachable(router, 1)
                 self.assertIs(self.seat(router)["degraded"], True)
 
+    def test_a_gate_check_leaves_a_run_of_other_answers_as_it_was(self) -> None:
+        router = self.mac_router(route_runner=self.probe(CW.GATE_REFUSED, CW.GATE_REFUSED_LINE))
+        for _ in range(2):
+            router._route_answered(ANSWERED)
+        router.route_check()
+        self.assertEqual(self.seat(router)["mac_route_answer"], {"last": "answered", "in_a_row": 2})
+
     def test_a_gate_check_that_did_not_reach_the_mac_leaves_it(self) -> None:
         answers = {
             CW.CHECK_KEY_REFUSED: self.probe(255, "x@y: Permission denied (publickey)."),
