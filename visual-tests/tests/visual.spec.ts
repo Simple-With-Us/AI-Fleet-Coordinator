@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { DIGEST_FIXTURE_PATH } from './digest-fixture-path';
+import { DIGEST_FIXTURE_PATH, HOW_FIXTURE_PATH } from './digest-fixture-path';
 import { serveRepo, serveErrors } from './serve-repo';
 
 /**
@@ -51,6 +51,22 @@ for (const viewport of viewports) {
       // on unrelated PR branches while CI stayed green on the same SHAs), so
       // the allowance sits above that observed drift while a real markup
       // regression still dwarfs it.
+      maxDiffPixels: 400,
+    });
+    expect(serveErrors(page)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
+  test(`how the fleet works page ${viewport.width}`, async ({ page }) => {
+    // A static page (no dates), pinned by visual-tests/generate-digest-fixture.py.
+    await page.setViewportSize(viewport);
+    await serveRepo(page);
+    await page.goto(HOW_FIXTURE_PATH);
+    await expect(page.locator('h1')).toHaveText('How The Fleet Works');
+    await expect(page.locator('main section')).toHaveCount(13);
+    await expect(page).toHaveScreenshot(`how-the-fleet-works-${viewport.width}.png`, {
+      fullPage: true,
+      // Same allowance as the other unmasked full-page capture above.
       maxDiffPixels: 400,
     });
     expect(serveErrors(page)).toEqual([]);
