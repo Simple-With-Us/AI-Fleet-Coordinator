@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-21 19:39 CST · timezone America/Chicago_
+_Generated 2026-12-21 21:45 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-21
 
-*49 PRs merged · 13 issues opened · 6 issues closed*
+*52 PRs merged · 13 issues opened · 8 issues closed*
 
 ### Merged PRs
 
@@ -27,6 +27,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `ChatGPT` [#3232](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3232): Match the Activity Site to Jay’s Services _(by jaywedgeworth22)_
 - **AFC** `Z Code` [#3236](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3236): Report A Failed Infisical Read As That, Not As Missing Zulip Credentials _(by jaywedgeworth22)_
 - **AFC** `ChatGPT` [#3237](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3237): Load Activity feed logos before scrolling _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3239](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3239): Record Router-Held Wakes and Resolve Review-Alert Origins by Generation _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3240](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3240): Add A How The Fleet Works Page To The Activity Site _(by jaywedgeworth22)_
 - **BF** `Instinct` [#2558](https://github.com/Simple-With-Us/BotFleet/pull/2558): Document recent BotFleet Mac and iPhone workflows _(by jaywedgeworth22)_
 - **BF** [#2559](https://github.com/Simple-With-Us/BotFleet/pull/2559): Update non-major dependencies _(by renovate[bot])_
 - **C** [#459](https://github.com/Simple-With-Us/Clutch/pull/459): Update non-major dependencies _(by renovate[bot])_
@@ -61,6 +63,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **SWU** `Instinct` [#131](https://github.com/Simple-With-Us/Simple-With-Us/pull/131): Correct FleetLink availability and show Muster in use _(by jaywedgeworth22)_
 - **SWU** `Instinct` [#132](https://github.com/Simple-With-Us/Simple-With-Us/pull/132): Refresh the public fleet product pages _(by jaywedgeworth22)_
 - **SWU** `Instinct` [#133](https://github.com/Simple-With-Us/Simple-With-Us/pull/133): Use separate artwork for AI Fleet Coordinator and Muster _(by jaywedgeworth22)_
+- **SWU** `Claude` [#134](https://github.com/Simple-With-Us/Simple-With-Us/pull/134): Explain How Wakes Happen On The AI Fleet Coordinator Page _(by jaywedgeworth22)_
 - **ST** [#5618](https://github.com/Simple-With-Us/Socratic-Trade/pull/5618): Update dependency next to v16.5.2 _(by renovate[bot])_
 - **ST** [#5619](https://github.com/Simple-With-Us/Socratic-Trade/pull/5619): Update dependency @playwright/test to v1.66.0 _(by renovate[bot])_
 - **CTS** [#438](https://github.com/Simple-With-Us/congress-trading-shared/pull/438): Update non-major dependencies _(by renovate[bot])_
@@ -70,9 +73,11 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Codex` [AFC-1063](https://linear.app/simple-with-us/issue/AFC-1063/make-the-muster-testflight-first-run-usable-on-iphone-and-ipad): Make the Muster TestFlight First Run Usable on iPhone and iPad
 - **AFC** `Codex` [AFC-1064](https://linear.app/simple-with-us/issue/AFC-1064/deliver-zulip-wakes-into-active-codex-server-turns): Deliver Zulip Wakes Into Active — Server Turns
 - **AFC** `Z Code` [AFC-1069](https://linear.app/simple-with-us/issue/AFC-1069/simple-chat-reports-a-transient-infisical-read-failure-as-missing): Simple-Chat Reports A Transient Infisical Read Failure As Missing Zulip Credentials
+- **AFC** `Claude` [AFC-1072](https://linear.app/simple-with-us/issue/AFC-1072/add-a-how-the-fleet-works-page-to-the-activity-site): Add A How The Fleet Works Page To The Activity Site
 - **CT** [CT-1698](https://linear.app/simple-with-us/issue/CT-1698/improvement-planmd-is-stale-baseline-2026-07-13-and-no-longer): IMPROVEMENT-PLAN.md is stale (baseline 2026-07-13) and no longer distinguishes done from open items
 - **CL** `OpenCode` [CL-214](https://linear.app/simple-with-us/issue/CL-214/ios-ship-client-fix-the-twelve-kody-findings-in-scriptsios-fleet): iOS ship client: fix the twelve Kody findings in scripts/ios-fleet before Muster re-vendors it
 - **CL** `Codex` [CL-215](https://linear.app/simple-with-us/issue/CL-215/protect-signing-passwords-in-the-shared-ios-keychain-setup): Protect Signing Passwords in the Shared iOS Keychain Setup
+- **SWU** `Claude` [SWU-25](https://linear.app/simple-with-us/issue/SWU-25/improve-the-how-the-fleet-works-section-on-the-ai-fleet-coordinator): Improve The How The Fleet Works Section On The AI Fleet Coordinator Page
 
 ### Issues opened
 
