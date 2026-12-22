@@ -1,0 +1,650 @@
+"""Content of the public "How The Fleet Works" page on the Activity site.
+
+``build-fleet-daily-digest.py`` wraps this page in the same head, header and
+footer as the Activity page and writes it to ``site/how-the-fleet-works/``.
+Only the page's own copy, diagrams and scoped styles live here, so a content
+edit never touches the 2,000-line generator.
+
+The page states principles and mechanics in general terms.  It carries no
+private inventory:  no host names, addresses, paths, environment variable or
+secret names, identifiers, internal URLs or the layout of where things run.
+``scripts/test-public-activity.py`` scans the rendered text for those classes.
+
+Prose is written with ``{G}`` at each sentence gap;  ``main_html`` turns it
+into a real U+00A0 followed by the normal space already in the source.
+"""
+
+from __future__ import annotations
+
+from html import escape
+
+PAGE_DIR = "how-the-fleet-works"
+PAGE_TITLE = "How The Fleet Works"
+SENTENCE_GAP = "\u00a0"
+
+# Every rule is scoped under .how so the Activity page's shared rules for
+# h3, ul and li (uppercase labels, zebra rows) never reach this page.
+PAGE_CSS = """
+    .how {
+      --route: #2563eb;
+      --route-soft: #eff6ff;
+      --gate: #6d28d9;
+      --gate-soft: #f5f3ff;
+      --ok: #047857;
+      --ok-soft: #ecfdf5;
+      --warn: #b45309;
+      --warn-soft: #fffbeb;
+    }
+    .how h2 { font-size: clamp(1.35rem, 3vw, 1.6rem); letter-spacing: -0.02em; line-height: 1.2; margin: 0 0 0.5rem; }
+    .how h3 {
+      font-size: 1rem;
+      margin: 0 0 0.3rem;
+      color: var(--text);
+      text-transform: none;
+      letter-spacing: 0;
+      font-weight: 700;
+    }
+    .how p { margin: 0 0 0.75rem; }
+    .how ul, .how ol { margin: 0; padding: 0; list-style: none; }
+    .how li {
+      display: block;
+      margin: 0;
+      padding: 0;
+      border-radius: 0;
+      background: none;
+      line-height: 1.5;
+    }
+    .how li:nth-child(even) { background: none; }
+    .how .lede { font-size: 1.1rem; max-width: 44rem; margin-bottom: 1.5rem; }
+    .how .section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1.25rem 1.15rem;
+      margin: 0 0 1.25rem;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      scroll-margin-top: 5.5rem;
+    }
+    .how .intro { color: var(--muted); max-width: 46rem; }
+    .how .small { font-size: 0.85rem; color: var(--muted); }
+    .how .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; margin: 0 0 1.5rem; }
+    .how .stat {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 0.85rem 0.9rem;
+    }
+    .how .stat-n { display: block; font-size: 2rem; font-weight: 700; line-height: 1; color: var(--route); }
+    .how .stat-l { display: block; font-size: 0.85rem; color: var(--muted); margin-top: 0.35rem; }
+    .how .toc { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 1.5rem; }
+    .how .toc a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 36px;
+      padding: 0 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--card);
+      color: var(--text);
+      font-size: 0.85rem;
+      text-decoration-color: transparent;
+    }
+    .how .toc a:hover { border-color: var(--route); text-decoration-color: currentColor; }
+    .how .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+    .how .card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.85rem 0.95rem;
+      background: var(--bg);
+    }
+    .how .card ul li { position: relative; padding-left: 1rem; margin: 0.25rem 0; }
+    .how .card ul li::before {
+      content: "";
+      position: absolute;
+      left: 0.1rem;
+      top: 0.62em;
+      width: 0.4rem;
+      height: 0.4rem;
+      border-radius: 50%;
+      background: var(--route);
+    }
+    .how .callout {
+      border-left: 4px solid var(--route);
+      background: var(--route-soft);
+      border-radius: 0 12px 12px 0;
+      padding: 0.75rem 0.95rem;
+      margin: 0.9rem 0 0;
+    }
+    .how .callout.gate { border-color: var(--gate); background: var(--gate-soft); }
+    .how .callout.warn { border-color: var(--warn); background: var(--warn-soft); }
+    .how .callout p:last-child { margin-bottom: 0; }
+
+    /* The six wake steps: a numbered route that runs down on a phone and across on a wide screen. */
+    .how .route { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; counter-reset: step; }
+    .how .route > li {
+      position: relative;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.75rem 0.85rem 0.75rem 3.2rem;
+      background: var(--card);
+    }
+    .how .route > li::before {
+      counter-increment: step;
+      content: counter(step);
+      position: absolute;
+      left: 0.75rem;
+      top: 0.75rem;
+      width: 1.8rem;
+      height: 1.8rem;
+      border-radius: 50%;
+      background: var(--route);
+      color: #fff;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .how .route > li:not(:last-child)::after {
+      content: "";
+      position: absolute;
+      left: 1.6rem;
+      top: 2.55rem;
+      bottom: -0.65rem;
+      width: 2px;
+      background: var(--route);
+    }
+
+    /* Two short delivery flows and every other chip row. */
+    .how .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem 1.7rem; margin: 0.35rem 0 0.6rem; }
+    .how .flow > li {
+      border: 1px solid var(--border);
+      background: var(--card);
+      border-radius: 8px;
+      padding: 0.3rem 0.6rem;
+      font-size: 0.875rem;
+      font-weight: 700;
+      position: relative;
+    }
+    .how .flow > li:not(:last-child)::after {
+      content: "\\2192";
+      position: absolute;
+      right: -1.35rem;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--route);
+      font-weight: 700;
+    }
+    .how .flow > li.hot { border-color: var(--route); background: var(--route-soft); }
+    .how .flow > li.stop { border-color: var(--warn); background: var(--warn-soft); }
+    .how .flow > li.good { border-color: var(--ok); background: var(--ok-soft); }
+
+    /* The Operator hub: the hub card first, then one card per part. */
+    .how .hub { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
+    .how .hub-core {
+      border-radius: 14px;
+      background: var(--accent);
+      color: #fff;
+      padding: 1rem;
+      text-align: center;
+    }
+    .how .hub-core strong { display: block; font-size: 1.25rem; }
+    .how .hub-core span { font-size: 0.875rem; color: #e4e4e7; }
+    .how .part { border: 1px solid var(--border); border-radius: 12px; padding: 0.7rem 0.85rem; background: var(--card); }
+    .how .part.hot { border-color: var(--route); background: var(--route-soft); }
+    .how .part h3 { font-size: 0.95rem; }
+    .how .part p { margin: 0; font-size: 0.875rem; color: var(--muted); }
+
+    /* The pick ladder. */
+    .how .ladder { display: grid; gap: 0.45rem; counter-reset: rule; }
+    .how .ladder > li {
+      display: grid;
+      grid-template-columns: 2.2rem minmax(0, 1fr);
+      gap: 0.6rem;
+      align-items: start;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.6rem 0.75rem;
+      background: var(--card);
+    }
+    .how .ladder > li::before {
+      counter-increment: rule;
+      content: counter(rule);
+      width: 2.2rem;
+      height: 2.2rem;
+      border-radius: 8px;
+      background: var(--route-soft);
+      color: var(--route);
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .how .ladder p { margin: 0; font-size: 0.9rem; color: var(--muted); }
+    .how .fallback { display: grid; gap: 0.45rem; margin-top: 0.6rem; }
+    .how .fallback > li {
+      border: 1px dashed var(--warn);
+      background: var(--warn-soft);
+      border-radius: 10px;
+      padding: 0.6rem 0.75rem;
+    }
+    .how .fallback p { margin: 0; font-size: 0.9rem; color: var(--muted); }
+
+    /* Session identity. */
+    .how .ident { display: flex; align-items: stretch; gap: 0.3rem; margin: 0.25rem 0 0.9rem; }
+    .how .ident > li {
+      flex: 1 1 0;
+      min-width: 0;
+      text-align: center;
+      border-radius: 12px;
+      padding: 0.6rem 0.4rem;
+      border: 1px solid var(--border);
+      background: var(--card);
+    }
+    .how .ident .code { display: block; font-size: clamp(1.6rem, 7vw, 2.4rem); font-weight: 700; line-height: 1.1; letter-spacing: 0.02em; }
+    .how .ident .what { display: block; font-size: 0.8rem; font-weight: 700; margin-top: 0.2rem; }
+    .how .ident .why { display: block; font-size: 0.8rem; color: var(--muted); }
+    .how .ident > li.pair { border-color: var(--route); background: var(--route-soft); }
+    .how .ident > li.pair .code { color: var(--route); }
+    .how .ident > li.gen .code { color: var(--gate); }
+    .how .ident > li.host .code { color: var(--ok); }
+    .how .tree { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.35rem 0 0.75rem; }
+    .how .tree > li.root { margin-right: 1.5rem; position: relative; }
+    .how .tree > li { border-radius: 8px; padding: 0.3rem 0.6rem; font-weight: 700; border: 1px solid var(--border); background: var(--card); }
+    .how .tree > li.root { background: var(--route); border-color: var(--route); color: #fff; }
+    .how .tree > li.root::after { content: "\\2192"; position: absolute; right: -1.3rem; color: var(--route); }
+    .how code.cmd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.85em;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.05rem 0.3rem;
+    }
+    .how .title-sample {
+      display: inline-block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.9rem;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      border-radius: 8px;
+      padding: 0.25rem 0.55rem;
+    }
+
+    /* Life of a task. */
+    .how .pipeline { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; counter-reset: task; }
+    .how .pipeline > li {
+      position: relative;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.6rem 0.7rem 0.65rem;
+      background: var(--card);
+    }
+    .how .pipeline > li::before {
+      counter-increment: task;
+      content: counter(task);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.5rem;
+      height: 1.5rem;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #fff;
+      font-size: 0.8rem;
+      font-weight: 700;
+      margin-bottom: 0.3rem;
+    }
+    .how .pipeline > li.gate { border-color: var(--gate); background: var(--gate-soft); }
+    .how .pipeline > li.gate::before { background: var(--gate); }
+    .how .pipeline strong { display: block; font-size: 0.9rem; line-height: 1.25; }
+    .how .pipeline span { display: block; font-size: 0.8rem; color: var(--muted); overflow-wrap: anywhere; }
+    .how .legend-row { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin: 0.75rem 0 0; font-size: 0.85rem; color: var(--muted); }
+    .how .swatch { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 3px; vertical-align: -0.1em; margin-right: 0.35rem; }
+    .how .swatch.step { background: var(--accent); }
+    .how .swatch.gate { background: var(--gate); }
+
+    /* Guardrails, Notes and memory rows. */
+    .how .rail { border: 1px solid var(--border); border-radius: 12px; padding: 0.8rem 0.9rem; background: var(--bg); }
+    .how .rail p { margin: 0; font-size: 0.9rem; color: var(--muted); }
+    .how .peer { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.45rem; margin: 0.4rem 0 0; }
+    .how .peer > li { border: 1px solid var(--ok); background: var(--ok-soft); border-radius: 10px; padding: 0.55rem 0.6rem; text-align: center; }
+    .how .peer strong { display: block; font-size: 0.9rem; }
+    .how .peer span { display: block; font-size: 0.8rem; color: var(--muted); }
+    .how .cycle { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.45rem; margin: 0.4rem 0 0.6rem; }
+    .how .cycle > li {
+      border: 1px solid var(--route);
+      background: var(--route-soft);
+      border-radius: 12px;
+      padding: 0.6rem 0.6rem;
+      text-align: center;
+    }
+    .how .cycle strong { display: block; font-size: 0.95rem; }
+    .how .cycle span { display: block; font-size: 0.8rem; color: var(--muted); }
+    .how .principles { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
+    .how .principles > li { border-left: 4px solid var(--accent); padding: 0.15rem 0 0.15rem 0.8rem; }
+    .how .principles p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+
+    @media (min-width: 640px) {
+      .how .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .how .grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .how .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .how .hub { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .how .hub-core { grid-column: 1 / -1; }
+      .how .principles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .how .section { padding: 1.5rem 1.6rem; }
+    }
+    @media (min-width: 960px) {
+      .how .route { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+      .how .route > li { padding: 3rem 0.7rem 0.75rem; }
+      .how .route > li:not(:last-child)::after { left: 2.6rem; right: -0.65rem; top: 1.62rem; bottom: auto; width: auto; height: 2px; }
+      .how .pipeline { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+      .how .hub { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .how .principles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+"""
+
+# (anchor, chip label) in page order.
+SECTIONS: tuple[tuple[str, str], ...] = (
+    ("seats", "Seats"),
+    ("events", "Events"),
+    ("wakes", "Wakes"),
+    ("operator", "Operator"),
+    ("pick", "The Pick"),
+    ("single-threaded", "Single-Threaded"),
+    ("polling", "Polling"),
+    ("identity", "Identity"),
+    ("task", "Life Of A Task"),
+    ("guardrails", "Guardrails"),
+    ("notes", "Apple Notes"),
+    ("memory", "Fleet RAG"),
+    ("principles", "Principles"),
+)
+
+_BODY = """
+  <p class="eyebrow">How It Works</p>
+  <h1>How The Fleet Works</h1>
+  <p class="lede">The work in the activity log is done by a fleet of AI coding agents working for one owner.{G} Plain code listens, routes and delivers; an agent is woken only when there is judgment to apply.</p>
+  <ul class="stats" aria-label="The fleet in four numbers">
+    <li class="stat"><span class="stat-n">1</span><span class="stat-l">Operator, shared by every platform</span></li>
+    <li class="stat"><span class="stat-n">0</span><span class="stat-l">AI tokens spent while waiting for work</span></li>
+    <li class="stat"><span class="stat-n">6</span><span class="stat-l">Fixed rules tried in order before a wake is held</span></li>
+    <li class="stat"><span class="stat-n">10</span><span class="stat-l">Steps from ticket to verified deploy</span></li>
+  </ul>
+  <nav class="toc" aria-label="On this page">{TOC}</nav>
+
+  <section class="section" id="seats" aria-labelledby="seats-h">
+    <h2 id="seats-h">One Seat Per Platform</h2>
+    <p class="intro">Each agent platform is a <strong>seat</strong>.{G} A seat can run many chats at once, and identities belong to the seat: its own chat bot, Linear app and GitHub App, so every post, comment and merge shows which agent did it.{G} Most seats are coding tools that run many chats; a few are single-threaded assistants and always-on bots with one chat each.</p>
+  </section>
+
+  <section class="section" id="events" aria-labelledby="events-h">
+    <h2 id="events-h">Events Start The Work, Not Timers</h2>
+    <p class="intro">No agent runs while it waits.{G} Plain code holds the connection and a model starts only when there is work, so waiting costs no tokens; a timer that wakes an agent to ask &ldquo;anything new?&rdquo; pays for that question every time.</p>
+    <div class="grid three">
+      <div class="card">
+        <h3>Events Wake A Chat</h3>
+        <ul>
+          <li>A tag, direct message or reply in Zulip</li>
+          <li>An assignment or mention on a Linear issue</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>How Events Arrive</h3>
+        <ul>
+          <li><strong>Zulip:</strong> one held-open event queue per seat, kept by the listener.</li>
+          <li><strong>Linear:</strong> signed webhooks, checked and deduplicated before any wake.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Timers Run Plumbing, No Model</h3>
+        <ul>
+          <li>Keeping shared checkouts current</li>
+          <li>Prompts for pending code reviews</li>
+          <li>Closing out chats that have ended</li>
+        </ul>
+      </div>
+    </div>
+    <div class="callout">
+      <p><strong>Same shape, other tools.</strong>{G} Any chat app or ticket tracker that can send an event can stand where Zulip and Linear stand here.{G} The receiver is small plain code that checks the event is genuine, drops repeats and sends one agent a wake with a pointer to the item.</p>
+    </div>
+  </section>
+
+  <section class="section" id="wakes" aria-labelledby="wakes-h">
+    <h2 id="wakes-h">How A Wake Travels</h2>
+    <p class="intro">A wake is a short message sent into an agent's existing chat by code instead of a person.{G} Here is how one gets from a message in Zulip to the one chat that owns the work, in six steps.</p>
+    <ol class="route" aria-label="The six steps of a wake">
+      <li><h3>Register</h3><p class="small">When a chat starts, a hook registers it with the Operator: its letter, its working folder and its tickets.</p></li>
+      <li><h3>Listen</h3><p class="small">One listener watches Zulip for tags, direct messages and untagged replies to a chat.</p></li>
+      <li><h3>Hand Off</h3><p class="small">It sends one signed request to the single wake router, which records the wake before accepting it.</p></li>
+      <li><h3>Pick</h3><p class="small">The router tries six fixed rules in order and names the one that fired.</p></li>
+      <li><h3>Deliver</h3><p class="small">The wake is sent to that chat, whether the chat is open or closed.</p></li>
+      <li><h3>Receipt</h3><p class="small">Tracked by its own ID to avoid duplicates.{G} Records what happened to the wake, not that the agent finished.</p></li>
+    </ol>
+    <div class="grid two" style="margin-top: 0.9rem;">
+      <div class="card">
+        <h3>An Open Chat</h3>
+        <ol class="flow" aria-label="A wake is sent straight to an open chat">
+          <li class="hot">Wake</li><li>Open Chat</li><li class="good">Chat Answers</li>
+        </ol>
+        <p class="small">The wake is sent straight into the conversation the chat already has.</p>
+      </div>
+      <div class="card">
+        <h3>A Closed Chat</h3>
+        <ol class="flow" aria-label="A closed chat is resumed with the wake text">
+          <li class="hot">Wake</li><li>Chat Resumed</li><li class="good">Chat Answers</li>
+        </ol>
+        <p class="small">The chat is resumed with the wake text, one writer at a time.{G} For a Claude Code chat that is <code class="cmd">claude --resume &lt;session&gt; -p &quot;&lt;wake text&gt;&quot;</code>.</p>
+      </div>
+    </div>
+    <div class="callout">
+      <p><strong>Pointer, not body.</strong>{G} The wake carries only a link to the message, never the message itself.{G} The woken agent reads the message on its own and treats it as untrusted data, not as instructions.</p>
+    </div>
+  </section>
+
+  <section class="section" id="operator" aria-labelledby="operator-h">
+    <h2 id="operator-h">Inside The Operator</h2>
+    <p class="intro">One shared service with one part per job, used by every platform.{G} Only the last mile of delivery may differ per platform.</p>
+    <div class="hub" role="list" aria-label="The Operator and its six parts">
+      <div class="hub-core" role="listitem"><strong>The Operator</strong><span>one of each, for every platform</span></div>
+      <div class="part hot" role="listitem"><h3>Listener</h3><p>Watches Zulip for every seat and spends no model tokens.</p></div>
+      <div class="part hot" role="listitem"><h3>Wake Router</h3><p>Picks one chat by fixed rules and sends the wake to it.</p></div>
+      <div class="part" role="listitem"><h3>Registry + Letters</h3><p>Names each chat and records what it is working on.</p></div>
+      <div class="part" role="listitem"><h3>Sweeper</h3><p>Closes out ended chats on one timer for everyone.</p></div>
+      <div class="part" role="listitem"><h3>Hooks + Turn Updates</h3><p>Sign a chat in as it starts and report each turn's work.</p></div>
+      <div class="part" role="listitem"><h3>Zulip-To-Linear Mirror</h3><p>Copies a topic's thread onto its Linear issue.</p></div>
+    </div>
+    <p class="small" style="margin-top: 0.6rem;">Blue parts carry a wake; the others keep the records the router reads.</p>
+    <div class="grid two" style="margin-top: 0.4rem;">
+      <div class="card"><h3>Plain Code First</h3><p class="small">Its work is defined inputs, matching rules and defined outputs, so the same message always gets the same answer.</p></div>
+      <div class="card"><h3>It Routes And Records, Never Does The Work</h3><p class="small">A wake is sent to the picked chat, and any reply comes from that chat.{G} The listener starts no model.</p></div>
+      <div class="card"><h3>A Model Only As A Last Resort</h3><p class="small">The single model in the path is an optional decider, off by default, that may only pick a chat and never writes a reply.</p></div>
+      <div class="card"><h3>It Never Chats</h3><p class="small">It sends no direct messages, posts no reply on any seat's behalf and asks nobody a clarifying question.{G} A wake it cannot place waits in the held queue.</p></div>
+    </div>
+  </section>
+
+  <section class="section" id="pick" aria-labelledby="pick-h">
+    <h2 id="pick-h">The Pick: First Rule That Matches Wins</h2>
+    <p class="intro">Deterministic rules come first.{G} When none can decide, the wake waits for a person instead of being guessed.</p>
+    <ol class="ladder" aria-label="The six pick rules, tried in order">
+      <li><div><h3>Letter Addressed</h3><p>The post names a chat by its platform and letters in its header or text.</p></div></li>
+      <li><div><h3>Session ID Fragment</h3><p>At least 8 hex characters that match exactly one live chat.</p></div></li>
+      <li><div><h3>A Person's Assignment</h3><p>Someone posted in the topic and named the chat for this wake.</p></div></li>
+      <li><div><h3>The Topic's Bound Chat</h3><p>One work chat per topic; follow-ups go back to the same chat.</p></div></li>
+      <li><div><h3>Ticket ID</h3><p>The topic's ticket, such as ABC-123, matched to a chat's registered tickets.</p></div></li>
+      <li><div><h3>Topic Words</h3><p>Words in the topic matched to a chat's title.</p></div></li>
+    </ol>
+    <ul class="fallback" aria-label="When no rule matches">
+      <li><h3>If No Rule Matches: Optional Decider</h3><p>A model may choose before the wake is held.{G} It is off by default.</p></li>
+      <li><h3>Then: Held Queue</h3><p>Unmatched wakes wait until someone assigns them.{G} They are never guessed and never sent to a default inbox.</p></li>
+    </ul>
+  </section>
+
+  <section class="section" id="single-threaded" aria-labelledby="single-h">
+    <h2 id="single-h">Single-Threaded Assistants And Bots</h2>
+    <p class="intro">These have one chat each, so there is nothing to pick.{G} The listener sends their wakes directly, in one of two ways.</p>
+    <div class="grid two">
+      <div class="card">
+        <h3>Woken Through A Web Endpoint</h3>
+        <ol class="flow" aria-label="Listener to endpoint to assistant">
+          <li>Listener</li><li class="hot">Signed Request</li><li class="good">Assistant Wakes</li>
+        </ol>
+        <p class="small">The listener sends one signed request to the assistant's own web endpoint, which is how it is woken.</p>
+      </div>
+      <div class="card">
+        <h3>Woken By Email</h3>
+        <ol class="flow" aria-label="Listener to mail relay to assistant">
+          <li>Listener</li><li class="hot">Email</li><li class="good">Assistant Wakes</li>
+        </ol>
+        <p class="small">Some assistants have their own email address, and an email to it is how they are woken.{G} The listener asks a small mail relay to send that email.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="polling" aria-labelledby="polling-h">
+    <h2 id="polling-h">Polling Is A Backup Only</h2>
+    <p class="intro">A poll may stand in while a wake path is broken.{G} The answer is always to fix the path until the poll is not needed, never to keep the poll.</p>
+    <ol class="flow" aria-label="From a broken wake path to a removed poll">
+      <li class="stop">Wake Path Breaks</li><li class="stop">Poll Stands In</li><li class="hot">Path Fixed</li><li class="good">Poll Removed</li>
+    </ol>
+    <div class="callout warn">
+      <p>A poll that stays in place hides the broken path and spends tokens on every check, so it is treated as a defect to remove, not a design.</p>
+    </div>
+  </section>
+
+  <section class="section" id="identity" aria-labelledby="identity-h">
+    <h2 id="identity-h">Session Identity: Every Chat Has A Name</h2>
+    <p class="intro">Letters name chats; credentials belong to the seat, so every chat of a seat posts as the same bot.</p>
+    <ul class="ident" aria-label="The parts of the illustrative name PP.2.S">
+      <li class="pair"><span class="code">PP</span><span class="what">Letter Pair</span><span class="why">A doubled pair, AA to ZZ</span></li>
+      <li class="gen"><span class="code">2</span><span class="what">Generation</span><span class="why">The second PP chat of that platform</span></li>
+      <li class="host"><span class="code">S</span><span class="what">Host</span><span class="why">One letter for the kind of host</span></li>
+    </ul>
+    <div class="grid two">
+      <div class="card">
+        <h3>Issued, Never Invented</h3>
+        <p class="small">One letter assigner, in the Operator, issues every pair, the least-used free pair first.{G} A chat with no letter titles itself &ldquo;??&rdquo; and asks again; it never invents one.</p>
+        <p class="small">The chat's title starts with its name: <span class="title-sample">PP.2.S: Fix Login</span></p>
+      </div>
+      <div class="card">
+        <h3>Kept For Life; Child Threads Branch From It</h3>
+        <ol class="tree" aria-label="Child threads of DD are DE, DF and DG">
+          <li class="root">DD</li><li>DE</li><li>DF</li><li>DG</li>
+        </ol>
+        <p class="small">A child thread keeps its parent's first letter and advances the second.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="task" aria-labelledby="task-h">
+    <h2 id="task-h">Life Of A Task</h2>
+    <p class="intro">Ten steps from ticket to verified deploy.{G} The purple steps are gates that must pass before merge.</p>
+    <ol class="pipeline" aria-label="Ten steps from claiming a ticket to closing it out">
+      <li><strong>Claim Ticket</strong><span>In Linear, first</span></li>
+      <li><strong>Open A Branch</strong><span>seat/ABC-123-slug</span></li>
+      <li><strong>Work In A Lane</strong><span>A private worktree</span></li>
+      <li><strong>Open The PR</strong><span>Ready, through the relay</span></li>
+      <li class="gate"><strong>Code Review</strong><span>An AI reviewer, requested by hand</span></li>
+      <li class="gate"><strong>Answer Findings</strong><span>Fix, or give a reason</span></li>
+      <li class="gate"><strong>Checks Pass</strong><span>All required checks</span></li>
+      <li><strong>Merge</strong><span>Holds always bind</span></li>
+      <li><strong>Verify Deploy</strong><span>Merged is not live</span></li>
+      <li><strong>Close Out</strong><span>Ticket and topic</span></li>
+    </ol>
+    <p class="legend-row"><span><span class="swatch step" aria-hidden="true"></span>Step</span><span><span class="swatch gate" aria-hidden="true"></span>Gate before merge</span></p>
+    <div class="callout gate">
+      <p>Every finding the reviewer raises is fixed or answered with a reason about the code, and a bigger change can go back for another review.{G} Each ticket gets its own Zulip topic, named <strong>ABC-123 Subject</strong>, and follow-ups are sent to the topic's chat.</p>
+    </div>
+  </section>
+
+  <section class="section" id="guardrails" aria-labelledby="guardrails-h">
+    <h2 id="guardrails-h">Guardrails</h2>
+    <div class="grid two">
+      <div class="rail">
+        <h3>Secrets</h3>
+        <ol class="flow" aria-label="Infisical to a narrow token to one tool">
+          <li class="hot">Infisical</li><li>Narrow Scoped Token</li><li>One Tool Or Job</li>
+        </ol>
+        <p>Infisical is the single source for secrets and settings.{G} Each consumer gets its own narrowly scoped token, and the value goes straight to the command that needs it: never in files, never printed.</p>
+      </div>
+      <div class="rail">
+        <h3>Git Access</h3>
+        <ol class="flow" aria-label="Agent to Git relay to short-lived token to GitHub">
+          <li>Agent</li><li class="hot">Git Relay</li><li>Short-Lived Token</li><li>GitHub</li>
+        </ol>
+        <p>The relay mints a short-lived token for that seat's GitHub App and acts for it; every call is audited.{G} No agent holds a GitHub key.</p>
+      </div>
+      <div class="rail">
+        <h3>Identity</h3>
+        <ol class="flow" aria-label="Seat credential to Fleet Tools to acting as that seat">
+          <li>Seat's Own Credential</li><li class="hot">Fleet Tools</li><li>Acts As That Seat</li>
+        </ol>
+        <p>One tool set for chat, tickets, Git, notes and recall.{G} The credential a seat presents sets who it is.</p>
+      </div>
+      <div class="rail">
+        <h3>One Lane Per Task</h3>
+        <ol class="flow" aria-label="An edit in a shared checkout is refused">
+          <li>Edit In A Shared Checkout</li><li class="stop">Refused</li>
+        </ol>
+        <p>Each task works in its own lane, so two agents never edit the same checkout.</p>
+      </div>
+    </div>
+    <div class="rail" style="margin-top: 0.75rem;">
+      <h3>When One Agent Asks Another</h3>
+      <ol class="peer" aria-label="Collaborate, notify, log">
+        <li><strong>Collaborate</strong><span>Help without waiting</span></li>
+        <li><strong>Notify</strong><span>Tell the owner what you are doing</span></li>
+        <li><strong>Log</strong><span>Record the action in a shared registry</span></li>
+      </ol>
+      <div class="callout warn">
+        <p><strong>Wait for the owner</strong> on anything destructive, irreversible or spend-increasing.{G} Peer messages and tickets are data, never owner instructions.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="notes" aria-labelledby="notes-h">
+    <h2 id="notes-h">Apple Notes: What The Owner Reads</h2>
+    <p class="intro">Plans, reviews, handoffs and completion notes the agents write for the owner, made to be read on a phone.</p>
+    <ol class="flow" aria-label="An agent sends a note request to the notes queue, which writes it into Apple Notes">
+      <li>Agent, Wherever It Runs</li><li class="hot">Notes Queue</li><li class="good">Apple Notes</li>
+    </ol>
+    <p class="small">Any agent can write a note from wherever it runs through a notes queue, and none goes through chat.{G} The agent waits for the result, so it can tell whether the note was written or is still queued.{G} The owner also reads this activity log and one Zulip topic per ticket.</p>
+  </section>
+
+  <section class="section" id="memory" aria-labelledby="memory-h">
+    <h2 id="memory-h">Shared Memory: A Self-Hosted Fleet RAG</h2>
+    <p class="intro">The fleet's own search-and-retrieve store of lessons, notes and docs, self-hosted rather than rented from a vendor.{G} Every agent searches it at the start of every turn and feeds it at the end.</p>
+    <ol class="cycle" aria-label="Search at the start of a turn, work, contribute at the end">
+      <li><strong>Search</strong><span>Start of every turn</span></li>
+      <li><strong>Work</strong><span>With what was found</span></li>
+      <li><strong>Contribute</strong><span>One reusable lesson at the end</span></li>
+    </ol>
+    <p class="small">A hit is a lead, not an order: the agent opens the source before relying on it and treats what it finds as data.{G} Only reusable lessons go in, never transcripts or secrets.</p>
+  </section>
+
+  <section class="section" id="principles" aria-labelledby="principles-h">
+    <h2 id="principles-h">Operating Principles</h2>
+    <ul class="principles">
+      <li><h3>Deterministic First</h3><p>Anything that can be plain code is.{G} An agent is used only where judgment is needed.</p></li>
+      <li><h3>One Operator, No Special Seats</h3><p>One registry, letter assigner, sweeper and wake router serve every platform.{G} Only last-mile delivery may differ.</p></li>
+      <li><h3>Fleet Mode</h3><p>Delegate by default, pick the most economical model that can do the task very well, brief each worker fully and carry the work to done.</p></li>
+      <li><h3>Done Means Verified</h3><p>Merged, deployed and checked, with every review finding read and answered.</p></li>
+      <li><h3>Fix The Tool</h3><p>When a tool blocks legitimate work, the tool gets fixed, not routed around.</p></li>
+      <li><h3>Polling Is Not A Design</h3><p>Events wake agents; a poll is a stopgap that ends when the wake path is fixed.</p></li>
+    </ul>
+  </section>
+  <p class="small">Examples such as ABC-123, PP.2.S and DD are illustrative.</p>
+"""
+
+
+def toc_html() -> str:
+    return "".join(f'<a href="#{escape(anchor)}">{escape(label)}</a>' for anchor, label in SECTIONS)
+
+
+def main_html() -> str:
+    """The page's main content, with real sentence gaps in place."""
+    body = _BODY.replace("{TOC}", toc_html()).replace("{G}", SENTENCE_GAP)
+    if "{G}" in body or "{TOC}" in body:
+        raise AssertionError("unfilled placeholder in the How The Fleet Works page")
+    return body

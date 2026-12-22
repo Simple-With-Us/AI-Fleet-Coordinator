@@ -1,5 +1,11 @@
 # Status
 
+## 2026-12-21 ZC — The Mac's Tool Updater On A Loaded Mac ([AFC-1070](https://linear.app/simple-with-us/issue/AFC-1070))
+
+`simple-tools-runtime-sync` failed every tick for two hours on a Mac at a load of about 220, because the job launchd starts receives about 1% of a core and its first step, a local copy of about 62,000 objects, needs 14 seconds of CPU.  The public-source stage now starts from one alternates entry and one ref instead of that copy, and a smoke test that runs out of time is tried again instead of being remembered as a bad revision.  Next: the owner decides whether the job should receive more CPU, and a checkout killed by its alarm can still leave the runtime half moved.
+
+Rollout: `docs/rollouts/2026-12-21-mac-runtime-updater-starved.md`.
+
 ### 2026-12-21 AWS Codex Host (AFC-1067)
 
 The shared Operator recognizes AWS as `.A` and uses the existing CODEX sequence.  A Windows session registered and saved its title through the staged client.  After the server update, verify the installed hooks against the managed command using the [rollout steps](docs/rollouts/2026-12-21-aws-codex-host.md).

@@ -1515,6 +1515,18 @@ def cmd_listener(rt: Any, args: argparse.Namespace) -> int:
             "leases:       %d" % view["leases"],
             "chat nudges:  %d pending" % view["nudges_pending"],
         ]
+        # AFC-971:  the wakes the wake router holds for review, and the oldest hold's age.
+        router = view.get("router_held") or {}
+        if isinstance(router.get("count"), int):
+            oldest = router.get("oldest_seconds")
+            lines.insert(
+                5,
+                "router held:  %d for review%s"
+                % (
+                    router["count"],
+                    " (oldest %s)" % _age(oldest) if isinstance(oldest, int) else "",
+                ),
+            )
         return emit(view, "\n".join(lines) + "\n")
     if action == "inbox":
         view = LR.inbox_view(
@@ -1612,7 +1624,7 @@ def cmd_listener(rt: Any, args: argparse.Namespace) -> int:
     if action == "wakes":
         view = LR.wakes_view(root, seat, since_hours=args.since, state=args.state, limit=args.limit)
         lines = [
-            "%s  %-9s %s  triggers %s%s%s\n"
+            "%s  %-9s %s  triggers %s%s%s%s\n"
             % (
                 _when(w.get("ts")),
                 w.get("state"),
@@ -1626,6 +1638,10 @@ def cmd_listener(rt: Any, args: argparse.Namespace) -> int:
                 ",".join(str(i) for i in w.get("trigger_ids") or []),
                 " (owner)" if w.get("owner") else "",
                 "  (%s)" % L.escape_line(str(w["reason"])) if w.get("reason") else "",
+                # AFC-971:  a wake the router holds for review, with the hold's age.
+                "  [router held %s]" % _age(w.get("router_held_seconds"))
+                if w.get("router_held") is True
+                else "",
             )
             for w in view["items"]
         ]
@@ -1648,10 +1664,28 @@ def cmd_listener(rt: Any, args: argparse.Namespace) -> int:
             )
             for i in view["items"]
         ]
+        # AFC-971:  the wakes the router holds for review are listed apart:  they ran and wait at
+        # the router, and are not held-back messages.  A view with no list prints none.
+        router = view.get("router_held")
+        held = (
+            "router holds %d wake%s for review%s\n"
+            % (
+                len(router),
+                "" if len(router) == 1 else "s",
+                "".join(
+                    "\n  %s  held %s"
+                    % (L.escape_line(str(r.get("wake_id"))), _age(r.get("held_seconds")))
+                    for r in router
+                ),
+            )
+            if isinstance(router, list)
+            else ""
+        )
         return emit(
             view,
             "".join(lines)
-            + "%d held back, %d lost past the caps\n" % (view["count"], view["lost"]),
+            + "%d held back, %d lost past the caps\n" % (view["count"], view["lost"])
+            + held,
         )
     if action == "clear-held":
         cleared = LR.clear_held(root, seat, args.id)

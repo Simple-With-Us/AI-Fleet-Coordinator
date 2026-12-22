@@ -637,6 +637,25 @@ INFISICAL_PREFETCH_FAILURE_CATEGORIES = frozenset(
     {"timeout", "auth", "rate-limit", "provenance", "missing-key", "fetch-error"}
 )
 
+# A transient category means the provider or this host did not answer, so the keys may all be there.
+# The CLI once led every failure with "no Zulip credentials found", and a seat stopped its route and
+# reported a credential that was not missing (AFC-1069).  The lead now says what happened and names
+# the category the reader already computed.  Nothing is retried here on purpose:  a retry on a rate
+# limit adds load exactly when the provider asks for less, and one on a timeout doubles the wait of
+# every short-lived command through an outage, so the caller retries on its own schedule.
+INFISICAL_TRANSIENT_CATEGORIES = frozenset({"rate-limit", "timeout", "fetch-error"})
+INFISICAL_READ_NOTES = {
+    "rate-limit": "Infisical rate-limited the read; the keys may be fine, so retry before "
+    "reporting a missing credential",
+    "timeout": "The read did not finish in time; the keys may be fine, so retry before reporting "
+    "a missing credential",
+    "fetch-error": "The read failed on the way; the keys may be fine, so retry before reporting "
+    "a missing credential",
+    "auth": "The seat's own Infisical binding was refused; this is a binding problem, not a missing key",
+    "provenance": "The seat's own Infisical binding is not the grant this read needs; this is a "
+    "binding problem, not a missing key",
+}
+
 
 def _infisical_failure_category(error) -> str:
     """Only stable status/code signals or fixed client reasons; never return exception text."""
@@ -738,7 +757,10 @@ def _direct_infisical_values(
             "Infisical " + reason, diagnostic_category=_infisical_failure_category(exc)
         ) from None
     except Exception:
-        raise CredentialError("Infisical fetch-or-auth-failure") from None
+        # Whatever the reader raised, the read failed on the way;  its text is never repeated.
+        raise CredentialError(
+            "Infisical fetch-or-auth-failure", diagnostic_category="fetch-error"
+        ) from None
     if any(name not in values for name in wanted):
         raise CredentialError("Infisical key-absent", diagnostic_category="missing-key")
     return values
@@ -807,7 +829,8 @@ def _list_from_infisical(env: Mapping[str, str], home: Path) -> frozenset[str]:
         recent = _recent_failure(failure_key, now)
         if recent is not None and held is None:
             raise CredentialError(
-                f"{recent[0]} (not retried for {int(INFISICAL_FAILURE_BACKOFF)} seconds)"
+                f"{recent[0]} (not retried for {int(INFISICAL_FAILURE_BACKOFF)} seconds)",
+                diagnostic_category=recent[1],
             )
         try:
             import fleet_infisical as FI
@@ -817,18 +840,19 @@ def _list_from_infisical(env: Mapping[str, str], home: Path) -> frozenset[str]:
             )
         except TimeoutError:
             reason = "Infisical timeout"
-            _failures[failure_key] = (now, reason, None)
+            _failures[failure_key] = (now, reason, "timeout")
             if held is not None:
                 return held[1]
-            raise CredentialError(reason) from None
-        except FI.SecretsError:
+            raise CredentialError(reason, diagnostic_category="timeout") from None
+        except FI.SecretsError as exc:
             reason = "Infisical fetch-or-auth-failure"
-            _failures[failure_key] = (now, reason, None)
+            category = _infisical_failure_category(exc)
+            _failures[failure_key] = (now, reason, category)
             if held is not None:
                 return held[1]
-            raise CredentialError(reason) from None
+            raise CredentialError(reason, diagnostic_category=category) from None
         except CredentialError as exc:
-            _failures[failure_key] = (now, str(exc), None)
+            _failures[failure_key] = (now, str(exc), exc.diagnostic_category)
             if held is not None:
                 return held[1]
             raise
@@ -967,7 +991,10 @@ def infisical_credentials(
             )
         )
     except CredentialError as exc:
-        raise CredentialError("cannot read %s: %s" % (where, exc)) from None
+        # The category rides along:  the message a seat finally reads depends on it.
+        raise CredentialError(
+            "cannot read %s: %s" % (where, exc), diagnostic_category=exc.diagnostic_category
+        ) from None
     except Exception as exc:  # a fetch must not leak anything through its own message
         raise CredentialError("cannot read %s: %s" % (where, type(exc).__name__)) from None
     email_name, key_name, site_name = names
@@ -1000,7 +1027,9 @@ def resolve_credentials(
 ) -> Credentials:
     """Apply the credential order.  An explicit --rc or ZULIP_RC that cannot be read is an error;
     it never falls through to the next source.  Infisical /zulip is the primary source for a seat
-    (AFC-359), and its failure is an error naming the folder and key names, never a value."""
+    (AFC-359), and its failure is an error naming the folder and key names, never a value.
+    A read that failed for a transient reason is not reported as a missing credential (AFC-1069):
+    the error names the category and says the keys may be fine."""
     home = home if home is not None else Path(env.get("HOME") or os.path.expanduser("~"))
     if rc_arg:
         return read_zuliprc(Path(rc_arg).expanduser())
@@ -1027,16 +1056,29 @@ def resolve_credentials(
     missing = [name for name, value in triple.items() if not value]
     where = ("; looked for %s" % ", ".join(tried)) if tried else ""
     fallback = ""
+    category = None
+    tail = (
+        "; or set ZULIP_EMAIL, ZULIP_API_KEY and ZULIP_SITE "
+        f"(missing: {', '.join(missing)}), or pass --rc PATH"
+    )
     if seat and infisical_enabled(env):
         try:
             return infisical_credentials(seat, env=env, home=home, fetch=infisical_fetch)
         except CredentialError as exc:
             fallback = "; %s" % exc
+            category = exc.diagnostic_category
+            note = INFISICAL_READ_NOTES.get(category or "", "")
+            if note:
+                fallback = f"{fallback} [category: {category}]. {note}"
+            if category in INFISICAL_TRANSIENT_CATEGORIES:
+                raise CredentialError(
+                    f"the seat's Zulip keys could not be read just now{where}{fallback}{tail}",
+                    diagnostic_category=category,
+                ) from None
     elif seat:
         fallback = "; Infisical is off (SIMPLE_TOOLS_INFISICAL)"
     raise CredentialError(
-        "no Zulip credentials found%s%s; or set ZULIP_EMAIL, ZULIP_API_KEY and ZULIP_SITE "
-        "(missing: %s), or pass --rc PATH" % (where, fallback, ", ".join(missing))
+        f"no Zulip credentials found{where}{fallback}{tail}", diagnostic_category=category
     )
 
 

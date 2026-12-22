@@ -101,6 +101,24 @@ class ListenerCliTests(Harness):
         self.assertEqual(json.loads(self.local("held-back", "--json").out)["count"], 0)
         self.assertEqual(HELD.load(self.other)["records"][0]["message_id"], 601)  # the other seat's entry stays
 
+    def test_router_held_wakes_are_printed(self) -> None:
+        # AFC-971:  a wake the wake router holds for review shows in status, wakes and held-back.
+        now = time.time()
+        L.append_jsonl(self.paths.wakes, [
+            {"wake_id": "w7", "state": "done", "ts": now - 7200, "receipt_awaited": True,
+             "trigger_ids": [507], "channel": "simple-tools", "topic": "t"},
+            {W.NOTE_WAKE_KEY: "w7", "state": W.ROUTER_HELD, "router_held": True, "ts": now - 3700,
+             "waiting_code": "held-for-review"}])
+        status = self.local("status")
+        self.assertEqual(status.code, 0, status.err)
+        self.assertIn("router held:  1 for review (oldest 1h01m)", status.out)
+        self.assertEqual(json.loads(self.local("status", "--json").out)["router_held"]["count"], 1)
+        self.assertIn("[router held 1h01m]", self.local("wakes", "--since", "24").out)
+        held = self.local("held-back")
+        self.assertIn("router holds 1 wake for review\n  w7  held 1h01m", held.out)
+        other = self.run_cli("listener", "held-back", env=self.env(AGENT_SEAT="CODEX"))
+        self.assertIn("router holds 0 wakes for review", other.out, "the other seat's hold leaked")
+
     def test_leases_live_and_drain(self) -> None:
         leases = json.loads(self.local("leases", "--json").out)
         self.assertEqual([(l["lease_id"], l["pending"]) for l in leases["items"]], [("claude-code-1-100", 1)])

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate the pinned visual fixture using synthetic public activity only."""
+"""Regenerate the pinned visual fixtures:  synthetic public activity and the static How The Fleet Works page."""
 
 import importlib.util
 import sys
@@ -51,5 +51,24 @@ days = [
 rendered = digest.build_html(
     days, datetime(2026, 10, 28, 18, tzinfo=UTC), ZoneInfo("America/Chicago"), "https://example.com"
 )
-rendered = rendered.replace("<head>\n", '<head>\n  <base href="/" />\n', 1)
-(ROOT / "visual-tests/tests/fixtures/digest-2day.html").write_text(rendered)
+
+
+def offline(page: str) -> str:
+    """Serve from the repo root and drop the web-font links.
+
+    serve-repo.ts aborts every external subresource and counts each abort as
+    a page error, so the fixtures carry no Google Fonts request;  the pages
+    render with the fallback stack, as CI's Chromium would without network.
+    """
+    page = page.replace("<head>\n", '<head>\n  <base href="/" />\n', 1)
+    kept = [
+        line
+        for line in page.split("\n")
+        if "fonts.googleapis.com" not in line and "fonts.gstatic.com" not in line
+    ]
+    return "\n".join(kept)
+
+
+fixtures = ROOT / "visual-tests/tests/fixtures"
+(fixtures / "digest-2day.html").write_text(offline(rendered))
+(fixtures / "how-the-fleet-works.html").write_text(offline(digest.build_how_page_html()))

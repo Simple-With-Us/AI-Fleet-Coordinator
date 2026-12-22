@@ -47,6 +47,7 @@ from zoneinfo import ZoneInfo
 
 # Allow `python3 scripts/build-fleet-daily-digest.py` from repo root
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import how_the_fleet_works as how_page
 from ics_utils import ics_escape, join_ics
 from public_activity_repos import DEFAULT_FLEET_OWNER, PUBLIC_REPOS, select_public_repos
 
@@ -1223,12 +1224,13 @@ def logo_file(slug: str) -> str:
     return ""
 
 
-def agent_icons_html(agents: list[str]) -> str:
+def agent_icons_html(agents: list[str], *, eager: bool = False) -> str:
     """White-tile logo chips; title attribute keeps accessible name."""
     if not agents:
         return ""
     parts: list[str] = []
     labels: list[str] = []
+    loading = "eager" if eager else "lazy"
     for slug in agents:
         label = _agent_label(slug)
         labels.append(label)
@@ -1240,7 +1242,7 @@ def agent_icons_html(agents: list[str]) -> str:
         src = html.escape(f"agent-logos/{filename}")
         parts.append(
             f'<span class="agent" title="{lab}">'
-            f'<img src="{src}" alt="{lab}" width="14" height="14" loading="lazy" decoding="async" />'
+            f'<img src="{src}" alt="{lab}" width="14" height="14" loading="{loading}" decoding="async" />'
             f"</span>"
         )
     aria = html.escape(", ".join(labels))
@@ -1403,6 +1405,199 @@ def build_markdown(days: list[DayBucket], generated: datetime, tz: ZoneInfo, bas
     return "\n".join(lines).rstrip() + "\n"
 
 
+# The Activity page and the How The Fleet Works page share one shell:  these
+# head links, this CSS, this header and the footer's page links.  A page one
+# folder down passes root="../" so its favicon resolves.
+SITE_SHARED_CSS = """    :root {
+      color-scheme: only light;
+      --bg: #fafafa;
+      --subtle: #f1f1f3;
+      --card: #ffffff;
+      --text: #141417;
+      --muted: #52525b;
+      --accent: #18181b;
+      --link: #2563eb;
+      --border: #e4e4e7;
+      --st: #2563eb;
+      --ct: #7c3aed;
+      --um: #c2410c;
+      --dd: #b45309;
+      --ps: #be123c;
+      --ar: #047857;
+      --cl: #4f46e5;
+      --shared: #0f766e;
+      --fleet: #475569;
+      --bf: #0369a1;
+      --hh: #92400e;
+      --clutch: #0e7490;
+      --cc: #0f766e;
+      --fl: #155e75;
+      --swu: #4b5563;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Lato", ui-sans-serif, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      border-bottom: 1px solid var(--border);
+      background: rgb(250 250 250 / 95%);
+      backdrop-filter: blur(12px);
+    }
+    .site-frame { max-width: 64rem; margin-inline: auto; padding-inline: 1rem; }
+    .site-header-inner { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 4rem; }
+    .site-brand {
+      color: var(--text);
+      font-size: clamp(1.35rem, 6vw, 2.05rem);
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      font-weight: 700;
+    }
+    .site-brand:not(:hover), .site-nav a:not(:hover) { text-decoration-color: transparent; }
+    .site-nav { display: flex; align-items: center; gap: 0.25rem; }
+    .site-nav a, .site-menu summary {
+      display: inline-flex;
+      min-height: 44px;
+      align-items: center;
+      padding: 0 0.75rem;
+      border-radius: 8px;
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+    .site-nav a:hover, .site-nav [aria-current], .site-menu summary:hover {
+      background: var(--subtle);
+      color: var(--text);
+    }
+    .site-nav [aria-current] { font-weight: 700; }
+    .desktop-nav { display: none; }
+    .site-menu { position: relative; flex: none; }
+    .site-menu summary { cursor: pointer; list-style: none; }
+    .site-menu summary::-webkit-details-marker { display: none; }
+    .site-menu[open] .site-nav {
+      position: absolute;
+      top: calc(100% + 0.35rem);
+      right: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      width: min(14rem, calc(100vw - 2rem));
+      padding: 0.25rem;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgb(15 23 42 / 8%);
+    }
+    .site-menu summary:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
+    .skip-link { position: absolute; clip-path: inset(50%); }
+    .skip-link:focus { z-index: 20; top: 0.5rem; left: 1rem; clip-path: none; background: var(--card); padding: 0.5rem; }
+    .activity-main { padding-block: 2rem 3rem; scroll-margin-top: 5rem; }
+    .eyebrow { color: #71717a; font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; margin: 0 0 0.5rem; }
+    @media (min-width: 768px) {
+      .site-frame { padding-inline: 1.5rem; }
+      .site-header-inner { min-height: 4.25rem; }
+      .site-brand { font-size: 2.35rem; }
+      .desktop-nav { display: flex; }
+      .site-menu { display: none; }
+      .activity-main { padding-top: 2.5rem; }
+    }
+    h1 { font-size: clamp(1.875rem, 4vw, 2.5rem); margin: 0 0 0.35rem; letter-spacing: -0.03em; line-height: 1.15; }
+    h2 { font-size: 1.2rem; margin: 0 0 0.35rem; color: var(--accent); }
+    h3 { font-size: 0.8rem; margin: 1rem 0 0.4rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+    .lede { color: var(--muted); margin: 0 0 2rem; }
+    .links { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; margin-bottom: 1.75rem; font-size: 0.95rem; }
+    a { color: var(--link); text-decoration: underline; }
+    a:hover { text-decoration-thickness: 2px; }
+    a:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 2px; }
+    .site-pages { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0.75rem 0 0; font-size: 0.9rem; }
+    .site-pages [aria-current] { color: var(--text); font-weight: 700; text-decoration-color: transparent; }"""
+
+
+def site_head_links(root: str = "") -> str:
+    return (
+        '  <link rel="preconnect" href="https://fonts.googleapis.com" />\n'
+        '  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />\n'
+        '  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&amp;display=swap" />\n'
+        f'  <link rel="icon" type="image/png" href="{root}agent-logos/app-afc.png" />\n'
+        f'  <link rel="icon" type="image/webp" href="{root}agent-logos/app-afc-dark.webp" media="(prefers-color-scheme: dark)" />'
+    )
+
+
+def site_nav_links(*, activity_current: bool) -> str:
+    # Mirror Personal-Site's primary navigation and light editorial tokens.
+    # Keep URLs canonical so the same generated page works on either host.
+    current = ' aria-current="page"' if activity_current else ""
+    return (
+        '<a href="https://jays.services/">Home</a>'
+        '<a href="https://jays.services/#about">About</a>'
+        '<a href="https://jays.services/#work">Work</a>'
+        '<a href="https://jays.services/#apps">Apps</a>'
+        f'<a href="https://activity.jays.services/"{current}>Activity</a>'
+    )
+
+
+def site_header_html(*, activity_current: bool, main_id: str = "activity-main") -> str:
+    nav_links = site_nav_links(activity_current=activity_current)
+    return f"""  <a class="skip-link" href="#{main_id}">Skip to Content</a>
+  <header class="site-header">
+    <div class="site-frame site-header-inner">
+      <a class="site-brand" href="https://jays.services/">Jay Wedgeworth</a>
+      <nav class="site-nav desktop-nav" aria-label="Primary">{nav_links}</nav>
+      <details class="site-menu">
+        <summary>Menu</summary>
+        <nav class="site-nav" aria-label="Primary">{nav_links}</nav>
+      </details>
+    </div>
+  </header>"""
+
+
+def site_pages_html(root: str, *, current: str) -> str:
+    """Footer links between the site's own pages (relative, so either host works)."""
+    pages = (("activity", "", "Activity"), ("how", f"{how_page.PAGE_DIR}/", how_page.PAGE_TITLE))
+    links = []
+    for key, path, label in pages:
+        mark = ' aria-current="page"' if key == current else ""
+        href = f"{root}{path}" or "./"
+        links.append(f'<a href="{href}"{mark}>{html.escape(label)}</a>')
+    return f'<nav class="site-pages" aria-label="Site pages">{"".join(links)}</nav>'
+
+
+def build_how_page_html() -> str:
+    """The How The Fleet Works page, in the Activity page's shell."""
+    root = "../"
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light" />
+  <title>{html.escape(how_page.PAGE_TITLE)} | Jay Wedgeworth</title>
+  <meta name="description" content="How the AI coding agents behind the activity log are woken, routed and kept in line." />
+{site_head_links(root)}
+  <style>
+{SITE_SHARED_CSS}
+    footer {{ margin-top: 2rem; color: var(--muted); font-size: 0.85rem; }}
+{how_page.PAGE_CSS}
+  </style>
+</head>
+<body>
+{site_header_html(activity_current=False, main_id="how-main")}
+  <main class="site-frame activity-main how" id="how-main" tabindex="-1">
+{how_page.main_html()}
+  <footer>
+    {site_pages_html(root, current="how")}
+  </footer>
+  </main>
+</body>
+</html>
+"""
+
+
 def _format_day_heading(d: date) -> str:
     """Human day heading, e.g. 'August 10, 2026' (no leading zero on day)."""
     return f"{d.strftime('%B')} {d.day}, {d.year}"
@@ -1443,11 +1638,13 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
         url: str = "",
         extra_agents: list[str] | None = None,
         state_note: str = "",
+        eager_logos: bool = False,
     ) -> str:
         title_agents, clean = extract_agents_and_clean(title_raw, repo)
         agents = _dedupe_slugs(title_agents + [str(s) for s in (extra_agents or []) if s])
         short, css = repo_badge(repo)
-        icons = agent_icons_html(agents)
+        icons = agent_icons_html(agents, eager=eager_logos)
+        loading = "eager" if eager_logos else "lazy"
         title_t = esc(clean)
         app_icon = REPO_APP_ICON.get(repo)
         if app_icon:
@@ -1455,7 +1652,7 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
             repo_html = (
                 f'<span class="repo repo-with-icon repo-icon-only {esc(css)}" title="{esc(repo)}">'
                 f'<img class="repo-app-icon" src="{esc(app_icon)}" alt="{esc(repo)}" '
-                f'width="16" height="16" loading="lazy" decoding="async" /></span>'
+                f'width="16" height="16" loading="{loading}" decoding="async" /></span>'
             )
         else:
             repo_html = f'<span class="repo {esc(css)}" title="{esc(repo)}">{esc(short)}</span>'
@@ -1471,34 +1668,36 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
         body = f'<span class="item-body">{mid}{title_t}{state_html}</span>'
         return f"<li>{lead}{body}</li>"
 
+    def list_block(title: str, items: list[dict[str, Any]], kind: str, *, eager_logos: bool) -> str:
+        if not items:
+            return ""
+        rows = [
+            item_row(
+                str(p.get("repo") or ""),
+                str(p.get("title") or ""),
+                number=p.get("number"),
+                identifier=str(p.get("identifier") or ""),
+                url=str(p.get("url") or ""),
+                extra_agents=p.get("agents"),
+                state_note=_issue_state_note(p) if kind == "closed" else "",
+                eager_logos=eager_logos,
+            )
+            for p in items
+        ]
+        return f'<h3>{esc(title)}</h3><ul class="{kind}">' + "".join(rows) + "</ul>"
+
     sections: list[str] = []
     first = True
     for day in days:
         if day.is_empty():
             continue
-        blocks: list[str] = []
-
-        def list_block(title: str, items: list[dict[str, Any]], kind: str) -> None:
-            if not items:
-                return
-            lis = [
-                item_row(
-                    str(p.get("repo") or ""),
-                    str(p.get("title") or ""),
-                    number=p.get("number"),
-                    identifier=str(p.get("identifier") or ""),
-                    url=str(p.get("url") or ""),
-                    extra_agents=p.get("agents"),
-                    state_note=_issue_state_note(p) if kind == "closed" else "",
-                )
-                for p in items
-            ]
-            blocks.append(f'<h3>{esc(title)}</h3><ul class="{kind}">' + "".join(lis) + "</ul>")
-
-        list_block("Merged PRs", day.merged_prs, "prs")
-        list_block("Issues closed", day.issues_closed, "closed")
-        list_block("Issues opened", day.issues_opened, "opened")
-
+        # Start the expanded day's image requests before the reader scrolls.
+        # Dates behind a disclosure still defer their row images.
+        blocks = (
+            list_block("Merged PRs", day.merged_prs, "prs", eager_logos=first),
+            list_block("Issues closed", day.issues_closed, "closed", eager_logos=first),
+            list_block("Issues opened", day.issues_opened, "opened", eager_logos=first),
+        )
         day_label = esc(_format_day_heading(day.day))
         if first:
             first = False
@@ -1526,63 +1725,17 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="light" />
-  <title>Jay's Daily Log</title>
-  <link rel="icon" type="image/png" href="agent-logos/app-afc.png" />
-  <link rel="icon" type="image/webp" href="agent-logos/app-afc-dark.webp" media="(prefers-color-scheme: dark)" />
+  <title>Activity | Jay Wedgeworth</title>
+{site_head_links()}
   <style>
-    :root {{
-      color-scheme: only light;
-      --bg: #f4f6f9;
-      --card: #ffffff;
-      --text: #1a2332;
-      --muted: #5b6b82;
-      --accent: #0f766e;
-      --link: #0369a1;
-      --border: #e2e8f0;
-      --st: #2563eb;
-      --ct: #7c3aed;
-      --um: #c2410c;
-      --dd: #b45309;
-      --ps: #be123c;
-      --ar: #047857;
-      --cl: #4f46e5;
-      --shared: #0f766e;
-      --fleet: #475569;
-      --bf: #0369a1;
-      --hh: #92400e;
-      --clutch: #0e7490;
-      --cc: #0f766e;
-      --fl: #155e75;
-      --swu: #4b5563;
-    }}
-    * {{ box-sizing: border-box; }}
-    body {{
-      margin: 0;
-      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
-      padding: 1.5rem clamp(1rem, 4vw, 2.5rem) 3rem;
-      max-width: 54rem;
-      margin-inline: auto;
-    }}
-    h1 {{ font-size: 1.6rem; margin: 0 0 0.35rem; letter-spacing: -0.02em; color: #0f172a; }}
-    h2 {{ font-size: 1.2rem; margin: 0 0 0.35rem; color: var(--accent); }}
-    h3 {{ font-size: 0.8rem; margin: 1rem 0 0.4rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }}
-    .lede {{ color: var(--muted); margin: 0 0 2rem; }}
-    .links {{ display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; margin-bottom: 1.75rem; font-size: 0.95rem; }}
-    a {{ color: var(--link); text-decoration: underline; }}
-    a:hover {{ text-decoration-thickness: 2px; }}
-    a:focus-visible {{ outline: 2px solid var(--link); outline-offset: 2px; border-radius: 2px; }}
+{SITE_SHARED_CSS}
     .day {{
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 16px;
       padding: 1rem 1.15rem 1.15rem;
       margin-bottom: 1rem;
       box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-      content-visibility: auto;
-      contain-intrinsic-size: auto 40rem;
     }}
     details.day > summary {{ cursor: pointer; }}
     .meta {{ color: var(--muted); font-size: 0.9rem; margin: 0 0 0.5rem; }}
@@ -1598,7 +1751,7 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
       gap: 0.35rem 0.55rem;
       line-height: 1.4;
     }}
-    li:nth-child(even) {{ background: #f8fafc; }}
+    li:nth-child(even) {{ background: var(--bg); }}
     .item-lead {{
       display: inline-flex;
       flex-direction: column;
@@ -1731,6 +1884,9 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
   </style>
 </head>
 <body>
+{site_header_html(activity_current=True)}
+  <main class="site-frame activity-main" id="activity-main" tabindex="-1">
+  <p class="eyebrow">Activity</p>
   <h1>Jay's Daily Log</h1>
   <p class="lede">{created_lede}</p>
   <div class="legend" aria-label="Legend">
@@ -1747,7 +1903,7 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
       </div>
     </div>
   </div>
-  <nav class="links">
+  <nav class="links" aria-label="Activity downloads">
     <a href="{md_href}">Markdown</a>
     <a href="{ics_daily}">ICS - daily</a>
     <a href="{ics_act}">ICS - per commit</a>
@@ -1759,8 +1915,9 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
     shown with platform marks or text badges. Owner/Jay is not badged (not a coding seat). Subscribe
     to the daily ICS in Apple Calendar (Add Subscription Calendar) or Google
     Calendar (From URL).
-
+    {site_pages_html("", current="activity")}
   </footer>
+  </main>
 </body>
 </html>
 """
@@ -1860,10 +2017,14 @@ def main() -> int:
 
     md = build_markdown(days, now, tz, base_url)
     html_doc = build_html(days, now, tz, base_url)
+    how_doc = build_how_page_html()
     ics_body = build_daily_ics(days, now, base_url)
 
     (site_out / "digest.md").write_text(md, encoding="utf-8")
     (site_out / "index.html").write_text(html_doc, encoding="utf-8")
+    how_dir = site_out / how_page.PAGE_DIR
+    how_dir.mkdir(parents=True, exist_ok=True)
+    (how_dir / "index.html").write_text(how_doc, encoding="utf-8")
     # GitHub Pages: disable Jekyll so dotted paths / raw ICS serve as-is
     (site_out / ".nojekyll").write_text("", encoding="utf-8")
     ics_out.write_bytes(ics_body.encode("utf-8"))
@@ -1877,7 +2038,9 @@ def main() -> int:
         if logos_dst.exists():
             shutil.rmtree(logos_dst)
         logos_dst.mkdir(parents=True, exist_ok=True)
-        referenced = set(re.findall(r"agent-logos/([A-Za-z0-9][A-Za-z0-9_.-]*)", html_doc))
+        referenced = set(
+            re.findall(r"agent-logos/([A-Za-z0-9][A-Za-z0-9_.-]*)", html_doc + how_doc)
+        )
         for name in sorted(referenced):
             src = logos_src / name
             if src.is_file():
@@ -1894,6 +2057,7 @@ def main() -> int:
     n_days = sum(1 for d in days if not d.is_empty())
     print(f"wrote {site_out / 'index.html'}")
     print(f"wrote {site_out / 'digest.md'}")
+    print(f"wrote {how_dir / 'index.html'}")
     print(f"wrote {ics_out} ({n_days} day events)")
     return 0
 

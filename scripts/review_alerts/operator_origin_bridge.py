@@ -29,15 +29,25 @@ class RegistryOriginBinder:
         def history(principal):
             if principal != seat:
                 raise Held("seat-changed")
-            resolved = self.registry_call(
-                "resolve", dict(platform=platform, letter=row.get("origin_letter_claim"))
-            )
-            if (
-                not isinstance(resolved, dict)
-                or "error" in resolved
-                or resolved.get("found") is not True
-            ):
+            # AFC-971:  the creation row names the generation of the chat that opened the PR, so
+            # the resolve asks for exactly that row.  Without it a pair with two live generations
+            # answers ambiguous and never binds.  A malformed claim sends none;  bind_creation
+            # refuses such a row anyway (no-native-origin).
+            request = dict(platform=platform, letter=row.get("origin_letter_claim"))
+            generation = row.get("origin_generation_claim")
+            if type(generation) is int and generation >= 1:
+                request["generation"] = generation
+            resolved = self.registry_call("resolve", request)
+            if not isinstance(resolved, dict) or "error" in resolved:
+                # The registry could not answer:  transient, held and retried next cycle.
                 raise Held("resolve-unavailable")
+            if resolved.get("found") is not True:
+                if resolved.get("ambiguous") is True:
+                    raise Held("origin-not-uniquely-live")
+                # The registry answered, and no open row holds that letter and generation:  the
+                # chat that opened the PR is closed, dormant or not registered.  A hold of its own,
+                # told apart from a registry that could not answer (`resolve-unavailable`).
+                raise Held("origin-closed")
             # Never allow returned metadata to override the queried namespace.
             if resolved.get("platform", platform) != platform:
                 raise Held("platform-mismatch")

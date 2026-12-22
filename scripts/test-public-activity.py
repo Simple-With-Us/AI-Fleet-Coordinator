@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import contextlib
+import html
 import importlib.util
 import io
 import json
@@ -13,12 +14,15 @@ import sys
 import tempfile
 import unittest
 import urllib.error
+import urllib.parse
 from datetime import UTC, date, datetime
+from html.parser import HTMLParser
 from pathlib import Path
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import how_the_fleet_works as how_page
 from public_activity_repos import (
     DEFAULT_FLEET_OWNER,
     HISTORICAL_PUBLIC_REPO_ALIASES,
@@ -103,6 +107,34 @@ class PublicActivityTests(unittest.TestCase):
             self.assertNotIn("FLEET_REPOS:", workflow)
         self.assertEqual(digest.DEFAULT_REPOS, PUBLIC_REPOS)
         self.assertEqual(agent_calendar.DEFAULT_REPOS, PUBLIC_REPOS)
+
+    def test_expanded_activity_loads_repo_and_agent_logos_without_scrolling(self) -> None:
+        def item(repo: str, number: int) -> dict[str, object]:
+            return {
+                "repo": repo,
+                "number": number,
+                "title": "[ECHO] Activity row",
+                "url": f"https://github.com/Simple-With-Us/{repo}/pull/{number}",
+            }
+
+        newest = date(2026, 12, 21)
+        previous = date(2026, 12, 20)
+        page = digest.build_html(
+            [
+                digest.DayBucket(day=newest, merged_prs=[item("Personal-Site", 325)]),
+                digest.DayBucket(day=previous, merged_prs=[item("Simple-With-Us", 129)]),
+            ],
+            datetime(2026, 12, 21, 20, tzinfo=UTC),
+            ZoneInfo("America/Chicago"),
+            "https://example.com",
+        )
+        current = page.split(f'<section class="day" id="{newest}">', 1)[1].split("</section>")[0]
+        history = page.split(f'<details class="day" id="{previous}">', 1)[1].split("</details>")[0]
+        for filename in ("app-ps.png", "instinct.png"):
+            self.assertRegex(current, rf'<img[^>]+/{re.escape(filename)}"[^>]+loading="eager"')
+        for filename in ("app-swu.png", "instinct.png"):
+            self.assertRegex(history, rf'<img[^>]+/{re.escape(filename)}"[^>]+loading="lazy"')
+        self.assertNotIn("content-visibility: auto", page)
 
     def test_live_seats_render_attribution_without_missing_marks(self) -> None:
         registry = json.loads((Path(__file__).resolve().parents[1] / "fleet-apps.json").read_text())
@@ -249,6 +281,7 @@ class PublicActivityTests(unittest.TestCase):
             "calendar/agent-activity.ics",
             "site/calendar/daily-digest.ics",
             "site/calendar/agent-activity.ics",
+            "site/how-the-fleet-works/index.html",
         )
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -345,7 +378,7 @@ class PublicActivityTests(unittest.TestCase):
         self.assertIn(pr["url"], rendered[0])
         self.assertIn(pr["url"], rendered[1])
 
-    def test_html_day_cards_use_content_visibility_and_details_for_older_days(self) -> None:
+    def test_html_day_cards_use_native_details_for_older_days(self) -> None:
         days = [
             digest.DayBucket(
                 day=date(2026, 9, 27),
@@ -378,7 +411,6 @@ class PublicActivityTests(unittest.TestCase):
             ZoneInfo("America/Chicago"),
             "https://example.com",
         )
-        self.assertIn("content-visibility", rendered)
         self.assertIn("<details", rendered)
         # newest day stays a plain expanded section; older days collapse
         self.assertIn('<section class="day"', rendered)
@@ -395,6 +427,35 @@ class PublicActivityTests(unittest.TestCase):
         self.assertIn("color-scheme: only light", rendered)
         self.assertNotIn("@media (prefers-color-scheme", rendered)
         self.assertNotIn("text-decoration: none", rendered)
+
+    def test_shared_site_navigation_preserves_activity_downloads(self) -> None:
+        rendered = digest.build_html(
+            [],
+            datetime(2026, 9, 27, tzinfo=UTC),
+            ZoneInfo("America/Chicago"),
+            "https://example.com",
+        )
+        for path, label in (
+            ("/", "Home"),
+            ("/#about", "About"),
+            ("/#work", "Work"),
+            ("/#apps", "Apps"),
+        ):
+            self.assertEqual(
+                rendered.count(f'<a href="https://jays.services{path}">{label}</a>'), 2
+            )
+        self.assertEqual(
+            rendered.count(
+                '<a href="https://activity.jays.services/" aria-current="page">Activity</a>'
+            ),
+            2,
+        )
+        self.assertIn('<details class="site-menu">', rendered)
+        self.assertIn('href="#activity-main"', rendered)
+        self.assertIn('aria-label="Activity downloads"', rendered)
+        self.assertIn(">Markdown</a>", rendered)
+        self.assertIn(">ICS - daily</a>", rendered)
+        self.assertIn(">ICS - per commit</a>", rendered)
 
     def test_refreshed_seat_and_clutch_logos_resolve(self) -> None:
         for slug in (
@@ -1144,6 +1205,173 @@ class PublicActivityTests(unittest.TestCase):
             r"(?m)^\s*LINEAR_APP_CLIENT_SECRET:\s*\$\{\{\s*env\.LINEAR_APP_CLIENT_SECRET\s*\}\}\s*$",
         )
         self.assertNotIn("LINEAR_API_KEY:", digest_steps[0])
+
+
+class _PageText(HTMLParser):
+    """Every text node, attribute value and comment, outside <style>."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.data: list[str] = []
+        self.urls: list[str] = []
+        self._in_style = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._in_style = tag == "style"
+        for name, value in attrs:
+            if value is None:
+                continue
+            self.parts.append(value)
+            if name in {"href", "src"}:
+                self.urls.append(value)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "style":
+            self._in_style = False
+
+    def handle_data(self, data: str) -> None:
+        if not self._in_style:
+            self.parts.append(data)
+            self.data.append(data)
+
+    def handle_comment(self, data: str) -> None:
+        self.parts.append(data)
+
+
+# Classes of private inventory the public page must never carry.  These are
+# shapes, not a list of the fleet's own names, so the test itself leaks nothing.
+_KEEP_OUT = {
+    "ipv4 address": re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b"),
+    "file path": re.compile(r"(?:^|[\s(\"'])(?:~/|/(?:home|Users|mnt|opt|var|etc|tmp|srv|root)/)"),
+    "environment variable": re.compile(r"\b[A-Z][A-Z0-9]*_[A-Z0-9_]{2,}\b"),
+    "email address": re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"),
+    "long hex identifier": re.compile(r"\b[0-9a-fA-F]{12,}\b"),
+    "uuid": re.compile(
+        r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.IGNORECASE
+    ),
+    "ticket id other than the ABC-123 example": re.compile(r"\b(?!ABC-123\b)[A-Z]{2,6}-\d+\b"),
+    "pull request number": re.compile(r"(?:#|PR\s?)\d{2,}\b"),
+    "port number": re.compile(r":\d{2,5}\b"),
+    "FLEET as an acronym": re.compile(r"\bFLEET\b"),
+    "host or network layout": re.compile(
+        r"\bssh\b|\bsockets?\b|localhost|\.local\b|tailnet|\.ts\.net|\bmac laptop\b|"
+        # `--resume` is allowed: the page shows the generic resume command with placeholders.
+        r"\blinux server\b|\bheadless\b",
+        re.IGNORECASE,
+    ),
+}
+_PUBLIC_URL_HOSTS = {
+    "jays.services",
+    "activity.jays.services",
+    "fonts.googleapis.com",
+    "fonts.gstatic.com",
+}
+
+
+class HowTheFleetWorksPageTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.page = digest.build_how_page_html()
+        self.activity = digest.build_html(
+            [],
+            datetime(2026, 9, 27, tzinfo=UTC),
+            ZoneInfo("America/Chicago"),
+            "https://example.com",
+        )
+
+    def test_page_uses_the_shared_header_and_reaches_activity(self) -> None:
+        self.assertIn('<header class="site-header">', self.page)
+        self.assertIn('<details class="site-menu">', self.page)
+        self.assertIn(digest.SITE_SHARED_CSS, self.page)
+        self.assertIn(digest.SITE_SHARED_CSS, self.activity)
+        for path, label in (
+            ("/", "Home"),
+            ("/#about", "About"),
+            ("/#work", "Work"),
+            ("/#apps", "Apps"),
+        ):
+            self.assertEqual(
+                self.page.count(f'<a href="https://jays.services{path}">{label}</a>'), 2
+            )
+        # Activity is linked from the header, but it is not the current page here.
+        self.assertEqual(
+            self.page.count('<a href="https://activity.jays.services/">Activity</a>'), 2
+        )
+        self.assertNotIn('aria-current="page">Activity</a>', self.page.split("<footer>")[0])
+        self.assertIn('href="#how-main"', self.page)
+        self.assertIn('id="how-main"', self.page)
+        self.assertIn('<a href="../">Activity</a>', self.page)
+        self.assertIn('href="../agent-logos/app-afc.png"', self.page)
+        for filename in re.findall(r'(?:src|href)="\.\./agent-logos/([^"<>]+)"', self.page):
+            self.assertTrue((digest.LOGO_DIR / filename).is_file(), filename)
+
+    def test_activity_footer_links_to_the_page(self) -> None:
+        footer = self.activity.split("<footer>", 1)[1].split("</footer>", 1)[0]
+        self.assertIn('<a href="how-the-fleet-works/">How The Fleet Works</a>', footer)
+        self.assertIn('<a href="./" aria-current="page">Activity</a>', footer)
+
+    def test_page_carries_the_key_sections(self) -> None:
+        for heading in (
+            "How The Fleet Works",
+            "Events Start The Work, Not Timers",
+            "How A Wake Travels",
+            "Inside The Operator",
+            "The Pick: First Rule That Matches Wins",
+            "Single-Threaded Assistants And Bots",
+            "Polling Is A Backup Only",
+            "Session Identity: Every Chat Has A Name",
+            "Life Of A Task",
+            "Guardrails",
+            "Apple Notes: What The Owner Reads",
+            "Shared Memory: A Self-Hosted Fleet RAG",
+            "Operating Principles",
+        ):
+            with self.subTest(heading=heading):
+                self.assertRegex(
+                    self.page,
+                    rf"<h[12][^>]*>{re.escape(html.escape(heading, quote=False))}</h[12]>",
+                )
+        for phrase in (
+            "A wake is a short message sent into an agent's existing chat by code instead of a person.",
+            "Pointer, not body.",
+            "web endpoint",
+            "an email to it is how they are woken",
+            "never to keep the poll",
+            "none goes through chat",
+            # A receipt records the hand-off, not that the agent finished.
+            "not that the agent finished",
+            "claude --resume &lt;session&gt; -p &quot;&lt;wake text&gt;&quot;",
+        ):
+            self.assertIn(phrase, self.page)
+        for anchor, _label in how_page.SECTIONS:
+            self.assertIn(f'id="{anchor}"', self.page)
+            self.assertIn(f'href="#{anchor}"', self.page)
+
+    def test_page_is_static_light_and_gapped(self) -> None:
+        self.assertNotIn("<script", self.page)
+        self.assertIn("color-scheme: only light", self.page)
+        self.assertNotIn("@media (prefers-color-scheme", self.page)
+        self.assertNotIn("{G}", self.page)
+        self.assertIn(".\u00a0 ", self.page)
+        prose = _PageText()
+        prose.feed(self.page)
+        # Text nodes joined as rendered, so a gap after </strong> is checked too.
+        text = "".join(prose.data)
+        self.assertIsNone(re.search(r"[a-z][.!?] +[A-Z]", text), "sentence without the U+00A0 gap")
+
+    def test_page_text_has_no_private_inventory(self) -> None:
+        parsed = _PageText()
+        parsed.feed(self.page)
+        text = "\n".join(parsed.parts)
+        for name, pattern in _KEEP_OUT.items():
+            with self.subTest(keep_out=name):
+                self.assertIsNone(pattern.search(text), f"{name}: {pattern.search(text)}")
+        for url in parsed.urls:
+            with self.subTest(url=url):
+                if url.startswith(("#", "../")):
+                    continue
+                host = urllib.parse.urlsplit(url).hostname
+                self.assertIn(host, _PUBLIC_URL_HOSTS)
 
 
 if __name__ == "__main__":
