@@ -471,7 +471,7 @@ def mark_surfaced(root: str, seat: str, upto: int) -> int:
 # --------------------------------------------------------------------------------------------
 
 
-def wake_item(view: Mapping[str, Any]) -> dict[str, Any]:
+def wake_item(view: Mapping[str, Any], now: float | None = None) -> dict[str, Any]:
     """One wake of the wakes view.  A wake the one wake router accepted also carries
     `receipt_awaited` while its outcome is still to be read, and once it has one, the receipt
     fields its outcome row kept (wakes.outcome_fields, read back under the same shapes)."""
@@ -493,6 +493,12 @@ def wake_item(view: Mapping[str, Any]) -> dict[str, Any]:
         item.update(W.outcome_fields(view))
     elif view.get("state") == "done" and view.get("receipt_awaited") is True:
         item["receipt_awaited"] = True
+        # AFC-971:  the router holds it for review, and since when.
+        since = view.get("router_held_since")
+        if view.get("router_held") is True and isinstance(since, (int, float)):
+            item["router_held"] = True
+            at = time.time() if now is None else now
+            item["router_held_seconds"] = max(0, int(at - since))
     not_woken = own_tags_not_woken(view)
     if not_woken:
         item["own_tags_not_woken"] = not_woken
@@ -544,7 +550,7 @@ def wakes_view(
         "total": len(rows),
         "by_state": dict(sorted(by_state.items())),
         "outcomes": outcomes,
-        "items": [wake_item(v) for v in (rows[-limit:] if limit else [])],
+        "items": [wake_item(v, now) for v in (rows[-limit:] if limit else [])],
     }
     # One chat's tags of two or more siblings in one post (AFC-972):  the wakes in this window that
     # woke one sibling and named another they did not wake.  Present only when there are some.
@@ -559,16 +565,28 @@ def held_back_view(
 ) -> dict[str, Any]:
     paths = seat_paths(root, seat)
     _check_private(HELD.path_for(paths), "held-back file")
+    now = time.time() if now is None else now
     data = HELD.load(paths)
     entries = data["overflow"] + data["records"]
-    summary = HELD.summary(paths, time.time() if now is None else now)
+    summary = HELD.summary(paths, now)
     return {
         "seat": seat,
         "count": len(entries),
         "lost": int(summary.get("evicted") or 0),
         "reasons": summary.get("reasons") or {},
         "items": [HELD.item(e) for e in entries[: max(0, limit)]],
+        # AFC-971:  wakes the router holds for review, oldest first, with the age of each hold.
+        # They ran and wait at the router;  they are not held-back messages and are not counted
+        # in `count`.
+        "router_held": router_held(root, seat, now=now),
     }
+
+
+def router_held(root: str, seat: str, *, now: float | None = None) -> list[dict[str, Any]]:
+    """The seat's wakes the router holds for review right now (wakes.router_held_wakes)."""
+    paths = seat_paths(root, seat)
+    views = W.Ledger(_private(paths.wakes, "wake ledger")).wakes()
+    return W.router_held_wakes(views, time.time() if now is None else now)
 
 
 def clear_held(root: str, seat: str, message_id: int) -> int:
@@ -704,6 +722,11 @@ def status_view(root: str, seat: str, *, now: float | None = None) -> dict[str, 
         # and how many wakes of any age whose `done` row says they went to the router
         # (`receipt_awaited`) still await its receipt (wakes.outcome_counts).
         "wake_outcomes_24h": wakes["outcomes"],
+        # AFC-971:  how many wakes the router holds for review now, and the oldest hold's age.
+        "router_held": {
+            "count": len(held["router_held"]),
+            "oldest_seconds": held["router_held"][0]["held_seconds"] if held["router_held"] else None,
+        },
         "leases": leases,
         "nudges_pending": sum(
             1 for i in nudges["items"] if i.get("status") in ("pending", "unknown", "dispatching")
