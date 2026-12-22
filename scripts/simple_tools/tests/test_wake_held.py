@@ -406,7 +406,9 @@ class Take(_Held):
         self.drain(router)
         self.assertEqual(self.delivered, [])
         (pointer,) = router.held_wakes()
-        self.assertEqual((pointer["wake_id"], pointer["assigned"]), ("w-1", True))
+        # A try held it again, so the take no longer holds it, and the listing says so.
+        self.assertEqual((pointer["wake_id"], pointer["assigned"]), ("w-1", False))
+        self.assertEqual(WR.read_held(self.state, self.clock.now), [pointer])
         # Another live chat of the seat can take it then.
         self.assertEqual(router.take_held("w-1", SID_A), {"taken": True, "also": 0})
         self.drain(router)
@@ -431,6 +433,156 @@ class Take(_Held):
         self.assertEqual((pick.target.session_id, pick.picked, pick.reason), (SID_B, "assigned", "taken"))
         self.assertEqual(self.saved(), before)
         self.assertFalse((self.state / "topics.json").exists())
+
+
+class OneTakePerWake(_Held):
+    """A take never undoes another chat's take, nor a person's assignment (review of PR 3241,
+    findings 2 and 3)."""
+
+    def refused(self, router: WR.Router, session: str, code: str, wake_id: str = "w-1") -> None:
+        self.assertEqual(router.take_held(wake_id, session), {"taken": False, "code": code})
+
+    def test_the_new_codes_are_take_codes_and_code_shaped(self) -> None:
+        for code in (WR.TAKE_PERSON_ASSIGNED, WR.TAKE_ALREADY_TAKEN):
+            with self.subTest(code=code):
+                self.assertIn(code, WR.TAKE_CODES)
+                self.assertRegex(code, r"^[a-z]+(-[a-z]+)*$")
+
+    def test_a_second_chat_cannot_take_a_wake_another_chat_took(self) -> None:
+        router = self.taking()
+        self.hold(router)
+        self.assertEqual(router.take_held("w-1", SID_B), {"taken": True, "also": 0})
+        after_first = self.saved()
+        calls = len(self.registry.calls)
+        # Before any worker has run the wake, so the first chat has not had it yet.
+        self.refused(router, SID_A, WR.TAKE_ALREADY_TAKEN)
+        self.assertEqual(self.saved(), after_first)
+        self.assertEqual(len(self.registry.calls), calls, "refused before the registry is read")
+        (pointer,) = WR.read_held(self.state, self.clock.now)
+        self.assertIs(pointer["assigned"], True)
+        self.assertNotIn(SID_B, json.dumps(pointer))
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_B, "w-1")])
+        self.assertEqual(self.done()["reason"], "taken")
+        self.assertIn("held-take-refused:" + WR.TAKE_ALREADY_TAKEN, self.stderr.getvalue())
+
+    def test_the_same_chat_asking_again_is_not_refused(self) -> None:
+        router = self.taking()
+        self.hold(router)
+        self.assertEqual(router.take_held("w-1", SID_B), {"taken": True, "also": 0})
+        self.assertEqual(router.take_held("w-1", SID_B), {"taken": True, "also": 0})
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_B, "w-1")])
+
+    def test_a_take_never_replaces_a_persons_assignment_to_a_chat_not_live_yet(self) -> None:
+        router = self.taking()
+        self.hold(router)
+        router._assign_held(WR._topic_key(TOPIC), SID_C)  # a person named Claude CC, not live
+        self.drain(router)
+        self.assertEqual(self.delivered, [])
+        before = self.saved()
+        (pointer,) = WR.read_held(self.state, self.clock.now)
+        self.assertIs(pointer["assigned"], True)
+        calls = len(self.registry.calls)
+        self.refused(router, SID_B, WR.TAKE_PERSON_ASSIGNED)
+        self.assertEqual(self.saved(), before)
+        self.assertEqual(len(self.registry.calls), calls, "refused before the registry is read")
+        self.assertNotIn(SID_C, self.stderr.getvalue())
+        # The chat the person named comes alive, and the wake goes there as the person said.
+        self.registry.rows.append(row(SID_C, "CC", "Three"))
+        self.clock.now += max(WR.ROUTER_DEFAULTS["retry_backoff"])
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_C, "w-1")])
+        self.assertEqual((self.done()["picked"], self.done()["reason"]), ("assigned", "assigned"))
+
+    def test_a_person_naming_a_chat_after_a_take_is_not_undone_by_another_take(self) -> None:
+        router = self.taking()
+        self.hold(router)
+        router.take_held("w-1", SID_B)
+        router._assign_held(WR._topic_key(TOPIC), SID_A)  # as a post naming Claude AA does
+        self.refused(router, SID_B, WR.TAKE_PERSON_ASSIGNED)
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_A, "w-1")])
+        self.assertEqual(self.done()["reason"], "assigned")
+
+    def test_a_later_wake_of_the_topic_cannot_carry_a_take_over_a_persons_assignment(self) -> None:
+        # The take assigns every held wake of the topic, so the test is made over all of them.
+        router = self.taking()
+        self.hold(router, "w-1")
+        router._assign_held(WR._topic_key(TOPIC), SID_C)  # a person named Claude CC, not live
+        self.drain(router)
+        self.hold(router, "w-2")  # came after the person's post:  not assigned itself
+        self.assertNotIn("assigned_session", self.saved("w-2"))
+        # The listing reads the topic as the take does, so it does not invite the take either.
+        for listed in (WR.read_held(self.state, self.clock.now), router.held_wakes()):
+            self.assertEqual({p["wake_id"]: p["assigned"] for p in listed}, {"w-1": True, "w-2": True})
+        first, second = self.saved("w-1"), self.saved("w-2")
+        self.refused(router, SID_B, WR.TAKE_PERSON_ASSIGNED, "w-2")
+        self.assertEqual((self.saved("w-1"), self.saved("w-2")), (first, second))
+        # Another topic's held wake is free, and says so.
+        self.hold(router, "w-3", topic="another subject")
+        listed = {p["wake_id"]: p["assigned"] for p in router.held_wakes()}
+        self.assertIs(listed["w-3"], False)
+
+    def test_a_person_naming_the_chat_that_took_it_makes_it_the_persons(self) -> None:
+        router = self.taking()
+        self.hold(router)
+        router.take_held("w-1", SID_B)
+        self.registry.rows = [row(SID_A, "AA", "One")]  # Claude BB goes away
+        self.drain(router)
+        self.assertEqual(WR.held_claim(self.saved()), ("", ""))  # held again:  free to take
+        router._assign_held(WR._topic_key(TOPIC), SID_B)  # then a person names Claude BB
+        self.assertNotIn("taken_by", self.saved())
+        self.assertEqual(WR.held_claim(self.saved()), (WR.TAKE_PERSON_ASSIGNED, SID_B))
+        self.refused(router, SID_A, WR.TAKE_PERSON_ASSIGNED)
+
+    def test_a_later_wake_of_the_topic_cannot_carry_a_take_over_another_take(self) -> None:
+        router = self.taking()
+        self.hold(router, "w-1")
+        self.hold(router, "w-2")
+        # Claude BB took w-1 alone and no try has run since (as when w-2 came after the take).
+        with router._cond:
+            entry = router._entries["w-1"]
+            entry.update(assigned_session=SID_B, taken_by=SID_B, holds=0)
+            router._save(entry)
+        first, second = self.saved("w-1"), self.saved("w-2")
+        listed = {p["wake_id"]: p["assigned"] for p in WR.read_held(self.state, self.clock.now)}
+        self.assertEqual(listed, {"w-1": True, "w-2": True})
+        self.refused(router, SID_A, WR.TAKE_ALREADY_TAKEN, "w-2")
+        self.assertEqual((self.saved("w-1"), self.saved("w-2")), (first, second))
+        # Claude BB itself may take the rest of its topic.
+        self.assertEqual(router.take_held("w-2", SID_B), {"taken": True, "also": 1})
+
+    def test_an_assignment_made_while_the_registry_was_read_is_not_overwritten(self) -> None:
+        router = self.taking()
+        self.hold(router)
+        real = router.pick
+
+        def pick_while_a_person_posts(*args, **kwargs):
+            answer = real(*args, **kwargs)
+            router._assign_held(WR._topic_key(TOPIC), SID_A)  # a post lands meanwhile
+            return answer
+
+        with mock.patch.object(router, "pick", side_effect=pick_while_a_person_posts):
+            self.refused(router, SID_B, WR.TAKE_PERSON_ASSIGNED)
+        saved = self.saved()
+        self.assertEqual(saved["assigned_session"], SID_A)
+        self.assertNotIn("taken_by", saved)
+
+    def test_the_claim_is_read_from_the_record_alone(self) -> None:
+        cases = [
+            ({}, ("", "")),
+            ({"assigned_session": ""}, ("", "")),
+            ({"assigned_session": SID_C}, (WR.TAKE_PERSON_ASSIGNED, SID_C)),
+            ({"assigned_session": SID_C, "taken_by": SID_B}, (WR.TAKE_PERSON_ASSIGNED, SID_C)),
+            ({"assigned_session": SID_B, "taken_by": SID_B, "holds": 0}, (WR.TAKE_ALREADY_TAKEN, SID_B)),
+            ({"assigned_session": SID_B, "taken_by": SID_B}, (WR.TAKE_ALREADY_TAKEN, SID_B)),
+            ({"assigned_session": SID_B, "taken_by": SID_B, "holds": 1}, ("", "")),
+            ({"assigned_session": SID_C, "holds": 4}, (WR.TAKE_PERSON_ASSIGNED, SID_C)),
+        ]
+        for record, want in cases:
+            with self.subTest(record=record):
+                self.assertEqual(WR.held_claim(record), want)
 
 
 class TakeAcrossHosts(_Held):
@@ -635,6 +787,24 @@ class Requests(_Held):
             self.answer(nonce), {"taken": False, "wake_id": "w-1", "code": WR.TAKE_DISABLED}
         )
         self.assertEqual(self.saved(), before)
+
+    def test_a_take_refused_for_a_claim_is_answered_with_its_own_code(self) -> None:
+        router = self.taking()
+        self.hold(router)
+        first = self.ask(session=SID_B)
+        self.assertEqual(router.serve_takes(), 1)
+        self.assertIs(self.answer(first)["taken"], True)
+        second = self.ask(session=SID_A)
+        self.assertEqual(router.serve_takes(), 1)
+        self.assertEqual(
+            self.answer(second), {"taken": False, "wake_id": "w-1", "code": WR.TAKE_ALREADY_TAKEN}
+        )
+        router._assign_held(WR._topic_key(TOPIC), SID_C)  # a person names Claude CC
+        third = self.ask(session=SID_A)
+        self.assertEqual(router.serve_takes(), 1)
+        self.assertEqual(
+            self.answer(third), {"taken": False, "wake_id": "w-1", "code": WR.TAKE_PERSON_ASSIGNED}
+        )
 
     def test_a_request_too_old_or_from_the_future_assigns_nothing(self) -> None:
         router = self.taking()
