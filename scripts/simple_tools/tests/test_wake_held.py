@@ -18,7 +18,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from simple_tools import identity, router_upgrade
+from simple_tools import codex_wake, identity, router_upgrade
 from simple_tools import wake_service as SVC
 from simple_tools.tests.test_wake_router import SID_A, SID_B, SID_C, WR, row
 from simple_tools.tests.test_wake_router import Base as _RouterBase
@@ -125,6 +125,12 @@ class Acceptance(_Held):
         self.assertEqual((told.picked, told.reason), ("assigned", "taken"))
         self.assertEqual(told.link_note, WR.LINK_NOTES["taken"])
         self.assertTrue(WR.link_note_ok(told.link_note))
+        # Codex's last mile refuses a wake whose note it does not know, where the others only
+        # leave the note out:  it takes this one whole.
+        self.assertEqual(
+            codex_wake.cleaned_routing_metadata(told),
+            {"picked": "assigned", "reason": "taken", "link_note": WR.LINK_NOTES["taken"]},
+        )
 
         # Its receipt ends terminal, and nothing is left held or pending.
         receipt = self.done("w-1")

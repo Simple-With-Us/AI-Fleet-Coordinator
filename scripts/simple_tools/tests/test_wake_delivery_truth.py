@@ -571,6 +571,112 @@ class RouterRetry(_RouterBase):
         self.assertEqual(WR.route_answer(crossed), WR.ROUTE_ANSWERED)
 
 
+class RouterThroughTheRealLastMile(_Chat):
+    """The same boundary with nothing faked between the two:  the router settles
+    (`Router._settle`) what Claude's own last mile answers once it has read the chat's record.
+
+    A first reply that is an API error is the one proof that a turn ended before anything ran,
+    so it alone is tried again, with the retry line and never the prompt.  A turn that may have
+    run is final:  a `refused` is never retried, whatever time passes."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.registry.rows = [row(SID_A, "AA", "One")]
+        self.registry.letters = {"AA": row(SID_A, "AA", "One")}
+        self.w = replace(self.w, letter="AA")
+        self.resume = None  # the runner a resume uses, for a chat no process holds
+        self.handed: list[WR.Wake] = []  # each wake as the router handed it over, link note and all
+
+    def through(self, target: WR.Target, wake: WR.Wake, host: str = "") -> WR.Delivery:
+        self.handed.append(wake)
+        return CW.deliver_local(
+            self.env,
+            self.cfg,
+            target.session_id,
+            wake,
+            runner=self.resume or self.runner,
+            sleep=lambda s: None,
+        )
+
+    def turns_that_ran(self) -> int:
+        """How many of the chat's replies did something:  every reply that is no API error."""
+        return sum(
+            1
+            for record in records(self.path)
+            if record.get("type") == "assistant" and record.get("isApiErrorMessage") is not True
+        )
+
+    def later(self, router: WR.Router) -> None:
+        """Every backoff has passed and the queue was read again."""
+        self.clock.now += max(WR.ROUTER_DEFAULTS["retry_backoff"])
+        self.drain(router)
+
+    def test_a_reply_that_failed_is_tried_again_and_the_turn_runs_once(self) -> None:
+        router = self.router(deliver=self.through)
+        first = self.chat(api_error("rate_limit"))
+        router.accept(self.w)
+        self.drain(router)
+        self.assertTrue(first.done.wait(timeout=5))
+        saved = json.loads(self.pending("w-claude").read_text(encoding="utf-8"))
+        self.assertEqual((saved["failures"], saved["attempts"]), (1, 1))
+        self.assertNotIn("in_flight", saved)
+        self.assertFalse((self.state / "done" / "w-claude.json").exists())
+        self.assertEqual(self.turns_that_ran(), 0)
+
+        second = self.chat(reply())
+        self.later(router)
+        self.assertTrue(second.done.wait(timeout=5))
+        receipt = self.done("w-claude")
+        self.assertEqual((receipt["status"], receipt["delivered"]), ("delivered", True))
+        self.assertEqual(receipt["attempts"], 2)
+        # One prompt, one retry line, one turn that ran:  the first usable reply ends it.
+        self.assertEqual([wake.wake_id for wake in self.handed], ["w-claude", "w-claude"])
+        self.assertEqual(self.sent, [CW.wake_text(self.handed[0]), CW.retry_text(self.w)])
+        self.assertEqual((self.full_prompts(), self.turns_that_ran()), (1, 1))
+        self.later(router)
+        self.assertEqual((len(self.sent), self.turns_that_ran()), (2, 1))
+
+    def test_replies_that_keep_failing_end_dead_with_the_code_and_one_prompt(self) -> None:
+        router = self.router(deliver=self.through)
+        tries = WR.ROUTER_DEFAULTS["max_attempts"]
+        router.accept(self.w)
+        for _ in range(tries):
+            inbox = self.chat(api_error("authentication_failed"))
+            self.later(router)
+            self.assertTrue(inbox.done.wait(timeout=5))
+        receipt = self.done("w-claude")
+        self.assertEqual((receipt["status"], receipt["delivered"]), ("dead", False))
+        self.assertEqual((receipt["code"], receipt["attempts"]), (WR.REPLY_AUTH_FAILED, tries))
+        self.assertEqual(self.sent[1:], [CW.retry_text(self.w)] * (tries - 1))
+        self.assertEqual((self.full_prompts(), self.turns_that_ran()), (1, 0))
+
+    def test_a_turn_that_ran_and_then_failed_is_final(self) -> None:
+        # The child exits nonzero after a reply that ran:  partial, so never tried again.
+        self.exit_code = 1
+        self.resume = self.headless(reply(), api_error("rate_limit"))
+        router = self.router(deliver=self.through)
+        router.accept(self.w)
+        self.drain(router)
+        self.later(router)
+        receipt = self.done("w-claude")
+        self.assertEqual((receipt["status"], receipt["code"]), ("dead", "resume-exit-1"))
+        self.assertIsNot(receipt["delivered"], True)
+        self.assertEqual((receipt["attempts"], len(self.runs)), (1, 1))
+        self.assertEqual((self.full_prompts(), self.turns_that_ran()), (1, 1))
+
+    def test_a_child_that_failed_with_nothing_in_the_record_is_final(self) -> None:
+        # Nobody can tell whether it ran:  unknown, so never tried again.
+        self.exit_code = 3
+        router = self.router(deliver=self.through)
+        router.accept(self.w)
+        self.drain(router)
+        self.later(router)
+        receipt = self.done("w-claude")
+        self.assertEqual((receipt["status"], receipt["code"]), ("dead", "resume-exit-3"))
+        self.assertIsNot(receipt["delivered"], True)
+        self.assertEqual((receipt["attempts"], len(self.runs)), (1, 1))
+
+
 MAC_DEST = "owner-mac-tailnet-alias"
 UNREACHABLE = WR.Delivery("unreachable", "ssh", code="ssh-unreachable")
 ANSWERED = WR.Delivery("sent", "ssh:socket", ack="confirmed")
