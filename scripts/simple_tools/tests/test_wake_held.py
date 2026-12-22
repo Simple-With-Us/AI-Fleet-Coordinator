@@ -15,12 +15,13 @@ import os
 import stat
 import time
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
 from simple_tools import codex_wake, identity, router_upgrade
 from simple_tools import wake_service as SVC
-from simple_tools.tests.test_wake_router import SID_A, SID_B, SID_C, WR, row
+from simple_tools.tests.test_wake_router import SID_A, SID_B, SID_C, WR, issue, row
 from simple_tools.tests.test_wake_router import Base as _RouterBase
 
 TOPIC = "held wake reader"  # no word of it is in a chat's title here, so the rules route nothing
@@ -430,6 +431,138 @@ class Take(_Held):
         self.assertEqual((pick.target.session_id, pick.picked, pick.reason), (SID_B, "assigned", "taken"))
         self.assertEqual(self.saved(), before)
         self.assertFalse((self.state / "topics.json").exists())
+
+
+class TakeAcrossHosts(_Held):
+    """A take asks where the chat is, because the pick does not (`has_route`).
+
+    Every last mile refuses a chat on a host it has no way to (in the cloud, on AWS)
+    `unknown-host`, and that refusal is final.  A take that named such a chat would end a wake
+    that waits for someone who can take it, and would claim its topic for that chat."""
+
+    def on(self, host: str) -> WR.Router:
+        """A router whose platform names the host it runs on, as every seat's does."""
+        router = self.taking()
+        router.platform = replace(router.platform, resolve_host=lambda: host)
+        return router
+
+    def refuses_far_chats(self, local: str) -> None:
+        self.registry.rows = [
+            row(SID_A, "AA", "One", host=local),
+            row(SID_B, "BB", "Two", host="aws"),
+            row(SID_C, "CC", "Three", host="cloud"),
+        ]
+        router = self.on(local)
+        before = self.hold(router)
+        for session in (SID_B, SID_C):
+            with self.subTest(session=session):
+                answer = router.take_held("w-1", session)
+                self.assertEqual(answer, {"taken": False, "code": WR.TAKE_NOT_ELIGIBLE})
+                self.assertEqual(self.saved(), before)
+        # Nothing was assigned, no topic was claimed, and the wake still waits.
+        self.assertFalse((self.state / WR.TOPIC_BINDINGS_FILE).exists())
+        self.drain(router)
+        self.assertEqual(self.delivered, [])
+        self.assertEqual(self.ids(router.held_wakes()), ["w-1"])
+        self.assertFalse((self.state / "done" / "w-1.json").exists())
+        # A chat a last mile has a way to takes it then, and it is delivered once.
+        self.assertEqual(router.take_held("w-1", SID_A), {"taken": True, "also": 0})
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_A, "w-1")])
+        self.assertEqual(self.done()["status"], "delivered")
+
+    def test_an_aws_or_cloud_chat_cannot_take_from_a_router_on_the_server(self) -> None:
+        self.refuses_far_chats("server")
+
+    def test_an_aws_or_cloud_chat_cannot_take_from_a_router_on_the_mac(self) -> None:
+        self.refuses_far_chats("mac")
+
+    def test_a_chat_whose_row_names_no_host_cannot_take(self) -> None:
+        self.registry.rows = [row(SID_A, "AA", "One"), row(SID_B, "BB", "Two", host="")]
+        router = self.on("server")
+        before = self.hold(router)
+        self.assertEqual(
+            router.take_held("w-1", SID_B), {"taken": False, "code": WR.TAKE_NOT_ELIGIBLE}
+        )
+        self.assertEqual(self.saved(), before)
+
+    def test_a_mac_chat_takes_from_a_router_on_the_server(self) -> None:
+        # The Mac is the one other host a last mile has a way to, over ssh.
+        self.registry.rows = [row(SID_A, "AA", "One"), row(SID_B, "BB", "Two", host="mac")]
+        router = self.on("server")
+        self.hold(router)
+        self.assertEqual(router.take_held("w-1", SID_B), {"taken": True, "also": 0})
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_B, "w-1")])
+        self.assertEqual(self.done()["host"], "mac")
+
+    def test_a_server_chat_cannot_take_from_a_router_on_the_mac(self) -> None:
+        # A router on the Mac has no way to the server:  its last mile refuses that chat too.
+        self.registry.rows = [row(SID_A, "AA", "One", host="mac"), row(SID_B, "BB", "Two")]
+        router = self.on("mac")
+        before = self.hold(router)
+        self.assertEqual(
+            router.take_held("w-1", SID_B), {"taken": False, "code": WR.TAKE_NOT_ELIGIBLE}
+        )
+        self.assertEqual(self.saved(), before)
+
+    def test_the_rule_is_the_two_ways_out_and_nothing_else(self) -> None:
+        for local in ("server", "mac"):
+            for chat in ("server", "mac", "cloud", "aws", "", None, 7):
+                with self.subTest(router=local, chat=chat):
+                    self.assertIs(WR.has_route(chat, local), chat in (local, "mac"))
+
+
+class HeldUntilItsChatCarriesTheIssue(_Held):
+    """The wait a held wake's receipt does not show.
+
+    A real one (Dec 21, 2026):  a wake in a topic named for a Linear issue was delivered 53
+    minutes after its message, picked `linear-issue`, `attempts` 1.  No chat's registry row
+    carried the issue when it came, so it was held, and a held wake is tried again on the retry
+    schedule:  it went at the first try after the row gained the issue.  The receipt has one
+    time, the delivery's.  The listing is where the wait shows, from its first second."""
+
+    ISSUE_TOPIC = "AFC-9 held wake reader"
+
+    def test_it_is_listed_with_its_age_at_every_try_and_goes_at_the_first_try_after(self) -> None:
+        router = self.router(deliver=self.telling)  # taking is off, as it was
+        self.hold(router, topic=self.ISSUE_TOPIC, message_id=4242, zulip_link=LINK)
+        backoff = WR.ROUTER_DEFAULTS["retry_backoff"]
+        waits = [*backoff, backoff[-1], backoff[-1]]  # the real one's six holds
+        waited = 0
+        for holds, wait in enumerate(waits, start=1):
+            (pointer,) = WR.read_held(self.state, self.clock.now)
+            self.assertEqual(
+                (pointer["wake_id"], pointer["age_seconds"], pointer["holds"], pointer["link"]),
+                ("w-1", waited, holds, LINK),
+            )
+            self.assertEqual(self.saved()["next_at"], self.clock.now + wait)
+            if holds == len(waits):
+                # The chat's row gains the issue while the last wait runs.  Nothing tells the
+                # router, so nothing happens until that wait is over.
+                self.registry.rows[1]["issues"] = [issue("AFC-9")]
+                self.clock.now += wait - 1
+                self.drain(router)
+                self.assertEqual(self.delivered, [])
+                (pointer,) = router.held_wakes()
+                self.assertEqual(pointer["age_seconds"], waited + wait - 1)
+                self.clock.now += 1
+            else:
+                self.clock.now += wait
+            waited += wait
+            self.drain(router)
+
+        self.assertEqual(self.delivered, [(SID_B, "w-1")])
+        self.assertEqual((self.told[0].picked, self.told[0].reason), ("linear-issue", "linear-issue"))
+        receipt = self.done()
+        self.assertEqual(
+            (receipt["status"], receipt["delivered"], receipt["picked"], receipt["attempts"]),
+            ("delivered", True, "linear-issue", 1),
+        )
+        self.assertEqual(receipt["at"], self.clock.now)
+        self.assertEqual(waited, sum(waits))
+        self.assertEqual(WR.read_held(self.state, self.clock.now), [])
+        self.assertEqual(router.held_wakes(), [])
 
 
 class Requests(_Held):

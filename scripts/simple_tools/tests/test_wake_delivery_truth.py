@@ -1046,5 +1046,161 @@ class HeadOfLine(_RouterBase):
         self.assertEqual(self.saved("w-mac-1")["waiting_code"], "ssh-unreachable")
 
 
+class _TwoHosts(_Chat):
+    """A router on the server with Claude's own last mile (`make_deliver`), nothing faked
+    between the two:  an open chat on the server (Claude AA, which the socket reaches) and a chat
+    on another host (Claude BB).  Every child process the last mile starts goes through
+    `child`, so a test can say exactly what ran."""
+
+    FAR = "mac"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.near = row(SID_A, "AA", "Server chat", issues=[issue("AFC-2")])
+        self.far = row(SID_B, "BB", "Far chat", host=self.FAR)
+        self.registry.rows = [self.far, self.near]
+        self.registry.letters = {"BB": self.far}
+        self.cfg["local_host"] = "server"
+        self.cfg["mac_ssh"] = MAC_DEST
+        self.children: list[list[str]] = []
+        self.far_wake = replace(self.w, wake_id="w-far", letter="BB", topic="AFC-1 far work")
+        self.near_wake = replace(self.w, wake_id="w-near", topic="AFC-2 server work")
+
+    def child(self, argv, **kwargs):
+        """ssh as it answers when nothing does:  its own exit status and its own line.  No
+        other child is expected, because the server chat is open and takes its wake by socket."""
+        self.children.append(list(argv))
+        if argv[0] != "ssh":
+            raise AssertionError("an unexpected child process: %r" % argv[0])
+        line = "ssh: connect to host 192.0.2.1 port 22: Connection timed out\r\n"
+        return SimpleNamespace(returncode=CW.SSH_UNREACHABLE, stdout="", stderr=line)
+
+    def two_host_router(self, **config) -> WR.Router:
+        last_mile = CW.make_deliver(self.env, self.cfg, runner=self.child, sleep=lambda s: None)
+        router = self.router(deliver=last_mile, **config)
+        router.config["mac_ssh"] = MAC_DEST
+        return router
+
+    def saved(self, wake_id: str) -> dict:
+        return json.loads(self.pending(wake_id).read_text(encoding="utf-8"))
+
+    def near_wake_went_once(self) -> None:
+        """The server chat's wake reached it under its own id, once, matched on its own."""
+        receipt = self.done("w-near")
+        self.assertEqual(
+            (receipt["status"], receipt["delivered"], receipt["session_id"], receipt["wake_id"]),
+            ("delivered", True, SID_A, "w-near"),
+        )
+        self.assertEqual(
+            (receipt["picked"], receipt["route"], receipt["attempts"]), ("linear-issue", "socket", 1)
+        )
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("w-near", self.sent[0])
+        self.assertNotIn("w-far", self.sent[0])
+        self.assertEqual(self.full_prompts(), 1)
+
+
+class ServerWakeBehindARealPreflight(_TwoHosts):
+    """An unreachable Mac's wake first, then a healthy server chat's on another topic.
+
+    The Mac's wake waits with its pick, tried again only by the preflight, which runs nothing
+    on the Mac.  The server chat's wake goes under its own id meanwhile, once."""
+
+    def test_the_server_wake_goes_and_the_mac_wake_waits_on_the_preflight_alone(self) -> None:
+        router = self.two_host_router(mac_unreachable_degraded_after=1)
+        inbox = self.chat(reply())
+        router.accept(self.far_wake)
+        self.clock.now += 1
+        router.accept(self.near_wake)
+        self.drain(router)
+        self.assertTrue(inbox.done.wait(timeout=5))
+
+        # ssh was asked one thing, the preflight, and the wake itself never left this host.
+        preflight = CW._ssh_to(MAC_DEST) + [CW.PREFLIGHT_COMMAND]
+        self.assertEqual(self.children, [preflight])
+        head = self.saved("w-far")
+        self.assertEqual((head["waiting_code"], head["failures"]), ("ssh-unreachable", 0))
+        self.assertEqual(head["pick"]["target"]["session_id"], SID_B)
+        self.assertNotIn("in_flight", head)
+        self.assertEqual(head.get("rejected_targets", []), [])  # its chat was not given up
+        self.assertFalse((self.state / "done" / "w-far.json").exists())
+        self.near_wake_went_once()
+        # Health says why the Mac's wake waits, in ssh's own word, and the seat stays healthy.
+        status, health = WR.Seats([router]).seat_health("CLAUDE")
+        self.assertEqual((status, health["healthy"], health["degraded"]), (200, True, True))
+        self.assertEqual(
+            router.route_answer_health(),
+            {"last": WR.ROUTE_UNREACHABLE, "in_a_row": 1, "why": "connection-timed-out"},
+        )
+
+        # Every later try is that same question, and the server chat is told nothing again.
+        for tries in (2, 3):
+            self.clock.now += WR.ROUTER_DEFAULTS["unreachable_retry_seconds"]
+            self.drain(router)
+            self.assertEqual(self.children, [preflight] * tries)
+        head = self.saved("w-far")
+        self.assertEqual((head["waiting_code"], head["failures"]), ("ssh-unreachable", 0))
+        self.assertEqual(head["pick"]["target"]["session_id"], SID_B)
+        self.near_wake_went_once()
+
+
+class NoWayToAnAwsChat(_TwoHosts):
+    """A chat on AWS is one Claude's last mile has no way to, from the Mac or from the server.
+
+    Its refusal is `unknown-host` before anything runs, and a plain `refused` is final:  the
+    router never tries it again, whatever time passes."""
+
+    FAR = "aws"
+
+    def test_the_last_mile_refuses_it_on_the_mac_and_on_the_server_and_touches_nothing(self) -> None:
+        inbox = self.chat(reply())  # a chat of the same id is open on this very host
+        for local in ("mac", "server"):
+            self.cfg["local_host"] = local
+            last_mile = CW.make_deliver(self.env, self.cfg, runner=self.child, sleep=lambda s: None)
+            for far in ("aws", "cloud", ""):
+                for host in ("", local):  # as the router hands its own host over, and without it
+                    with self.subTest(local=local, far=far, host=host):
+                        answered = last_mile(WR.Target(SID_A, host=far), self.w, host)
+                        self.assertEqual(answered, WR.Delivery("refused", code="unknown-host"))
+        self.assertFalse(inbox.done.wait(timeout=0.2))
+        self.assertEqual((self.sent, self.children), ([], []))
+        self.assertIn("unknown-host", WR.NEVER_RAN & CW.NEVER_RAN)
+
+    def test_what_a_take_asks_is_what_the_last_mile_answers(self) -> None:
+        # `has_route` (the take's question) against the delivery itself, for every host a row
+        # can name:  the two may not come apart.
+        for local in ("server", "mac"):
+            self.cfg["local_host"] = local
+            last_mile = CW.make_deliver(self.env, self.cfg, runner=self.child, sleep=lambda s: None)
+            for chat in ("server", "mac", "cloud", "aws", ""):
+                with self.subTest(local=local, chat=chat):
+                    answered = last_mile(WR.Target(SID_B, host=chat), self.w, local)
+                    self.assertIs(answered.code != "unknown-host", WR.has_route(chat, local))
+
+    def test_its_wake_ends_refused_once_and_the_server_chats_wake_still_goes(self) -> None:
+        router = self.two_host_router()
+        inbox = self.chat(reply())
+        router.accept(self.far_wake)
+        self.clock.now += 1
+        router.accept(self.near_wake)
+        self.drain(router)
+        self.assertTrue(inbox.done.wait(timeout=5))
+
+        refused = self.done("w-far")
+        self.assertEqual(
+            (refused["status"], refused["delivered"], refused["code"], refused["attempts"]),
+            ("dead", False, "unknown-host", 1),
+        )
+        self.assertEqual((refused["session_id"], refused["host"], refused["route"]), (SID_B, "aws", ""))
+        self.assertFalse(self.pending("w-far").exists())
+        self.near_wake_went_once()
+        # Final:  every backoff passes and nothing is tried again, by ssh or by any child.
+        self.clock.now += max(WR.ROUTER_DEFAULTS["retry_backoff"])
+        self.drain(router)
+        self.assertEqual(self.children, [])
+        self.near_wake_went_once()
+        self.assertNotIn("degraded", WR.Seats([router]).seat_health("CLAUDE")[1])
+
+
 if __name__ == "__main__":
     unittest.main()

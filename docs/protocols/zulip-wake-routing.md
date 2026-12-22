@@ -225,6 +225,12 @@ the seat's own state on the router's host.
   assignment.  The chat must be a live chat of the seat that the wake can go to
   (`session-not-eligible` otherwise).  A rule that comes before an assignment and now names
   another chat keeps the wake (`routed-elsewhere`), and the answer never says whose chat that is.
+- Only where a last mile has a way: the pick does not ask where a chat is, so the take does
+  (`has_route`).  Every seat's last mile has two ways out, to a chat on the router's own host and
+  to one on the Mac over ssh, and it refuses a chat on any other host (in the cloud, on AWS)
+  `unknown-host`, which is final.  A take that names such a chat is refused
+  `session-not-eligible` and the wake stays held, because an accepted one would end the topic's
+  held wakes `unknown-host` and claim the topic for a chat no wake reaches.
 - The transport: the command leaves one private request file in the seat's take folder
   (`held-takes/<seat>/requests/<wake id>.json` under the service's state root), and a worker
   answers it within a second or two in `answers/` beside it.  A request is consumed before it
@@ -250,6 +256,14 @@ the seat's own state on the router's host.
   cannot read the server's files, and its listing says `router_state: absent`.  The seat is the
   one the chat's environment names;  a chat whose platform sets no session id variable passes
   `--session` or sets `AGENT_SESSION`.
+- What a receipt does not say: a held wake is tried again on the retry schedule
+  (`retry_backoff`: 30 seconds, then 2, 5 and 15 minutes by default, then the last again), and
+  nothing tells the router that a chat's registry row changed.  A wake whose chat gains the
+  topic's issue therefore goes at the next try, up to 15 minutes later.  Its receipt has one
+  time, the delivery's, and `attempts` counts tries at a chat, so a wake held for an hour and
+  delivered at its first try reads `attempts` 1.  While it waits the listing shows its age and
+  how many times it was held, and afterwards only the router's log does, with one
+  `held-for-review` line for each try.
 
 ### A Mac That Stops Answering (AFC-1071)
 
