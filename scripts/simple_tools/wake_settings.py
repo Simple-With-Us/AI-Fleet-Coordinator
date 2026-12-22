@@ -122,10 +122,18 @@ INT_KNOBS = {
     "shutdown_wait_seconds": "WAKE_ROUTER_SHUTDOWN_WAIT_SECONDS",
     "resume_timeout_seconds": "WAKE_ROUTER_RESUME_TIMEOUT_SECONDS",
     "confirm_seconds": "WAKE_ROUTER_CONFIRM_SECONDS",
+    # AFC-1071:  how long a confirmed delivery waits for the chat's first reply.
+    "reply_seconds": "WAKE_ROUTER_REPLY_SECONDS",
     # AFC-831:  most wakes one idle turn may carry for one chat;  1 is off (wake_router, Turns).
     "turn_max_wakes": "WAKE_ROUTER_TURN_MAX_WAKES",
+    # AFC-1071:  unreachable answers in a row from the Mac route before health says degraded.
+    "mac_unreachable_degraded_after": "WAKE_ROUTER_MAC_UNREACHABLE_DEGRADED_AFTER",
 }
-NARROWABLE = {"delivery_enabled": DELIVERY_ENABLED, **INT_KNOBS}
+# AFC-1071:  whether a seat's own live chat may take one of its held wakes.  A switch like
+# delivery's:  on only after a fetch that worked, and a local file can only turn it off.
+HELD_TAKE_ENABLED = "WAKE_ROUTER_HELD_TAKE_ENABLED"
+BOOL_KNOBS = {"held_take_enabled": HELD_TAKE_ENABLED}
+NARROWABLE = {"delivery_enabled": DELIVERY_ENABLED, **BOOL_KNOBS, **INT_KNOBS}
 NOT_NARROWABLE = {"retry_backoff": RETRY_BACKOFF, "mac_ssh": MAC_SSH}
 #: The names the local file carries that are not settings:  facts about one host, or about one
 #: platform, which one Infisical value cannot hold.  A seat that does not have one of them
@@ -156,6 +164,7 @@ PLATFORM_DEFAULTS: dict[str, Any] = {
     "mac_ssh": BY_NAME[MAC_SSH].default,
     "resume_timeout_seconds": BY_NAME[INT_KNOBS["resume_timeout_seconds"]].default,
     "confirm_seconds": BY_NAME[INT_KNOBS["confirm_seconds"]].default,
+    "reply_seconds": BY_NAME[INT_KNOBS["reply_seconds"]].default,
 }
 # The local file's delivery filter: seat tags, and it can only remove seats.
 LOCAL_SEATS = "delivery_seats"
@@ -259,6 +268,11 @@ def from_knobs(seat: str, defaults: Mapping[str, Any]) -> dict[str, Any]:
     enabled = knobs.resolve(DELIVERY_ENABLED).value
     seats = knobs.resolve(DELIVERY_SEATS).value
     values["delivery_enabled"] = _fetched() and enabled and seat in seats
+    for name, knob in BOOL_KNOBS.items():
+        if name in defaults:
+            # A switch is on only when a fetch that worked says so:  a copy may predate the
+            # owner turning it off, exactly as for delivery.
+            values[name] = _fetched() and knobs.resolve(knob).value is True
     for name, knob in INT_KNOBS.items():
         if name in defaults:
             values[name] = knobs.resolve(knob).value

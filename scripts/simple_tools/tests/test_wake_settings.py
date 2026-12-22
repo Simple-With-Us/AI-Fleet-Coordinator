@@ -92,6 +92,7 @@ class Registered(Settings):
         from simple_tools import wake_service as SVC
 
         handled = {*WS.INT_KNOBS, *WS.HOST_FACTS, "delivery_enabled", "retry_backoff", "mac_ssh"}
+        handled |= set(WS.BOOL_KNOBS)
         defaults: set[str] = set()
         # The one platform table is the list of modules, so a platform's module lands with its
         # own facts and this test never has to name a module.
@@ -124,6 +125,7 @@ class Registered(Settings):
         names = {*WS.INT_KNOBS.values(), WS.DELIVERY_ENABLED, WS.DELIVERY_SEATS}
         names |= {WS.RETRY_BACKOFF, WS.MAC_SSH, WS.REFRESH_SECONDS}
         names |= {WS.KEY_KNOB, WS.REGISTRY_URL, WS.REGISTRY_KEY}
+        names |= set(WS.BOOL_KNOBS.values())
         self.assertEqual(WS.FOLDER, "/wake-router")
         in_folder = {name for name, spec in BY_NAME.items() if spec.folder == WS.FOLDER}
         self.assertEqual(in_folder, names, "the router's token must reach every knob it reads")

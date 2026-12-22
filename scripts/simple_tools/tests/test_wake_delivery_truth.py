@@ -1,0 +1,574 @@
+"""What a turn did after the hand-over (AFC-1071).
+
+A prompt in a chat's transcript proves the hand-over, not the turn:  the first reply can be an
+API error, and that try ran nothing.  These tests cover the shared contract in wake_router
+(`reply_evidence`, `await_reply`, `delivery_after_reply`), Claude's classifier and last mile, and
+the router's ordinary counted retry of such a try.  The transcripts are written here in the two
+shapes Claude Code was measured to write:  no test reaches a live chat or a real `claude`."""
+
+from __future__ import annotations
+
+import json
+import unittest
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+
+from simple_tools import claude_wake as CW
+from simple_tools.tests.test_wake_router import (
+    SID_A,
+    SID_B,
+    FakeInbox,
+    WR,
+    row,
+)
+from simple_tools.tests.test_wake_router import Base as _RouterBase
+from simple_tools.tests.test_wake_router import ClaudeBase as _ClaudeBase
+
+SOCKET_LINE = "Another Claude session sent a message:\n"  # Claude Code's own line, 39 characters
+
+
+def user(text: str, **over) -> dict:
+    """A prompt as a resume writes it:  the text is the whole message."""
+    return {"type": "user", "message": {"role": "user", "content": text}, **over}
+
+
+def socket_user(text: str) -> dict:
+    """A prompt as the inbox socket writes it:  Claude Code's line first, marked `isMeta`."""
+    return user(SOCKET_LINE + text, isMeta=True)
+
+
+def reply(text: str = "On it.") -> dict:
+    content = [{"type": "text", "text": text}]
+    return {"type": "assistant", "message": {"role": "assistant", "content": content}}
+
+
+def api_error(error: object = "rate_limit") -> dict:
+    """An API error as Claude Code writes one:  a reply of its own making, after its retries."""
+    record = reply("API Error: the request failed")
+    record["message"]["model"] = "<synthetic>"
+    record["isApiErrorMessage"] = True
+    if error is not None:
+        record["error"] = error
+    return record
+
+
+def write(path: Path, *records: dict) -> None:
+    with open(path, "a", encoding="utf-8") as fh:
+        for record in records:
+            fh.write(json.dumps(record) + "\n")
+
+
+def records(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def stub(record: dict, wake_id: str) -> str:
+    """A platform's classifier, as small as one can be:  the record says what it is."""
+    return record.get("is", "") if record.get("wake", wake_id) == wake_id else ""
+
+
+class Evidence(unittest.TestCase):
+    """The walk every platform shares."""
+
+    def setUp(self) -> None:
+        import tempfile
+
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "chat.jsonl"
+        self.path.write_text("", encoding="utf-8")
+
+    def read(self, **kwargs) -> WR.ReplyEvidence:
+        return WR.reply_evidence(self.path, "w-1", stub, **kwargs)
+
+    def line(self, kind: str, **over) -> dict:
+        # Only a prompt names the wake;  a reply is recognised by coming after one.
+        return {"is": kind, **({"note": "w-1"} if kind == WR.TURN_PROMPT else {}), **over}
+
+    def test_no_prompt_is_no_evidence(self) -> None:
+        write(self.path, self.line(WR.TURN_REPLY), {"is": "", "note": "w-1"})
+        self.assertEqual(self.read(), WR.ReplyEvidence())
+        self.assertFalse(self.read().failed)
+
+    def test_a_missing_record_is_no_evidence(self) -> None:
+        self.assertEqual(WR.reply_evidence(None, "w-1", stub), WR.ReplyEvidence())
+        gone = self.path.with_name("gone.jsonl")
+        self.assertEqual(WR.reply_evidence(gone, "w-1", stub), WR.ReplyEvidence())
+
+    def test_a_prompt_with_no_reply_yet_is_not_a_failure(self) -> None:
+        write(self.path, self.line(WR.TURN_PROMPT), {"is": "", "other": True})
+        self.assertEqual(self.read(), WR.ReplyEvidence(prompts=1))
+        self.assertFalse(self.read().failed)
+
+    def test_a_first_reply_that_is_an_api_error_is_a_failure(self) -> None:
+        for code in sorted(WR.REPLY_FAILURE_CODES):
+            with self.subTest(code=code):
+                self.path.write_text("", encoding="utf-8")
+                write(self.path, self.line(WR.TURN_PROMPT), self.line(code))
+                evidence = self.read()
+                self.assertEqual(evidence, WR.ReplyEvidence(1, True, code))
+                self.assertTrue(evidence.failed)
+
+    def test_only_the_first_reply_counts(self) -> None:
+        # An error later in a turn that started is not this rule's business:  the turn ran.
+        write(
+            self.path,
+            self.line(WR.TURN_PROMPT),
+            self.line(WR.TURN_REPLY),
+            self.line(WR.REPLY_RATE_LIMITED),
+        )
+        self.assertEqual(self.read(), WR.ReplyEvidence(1, True, ""))
+        # And a reply that came after a first reply that failed does not undo the failure.
+        self.path.write_text("", encoding="utf-8")
+        write(
+            self.path,
+            self.line(WR.TURN_PROMPT),
+            self.line(WR.REPLY_AUTH_FAILED),
+            self.line(WR.TURN_REPLY),
+        )
+        self.assertTrue(self.read().failed)
+
+    def test_the_newest_prompt_decides(self) -> None:
+        write(
+            self.path,
+            self.line(WR.TURN_PROMPT),
+            self.line(WR.REPLY_RATE_LIMITED),
+            self.line(WR.TURN_PROMPT),  # the retry line
+            self.line(WR.TURN_REPLY),
+        )
+        self.assertEqual(self.read(), WR.ReplyEvidence(2, True, ""))
+
+    def test_another_wakes_prompt_is_not_this_wakes(self) -> None:
+        write(self.path, {"is": WR.TURN_PROMPT, "wake": "w-2", "note": "w-1"})
+        self.assertEqual(self.read(), WR.ReplyEvidence())
+
+    def test_a_word_the_contract_does_not_know_is_no_record(self) -> None:
+        write(self.path, self.line(WR.TURN_PROMPT), self.line("reply-secret-sauce"))
+        self.assertEqual(self.read(), WR.ReplyEvidence(prompts=1))
+
+    def test_a_classifier_that_raises_is_no_record(self) -> None:
+        def broken(record: dict, wake_id: str) -> str:
+            raise KeyError("boom")
+
+        write(self.path, self.line(WR.TURN_PROMPT))
+        self.assertEqual(WR.reply_evidence(self.path, "w-1", broken), WR.ReplyEvidence())
+
+    def test_a_line_still_being_written_is_skipped(self) -> None:
+        write(self.path, self.line(WR.TURN_PROMPT))
+        with open(self.path, "a", encoding="utf-8") as fh:
+            fh.write('{"is": "reply-rate-limi')  # no newline:  half a record
+        self.assertEqual(self.read(), WR.ReplyEvidence(prompts=1))
+
+    def test_what_was_there_before_the_offset_is_not_read(self) -> None:
+        write(self.path, self.line(WR.TURN_PROMPT), self.line(WR.REPLY_RATE_LIMITED))
+        offset = self.path.stat().st_size
+        self.assertEqual(self.read(offset=offset), WR.ReplyEvidence())
+        write(self.path, self.line(WR.TURN_PROMPT))
+        self.assertEqual(self.read(offset=offset), WR.ReplyEvidence(prompts=1))
+
+    def test_await_reply_answers_at_once_with_no_prompt(self) -> None:
+        slept: list[float] = []
+        evidence = WR.await_reply(self.path, "w-1", stub, 60, sleep=slept.append)
+        self.assertEqual((evidence, slept), (WR.ReplyEvidence(), []))
+
+    def test_await_reply_waits_for_the_first_reply_and_no_longer(self) -> None:
+        write(self.path, self.line(WR.TURN_PROMPT))
+        now = [0.0]
+
+        def sleep(seconds: float) -> None:
+            now[0] += seconds
+            if now[0] >= 2 * WR.REPLY_POLL_SECONDS:
+                write(self.path, self.line(WR.REPLY_AUTH_FAILED))
+
+        evidence = WR.await_reply(self.path, "w-1", stub, 60, sleep=sleep, clock=lambda: now[0])
+        self.assertEqual(evidence, WR.ReplyEvidence(1, True, WR.REPLY_AUTH_FAILED))
+        self.assertEqual(now[0], 2 * WR.REPLY_POLL_SECONDS)
+
+    def test_await_reply_gives_up_at_the_deadline(self) -> None:
+        write(self.path, self.line(WR.TURN_PROMPT))
+        now = [0.0]
+
+        def sleep(seconds: float) -> None:
+            now[0] += seconds
+
+        evidence = WR.await_reply(self.path, "w-1", stub, 3, sleep=sleep, clock=lambda: now[0])
+        self.assertEqual(evidence, WR.ReplyEvidence(prompts=1))
+        self.assertEqual(now[0], 3.0)
+
+
+class Decision(unittest.TestCase):
+    """`delivery_after_reply`:  the one decision, and it only ever turns a proven API error
+    into a retry."""
+
+    def test_a_proven_api_error_is_a_failed_try_with_the_replys_code(self) -> None:
+        confirmed = WR.Delivery("sent", "socket", ack="confirmed")
+        evidence = WR.ReplyEvidence(1, True, WR.REPLY_RATE_LIMITED)
+        self.assertEqual(
+            WR.delivery_after_reply(confirmed, evidence),
+            WR.Delivery("failed", "socket", code=WR.REPLY_RATE_LIMITED),
+        )
+
+    def test_the_platforms_own_code_moves_to_the_note(self) -> None:
+        exited = WR.Delivery("refused", "resume", code="resume-exit-1")
+        evidence = WR.ReplyEvidence(1, True, WR.REPLY_AUTH_FAILED)
+        self.assertEqual(
+            WR.delivery_after_reply(exited, evidence),
+            WR.Delivery("failed", "resume", code=WR.REPLY_AUTH_FAILED, note="resume-exit-1"),
+        )
+
+    def test_anything_less_than_proof_changes_nothing(self) -> None:
+        deliveries = (
+            WR.Delivery("sent", "socket", ack="confirmed"),
+            WR.Delivery("completed", "resume", ack="confirmed"),
+            WR.Delivery("refused", "resume", code="resume-exit-1"),
+        )
+        unproven = (
+            WR.ReplyEvidence(),  # a record this cannot read
+            WR.ReplyEvidence(prompts=1),  # no reply yet
+            WR.ReplyEvidence(1, True, ""),  # a reply that ran
+            WR.ReplyEvidence(1, True, "reply-made-up"),  # not one of the codes
+            WR.ReplyEvidence(0, True, WR.REPLY_RATE_LIMITED),  # no prompt of this wake's
+        )
+        for delivery in deliveries:
+            for evidence in unproven:
+                with self.subTest(delivery=delivery, evidence=evidence):
+                    self.assertIs(WR.delivery_after_reply(delivery, evidence), delivery)
+
+    def test_the_codes_are_a_closed_list_of_code_shaped_words(self) -> None:
+        self.assertEqual(
+            WR.REPLY_FAILURE_CODES,
+            {"reply-auth-failed", "reply-rate-limited", "reply-api-error"},
+        )
+        for code in WR.REPLY_FAILURE_CODES:
+            self.assertEqual(CW._short(code), code)  # it crosses from the Mac unchanged
+            self.assertNotIn(code, WR.NEVER_RAN)
+        # The Turns codes keep their own prefix:  a reply's failure is not one of them.
+        self.assertFalse(any(code.startswith("turn-") for code in WR.REPLY_FAILURE_CODES))
+
+
+class Classifier(unittest.TestCase):
+    """Claude's `classify_record`, against the record shapes Claude Code writes."""
+
+    TEXT = CW.PROMPT_PREFIX + " You were tagged in Zulip (wake id w-9).  Read the message."
+
+    def kind(self, record: dict, wake_id: str = "w-9") -> str:
+        return CW.classify_record(record, wake_id)
+
+    def test_both_prompt_shapes_are_prompts(self) -> None:
+        self.assertEqual(self.kind(user(self.TEXT)), WR.TURN_PROMPT)
+        self.assertEqual(self.kind(socket_user(self.TEXT)), WR.TURN_PROMPT)
+        blocks = user(self.TEXT)
+        blocks["message"]["content"] = [{"type": "text", "text": self.TEXT}]
+        self.assertEqual(self.kind(blocks), WR.TURN_PROMPT)
+
+    def test_the_real_prompts_and_the_retry_line_are_prompts(self) -> None:
+        wake = WR.Wake(wake_id="w-9", message_id=7, topic="t", channel="c")
+        for text in (CW.wake_text(wake), CW.retry_text(wake)):
+            self.assertEqual(self.kind(socket_user(text)), WR.TURN_PROMPT, text)
+            self.assertEqual(self.kind(user(text)), WR.TURN_PROMPT, text)
+
+    def test_a_review_alerts_prompt_is_a_prompt(self) -> None:
+        alert = WR.Wake(
+            wake_id="ra-7",
+            credential_scope=WR.REVIEW_ALERT_SCOPE,
+            require_pr="Simple-With-Us/AI-Fleet-Coordinator#12",
+            alert_kind=sorted(WR.REVIEW_ALERT_KINDS)[0],
+        )
+        text = CW.wake_text(alert)
+        self.assertTrue(text.startswith(CW.PROMPT_PREFIX + " [review alert]"), text)
+        self.assertEqual(self.kind(user(text), "ra-7"), WR.TURN_PROMPT)
+
+    def test_another_wake_id_is_not_this_wakes_prompt(self) -> None:
+        self.assertEqual(self.kind(user(self.TEXT), "w-90"), "")
+        self.assertEqual(self.kind(user(self.TEXT), "w-"), "")
+        longer = user(self.TEXT.replace("w-9)", "w-9.1)"))
+        self.assertEqual(self.kind(longer), "")
+
+    def test_quoted_prompts_are_not_prompts(self) -> None:
+        tool = user("")
+        tool["message"]["content"] = [
+            {"type": "tool_result", "tool_use_id": "t", "content": self.TEXT},
+            {"type": "text", "text": self.TEXT},
+        ]
+        self.assertEqual(self.kind(tool), "")
+        self.assertEqual(self.kind(user("x" * 200 + self.TEXT)), "")  # quoted deep in a message
+        self.assertEqual(self.kind(user(self.TEXT, isSidechain=True)), "")
+        self.assertEqual(self.kind(user(self.TEXT, isCompactSummary=True)), "")
+        self.assertEqual(self.kind({"type": "summary", "summary": self.TEXT}), "")
+        self.assertEqual(self.kind({"type": "user", "note": "w-9"}), "")
+
+    def test_a_reply_and_its_api_errors(self) -> None:
+        self.assertEqual(self.kind(reply()), WR.TURN_REPLY)
+        self.assertEqual(self.kind(api_error("rate_limit")), WR.REPLY_RATE_LIMITED)
+        self.assertEqual(self.kind(api_error("authentication_failed")), WR.REPLY_AUTH_FAILED)
+        sub = reply()
+        sub["isSidechain"] = True
+        self.assertEqual(self.kind(sub), "")
+
+    def test_an_error_word_it_does_not_know_is_the_generic_code_never_the_word(self) -> None:
+        for word in ("overloaded_error", "reply-rate-limited", "x; rm -rf", "", None, 7, ["a"]):
+            with self.subTest(word=word):
+                self.assertEqual(self.kind(api_error(word)), WR.REPLY_API_ERROR)
+
+    def test_a_reply_claude_code_wrote_that_is_no_error_is_a_reply(self) -> None:
+        made_up = reply("No response requested.")
+        made_up["message"]["model"] = "<synthetic>"
+        self.assertEqual(self.kind(made_up), WR.TURN_REPLY)
+
+
+class _Chat(_ClaudeBase):
+    """A chat whose transcript these tests write as Claude Code does."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.path = self.transcript()
+        self.cfg["confirm_seconds"] = 5
+        self.cfg["reply_seconds"] = 5
+        self.inboxes = 0
+        self.sent: list[str] = []
+
+    def chat(self, *after: dict) -> FakeInbox:
+        """An open chat:  it records what the socket hands it, then `after` (its first reply)."""
+
+        def record(data: bytes) -> None:
+            text = json.loads(data.decode("utf-8"))["message"]["content"]
+            self.sent.append(text)
+            write(self.path, socket_user(text), *after)
+
+        self.inboxes += 1
+        inbox = FakeInbox(str(Path(self.tmp) / ("inbox%d.sock" % self.inboxes)), record)
+        self.addCleanup(inbox.close)
+        self.holder_file(sock=inbox.path)
+        return inbox
+
+    def headless(self, *after: dict):
+        """A resume's runner:  it records the prompt it was given, then `after`."""
+
+        def runner(argv, **kwargs):
+            self.runs.append((argv, kwargs))
+            self.sent.append(argv[-1])
+            write(self.path, user(argv[-1], entrypoint="sdk-cli"), *after)
+            return SimpleNamespace(returncode=self.exit_code, stdout="", stderr="")
+
+        return runner
+
+    def deliver(self, runner=None):
+        return CW.deliver_local(
+            self.env, self.cfg, SID_A, self.w, runner=runner or self.runner, sleep=lambda s: None
+        )
+
+    def full_prompts(self) -> int:
+        """How many times the wake's own prompt is in the chat."""
+        texts = [str(r.get("message", {}).get("content")) for r in records(self.path)]
+        return sum(1 for text in texts if "You were tagged in Zulip" in text)
+
+    def no_holder(self) -> None:
+        for path in self.sessions.glob("*.json"):
+            path.unlink()
+
+
+class SocketTruth(_Chat):
+    def test_a_first_reply_that_is_an_api_error_is_not_recorded_as_delivered(self) -> None:
+        self.chat(api_error("rate_limit"))
+        result = self.deliver()
+        self.assertEqual(
+            result, WR.Delivery("failed", "socket", code=WR.REPLY_RATE_LIMITED)
+        )
+
+    def test_a_sign_in_that_failed_has_its_own_code(self) -> None:
+        self.chat(api_error("authentication_failed"))
+        self.assertEqual(self.deliver().code, WR.REPLY_AUTH_FAILED)
+
+    def test_a_reply_that_ran_stays_confirmed(self) -> None:
+        self.chat(reply())
+        self.assertEqual(self.deliver(), WR.Delivery("sent", "socket", ack="confirmed"))
+
+    def test_no_reply_within_the_wait_stays_confirmed(self) -> None:
+        # A chat in a long turn of its own takes the message and replies later.
+        self.cfg["reply_seconds"] = 0
+        self.chat()
+        self.assertEqual(self.deliver(), WR.Delivery("sent", "socket", ack="confirmed"))
+
+    def test_the_record_keeps_no_text_of_the_error(self) -> None:
+        self.chat(api_error("rate_limit"))
+        result = self.deliver()
+        for field in (result.outcome, result.route, result.ack, result.code, result.note):
+            self.assertNotIn("API Error", field)
+
+    def test_a_retry_sends_the_retry_line_and_never_the_prompt_twice(self) -> None:
+        first = self.chat(api_error("rate_limit"))
+        self.assertEqual(self.deliver().code, WR.REPLY_RATE_LIMITED)
+        self.assertTrue(first.done.wait(timeout=5))
+
+        second = self.chat(reply())
+        result = self.deliver()
+        self.assertTrue(second.done.wait(timeout=5))
+        self.assertEqual(result, WR.Delivery("sent", "socket", ack="confirmed"))
+        self.assertEqual(self.sent, [CW.wake_text(self.w), CW.retry_text(self.w)])
+        self.assertEqual(self.full_prompts(), 1)
+        # The retry line is the router's own words:  the id, a message id, and no Zulip text.
+        line = self.sent[1]
+        self.assertIn("(wake id w-claude)", line)
+        self.assertIn("message_id 42", line)
+        for zulip in (self.w.topic, self.w.zulip_link, self.w.sender, self.w.channel):
+            self.assertNotIn(zulip, line)
+
+    def test_a_retry_whose_reply_fails_again_is_a_failed_try_again(self) -> None:
+        self.chat(api_error("rate_limit"))
+        self.deliver()
+        self.chat(api_error("authentication_failed"))
+        self.assertEqual(self.deliver().code, WR.REPLY_AUTH_FAILED)
+        self.chat(reply())
+        self.assertEqual(self.deliver().ack, "confirmed")
+        self.assertEqual(self.sent[1:], [CW.retry_text(self.w)] * 2)
+        self.assertEqual(self.full_prompts(), 1)
+
+    def test_a_chat_that_already_holds_the_prompt_is_sent_nothing(self) -> None:
+        for after in ((), (reply(),)):
+            with self.subTest(replied=bool(after)):
+                self.path = self.transcript()
+                write(self.path, socket_user(CW.wake_text(self.w)), *after)
+                inbox = self.chat()
+                result = self.deliver()
+                self.assertEqual(
+                    result,
+                    WR.Delivery(
+                        "sent", WR.TRANSCRIPT_ROUTE, ack="confirmed", note=WR.ALREADY_IN_CHAT
+                    ),
+                )
+                self.assertFalse(inbox.done.wait(timeout=0.2))
+                self.assertEqual((self.sent, self.runs), ([], []))
+
+    def test_a_review_alerts_retry_line_points_at_the_prompt_alone(self) -> None:
+        line = CW.retry_text(replace(self.w, wake_id="ra-7", message_id=0))
+        self.assertIn("(wake id ra-7)", line)
+        self.assertNotIn("message_id", line)
+        self.assertTrue(line.startswith(CW.PROMPT_PREFIX))
+
+    def test_a_transcript_shape_it_cannot_read_confirms_as_before(self) -> None:
+        # The wake id in what the transcript gains is still the proof of arrival, and with no
+        # record this can read as the prompt there is no wait and no change.
+        def record(_data: bytes) -> None:
+            write(self.path, {"type": "user", "note": "w-claude"}, api_error())
+
+        inbox = FakeInbox(str(Path(self.tmp) / "odd.sock"), record)
+        self.addCleanup(inbox.close)
+        self.holder_file(sock=inbox.path)
+        self.assertEqual(self.deliver(), WR.Delivery("sent", "socket", ack="confirmed"))
+
+
+class ResumeTruth(_Chat):
+    def test_a_child_that_exits_nonzero_on_an_api_error_is_a_failed_try(self) -> None:
+        self.exit_code = 1
+        result = self.deliver(self.headless(api_error("authentication_failed")))
+        self.assertEqual(
+            result,
+            WR.Delivery("failed", "resume", code=WR.REPLY_AUTH_FAILED, note="resume-exit-1"),
+        )
+
+    def test_a_child_that_exits_zero_on_an_api_error_did_not_complete(self) -> None:
+        result = self.deliver(self.headless(api_error("rate_limit")))
+        self.assertEqual(result, WR.Delivery("failed", "resume", code=WR.REPLY_RATE_LIMITED))
+
+    def test_a_nonzero_exit_after_a_reply_that_ran_is_still_final(self) -> None:
+        # The turn started, so it may have run:  never retried.
+        self.exit_code = 1
+        result = self.deliver(self.headless(reply(), api_error("rate_limit")))
+        self.assertEqual(result, WR.Delivery("refused", "resume", code="resume-exit-1"))
+
+    def test_a_nonzero_exit_with_nothing_in_the_record_is_still_final(self) -> None:
+        self.exit_code = 3
+        result = self.deliver()  # the plain runner writes nothing
+        self.assertEqual(result, WR.Delivery("refused", "resume", code="resume-exit-3"))
+
+    def test_a_turn_that_ran_is_completed(self) -> None:
+        result = self.deliver(self.headless(reply()))
+        self.assertEqual(result, WR.Delivery("completed", "resume", ack="confirmed"))
+
+    def test_the_childs_output_is_never_read(self) -> None:
+        self.deliver(self.headless(api_error()))
+        kwargs = self.runs[0][1]
+        self.assertEqual(
+            (kwargs["stdout"], kwargs["stderr"]), (CW.subprocess.DEVNULL, CW.subprocess.DEVNULL)
+        )
+
+    def test_a_retry_resumes_on_the_retry_line(self) -> None:
+        self.exit_code = 1
+        self.assertEqual(self.deliver(self.headless(api_error())).outcome, "failed")
+        self.exit_code = 0
+        result = self.deliver(self.headless(reply()))
+        self.assertEqual(result, WR.Delivery("completed", "resume", ack="confirmed"))
+        self.assertEqual(self.sent, [CW.wake_text(self.w), CW.retry_text(self.w)])
+        self.assertEqual([run[0][-2] for run in self.runs], ["-p", "-p"])
+        self.assertEqual(self.full_prompts(), 1)
+
+    def test_a_retry_may_take_the_other_route(self) -> None:
+        # The dedupe is made before the route is chosen, so it holds across routes.
+        self.chat(api_error("rate_limit"))
+        self.assertEqual(self.deliver().route, "socket")
+        self.no_holder()
+        result = self.deliver(self.headless(reply()))
+        self.assertEqual(result, WR.Delivery("completed", "resume", ack="confirmed"))
+        self.assertEqual(self.sent, [CW.wake_text(self.w), CW.retry_text(self.w)])
+        self.assertEqual(self.full_prompts(), 1)
+
+    def test_a_chat_that_ran_the_prompt_is_not_resumed_again(self) -> None:
+        write(self.path, user(CW.wake_text(self.w)), reply())
+        result = self.deliver(self.headless(reply()))
+        self.assertEqual(result.note, WR.ALREADY_IN_CHAT)
+        self.assertEqual(self.runs, [])
+
+
+class RouterRetry(_RouterBase):
+    """The retry is the router's ordinary counted one:  no loop of its own."""
+
+    def addressed(self) -> WR.Wake:
+        self.registry.rows = [row(SID_A, "AA", "One"), row(SID_B, "BB", "Two")]
+        self.registry.letters = {"AA": row(SID_A, "AA", "One")}
+        return self.wake("w-1", letter="AA")
+
+    def failed(self, code: str = WR.REPLY_RATE_LIMITED) -> WR.Delivery:
+        return WR.Delivery("failed", "socket", code=code)
+
+    def test_a_reply_failure_is_retried_to_the_same_chat_after_the_backoff(self) -> None:
+        self.results = [self.failed(), WR.Delivery("sent", "socket", ack="confirmed")]
+        router = self.router()
+        router.accept(self.addressed())
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_A, "w-1")])
+        saved = json.loads(self.pending().read_text(encoding="utf-8"))
+        self.assertEqual((saved["failures"], saved["attempts"]), (1, 1))
+        self.assertEqual(saved["next_at"], self.clock.now + WR.ROUTER_DEFAULTS["retry_backoff"][0])
+        self.assertNotIn("in_flight", saved)
+        self.assertFalse((self.state / "done" / "w-1.json").exists())
+
+        self.clock.now += WR.ROUTER_DEFAULTS["retry_backoff"][0]
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_A, "w-1"), (SID_A, "w-1")])
+        receipt = self.done()
+        self.assertEqual((receipt["status"], receipt["delivered"]), ("delivered", True))
+        self.assertEqual(receipt["attempts"], 2)
+
+    def test_a_wake_whose_replies_keep_failing_ends_dead_with_the_code(self) -> None:
+        tries = WR.ROUTER_DEFAULTS["max_attempts"]
+        self.results = [self.failed(WR.REPLY_AUTH_FAILED) for _ in range(tries)]
+        router = self.router()
+        router.accept(self.addressed())
+        for _ in range(tries):
+            self.drain(router)
+            self.clock.now += max(WR.ROUTER_DEFAULTS["retry_backoff"])
+        self.assertEqual(self.delivered, [(SID_A, "w-1")] * tries)
+        receipt = self.done()
+        self.assertEqual((receipt["status"], receipt["delivered"]), ("dead", False))
+        self.assertEqual((receipt["code"], receipt["attempts"]), (WR.REPLY_AUTH_FAILED, tries))
+        self.assertFalse(self.pending().exists())
+
+    def test_a_mac_chats_reply_failure_reads_as_an_answer_from_the_route(self) -> None:
+        # The Mac's own `wake-deliver` classifies, and its answer crosses as a code.
+        crossed = WR.Delivery("failed", "ssh:socket", code=WR.REPLY_RATE_LIMITED)
+        self.assertEqual(WR.route_answer(crossed), WR.ROUTE_ANSWERED)
+
+
+if __name__ == "__main__":
+    unittest.main()
