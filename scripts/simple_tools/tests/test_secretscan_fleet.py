@@ -31,8 +31,15 @@ def alnum(n: int) -> str:
     return body + "Aa7"
 
 
+# A base64url-like run with no `k` in it.  With a `k` the run can spell `sk-` and twenty more
+# characters of itself, which reads as an OpenAI or Anthropic key:  secretscan names that kind
+# before a Sentry token or a Cloudflare token, the checker's local copy names those first, and
+# the parity test then failed about once in 23,000 runs (AFC-1073).
+B64_CHARS = "abcdefghijlmnopqrstuvwxyz0123456789-_"
+
+
 def b64(n: int) -> str:
-    return "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz0123456789-_") for _ in range(n))
+    return "".join(secrets.choice(B64_CHARS) for _ in range(n))
 
 
 def samples() -> list[tuple[str, str]]:
@@ -202,6 +209,10 @@ class RoutineCheckerParityTests(unittest.TestCase):
                     seen.add(label)
                     break
         self.assertGreaterEqual(len(seen), 8, "the samples should exercise most of the checker's copy")
+
+    def test_the_random_run_cannot_also_read_as_a_key(self) -> None:
+        # The parity test above is only sound while the fillers cannot spell another kind's prefix.
+        self.assertNotIn("k", B64_CHARS)
 
     def test_the_checker_loads_this_module_by_path(self) -> None:
         self.assertIsNotNone(self.module._SCAN)
