@@ -402,7 +402,7 @@ CODING_WAKES: tuple[tuple[str, ...], ...] = (
         "Claude Code",
         "One line goes to the chat's own inbox socket.",
         "<code>claude --resume &lt;session&gt; -p</code>",
-        "In daily use.{G} An open chat is never resumed a second time.",
+        "In daily use on the server.",
     ),
     (
         "Codex",
@@ -414,7 +414,7 @@ CODING_WAKES: tuple[tuple[str, ...], ...] = (
         "MiniMax Code",
         "Waits for the running turn to end, then the same command.",
         "<code>mcode exec --session &lt;session&gt;</code>",
-        "In daily use.{G} Arrival can be proved, a finished turn cannot.",
+        "In daily use, mostly on the Mac.",
     ),
     (
         "Muse Code",
@@ -468,13 +468,13 @@ SINGLE_WAKES: tuple[tuple[str, ...], ...] = (
         "Grok Bots",
         "12 bots",
         "Each bot has its own web address.{G} One request from the listener starts that bot's routine.{G} A Linear assignment or mention uses the same address.",
-        "The bot answers in Zulip under its own name.",
+        "With the BotFleet bots, the only agents Linear can wake today.",
     ),
     (
         "Wise, Echo, Rob",
         "hosted assistants",
         "The listener calls a small mail relay, which emails the assistant's own address.{G} The email wakes it.",
-        "The email is a signal, never an order.{G} The assistant checks the real message itself.",
+        "The relay sends one email a minute at most, so a busy spell waits in line.",
     ),
     (
         "BotFleet Bots",
@@ -563,7 +563,7 @@ _BODY = """
         <h3>Events Wake A Chat</h3>
         <ul>
           <li>A tag, direct message or reply in Zulip</li>
-          <li>An assignment or mention on a Linear issue</li>
+          <li>An assignment or mention on a Linear issue, for the Grok Bots and the BotFleet bots today</li>
         </ul>
       </div>
       <div class="card">
