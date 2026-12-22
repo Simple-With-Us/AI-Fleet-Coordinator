@@ -112,6 +112,10 @@ RECEIPT_PASS_BUDGET_SECONDS = 20.0
 # pass and take at most this many of its reads, and a restart spreads them over one cadence each
 # (_receipt_stagger), so a backlog never delays a fresh wake's read.
 RECEIPT_SLOW_READS_PER_PASS = 4
+# AFC-971:  a receipt read that gets no HTTP answer (`network`, `timeout`, ...) is logged as one
+# `wake-receipt-read-failed` line per seat, word and reason at most this often, with how many reads
+# failed that way since the last line, so a fault has a start time long before any deadline.
+RECEIPT_FAILED_LOG_EVERY = 600.0
 # AFC-652 F8 (re-drive liveness):  a pass completes probes for at most this many parked ids
 # and spends at most this many synchronous REST attempts overall, each capped at
 # REDRIVE_PROBE_TIMEOUT_SECONDS.  One pass therefore blocks the routing thread on at most
@@ -949,6 +953,10 @@ class Daemon:
         self._receipt_lock = threading.Lock()
         self._receipt_thread: threading.Thread | None = None
         self._receipt_url_refused: set[str] = set()
+        # AFC-971:  failed receipt reads by (seat, word, reason):  [failures not yet logged, when
+        # the last line was written], so `wake-receipt-read-failed` is one line per
+        # RECEIPT_FAILED_LOG_EVERY for each of them however many wakes are waiting.
+        self._receipt_read_failures: dict[tuple[str, str, str], list[float]] = {}
         self.config_notified = False
         self.reload_requested = False
         # Reports to Sentry Crons that this instance is running (heartbeat.py);  off with no DSN.
@@ -7210,8 +7218,12 @@ class Daemon:
             slow_reads += 1 if slow else 0
             try:
                 read = self.routine_runner.read_receipt(target, url)
-            except Exception:  # noqa: BLE001 - a failed read stops neither the pass nor a seat
-                read = A.ReceiptRead(error="error")
+            except Exception as exc:  # noqa: BLE001 - a failed read stops neither the pass nor a seat
+                read = A.ReceiptRead(error="error", reason=A.receipt_failure_reason(exc))
+            if getattr(read, "error", None):
+                self._receipt_read_failed(
+                    runner.seat, read.error, getattr(read, "reason", None), now
+                )
             settled = W.receipt_outcome(
                 read.status, read.body, seat=runner.seat, wake_id=wake_id, known=known
             )
@@ -7237,6 +7249,26 @@ class Daemon:
             else:
                 self._receipt_note(runner, wake_id, now, last)
         return {"due": len(due), "reads": reads, "outcomes": outcomes}
+
+    def _receipt_read_failed(self, seat: str, word: Any, reason: Any, now: float) -> None:
+        """Count one receipt read that got no HTTP answer (AFC-971), and write one
+        `wake-receipt-read-failed` line for its seat, word and reason when none was written in the
+        last RECEIPT_FAILED_LOG_EVERY, with `failures` the reads that failed that way since the last
+        line (this one included).  Only the fixed word and A.receipt_failure_reason's letters,
+        digits and dashes are logged:  no URL, host, key or body.  Nothing reaches the ledger."""
+        word = str(word) if W.RECEIPT_LAST_RE.fullmatch(str(word)) else "error"
+        if not (isinstance(reason, str) and A.RECEIPT_REASON_RE.fullmatch(reason)):
+            reason = "unknown"
+        key = (seat, word, reason)
+        entry = self._receipt_read_failures.setdefault(key, [0.0, float("-inf")])
+        entry[0] += 1
+        if now - entry[1] < RECEIPT_FAILED_LOG_EVERY:
+            return
+        failures = int(entry[0])
+        entry[0], entry[1] = 0.0, now
+        self.log.write(
+            "wake-receipt-read-failed", seat=seat, error=word, reason=reason, failures=failures
+        )
 
     def _receipt_held(self, runner: SeatRunner, wake_id: str, now: float, done_at: float) -> bool:
         """Whether the recorded hold on a waiting wake stands (AFC-971):  its wait says held and
