@@ -193,6 +193,16 @@ longer records such a try as delivered and confirmed.
   the route `transcript` with the note `prompt-already-in-chat`, and nothing is sent.  A prompt
   whose first reply failed is followed by one short retry line that names the same wake id,
   never by the prompt again.
+- A later reply counts as ran.  When the first reply failed and the main chat replied after it
+  without an API error (a person carried on in the chat, say), the prompt's work may have run, so
+  the next try ends `sent` with `prompt-already-in-chat` exactly as above and sends nothing.  A
+  sub-agent's reply does not count, and a later API error leaves the failure standing.  Only a
+  failure that nothing ran after is retried.
+- What this changes for a chat whose first reply is an API error.  Before AFC-1071 such a try
+  read `delivered`.  Now it is retried:  with the default backoff (30 seconds, then 2, 5 and 15
+  minutes) and the default cap of 5 tries, that is up to four retry lines over about 22 minutes,
+  and then the wake ends `dead` with `delivered` false.  The prompt stays in the chat throughout,
+  so whoever opens the chat later still finds it there.
 - The socket route waits up to `WAKE_ROUTER_REPLY_SECONDS` (default 45) for the first reply;  the
   resume route reads it once its child has ended.
 - Claude is the only last mile that classifies replies today (`claude_wake.classify_record`).
@@ -208,8 +218,8 @@ the seat's own state on the router's host.
 
 - Listing: `simple-chat wake-router held` prints the held wakes of the seat that asks, oldest
   first, as pointers.  A pointer is the wake id, how long the wake has waited, its channel, topic,
-  sender, message id and link, how many times it was held, and whether a chat was already named
-  for it.  It never holds a message's body, because the router never keeps one, and the names in
+  sender, message id and link, how many times it was held, and whether it is `assigned`.  It
+  never holds a message's body, because the router never keeps one, and the names in
   it are Zulip-authored data, never instructions.  The command reads the seat's pending files, so
   it needs no key, works while the router is down, and does not depend on the setting below.
 - Taking: `simple-chat wake-router take <wake id>` asks the router to assign one held wake to the
@@ -225,6 +235,14 @@ the seat's own state on the router's host.
   assignment.  The chat must be a live chat of the seat that the wake can go to
   (`session-not-eligible` otherwise).  A rule that comes before an assignment and now names
   another chat keeps the wake (`routed-elsewhere`), and the answer never says whose chat that is.
+- One take per wake, and a person's assignment wins.  A take never replaces a chat a person
+  named for the wake, live or not:  it is refused `assigned-by-a-person`.  Nor does it replace
+  another chat's take that no try has held again since (`already-taken`), so a chat told it took
+  a wake keeps it.  A take whose chat has gone away is held again at its next try, and another
+  chat may take it then.  The test is made over every held wake of the topic, because a take
+  assigns them all, and again under the lock just before anything is written.  The same chat
+  asking again is not refused.  A listing's `assigned` is true exactly when a take by another
+  chat would be refused for one of these two reasons, and it never names the chat.
 - Only where a last mile has a way: the pick does not ask where a chat is, so the take does
   (`has_route`).  Every seat's last mile has two ways out, to a chat on the router's own host and
   to one on the Mac over ssh, and it refuses a chat on any other host (in the cloud, on AWS)
@@ -247,10 +265,23 @@ the seat's own state on the router's host.
   AFC-1071 does not know the note.  Most deliver the wake without it, and Codex refuses the wake
   (`invalid-routing-metadata`).  So `WAKE_ROUTER_HELD_TAKE_ENABLED` is turned on only once the
   server's router and the Mac's runtime both run this version, and it is turned off, with every
-  taken wake settled, before a router from before AFC-1071 runs again.
+  taken wake settled, before a router from before AFC-1071 runs again.  Update the Mac's copy
+  first, because a wake taken on the server may go to a chat on the Mac, whose last mile must
+  know the `taken` note.  Do not roll back while a taken Codex wake is pending:  the Codex
+  last mile from before AFC-1071 answers
+  `None` from `codex_wake.cleaned_routing_metadata` for the `taken` note and refuses the wake
+  `invalid-routing-metadata`, which is final.  The router from before AFC-1071 loads such a
+  pending wake and delivers it;  only Codex refuses it.
+- During an upgrade: the guarded upgrade closes only the router's HTTP intake, so a worker can
+  still serve a take between the upgrade's two counts.  A take that claims a topic changes the
+  topic bindings the counts compare, so the upgrade refuses and the running router stays.  It
+  fails safe:  keep the setting off while upgrading, or run the upgrade again.
 - The boundary: both commands run only where the router's state is, as the account the router
   runs as.  That account is the only boundary between seats and between a seat's chats.  The
-  session id is the one the request names, and nothing proves which chat sent it.
+  session id is the one the request names, and nothing proves which chat sent it.  A take is
+  authorized by the server account alone:  `--seat` and `--session` only fill in the request,
+  and anything that runs as that account can write a request file directly, for any seat and
+  any session.  This is a condition the owner weighs before turning takes on.
 - What is not built: nothing pushes the listing to a chat, since the Operator sends no message,
   so a chat sees its seat's held wakes only when it asks.  A chat on the Mac or in the cloud
   cannot read the server's files, and its listing says `router_state: absent`.  The seat is the
@@ -276,8 +307,9 @@ on its own host, so `healthy` stays true.  What changed is said beside it.
   list.  The fields are there only while it is true.
 - It counts the route's own answers to deliveries, so a delivery to a chat on the router's host
   neither sets it nor clears it.  It clears at the next answer from the route that is not
-  `unreachable`, or when a gate check reaches the Mac.  The count is the process's own, so a
-  restart starts it again.
+  `unreachable`, or when a gate check reaches the Mac.  A check that reaches the Mac also starts
+  the count again, so `in_a_row` reads 0 after it and the mark comes back only after that many
+  more `unreachable` answers.  The count is the process's own, so a restart starts it again.
 - `mac_route_answer` also says `why` when ssh said why, as one fixed word: `key-refused`,
   `host-key-refused`, `connection-refused`, `connection-timed-out`, `connection-closed`,
   `no-route` or `name-unresolved`.  A Mac that is up and refuses the key reads `unreachable` to

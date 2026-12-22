@@ -740,8 +740,9 @@ def deliver_local(
 
     The chat's own record is read first, whichever route follows, because a retry may take the
     other one (AFC-1071).  A chat that already holds this wake's prompt is not sent it again:
-    when that prompt's first reply was an API error the retry line goes in its place, and
-    otherwise nothing is sent and the answer says the chat has it."""
+    when that prompt's first reply was an API error and the chat has not replied since without
+    one, the retry line goes in its place, and otherwise nothing is sent and the answer says the
+    chat has it (`WR.reply_evidence`)."""
     if not isinstance(session_id, str) or not SESSION_RE.fullmatch(session_id):
         return WR.Delivery("refused", code="bad-session-id")
     earlier = WR.reply_evidence(transcript_path(env, session_id), wake.wake_id, classify_record)
