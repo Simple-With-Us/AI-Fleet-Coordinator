@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-21 15:27 CST · timezone America/Chicago_
+_Generated 2026-12-21 19:39 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-21
 
-*43 PRs merged · 9 issues opened · 5 issues closed*
+*49 PRs merged · 13 issues opened · 6 issues closed*
 
 ### Merged PRs
 
@@ -25,6 +25,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Codex` [#3228](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3228): Restore Get Started in Muster and Stabilize iPhone Fleet Navigation _(by jaywedgeworth22)_
 - **AFC** [#3229](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3229): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** `ChatGPT` [#3232](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3232): Match the Activity Site to Jay’s Services _(by jaywedgeworth22)_
+- **AFC** `Z Code` [#3236](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3236): Report A Failed Infisical Read As That, Not As Missing Zulip Credentials _(by jaywedgeworth22)_
 - **AFC** `ChatGPT` [#3237](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3237): Load Activity feed logos before scrolling _(by jaywedgeworth22)_
 - **BF** `Instinct` [#2558](https://github.com/Simple-With-Us/BotFleet/pull/2558): Document recent BotFleet Mac and iPhone workflows _(by jaywedgeworth22)_
 - **BF** [#2559](https://github.com/Simple-With-Us/BotFleet/pull/2559): Update non-major dependencies _(by renovate[bot])_
@@ -43,6 +44,11 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **DD** [#658](https://github.com/Simple-With-Us/DealDex/pull/658): build(deps): bump @tailwindcss/vite from 4.3.3 to 4.3.5 _(by dependabot[bot])_
 - **DD** [#659](https://github.com/Simple-With-Us/DealDex/pull/659): build(deps): bump @electric-sql/pglite from 0.6.1 to 0.6.3 _(by dependabot[bot])_
 - **DD** [#660](https://github.com/Simple-With-Us/DealDex/pull/660): build(deps): bump @tanstack/router-plugin from 1.168.47 to 1.170.1 _(by dependabot[bot])_
+- **DD** [#661](https://github.com/Simple-With-Us/DealDex/pull/661): build(deps): bump @radix-ui/react-slider from 1.6.1 to 1.7.1 _(by dependabot[bot])_
+- **DD** [#662](https://github.com/Simple-With-Us/DealDex/pull/662): build(deps): bump @tanstack/react-query from 5.108.7 to 5.108.9 _(by dependabot[bot])_
+- **DD** [#663](https://github.com/Simple-With-Us/DealDex/pull/663): build(deps): bump sentryVersion from 8.68.0 to 8.69.0 in /apps/android _(by dependabot[bot])_
+- **DD** [#664](https://github.com/Simple-With-Us/DealDex/pull/664): build(deps): bump androidx.fragment:fragment-ktx from 1.9.1 to 1.9.2 in /apps/android _(by dependabot[bot])_
+- **DD** [#665](https://github.com/Simple-With-Us/DealDex/pull/665): build(deps): bump androidx.core:core-ktx from 1.19.1 to 1.20.0 in /apps/android _(by dependabot[bot])_
 - **PS** `Instinct` [#325](https://github.com/Simple-With-Us/Personal-Site/pull/325): Refresh the public fleet portfolio _(by jaywedgeworth22)_
 - **PS** [#326](https://github.com/Simple-With-Us/Personal-Site/pull/326): Update non-major dependencies _(by renovate[bot])_
 - **PS** `Instinct` [#327](https://github.com/Simple-With-Us/Personal-Site/pull/327): Sync the nf3 lockfile entry with the override _(by jaywedgeworth22)_
@@ -63,6 +69,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 - **AFC** `Codex` [AFC-1063](https://linear.app/simple-with-us/issue/AFC-1063/make-the-muster-testflight-first-run-usable-on-iphone-and-ipad): Make the Muster TestFlight First Run Usable on iPhone and iPad
 - **AFC** `Codex` [AFC-1064](https://linear.app/simple-with-us/issue/AFC-1064/deliver-zulip-wakes-into-active-codex-server-turns): Deliver Zulip Wakes Into Active — Server Turns
+- **AFC** `Z Code` [AFC-1069](https://linear.app/simple-with-us/issue/AFC-1069/simple-chat-reports-a-transient-infisical-read-failure-as-missing): Simple-Chat Reports A Transient Infisical Read Failure As Missing Zulip Credentials
 - **CT** [CT-1698](https://linear.app/simple-with-us/issue/CT-1698/improvement-planmd-is-stale-baseline-2026-07-13-and-no-longer): IMPROVEMENT-PLAN.md is stale (baseline 2026-07-13) and no longer distinguishes done from open items
 - **CL** `OpenCode` [CL-214](https://linear.app/simple-with-us/issue/CL-214/ios-ship-client-fix-the-twelve-kody-findings-in-scriptsios-fleet): iOS ship client: fix the twelve Kody findings in scripts/ios-fleet before Muster re-vendors it
 - **CL** `Codex` [CL-215](https://linear.app/simple-with-us/issue/CL-215/protect-signing-passwords-in-the-shared-ios-keychain-setup): Protect Signing Passwords in the Shared iOS Keychain Setup
@@ -77,7 +84,11 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Codex` [AFC-1067](https://linear.app/simple-with-us/issue/AFC-1067/codex-uu2s-afc-support-aws-as-an-intermittent-windows-codex-host): Support AWS As An Intermittent Windows — Host
 - **AFC** `Z Code` [AFC-1068](https://linear.app/simple-with-us/issue/AFC-1068/zc-ll5m-afc-z-code-seat-on-the-aws-windows-host): Z Code Seat On The AWS Windows Host
 - **AFC** `Z Code` [AFC-1069](https://linear.app/simple-with-us/issue/AFC-1069/simple-chat-reports-a-transient-infisical-read-failure-as-missing): Simple-Chat Reports A Transient Infisical Read Failure As Missing Zulip Credentials
+- **AFC** `Z Code` [AFC-1070](https://linear.app/simple-with-us/issue/AFC-1070/mac-runtime-updater-fails-every-tick-on-a-loaded-mac-because-its-seed): Mac Runtime Updater Fails Every Tick On A Loaded Mac Because Its Seed Copy Exceeds The 60-Second Cap
+- **AFC** `Claude` [AFC-1071](https://linear.app/simple-with-us/issue/AFC-1071/wake-delivery-truth-held-wakes-visible-turn-outcomes-recorded-health): Wake Delivery Truth: Held Wakes Visible, Turn Outcomes Recorded, Health Degrades When The Mac Is Unreachable
+- **AFC** `Claude` [AFC-1072](https://linear.app/simple-with-us/issue/AFC-1072/add-a-how-the-fleet-works-page-to-the-activity-site): Add A How The Fleet Works Page To The Activity Site
 - **CL** `Codex` [CL-215](https://linear.app/simple-with-us/issue/CL-215/protect-signing-passwords-in-the-shared-ios-keychain-setup): Protect Signing Passwords in the Shared iOS Keychain Setup
+- **SWU** `Claude` [SWU-25](https://linear.app/simple-with-us/issue/SWU-25/improve-the-how-the-fleet-works-section-on-the-ai-fleet-coordinator): Improve The How The Fleet Works Section On The AI Fleet Coordinator Page
 
 ## 2026-12-20
 
