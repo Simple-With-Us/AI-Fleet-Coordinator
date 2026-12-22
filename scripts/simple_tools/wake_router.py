@@ -145,6 +145,12 @@ It returns a `Delivery` whose `outcome` is one of:
     unknown      it may have run the wake and nobody can tell;  it is not retried (a retry could
                  run the turn twice) and not recorded as delivered;  the receipt keeps it visible
 
+A `failed` whose code is one of `REPLY_FAILURE_CODES` (AFC-1071) is the one `failed` whose prompt
+did reach the chat:  the chat's own record shows that the first reply to it was an API error (a
+sign-in that failed, a rate limit), which ends the turn before anything runs.  It is retried like
+any other `failed`, to the same chat, and the platform's last mile then sends a short retry line
+in place of the prompt, so a chat never holds one wake's prompt twice (What a turn did, below).
+
 Any exception counts as `failed`, so a `deliver` that may already have started the turn must catch
 its own errors from that point on and return `refused`.  `route`, `code` and `note` are short fixed
 codes for the receipt, never message text and never a credential.  A receipt says `delivered: false`
@@ -265,6 +271,22 @@ A delivery can run for many minutes, so it does not keep a place in the worker p
 starts one hands its place to a fresh thread and ends once that wake is settled, and a chat that
 hangs cannot starve another chat.  `max_deliveries` caps how many run at once, because each may be a
 whole headless turn;  a wake over the cap waits and uses up no attempt.
+
+What a turn did (AFC-1071).  A prompt in a chat's transcript proves the hand-over and nothing
+more:  the turn it starts can end at once on an API error (a sign-in that failed, a rate limit),
+and a receipt that says `delivered` for that is false.  A platform that can read the chat's own
+record therefore reads the first reply after the prompt, through one shared contract:  its
+`classify(record, wake_id)` names each record `TURN_PROMPT`, `TURN_REPLY`, one of
+`REPLY_FAILURE_CODES` or "", `reply_evidence` walks the record with it (`await_reply` waits a
+bounded time for the first reply), and `delivery_after_reply` is the one decision:  a first reply
+that is an API error makes the delivery `failed` with that code, and anything else leaves it as
+the platform had it.  Only a code is kept, never the reply's text and never a child's output.
+The retry is the ordinary counted one (`_retry`), to the same chat, with no loop of its own.
+Before a platform sends, it reads the same record for this wake id:  no prompt, and the prompt
+goes;  a prompt whose first reply ran, or has not come yet, and nothing is sent (`ALREADY_IN_CHAT`);
+a prompt whose first reply was an API error, and only a short retry line of the router's own
+words goes, so one wake's prompt is never in a chat twice.  A wake that still fails after
+`max_attempts` ends `dead` with the reply's code and `delivered: false`.
 
 The test flag.  A body with `"test": true` is answered at once with the whole pick and its note (the
 fields in `test_answer`), writes a receipt marked as a test and delivers nothing.  It never calls
@@ -724,6 +746,13 @@ ROUTER_DEFAULTS: dict[str, Any] = {
     # deliver_turn uses more (module docstring, Turns).  `_turn_cap` treats anything that is
     # not an int as off, so an unreadable knob also means single wakes.
     "turn_max_wakes": 1,
+    # AFC-1071:  how many unreachable answers in a row from the Mac route mark this seat's health
+    # degraded (module docstring, A Mac that stops answering).  `healthy` is not changed by it.
+    "mac_unreachable_degraded_after": 3,
+    # AFC-1071:  whether a live chat of this seat may take one of the seat's held wakes (module
+    # docstring, Held wakes can be read and taken).  Off until the owner turns it on, and on
+    # only after a settings read that worked;  listing the held wakes never needs it.
+    "held_take_enabled": False,
 }
 
 
@@ -1132,6 +1161,125 @@ def delivery_after_nonzero_exit(
     if landed:
         return Delivery("sent", route, ack="unknown", note="%s:%s" % (landed_note, code))
     return Delivery("refused", route, code=code)
+
+
+# ---- what a turn did after the hand-over (AFC-1071;  module docstring, What a turn did) --------
+#
+# What a platform's `classify(record, wake_id)` may call one record of a chat's own transcript.
+# Anything else it answers, and anything it raises, reads as "" here:  not a record that matters.
+TURN_PROMPT = "prompt"  # a prompt for this wake id:  the wake's own text, or a retry line for it
+TURN_REPLY = "reply"  # the chat's reply, and it is not an API error
+# The first reply to a wake's prompt was an API error, so the turn ended before anything ran.  A
+# closed list:  a platform maps what its record says onto one of these and never passes the
+# record's own word through, so a receipt and a ledger carry these codes and nothing else.
+REPLY_AUTH_FAILED = "reply-auth-failed"  # the model's sign-in was refused
+REPLY_RATE_LIMITED = "reply-rate-limited"  # the model's rate or usage limit answered
+REPLY_API_ERROR = "reply-api-error"  # any other API error the platform does not name
+REPLY_FAILURE_CODES = frozenset({REPLY_AUTH_FAILED, REPLY_RATE_LIMITED, REPLY_API_ERROR})
+#: The note of a delivery that sent nothing, because the chat already holds this wake's prompt
+#: and no API error ended its turn.
+ALREADY_IN_CHAT = "prompt-already-in-chat"
+#: The route of that delivery:  the answer was read from the chat's record and nothing was sent.
+TRANSCRIPT_ROUTE = "transcript"
+#: How often `await_reply` reads the record again while the first reply has not come.
+REPLY_POLL_SECONDS = 0.5
+
+Classify = Callable[[Mapping[str, Any], str], str]
+
+
+@dataclass(frozen=True)
+class ReplyEvidence:
+    """What a chat's own record says about one wake:  how many prompts for it the record holds,
+    whether the newest of them has a first reply after it, and that reply's failure (one of
+    REPLY_FAILURE_CODES) or "" when it is a reply that ran."""
+
+    prompts: int = 0
+    replied: bool = False
+    code: str = ""
+
+    @property
+    def failed(self) -> bool:
+        """Whether the newest prompt's turn ended on an API error before anything ran."""
+        return self.prompts > 0 and self.replied and self.code in REPLY_FAILURE_CODES
+
+
+def reply_evidence(
+    path: Path | None, wake_id: str, classify: Classify, *, offset: int = 0
+) -> ReplyEvidence:
+    """Read a chat's JSON Lines record from `offset` for this wake's prompts and the first reply
+    after the newest one.  The platform's `classify` says what each record is;  this walk is the
+    same for every platform.  A line is parsed only if it names the wake id or a prompt is still
+    waiting for its reply, so a long record costs a byte search and little else.  A record that
+    cannot be read, or holds no prompt for the wake, is no evidence:  the empty answer."""
+    if path is None or not isinstance(wake_id, str) or not wake_id:
+        return ReplyEvidence()
+    needle = wake_id.encode("utf-8")
+    prompts, waiting, replied, code = 0, False, False, ""
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(max(0, int(offset)))
+            for raw in fh:
+                if not waiting and needle not in raw:
+                    continue
+                try:
+                    record = json.loads(raw)
+                except (ValueError, RecursionError):
+                    continue  # a line still being written, or not JSON:  the next read has it
+                if not isinstance(record, dict):
+                    continue
+                try:
+                    kind = classify(record, wake_id)
+                except Exception:  # noqa: BLE001 - a record nobody can read is not evidence
+                    kind = ""
+                if kind == TURN_PROMPT:
+                    prompts, waiting, replied, code = prompts + 1, True, False, ""
+                elif waiting and (kind == TURN_REPLY or kind in REPLY_FAILURE_CODES):
+                    waiting, replied = False, True
+                    code = "" if kind == TURN_REPLY else kind
+    except OSError:
+        return ReplyEvidence()
+    return ReplyEvidence(prompts, replied, code)
+
+
+def await_reply(
+    path: Path | None,
+    wake_id: str,
+    classify: Classify,
+    seconds: float,
+    *,
+    offset: int = 0,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> ReplyEvidence:
+    """`reply_evidence`, read again until the newest prompt has its first reply or `seconds`
+    have passed.  With no prompt for the wake in the record there is nothing to wait for, so that
+    answers at once:  a platform whose record this cannot read keeps what it had."""
+    deadline = clock() + max(0.0, float(seconds))
+    while True:
+        evidence = reply_evidence(path, wake_id, classify, offset=offset)
+        if evidence.prompts == 0 or evidence.replied or clock() >= deadline:
+            return evidence
+        sleep(REPLY_POLL_SECONDS)
+
+
+def delivery_after_reply(delivery: Delivery, evidence: ReplyEvidence) -> Delivery:
+    """The delivery a platform records once it has read the first reply to the wake's prompt.
+
+    A prompt in the chat proves the hand-over, not the turn.  When the chat's own record shows
+    that the first reply was an API error (`evidence.failed`), the turn ended before anything
+    ran, so the delivery is `failed` with the reply's code and the router retries it like any
+    other failed try.  The platform's own code for the try (a child's exit, say) moves to the
+    note, so the receipt keeps both.  Without that proof the delivery stays exactly as the
+    platform had it:  no reply yet, a reply that ran, and a record this cannot read all change
+    nothing, so this never turns a delivery that may have run into a retry.
+
+    This is the one rule every platform shares, as `delivery_after_nonzero_exit` is for a child's
+    exit:  a platform supplies the classifier for its own record and never writes its own copy of
+    the decision."""
+    if not evidence.failed:
+        return delivery
+    note = delivery.code or delivery.note
+    return Delivery("failed", delivery.route, code=evidence.code, note=note)
 
 
 @dataclass(frozen=True)
