@@ -417,7 +417,7 @@ def registry_title(label: str, title: str) -> str:
     if not label or not text:
         return text
     # The prefix in every form a chat's title carries:  "AA:", "AA.4:" and the whole identity "AA.4.S:" (AFC-974).
-    match = re.match(r"%s(?:\.[1-9][0-9]*(?:\.[MSC])?)?:" % re.escape(label), text)
+    match = re.match(rf"{re.escape(label)}(?:\.[1-9][0-9]*(?:\.{I.HOST_PATTERN})?)?:", text)
     if match:
         return text[match.end() :].lstrip()
     return text
@@ -1185,14 +1185,19 @@ class SessionRegistry:
                     # written "UNKNOWN" or " unknown " through the mutable
                     # session_upsert path is still no claim and takes the update,
                     # and an unknown-ish incoming value is never stored as one.
-                    # Real claims stay verbatim (any case is a claim).
+                    # Real claims stay verbatim except on AWS, where a pre-rollout
+                    # platform default could advertise the server's receiver.
                     # This is not a batch migration:  rows change only when their own
                     # session next registers, and closed rows keep their history.
                     stored_capability = str(row["wake_capability"] or "unknown").strip().lower()
                     incoming_capability = str(identity.get("wake_capability") or "unknown")
                     if (
-                        stored_capability == "unknown"
-                        and incoming_capability.strip().lower() != "unknown"
+                        stored_capability == WAKE_UNKNOWN
+                        and incoming_capability.strip().lower() != WAKE_UNKNOWN
+                    ) or (
+                        row["verified_host"] == "aws"
+                        and stored_capability != WAKE_NONE
+                        and incoming_capability == WAKE_NONE
                     ):
                         conn.execute(
                             "UPDATE sessions SET wake_capability = ? WHERE record_id = ?",
@@ -1452,7 +1457,7 @@ class SessionRegistry:
         with self._write_txn() as conn:
             now = at or _utcnow()
             rows = conn.execute(
-                "SELECT record_id, platform, wake_capability, closed_at FROM sessions"
+                "SELECT record_id, platform, verified_host, wake_capability, closed_at FROM sessions"
             ).fetchall()
             by_platform: dict[str, int] = {}
             skipped_closed = 0
@@ -1460,7 +1465,10 @@ class SessionRegistry:
                 stored = str(row["wake_capability"] or "unknown").strip().lower()
                 if stored not in (WAKE_NONE, WAKE_UNKNOWN):
                     continue
-                if wake_capability_for_platform(row["platform"]) != WAKE_SUPPORTED:
+                if (
+                    row["verified_host"] == "aws"
+                    or wake_capability_for_platform(row["platform"]) != WAKE_SUPPORTED
+                ):
                     continue
                 if row["closed_at"]:
                     skipped_closed += 1
@@ -1869,7 +1877,9 @@ def register_session(
     )
     native = SI.check(native_session_id, "the native session id")
     parent = _clean_parent(parent_session_id)
-    if str(wake_capability or "unknown").strip().lower() == "unknown":
+    if verified_host == "aws":
+        wake_capability = WAKE_NONE
+    elif str(wake_capability or "unknown").strip().lower() == "unknown":
         # No caller claim:  derive the tree's own source-only support level for
         # the adapter platform (new or "unknown" rows only;  a stored
         # non-"unknown" claim, explicit or derived, is never rewritten), before
@@ -3764,7 +3774,7 @@ def main(argv: list[str] | None = None, *, env: Mapping[str, str] | None = None)
     r.add_argument(
         "--location",
         required=True,
-        help="the fleet location (mac, server, cloud), never an OS hostname",
+        help="the fleet location (mac, server, cloud, aws), never an OS hostname",
     )
     r.add_argument("--scope", required=True, help="the profile scope")
     r.add_argument("--session-id", required=True, help="the native session id")
@@ -3804,7 +3814,9 @@ def main(argv: list[str] | None = None, *, env: Mapping[str, str] | None = None)
     )
     rl.add_argument("--db", default="", help="the registry file (default: the shared path)")
     rl.add_argument("--platform", required=True, help="the platform namespace, such as minimax")
-    rl.add_argument("--location", required=True, help="the fleet location (mac, server, cloud)")
+    rl.add_argument(
+        "--location", required=True, help="the fleet location (mac, server, cloud, aws)"
+    )
     rl.add_argument("--scope", required=True, help="the profile scope")
     rl.add_argument("--session-id", required=True, help="the native session id")
     rl.add_argument("--seat", required=True)
@@ -3855,7 +3867,7 @@ def main(argv: list[str] | None = None, *, env: Mapping[str, str] | None = None)
     u.add_argument(
         "--location",
         required=True,
-        help="the fleet location (mac, server, cloud), never an OS hostname",
+        help="the fleet location (mac, server, cloud, aws), never an OS hostname",
     )
     u.add_argument("--scope", required=True, help="the profile scope")
     u.add_argument("--session-id", required=True, help="the native session id")
@@ -3875,7 +3887,7 @@ def main(argv: list[str] | None = None, *, env: Mapping[str, str] | None = None)
     c.add_argument(
         "--location",
         required=True,
-        help="the fleet location (mac, server, cloud), never an OS hostname",
+        help="the fleet location (mac, server, cloud, aws), never an OS hostname",
     )
     c.add_argument("--scope", required=True, help="the profile scope")
     c.add_argument("--session-id", required=True, help="the native session id")
@@ -3900,7 +3912,7 @@ def main(argv: list[str] | None = None, *, env: Mapping[str, str] | None = None)
     t.add_argument(
         "--location",
         required=True,
-        help="the fleet location (mac, server, cloud), never an OS hostname",
+        help="the fleet location (mac, server, cloud, aws), never an OS hostname",
     )
     t.add_argument("--scope", required=True, help="the profile scope")
     t.add_argument("--session-id", required=True, help="the native session id")

@@ -387,7 +387,7 @@ class LeaseRoutingTests(unittest.TestCase):
     def test_folder_lane_intro_preserves_own_session_correlation(self) -> None:
         own = lease("own", topics=[("simple-tools", "t")], prefix="[CLAUDE·aaaa1111")
         sibling = lease("other", topics=[("simple-tools", "t")], prefix="[CLAUDE·bbbb2222")
-        for content in ("[CLAUDE·aaaa1111 📁OPS] status", "[CLAUDE·aaaa1111: HH.1.M 📁OPS] status", "👀 [CLAUDE·aaaa1111 📁OPS] status"):
+        for content in ("[CLAUDE·aaaa1111 📁OPS] status", "[CLAUDE·aaaa1111: HH.1.M 📁OPS] status", "[CLAUDE·aaaa1111: HH.1.A 📁OPS] status", "👀 [CLAUDE·aaaa1111 📁OPS] status"):
             with self.subTest(content=content):
                 self.assertTrue(own.posted_this({"content": content}))
                 self.assertFalse(sibling.posted_this({"content": content}))

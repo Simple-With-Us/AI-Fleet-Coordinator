@@ -7,14 +7,17 @@ the registry hands out first, only on its being a pair that the Operator, the no
 from __future__ import annotations
 
 import base64
+from contextlib import closing
 import hashlib
 import io
 import json
 import os
+import shlex
 import sqlite3
 import stat
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -633,6 +636,25 @@ class RpcTests(unittest.TestCase):
         rpc = C.Rpc(["codex"], {}, deadline(), framing=framing, popen=lambda argv, **k: server)
         return server, rpc
 
+    def test_windows_zero_size_peek_returns_counts_without_a_data_buffer(self) -> None:
+        api, crt = mock.Mock(), mock.Mock()
+        crt.get_osfhandle.return_value = 19
+        api.PeekNamedPipe.return_value = (42, 0)
+        with mock.patch.dict(C.sys.modules, {"_winapi": api, "msvcrt": crt}):
+            self.assertEqual(C._available_bytes(7), 42)
+            api.PeekNamedPipe.assert_called_once_with(19, 0)
+            api.PeekNamedPipe.side_effect = BrokenPipeError()
+            with self.assertRaises(C.RpcError):
+                C._available_bytes(7)
+
+    def test_windows_stdio_waits_for_pipe_bytes_without_select(self) -> None:
+        server, rpc = self.conversation("lines")
+        with mock.patch.object(C.sys, "platform", "win32"), mock.patch.object(
+            C, "_available_bytes", side_effect=[0, 65536, 65536]
+        ), mock.patch.object(C.select, "select", side_effect=AssertionError), rpc:
+            self.assertEqual(rpc.call("thread/name/set", {"threadId": "t", "name": "n"}), {})
+        server.wait(2)
+
     def test_both_framings_initialize_then_answer(self) -> None:
         for framing in ("lines", "ws"):
             server, rpc = self.conversation(framing)
@@ -1017,6 +1039,153 @@ class ChatTests(HookBase):
         self.assertRegex(self.lookup(sid, "server")["label"], PAIR)
         self.assertEqual(self.stored_name(sid), "%sNew Chat" % PL.note_prefix(self.note(sid)))
         self.assertIn("server", out["additionalContext"])
+
+    def test_explicit_aws_registration_and_resume_keep_the_same_identity(self) -> None:
+        sid = self.add(1, originator="codex-tui", source="cli")
+        flags = {"platform": "win32", "location_flag": "aws"}
+        out = self.start(sid, **flags)
+        original = self.lookup(sid, "aws")
+        self.assertIn("AWS", out["additionalContext"])
+        self.assertIn("AA.1.A: ", out["additionalContext"])
+        self.assertEqual(self.stored_name(sid), "AA.1.A: New Chat")
+        registry = OR.SessionRegistry(self.db)
+        try:
+            registry.correct_stale_wake_claims(actor="OPERATOR")
+            row = registry.session_by_identity(
+                platform="codex", verified_host="aws", profile_scope=PL.SCOPE, native_session_id=sid
+            )
+            self.assertEqual(row["wake_capability"], "none")
+            # An older listener may have promoted a live row using only its platform.
+            with closing(sqlite3.connect(self.db)) as db, db:
+                db.execute("UPDATE sessions SET wake_capability = 'code-supported' WHERE record_id = ?",
+                           (original["record_id"],))
+        finally:
+            registry.close_db()
+        self.assertIsNone(self.lookup(sid, "server"))
+        self.start(self.add(2), platform="linux", location_flag="server")
+        self.assertEqual(self.lookup(tid(2), "server")["label"], "BB")
+        self.start(sid, source="resume", **flags)
+        self.assertEqual(self.lookup(sid, "aws")["record_id"], original["record_id"])
+        with closing(sqlite3.connect(self.db)) as db, db:
+            wake = db.execute("SELECT wake_capability FROM sessions WHERE record_id = ?",
+                              (original["record_id"],)).fetchone()
+            self.assertEqual(wake, ("none",))
+        self.assertEqual(self.stored_name(sid), "AA.1.A: New Chat")
+
+    def test_missing_program_files_never_starts_ssh_from_the_project(self) -> None:
+        sid = self.add(1)
+        argv = PL.Chat(C.SPEC, self.env(), "aws", sid, now=time.time(), seat="CODEX").argv("register")
+        with mock.patch.object(PL.sys, "platform", "win32"), mock.patch.object(PL.subprocess, "run") as run:
+            for env in ({}, {"ProgramFiles": ""}, {"PROGRAMFILES": "relative"}):
+                result = PL.registry_ssh("user@operator.test", env)(argv)
+                self.assertEqual(result, {"error": "registry SSH unavailable"})
+            run.assert_not_called()
+
+    def test_slow_ssh_hops_share_one_deadline_and_leave_room_for_the_thread(self) -> None:
+        sid = self.add(1, name="Slow Start")
+        now = [100.0]
+        budgets = []
+
+        def ssh(cmd, **kwargs):
+            budgets.append(kwargs["timeout"])
+            return subprocess.CompletedProcess(cmd, 0, b'{"label":"AA","generation":1}')
+
+        with mock.patch.object(PL.time, "monotonic", side_effect=lambda: now[0]), mock.patch.object(
+            PL.subprocess, "run", side_effect=ssh
+        ):
+            transport = PL.registry_ssh("user@operator.test", self.env())
+            chat = PL.Chat(C.SPEC, self.env(), "aws", sid, now=time.time(), seat="CODEX", transport=transport)
+            chat.registry("register", timeout=2)  # ancestor cannot consume the main thread's hop
+            now[0] += 2
+            self.assertEqual(chat.registry("register")["label"], "AA")
+            now[0] += 11  # the time measured for a slow Windows round trip
+            chat.registry("touch")
+            now[0] += 2
+            self.assertIn("error", chat.registry("show"))
+            self.assertEqual(budgets, [2, 13, 2])
+
+    def test_registry_stdin_bounds_bytes_depth_and_arguments_before_json_parsing(self) -> None:
+        too_many = json.dumps(["s"] * (PL._REGISTRY_MAX_ARGS + 1))
+        wide = json.dumps(["雪" * 6000], ensure_ascii=False)
+        self.assertLess(len(wide), PL._REGISTRY_REQUEST_LIMIT)
+        self.assertGreater(len(wide.encode()), PL._REGISTRY_REQUEST_LIMIT)
+        for raw in (wide, too_many, '[["nested"]]', '[{"a":"b"}]', '[' * 6000, ']["nested"]'):
+            for stream in (io.StringIO(raw), io.TextIOWrapper(io.BytesIO(raw.encode()))):
+                out = io.StringIO()
+                with self.subTest(length=len(raw)), mock.patch.object(PL.json, "loads") as loads, \
+                        mock.patch.object(PL, "registry_main") as dispatch:
+                    self.assertEqual(PL.registry_stdin(stream, out, {}), 2)
+                    loads.assert_not_called()
+                    dispatch.assert_not_called()
+                self.assertEqual(json.loads(out.getvalue()), {"error": "registry request refused"})
+        with io.TextIOWrapper(io.BytesIO(b'["\xff"]')) as stream:
+            self.assertEqual(PL.registry_stdin(stream, io.StringIO(), {}), 2)
+
+    def test_registry_stdin_bounds_issue_json_inside_an_argument(self) -> None:
+        sid = self.add(1)
+        chat = PL.Chat(C.SPEC, self.env(), "aws", sid, now=time.time(), seat="CODEX")
+        good = json.dumps([{"id": "AFC-1067", "seen_at": "2026-12-21T18:00:00Z"}])
+        self.assertTrue(PL._forwardable(chat.argv("issues", issues=good)))
+        for text in ("[" * 1500 + "]" * 1500, "[[[]]]", json.dumps(["s"] * 100), "42"):
+            raw = json.dumps(chat.argv("issues", issues=text))
+            with mock.patch.object(PL, "registry_main") as dispatch:
+                self.assertEqual(PL.registry_stdin(io.StringIO(raw), io.StringIO(), {}), 2)
+                dispatch.assert_not_called()
+
+    def test_ssh_json_limits_do_not_count_structure_inside_strings(self) -> None:
+        argv = ['quote " and \\ and \\" ' + '[{,}]' * 12] * PL._REGISTRY_MAX_ARGS
+        raw = json.dumps(argv).encode()
+        self.assertEqual(PL._registry_json(raw, byte_limit=len(raw), max_depth=1,
+                                           max_nodes=len(argv) + 1), argv)
+        with self.assertRaises(ValueError):
+            PL._registry_json(raw, byte_limit=len(raw) - 1, max_depth=1, max_nodes=len(argv) + 1)
+
+    def test_registry_ssh_bounds_replies_and_refuses_cyclic_arguments(self) -> None:
+        sid = self.add(1)
+        argv = PL.Chat(C.SPEC, self.env(), "aws", sid, now=time.time(), seat="CODEX").argv("register")
+        transport = PL.registry_ssh("user@operator.test", self.env())
+        cyclic = []
+        cyclic.append(cyclic)
+        with mock.patch.object(PL.subprocess, "run") as run:
+            for bad in (cyclic, argv + ["--title=X"] * PL._REGISTRY_MAX_ARGS):
+                self.assertEqual(transport(bad), {"error": "registry request refused"})
+            run.assert_not_called()
+            for payload in ({"x": "a" * PL._REGISTRY_REPLY_LIMIT}, {"x": [0] * 1000}):
+                run.return_value = subprocess.CompletedProcess([], 0, json.dumps(payload).encode())
+                self.assertEqual(transport(argv), {"error": "registry SSH unavailable"})
+            deep = b'{"x":' + b'[' * 16 + b'0' + b']' * 16 + b'}'
+            run.return_value = subprocess.CompletedProcess([], 0, deep)
+            self.assertEqual(transport(argv), {"error": "registry SSH unavailable"})
+
+    def test_ssh_forwards_only_scanned_registry_arguments_over_stdin(self) -> None:
+        sid = self.add(1, name="Owner's Review")
+        calls = []
+
+        def ssh(cmd, **kwargs):
+            calls.append(cmd)
+            self.assertEqual(cmd, ["tailscale", "ssh", "user@operator.test",
+                                   "~/.local/bin/platform-letter registry-stdin"])
+            self.assertFalse(PL._OPERATOR_CHILD_SECRETS.intersection(kwargs["env"]))
+            payload = io.StringIO(kwargs["input"].decode("ascii"))
+            out = io.StringIO()
+            status = PL.main(["registry-stdin"], env=self.env(), stdin=payload, stdout=out)
+            return subprocess.CompletedProcess(cmd, status, out.getvalue().encode())
+
+        transport = PL.registry_ssh("user@operator.test", self.env())
+        with mock.patch.object(PL.subprocess, "run", side_effect=ssh):
+            out = self.start(sid, source="resume", platform="win32", location_flag="aws", transport=transport)
+            self.assertIn("AA.1.A", out["additionalContext"])
+            self.assertEqual(self.lookup(sid, "aws")["title"], "Owner's Review")
+            self.assertTrue(calls)
+            argv = PL.Chat(C.SPEC, self.env(), "aws", sid, now=time.time(), seat="CODEX").argv("register")
+            for bad in [argv + ["--seat", "OTHER"], argv + ["--location", "server"],
+                        argv + ["--title=" + secret_word()], ["close", *argv[1:]], ["x" * 17000]]:
+                before = len(calls)
+                self.assertIn("error", transport(bad))
+                self.assertEqual(len(calls), before)
+                self.assertEqual(PL.registry_stdin(io.StringIO(json.dumps(bad)), io.StringIO(), self.env()), 2)
+        with mock.patch.object(PL.subprocess, "run", side_effect=subprocess.TimeoutExpired("ssh", 7)):
+            self.assertIn("error", transport(argv))
 
     def test_a_host_that_is_not_named_takes_no_letter(self) -> None:
         sid = self.add(1)
@@ -1426,6 +1595,55 @@ class InstallTests(Base):
             )
         self.assertIn("trust", answer)
         self.assertIn("simple_tools.platform_letter_codex trust", answer["trust"])
+
+    def test_windows_launcher_preserves_input_and_a_missing_script_cannot_block_a_prompt(self) -> None:
+        with mock.patch.object(PL.sys, "platform", "win32"), mock.patch.object(
+            PL.sys, "executable", "C:/Program Files/Python313/python.exe"
+        ), mock.patch.object(PL, "checkout_script", return_value="C:/Fleet Tools/scripts/platform-letter"):
+            command = PL.command_for(self.home, "codex", "aws", registry="user@operator.test")
+        self.assertIsNotNone(PL.installed_command(command, "codex"))
+        self.assertIsNone(PL.installed_command(command.replace(PL._WINDOWS_HOOK_LAUNCHER, "pass"), "codex"))
+        argv = shlex.split(command)
+        script = Path(self.home) / "client folder" / "platform-letter"
+        script.parent.mkdir()
+        argv[0] = sys.executable
+        argv[argv.index("C:/Fleet Tools/scripts/platform-letter")] = str(script)
+        script.write_text("import json,sys\nprint(json.dumps([__name__,sys.argv,sys.stdin.read()]))")
+        result = subprocess.run(argv, capture_output=True, input="{}", text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), ["__main__", argv[argv.index(str(script)):], "{}"])
+        script.unlink()
+        result = subprocess.run(argv, capture_output=True, input="{}", text=True, timeout=10)
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+
+    def test_windows_unsafe_install_path_is_a_structured_refusal(self) -> None:
+        self.install("--location", "server")
+        before = self.hooks()
+        with mock.patch.object(PL.sys, "platform", "win32"), mock.patch.object(
+            PL.sys, "executable", "C:/Python/python.exe"
+        ), mock.patch.object(PL, "checkout_script", return_value="C:/A&B/scripts/platform-letter"):
+            code, answer = self.install("--location", "aws", "--registry-ssh", "user@operator.test")
+            self.assertEqual(code, 2)
+            self.assertIn("plain absolute", answer["error"])
+            self.assertIn("plain absolute", PL.reconcile_hooks("codex", self.env())["error"])
+            self.assertEqual(before, self.hooks())
+
+    def test_windows_install_preserves_ssh_destination_through_reconcile(self) -> None:
+        with mock.patch.object(PL.sys, "platform", "win32"), mock.patch.object(
+            PL.sys, "executable", "C:/Program Files/Python313/python.exe"
+        ), mock.patch.object(PL, "checkout_script", return_value="C:/Fleet Tools/scripts/platform-letter"):
+            self.assertEqual(self.install("--location", "aws")[0], 2)
+            code, answer = self.install("--location", "aws", "--registry-ssh", "user@operator.test")
+            self.assertEqual(code, 0, answer)
+            for command in self.commands():
+                self.assertIn('--location aws --registry-ssh user@operator.test', command)
+                self.assertNotIn("|| true", command)
+                self.assertIsNotNone(PL.installed_command(command, "codex"))
+            self.assertEqual(self.install()[1]["changed"], [])
+            self.assertEqual(PL.reconcile_hooks("codex", self.env()), {})
+            self.assertEqual(self.install("--check")[1]["registry"],
+                             {"configured": True, "transport": "ssh", "verified": False})
+            self.assertEqual(self.install("--location", "aws", "--registry-ssh=-oProxyCommand=x")[0], 2)
 
     def test_the_mac_install_carries_no_location(self) -> None:
         self.install()

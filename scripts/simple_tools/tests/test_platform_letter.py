@@ -6083,7 +6083,7 @@ class TitleIdentityTest(unittest.TestCase):
         self.assertEqual(PL.label_prefix("AA"), "AA.1: ")
 
     def test_every_host_code(self) -> None:
-        for location, host in (("mac", "M"), ("server", "S"), ("cloud", "C")):
+        for location, host in (("mac", "M"), ("server", "S"), ("cloud", "C"), ("aws", "A")):
             with self.subTest(location=location):
                 self.assertEqual(PL.compose("PP", "Words", generation=2, location=location), "PP.2.%s: Words" % host)
                 note = {"state": "open", "label": "CC", "generation": 3, "location": location}
@@ -6101,7 +6101,7 @@ class TitleIdentityTest(unittest.TestCase):
 
     def test_old_forms_are_replaced_without_nesting(self) -> None:
         note = {"state": "open", "label": "AA", "generation": 4, "location": "server"}
-        for old in ("AA: X", "AA.4: X", "AA.1: X", "AA.4.S: X", "AA.2.M: X"):
+        for old in ("AA: X", "AA.4: X", "AA.1: X", "AA.4.S: X", "AA.2.M: X", "AA.2.A: X"):
             with self.subTest(old=old):
                 words = PL.bare(old, ("AA",))
                 self.assertEqual(words, "X")
