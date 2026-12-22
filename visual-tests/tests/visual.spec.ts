@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { DIGEST_FIXTURE_PATH } from './digest-fixture-path';
+import { DIGEST_FIXTURE_PATH, HOW_FIXTURE_PATH } from './digest-fixture-path';
 import { serveRepo, serveErrors } from './serve-repo';
 
 /**
@@ -57,6 +57,22 @@ for (const viewport of viewports) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 
+  test(`how the fleet works page ${viewport.width}`, async ({ page }) => {
+    // A static page (no dates), pinned by visual-tests/generate-digest-fixture.py.
+    await page.setViewportSize(viewport);
+    await serveRepo(page);
+    await page.goto(HOW_FIXTURE_PATH);
+    await expect(page.locator('h1')).toHaveText('How The Fleet Works');
+    await expect(page.locator('main section')).toHaveCount(13);
+    await expect(page).toHaveScreenshot(`how-the-fleet-works-${viewport.width}.png`, {
+      fullPage: true,
+      // Same allowance as the other unmasked full-page capture above.
+      maxDiffPixels: 400,
+    });
+    expect(serveErrors(page)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
   test(`operator start redirect fallback page ${viewport.width}`, async ({ page }) => {
     // Strip the instant meta refresh so the fallback page itself can be
     // screenshotted deterministically (the smoke spec covers the tag).
@@ -68,3 +84,13 @@ for (const viewport of viewports) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
+
+test('how the fleet works page has no sideways scroll at 320', async ({ page }) => {
+  // The resume command in the wake section must wrap on the narrowest phones.
+  await page.setViewportSize({ width: 320, height: 700 });
+  await serveRepo(page);
+  await page.goto(HOW_FIXTURE_PATH);
+  await expect(page.locator('code.cmd')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(serveErrors(page)).toEqual([]);
+});
