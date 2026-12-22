@@ -47,8 +47,8 @@ from zoneinfo import ZoneInfo
 
 # Allow `python3 scripts/build-fleet-daily-digest.py` from repo root
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ics_utils import ics_escape, join_ics
 import how_the_fleet_works as how_page
+from ics_utils import ics_escape, join_ics
 from public_activity_repos import DEFAULT_FLEET_OWNER, PUBLIC_REPOS, select_public_repos
 
 DEFAULT_REPOS = PUBLIC_REPOS

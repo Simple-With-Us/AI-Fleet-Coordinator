@@ -61,7 +61,11 @@ def offline(page: str) -> str:
     render with the fallback stack, as CI's Chromium would without network.
     """
     page = page.replace("<head>\n", '<head>\n  <base href="/" />\n', 1)
-    kept = [line for line in page.split("\n") if "fonts.googleapis.com" not in line and "fonts.gstatic.com" not in line]
+    kept = [
+        line
+        for line in page.split("\n")
+        if "fonts.googleapis.com" not in line and "fonts.gstatic.com" not in line
+    ]
     return "\n".join(kept)
 
 

@@ -22,14 +22,13 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import how_the_fleet_works as how_page
 from public_activity_repos import (
     DEFAULT_FLEET_OWNER,
     HISTORICAL_PUBLIC_REPO_ALIASES,
     PUBLIC_REPOS,
     select_public_repos,
 )
-
-import how_the_fleet_works as how_page
 
 spec = importlib.util.spec_from_file_location(
     "digest", Path(__file__).resolve().parent / "build-fleet-daily-digest.py"
@@ -1248,7 +1247,9 @@ _KEEP_OUT = {
     "environment variable": re.compile(r"\b[A-Z][A-Z0-9]*_[A-Z0-9_]{2,}\b"),
     "email address": re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"),
     "long hex identifier": re.compile(r"\b[0-9a-fA-F]{12,}\b"),
-    "uuid": re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I),
+    "uuid": re.compile(
+        r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.IGNORECASE
+    ),
     "ticket id other than the ABC-123 example": re.compile(r"\b(?!ABC-123\b)[A-Z]{2,6}-\d+\b"),
     "pull request number": re.compile(r"(?:#|PR\s?)\d{2,}\b"),
     "port number": re.compile(r":\d{2,5}\b"),
@@ -1256,7 +1257,7 @@ _KEEP_OUT = {
     "host or network layout": re.compile(
         r"\bssh\b|\bsockets?\b|localhost|\.local\b|tailnet|\.ts\.net|\bmac laptop\b|"
         r"\blinux server\b|--resume|\bheadless\b",
-        re.I,
+        re.IGNORECASE,
     ),
 }
 _PUBLIC_URL_HOSTS = {
@@ -1271,7 +1272,10 @@ class HowTheFleetWorksPageTests(unittest.TestCase):
     def setUp(self) -> None:
         self.page = digest.build_how_page_html()
         self.activity = digest.build_html(
-            [], datetime(2026, 9, 27, tzinfo=UTC), ZoneInfo("America/Chicago"), "https://example.com"
+            [],
+            datetime(2026, 9, 27, tzinfo=UTC),
+            ZoneInfo("America/Chicago"),
+            "https://example.com",
         )
 
     def test_page_uses_the_shared_header_and_reaches_activity(self) -> None:
@@ -1279,10 +1283,19 @@ class HowTheFleetWorksPageTests(unittest.TestCase):
         self.assertIn('<details class="site-menu">', self.page)
         self.assertIn(digest.SITE_SHARED_CSS, self.page)
         self.assertIn(digest.SITE_SHARED_CSS, self.activity)
-        for path, label in (("/", "Home"), ("/#about", "About"), ("/#work", "Work"), ("/#apps", "Apps")):
-            self.assertEqual(self.page.count(f'<a href="https://jays.services{path}">{label}</a>'), 2)
+        for path, label in (
+            ("/", "Home"),
+            ("/#about", "About"),
+            ("/#work", "Work"),
+            ("/#apps", "Apps"),
+        ):
+            self.assertEqual(
+                self.page.count(f'<a href="https://jays.services{path}">{label}</a>'), 2
+            )
         # Activity is linked from the header, but it is not the current page here.
-        self.assertEqual(self.page.count('<a href="https://activity.jays.services/">Activity</a>'), 2)
+        self.assertEqual(
+            self.page.count('<a href="https://activity.jays.services/">Activity</a>'), 2
+        )
         self.assertNotIn('aria-current="page">Activity</a>', self.page.split("<footer>")[0])
         self.assertIn('href="#how-main"', self.page)
         self.assertIn('id="how-main"', self.page)
@@ -1313,7 +1326,10 @@ class HowTheFleetWorksPageTests(unittest.TestCase):
             "Operating Principles",
         ):
             with self.subTest(heading=heading):
-                self.assertRegex(self.page, rf"<h[12][^>]*>{re.escape(html.escape(heading, quote=False))}</h[12]>")
+                self.assertRegex(
+                    self.page,
+                    rf"<h[12][^>]*>{re.escape(html.escape(heading, quote=False))}</h[12]>",
+                )
         for phrase in (
             "A wake is a short message placed into an agent's existing chat by code instead of a person.",
             "Pointer, not body.",
