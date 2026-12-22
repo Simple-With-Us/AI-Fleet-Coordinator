@@ -58,12 +58,12 @@ for (const viewport of viewports) {
   });
 
   test(`how the fleet works page ${viewport.width}`, async ({ page }) => {
-    // A static page (no dates), pinned by visual-tests/generate-digest-fixture.py.
+    // A static page (no generated dates), pinned by visual-tests/generate-digest-fixture.py.
     await page.setViewportSize(viewport);
     await serveRepo(page);
     await page.goto(HOW_FIXTURE_PATH);
     await expect(page.locator('h1')).toHaveText('How The Fleet Works');
-    await expect(page.locator('main section')).toHaveCount(13);
+    await expect(page.locator('main section')).toHaveCount(16);
     await expect(page).toHaveScreenshot(`how-the-fleet-works-${viewport.width}.png`, {
       fullPage: true,
       // Same allowance as the other unmasked full-page capture above.
@@ -86,11 +86,15 @@ for (const viewport of viewports) {
 }
 
 test('how the fleet works page has no sideways scroll at 320', async ({ page }) => {
-  // The resume command in the wake section must wrap on the narrowest phones.
+  // The resume commands must wrap, and the wake-route tables must stack, on the narrowest phones.
   await page.setViewportSize({ width: 320, height: 700 });
   await serveRepo(page);
   await page.goto(HOW_FIXTURE_PATH);
-  await expect(page.locator('code.cmd')).toBeVisible();
+  await expect(page.locator('#wakes code.cmd')).toBeVisible();
+  await expect(page.locator('table.wakes')).toHaveCount(3);
+  for (const row of await page.locator('table.wakes tbody tr').all()) {
+    expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(serveErrors(page)).toEqual([]);
 });
