@@ -460,8 +460,8 @@ CODING_NOTE = "<strong>On the Mac:</strong> the server runs one fixed command ov
 SINGLE_WAKES: tuple[tuple[str, ...], ...] = (
     (
         "Jet",
-        "ChatGPT",
-        "The listener signs a request to the fleet's hosted tool service, which sends a signed event into the one ChatGPT chat that subscribed.",
+        "OpenAI Dot",
+        "The listener signs a request to the fleet's hosted tool service, which sends a signed event into the one chat that subscribed.",
         "The subscription lapses after a week at most unless the chat renews it.",
     ),
     (

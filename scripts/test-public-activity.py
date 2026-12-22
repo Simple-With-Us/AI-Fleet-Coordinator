@@ -1407,7 +1407,7 @@ class HowTheFleetWorksPageTests(unittest.TestCase):
                 "signed webhooks, checked and deduplicated before any wake.",
                 "Jet's request is signed instead.",
                 "The listener signs a request to the fleet's hosted tool service, "
-                "which sends a signed event into the one ChatGPT chat that subscribed.",
+                "which sends a signed event into the one chat that subscribed.",
             ],
         )
         self.assertIn("one key-checked request to the single wake router", self.page)
