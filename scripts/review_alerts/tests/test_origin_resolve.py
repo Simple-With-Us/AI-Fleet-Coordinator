@@ -1,6 +1,7 @@
-"""AFC-971 / AFC-976:  the origin resolve carries the generation, a closed origin chat takes the
-mention fallback instead of an endless silent hold, and a Side-Chats post is recorded as
-`posted`, never `delivered` (only a router receipt is a delivery)."""
+"""AFC-971 / AFC-976:  the origin resolve carries the generation, a closed origin chat and a
+registry error are each a visible hold with its own reason (neither takes the mention fallback,
+since a dormant chat answers not-found too and a registry error is transient), and a Side-Chats
+post is recorded as `posted`, never `delivered` (only a router receipt is a delivery)."""
 
 import tempfile
 import unittest
@@ -83,15 +84,13 @@ class ResolveOutcomes(unittest.TestCase):
         self.assertEqual(self.reason({"error": "down", "code": "x"}), "resolve-unavailable")
         self.assertEqual(self.reason(None), "resolve-unavailable")
 
-    def test_the_new_code_is_a_known_reason_and_a_permanent_fallback(self):
+    def test_the_new_code_is_a_known_reason_and_neither_hold_is_a_fallback(self):
         self.assertIn("origin-closed", operator_pr_origin.HOLD_REASONS)
         # Both stay visible holds:  a dormant chat answers not-found too, and a registry error is
         # transient.  Neither widens the Side-Chats fallback.
         self.assertNotIn("origin-closed", service.MENTION_FALLBACK_HOLDS)
         self.assertNotIn("resolve-unavailable", service.MENTION_FALLBACK_HOLDS)
-        self.assertEqual(
-            operator_pr_origin.hold_label(Held("origin-closed")), "Held:origin-closed"
-        )
+        self.assertEqual(operator_pr_origin.hold_label(Held("origin-closed")), "Held:origin-closed")
 
 
 class FallbackRecordsPostedNotDelivered(unittest.TestCase):
