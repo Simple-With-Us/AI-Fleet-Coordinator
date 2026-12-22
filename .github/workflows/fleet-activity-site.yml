@@ -20,6 +20,7 @@ on:
       - "scripts/ics_utils.py"
       - "scripts/infisical-fetch.mjs"
       - "scripts/public_activity_repos.py"
+      - "scripts/how_the_fleet_works.py"
       - "agent-logos/**"
       - ".github/workflows/fleet-activity-site.yml"
       - ".github/workflows/agent-calendar.yml"
