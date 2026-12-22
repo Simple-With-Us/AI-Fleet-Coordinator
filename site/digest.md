@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-21 21:45 CST · timezone America/Chicago_
+_Generated 2026-12-22 01:24 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -9,9 +9,24 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ICS (daily outline):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/daily-digest.ics
 - **ICS (per-commit activity):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/agent-activity.ics
 
+## 2026-12-22
+
+*3 PRs merged · 0 issues opened · 2 issues closed*
+
+### Merged PRs
+
+- **AFC** `Codex` [#3233](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3233): Add AWS as an Intermittent — Host _(by jaywedgeworth22)_
+- **AFC** `Z Code` [#3238](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3238): Start The Mac Runtime Updater's Stage From Alternates Instead Of A Local Copy _(by jaywedgeworth22)_
+- **AFC** `Z Code` [#3242](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3242): Keep The Secret Scanner Parity Test's Random Run From Reading As A Key _(by jaywedgeworth22)_
+
+### Issues closed
+
+- **AFC** `Z Code` [AFC-1070](https://linear.app/simple-with-us/issue/AFC-1070/mac-runtime-updater-fails-every-tick-on-a-loaded-mac-because-its-seed): Mac Runtime Updater Fails Every Tick On A Loaded Mac Because Its Seed Copy Exceeds The 60-Second Cap
+- **AFC** `Z Code` [AFC-1073](https://linear.app/simple-with-us/issue/AFC-1073/ci-the-secret-scanner-parity-test-fails-at-random): CI: The Secret Scanner Parity Test Fails At Random
+
 ## 2026-12-21
 
-*52 PRs merged · 13 issues opened · 8 issues closed*
+*52 PRs merged · 14 issues opened · 8 issues closed*
 
 ### Merged PRs
 
@@ -92,6 +107,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Z Code` [AFC-1070](https://linear.app/simple-with-us/issue/AFC-1070/mac-runtime-updater-fails-every-tick-on-a-loaded-mac-because-its-seed): Mac Runtime Updater Fails Every Tick On A Loaded Mac Because Its Seed Copy Exceeds The 60-Second Cap
 - **AFC** `Claude` [AFC-1071](https://linear.app/simple-with-us/issue/AFC-1071/wake-delivery-truth-held-wakes-visible-turn-outcomes-recorded-health): Wake Delivery Truth: Held Wakes Visible, Turn Outcomes Recorded, Health Degrades When The Mac Is Unreachable
 - **AFC** `Claude` [AFC-1072](https://linear.app/simple-with-us/issue/AFC-1072/add-a-how-the-fleet-works-page-to-the-activity-site): Add A How The Fleet Works Page To The Activity Site
+- **AFC** `Z Code` [AFC-1073](https://linear.app/simple-with-us/issue/AFC-1073/ci-the-secret-scanner-parity-test-fails-at-random): CI: The Secret Scanner Parity Test Fails At Random
 - **CL** `Codex` [CL-215](https://linear.app/simple-with-us/issue/CL-215/protect-signing-passwords-in-the-shared-ios-keychain-setup): Protect Signing Passwords in the Shared iOS Keychain Setup
 - **SWU** `Claude` [SWU-25](https://linear.app/simple-with-us/issue/SWU-25/improve-the-how-the-fleet-works-section-on-the-ai-fleet-coordinator): Improve The How The Fleet Works Section On The AI Fleet Coordinator Page
 
@@ -29554,151 +29570,3 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **UM** [UM-1229](https://linear.app/simple-with-us/issue/UM-1229/uptime-usage-monitor-production-is-stale-vs-main): [Uptime] Usage Monitor production is stale vs main
 - **CTS** `Cursor` [CTS-302](https://linear.app/simple-with-us/issue/CTS-302/congress-trading-sharedcursor-tickerlogopolicy-abcd-seed-v260-2026-08): tickerLogoPolicy A/B/C/D seed (v2.6.0) (2026-08-23)
 - **CTS** `Cursor` [CTS-303](https://linear.app/simple-with-us/issue/CTS-303/congress-trading-sharedcursor-tickerlogopolicy-abcd-seed-v260): tickerLogoPolicy A/B/C/D seed (v2.6.0)
-
-## 2026-08-23
-
-*31 PRs merged · 82 issues opened · 22 issues closed*
-
-### Merged PRs
-
-- **AFC** [#101](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/101): Specialize fleet skills per agent seat _(by jaywedgeworth22)_
-- **AFC** [#102](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/102): Fix fx skill YAML quotes and install FX fleet pack _(by jaywedgeworth22)_
-- **AFC** [#104](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/104): docs(infra): update Hetzner Tailscale MagicDNS to server.boa-roygbiv.ts.net _(by jaywedgeworth22)_
-- **AFC** [#105](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/105): docs(infra): record server.boa-roygbiv.ts.net in fleet-infra skill _(by jaywedgeworth22)_
-- **AFC** [#106](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/106): fix(skills): specialize seat identity per platform and render universal root skills _(by jaywedgeworth22)_
-- **AFC** [#107](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/107): docs(mac): document agy-acp-turbo wrapper for Shellular _(by jaywedgeworth22)_
-- **AFC** [#108](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/108): fix(shellular): set unknown-clients policy to always-allow _(by jaywedgeworth22)_
-- **AFC** [#109](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/109): docs(fleet): document canonical app acronyms matrix and update Autorotate (AR) _(by jaywedgeworth22)_
-- **AFC** [#111](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/111): docs(effort): update canonical Autorotate board path to AUTOROTATE-EFFORT-LOG.md _(by jaywedgeworth22)_
-- **AR** [#61](https://github.com/Simple-With-Us/Autorotate/pull/61): docs(agents): update Autorotate branding, acronym AR, and integration path _(by jaywedgeworth22)_
-- **CT** [#2190](https://github.com/Simple-With-Us/Congress.Trade/pull/2190): chore(ios-fleet): update Autorotate branding and bundle ID codes.autorotate _(by jaywedgeworth22)_
-- **CT** [#2191](https://github.com/Simple-With-Us/Congress.Trade/pull/2191): docs: record bot protection and origin lock _(by jaywedgeworth22)_
-- **DD** [#156](https://github.com/Simple-With-Us/DealDex/pull/156): Enlarge OG share card for DealDex.net _(by jaywedgeworth22)_
-- **DD** [#158](https://github.com/Simple-With-Us/DealDex/pull/158): Center OG share card and DealDex.net host _(by jaywedgeworth22)_
-- **DD** [#160](https://github.com/Simple-With-Us/DealDex/pull/160): Rewrite OG subtitle and re-render share card _(by jaywedgeworth22)_
-- **DD** [#161](https://github.com/Simple-With-Us/DealDex/pull/161): Remove DealDex.net from site headings _(by jaywedgeworth22)_
-- **DD** [#162](https://github.com/Simple-With-Us/DealDex/pull/162): Hamburger menu for site chrome; drop App Mark picker _(by jaywedgeworth22)_
-- **DD** [#163](https://github.com/Simple-With-Us/DealDex/pull/163): Native Google, Apple, and X sign-in; appearance in Settings _(by jaywedgeworth22)_
-- **DD** [#165](https://github.com/Simple-With-Us/DealDex/pull/165): Align DealDex iOS versions with fleet 1.0.N regimen _(by jaywedgeworth22)_
-- **ST** [#3068](https://github.com/Simple-With-Us/Socratic-Trade/pull/3068): docs: 2026-08-23 full-stack ST review filing (#3056–#3067) _(by jaywedgeworth22)_
-- **ST** [#3069](https://github.com/Simple-With-Us/Socratic-Trade/pull/3069): fix(r2): proactively sweep stale .r2snap temp files and clean journals in finally block _(by jaywedgeworth22)_
-- **ST** [#3070](https://github.com/Simple-With-Us/Socratic-Trade/pull/3070): feat(auth): add X (Twitter) OAuth 2.0 login provider _(by jaywedgeworth22)_
-- **ST** [#3071](https://github.com/Simple-With-Us/Socratic-Trade/pull/3071): fix(ui, risk): toggle touch styling, account extended hours hints & active short management _(by jaywedgeworth22)_
-- **ST** [#3072](https://github.com/Simple-With-Us/Socratic-Trade/pull/3072): docs(effort-log): mark active short management as completed and deployed _(by jaywedgeworth22)_
-- **UM** [#1322](https://github.com/Simple-With-Us/Usage-Monitor/pull/1322): fix(r2): account-wide GraphQL storage for UM alerts and fleet digest _(by jaywedgeworth22)_
-- **UM** [#1324](https://github.com/Simple-With-Us/Usage-Monitor/pull/1324): Fix iOS bottom scroll clearance across all tabs and More sheet _(by jaywedgeworth22)_
-- **UM** [#1325](https://github.com/Simple-With-Us/Usage-Monitor/pull/1325): docs(effort-log): mark iOS bottom scroll clearance completed in #1324 _(by jaywedgeworth22)_
-- **UM** [#1326](https://github.com/Simple-With-Us/Usage-Monitor/pull/1326): feat(collectors): unified fleet quota & shadow API cost collectors _(by jaywedgeworth22)_
-- **UM** [#1327](https://github.com/Simple-With-Us/Usage-Monitor/pull/1327): Fix GET /api/health/mac dual-auth to support dashboard session cookies _(by jaywedgeworth22)_
-- **UM** [#1328](https://github.com/Simple-With-Us/Usage-Monitor/pull/1328): docs(effort-log): mark health/mac session auth fix completed in #1327 _(by jaywedgeworth22)_
-- **CTS** [#281](https://github.com/Simple-With-Us/congress-trading-shared/pull/281): Add tickerLogoPolicy A/B/C/D source order (v2.6.0) _(by jaywedgeworth22)_
-
-### Issues closed
-
-- **AR** `Cursor` [#23](https://github.com/Simple-With-Us/Autorotate/issues/23): Dependabot triage after #16 — · actions + radix PRs #1–15 still open;
-- **AR** `Cursor` [#37](https://github.com/Simple-With-Us/Autorotate/issues/37): iOS first-launch update prompt (fleet) — · branch
-- **AR** `Grok` [#39](https://github.com/Simple-With-Us/Autorotate/issues/39): Merge — App Builder PWA with this monorepo — · branch
-- **AR** `Cursor` [#46](https://github.com/Simple-With-Us/Autorotate/issues/46): Dependabot leftover radix/react PRs — · after #16. Remaining npm PRs
-- **AR** `Cursor` [AR-19](https://linear.app/simple-with-us/issue/AR-19/dependabot-triage-after-16-cursor-actions-radix-prs-1-15-still-open): Dependabot triage after #16 — · actions + radix PRs #1–15 still open;
-- **AR** `Cursor` [AR-27](https://linear.app/simple-with-us/issue/AR-27/ios-first-launch-update-prompt-fleet-cursor-branch): iOS first-launch update prompt (fleet) — · branch
-- **AR** `Grok` [AR-28](https://linear.app/simple-with-us/issue/AR-28/merge-grok-app-builder-pwa-with-this-monorepo-grok-branch): Merge — App Builder PWA with this monorepo — · branch
-- **AR** `Cursor` [AR-32](https://linear.app/simple-with-us/issue/AR-32/dependabot-leftover-radixreact-prs-cursor-after-16-remaining-npm-prs): Dependabot leftover radix/react PRs — · after #16. Remaining npm PRs
-- **AR** [AR-40](https://linear.app/simple-with-us/issue/AR-40/web-and-ios-utility-and-power-enhancements): Web and iOS utility and power enhancements
-- **AR** [AR-42](https://linear.app/simple-with-us/issue/AR-42/autorotate-rebrand-autorotatecodes-native-android-companion-app-and): Rebrand (Autorotate.codes), Native Android Companion App & Apple Build Verification
-- **AR** `Grok` [AR-51](https://linear.app/simple-with-us/issue/AR-51/2026-08-23-grok-claimed-full-internal-rename-issue-59): 2026-08-23 — : claimed full internal rename (issue #59)
-- **AR** [AR-52](https://linear.app/simple-with-us/issue/AR-52/site-and-app-triage-security-fixes-cross-platform-master-3d-icons-and): Site & App Triage, Security Fixes, Cross-Platform Master 3D Icons, and iOS/Android Release Builds
-- **AR** [AR-53](https://linear.app/simple-with-us/issue/AR-53/autorotate-apple-ids-in-git-codesautorotate): Apple IDs in git (codes.autorotate)
-- **CT** `Cursor` [CT-1993](https://linear.app/simple-with-us/issue/CT-1993/cursor-2026-08-23-top-to-bottom-ct-review-webiospipeline): 2026-08-23 top-to-bottom CT review (web/iOS/pipeline)
-- **CT** `Codex` [CT-2014](https://linear.app/simple-with-us/issue/CT-2014/audit-and-harden-botscraper-protections): Audit and harden bot/scraper protections
-- **DD** `Cursor` `Grok` [DD-159](https://linear.app/simple-with-us/issue/DD-159/2026-08-22-cursor-pickup-grok-analytics-already-live-remaining): 2026-08-22 — PICKUP — Analytics already live; remaining Autorotate (autorotate.codes, GitHub TopSpin) + DealDex.net copy is — Auto
-- **DD** `Cursor` [DD-170](https://linear.app/simple-with-us/issue/DD-170/og-share-drop-tcgplayer-dealdexnet-enlarge-title): OG share: drop TCGPlayer, DealDex.net, enlarge title
-- **ST** `Antigravity` [ST-2901](https://linear.app/simple-with-us/issue/ST-2901/socratictradeag-toggle-styling-account-specific-extended-hours-and): Toggle styling, account-specific extended hours, and active short management — COMPLETED / Deployed to production 2026-08-23 (PR #3071
-- **ST** `Antigravity` [ST-2904](https://linear.app/simple-with-us/issue/ST-2904/socratictradeag-x-twitter-oauth-20-login-integration-completed): X (Twitter) OAuth 2.0 login integration — COMPLETED / Deployed to production 2026-08-23 (PR #3070, squash fe813e6e0)
-- **UM** `Cursor` `Grok` [UM-1216](https://linear.app/simple-with-us/issue/UM-1216/2026-08-22-cursor-pickup-grok-receipt-inbox-april-expenses-ics-board): 2026-08-22 — PICKUP — Receipt inbox / April expenses / ICS (board 3c318d0f already completed #1310)
-- **UM** `Antigravity` [UM-1224](https://linear.app/simple-with-us/issue/UM-1224/2026-08-23-antigravity-completedmerged-1324-6df4fbf3-ios-bottom-scroll): 2026-08-23 — COMPLETED/MERGED #1324 6df4fbf3 — iOS bottom scroll clearance across all tabs & More sheet (branch ag/ios-bottom-scroll-clearance)
-- **UM** `Antigravity` [UM-1225](https://linear.app/simple-with-us/issue/UM-1225/2026-08-23-antigravity-completedmerged-1327-c22863f2-fix-get): 2026-08-23 — COMPLETED/MERGED #1327 c22863f2 — Fix GET /api/health/mac session auth for Computers tab (branch fix/health-mac-session-auth)
-
-### Issues opened
-
-- **AR** [#59](https://github.com/Simple-With-Us/Autorotate/issues/59): Full internal rename TopSpin → Autorotate
-- **AR** [AR-50](https://linear.app/simple-with-us/issue/AR-50/full-internal-rename-topspin-autorotate): Full internal rename TopSpin → Autorotate
-- **AR** `Grok` [AR-51](https://linear.app/simple-with-us/issue/AR-51/2026-08-23-grok-claimed-full-internal-rename-issue-59): 2026-08-23 — : claimed full internal rename (issue #59)
-- **AR** [AR-52](https://linear.app/simple-with-us/issue/AR-52/site-and-app-triage-security-fixes-cross-platform-master-3d-icons-and): Site & App Triage, Security Fixes, Cross-Platform Master 3D Icons, and iOS/Android Release Builds
-- **AR** [AR-53](https://linear.app/simple-with-us/issue/AR-53/autorotate-apple-ids-in-git-codesautorotate): Apple IDs in git (codes.autorotate)
-- **AR** [AR-54](https://linear.app/simple-with-us/issue/AR-54/owner-developer-portal-app-ids-for-autorotate): Owner: Developer portal App IDs for Autorotate
-- **CT** `Cursor` [CT-1977](https://linear.app/simple-with-us/issue/CT-1977/2026-08-23-cursor-planned-primary-tabs-duplicate-accessible-names): 2026-08-23 — PLANNED - Primary tabs duplicate accessible names (Trends Trends)
-- **CT** `Cursor` [CT-1978](https://linear.app/simple-with-us/issue/CT-1978/2026-08-23-cursor-planned-live-full-stack-review-children-no-product): 2026-08-23 — PLANNED — Live full-stack review children (no product code this pass)
-- **CT** `Codex` [CT-1979](https://linear.app/simple-with-us/issue/CT-1979/2026-08-23-codex-planned-audit-and-harden-botscraper-protections): 2026-08-23 — PLANNED - Audit and harden bot/scraper protections
-- **CT** `Cursor` [CT-1980](https://linear.app/simple-with-us/issue/CT-1980/2026-08-23-cursor-planned-default-land-is-trends-trades-is-the-product): 2026-08-23 — PLANNED - Default land is Trends; Trades is the product
-- **CT** `Cursor` [CT-1981](https://linear.app/simple-with-us/issue/CT-1981/2026-08-23-cursor-planned-ios-1081-still-waitingforreview-do-not): 2026-08-23 — PLANNED - iOS 1.0.81 still WAITINGFORREVIEW — do not resubmit from beta Xcode
-- **CT** `Cursor` [CT-1982](https://linear.app/simple-with-us/issue/CT-1982/2026-08-23-cursor-planned-filingsimportedtoday0-and): 2026-08-23 — PLANNED - filingsImportedToday=0 and extractAttempts24h=0 (Sunday)
-- **CT** `Cursor` [CT-1983](https://linear.app/simple-with-us/issue/CT-1983/2026-08-23-cursor-planned-api-orderdesc-is-ingest-cursor-2024-khanna): 2026-08-23 — PLANNED - API order=desc is ingest — 2024 Khanna is public page 1
-- **CT** `Cursor` [CT-1984](https://linear.app/simple-with-us/issue/CT-1984/2026-08-23-cursor-planned-latency-probes-still-dead-quiver-278h): 2026-08-23 — PLANNED - Latency probes still dead: Quiver 278h, Unusual Whales 241h
-- **CT** `Cursor` [CT-1985](https://linear.app/simple-with-us/issue/CT-1985/2026-08-23-cursor-planned-resolvedtickerpct-34percent-on): 2026-08-23 — PLANNED - resolvedTickerPct 34% on /api/analytics/summary
-- **CT** `Cursor` `Sentry` [CT-1986](https://linear.app/simple-with-us/issue/CT-1986/2026-08-23-cursor-planned-deno-cron-still-exceeds-45s-sentry-congress): 2026-08-23 — PLANNED - Deno cron still exceeds 45s — CONGRESS-TRADE-1B 246 events/2d
-- **CT** `Cursor` [CT-1987](https://linear.app/simple-with-us/issue/CT-1987/2026-08-23-cursor-planned-sign-in-password-field-not-in-a-form): 2026-08-23 — PLANNED - Sign-in password field not in a form
-- **CT** `Cursor` [CT-1988](https://linear.app/simple-with-us/issue/CT-1988/2026-08-23-cursor-planned-get-apistream-returns-400): 2026-08-23 — PLANNED - GET /api/stream returns 400
-- **CT** `Cursor` [CT-1989](https://linear.app/simple-with-us/issue/CT-1989/2026-08-23-cursor-completed-cursor-2026-08-23-top-to-bottom-ct-review): 2026-08-23 — COMPLETED — 2026-08-23 top-to-bottom CT review (web/iOS/pipeline)
-- **CT** `Cursor` [CT-1990](https://linear.app/simple-with-us/issue/CT-1990/2026-08-23-cursor-planned-80-ingestion-outbox-dead-letter-items): 2026-08-23 — PLANNED - 80 ingestion outbox dead-letter items
-- **CT** `Cursor` [CT-1991](https://linear.app/simple-with-us/issue/CT-1991/2026-08-23-cursor-in-progress-consume-shared-tickerlogopolicy-cts-v260): 2026-08-23 — IN PROGRESS — Consume shared tickerLogoPolicy (CTS v2.6.0 vendor)
-- **CT** `Antigravity` [CT-1992](https://linear.app/simple-with-us/issue/CT-1992/congresstradeag-st-ct-realtime-synchronization-and-kalshi-in-progress): ST <-> CT realtime synchronization and kalshi — IN PROGRESS 2026-08-23
-- **CT** `Cursor` [CT-1993](https://linear.app/simple-with-us/issue/CT-1993/cursor-2026-08-23-top-to-bottom-ct-review-webiospipeline): 2026-08-23 top-to-bottom CT review (web/iOS/pipeline)
-- **CT** `Cursor` [CT-1994](https://linear.app/simple-with-us/issue/CT-1994/p0-get-apitransactionsorderdesc-is-ingest-cursor-not-trade-date-2024): P0: GET /api/transactions?order=desc is ingest — not trade date (2024 Khanna is page 1)
-- **CT** [CT-1995](https://linear.app/simple-with-us/issue/CT-1995/p0-latency-probes-still-silent-quiver-278h-unusual-whales-241h-health): P0: Latency probes still silent — Quiver 278h, Unusual Whales 241h (health degraded)
-- **CT** [CT-1996](https://linear.app/simple-with-us/issue/CT-1996/p1-80-ingestion-outbox-items-stuck-in-dead-letter): P1: 80 ingestion outbox items stuck in dead letter
-- **CT** `Sentry` [CT-1997](https://linear.app/simple-with-us/issue/CT-1997/p1-sentry-congress-trade-1b-deno-cron-tick-still-exceeds-45s-246): P1: — CONGRESS-TRADE-1B Deno cron tick still exceeds 45s (246 events / 2d)
-- **CT** [CT-1998](https://linear.app/simple-with-us/issue/CT-1998/p1-only-34percent-of-trades-resolve-to-a-ticker-analyticssummary): P1: Only 34% of trades resolve to a ticker (analytics.summary resolvedTickerPct)
-- **CT** [CT-1999](https://linear.app/simple-with-us/issue/CT-1999/p2-sign-in-password-field-is-not-inside-a-form-browser-warning): P2: Sign-in password field is not inside a form (browser warning)
-- **CT** [CT-2000](https://linear.app/simple-with-us/issue/CT-2000/p2-primary-tabs-expose-duplicate-accessible-names-trends-trends): P2: Primary tabs expose duplicate accessible names (Trends Trends)
-- **CT** [CT-2001](https://linear.app/simple-with-us/issue/CT-2001/p2-get-apistream-returns-400-sse-live-path): P2: GET /api/stream returns 400 (SSE live path)
-- **CT** `Cursor` [CT-2002](https://linear.app/simple-with-us/issue/CT-2002/api-orderdesc-is-ingest-cursor-2024-khanna-is-public-page-1): API order=desc is ingest — 2024 Khanna is public page 1
-- **CT** [CT-2003](https://linear.app/simple-with-us/issue/CT-2003/latency-probes-still-dead-quiver-278h-unusual-whales-241h): Latency probes still dead: Quiver 278h, Unusual Whales 241h
-- **CT** [CT-2004](https://linear.app/simple-with-us/issue/CT-2004/80-ingestion-outbox-dead-letter-items): 80 ingestion outbox dead-letter items
-- **CT** `Sentry` [CT-2005](https://linear.app/simple-with-us/issue/CT-2005/deno-cron-still-exceeds-45s-sentry-congress-trade-1b-246-events2d): Deno cron still exceeds 45s — CONGRESS-TRADE-1B 246 events/2d
-- **CT** [CT-2006](https://linear.app/simple-with-us/issue/CT-2006/resolvedtickerpct-34percent-on-apianalyticssummary): resolvedTickerPct 34% on /api/analytics/summary
-- **CT** [CT-2007](https://linear.app/simple-with-us/issue/CT-2007/sign-in-password-field-not-in-a-form): Sign-in password field not in a form
-- **CT** [CT-2008](https://linear.app/simple-with-us/issue/CT-2008/primary-tabs-duplicate-accessible-names-trends-trends): Primary tabs duplicate accessible names (Trends Trends)
-- **CT** [CT-2009](https://linear.app/simple-with-us/issue/CT-2009/get-apistream-returns-400): GET /api/stream returns 400
-- **CT** [CT-2010](https://linear.app/simple-with-us/issue/CT-2010/default-land-is-trends-trades-is-the-product): Default land is Trends; Trades is the product
-- **CT** [CT-2011](https://linear.app/simple-with-us/issue/CT-2011/filingsimportedtoday0-and-extractattempts24h0-sunday): filingsImportedToday=0 and extractAttempts24h=0 (Sunday)
-- **CT** [CT-2012](https://linear.app/simple-with-us/issue/CT-2012/ios-1081-still-waiting-for-review-do-not-resubmit-from-beta-xcode): iOS 1.0.81 still WAITING_FOR_REVIEW — do not resubmit from beta Xcode
-- **CT** [CT-2013](https://linear.app/simple-with-us/issue/CT-2013/pm2-shellular-errored-116-restarts-mac-fleet-not-ct-app): pm2 shellular errored 116 restarts — Mac fleet not CT app
-- **CT** [CT-2014](https://linear.app/simple-with-us/issue/CT-2014/audit-and-harden-botscraper-protections): Audit and harden bot/scraper protections
-- **DD** [DD-170](https://linear.app/simple-with-us/issue/DD-170/og-share-drop-tcgplayer-dealdexnet-enlarge-title): OG share: drop TCGPlayer, DealDex.net, enlarge title
-- **DD** `Cursor` [DD-171](https://linear.app/simple-with-us/issue/DD-171/2026-08-23-cursor-in-progress-enlarge-og-share-card-drop-tcgplayer): 2026-08-23 — IN PROGRESS — Enlarge OG share card; drop TCGPlayer;
-- **DD** `Cursor` [DD-172](https://linear.app/simple-with-us/issue/DD-172/2026-08-23-cursor-in-progress-center-og-headingsubtitle-dealdexnet): 2026-08-23 — IN PROGRESS — Center OG heading/subtitle; DealDex.net +
-- **DD** `Cursor` [DD-173](https://linear.app/simple-with-us/issue/DD-173/2026-08-23-cursor-in-progress-settings-appearance-3-way-native): 2026-08-23 — IN PROGRESS — Settings appearance 3-way + native
-- **DD** `Cursor` [DD-174](https://linear.app/simple-with-us/issue/DD-174/2026-08-23-cursor-in-progress-ios-version-regimen-10n-utc-build-not): 2026-08-23 — IN PROGRESS — iOS version regimen (1.0.N + UTC build, not
-- **ST** `Antigravity` [ST-2901](https://linear.app/simple-with-us/issue/ST-2901/socratictradeag-toggle-styling-account-specific-extended-hours-and): Toggle styling, account-specific extended hours, and active short management — COMPLETED / Deployed to production 2026-08-23 (PR #3071
-- **ST** `Cursor` [ST-2902](https://linear.app/simple-with-us/issue/ST-2902/socratictradecursor-honor-shared-tickerlogopolicy-cts-v260-in-pr-2026): Honor shared tickerLogoPolicy (CTS v2.6.0) — IN PR 2026-08-23 (branch cursor/ticker-logo-policy, PR #3055)
-- **ST** `Antigravity` [ST-2903](https://linear.app/simple-with-us/issue/ST-2903/socratictradeag-kalshievents-ui-and-st-ct-realtime-synchronization-in): Kalshi/Events UI and ST <-> CT realtime synchronization — IN PROGRESS 2026-08-23
-- **ST** `Antigravity` [ST-2904](https://linear.app/simple-with-us/issue/ST-2904/socratictradeag-x-twitter-oauth-20-login-integration-completed): X (Twitter) OAuth 2.0 login integration — COMPLETED / Deployed to production 2026-08-23 (PR #3070, squash fe813e6e0)
-- **ST** `Cursor` [ST-2905](https://linear.app/simple-with-us/issue/ST-2905/socratictradecursor-full-stack-review-web-desktopmobile-ios-pipeline): Full-stack review (web desktop/mobile, iOS, pipeline, RAG/embed/ingest, recent fills, broker, errors, connections) — FILED 2026-08-2
-- **ST** [ST-2906](https://linear.app/simple-with-us/issue/ST-2906/alpaca-restmcp-still-send-type-stop-market-which-alpaca-rejects): Alpaca REST/MCP still send type stop_market which Alpaca rejects
-- **ST** [ST-2907](https://linear.app/simple-with-us/issue/ST-2907/sec-ingest-dead-letters-embed-400s-and-connection-failures-as-budget): SEC ingest dead-letters embed 400s and connection failures as budget exceeded then requeues them
-- **ST** [ST-2908](https://linear.app/simple-with-us/issue/ST-2908/mcp-place-timeout-always-falls-through-to-rest-and-can-double-submit-a): MCP place timeout always falls through to REST and can double-submit a live order
-- **ST** [ST-2909](https://linear.app/simple-with-us/issue/ST-2909/dashboard-recent-fills-take-the-oldest-500-not-the-newest): Dashboard recent fills take the oldest 500 not the newest
-- **ST** [ST-2910](https://linear.app/simple-with-us/issue/ST-2910/incremental-sec-refresh-counts-skipped-true-as-success-even-when-error): Incremental SEC refresh counts skipped true as success even when error is set
-- **ST** [ST-2911](https://linear.app/simple-with-us/issue/ST-2911/ios-dictionary-uniquekeyswithvalues-traps-on-duplicate-command-ids): iOS Dictionary uniqueKeysWithValues traps on duplicate command ids
-- **ST** [ST-2912](https://linear.app/simple-with-us/issue/ST-2912/web-401-never-routes-to-login-so-the-desk-freezes-on-last-good-data): Web 401 never routes to login so the desk freezes on last-good data
-- **ST** [ST-2913](https://linear.app/simple-with-us/issue/ST-2913/prod-tradingliveness-degraded-oldest-completed-run-age-3-days): Prod tradingLiveness degraded oldest completed run age ~3 days
-- **ST** [ST-2914](https://linear.app/simple-with-us/issue/ST-2914/any-client-order-id-counts-as-app-placed-so-owner-gtc-stops-can-be): Any client_order_id counts as app-placed so owner GTC stops can be cancel-replaced
-- **ST** [ST-2915](https://linear.app/simple-with-us/issue/ST-2915/query-embed-400429connection-returns-null-and-retrieval-continues): Query embed 400/429/connection returns null and retrieval continues without dense recall
-- **ST** [ST-2916](https://linear.app/simple-with-us/issue/ST-2916/ios-testflight-ship-ci-failing-on-main-plus-playwright-smoke-and): iOS TestFlight ship CI failing on main plus Playwright smoke and deploy freshness
-- **ST** [ST-2917](https://linear.app/simple-with-us/issue/ST-2917/session-close-prints-get-a-delayed-quote-stamp): Session close prints get a Delayed Quote stamp
-- **ST** [ST-2918](https://linear.app/simple-with-us/issue/ST-2918/stp0-alpaca-write-path-sends-stop-market-alpaca-requires-stop): [P0] Alpaca write path sends stop_market; Alpaca requires stop
-- **ST** [ST-2919](https://linear.app/simple-with-us/issue/ST-2919/stp0-sec-ingest-misclassifies-embed-400s-as-budget-exceeded-and): [P0] SEC ingest misclassifies embed 400s as budget exceeded and requeues them
-- **ST** [ST-2920](https://linear.app/simple-with-us/issue/ST-2920/stp0-mcp-place-timeout-always-rest-falls-back-and-can-double-submit): [P0] MCP place timeout always REST-falls-back and can double-submit
-- **ST** [ST-2921](https://linear.app/simple-with-us/issue/ST-2921/stp1-dashboard-recent-fills-take-the-oldest-500): [P1] Dashboard recent fills take the oldest 500
-- **ST** [ST-2922](https://linear.app/simple-with-us/issue/ST-2922/stp1-incremental-sec-refresh-counts-skippederror-as-success): [P1] Incremental SEC refresh counts skipped+error as success
-- **ST** [ST-2923](https://linear.app/simple-with-us/issue/ST-2923/stp1-ios-dictionaryuniquekeyswithvalues-traps-on-duplicate-command-ids): [P1] iOS Dictionary(uniqueKeysWithValues:) traps on duplicate command ids
-- **ST** [ST-2924](https://linear.app/simple-with-us/issue/ST-2924/stp1-web-401-never-routes-to-login-desk-freezes-on-last-good-data): [P1] Web 401 never routes to login; desk freezes on last-good data
-- **ST** [ST-2925](https://linear.app/simple-with-us/issue/ST-2925/stp1-prod-tradingliveness-degraded-oldest-completed-run-3d): [P1] Prod tradingLiveness degraded; oldest completed run ~3d
-- **ST** [ST-2926](https://linear.app/simple-with-us/issue/ST-2926/stp1-any-client-order-id-counts-as-app-placed-owner-gtc-cancel-replace): [P1] Any client_order_id counts as app-placed (owner GTC cancel-replace risk)
-- **ST** [ST-2927](https://linear.app/simple-with-us/issue/ST-2927/stp1-query-embed-failure-returns-null-retrieval-looks-like-empty): [P1] Query embed failure returns null; retrieval looks like empty corpus
-- **ST** [ST-2928](https://linear.app/simple-with-us/issue/ST-2928/stp2-ios-testflight-ship-ci-playwright-smoke-deploy-freshness-failing): [P2] iOS TestFlight ship CI, Playwright smoke, deploy freshness failing on main
-- **ST** [ST-2929](https://linear.app/simple-with-us/issue/ST-2929/stp2-session-close-prints-stamped-delayed-quote): [P2] Session close prints stamped Delayed Quote
-- **ST** [ST-2930](https://linear.app/simple-with-us/issue/ST-2930/options-portfolio-allocation-and-ranking-architecture): Options portfolio allocation and ranking architecture
-- **UM** `Antigravity` [UM-1224](https://linear.app/simple-with-us/issue/UM-1224/2026-08-23-antigravity-completedmerged-1324-6df4fbf3-ios-bottom-scroll): 2026-08-23 — COMPLETED/MERGED #1324 6df4fbf3 — iOS bottom scroll clearance across all tabs & More sheet (branch ag/ios-bottom-scroll-clearance)
-- **UM** `Antigravity` [UM-1225](https://linear.app/simple-with-us/issue/UM-1225/2026-08-23-antigravity-completedmerged-1327-c22863f2-fix-get): 2026-08-23 — COMPLETED/MERGED #1327 c22863f2 — Fix GET /api/health/mac session auth for Computers tab (branch fix/health-mac-session-auth)
-- **CTS** `Cursor` [CTS-301](https://linear.app/simple-with-us/issue/CTS-301/2026-08-23-cursor-in-progress-tickerlogopolicy-abcd-seed-for-ctst-v260): 2026-08-23 — IN PROGRESS — tickerLogoPolicy A/B/C/D seed for CT+ST (v2.6.0)
