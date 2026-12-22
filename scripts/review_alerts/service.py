@@ -83,7 +83,10 @@ MENTION_ONLY_PLATFORM = "instinct"
 #: mapped in RA_SEAT_MAP_JSON but has no entry in RA_PLATFORM_MAP_JSON has no registry platform
 #: to bind in, so its alert is a Side-Chats mention of its bot, not a silent binding hold.
 #: The fallback is counted (`mention_fallback` in the cycle line), so a native seat left out of
-#: the platform map by mistake shows up as a count instead of vanishing.
+#: the platform map by mistake shows up as a count instead of vanishing.  `origin-closed`
+#: (AFC-971:  the registry answered and holds no open row for the creation's letter and
+#: generation) is deliberately not here:  a dormant or unregistered chat answers the same, so it
+#: stays a visible binding hold, apart from `resolve-unavailable` (the registry could not answer).
 MENTION_FALLBACK_HOLDS = frozenset(
     {"no-native-origin", "unknown-authenticated-seat", "platform-not-configured"}
 )
@@ -665,6 +668,10 @@ class AlertService:
             # off, held visibly in the ledger with that reason.  Seats that are mention-only by
             # design are not counted here.
             "mention_fallback": 0,
+            # Events closed by a Side-Chats post alone (_dispatch_mention):  no router wake ran,
+            # so they are `posted`, never `delivered` (AFC-971).  `delivered` counts router
+            # receipts only.
+            "posted": 0,
         }
         if self.gate_seat:
             self.router.check_require_pr_support(self.gate_seat, probe_id=str(int(self.clock())))
@@ -1395,8 +1402,10 @@ class AlertService:
             link=link or event.get("link") or "",
         )
         if type(base.get("message_id")) is int and base["message_id"] > 0:
-            self._finish(base, "delivered", None)
-            counts["delivered"] += 1
+            # The post is the whole effect:  nothing woke a chat, so the row is `posted`, never
+            # `delivered`, which is kept for a router receipt (AFC-971).
+            self._finish(base, "posted", None)
+            counts["posted"] = counts.get("posted", 0) + 1
             return
         fallback = self.fallback_mentions.get((event["repo"], event["number"]))
         if fallback and not self.zulip_fallback and not is_mention_only(owner, self.seat_map):

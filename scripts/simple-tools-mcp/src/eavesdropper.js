@@ -230,6 +230,33 @@ export function listenerWakeOutcomes(value) {
   return out;
 }
 
+/** The status view's `router_held` (listener_records.status_view, AFC-971):  how many wakes the wake
+ * router holds for review now, and the oldest hold's age in seconds.  Re-admitted key by key:
+ * `count` only as a non-negative safe integer, `oldest_seconds` as one or null.  A value that is not
+ * a plain object, or has no usable count, is null, and the answer then carries no `router_held`, as
+ * from a listener that does not send it yet. */
+export function listenerRouterHeldCount(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  if (!isInt(value.count) || value.count < 0) return null;
+  const oldest = value.oldest_seconds;
+  return { count: value.count, oldest_seconds: isInt(oldest) && oldest >= 0 ? oldest : null };
+}
+
+/** The held-back view's `router_held` list (AFC-971):  each {wake_id, held_seconds}, oldest hold
+ * first, re-admitted under the receipt wake-id shape;  any other entry is dropped.  Not a list:
+ * null, and the answer carries none. */
+export function listenerRouterHeldList(value) {
+  if (!Array.isArray(value)) return null;
+  const out = [];
+  for (const entry of value.slice(0, 1000)) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const wakeId = receiptWord(entry.wake_id, RECEIPT_WAKE_ID);
+    if (wakeId === null || !isInt(entry.held_seconds) || entry.held_seconds < 0) continue;
+    out.push({ wake_id: wakeId, held_seconds: entry.held_seconds });
+  }
+  return out;
+}
+
 export const EAVESDROPPER_METHODS = {
   requireListener() {
     if (this.listener) return this.listener;
@@ -269,7 +296,9 @@ export const EAVESDROPPER_METHODS = {
     // outputSchema):  a listener from before AFC-824 sends no wake_outcomes_24h, and then the
     // answer is the one it gave before, with none invented.
     const outcomes = listenerWakeOutcomes(view.wake_outcomes_24h);
-    const text = { seat: this.seat, ...structured, inbox_cursor: count(view.inbox_cursor), held_back_lost: count(view.held_back_lost), wakes_by_state: byState, ...(outcomes ? { wake_outcomes_24h: outcomes } : {}), nudges_pending: count(view.nudges_pending), paused_wakes: view.paused_wakes === true };
+    // AFC-971, the same way:  text only, and only when the listener sends it.
+    const routerHeld = listenerRouterHeldCount(view.router_held);
+    const text = { seat: this.seat, ...structured, inbox_cursor: count(view.inbox_cursor), held_back_lost: count(view.held_back_lost), wakes_by_state: byState, ...(outcomes ? { wake_outcomes_24h: outcomes } : {}), ...(routerHeld ? { router_held: routerHeld } : {}), nudges_pending: count(view.nudges_pending), paused_wakes: view.paused_wakes === true };
     return okResult(JSON.stringify(text), structured);
   },
 
@@ -336,7 +365,11 @@ export const EAVESDROPPER_METHODS = {
   async tool_eavesdropper_held_back(args, audit) {
     const view = await this.listenerView("eavesdropper_held_back", args);
     const items = (Array.isArray(view.items) ? view.items : []).map(listenerItem);
-    return okResult(envelope("eavesdropper_held_back", [], `${count(view.count)} held back, ${count(view.lost)} lost`, items), {
+    // AFC-971:  the wakes the router holds for review, in the summary line only (structuredContent
+    // keeps to the shared outputSchema), and only when the listener sends them.
+    const routerHeld = listenerRouterHeldList(view.router_held);
+    const held = routerHeld === null ? "" : `;  router holds ${routerHeld.length} wake${routerHeld.length === 1 ? "" : "s"} for review${routerHeld.length ? ` (${routerHeld.slice(0, 10).map((w) => `${w.wake_id} ${w.held_seconds}s`).join(", ")})` : ""}`;
+    return okResult(envelope("eavesdropper_held_back", [], `${count(view.count)} held back, ${count(view.lost)} lost${held}`, items), {
       count: items.length,
       ids: items.map((i) => i.message_id).filter(isInt),
       lost: count(view.lost),

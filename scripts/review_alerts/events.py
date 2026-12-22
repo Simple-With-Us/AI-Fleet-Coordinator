@@ -97,7 +97,9 @@ KINDS = (
     "pr_comment_added",
     "pr_comment_edited",
 )
-TERMINAL = ("delivered", "unknown", "held")
+#: `posted` (AFC-971):  the event's only effect was a Side-Chats post, with no router wake, so it
+#: is final but is not a delivery.  Rows written before it say `delivered` for the same thing.
+TERMINAL = ("delivered", "unknown", "held", "posted")
 #: submitted = wake accepted, receipt pending;  submit-pending = the submit's
 #: outcome is not settled (transport failure or a possibly-lost answer) and is
 #: retried or reconciled by receipt, never re-detected.
