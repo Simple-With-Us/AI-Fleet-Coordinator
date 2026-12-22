@@ -112,7 +112,9 @@ class PublicActivityTests(unittest.TestCase):
         # A push that changes only a module the generators import must still
         # deploy the site, so each local import is in the workflow's push paths.
         scripts = Path(__file__).resolve().parent
-        workflow = (scripts.parent / ".github" / "workflows" / "fleet-activity-site.yml").read_text()
+        workflow = (
+            scripts.parent / ".github" / "workflows" / "fleet-activity-site.yml"
+        ).read_text()
         for generator in ("build-fleet-daily-digest.py", "build-agent-calendar.py"):
             self.assertIn(f'- "scripts/{generator}"', workflow)
             source = (scripts / generator).read_text()
