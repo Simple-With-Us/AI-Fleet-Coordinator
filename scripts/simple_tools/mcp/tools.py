@@ -1366,10 +1366,11 @@ class Tools:
                 }
             )
         mentions, labels = self._resolve_to(to)
-        body = CLI._compose(self.agent, text, labels=labels, mentions=mentions, no_tag=False)
+        no_tag = bool(args.get("no_tag"))
+        body = CLI._compose(self.agent, text, labels=labels, mentions=mentions, no_tag=no_tag)
         channel_id = self.agent.stream_id(channel)
         ns = argparse.Namespace(
-            channel=channel, topic=topic, to=to, fleet=False, no_tag=False, text=[text], json=True
+            channel=channel, topic=topic, to=to, fleet=False, no_tag=no_tag, text=[text], json=True
         )
         result = self._deliver(
             key,
@@ -1862,7 +1863,7 @@ class Tools:
         # AFC-666:  the post path's rule, so an already-tagged replacement keeps its
         # single intro instead of gaining a second seat tag.
         body = CLI._compose(
-            self.agent, text, labels=labels, mentions=mentions, no_tag=False, preserve_compact=True
+            self.agent, text, labels=labels, mentions=mentions, no_tag=bool(args.get("no_tag")), preserve_compact=True
         )
         return self._write_result(
             self._write(lambda: OPS.edit_message(self.agent, int(args["message_id"]), body))
