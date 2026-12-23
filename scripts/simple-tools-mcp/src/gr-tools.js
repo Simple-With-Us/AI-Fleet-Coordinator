@@ -21,7 +21,7 @@ import { callTypedV1 } from "./gr-typed-v1.js";
 import { ASSERTION_FAMILY_RE } from "./gr-assert.js";
 import { WF_V1_READ_ACTIONS, WF_V1_ACTIONS, workflowInputLimit, validWfV1Args, boundedWorkflowInput, parseWfV1Args, validWfV1Response, utf8Bytes } from "./gr-workflow-v1.js";
 import { resolveSecret } from "./infisical.js";
-import { allowlistedGithubDiagnostics, classifyRelayRefusal, movedRepository, scanCategoryFromError } from "./gr-refusal.js";
+import { allowlistedGithubDiagnostics, classifyRelayRefusal, expectedReportName, movedRepository, scanCategoryFromError } from "./gr-refusal.js";
 
 /** The relay's response envelope (kody discussion_r4372745180):  every body
  * is decoded as UNKNOWN and validated with RelayResponseSchema.parse before
@@ -314,8 +314,12 @@ export class GrRelayClient {
       // A moved repository carries only its validated details (a strict
       // owner/name and a numeric id), never the relay's prose.
       const moved=classified?.reason==="repository_moved"?movedRepository(body):{};
+      // A refused check name or status context names the one value the relay
+      // would have accepted (the authenticated seat's own App slug plus
+      // /report):  validated to that exact shape, never the relay's prose.
+      const reportName=classified?.reason==="check_name_not_own_app"?expectedReportName(body):{};
       const diagnostics=write?allowlistedGithubDiagnostics(body.github_diagnostics):null;
-      return {status:response.status,body:{error:"workflow_request_refused", ...(classified ? classified : {}), ...moved, ...(diagnostics ? {github_diagnostics:diagnostics} : {}), ...(githubCode ? {github_code:githubCode} : {}), ...(parsed.retryable===true ? {retryable:true} : {})}};
+      return {status:response.status,body:{error:"workflow_request_refused", ...(classified ? classified : {}), ...moved, ...reportName, ...(diagnostics ? {github_diagnostics:diagnostics} : {}), ...(githubCode ? {github_code:githubCode} : {}), ...(parsed.retryable===true ? {retryable:true} : {})}};
     } catch {return unavailable();}
   }
 
