@@ -46,7 +46,7 @@
   },
   {
    "name": "gr_create_repo",
-   "description": "Create a repository through git-relay, as your own GitHub App. Get Jay's explicit permission for this repository before calling. Owners are Simple-With-Us and jaywedgeworth22. Visibility defaults to private; public also needs create_repo_public. An existing repository returns already_exists and is not created again.",
+   "description": "Create a repository through git-relay, as your own GitHub App. Get Jay's explicit permission for this repository before calling. Owners are Simple-With-Us and jaywedgeworth22. Visibility defaults to private; select public explicitly. An existing repository returns already_exists and is not created again.",
    "read": false,
    "input_bytes": 65536,
    "schema": {

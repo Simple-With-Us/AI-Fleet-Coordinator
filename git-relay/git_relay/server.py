@@ -649,12 +649,6 @@ class Relay:
                 denial = self.policy.authorize(seat, action, canonical["repo"])
                 if denial:
                     raise PolicyDenied(denial)
-                if (
-                    action == "create_repo"
-                    and canonical.get("visibility") == "public"
-                    and not self.policy.public_repo_allowed(seat)
-                ):
-                    raise PolicyDenied("action 'create_repo_public' not allowed for this seat")
             except PolicyDenied as exc:
                 outcome = "denied"
                 detail = {"reason": str(exc)}

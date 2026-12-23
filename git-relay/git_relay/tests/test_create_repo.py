@@ -13,7 +13,7 @@ from git_relay.app_tokens import AppTokenError, AppTokenMinter, mint_permission_
 from git_relay.audit import AuditLog
 from git_relay.github_client import GitHubClient
 from git_relay.mcp_server import TOOL_NAMES, _validate_args
-from git_relay.policy import PolicyError, SeatPolicy
+from git_relay.policy import SeatPolicy
 from git_relay.server import Relay
 
 SEAT_CRED = "t" * 16
@@ -79,7 +79,7 @@ def repo_body(owner="Simple-With-Us", name="Widget", private=True, **extra):
     return body
 
 
-def policy_json(actions, public=None, auth="token"):
+def policy_json(actions, auth="token"):
     row = {
         "token": SEAT_CRED,
         "actions": list(actions),
@@ -90,8 +90,6 @@ def policy_json(actions, public=None, auth="token"):
     if auth == "shared":
         row.pop("token")
         row.update(auth="shared", identity="ECHO")
-    if public is not None:
-        row["create_repo_public"] = public
     return json.dumps({"swu-echo": row})
 
 
@@ -116,18 +114,20 @@ class VerifiedEcho:
         return self.parse_identity(token)
 
 
-def drive(script, args, actions=(), public=None, auth="token"):
+def drive(script, args, actions=(), auth="token", authenticated=True):
     bearer = SEAT_CRED if auth == "token" else "sbt_echo_" + "a" * 43
     tmp = tempfile.mkdtemp()
     path = os.path.join(tmp, "a.jsonl")
     minter = Minter()
     relay = Relay(
-        SeatPolicy(policy_json(actions, public, auth), verifier=VerifiedEcho()),
+        SeatPolicy(policy_json(actions, auth), verifier=VerifiedEcho()),
         GitHubClient(OWNER_CRED, opener=script),
         AuditLog(path),
         app_minter=minter,
     )
-    status, body = relay.handle(bearer, "create_repo", args)
+    status, body = relay.handle(
+        bearer if authenticated else "invalid", "create_repo", args
+    )
     audit = Path(path).read_text() if os.path.exists(path) else ""
     return status, body, script, minter, audit
 
@@ -292,42 +292,42 @@ class CreateRepoTests(unittest.TestCase):
         self.assertNotIn("name already exists", json.dumps(body))
         self.assertNotIn("name already exists", audit)
 
-    def test_public_is_denied_unless_the_seat_flag_allows_it(self):
-        for auth in ("token", "shared"):
-            with self.subTest(auth=auth):
-                script = Script([])
-                status, body, script, minter, _audit = drive(
-                    script, {"repo": "Simple-With-Us/Widget", "visibility": "public"}, auth=auth
-                )
-                self.assertEqual(status, 403)
-                self.assertEqual(
-                    body["error"], "action 'create_repo_public' not allowed for this seat"
-                )
-                self.assertEqual(script.requests, [])
-                self.assertEqual(minter.mints, [])
-        with self.assertRaises(PolicyError):
-            SeatPolicy(policy_json(["create_repo"], public="yes"))
-
-    def test_public_is_sent_only_when_requested_and_allowed(self):
-        script = Script([http(404), Body(201, repo_body(private=False))])
-        status, body, script, _minter, _audit = drive(
+    def test_public_requires_authentication_before_any_mint(self):
+        script = Script([])
+        status, _body, script, minter, _audit = drive(
             script,
             {"repo": "Simple-With-Us/Widget", "visibility": "public"},
-            public=True,
+            authenticated=False,
         )
-        self.assertEqual(status, 200)
-        self.assertEqual(body["visibility"], "public")
-        posted = json.loads(script.requests[1].data)
-        self.assertEqual(posted["private"], False)
-        self.assertEqual(posted["visibility"], "public")
-        self.assertNotIn("description", posted)
+        self.assertEqual(status, 401)
+        self.assertEqual(script.requests, [])
+        self.assertEqual(minter.mints, [])
+
+    def test_explicit_public_is_supported_for_either_auth_mode_without_policy_flags(
+        self,
+    ):
+        for auth in ("token", "shared"):
+            with self.subTest(auth=auth):
+                script = Script([http(404), Body(201, repo_body(private=False))])
+                status, body, script, minter, _audit = drive(
+                    script,
+                    {"repo": "Simple-With-Us/Widget", "visibility": "public"},
+                    auth=auth,
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(body["visibility"], "public")
+                posted = json.loads(script.requests[1].data)
+                self.assertIs(posted["private"], False)
+                self.assertEqual(posted["visibility"], "public")
+                self.assertNotIn("description", posted)
+                self.assertEqual(minter.mints, [("swu-echo", "Simple-With-Us", "org")])
+                self.assertEqual(minter.revoked, [MINTED])
 
     def test_an_existing_repo_is_not_made_public(self):
         script = Script([Body(200, repo_body(private=True))])
         status, body, script, _minter, _audit = drive(
             script,
             {"repo": "Simple-With-Us/Widget", "visibility": "public"},
-            public=True,
         )
         self.assertEqual(status, 200)
         self.assertEqual(body["result"], "already_exists")

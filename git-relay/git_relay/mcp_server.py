@@ -221,8 +221,8 @@ TOOLS += [
         "description": (
             "Create a repository as the caller's own GitHub App. Get Jay's explicit "
             "permission for this repository before calling. Owners are Simple-With-Us and "
-            "jaywedgeworth22. Visibility defaults to private; public also needs "
-            "create_repo_public. An existing repository returns already_exists."
+            "jaywedgeworth22. Visibility defaults to private; select public explicitly. "
+            "An existing repository returns already_exists."
         ),
         "inputSchema": {
             "type": "object",

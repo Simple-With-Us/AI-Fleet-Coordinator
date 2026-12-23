@@ -216,8 +216,7 @@ class SeatPolicy:
 
     The per-seat action allowlist was retired 2026-11-25:  every implemented
     action works for every seat through its own bearer. A seat row's legacy
-    "actions" list is informational only. Public repository creation still
-    needs its separate visibility flag.
+    "actions" list is informational only.
 
     Shape:
         {
@@ -617,10 +616,6 @@ class SeatPolicy:
                 raise PolicyError(f"seat {seat!r}: oauth_assert must be true or absent")
             if oauth_assert and auth != "shared":
                 raise PolicyError(f"seat {seat!r}: oauth_assert needs shared auth")
-            # Absent means public creates are refused.  Only a literal true grants them.
-            create_repo_public = cfg.get("create_repo_public", False)
-            if not isinstance(create_repo_public, bool):
-                raise PolicyError(f"seat {seat!r}: create_repo_public must be true or absent")
             # Legacy informational field:  the per-seat action allowlist was
             # retired 2026-11-25 - every implemented action works for every seat
             # through its own bearer, so the list no longer gates anything.
@@ -703,7 +698,6 @@ class SeatPolicy:
                 "repos": repo_names,
                 "app_slug": app_slug,
                 "mint_permissions": dict(mint_perms),
-                "create_repo_public": create_repo_public,
                 "title_tag": final_tag,
             }
             if grants:
@@ -972,10 +966,6 @@ class SeatPolicy:
         """(app_slug, mintable permission ceiling) for a seat's App actions."""
         cfg = self._seats[seat]
         return cfg["app_slug"], dict(cfg["mint_permissions"])
-
-    def public_repo_allowed(self, seat: str) -> bool:
-        """Whether this seat may create a public repository.  Default false."""
-        return bool(self._seats[seat].get("create_repo_public"))
 
     @staticmethod
     def create_repo_account(owner: str) -> tuple[str, str] | None:
