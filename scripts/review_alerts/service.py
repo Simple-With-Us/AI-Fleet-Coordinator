@@ -63,6 +63,7 @@ from . import (
 ISSUE_COMMENT_KINDS = issue_events.ISSUE_COMMENT_KINDS
 
 from .operator_pr_origin import hold_label
+from .title_origin import TITLE_KINDS, TitleMiss
 
 # Relay seat slug -> wake-router seat tag.  There is NO default and NO
 # derivation:  the mapping is deploy-time config (RA_SEAT_MAP_JSON), because a
@@ -83,13 +84,21 @@ MENTION_ONLY_PLATFORM = "instinct"
 #: mapped in RA_SEAT_MAP_JSON but has no entry in RA_PLATFORM_MAP_JSON has no registry platform
 #: to bind in, so its alert is a Side-Chats mention of its bot, not a silent binding hold.
 #: The fallback is counted (`mention_fallback` in the cycle line), so a native seat left out of
-#: the platform map by mistake shows up as a count instead of vanishing.  `origin-closed`
-#: (AFC-971:  the registry answered and holds no open row for the creation's letter and
-#: generation) is deliberately not here:  a dormant or unregistered chat answers the same, so it
-#: stays a visible binding hold, apart from `resolve-unavailable` (the registry could not answer).
+#: the platform map by mistake shows up as a count instead of vanishing.  `origin-closed` (the
+#: registry answered and holds no open row for the creation's letter and generation) is one of
+#: them since AFC-1078:  a dormant chat keeps its letter (owner, December 17, 2026), so its alert
+#: is never given to another chat, and it is posted instead of being held where nobody looks.
+#: `resolve-unavailable` (the registry could not answer) is transient and stays a hold.
 MENTION_FALLBACK_HOLDS = frozenset(
-    {"no-native-origin", "unknown-authenticated-seat", "platform-not-configured"}
+    {
+        "no-native-origin",
+        "unknown-authenticated-seat",
+        "platform-not-configured",
+        "origin-closed",
+    }
 )
+#: The one hold a pull request's title may answer (AFC-1078, title_origin.py).
+TITLE_ELIGIBLE_HOLDS = frozenset({"no-native-origin"})
 
 
 def is_mention_only(owner, seat_map=None) -> bool:
@@ -562,6 +571,8 @@ class AlertService:
         coverage_provider=None,
         coverage_reset=None,
         origin_binder=None,
+        title_binder=None,
+        pr_releaser=None,
         cancelled=None,
         message_poster=None,
         issue_store=None,
@@ -606,6 +617,12 @@ class AlertService:
         # conservatively across every census read within one scan).
         self.coverage_reset = coverage_reset
         self.origin_binder = origin_binder
+        # AFC-1078:  `title_binder.bind(row, title)` answers a PR with no usable claim (its
+        # `begin()` opens a fresh read of the open chats), and `pr_releaser([(repo, number)])`
+        # frees the slots of the ones read as closed.
+        self.title_binder = title_binder
+        self.pr_releaser = pr_releaser
+        self._reset_binding_counts()
         self.store = store
         self.gh = gh
         self.router = router
@@ -646,6 +663,84 @@ class AlertService:
         # only:  a reconcile never touches cycle-owned binding_holds.
         self.targeted_holds = {}
 
+    def _reset_binding_counts(self) -> None:
+        self.binding_kinds = Counter()
+        self.fallback_reasons = Counter()
+        self.title_misses = Counter()
+        self.title_bindings = {}
+
+    def _bind_mention_only(self, row: dict) -> None:
+        """No native session to bind:  the row is the authenticated relay creation record, and the
+        only effect is the Side-Chats mention of that seat's bot."""
+        key = (row["repo"], int(row["number"]))
+        self.origins_this_cycle[key] = mention_origin(row, self.seat_map)
+        self.bound_this_cycle.add(key)
+        self.mention_this_cycle.add(key)
+
+    def _bind_origin(self, row: dict, pr: dict, counted: bool = True) -> None:
+        """Bind one open PR to its chat:  its claim, else its title, else the Side-Chats mention.
+        The poll and a hint both bind here, so an alert finds the same chat either way.  Raises for
+        a hold;  the caller records it.  Only the poll is `counted`:  a cycle's counts and its
+        list of title matches describe that cycle.  A hint's match is on its ledger row."""
+        repo, number = row["repo"], int(row["number"])
+        # A hint may bind a PR the last cycle already bound another way.
+        self.origins_this_cycle.pop((repo, number), None)
+        self.bound_this_cycle.discard((repo, number))
+        self.mention_this_cycle.discard((repo, number))
+        self.fallback_mentions.pop((repo, number), None)
+        try:
+            try:
+                origin = self.origin_binder(repo, number)
+            except Exception as exc:
+                if self.title_binder is None or str(exc) not in TITLE_ELIGIBLE_HOLDS:
+                    raise
+                try:
+                    origin = self.title_binder.bind(row, str(pr.get("title") or ""))
+                except TitleMiss as miss:
+                    if counted:
+                        self.title_misses[miss.reason] += 1
+                    raise exc from miss
+        except Exception as exc:
+            if str(exc) not in MENTION_FALLBACK_HOLDS or not row.get("seat"):
+                raise
+            # Permanent: this PR can never get a native wake, so alert by mention.
+            self.origins_this_cycle[(repo, number)] = mention_origin(row, self.seat_map)
+            self.mention_this_cycle.add((repo, number))
+            self.fallback_mentions[(repo, number)] = str(exc)
+            if counted:
+                self.fallback_reasons[str(exc)] += 1
+        else:
+            self.origins_this_cycle[(repo, number)] = origin
+            kind = str((origin if isinstance(origin, dict) else {}).get("bound_by") or "claim")
+            if counted:
+                self.binding_kinds[kind] += 1
+            if counted and kind in TITLE_KINDS and len(self.title_bindings) < 1000:
+                self.title_bindings["%s#%s" % (repo, number)] = {
+                    k: origin.get(k) for k in ("bound_by", "seat", "letter", "generation")
+                }
+        self.bound_this_cycle.add((repo, number))
+
+    def _origin_target(self, owner: dict, repo: str, number: int) -> tuple:
+        """(session, letter, generation, seat, how) an alert for this PR goes to:  the creation
+        record's claim, or the chat its title named this cycle.  A title is read only from the
+        binder's own answer, never from the owner row."""
+        origin = self.origins_this_cycle.get((repo, number))
+        if isinstance(origin, dict) and origin.get("bound_by") in TITLE_KINDS:
+            return (
+                str(origin.get("session") or ""),
+                str(origin.get("letter") or ""),
+                origin.get("generation"),
+                str(origin.get("seat") or ""),
+                origin["bound_by"],
+            )
+        return (
+            str(owner.get("origin_session_claim") or ""),
+            str(owner.get("origin_letter_claim") or ""),
+            owner.get("origin_generation_claim"),
+            seat_for(str(owner.get("seat") or ""), self.seat_map),
+            "claim",
+        )
+
     def cycle(self) -> dict:
         counts = {
             "prs": 0,
@@ -672,6 +767,9 @@ class AlertService:
             # so they are `posted`, never `delivered` (AFC-971).  `delivered` counts router
             # receipts only.
             "posted": 0,
+            # AFC-1078:  finished PRs whose bindings were freed, so they stop using their chats'
+            # slots.
+            "slots_freed": 0,
         }
         if self.gate_seat:
             self.router.check_require_pr_support(self.gate_seat, probe_id=str(int(self.clock())))
@@ -682,6 +780,12 @@ class AlertService:
         self.bound_issues_this_cycle = set()
         self.issue_origins_this_cycle = {}
         self.binding_holds = {}
+        self._reset_binding_counts()
+        if self.title_binder is not None:
+            self.title_binder.begin()
+        # A closed PR is bound only while one of its alerts is still in flight.
+        in_flight = {(r["repo"], int(r["number"])) for r in self.store.pending()}
+        finished = []
         if self.coverage_reset is not None:
             self.coverage_reset()
         owners = self.owner_provider() if self.owner_provider else load_owner_rows(self.owners_path)
@@ -691,33 +795,35 @@ class AlertService:
                 continue
             counts["prs"] += 1
             if is_mention_only(row, self.seat_map):
-                # No native session to bind:  the row is the authenticated relay creation
-                # record, and the only effect is the Side-Chats mention of that seat's bot.
-                self.origins_this_cycle[(repo, number)] = mention_origin(row, self.seat_map)
-                self.bound_this_cycle.add((repo, number))
-                self.mention_this_cycle.add((repo, number))
+                self._bind_mention_only(row)
             elif self.origin_binder is not None:
+                if self.cancelled():
+                    continue
                 try:
-                    if self.cancelled():
-                        continue
-                    origin = self.origin_binder(repo, number)
-                    self.origins_this_cycle[(repo, number)] = origin
-                    self.bound_this_cycle.add((repo, number))
+                    pr = self.gh.pull(repo, number)
+                except github_read.GithubReadError:
+                    # No cursor advances:  the next cycle reads it again.
+                    counts["read_errors"] += 1
+                    continue
+                state = str(pr.get("state") or "")
+                if state != "open" and (repo, number) not in in_flight:
+                    # Finished, so it is not bound:  it would only use one of its chat's slots.
+                    if state == "closed":
+                        finished.append((repo, number))
+                    continue
+                try:
+                    self._bind_origin(row, pr)
                 except Exception as exc:
-                    if str(exc) in MENTION_FALLBACK_HOLDS and row.get("seat"):
-                        # Permanent: this PR can never get a native wake, so alert by mention.
-                        self.origins_this_cycle[(repo, number)] = mention_origin(row, self.seat_map)
-                        self.bound_this_cycle.add((repo, number))
-                        self.mention_this_cycle.add((repo, number))
-                        self.fallback_mentions[(repo, number)] = str(exc)
-                        counts["mention_fallback"] += 1
-                    else:
-                        if len(self.binding_holds) < 1000:
-                            self.binding_holds[repo + "#" + str(number)] = hold_label(exc)
-                        # No cursor advances while binding is unavailable. A later
-                        # cycle resumes from the original event watermark.
-                        counts["held"] += 1
-                        continue
+                    if len(self.binding_holds) < 1000:
+                        self.binding_holds[repo + "#" + str(number)] = hold_label(exc)
+                    # No cursor advances while binding is unavailable. A later
+                    # cycle resumes from the original event watermark.
+                    counts["held"] += 1
+                    continue
+                if (repo, number) in self.mention_this_cycle:
+                    counts["mention_fallback"] += 1
+            # Its own read of the PR, after the binding:  the head whose checks it reads must be
+            # the newest one.
             self._scan_owner(row, counts)
         issue_owners = None
         if self.issue_owner_provider is not None:
@@ -726,6 +832,17 @@ class AlertService:
         if issue_owners is not None and self.issue_store is not None:
             for pending in self.issue_store.pending():
                 self._settle_row(counts, issue_owners, pending)
+        if finished and self.pr_releaser is not None and not self.cancelled():
+            try:
+                counts["slots_freed"] = self.pr_releaser(finished)
+            except Exception as exc:  # noqa: BLE001 - tried again next cycle;  no alert waits on it
+                counts["slots_error"] = type(exc).__name__
+        # How each open PR found its chat, why the others did not, and why a title matched none
+        # (AFC-1078).
+        counts["binding_kinds"] = dict(sorted(self.binding_kinds.items()))
+        counts["fallback_reasons"] = dict(sorted(self.fallback_reasons.items()))
+        counts["title_misses"] = dict(sorted(self.title_misses.items()))
+        counts["hold_reasons"] = dict(sorted(Counter(self.binding_holds.values()).items()))
         # Read coverage at the END of the scan, after every census read the
         # cycle made (enumeration and binder lookups alike), so the cycle's
         # own counts and the status snapshot describe the same scan.
@@ -1275,11 +1392,9 @@ class AlertService:
             letter = str(origin.get("letter") or "")
             generation = origin.get("generation")
             seat = str(origin.get("seat") or "")
+            how = ""
         else:
-            session = str(owner.get("origin_session_claim") or "")
-            letter = str(owner.get("origin_letter_claim") or "")
-            generation = owner.get("origin_generation_claim")
-            seat = seat_for(str(owner.get("seat") or ""), self.seat_map)
+            session, letter, generation, seat, how = self._origin_target(owner, repo, number)
         head_note = "" if event["head_matches"] else " (against an older head)"
         topic = "%s#%s: %s%s" % (repo, number, event["summary"], head_note)
         if (
@@ -1306,6 +1421,15 @@ class AlertService:
             message_id=event.get("message_id"),
             link=link or event.get("link") or "",
         )
+        if how in TITLE_KINDS:
+            # A chat found from the title is named on the row, so a wrong one can be traced.
+            base.update(
+                bound_by=how,
+                target_seat=seat,
+                target_session=session,
+                target_letter=letter,
+                target_generation=generation,
+            )
         if not session or not letter or type(generation) is not int or generation < 1:
             # Without all three claims there is nothing for the router to
             # check against the live row:  hold visibly, never guess.
@@ -1668,29 +1792,43 @@ class AlertService:
             counts["disposition"] = "held"
             counts["outcome"] = "held:owner-unknown"
             return counts
-        if self.origin_binder is not None:
+        if kind == "pr_comment" and not self.pr_comment_alerts:
+            # Lane disabled (the default):  hold the hint DURABLY,
+            # never consume it - the inbox row carries the full
+            # evidence until the lane is explicitly enabled;  no
+            # canonical read, no ledger write, no dispatch.
+            self._targeted_hold(repo, number, "pr-comment-alerts-disabled")
+            counts["held"] += 1
+            counts["disposition"] = "held"
+            counts["outcome"] = "held:pr-comment-alerts-disabled"
+            return counts
+        if is_mention_only(owner, self.seat_map):
+            self._bind_mention_only(owner)
+        elif self.origin_binder is not None:
             try:
-                origin = self.origin_binder(repo, number)
-                self.origins_this_cycle[(repo, number)] = origin
-                self.bound_this_cycle.add((repo, number))
+                pr = self.gh.pull(repo, number)
+            except github_read.GithubReadError as exc:
+                counts["read_errors"] += 1
+                raise RetryHint("GithubReadError") from exc
+            if str(pr.get("state") or "") != "open" and not any(
+                (r["repo"], int(r["number"])) == (repo, number) for r in self.store.pending()
+            ):
+                # Finished, with nothing in flight:  not bound, as in the poll.
+                self.targeted_holds.pop(repo + "#" + str(number), None)
+                counts["outcome"] = "reconciled"
+                return counts
+            if self.title_binder is not None:
+                self.title_binder.begin()
+            try:
+                self._bind_origin(owner, pr, counted=False)
             except Exception as exc:  # noqa: BLE001 - a bind failure holds, never guesses
-                self._targeted_hold(repo, number, type(exc).__name__)
+                self._targeted_hold(repo, number, hold_label(exc))
                 counts["held"] += 1
                 counts["disposition"] = "held"
                 counts["outcome"] = "held:bind:%s" % type(exc).__name__
                 return counts
         self.targeted_holds.pop(repo + "#" + str(number), None)
         if kind == "pr_comment":
-            if not self.pr_comment_alerts:
-                # Lane disabled (the default):  hold the hint DURABLY,
-                # never consume it - the inbox row carries the full
-                # evidence until the lane is explicitly enabled;  no
-                # canonical read, no ledger write, no dispatch.
-                self._targeted_hold(repo, number, "pr-comment-alerts-disabled")
-                counts["held"] += 1
-                counts["disposition"] = "held"
-                counts["outcome"] = "held:pr-comment-alerts-disabled"
-                return counts
             self._comment_event(owner, hint, counts)
         elif kind in (
             "pr",
@@ -2349,10 +2487,9 @@ class AlertService:
             generation = origin.get("generation")
             seat = str(origin.get("seat") or "")
         else:
-            session = str(owner.get("origin_session_claim") or "")
-            letter = str(owner.get("origin_letter_claim") or "")
-            generation = owner.get("origin_generation_claim")
-            seat = seat_for(str(owner.get("seat") or ""), self.seat_map)
+            session, letter, generation, seat, _how = self._origin_target(
+                owner, row["repo"], row["number"]
+            )
         if not session or not letter or type(generation) is not int or generation < 1:
             self._finish(row, "held", "no-origin-claim")
             return
@@ -2445,6 +2582,11 @@ class AlertService:
                 self.coverage_provider() if self.coverage_provider is not None else "unknown"
             ),
             "binding_holds": dict(self.binding_holds),
+            # AFC-1078:  how open PRs found their chats this cycle, and each title match by PR.
+            "binding_kinds": dict(sorted(self.binding_kinds.items())),
+            "fallback_reasons": dict(sorted(self.fallback_reasons.items())),
+            "title_misses": dict(sorted(self.title_misses.items())),
+            "title_bindings": dict(self.title_bindings),
             "targeted_holds": dict(self.targeted_holds),
             "issue_held": [
                 {

@@ -1,7 +1,7 @@
-"""AFC-971 / AFC-976:  the origin resolve carries the generation, a closed origin chat and a
-registry error are each a visible hold with its own reason (neither takes the mention fallback,
-since a dormant chat answers not-found too and a registry error is transient), and a Side-Chats
-post is recorded as `posted`, never `delivered` (only a router receipt is a delivery)."""
+"""AFC-971 / AFC-976 / AFC-1078:  the origin resolve carries the generation, a closed origin chat
+takes the mention fallback under its own reason, a registry error is a visible hold (it is
+transient), and a Side-Chats post is recorded as `posted`, never `delivered` (only a router receipt
+is a delivery)."""
 
 import tempfile
 import unittest
@@ -84,11 +84,12 @@ class ResolveOutcomes(unittest.TestCase):
         self.assertEqual(self.reason({"error": "down", "code": "x"}), "resolve-unavailable")
         self.assertEqual(self.reason(None), "resolve-unavailable")
 
-    def test_the_new_code_is_a_known_reason_and_neither_hold_is_a_fallback(self):
+    def test_a_closed_origin_is_a_fallback_and_a_registry_error_is_not(self):
         self.assertIn("origin-closed", operator_pr_origin.HOLD_REASONS)
-        # Both stay visible holds:  a dormant chat answers not-found too, and a registry error is
-        # transient.  Neither widens the Side-Chats fallback.
-        self.assertNotIn("origin-closed", service.MENTION_FALLBACK_HOLDS)
+        # A closed chat's alert is posted, not held where nobody looks (AFC-1078), and its title is
+        # never tried:  the chat keeps its letter, so no other chat gets its alert.
+        self.assertIn("origin-closed", service.MENTION_FALLBACK_HOLDS)
+        self.assertNotIn("origin-closed", service.TITLE_ELIGIBLE_HOLDS)
         self.assertNotIn("resolve-unavailable", service.MENTION_FALLBACK_HOLDS)
         self.assertEqual(operator_pr_origin.hold_label(Held("origin-closed")), "Held:origin-closed")
 
@@ -106,15 +107,17 @@ class FallbackRecordsPostedNotDelivered(unittest.TestCase):
         svc.origin_binder = mock.Mock(side_effect=Held(binder_error))
         return svc
 
-    def test_a_closed_origin_is_a_visible_hold_without_a_post(self):
+    def test_a_closed_origin_is_posted_under_its_own_reason(self):
         poster = mock.Mock(return_value=953)
         with tempfile.TemporaryDirectory() as directory:
             svc = self.svc(directory, poster, "origin-closed")
             counts = svc.cycle()
-            self.assertEqual(counts["held"], 1)
-            self.assertEqual(counts["mention_fallback"], 0)
-            self.assertEqual(svc.binding_holds[fixtures.REPO + "#7"], "Held:origin-closed")
-            poster.assert_not_called()
+            self.assertEqual(
+                (counts["held"], counts["mention_fallback"], counts["posted"]), (0, 1, 1)
+            )
+            self.assertEqual(counts["fallback_reasons"], {"origin-closed": 1})
+            self.assertEqual(svc.binding_holds, {})
+            poster.assert_called_once()
 
     def test_a_mention_fallback_is_recorded_as_posted(self):
         poster = mock.Mock(return_value=950)
