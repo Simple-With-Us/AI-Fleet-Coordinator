@@ -193,11 +193,19 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
     # A pull request with no usable claim is bound from its title (AFC-1078).  Wired only when the
     # registry offers its in-process list of open chats;  without it the mention stands.
     live_chats = getattr(registry, "live_chats", None)
-    title_binder = (
-        TitleOriginBinder(registry_call, live_chats, seat_map, platforms).bind
+    title_binder_obj = (
+        TitleOriginBinder(registry_call, live_chats, seat_map, platforms)
         if callable(live_chats)
         else None
     )
+    title_binder = title_binder_obj.bind if title_binder_obj is not None else None
+
+    def coverage_reset():
+        # One scan boundary for both censuses:  the receipts scan and the title binder's
+        # open-chat census both start fresh each cycle (AFC-1078).
+        receipts.begin_scan()
+        if title_binder_obj is not None:
+            title_binder_obj.begin_cycle()
     release_prs = getattr(registry, "release_prs", None)
 
     # The standalone-issue lane (explicit bound_issues).  Wired only when the Operator's own
@@ -257,7 +265,7 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
             gate_seat=gate,
             owner_provider=receipts.rows,
             coverage_provider=lambda: receipts.coverage,
-            coverage_reset=receipts.begin_scan,
+            coverage_reset=coverage_reset,
             origin_binder=binder.bind,
             title_binder=title_binder,
             pr_releaser=release_prs if callable(release_prs) else None,
