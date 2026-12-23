@@ -474,7 +474,7 @@ class RegistrySlots(unittest.TestCase):
 
     def test_the_router_reads_the_registry_only_through_the_slots(self) -> None:
         source = pathlib.Path(WR.__file__).read_text(encoding="utf-8")
-        self.assertEqual(source.count("= registry_api.call(") + source.count("return registry_api.call("), 1)
+        self.assertEqual(source.count("registry_api.call("), 1)
         for module in (CXW, GW, MW):  # the platforms that read it in the router's process
             with self.subTest(module=module.__name__):
                 text = pathlib.Path(module.__file__).read_text(encoding="utf-8")
