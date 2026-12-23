@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-22 17:54 CST · timezone America/Chicago_
+_Generated 2026-12-22 18:49 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-22
 
-*18 PRs merged · 3 issues opened · 18 issues closed*
+*25 PRs merged · 4 issues opened · 92 issues closed*
 
 ### Merged PRs
 
@@ -24,6 +24,12 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Claude` [#3245](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3245): Say Why A Receipt Read Failed _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3246](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3246): Wake Delivery Truth Follow-Up: One Take Per Wake, A Person's Assignment Wins, Count A Later Reply As Ran (AFC-1071) _(by jaywedgeworth22)_
 - **AFC** `Claude` `Codex` `Cursor` [#3247](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3247): Let The Wake-Key Writer Create , — And — Read Keys (AFC-1065) _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3248](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3248): Remove The Mac's Old Private Address From Tracked Files (OPS-1195) _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3249](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3249): Show How Each Agent Is Woken, With The Duet And Cowork Limits _(by jaywedgeworth22)_
+- **C** `Claude` [#460](https://github.com/Simple-With-Us/Clutch/pull/460): Remove The Mac's Old Private Address And Name From Pairing Code (OPS-1195) _(by jaywedgeworth22)_
+- **CT** `Claude` [#3330](https://github.com/Simple-With-Us/Congress.Trade/pull/3330): Remove The Mac's Old Private Address From Docs And Test Samples (OPS-1195) _(by jaywedgeworth22)_
+- **CT** `Claude` [#3331](https://github.com/Simple-With-Us/Congress.Trade/pull/3331): Update Domutils And Hono So The Audit Check Passes _(by jaywedgeworth22)_
+- **CT** [#3332](https://github.com/Simple-With-Us/Congress.Trade/pull/3332): [ROB] CT-1615 + CT-1619: Directory branch/sort URL persistence and tab modified-click behaviour _(by jaywedgeworth22)_
 - **CL** [#387](https://github.com/Simple-With-Us/ContactLogo/pull/387): chore(deps): bump better-auth from 1.7.7 to 1.7.16 in /backups/crest _(by dependabot[bot])_
 - **DD** [#666](https://github.com/Simple-With-Us/DealDex/pull/666): build(deps): bump better-auth from 1.7.10 to 1.7.16 _(by dependabot[bot])_
 - **DD** [#667](https://github.com/Simple-With-Us/DealDex/pull/667): build(deps): bump es-toolkit from 1.52.0 to 1.54.0 _(by dependabot[bot])_
@@ -32,6 +38,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **PS** `Claude` [#334](https://github.com/Simple-With-Us/Personal-Site/pull/334): Add Farm Map Data and August 2024 _(by jaywedgeworth22)_
 - **PS** `Claude` [#335](https://github.com/Simple-With-Us/Personal-Site/pull/335): Mark Paths and Roads on Older Farm Map Dates _(by jaywedgeworth22)_
 - **PS** `Claude` [#336](https://github.com/Simple-With-Us/Personal-Site/pull/336): Say Why Hardwoods Aren't Marked on Some Farm Map Dates _(by jaywedgeworth22)_
+- **SWU** `Claude` [#135](https://github.com/Simple-With-Us/Simple-With-Us/pull/135): Show How Each Agent Is Woken, With The Duet And Cowork Limits _(by jaywedgeworth22)_
 - **UM** `Instinct` [#2178](https://github.com/Simple-With-Us/Usage-Monitor/pull/2178): Retain Verified R2 Archive Generations _(by jaywedgeworth22)_
 
 ### Issues closed
@@ -42,24 +49,99 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `MiniMax` [AFC-1013](https://linear.app/simple-with-us/issue/AFC-1013/every-ai-fleet-coordinator-lane-on-this-mac-commits-as-swu-wise-the): Every AI-Fleet-Coordinator lane on this Mac commits as swu-wise: the integration tree's git config pins another seat's identity
 - **AFC** `Z Code` [AFC-1070](https://linear.app/simple-with-us/issue/AFC-1070/mac-runtime-updater-fails-every-tick-on-a-loaded-mac-because-its-seed): Mac Runtime Updater Fails Every Tick On A Loaded Mac Because Its Seed Copy Exceeds The 60-Second Cap
 - **AFC** `Z Code` [AFC-1073](https://linear.app/simple-with-us/issue/AFC-1073/ci-the-secret-scanner-parity-test-fails-at-random): CI: The Secret Scanner Parity Test Fails At Random
+- **AFC** `Muse Assist` [AFC-1074](https://linear.app/simple-with-us/issue/AFC-1074/the-macs-ssh-host-key-pair-is-inconsistent-sshd-serves-a-key-its-pub): The Mac's SSH host key pair is inconsistent: sshd serves a key its .pub file does not match, and no client has authenticated in 24 hours
 - **AR** `Cursor` `Sentry` `Claude` `Muse Assist` [AR-218](https://linear.app/simple-with-us/issue/AR-218/2026-09-19-cursor-in-pr-238-sentry-release-tagging-web-source-map): 2026-09-19 — IN PR #238 — release tagging + web source-map upload ( -cap takeover of claude/ci-permissions — release)
+- **CT** `Muse Assist` [CT-658](https://linear.app/simple-with-us/issue/CT-658/web-delivery-pauseresumedelete-filter-editing-unassigned-m): Web: delivery pause/resume/delete + filter editing (unassigned, M)
+- **CT** `Muse Assist` [CT-1018](https://linear.app/simple-with-us/issue/CT-1018/house-executive-2024-2025-coverage-dip-house-2025-fully-absent): House + Executive 2024-2025 coverage dip — House 2025 fully absent
+- **CT** `Grok` [CT-1104](https://linear.app/simple-with-us/issue/CT-1104/2026-08-14-grok-in-pr-1853-publish-loop-halt-is-not-openrouter-quota): 2026-08-14 — IN PR #1853 — Publish-loop halt is not OpenRouter quota (branch grok/ct-publish-loop-3, worktree ~/apps/congress — loop-3)
 - **CT** `Grok` [CT-1115](https://linear.app/simple-with-us/issue/CT-1115/2026-08-14-grok-in-progress-onboarding-links-subagenteconomics-wording): 2026-08-14 — IN PROGRESS — Onboarding links + subagent/economics wording (branch grok/docs-onboard-links, worktree ~/apps/congress — links)
+- **CT** `Grok` `Muse Assist` [CT-1137](https://linear.app/simple-with-us/issue/CT-1137/2026-08-16-grok-in-pr-1895-web-chrome-admin-in-settings-solid-tab-bar): 2026-08-16 — IN PR #1895 — Web chrome: admin in settings, solid tab bar like ST, sticky header, Apple tap (branch grok/web-chrome)
 - **CT** `Grok` [CT-1143](https://linear.app/simple-with-us/issue/CT-1143/2026-08-16-grok-in-pr-rename-apple-note-pointer-to-background-jobs): 2026-08-16 — IN PR — Rename Apple Note pointer to ⭐️ Background Jobs Master List (branch grok/note-title, worktree ~/apps/congress — title)
+- **CT** `Cursor` `Muse Assist` [CT-1153](https://linear.app/simple-with-us/issue/CT-1153/2026-08-17-cursor-in-pr-1970-web-filter-chrome-no-blue-seam-red-sell): 2026-08-17 — IN PR #1970 — Web filter chrome: no blue seam, red sell arrow, working dropdowns (branch cursor/header-filter-seam-901b)
+- **CT** `Cursor` `Muse Assist` [CT-1154](https://linear.app/simple-with-us/issue/CT-1154/2026-08-17-cursor-in-pr-1978-read-only-analytics-accuracy-audit-branch): 2026-08-17 — IN PR #1978 — Read-only analytics accuracy audit (branch cursor/analytics-accuracy-audit-2621)
+- **CT** `Cursor` `Muse Assist` [CT-1156](https://linear.app/simple-with-us/issue/CT-1156/2026-08-17-cursor-in-pr-1984-p0-ios-no-web-stripe-checkout-branch): 2026-08-17 — IN PR #1984 — P0 iOS no web Stripe checkout (branch cursor/ios-no-web-checkout-738b)
+- **CT** `Grok` `Muse Assist` [CT-1165](https://linear.app/simple-with-us/issue/CT-1165/2026-08-17-grok-in-progress-effort-board-hygiene-this-session-control): 2026-08-17 — IN PROGRESS — Effort-board hygiene + this-session control
+- **CT** `Cursor` `Muse Assist` [CT-1276](https://linear.app/simple-with-us/issue/CT-1276/2026-08-18-cursor-in-pr-1985-cheap-first-house-extract-branch): 2026-08-18 — IN PR #1985 — Cheap-first House extract (branch cursor/extract-cheap-path-8b05)
+- **CT** `Cursor` `Muse Assist` [CT-1277](https://linear.app/simple-with-us/issue/CT-1277/2026-08-18-cursor-in-pr-1990-false-extract-auth-halt-branch): 2026-08-18 — IN PR #1990 — False extract auth halt (branch cursor/extract-auth-halt-aabd)
+- **CT** `Cursor` `Muse Assist` [CT-1291](https://linear.app/simple-with-us/issue/CT-1291/2026-08-19-cursor-in-pr-2013-tos-privacy-policy-share-one-heading): 2026-08-19 — IN PR #2013 — ToS / Privacy Policy share one heading + theme chrome (branch cursor/legal-pages-theme-parity-6140)
+- **CT** `Cursor` [CT-1295](https://linear.app/simple-with-us/issue/CT-1295/2026-08-19-cursor-in-pr-2015-discovered-before-traded-stamp-branch): 2026-08-19 — IN PR #2015 — Discovered-before-traded stamp (branch cursor/discovered-stamp-2532, rebased onto main after #2013)
+- **CT** `Cursor` `Muse Assist` [CT-1299](https://linear.app/simple-with-us/issue/CT-1299/2026-08-19-cursor-in-pr-2014-close-politician-photo-party-rings-branch): 2026-08-19 — IN PR #2014 — Close politician photo party rings (branch cursor/avatar-party-ring-ce21)
+- **CT** `Muse Assist` [CT-1304](https://linear.app/simple-with-us/issue/CT-1304/claim-apns-fanout-filers-join-deliveryalerts-02): claim: apns-fanout-filers-join (DELIVERYALERTS-02)
 - **CT** [CT-1612](https://linear.app/simple-with-us/issue/CT-1612/html-document-has-no-cache-control-etag-or-last-modified-every): HTML document has no Cache-Control, ETag or Last-Modified — every reload/return visit re-downloads ~190 KB and hits origin
+- **CT** `Muse Assist` [CT-1615](https://linear.app/simple-with-us/issue/CT-1615/directory-state-peopleassets-mode-search-text-branch-sort-is-never): Directory state (People/Assets mode, search text, branch, sort) is never written to the URL — directory searches are not linkable and refresh resets them
+- **CT** `Muse Assist` [CT-1619](https://linear.app/simple-with-us/issue/CT-1619/brand-logo-is-not-a-home-link-and-primary-tabs-are-buttons-not-links): Brand logo is not a home link and primary tabs are buttons, not links (no hover URL, no middle-click/new-tab, no right-click Copy Link)
+- **CT** `Muse Assist` [CT-1753](https://linear.app/simple-with-us/issue/CT-1753/stock-act-ptr-p90-hmac-sha256-eventsource-never-explained-on-first-use): "STOCK Act", "PTR", "P90", "HMAC-SHA256", "EventSource" never explained on first use for consumers
+- **CT** `Muse Assist` [CT-1754](https://linear.app/simple-with-us/issue/CT-1754/web-sign-in-modal-subtitle-promises-premium-research-tools-that-dont): Web sign-in modal subtitle promises "Premium research tools" that don't exist as such
+- **CT** `Claude` `Muse Assist` [CT-1786](https://linear.app/simple-with-us/issue/CT-1786/2026-08-19-claude-planned-review-legal-licensing-and-disclosure-20): 2026-08-19 — PLANNED — [Review] Legal, licensing and disclosure (20
+- **CT** `Claude` [CT-1794](https://linear.app/simple-with-us/issue/CT-1794/2026-08-19-claude-planned-review-web-ux-navigation-sharing-filtering): 2026-08-19 — PLANNED — [Review] Web UX: navigation, sharing, filtering
+- **CT** `Claude` [CT-1796](https://linear.app/simple-with-us/issue/CT-1796/2026-08-19-claude-planned-review-accessibility-on-web-and-ios-57): 2026-08-19 — PLANNED — [Review] Accessibility on web and iOS (57
+- **CT** `Claude` `Muse Assist` [CT-1800](https://linear.app/simple-with-us/issue/CT-1800/2026-08-19-claude-planned-review-growth-discovery-seo-and-sharing-33): 2026-08-19 — PLANNED — [Review] Growth, discovery, SEO and sharing (33
+- **CT** `Claude` `Muse Assist` [CT-1806](https://linear.app/simple-with-us/issue/CT-1806/2026-08-19-claude-planned-review-web-performance-and-caching-18): 2026-08-19 — PLANNED — [Review] Web performance and caching (18
+- **CT** `Claude` `Muse Assist` [CT-1823](https://linear.app/simple-with-us/issue/CT-1823/2026-08-20-claude-in-pr-probe-run-brackets-competitor-publish-time): 2026-08-20 — IN PR — Probe-run brackets: competitor publish time becomes a bounded interval (branch claude/probe-detection-brackets, worktree ~/apps
+- **CT** `Cursor` `Muse Assist` [CT-1824](https://linear.app/simple-with-us/issue/CT-1824/2026-08-20-cursor-in-pr-2078-docs-no-longer-call-production-a): 2026-08-20 — IN PR #2078 — Docs no longer call production a Cloudflare Worker/D1 app (branch cursor/docs-not-workers-ad37)
+- **CT** `Cursor` `Muse Assist` [CT-1829](https://linear.app/simple-with-us/issue/CT-1829/2026-08-20-cursor-in-progress-harden-shared-dep-auto-merge-same-repo): 2026-08-20 — IN PROGRESS — Harden shared-dep auto-merge: same-repo guard, drop pullrequesttarget, no GHPAT (branch cursor/harden-shared-dep-automerge)
+- **CT** `Grok` `Muse Assist` [CT-1830](https://linear.app/simple-with-us/issue/CT-1830/2026-08-20-grok-in-pr-1967-rebased-deep-link-aliases-quiet-anonymous): 2026-08-20 — IN PR #1967 — Rebased deep-link aliases / quiet anonymous loads / primary-only feed onto current main
+- **CT** `Cursor` `Muse Assist` [CT-1833](https://linear.app/simple-with-us/issue/CT-1833/2026-08-20-cursor-in-pr-2028-apns-fan-out-review-fixes-claim-apns): 2026-08-20 — IN PR #2028 — APNs fan-out review fixes (claim apns-fanout-filers-join, branch cursor/apns-fanout-filers-join-f727)
+- **CT** `Grok` `Muse Assist` [CT-1836](https://linear.app/simple-with-us/issue/CT-1836/2026-08-20-grok-in-pr-1978-rebased-report-only-analytics-accuracy): 2026-08-20 — IN PR #1978 — Rebased report-only analytics accuracy audit onto current main (docs-union only)
+- **CT** `Cursor` `Muse Assist` [CT-1844](https://linear.app/simple-with-us/issue/CT-1844/2026-08-20-cursor-in-pr-2061-scoutjaysservices-gethead-health-match): 2026-08-20 — IN PR #2061 — scout.jays.services GET/HEAD / + /health match mac (branch cursor/scout-health-head-0d0e)
+- **CT** `Claude` `Codex` [CT-1845](https://linear.app/simple-with-us/issue/CT-1845/2026-08-20-claude-in-pr-2082-premium-activation-alerts-codex-review): 2026-08-20 — IN PR #2082 — Premium activation alerts + — review round (branch claude/premium-signup-alerts)
+- **CT** `Grok` `Muse Assist` [CT-1853](https://linear.app/simple-with-us/issue/CT-1853/2026-08-20-grok-in-pr-2036-rebased-iosengineering-14-onto-current-main): 2026-08-20 — IN PR #2036 — Rebased IOSENGINEERING-14 onto current main and unblocked unsigned XCTest CI
+- **CT** `Muse Assist` [CT-1857](https://linear.app/simple-with-us/issue/CT-1857/pr-babysit-rebase-conflicting-ct-prs-2036-1967-1979-1978-review-thread): PR babysit: rebase conflicting CT PRs (#2036 #1967 #1979 #1978) + review-thread check
+- **CT** `Cursor` `Muse Assist` [CT-1858](https://linear.app/simple-with-us/issue/CT-1858/2026-08-17-cursor-in-pr-read-only-blind-spots-audit-branch): 2026-08-17 — IN PR — Read-only blind-spots audit (branch
+- **CT** `Cursor` `DeepSeek` `Muse Assist` [CT-1884](https://linear.app/simple-with-us/issue/CT-1884/2026-08-21-cursor-in-pr-2134-openrouter-flash-stays-on-latest-native): 2026-08-21 — IN PR #2134 — OpenRouter Flash stays on latest; native-vision for Flash-latest + — vision-exp (branch -v4-flash-e
+- **CT** `Claude` `Muse Assist` [CT-1892](https://linear.app/simple-with-us/issue/CT-1892/2026-08-21-claude-in-pr-2122-delete-the-sepia-theme-web-ios-branch): 2026-08-21 — IN PR #2122 — Delete the Sepia theme, web + iOS (branch claude/remove-sepia-theme)
+- **CT** `Cursor` `Muse Assist` [CT-1902](https://linear.app/simple-with-us/issue/CT-1902/2026-08-17-cursor-in-pr-1966-1523-latency-corpus-match-1462): 2026-08-17 — IN PR #1966 — #1523 latency corpus match + #1462
+- **CT** `Cursor` `Muse Assist` [CT-1906](https://linear.app/simple-with-us/issue/CT-1906/2026-08-21-cursor-ios-first-launch-update-prompt-fleet-in-progress): 2026-08-21 — iOS first-launch update prompt (fleet) — IN PROGRESS
+- **CT** `Cursor` `Muse Assist` [CT-1909](https://linear.app/simple-with-us/issue/CT-1909/2026-08-17-cursor-in-pr-1976-read-only-ingestion-integrity-audit): 2026-08-17 — IN PR #1976 — Read-only ingestion integrity audit (branch cursor/ingestion-integrity-audit-bf95)
+- **CT** `Cursor` `Muse Assist` [CT-1911](https://linear.app/simple-with-us/issue/CT-1911/2026-08-17-cursor-in-pr-1973-read-only-webios-parity-ux-audit-branch): 2026-08-17 — IN PR #1973 — Read-only web/iOS parity + UX audit (branch cursor/web-ios-parity-audit-875c)
+- **CT** `Cursor` `Muse Assist` [CT-1913](https://linear.app/simple-with-us/issue/CT-1913/2026-08-21-cursor-ios-first-launch-update-prompt-fleet-in-pr-2133): 2026-08-21 — iOS first-launch update prompt (fleet) — IN PR #2133 (branch cursor/ios-update-prompt-9992, worktree ~/apps/congress — ios-update)
+- **CT** `Cursor` [CT-1914](https://linear.app/simple-with-us/issue/CT-1914/2026-08-20-cursor-in-pr-2065-latency-comparison-display): 2026-08-20 — IN PR #2065 — Latency comparison display: FinancialModelingPrep.com heading + hide non-functioning public lanes (branch cursor/latency
+- **CT** `Cursor` [CT-1915](https://linear.app/simple-with-us/issue/CT-1915/2026-08-20-cursor-in-pr-1964-1537-coolify-compose-swap-drops-every): 2026-08-20 — IN PR #1964 — #1537 Coolify compose swap drops every server (branch cursor/coolify-deploy-overlap-028c)
+- **CT** `Cursor` `Muse Assist` [CT-1917](https://linear.app/simple-with-us/issue/CT-1917/2026-08-18-cursor-in-pr-1995-1991-ios-admin-session-bearer-follow-up): 2026-08-18 — IN PR #1995 — #1991 iOS Admin session Bearer (follow-up after #1993, branch cursor/ios-admin-session-auth-d6f8)
+- **CT** `Cursor` `Muse Assist` [CT-1921](https://linear.app/simple-with-us/issue/CT-1921/2026-08-17-cursor-in-pr-1979-read-only-blind-spots-audit-branch): 2026-08-17 — IN PR #1979 — Read-only blind-spots audit (branch cursor/blind-spots-audit-5b68)
+- **CT** `Cursor` `Muse Assist` [CT-1923](https://linear.app/simple-with-us/issue/CT-1923/2026-08-17-410pm-ct-cursor-in-pr-filings-hygiene-1576-1574-branch): 2026-08-17 4:10pm CT — IN PR — Filings hygiene #1576 + #1574 (branch cursor/filings-hygiene-1576-1574-9e2a)
+- **CT** `Cursor` `Muse Assist` [CT-1927](https://linear.app/simple-with-us/issue/CT-1927/2026-08-17-cursor-in-pr-1965-1460-expansion-leftovers-1429-delivery): 2026-08-17 — IN PR #1965 — #1460 expansion leftovers + #1429 Delivery delete confirm (branch cursor/expansion-filter-leftovers-f7cf)
+- **CT** `Kimi` `Muse Assist` [CT-1933](https://linear.app/simple-with-us/issue/CT-1933/2026-08-21-kimi-planned-p1-add-same-repo-fork-guard-to-auto-merge): 2026-08-21 — PLANNED — [P1] Add same-repo fork guard to auto-merge-shared-dependency.yml before any GHPAT exists
+- **CT** `Kimi` `Muse Assist` [CT-1947](https://linear.app/simple-with-us/issue/CT-1947/2026-08-21-kimi-planned-p1-add-same-repo-fork-guard-to): 2026-08-21 — PLANNED — [P1] Add same-repo fork guard to
+- **CT** `Kimi` [CT-1948](https://linear.app/simple-with-us/issue/CT-1948/2026-08-21-kimi-planned-p1-rollback-path-auto-migrations-drop-131mb): 2026-08-21 — PLANNED — [P1] Rollback path + auto-migrations + drop 131MB
+- **CT** `Cursor` `Muse Assist` [CT-2020](https://linear.app/simple-with-us/issue/CT-2020/2026-08-25-cursor-in-pr-2213-mirror-2026-08-23-review-onto-git-effort): 2026-08-25 — IN PR #2213 — Mirror 2026-08-23 review onto git effort log
+- **CT** `Antigravity` [CT-2161](https://linear.app/simple-with-us/issue/CT-2161/2026-08-27-ag-planned-options-and-kalshi-event-contract-account): 2026-08-27 — PLANNED — Options & Kalshi event contract account separation, distinct settings & exact pricing (#2248, board 37bdf975)
+- **CT** `Claude` `Muse Assist` [CT-2170](https://linear.app/simple-with-us/issue/CT-2170/2026-08-31-claude-planned-ct-r2-at-99-gib-987percent-of-free-tier-and): 2026-08-31 — PLANNED - CT R2 at 9.9 GiB / 98.7% of free tier and Class
+- **CT** `MiniMax` `Muse Assist` [CT-2322](https://linear.app/simple-with-us/issue/CT-2322/2026-09-21-mm-in-pr-2536-self-heal-dashboard-banner-price-cache-auto): 2026-09-21 — IN PR #2536 — Self-heal + dashboard banner: price-cache auto-recover, tick-stuck watchdog, polling heartbeat, filingskips red flag, fmplate
+- **CT** `Grok` `Muse Assist` [CT-2357](https://linear.app/simple-with-us/issue/CT-2357/2026-09-30-grok-in-pr-2600-skip-the-cron-tick-when-the-singleton-lock): 2026-09-30 — IN PR #2600 — Skip the cron tick when the singleton lock is SQLITEBUSY (board dd86cfe3, branch grok/ct-poll-lock, worktree /tmp/ct-poll-l
+- **CT** `Grok` `Muse Assist` [CT-2358](https://linear.app/simple-with-us/issue/CT-2358/2026-10-01-grok-in-pr-2603-durable-fat-wal-sqlitebusy-fix-congress): 2026-10-01 — IN PR #2603 — Durable fat-WAL / SQLITEBUSY fix (CONGRESS-TRADE-1M / 1J, branch grok/ct-fat-wal-1m, worktree ct-fat-wal-durable)
+- **CT** `Cursor` `Muse Assist` [CT-2373](https://linear.app/simple-with-us/issue/CT-2373/2026-10-05-cursor-in-pr-2632-pipeline-self-heal-and-loud-fail-branch): 2026-10-05 — IN PR #2632 — Pipeline self-heal and loud fail (branch cursor/pipeline-self-heal-9dd4)
+- **CT** `Cursor` `Muse Assist` [CT-2374](https://linear.app/simple-with-us/issue/CT-2374/2026-10-05-cursor-in-pr-2634-inbound-peer-share-import-receipts-board): 2026-10-05 — IN PR #2634 — Inbound peer share import receipts (board 1a789b52 / effort 2d0ca974, branch gb-compiler/ct-import-receipt)
+- **CT** `Cursor` `Muse Assist` [CT-2375](https://linear.app/simple-with-us/issue/CT-2375/2026-10-05-cursor-in-pr-2619-vitest-guard-only-after-2620-branch): 2026-10-05 — IN PR #2619 — Vitest guard only after #2620 (branch antigravity/ios-remove-hardcoded-prices)
+- **CT** `BotFleet` [CT-2385](https://linear.app/simple-with-us/issue/CT-2385/ct-pr-2615-ios-build-red-simulator-cannot-install): PR #2615: iOS build red — simulator cannot install CongressTradeWidget.appex (placeholder creation fails); compiles fine, not a compile error
+- **CT** `Grok` `Muse Assist` [CT-2389](https://linear.app/simple-with-us/issue/CT-2389/2026-10-06-grok-in-pr-2635-freshness-watchdog-tip-board-71a3e821): 2026-10-06 — IN PR #2635 — Freshness watchdog tip (board 71a3e821, branch gb-compiler/ct-freshness-streams)
+- **CT** `Cursor` `Muse Assist` [CT-2390](https://linear.app/simple-with-us/issue/CT-2390/2026-10-06-cursor-in-pr-2615-widgetkit-extension-scaffold-kody-re): 2026-10-06 — IN PR #2615 — WidgetKit extension scaffold + Kody re-review closeout (board c06daacc78674ab8a0ab24c17c299aa4, issue #1048, branch antig
+- **CT** `Grok` [CT-2391](https://linear.app/simple-with-us/issue/CT-2391/2026-10-06-grok-in-pr-2638-merge-main-after-2635-branch-gb-compilerct): 2026-10-06 — IN PR #2638 — Merge main after #2635 (branch gb-compiler/ct-staleness-signal)
+- **CT** `Muse Assist` [CT-2410](https://linear.app/simple-with-us/issue/CT-2410/pr-2745-ready-latency-auth-latch-paging-6393613f): PR #2745 ready: latency auth-latch paging (6393613f)
+- **CT** `Muse Assist` [CT-2413](https://linear.app/simple-with-us/issue/CT-2413/congresstrade-delivery-pipeline-stalled-56467-quarantined-webhook): delivery pipeline stalled: 56,467 quarantined webhook deliveries
 - **CL** `Antigravity` `Muse Assist` [CL-191](https://linear.app/simple-with-us/issue/CL-191/2026-10-01-ag-in-progress-fix-contact-discovery-search-limits-and): 2026-10-01 — IN PROGRESS — Fix contact discovery search limits & integrate Logo.dev provider (issue #103, PR #128, branch ag/search-limit-and-logodev)
 - **DD** `Cursor` `Muse Assist` [DD-71](https://linear.app/simple-with-us/issue/DD-71/2026-08-18-cursor-in-progress-ios-bundle-id-onlinedealdex-pr-82): 2026-08-18 — IN PROGRESS — iOS bundle ID online.dealdex (PR #82)
 - **DD** `Cursor` `Muse Assist` [DD-77](https://linear.app/simple-with-us/issue/DD-77/2026-08-20-cursor-in-pr-94-apache-license-20-at-repo-root-branch): 2026-08-20 — IN PR #94 — Apache License 2.0 at repo root. Branch
 - **DD** `Cursor` `Muse Assist` [DD-81](https://linear.app/simple-with-us/issue/DD-81/2026-08-20-cursor-in-pr-96-shipping-docs-github-about-branch): 2026-08-20 — IN PR #96 — Shipping docs + GitHub About. Branch
+- **DD** `Muse Assist` [DD-330](https://linear.app/simple-with-us/issue/DD-330/native-auth-codests-pending-exchange-auth-logic-has-no-functional-test): native-auth-codes.ts (pending-exchange auth logic) has no functional test coverage
 - **DD** `Claude` `Muse Assist` [DD-354](https://linear.app/simple-with-us/issue/DD-354/2026-09-18-claude-in-pr-seer-code-review-fixup-for-ios-ship-state): 2026-09-18 — IN PR — Seer Code Review fixup for ios-ship-state-cache
 - **DD** `Claude` `Muse Assist` [DD-355](https://linear.app/simple-with-us/issue/DD-355/2026-09-18-claude-in-pr-329-seer-code-review-fixup-for-ios-ship-state): 2026-09-18 — IN PR #329 — Seer Code Review fixup for ios-ship-state-cache (PR #291 follow-up, branch claude/seer-fixup-20260918, worktree ~/apps/dea
+- **DD** `BotFleet` `Muse Assist` [DD-361](https://linear.app/simple-with-us/issue/DD-361/2026-09-19-bf-fixer-in-pr-ios-listings-lost-their-photos-on-device): 2026-09-19 — IN PR — iOS listings lost their photos (on-device
 - **PS** `Grok` `Muse Assist` [PS-68](https://linear.app/simple-with-us/issue/PS-68/2026-09-01-grok-in-progress-datadog-free-tier-fail-closed): 2026-09-01 — IN PROGRESS — Datadog Free-tier fail-closed
+- **SWU** `Muse Assist` [SWU-1](https://linear.app/simple-with-us/issue/SWU-1/get-familiar-with-linear): Get familiar with Linear
+- **SWU** `Muse Assist` [SWU-2](https://linear.app/simple-with-us/issue/SWU-2/connect-your-tools): Connect your tools
+- **SWU** `Muse Assist` [SWU-3](https://linear.app/simple-with-us/issue/SWU-3/import-your-data): Import your data
+- **SWU** `Muse Assist` [SWU-4](https://linear.app/simple-with-us/issue/SWU-4/set-up-your-teams): Set up your teams
+- **ST** `Muse Assist` [ST-2138](https://linear.app/simple-with-us/issue/ST-2138/activity-audit-p3-batch-8-small-items-completed-2026-08-05-board): Activity-audit P3 batch (8 small items) — COMPLETED 2026-08-05 (board hygiene + multi-agent leftovers branch)
 - **ST** `Muse Assist` [ST-4577](https://linear.app/simple-with-us/issue/ST-4577/deployer-handoff-socratic-trade-4929-merged-09faded2-required-verify): Deployer handoff: Socratic-Trade #4929 merged 09faded2 — required verify + gitleaks green on the merge commit (deploy already live; do NOT click Deploy)
+- **CTS** `Muse Assist` [CTS-335](https://linear.app/simple-with-us/issue/CTS-335/replace-machine-identity-paths-congress-trading-shared): Replace machine-identity paths: congress-trading-shared
 
 ### Issues opened
 
 - **AFC** `MiniMax` [AFC-1074](https://linear.app/simple-with-us/issue/AFC-1074/the-macs-ssh-host-key-pair-is-inconsistent-sshd-serves-a-key-its-pub): The Mac's SSH host key pair is inconsistent: sshd serves a key its .pub file does not match, and no client has authenticated in 24 hours
 - **AFC** `MiniMax` [AFC-1075](https://linear.app/simple-with-us/issue/AFC-1075/backup-reposyml-failed-again-on-main-the-archive-fleet-repositories): backup-repos.yml failed again on main: the Archive fleet repositories step failed on Dec 22
 - **AFC** `MiniMax` [AFC-1076](https://linear.app/simple-with-us/issue/AFC-1076/deploy-reviewed-alert-workers-failed-again-on-main-the-verify-reviews): Deploy reviewed alert Workers failed again on main: the Verify reviews and release exact alert targets step failed on Dec 22
+- **AFC** `Claude` [AFC-1077](https://linear.app/simple-with-us/issue/AFC-1077/the-listener-replaces-z-codes-wake-address-at-startup-so-its-wakes-are): The Listener Replaces Z Code's Wake Address At Startup, So Its Wakes Are Lost
 
 ## 2026-12-21
 
