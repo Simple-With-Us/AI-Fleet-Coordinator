@@ -3,6 +3,7 @@
 The whole path runs on a real registry file:  the claim binder, the title binder, the registry's own
 bind and release, and the alert service's cycle with a fake GitHub read and a fake router."""
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -336,6 +337,82 @@ class TitleMatchTests(TitleHarness):
         with self.assertRaises(TitleMiss) as caught:
             binder.bind(self.created(2), "[NOVA] " + self.LONG)
         self.assertEqual(caught.exception.reason, "title-other-seat")
+
+    def nova(self, seat_map, platform_map):
+        return title_origin.TitleOriginBinder(
+            self.call, self.registry.live_chats, seat_map, platform_map
+        )
+
+    def test_both_titles_drop_a_header_only_the_settings_know(self):
+        with mock.patch.dict(PLATFORMS, NOVA="testbed"):
+            chat = self.chat("session-nova", "[NOVA] Relay deploy", seat="NOVA")
+        binder = self.nova({"nova": "NOVA"}, {"NOVA": "testbed"})
+        for number, title in enumerate(("[NOVA] Relay deploy", "Relay deploy"), 1):
+            with self.subTest(title=title):
+                origin = binder.bind(self.created(number, "nova"), title)
+                self.assertEqual(origin["session"], chat["sid"])
+
+    def test_a_seat_the_settings_spell_by_an_older_name_finds_its_chat(self):
+        """From the settings to the registry's own row:  a known platform's chat is stored under
+        the seat's canonical tag, whatever name it registered with or the settings use."""
+        cases = (
+            ("swu-grok-build", "Grok-Build", "GROK-BUILD", "GROK", "Grok"),
+            ("swu-rob", "rob", "ROB", "MA", "testbed"),
+            ("swu-rob", "MA", "Muse-Assist", "MA", "testbed"),
+        )
+        for case, (slug, named, keyed, tag, platform) in enumerate(cases):
+            with mock.patch.dict(PLATFORMS, {tag: platform}):
+                chat = self.chat("session-alias-%d" % case, "Relay deploy %d" % case, seat=tag)
+            env = {
+                "RA_SEAT_MAP_JSON": json.dumps({slug: named, "claude": "CLAUDE"}),
+                "RA_PLATFORM_MAP_JSON": json.dumps({keyed: platform, "CLAUDE": "claude"}),
+            }
+            skipped = []
+            maps = service.seat_map_from(env, skipped), service.platform_map_from(env, skipped)
+            self.assertEqual(skipped, [])
+            binder = self.nova(*maps)
+            titles = (
+                "[%s] Relay deploy %d" % (keyed, case),
+                "[%s] Relay deploy %d" % (tag, case),
+                "Relay deploy %d" % case,
+                "[%s:%s%s.%d.S] Fix" % (keyed, HAIR, chat["letter"], chat["gen"]),
+            )
+            for number, title in enumerate(titles, 10 * case + 1):
+                with self.subTest(title=title, settings=named):
+                    origin = binder.bind(self.created(number, slug), title)
+                    self.assertEqual((origin["session"], origin["seat"]), (chat["sid"], tag))
+                    self.assertIn((number, origin["bound_by"]), self.bound(chat))
+            with self.assertRaises(TitleMiss) as caught:
+                binder.bind(self.created(99, slug), "[WISE] Relay deploy %d" % case)
+            self.assertEqual(caught.exception.reason, "title-other-seat")
+            # The claim binder reads the same maps, so it looks the seat up in the same form.
+            row = self.created(10 * case + 9, slug, chat)
+            origin = RegistryOriginBinder(Census([row]), self.call, *maps).bind(REPO, row["number"])
+            self.assertEqual((origin["session"], origin["seat"]), (chat["sid"], tag))
+
+    def test_two_names_of_one_seat_keep_the_first_platform(self):
+        for table, kept, skips in (
+            ({"MA": "muse", "ROB": "other"}, {"MA": "muse"}, ["RA_PLATFORM_MAP_JSON:ROB"]),
+            ({"ROB": "muse", "MA": "Muse"}, {"MA": "muse"}, []),
+        ):
+            skipped = []
+            env = {"RA_PLATFORM_MAP_JSON": json.dumps(table)}
+            self.assertEqual(service.platform_map_from(env, skipped), kept)
+            self.assertEqual(skipped, skips)
+
+    def test_a_bad_map_value_costs_only_its_own_seat(self):
+        chat = self.chat("session-aaaa", "Relay deploy")
+        for bad in (None, 7, True, ["codex"], {"a": 1}, ""):
+            with self.subTest(bad=bad):
+                binder = self.nova(
+                    {"claude": "CLAUDE", "codex": "CODEX"}, {"CLAUDE": "claude", "CODEX": bad}
+                )
+                self.assertEqual(
+                    binder.bind(self.created(), "[CLAUDE] Relay deploy")["session"], chat["sid"]
+                )
+                with self.assertRaises(Held) as caught:
+                    binder.bind(self.created(8, "codex"), "[CODEX] Relay deploy")
+                self.assertEqual(str(caught.exception), "platform-not-configured")
 
     def test_one_shared_word_binds_nothing(self):
         chat = self.chat("session-aaaa", "Relay notes")

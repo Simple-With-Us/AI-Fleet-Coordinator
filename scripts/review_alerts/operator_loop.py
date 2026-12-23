@@ -8,10 +8,11 @@ RegistryService and transactional store. No alternate registry is opened here.
 from __future__ import annotations
 
 import fcntl
-import json
 import os
 import threading
 import time
+
+from simple_tools.identity import canonical_seat
 
 from . import events, github_read, hint_inbox, issue_events, messages, service, wakes
 from .operator_origin_bridge import RegistryOriginBinder
@@ -140,16 +141,17 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
     if not callable(getattr(registry, "_op_bind_pr", None)):
         raise Held("canonical-pr-binding-capability-required")
     repos = {s.strip() for s in str(env.get("RA_REPOS", "")).split(",") if s.strip()}
-    seat_map = service.seat_map_from(env)
-    platforms = json.loads(env.get("RA_PLATFORM_MAP_JSON") or "{}")
+    skipped_settings = []
+    try:
+        seat_map = service.seat_map_from(env, skipped_settings)
+        platforms = service.platform_map_from(env, skipped_settings)
+    except ValueError as exc:  # not a JSON object at all
+        raise Held("review-service-config-incomplete") from exc
+    if skipped_settings:
+        # One bad entry costs only that seat its chat:  it is named here and in status.json.
+        log("review-alert-settings-skipped", entries=list(skipped_settings))
     state = str(env.get("RA_STATE_DIR") or "")
-    if (
-        not repos
-        or not seat_map
-        or not isinstance(platforms, dict)
-        or not state
-        or not os.path.isabs(state)
-    ):
+    if not repos or not seat_map or not state or not os.path.isabs(state):
         raise Held("review-service-config-incomplete")
     if not callable(operator_send) or not callable(destination_for_origin):
         raise Held("review-service-message-callbacks-required")
@@ -232,8 +234,13 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
         env.get("RA_ROUTER_URL", "http://127.0.0.1:8794"),
         service.credential_loader(env, "RA_WAKE_KEY", "RA_WAKE_KEY_FILE"),
     )
-    gate = str(env.get("RA_SELFTEST_SEAT") or "")
-    if gate not in platforms:
+    gate = canonical_seat(env.get("RA_SELFTEST_SEAT"))
+    skipped_seats = {
+        canonical_seat(entry.partition(":")[2])
+        for entry in skipped_settings
+        if entry.startswith("RA_PLATFORM_MAP_JSON:")
+    }
+    if gate not in platforms and gate not in skipped_seats:
         raise Held("review-service-gate-unconfigured")
     try:
         zulip_fallback = service.zulip_fallback_from(env)
@@ -261,6 +268,7 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
             origin_binder=binder.bind,
             title_binder=title_binder,
             pr_releaser=release_prs if callable(release_prs) else None,
+            skipped_settings=skipped_settings,
             cancelled=stop.is_set,
             message_poster=messenger.post,
             issue_store=issue_events.IssueEventStore(os.path.join(state, "issues.jsonl")),

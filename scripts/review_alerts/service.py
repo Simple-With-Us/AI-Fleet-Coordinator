@@ -49,6 +49,8 @@ import time
 from collections import Counter
 from datetime import UTC, datetime
 
+from simple_tools.identity import canonical_seat
+
 from . import (
     comment_evidence,
     detect,
@@ -155,14 +157,52 @@ def direct_alert_fields(row: dict) -> dict:
     }
 
 
-def seat_map_from(env) -> dict:
-    raw = str(env.get("RA_SEAT_MAP_JSON") or "").strip()
+_SEAT_TAG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,31}")
+_SLUG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+
+
+def _settings_map(env, name: str, key_re, value_re, skipped) -> dict:
+    """One JSON-object setting, without the entries that are not `key_re` to `value_re` text.
+
+    A bad entry costs only itself (AFC-1078):  it is left out, and `skipped` gets the setting's
+    name and the entry's key, never its value.  A key that is not of its shape is not repeated
+    either.  A setting that is not a JSON object at all still refuses the start:  nothing in it can
+    be trusted."""
+    raw = str(env.get(name) or "").strip()
     if not raw:
         return {}
     table = json.loads(raw)
     if not isinstance(table, dict):
-        raise ValueError("RA_SEAT_MAP_JSON must be a JSON object")
-    return {str(k): str(v).upper() for k, v in table.items()}
+        raise ValueError(name + " must be a JSON object")
+    out = {}
+    for key, value in table.items():
+        if key_re.fullmatch(key) and isinstance(value, str) and value_re.fullmatch(value):
+            out[key] = value
+        elif skipped is not None:
+            skipped.append(name + ":" + (key if key_re.fullmatch(key) else "<invalid key>"))
+    return out
+
+
+def seat_map_from(env, skipped=None) -> dict:
+    """Relay seat slug to router seat tag, in the form the registry stores and the router compares
+    (`identity.canonical_seat`:  ROB is MA).  A tag has the one shape the platform map's keys have,
+    so every tag kept here can have a platform there."""
+    table = _settings_map(env, "RA_SEAT_MAP_JSON", _SLUG_RE, _SEAT_TAG_RE, skipped)
+    return {key: canonical_seat(value) for key, value in table.items()}
+
+
+def platform_map_from(env, skipped=None) -> dict:
+    """Router seat tag, in the same form as `seat_map_from`, to registry platform, in lower case as
+    the registry stores it.  A seat whose entry is skipped has no platform, so its alerts are
+    Side-Chats mentions (`platform-not-configured`).  Two names of one seat keep the first entry,
+    and a second one that names another platform is skipped."""
+    out: dict[str, str] = {}
+    table = _settings_map(env, "RA_PLATFORM_MAP_JSON", _SEAT_TAG_RE, _SLUG_RE, skipped)
+    for key, value in table.items():
+        platform = value.lower()
+        if out.setdefault(canonical_seat(key), platform) != platform and skipped is not None:
+            skipped.append("RA_PLATFORM_MAP_JSON:" + key)
+    return out
 
 
 def load_owner_rows(path: str) -> list[dict]:
@@ -573,6 +613,7 @@ class AlertService:
         origin_binder=None,
         title_binder=None,
         pr_releaser=None,
+        skipped_settings=(),
         cancelled=None,
         message_poster=None,
         issue_store=None,
@@ -623,6 +664,8 @@ class AlertService:
         self.title_binder = title_binder
         self.pr_releaser = pr_releaser
         self._reset_binding_counts()
+        # Settings entries left out because they were malformed, as `NAME:key` (AFC-1078).
+        self.skipped_settings = list(skipped_settings)
         self.store = store
         self.gh = gh
         self.router = router
@@ -2587,6 +2630,7 @@ class AlertService:
             "fallback_reasons": dict(sorted(self.fallback_reasons.items())),
             "title_misses": dict(sorted(self.title_misses.items())),
             "title_bindings": dict(self.title_bindings),
+            "skipped_settings": list(self.skipped_settings),
             "targeted_holds": dict(self.targeted_holds),
             "issue_held": [
                 {
@@ -2662,7 +2706,7 @@ def main(argv=None) -> int:
     env = os.environ
     owners_path = str(env.get("RA_OWNERS_PATH") or "").strip()
     state_dir = str(env.get("RA_STATE_DIR") or "").strip()
-    selftest_seat = str(env.get("RA_SELFTEST_SEAT") or "").strip()
+    selftest_seat = canonical_seat(env.get("RA_SELFTEST_SEAT"))
     token = credential(env, "RA_SERVICE_TOKEN", "RA_SERVICE_TOKEN_FILE")
     wake_key = credential(env, "RA_WAKE_KEY", "RA_WAKE_KEY_FILE")
     missing = [
@@ -2707,20 +2751,25 @@ def main(argv=None) -> int:
         )
         return 2
     store = events.EventStore(os.path.join(state_dir, "events.jsonl"))
+    skipped_settings: list[str] = []
     try:
         zulip_fallback = zulip_fallback_from(env)
+        seat_map = seat_map_from(env, skipped_settings)
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 2
+    if skipped_settings:
+        print(json.dumps({"settings_skipped": skipped_settings}), flush=True)
     service = AlertService(
         store,
         gh,
         router,
         owners_path,
-        seat_map_from(env),
+        seat_map,
         repos=repos,
         gate_seat=selftest_seat,
         zulip_fallback=zulip_fallback,
+        skipped_settings=skipped_settings,
     )
     try:
         recovery_selection = _recovery_selection(env)
