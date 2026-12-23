@@ -251,18 +251,22 @@ service-read-only directory and verifies every pinned Git blob, SHA-256, mode,
 file count and directory. It refuses checkout input, symlinks, hard links,
 extra files, missing files, wrong bytes and unexpected directories. The
 one-time migration stages a separate rollback digest which cannot pass ordinary
-main admission. An already sealed directory is reused only if it still proves
-the same exact payload.
+main admission. The store and payload directories are owner-only. An already
+sealed digest is reused only if all bytes and modes still match. Corrupt or
+foreign digest paths are left intact for reconciliation: this stage method
+cannot prove that a suspect path is inactive and is not a rollback target.
 
 The controller rehearsal splits the outer deployment lock from the short
 journal lock. The fixed launcher claims a candidate or restore invocation
 once and persists the claim before returning a code path. A normal start
 cannot reuse a pending claim. A committed generation needs health, a scoped
 authenticated read, and a quiet ledger on the same systemd main process and
-boot before and after the checks. Candidate failure may restore only after an
-independent safe-stop check. Restore has a separate claim and receipt, then
-holds future reconciles. Missing proof, an interrupted commit, an uncertain
-stop, or an unverified write does not trigger another candidate restart.
+boot before and after the checks, and the observed identity comes from the
+verified named payload. The exact rollback payload must verify before any
+stop and again before the restore claim. Only a known candidate-start failure
+can restore after an independent safe-stop check. Refused qualification or an
+ambiguous commit holds the transaction for inspection with no second launch.
+A verified restore has its own claim and receipt and holds future reconciles.
 
 The rehearsal executes actual selected payload files in separate local
 processes. It uses synthetic systemd job and probe evidence. The live

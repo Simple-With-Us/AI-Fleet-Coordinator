@@ -96,3 +96,13 @@ class ReleaseJournalTest(unittest.TestCase):
         path.symlink_to(self.directory / "journal.lock")
         with self.assertRaisesRegex(Refused, "journal-unavailable"):
             self.journal.load()
+
+    def test_missing_journal_directory_is_a_controlled_refusal(self):
+        absent = ReleaseJournal(self.directory / "missing")
+        with self.assertRaisesRegex(Refused, "relay-release-journal-directory-unqualified"):
+            absent.load()
+        with (
+            self.assertRaisesRegex(Refused, "relay-release-journal-directory-unqualified"),
+            absent.locked(),
+        ):
+            self.fail("unavailable journal cannot be locked")

@@ -32,8 +32,11 @@ def _relative(path):
 
 
 def _directory(path, uid):
-    row = path.lstat()
-    if not stat.S_ISDIR(row.st_mode) or row.st_uid != uid or row.st_mode & 0o022:
+    try:
+        row = path.lstat()
+    except OSError:
+        raise Refused("steady-stage-unsealed-directory") from None
+    if not stat.S_ISDIR(row.st_mode) or row.st_uid != uid or stat.S_IMODE(row.st_mode) != 0o700:
         raise Refused("steady-stage-unsealed-directory")
 
 
@@ -56,14 +59,29 @@ def _sync_directory(path):
 
 
 def verify_payload(root, manifest, uid):
-    _directory(root, uid)
+    """Prove exact bytes in the protected store; normalize malformed inputs and I/O."""
+    if not isinstance(manifest, dict) or "files" not in manifest:
+        raise Refused("steady-stage-invalid-inventory")
     expected = manifest["files"]
+    inventory_digest(expected)
+    try:
+        return _verify_payload(Path(root), expected, uid)
+    except OSError:
+        raise Refused("steady-stage-inventory-mismatch") from None
+
+
+def _walk_error(error):
+    raise error
+
+
+def _verify_payload(root, expected, uid):
+    _directory(root, uid)
     expected_dirs = {
         parent.as_posix() for name in expected for parent in _relative(name).parents
     } - {"."}
     seen = set()
     seen_dirs = set()
-    for directory, folders, files in os.walk(root, followlinks=False):
+    for directory, folders, files in os.walk(root, onerror=_walk_error, followlinks=False):
         parent = Path(directory)
         for folder in folders:
             child = parent / folder
@@ -101,7 +119,9 @@ def stage_inactive(store, transition, candidate, expected_paths, pinned_blobs):
     """
     if not isinstance(transition, dict) or transition.get("action") != "stage-candidate":
         raise Refused("steady-stage-plan-required")
-    admission = transition.get("admission") or {}
+    admission = transition.get("admission")
+    if not isinstance(admission, dict):
+        raise Refused("steady-stage-plan-not-bound")
     files = _validate_manifest(candidate, expected_paths)
     digest = inventory_digest(files)
     if (
@@ -133,8 +153,8 @@ def _publish_exact(store, manifest, pinned_blobs):
         return verify_payload(destination, manifest, uid)
     with tempfile.TemporaryDirectory(prefix=".relay-stage-", dir=store) as scratch:
         payload = Path(scratch) / "payload"
-        payload.mkdir(mode=0o755)
-        payload.chmod(0o755)
+        payload.mkdir(mode=0o700)
+        payload.chmod(0o700)
         for directory in sorted(
             {
                 parent
@@ -145,8 +165,8 @@ def _publish_exact(store, manifest, pinned_blobs):
             key=lambda item: (len(item.parts), item.as_posix()),
         ):
             target_directory = payload / directory
-            target_directory.mkdir(mode=0o755)
-            target_directory.chmod(0o755)
+            target_directory.mkdir(mode=0o700)
+            target_directory.chmod(0o700)
         for path, row in files.items():
             target = payload / relative[path]
             with target.open("xb") as f:

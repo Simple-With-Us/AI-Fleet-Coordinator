@@ -9,8 +9,11 @@ production adapters and the explicit arming receipt have a separate review.
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 from main_release_plan import Refused, inventory_digest
-from steady_release_stager import stage_inactive
+from steady_release_stager import stage_inactive, verify_payload
 from steady_release_state import (
     UNIT,
     claim_candidate,
@@ -71,6 +74,8 @@ def rehearse_steady_once(
             raise Refused("relay-established-baseline-not-qualified")
         if transition.get("action") == "noop":
             return {"result": "noop", "inventory": initial.active}
+        rollback = Path(store) / initial.active
+        verify_payload(rollback, baseline, os.geteuid())
         path = stage_inactive(store, transition, candidate, expected_paths, pinned_blobs)
         tx = host.fresh_transaction()
         old_proof = host.prove_running(initial.active)
@@ -80,13 +85,12 @@ def rehearse_steady_once(
         host.establish_stopped_for_candidate(old_proof.after)
         try:
             proof = host.start_once("candidate", tx, claim_launch)
-            claimed = journal.load()
-            commit = commit_candidate(claimed, proof)
-        except (CandidateRejected, Refused):
+        except CandidateRejected:
             # An ambiguous stop or dirty-write condition prevents automatic restore.
             # Do not mark restore-ready before this independent process/ledger gate.
             failed = journal.load()
             host.establish_safe_for_restore(failed)
+            verify_payload(rollback, baseline, os.geteuid())
             restore = require_restore(failed)
             with journal.locked() as state:
                 state.replace(failed, restore)
@@ -96,6 +100,8 @@ def rehearse_steady_once(
             with journal.locked() as state:
                 state.replace(restoring, done)
             return {"result": "restored-hold", "inventory": done.active}
+        claimed = journal.load()
+        commit = commit_candidate(claimed, proof)
         with journal.locked() as state:
             state.replace(claimed, commit)
         return {"result": "committed", "inventory": commit.active}

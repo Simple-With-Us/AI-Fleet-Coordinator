@@ -8,15 +8,17 @@ a pending-outcome count alone is not that evidence.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
-from main_release_plan import Refused, _fixed_hex
+from main_release_plan import Refused, _fixed_hex, inventory_digest
+from steady_release_stager import verify_payload
 from steady_release_state import UNIT, ProcessIdentity, RuntimeProof, _prove
 
 _CONTROL_GROUP = "/system.slice/git-relay.service"
 
 
-def checked_identity(properties, proc_root, payload, inventory, *, python="/usr/bin/python3"):
+def checked_identity(properties, proc_root, payload, manifest, *, python="/usr/bin/python3"):
     """Measure the exact existing service's PID, start ticks, boot, cwd and invocation."""
     try:
         if (
@@ -53,6 +55,10 @@ def checked_identity(properties, proc_root, payload, inventory, *, python="/usr/
             raise Refused("relay-service-process-unproven")
         start_ticks = int(suffix.split()[19])
         boot = (root / "sys/kernel/random/boot_id").read_text().strip().replace("-", "")
+        inventory = inventory_digest(manifest.get("files") if isinstance(manifest, dict) else None)
+        if Path(payload).name != inventory:
+            raise Refused("relay-service-artifact-unproven")
+        verify_payload(payload, manifest, os.geteuid())
         result = ProcessIdentity(
             UNIT, properties["InvocationID"], boot, pid, start_ticks, inventory
         )

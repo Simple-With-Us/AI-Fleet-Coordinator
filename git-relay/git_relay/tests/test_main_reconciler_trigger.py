@@ -154,6 +154,19 @@ class MainReconcilerTriggerTest(unittest.TestCase):
         ).require_reviewed(MAIN)
         self.assertEqual(approved.reviewed_head, HEAD)
 
+    def test_malformed_pull_request_metadata_never_crashes_or_approves(self):
+        for payload in (
+            {"message": "provider detail"},
+            [1],
+            [{"base": []}],
+            [{"base": {"repo": "invalid"}}],
+        ):
+            with (
+                self.subTest(payload=payload),
+                self.assertRaisesRegex(Refused, "pull-request-response-invalid"),
+            ):
+                self.approval(pulls=payload).require_reviewed(MAIN)
+
     def test_binding_refuses_another_source_commit(self):
         approved = self.approval().require_reviewed(MAIN)
         with self.assertRaisesRegex(Refused, "reviewed-release-binding-required"):

@@ -122,7 +122,10 @@ class ReleaseJournal:
         self._held = False
 
     def _require_directory(self):
-        row = self.directory.lstat()
+        try:
+            row = self.directory.lstat()
+        except OSError:
+            raise Refused("relay-release-journal-directory-unqualified") from None
         if (
             not self.directory.is_absolute()
             or ".." in self.directory.parts
@@ -150,7 +153,10 @@ class ReleaseJournal:
         self._require_directory()
         if self._held:
             raise Refused("relay-release-journal-already-locked")
-        fd = self._open_private(self.directory / "journal.lock", os.O_RDWR | os.O_CREAT)
+        try:
+            fd = self._open_private(self.directory / "journal.lock", os.O_RDWR | os.O_CREAT)
+        except OSError:
+            raise Refused("relay-release-journal-unavailable") from None
         try:
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)

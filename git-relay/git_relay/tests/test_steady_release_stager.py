@@ -88,7 +88,7 @@ class SteadyRelayTest(unittest.TestCase):
             self.store / self.old_id / "git-relay",
             old_file.parent,
         ):
-            directory.chmod(0o755)
+            directory.chmod(0o700)
         old_file.write_bytes(self.old)
         old_file.chmod(0o644)
 
@@ -104,7 +104,9 @@ class SteadyRelayTest(unittest.TestCase):
     def launch_fixture(self, identity, inv, pid):
         man = self.candidate if identity == self.new_id else self.baseline
         src = verify_payload(self.store / identity, man, os.geteuid()) / FILE
-        output = subprocess.check_output([sys.executable, "-B", str(src)], text=True).strip()
+        output = subprocess.check_output(
+            [sys.executable, "-B", str(src)], text=True, timeout=5
+        ).strip()
         return output, proof(inv, identity, pid=pid)
 
     def test_stage_then_launch_exact_candidate_once_and_commit(self):
@@ -224,8 +226,8 @@ class SteadyRelayTest(unittest.TestCase):
             payload = self.stage()
         finally:
             os.umask(previous)
-        self.assertEqual((payload / "git-relay").stat().st_mode & 0o777, 0o755)
-        self.assertEqual((payload / "git-relay/git_relay").stat().st_mode & 0o777, 0o755)
+        self.assertEqual((payload / "git-relay").stat().st_mode & 0o777, 0o700)
+        self.assertEqual((payload / "git-relay/git_relay").stat().st_mode & 0o777, 0o700)
 
     def test_stager_refuses_wrong_bytes_and_never_overwrites_a_digest_path(self):
         with self.assertRaisesRegex(Refused, "source-mismatch"):
@@ -235,3 +237,86 @@ class SteadyRelayTest(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "unsealed-directory"):
             self.stage()
         self.assertTrue((self.store / self.new_id).is_symlink())
+
+    def test_corrupt_sealed_tree_is_never_republished_or_followed(self):
+        path = self.stage() / FILE
+        path.unlink()
+        path.symlink_to(self.store / self.old_id / FILE)
+        with self.assertRaisesRegex(Refused, "steady-stage-inventory-mismatch"):
+            self.stage()
+        self.assertTrue(path.is_symlink())
+        path.unlink()
+        path.write_bytes(self.old)
+        with self.assertRaisesRegex(Refused, "steady-stage-inventory-mismatch"):
+            self.stage()
+        self.assertEqual(path.read_bytes(), self.old)
+
+    def test_stager_rejects_malformed_admission(self):
+        with self.assertRaisesRegex(Refused, "steady-stage-plan-not-bound"):
+            stage_inactive(
+                self.store,
+                {**self.plan, "admission": ["wrong"]},
+                self.candidate,
+                PATHS,
+                {FILE: self.new},
+            )
+
+    def test_restore_file_and_commit_proof_are_distinct_stop_boundaries(self):
+        state_dir = self.store / "journal"
+        state_dir.mkdir(mode=0o700)
+        journal = ReleaseJournal(state_dir)
+        with journal.locked() as locked:
+            locked.replace(None, ReleaseState(self.old_id))
+        test = self
+
+        class Host:
+            unit = "git-relay.service"
+            live_effects = False
+
+            def __init__(self):
+                self.stops = 0
+                self.starts = []
+
+            def deployment_lock(self):
+                return contextlib.nullcontext()
+
+            def prove_running(self, active):
+                return proof(OLD, active)
+
+            def fresh_transaction(self):
+                return TX
+
+            def establish_stopped_for_candidate(self, _before):
+                self.stops += 1
+
+            def establish_safe_for_restore(self, _state):
+                test.fail("qualification refusal must not start recovery")
+
+            def start_once(self, kind, transaction, claim):
+                self.starts.append(kind)
+                inventory = claim(journal, transaction=transaction, invocation_id=START, kind=kind)
+                return proof(RESTORE, inventory)
+
+        host = Host()
+        old = self.store / self.old_id / FILE
+        old.unlink()
+        args = (
+            journal,
+            self.store,
+            self.plan,
+            self.baseline,
+            self.candidate,
+            PATHS,
+            {FILE: self.new},
+            host,
+        )
+        with self.assertRaisesRegex(Refused, "steady-stage-inventory-mismatch"):
+            rehearse_steady_once(*args)
+        self.assertEqual(journal.load().phase, "qualified")
+        self.assertEqual(host.stops, 0)
+        old.write_bytes(self.old)
+        old.chmod(0o644)
+        with self.assertRaisesRegex(Refused, "relay-candidate-launch-proof-mismatch"):
+            rehearse_steady_once(*args)
+        self.assertEqual(journal.load().phase, "candidate-started")
+        self.assertEqual(host.starts, ["candidate"])
