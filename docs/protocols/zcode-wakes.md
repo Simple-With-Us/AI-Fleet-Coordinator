@@ -397,7 +397,9 @@ response and the child exits 1.  When the prompt reaches the chat's transcript 
 records the hand-over (`sent`, note `zcode-prompt-persisted:model-auth-login-failed`), and that
 is all it records:  read on Dec 23, 2026, the open chat does not run the prompt from there.
 Each such prompt is the child's own turn in the store, closed as an error within a second, and
-nothing starts it later, whether the chat is open or closed.
+the open chat started none of them again in the window that was read (one server chat, 36
+minutes idle).  A closed chat has nothing to run the prompt; what it does with the prompt when
+it is opened has not been checked.
 
 A fresh sign-in is not the fix.  The owner signed in on the server on Nov 18, 2026, twice, and the mint failed the same way
 after each one, on releases 3.17.2 and 3.19.0 alike, while interactive chats kept working on
