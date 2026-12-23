@@ -85,7 +85,9 @@ export function findDispatchComment(comments) {
 }
 
 export function hasTallyRow(entries, repo, number) {
-  return (entries || []).some((entry) => entry.repo === repo && entry.number === number);
+  // GitHub repo names are case-insensitive; preserve the stored spelling for display.
+  const key = repo.toLowerCase();
+  return (entries || []).some((entry) => typeof entry?.repo === 'string' && entry.repo.toLowerCase() === key && entry.number === number);
 }
 
 // The reusable proceeds only for an open same-repo PR and never on the handbook mirror

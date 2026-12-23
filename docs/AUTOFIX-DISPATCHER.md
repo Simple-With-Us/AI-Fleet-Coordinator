@@ -66,6 +66,11 @@ on top.
 - Repo list is explicit in `dispatcher.mjs`: every pr-autofix caller whose effective
   `allowed_bots` includes `swu-echo[bot]`.  homebrew-tap's caller names a list without
   it and FleetLink has no pr-autofix caller, so neither is scanned.
+- Kodus-Config is temporarily excluded from new dispatcher picks, including manual
+  runs of this dispatcher. It remains in the default busy and tally-recovery scans.
+  The dispatcher reports paused targets in each tick. A minutes reset does not
+  re-enable picks automatically; changing `PAUSED_DISPATCH_REPOS` requires a
+  separate change.
 - Disable by setting `SWU_AUTOFIX_DISPATCHER_ENABLED` to anything but `true` (or
   deleting the variable).  Manual runs: Actions → Autofix Dispatcher → Run workflow
   with `dry_run` on to see the pick without spending.  A dry run does not read the
