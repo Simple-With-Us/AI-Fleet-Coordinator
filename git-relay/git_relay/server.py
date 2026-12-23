@@ -40,7 +40,7 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import git_read, service_read
+from . import git_read, handbook_scope, service_read
 from .app_tokens import AppTokenError, missing_app_credential
 from .audit import AuditLog, BootstrapDenialAuditor, UnauthorizedAuditor
 from .github_client import (
@@ -622,6 +622,10 @@ class Relay:
                     if not isinstance(args.get("repo"), str) or not args["repo"]:
                         raise ValueError("repo is required")
                     canonical = dict(args)
+                    # The installed publisher's close call predates the explicit
+                    # base field. Its only permitted base is a Relay-owned constant.
+                    if seat == handbook_scope.SEAT and action == handbook_scope.CLOSE:
+                        canonical.setdefault("expected_base_ref", handbook_scope.BASE)
                     # Shape-check before any policy quota, outcome row or upstream call.
                     from .workflow_verbs import WorkflowVerbs
 
@@ -646,6 +650,10 @@ class Relay:
                         # The prefix itself may not push the field past the
                         # bound _validate_args enforced on the original.
                         raise ValueError("title exceeds the 32 KiB bound")
+                if seat == handbook_scope.SEAT and not handbook_scope.args_allowed(
+                    action, canonical
+                ):
+                    raise PolicyDenied(handbook_scope.DENIAL)
                 denial = self.policy.authorize(seat, action, canonical["repo"])
                 if denial:
                     raise PolicyDenied(denial)
@@ -745,6 +753,33 @@ class Relay:
                         "retryable": False,
                     }
             try:
+                if seat == handbook_scope.SEAT and self.policy.is_write(action):
+                    if self.app_minter is None:
+                        raise ServerUnavailable("handbook publisher App minting unavailable")
+                    try:
+                        proof_bearer, _ = self.app_minter.token_for(
+                            handbook_scope.SEAT,
+                            handbook_scope.TARGET,
+                            {"contents": "read", "pull_requests": "read", "metadata": "read"},
+                        )
+                        if not proof_bearer:
+                            raise ServerUnavailable("handbook publisher proof_bearer unavailable")
+                        handbook_scope.Proof(
+                            lambda path: self.client._call("GET", path, bearer=proof_bearer)
+                        ).check(action, canonical)
+                    except handbook_scope.OutOfScope:
+                        raise PolicyDenied(handbook_scope.DENIAL) from None
+                    except RelayGitHubError as exc:
+                        # Missing targets and definite auth/rate/redirect refusals
+                        # keep their typed responses and release the reservation.
+                        if exc.status in (401, 403, 404, 429) or exc.code in {
+                            "invalid_grant",
+                            "repository_moved",
+                        }:
+                            raise
+                        # No mutation has happened yet, even after a transport
+                        # failure or 5xx. Do not hold the write key as unknown.
+                        raise PreReadUnavailable() from None
                 if action == "open_pr" and self.pr_owners is not None:
                     # The creation fence is durable BEFORE the upstream
                     # create, so even total disk failure after a known
