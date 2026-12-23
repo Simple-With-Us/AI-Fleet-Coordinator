@@ -627,10 +627,12 @@ def _store_answers(env: Mapping[str, str]) -> bool:
     The other half of a never-ran booking for a typed startup line (`STARTUP_LINES`):
     `_prompt_evidence` answers `None` both for a store without the prompt and for a store that
     cannot say, so on its own it cannot tell a silent store from a missing one.  Read only, and
-    bounded:  one row is asked of each table and nothing it holds is kept.  The probe runs the
-    evidence read's own shape (the `part` select it orders by `time_created`, and the `message`
-    lookup by id and session), so a table that exists but lacks a column that read needs does
-    not answer:  it stands beside nothing, like a store that cannot be read at all."""
+    bounded:  no row is visited.  The probe is the evidence read's own shape with `LIMIT 0`
+    (the `part` select it orders by `time_created`, and the `message` lookup by id and
+    session), so every name that read needs is resolved when the statement is prepared, and
+    nothing is read whatever indexes the store has.  A table that exists but lacks a column that
+    read needs does not answer:  it stands beside nothing, like a store that cannot be read at
+    all."""
     if not cli_db_path(env).is_file():
         return False
     try:
@@ -642,11 +644,11 @@ def _store_answers(env: Mapping[str, str]) -> bool:
     try:
         conn.execute(
             "SELECT message_id, data FROM part WHERE session_id = ? "
-            "ORDER BY time_created DESC, id DESC LIMIT 1",
+            "ORDER BY time_created DESC, id DESC LIMIT 0",
             ("",),
         ).fetchall()
         conn.execute(
-            "SELECT data FROM message WHERE id = ? AND session_id = ?", ("", "")
+            "SELECT data FROM message WHERE id = ? AND session_id = ? LIMIT 0", ("", "")
         ).fetchall()
     except sqlite3.Error:
         return False

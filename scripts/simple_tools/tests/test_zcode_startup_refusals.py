@@ -61,7 +61,10 @@ class Declarations(unittest.TestCase):
         self.assertLessEqual({code for _, code in SAMPLES}, STARTUP | AFTER_THE_PROMPT)
 
     def test_host_startup_codes_are_host_codes_and_never_re_pick(self) -> None:
-        self.assertLessEqual(HOST_STARTUP, Z.HOST_CODES)
+        # Exactly these three startup codes are the host's, so `cli-no-model-selected` is not
+        # one, and with no `TARGET_INELIGIBLE` declared for it either, it ends where it was
+        # picked.
+        self.assertEqual(Z.HOST_CODES & STARTUP, HOST_STARTUP)
         self.assertLessEqual(Z.HOST_CODES, Z.NEVER_RAN)
         self.assertEqual(SVC._target_ineligible(Z, SVC._never_ran(Z)), frozenset())
 
