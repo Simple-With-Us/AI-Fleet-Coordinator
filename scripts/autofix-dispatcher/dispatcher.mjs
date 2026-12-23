@@ -49,7 +49,7 @@ const RECONCILE_CAP = 20;
 // Every repo with a pr-autofix caller whose effective allowed_bots includes
 // swu-echo[bot].  homebrew-tap's caller names an explicit list without it, so the
 // tag would never fire there;  FleetLink has no pr-autofix caller.
-const DEFAULT_REPOS = [
+const DEFAULT_SCAN_REPOS = [
   'AI-Fleet-Coordinator',
   'BotFleet',
   'Clutch',
@@ -58,11 +58,15 @@ const DEFAULT_REPOS = [
   'ContactLogo',
   'DealDex',
   'HogHunter',
+  'Kodus-Config',
   'Personal-Site',
   'Simple-With-Us',
   'Socratic-Trade',
   'Usage-Monitor',
 ];
+// Keep paused targets in the scan set for busy detection and tally recovery.
+// Restore new Kodus-Config picks after the Actions minutes reset.
+const PAUSED_DISPATCH_REPOS = new Set(['kodus-config']);
 
 const { values: args } = parseArgs({
   options: {
@@ -156,6 +160,7 @@ function findCandidates(repos) {
         tagged.push({ repo, number: pr.number, url: pr.html_url, comment_url: dispatched.html_url });
         continue;
       }
+      if (PAUSED_DISPATCH_REPOS.has(repo.toLowerCase())) continue;
       if (hasAnyAutofixMarker(issueComments)) continue;
       const reviewComments = ghApiList(
         `repos/${OWNER}/${repo}/pulls/${pr.number}/comments?per_page=100`,
@@ -268,7 +273,7 @@ function newTallyRow(repo, number, prUrl, commentUrl) {
 function main() {
   const repos = args.repos
     ? args.repos.split(',').map((name) => name.trim()).filter(Boolean)
-    : DEFAULT_REPOS;
+    : DEFAULT_SCAN_REPOS;
   const result = { busy: [], candidate_count: 0, pick: null, dispatched: false };
   // A dry run neither reads nor writes the tally, so it reports no totals: an empty
   // stand-in would print a false $0.0000 over a state branch that holds real spend.
