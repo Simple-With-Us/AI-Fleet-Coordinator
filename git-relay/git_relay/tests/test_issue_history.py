@@ -10,7 +10,14 @@ class History(unittest.TestCase):
     def test_fixed_routes_summarization_and_shape(self):
         for a, suffix in [("wf_issue_events", "events"), ("wf_issue_timeline", "timeline")]:
             c = Client(
-                [{"id": 1, "event": "commented", "body": "private body", "actor": {"login": "x"}}]
+                [
+                    {
+                        "id": 1,
+                        "event": "commented",
+                        "body": "private body",
+                        "actor": {"login": "x", "id": 2, "type": "User", "url": "u"},
+                    }
+                ]
                 * 2
             )
             args = {"repo": REPO, "number": 1, "page": 2, "per_page": 1}
@@ -19,7 +26,13 @@ class History(unittest.TestCase):
                 out,
                 {
                     "events": [
-                        {"id": 1, "event": "commented", "created_at": None, "commit_id": None}
+                        {
+                            "id": 1,
+                            "event": "commented",
+                            "created_at": None,
+                            "commit_id": None,
+                            "actor": {"login": "x", "id": 2, "type": "User"},
+                        }
                     ],
                     "page": 2,
                     "has_more": True,
@@ -47,6 +60,26 @@ class History(unittest.TestCase):
                 WorkflowVerbs.check_shape(
                     "wf_issue_timeline", {"repo": REPO, "number": 1, **extra}, REPO
                 )
+
+    def test_actor_projection_and_refusals(self):
+        base = {"id": 1, "event": "auto_merge_disabled"}
+        self.assertIsNone(WorkflowVerbs._issue_event(base)["actor"])
+        self.assertIsNone(WorkflowVerbs._issue_event({**base, "actor": None})["actor"])
+        out = WorkflowVerbs._issue_event(
+            {**base, "actor": {"login": "swu-rob[bot]", "id": 7, "type": "Bot", "url": "u"}}
+        )
+        self.assertEqual(out["actor"], {"login": "swu-rob[bot]", "id": 7, "type": "Bot"})
+        for bad in (
+            {"login": "x"},
+            {"login": "x", "id": 2},
+            {"login": "x", "id": True, "type": "User"},
+            {"login": "x", "id": 0, "type": "User"},
+            {"login": "x", "id": 2, "type": "App"},
+            {"login": "bad login", "id": 2, "type": "User"},
+            "swu-rob",
+        ):
+            with self.assertRaises(RelayGitHubError):
+                WorkflowVerbs._issue_event({**base, "actor": bad})
 
     def test_own_app_least_permission(self):
         m = Minter()
@@ -111,3 +144,6 @@ class History(unittest.TestCase):
         ).run("wf_issue_timeline", {"repo": REPO, "number": 1})
         self.assertEqual(len(out["events"]), 30)
         self.assertEqual(out["events"][0]["created_at"], "2026-11-06T10:00:00Z")
+        self.assertEqual(
+            out["events"][0]["actor"], {"login": "kody-ai[bot]", "id": 2, "type": "Bot"}
+        )
