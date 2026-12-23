@@ -1195,8 +1195,13 @@ export async function runRemedies(results, state, deps, registry, { dryRun = fal
       continue;
     }
     if ((await deps.buildWindow(r.key)) === "background") { decide("deferred", "build-window.sh prefers another time for this app"); continue; }
-    if (fleetInflight.length) { decide("deferred", `a fleet ship is already running (${fleetInflight.join(", ")})`); continue; }
-    if (overlapBlocks.length) { decide("deferred", `fleet overlap check could not clear a new ship (${overlapBlocks.join("; ")})`); continue; }
+    if (fleetInflight.length || overlapBlocks.length) {
+      const evidence = [];
+      if (fleetInflight.length) evidence.push(`a fleet ship is already running (${fleetInflight.join(", ")})`);
+      if (overlapBlocks.length) evidence.push(`fleet overlap check could not clear a new ship (${overlapBlocks.join("; ")})`);
+      decide("deferred", evidence.join("; "));
+      continue;
+    }
     if (dispatched >= maxShips) { decide("deferred", `one catch-up ship per run (max ${maxShips})`); continue; }
     const cmd = dispatchCommand(registry.owner, r);
     if (dryRun) {
@@ -1559,17 +1564,26 @@ async function checkOtherAppOverlap(ctx, registry, checkedKeys, now, errors) {
     const a = registry.apps[k];
     try {
       const j = await ctx.gh(`repos/${registry.owner}/${a.repo}/actions/workflows/${a.ship.workflow}/runs?branch=${encodeURIComponent(a.branch || "main")}&per_page=20`);
-      return splitInflight(j.workflow_runs, now.getTime(), Number(registry.inflightMaxHours ?? DEFAULT_INFLIGHT_MAX_HOURS)).live.length ? { live: k } : {};
+      const runs = j?.workflow_runs;
+      // Only validate what the overlap decision uses. Completed runs are clear;
+      // null or unrecognized statuses and missing timestamps are not clearance.
+      if (!Array.isArray(runs) || !runs.every((run) => run && typeof run === "object" && !Array.isArray(run)
+          && (run.status === "completed" || IN_FLIGHT.has(run.status))
+          && typeof run.created_at === "string" && Number.isFinite(Date.parse(run.created_at)))) {
+        return { blocked: `${k}: workflow-runs-response-invalid` };
+      }
+      return splitInflight(runs, now.getTime(), Number(registry.inflightMaxHours ?? DEFAULT_INFLIGHT_MAX_HOURS)).live.length ? { live: k } : {};
     } catch (err) {
       const diagnostic = githubReadRefusals(err) || "github-read-failed";
-      return { blocked: `${k}: ${diagnostic}`, cleanupFailed: serviceGitHubReadRevocationFailed(err) };
+      return { blocked: `${k}: ${diagnostic}` };
     }
   });
   // Preserve the no-dispatch outcome without claiming that a workflow is live.
-  for (const item of reports) if (item.cleanupFailed) errors.push(item.blocked);
+  const overlapBlocks = reports.flatMap((item) => item.blocked ? [item.blocked] : []);
+  errors.push(...overlapBlocks);
   return {
     extraInflight: reports.flatMap((item) => item.live ? [item.live] : []),
-    overlapBlocks: reports.flatMap((item) => item.blocked ? [item.blocked] : []),
+    overlapBlocks,
   };
 }
 

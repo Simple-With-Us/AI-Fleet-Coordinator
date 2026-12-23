@@ -1073,6 +1073,46 @@ test("narrowed catch-up reports unknown overlap without claiming another ship is
   assert.doesNotMatch(out.text,/provider-private-fixture/);
 });
 
+test("narrowed overlap preserves a proven live run and an independent malformed read", async () => {
+  const reg = registry({ b: app({ repo: "B" }), live: app({repo:"L",appleId:"998"}), malformed: app({repo:"M",appleId:"999"}) });
+  for (const response of [{}, {workflow_runs:[null]}, {workflow_runs:[{status:null,created_at:NOW.toISOString()}]},
+                          {workflow_runs:[{status:"queued",created_at:"invalid"}]}]) {
+    const {deps,calls} = fakeDeps({
+      repos: {
+        B: botfleetLike({natives:{ios:{sha:"nat2",date:"2026-10-17T14:15:00Z"}},createdRuns:[]}),
+        L: {recentRuns:[run("l1","2026-10-18T00:00:00Z","2026-10-18T00:05:00Z",{status:"in_progress",conclusion:null})]},
+      },
+      builds: {111: [ascBuild(1,"202610100000","1.0.5","2026-10-10T00:05:00Z")]},
+    });
+    const read = deps.gh.bind(deps);
+    deps.gh = route => route.includes("/M/actions/workflows/") ? Promise.resolve(response) : read(route);
+    const out = sink();
+    assert.equal(await main(["--app","b","--ship-behind","--json","--registry",writeRegistry(reg)],deps,out),EXIT_FAILED);
+    const rep = JSON.parse(out.text);
+    assert.deepEqual(rep.errors,["malformed: workflow-runs-response-invalid"]);
+    assert.match(rep.apps[0].remedy.reason,/already running \(live\);.*malformed: workflow-runs-response-invalid/);
+    assert.equal(calls.dispatch.length,0);
+  }
+});
+
+test("narrowed overlap distinguishes missing runs from a verified empty list", async () => {
+  const reg = registry({ b: app({repo:"B"}), other: app({repo:"O",appleId:"999"}) });
+  for (const workflowRuns of [undefined, []]) {
+    const {deps,calls} = fakeDeps({
+      repos: {B: botfleetLike({natives:{ios:{sha:"nat2",date:"2026-10-17T14:15:00Z"}},createdRuns:[]})},
+      builds: {111: [ascBuild(1,"202610100000","1.0.5","2026-10-10T00:05:00Z")]},
+    });
+    const read = deps.gh.bind(deps);
+    deps.gh = route => route.includes("/O/actions/workflows/") ? Promise.resolve({workflow_runs:workflowRuns}) : read(route);
+    const out = sink();
+    await main(["--app","b","--ship-behind","--dry-run","--json","--registry",writeRegistry(reg)],deps,out);
+    const rep = JSON.parse(out.text);
+    assert.equal(rep.apps[0].remedy.action,workflowRuns ? "would-dispatch" : "deferred");
+    assert.equal(rep.exitCode,workflowRuns ? EXIT_BEHIND : EXIT_FAILED);
+    assert.equal(calls.dispatch.length,0);
+  }
+});
+
 test("reported overlap token cleanup stays a separate no-dispatch reason", async () => {
   const reg = registry({ b: app({ repo: "B" }) });
   const {deps,calls} = fakeDeps();
