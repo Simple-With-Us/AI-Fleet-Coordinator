@@ -150,6 +150,37 @@ def _zulip_shaped(token: str) -> bool:
     )
 
 
+_IDENTIFIER_SEGMENT = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|[0-9]+")
+
+
+def _camel_identifier(token: str) -> bool:
+    """A strict CamelCase identifier, not a key (OPS-1144).
+
+    Word segments of at least two letters each (a Capitalized word, a
+    lowercase word, or an acronym run), digits as their own segments, at
+    least two word segments and at least one word of three or more letters,
+    covering the whole token.  A Swift test class or file name parses this
+    way;  a random 32-character key almost never does, because one isolated
+    letter segment is enough to fail it.
+    """
+    if not token or not token[0].isalpha():
+        return False
+    pos = 0
+    words = 0
+    long_word = False
+    for match in _IDENTIFIER_SEGMENT.finditer(token):
+        if match.start() != pos:
+            return False
+        pos = match.end()
+        segment = match.group()
+        if segment.isalpha():
+            if len(segment) < 2:
+                return False
+            words += 1
+            long_word = long_word or len(segment) >= 3
+    return pos == len(token) and words >= 2 and long_word
+
+
 # OPS-1151: obviously synthetic values are not credentials.  File-aware scans
 # (scan_file) skip a generic assignment, an OpenAI/Anthropic-shaped key or a
 # bearer value whose value carries a plain dummy marker.  Real token shapes for
@@ -500,8 +531,10 @@ def _scan_inner(
                 if not _allowed(text, m.start(), label):
                     return label
     for match in _ZULIP_SHAPED.finditer(text):
-        if _zulip_shaped(match.group()) and not _allowed(
-            text, match.start(), "a Zulip-shaped API key"
+        if (
+            _zulip_shaped(match.group())
+            and not _camel_identifier(match.group())
+            and not _allowed(text, match.start(), "a Zulip-shaped API key")
         ):
             return "a Zulip-shaped API key"
     return None
