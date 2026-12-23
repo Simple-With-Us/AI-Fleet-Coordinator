@@ -183,8 +183,9 @@ def wake_text(target: WR.Target, wake: WR.Wake, *, routing: Mapping[str, str] | 
 
 
 def resolve_registry_target(env: Mapping[str, str], letter: str) -> Mapping[str, Any] | None:
-    """Resolve one letter from the shared registry using the adapter's host environment."""
-    return WR.registry_api.call(
+    """Resolve one letter from the shared registry using the adapter's host environment.  A server
+    chat is delivered in the router's process, so this read counts toward its limit."""
+    return WR.registry_read(
         env,
         "resolve",
         {"platform": PLATFORM, "letter": letter},

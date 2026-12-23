@@ -5406,18 +5406,29 @@ def registry_configured(env: Mapping[str, str]) -> bool:
 def registry_read(
     env: Mapping[str, str], op: str, params: Mapping[str, Any], *, timeout: float
 ) -> dict[str, Any]:
-    """One registry read of the router's own, inside this process's few open ones (REGISTRY_SLOTS).
+    """One registry read made in the router's process, inside its few open ones (REGISTRY_SLOTS).
 
-    `timeout` bounds the whole read, the wait for a slot included.  A read that never got a slot
-    was never sent, and answers what a registry that did not answer in time does:  an outage, so
-    the wake keeps its attempts and is tried again."""
+    Every read this process makes comes here:  the router's own, and the last look Codex, Grok and
+    Muse Code take before they deliver to a chat on this host.  The rechecks of the other platforms
+    run only in `wake-deliver`, a process of its own on the Mac that makes one read, and the letter
+    hooks are processes of their own too, so a limit held in this one could not count them.
+
+    A slot is held for the one call and nothing else:  `registry_api.call` sends its request and
+    calls nothing back, so no read ever waits on a slot its own caller holds.
+
+    `timeout` is the read's whole budget, the wait for a slot included.  A read that got no slot in
+    time, or got one with nothing left to spend, is never sent, and answers what a registry that
+    did not answer in time does:  an outage, so the wake keeps its attempts and is tried again."""
+    late = {"error": "the registry did not answer in time", "code": "timeout"}
     left = timeout
     if not _REGISTRY_GATE.acquire(blocking=False):
         started = time.monotonic()
         if not _REGISTRY_GATE.acquire(timeout=timeout):
-            return {"error": "the registry did not answer in time", "code": "timeout"}
-        left = max(1.0, timeout - (time.monotonic() - started))
+            return late
+        left = timeout - (time.monotonic() - started)
     try:
+        if left <= 0:
+            return late
         return registry_api.call(env, op, params, timeout=left)
     finally:
         _REGISTRY_GATE.release()
