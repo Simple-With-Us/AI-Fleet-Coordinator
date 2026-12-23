@@ -434,10 +434,12 @@ message.
   its wake within three minutes;  a different answer starts the wait over.  An outage keeps its
   own wait, which grows with the outages in a row:  any other answer starts it over.
 - The router's own registry reads (AFC-1071):  at most `REGISTRY_SLOTS` (four) are open at once for
-  the whole process, every seat together.  The registry's front door serves eight connections and
+  the whole process, every seat together, and that includes the last look Codex, Grok and Muse Code
+  take before a delivery on the router's host.  A delivery on the Mac is a process of its own there
+  and makes one read.  The registry's front door serves eight connections and
   closes one more without an answer, which reads as `registry-unavailable`, and a start wakes every
-  worker of every seat in the same instant.  A read that gets no slot inside its own timeout is
-  never sent and answers the same outage.  No wake was lost to such a burst, because an outage
+  worker of every seat in the same instant.  A read that gets no slot inside its own timeout, or
+  gets one with none of it left, is never sent and answers the same outage.  No wake was lost to such a burst, because an outage
   spends no attempt and no age;  it was only held back, for up to 15 minutes.
 - Replay:  a router whose settings are not confirmed yet replays its pending wakes but neither
   delivers nor ages them out;  they wait as `settings-unconfirmed` until a read works, so a

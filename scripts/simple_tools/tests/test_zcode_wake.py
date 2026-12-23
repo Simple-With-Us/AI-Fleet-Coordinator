@@ -879,8 +879,8 @@ class TasksIndexConfigTests(Base):
 
 class ReviewAlertTests(Base):
     """AFC-1071:  a review alert reaches the chat that opened the pull request by the same resume,
-    behind the same checks, as every other wake.  There is no other route for one since AFC-976
-    took review alerts out of Zulip."""
+    behind the same checks, as every other wake.  An alert's Side-Chats post wakes nobody by
+    itself:  this wake is what points the chat at it."""
 
     HEAD = "0123456789abcdef0123456789abcdef01234567"
 

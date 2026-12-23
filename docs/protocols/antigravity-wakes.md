@@ -40,6 +40,10 @@ before anything runs, and its 1.5.20 changelog says the same of its editor (ACP)
   (`TARGET_INELIGIBLE`).  No last mile here reaches such a chat today, so a seat whose live chats are
   all in the app cannot be woken by the router.  A chat the CLI imported has its own copy in the
   CLI's store and is delivered.
+- A copy means a conversation file (`conversations/<id>.db` or `.pb`, or `implicit/<id>.pb`).  A
+  `brain/<id>` folder alone is not one:  checked on December 22, 2026 with `agy` 1.6.2 in an empty
+  home folder, the CLI answers `conversation "<id>" not found` for an id that has only the
+  folder, and gets past the lookup for the same id while its database is there.
 - `conversation-not-found` after a launch is the CLI's own `error: conversation "<id>" not found`,
   and `resume-chat-not-loaded` its `trajectory not found`.  Before this both read `resume-exit-1`.
 - In the 14 days to December 22, 2026, all 56 of the server's `resume-exit-1` answers for this seat

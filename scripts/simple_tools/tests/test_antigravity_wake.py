@@ -1429,6 +1429,14 @@ class TestAntigravityAppStore(BaseTest):
         self.chat(self.cli, row=False, data="annotations/%s.pbtxt")
         self.assertEqual(self.deliver().code, "conversation-app-only")
 
+    def test_a_brain_folder_in_the_cli_store_is_not_the_chat(self) -> None:
+        # Review of PR 3257, finding 2:  agy 1.6.2 answers `conversation "<id>" not found` for an id
+        # that has only this folder, so launching it could never have delivered.
+        self.chat(self.app)
+        (self.cli / "brain" / SID_VALID).mkdir(parents=True)
+        self.assertEqual(self.deliver().code, "conversation-app-only")
+        self.assertEqual(self.calls, [])
+
     def test_a_host_with_no_cli_store_cannot_open_an_app_chat_either(self) -> None:
         self.chat(self.app)
         shutil.rmtree(self.cli)
