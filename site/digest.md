@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-22 21:05 CST · timezone America/Chicago_
+_Generated 2026-12-23 01:24 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -9,9 +9,28 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ICS (daily outline):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/daily-digest.ics
 - **ICS (per-commit activity):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/agent-activity.ics
 
+## 2026-12-23
+
+*4 PRs merged · 1 issues opened · 1 issues closed*
+
+### Merged PRs
+
+- **AFC** `Claude` [#3256](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3256): Let A Review Alert Find Its Chat From The Pull Request's Title (AFC-1078) _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3257](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3257): Name Why A Wake Failed, Bound The Router's Registry Reads And Take Z Code Review Alerts (AFC-1071) _(by jaywedgeworth22)_
+- **AFC** `Z Code` [#3260](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3260): Have A ZCode Chat Rename Itself First So The List Shows Its Letter Sooner (AFC-922) _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3262](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3262): Say Why A Report Check Was Refused (AFC-1037) _(by jaywedgeworth22)_
+
+### Issues closed
+
+- **AFC** `Claude` [AFC-1078](https://linear.app/simple-with-us/issue/AFC-1078/review-alerts-do-not-reach-the-chat-that-opened-the-pull-request-for): Review Alerts Do Not Reach The Chat That Opened The Pull Request For Most Seats
+
+### Issues opened
+
+- **AFC** `Z Code` [AFC-1079](https://linear.app/simple-with-us/issue/AFC-1079/service-tokens-registrar-refuses-the-sheets-twentieth-column): Service Tokens Registrar Refuses The Sheet's Twentieth Column
+
 ## 2026-12-22
 
-*35 PRs merged · 5 issues opened · 93 issues closed*
+*38 PRs merged · 5 issues opened · 93 issues closed*
 
 ### Merged PRs
 
@@ -32,6 +51,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#3253](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3253): [ROB] Name The Refused Code-Search Qualifier In The Hosted Relay Refusal (OPS-1139) _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3255](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3255): Explain How The Fleet Works On The Repository's Front Page _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3258](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3258): Rename The Fleet Page To Fleet Operations And Share One Menu _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3259](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3259): Pause default autofix dispatches to Kodus-Config _(by jaywedgeworth22)_
 - **C** `Claude` [#460](https://github.com/Simple-With-Us/Clutch/pull/460): Remove The Mac's Old Private Address And Name From Pairing Code (OPS-1195) _(by jaywedgeworth22)_
 - **CT** `Claude` [#3330](https://github.com/Simple-With-Us/Congress.Trade/pull/3330): Remove The Mac's Old Private Address From Docs And Test Samples (OPS-1195) _(by jaywedgeworth22)_
 - **CT** `Claude` [#3331](https://github.com/Simple-With-Us/Congress.Trade/pull/3331): Update Domutils And Hono So The Audit Check Passes _(by jaywedgeworth22)_
@@ -46,8 +66,10 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **PS** `Claude` [#336](https://github.com/Simple-With-Us/Personal-Site/pull/336): Say Why Hardwoods Aren't Marked on Some Farm Map Dates _(by jaywedgeworth22)_
 - **PS** `Claude` [#337](https://github.com/Simple-With-Us/Personal-Site/pull/337): Mark single trees on the older farm map dates _(by jaywedgeworth22)_
 - **PS** `Claude` [#338](https://github.com/Simple-With-Us/Personal-Site/pull/338): Note probable February color in the farm map pop-ups _(by jaywedgeworth22)_
+- **PS** `Claude` [#339](https://github.com/Simple-With-Us/Personal-Site/pull/339): Add Fleet Operations, GitHub And Simple With Us To The Menu _(by jaywedgeworth22)_
 - **SWU** `Claude` [#135](https://github.com/Simple-With-Us/Simple-With-Us/pull/135): Show How Each Agent Is Woken, With The Duet And Cowork Limits _(by jaywedgeworth22)_
 - **SWU** `Claude` [#136](https://github.com/Simple-With-Us/Simple-With-Us/pull/136): Link To GitHub From The Site Header _(by jaywedgeworth22)_
+- **SWU** `Claude` [#137](https://github.com/Simple-With-Us/Simple-With-Us/pull/137): Link To Fleet Operations By Its New Name _(by jaywedgeworth22)_
 - **UM** `Instinct` [#2178](https://github.com/Simple-With-Us/Usage-Monitor/pull/2178): Retain Verified R2 Archive Generations _(by jaywedgeworth22)_
 - **UM** [#2179](https://github.com/Simple-With-Us/Usage-Monitor/pull/2179): [ROB] Ingest Retries Ride Through Server Restarts _(by jaywedgeworth22)_
 
@@ -29511,193 +29533,3 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **UM** `Cursor` [UM-1235](https://linear.app/simple-with-us/issue/UM-1235/2026-08-25-cursor-completedmerged-1349-ebcc972-usage-monitor-widget): 2026-08-25 — COMPLETED/MERGED #1349 ebcc972 — Usage Monitor widget topics Budget / LLM Quotas / Servers + Large (branch cursor/widget-topics-737e)
 - **UM** `Antigravity` [UM-1236](https://linear.app/simple-with-us/issue/UM-1236/2026-08-25-antigravity-completedmerged-1358-namecheap-adapter-app-icon): 2026-08-25 — COMPLETED/MERGED #1358 — Namecheap adapter, App icon favicon, Twilio SMS gateway, Hetzner watcher & Global Compact Density (branch
 - **UM** `Antigravity` [UM-1237](https://linear.app/simple-with-us/issue/UM-1237/2026-08-25-antigravity-completedmerged-1357-mac-host-telemetry-parity): 2026-08-25 — COMPLETED/MERGED #1357 — Mac Host telemetry parity & dedicated Agents tab (branch ag/agents-tab-and-mac-parity)
-
-## 2026-08-24
-
-*112 PRs merged · 46 issues opened · 19 issues closed*
-
-### Merged PRs
-
-- **AFC** `Cursor` [#75](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/75): Bridge Shellular — chats to Cloud Agents _(by jaywedgeworth22)_
-- **AFC** [#83](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/83): fix(board): stop inbound sync from unclaiming GitHub issues _(by jaywedgeworth22)_
-- **AFC** [#97](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/97): fix(mac): do not force-reap worktrees or wipe simulators _(by jaywedgeworth22)_
-- **AFC** [#99](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/99): feat(backup): mirror fleet agent skills to Google Drive _(by jaywedgeworth22)_
-- **AFC** [#103](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/103): feat(host): fleet-housekeep timer for disk, zombies, and failed units _(by jaywedgeworth22)_
-- **AFC** `DeepSeek` [#110](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/110): fix(shellular): — iOS thinking hang — auto-approve Harness tools _(by jaywedgeworth22)_
-- **AFC** [#112](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/112): fix(host): stop housekeep false-warn on zero zombies _(by jaywedgeworth22)_
-- **AFC** [#113](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/113): Per-seat fleet skills; drop local Mac iOS ship _(by jaywedgeworth22)_
-- **AFC** [#114](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/114): fix(host): ignore cloud-init-hotplugd in housekeep _(by jaywedgeworth22)_
-- **AFC** `Grok Bot` [#115](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/115): AFL self-id; FLEET is a — wake only _(by jaywedgeworth22)_
-- **AFC** [#116](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/116): feat(legend): add Autorotate, ContactLogo, jays.services and new agent logos _(by jaywedgeworth22)_
-- **AFC** [#117](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/117): Harden pm2 agy-acp: turbo child, 300s grace, persist loopback _(by jaywedgeworth22)_
-- **AFC** [#118](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/118): docs: add fleet DNS and registrar playbook _(by jaywedgeworth22)_
-- **AR** `Cursor` [#40](https://github.com/Simple-With-Us/Autorotate/pull/40): docs(repo): document — Cloud dev-environment setup for apps/web _(by jaywedgeworth22)_
-- **AR** [#58](https://github.com/Simple-With-Us/Autorotate/pull/58): feat(release): cross-platform 3D icons, dry-run guard & release builds _(by jaywedgeworth22)_
-- **AR** [#68](https://github.com/Simple-With-Us/Autorotate/pull/68): chore(deps-dev): bump vite from 7.3.0 to 7.3.5 in /backups/secret-rotator/tree _(by dependabot[bot])_
-- **AR** [#69](https://github.com/Simple-With-Us/Autorotate/pull/69): chore(deps-dev): bump postcss from 8.5.6 to 8.5.26 in /backups/secret-rotator/tree _(by dependabot[bot])_
-- **AR** [#70](https://github.com/Simple-With-Us/Autorotate/pull/70): chore(deps-dev): bump js-yaml from 4.1.1 to 4.3.1 in /backups/secret-rotator/tree _(by dependabot[bot])_
-- **CT** [#2157](https://github.com/Simple-With-Us/Congress.Trade/pull/2157): By Sector ink, mobile logo nudge, and grey Directory sort/rows _(by jaywedgeworth22)_
-- **CT** [#2169](https://github.com/Simple-With-Us/Congress.Trade/pull/2169): fix(vision-worker): keep short tickers after Sell/Buy strip _(by jaywedgeworth22)_
-- **CT** [#2179](https://github.com/Simple-With-Us/Congress.Trade/pull/2179): Consume shared tickerLogoPolicy; keep CONFIG_KV jury _(by jaywedgeworth22)_
-- **CT** [#2188](https://github.com/Simple-With-Us/Congress.Trade/pull/2188): fix(ops): CT Pushover app token and Coolify disk hygiene alerts _(by jaywedgeworth22)_
-- **CT** [#2189](https://github.com/Simple-With-Us/Congress.Trade/pull/2189): feat(auth): add X (Twitter) OAuth 2.0 PKCE authentication _(by jaywedgeworth22)_
-- **CT** [#2192](https://github.com/Simple-With-Us/Congress.Trade/pull/2192): chore(deps): bump hono from 4.13.2 to 4.13.3 in /app in the cloudflare group _(by dependabot[bot])_
-- **CT** [#2193](https://github.com/Simple-With-Us/Congress.Trade/pull/2193): chore(deps-dev): bump vitest from 4.1.10 to 4.1.11 in /app in the testing group _(by dependabot[bot])_
-- **CT** [#2194](https://github.com/Simple-With-Us/Congress.Trade/pull/2194): chore(deps): bump @aws-sdk/client-s3 from 3.1112.0 to 3.1115.0 in /app _(by dependabot[bot])_
-- **CT** [#2195](https://github.com/Simple-With-Us/Congress.Trade/pull/2195): chore(deps): bump @google/genai from 2.17.1 to 2.18.0 in /app _(by dependabot[bot])_
-- **CT** [#2196](https://github.com/Simple-With-Us/Congress.Trade/pull/2196): chore(deps-dev): bump @vitest/coverage-v8 from 4.1.10 to 4.1.11 in /app _(by dependabot[bot])_
-- **CT** [#2197](https://github.com/Simple-With-Us/Congress.Trade/pull/2197): fix(uptime): resolve container restart loop and Infisical 401 login fallback _(by jaywedgeworth22)_
-- **CT** [#2198](https://github.com/Simple-With-Us/Congress.Trade/pull/2198): ci: switch iOS workflows and policy checks to GitHub-hosted cloud runners _(by jaywedgeworth22)_
-- **CT** [#2202](https://github.com/Simple-With-Us/Congress.Trade/pull/2202): chore: update VENDOR-PROVENANCE.md to v2.6.0 _(by jaywedgeworth22)_
-- **CT** `Antigravity` [#2203](https://github.com/Simple-With-Us/Congress.Trade/pull/2203): latency snapshots backfill _(by jaywedgeworth22)_
-- **CT** [#2204](https://github.com/Simple-With-Us/Congress.Trade/pull/2204): docs: update effort log for X auth and production stability fixes _(by jaywedgeworth22)_
-- **CT** [#2205](https://github.com/Simple-With-Us/Congress.Trade/pull/2205): chore(deps): bump pillow from 11.2.1 to 12.3.0 in /services/scan-cpu-worker _(by dependabot[bot])_
-- **CT** `Cursor` [#2206](https://github.com/Simple-With-Us/Congress.Trade/pull/2206): fix: — env ports must be objects _(by jaywedgeworth22)_
-- **CT** [#2207](https://github.com/Simple-With-Us/Congress.Trade/pull/2207): fix(ios): seed fleet version publish from remote before PUT _(by jaywedgeworth22)_
-- **CT** [#2208](https://github.com/Simple-With-Us/Congress.Trade/pull/2208): fix(ui): ordinary language for public Admin Sign-In _(by jaywedgeworth22)_
-- **CT** [#2209](https://github.com/Simple-With-Us/Congress.Trade/pull/2209): fix(ios): open trade/member/ticker links and retry Trends 5xx _(by jaywedgeworth22)_
-- **CT** [#2210](https://github.com/Simple-With-Us/Congress.Trade/pull/2210): feat(observability): fail-closed Datadog logs, APM, and public RUM _(by jaywedgeworth22)_
-- **CT** [#2211](https://github.com/Simple-With-Us/Congress.Trade/pull/2211): Do not use secrets in ios-ship if conditions _(by jaywedgeworth22)_
-- **CT** [#2212](https://github.com/Simple-With-Us/Congress.Trade/pull/2212): Copy pinned AppUpdatePrompt.swift into the iOS target _(by jaywedgeworth22)_
-- **CL** [#11](https://github.com/Simple-With-Us/ContactLogo/pull/11): Add CI and point copy at contactlogo.com _(by jaywedgeworth22)_
-- **CL** [#13](https://github.com/Simple-With-Us/ContactLogo/pull/13): Add Datadog logs, APM, and RUM on ContactLogo web _(by jaywedgeworth22)_
-- **CL** [#14](https://github.com/Simple-With-Us/ContactLogo/pull/14): Keep Datadog dark instead of blocking Coolify boot _(by jaywedgeworth22)_
-- **CL** [#15](https://github.com/Simple-With-Us/ContactLogo/pull/15): feat(ios): set inline navigation bar title display mode _(by jaywedgeworth22)_
-- **CL** [#16](https://github.com/Simple-With-Us/ContactLogo/pull/16): fix(android): do not overwrite employee photos on Apply _(by jaywedgeworth22)_
-- **DD** [#138](https://github.com/Simple-With-Us/DealDex/pull/138): Hold dealdex.online redirects until dealdex.net is live _(by jaywedgeworth22)_
-- **DD** [#153](https://github.com/Simple-With-Us/DealDex/pull/153): OG social card: logo-only centered wordmark _(by jaywedgeworth22)_
-- **DD** [#167](https://github.com/Simple-With-Us/DealDex/pull/167): ci(ios): switch iOS ship workflow to macos-latest cloud runner _(by jaywedgeworth22)_
-- **DD** [#170](https://github.com/Simple-With-Us/DealDex/pull/170): Vendor ios-fleet and restore Mac runner so ASC gets 1.0.N _(by jaywedgeworth22)_
-- **DD** [#172](https://github.com/Simple-With-Us/DealDex/pull/172): Put ios-ship back on GitHub-hosted macos-latest _(by jaywedgeworth22)_
-- **DD** [#173](https://github.com/Simple-With-Us/DealDex/pull/173): Stop DealDex ship from wiping the fleet iOS version manifest _(by jaywedgeworth22)_
-- **DD** [#175](https://github.com/Simple-With-Us/DealDex/pull/175): Do not use secrets in ios-ship if conditions _(by jaywedgeworth22)_
-- **DD** [#176](https://github.com/Simple-With-Us/DealDex/pull/176): Accept dealdex in vendored ship-testflight.sh case _(by jaywedgeworth22)_
-- **DD** [#178](https://github.com/Simple-With-Us/DealDex/pull/178): Add skippable Android Play and PWA update alerts _(by jaywedgeworth22)_
-- **DD** [#180](https://github.com/Simple-With-Us/DealDex/pull/180): Center iOS Scan empty-loading spinner _(by jaywedgeworth22)_
-- **DD** [#182](https://github.com/Simple-With-Us/DealDex/pull/182): Fix testers.json Comcast typo (johnwedgeworth) _(by jaywedgeworth22)_
-- **DD** [#184](https://github.com/Simple-With-Us/DealDex/pull/184): fix(observability): do not 503 production when RUM tokens are missing _(by jaywedgeworth22)_
-- **DD** [#186](https://github.com/Simple-With-Us/DealDex/pull/186): feat(ios): set inline navigation bar title display mode across iOS views _(by jaywedgeworth22)_
-- **DD** [#188](https://github.com/Simple-With-Us/DealDex/pull/188): Pin AppUpdatePrompt.swift and move Apple IDs off Swift _(by jaywedgeworth22)_
-- **PS** [#16](https://github.com/Simple-With-Us/Personal-Site/pull/16): Point project list at ContactLogo and contactlogo.com _(by jaywedgeworth22)_
-- **PS** [#19](https://github.com/Simple-With-Us/Personal-Site/pull/19): Add Datadog logs, APM, and RUM on the existing account _(by jaywedgeworth22)_
-- **PS** [#22](https://github.com/Simple-With-Us/Personal-Site/pull/22): Visitor work blurbs and ContactLogo / Fleet icons _(by jaywedgeworth22)_
-- **PS** [#26](https://github.com/Simple-With-Us/Personal-Site/pull/26): feat(portfolio): add Autorotate and ContactLogo work cards _(by jaywedgeworth22)_
-- **ST** [#3049](https://github.com/Simple-With-Us/Socratic-Trade/pull/3049): fix(proposals): keep Approve clickable after Retry Red Team _(by jaywedgeworth22)_
-- **ST** [#3052](https://github.com/Simple-With-Us/Socratic-Trade/pull/3052): fix(db): harden SQLite migrations with tableExists and columnExists guards _(by jaywedgeworth22)_
-- **ST** [#3054](https://github.com/Simple-With-Us/Socratic-Trade/pull/3054): feat(branding): add offset candlestick ST vector SVG and sync icon assets _(by jaywedgeworth22)_
-- **ST** [#3055](https://github.com/Simple-With-Us/Socratic-Trade/pull/3055): Walk shared tickerLogoPolicy on /api/logos/ticker _(by jaywedgeworth22)_
-- **ST** [#3074](https://github.com/Simple-With-Us/Socratic-Trade/pull/3074): build(deps-dev): bump vitest from 4.1.10 to 4.1.11 in the testing group _(by dependabot[bot])_
-- **ST** [#3075](https://github.com/Simple-With-Us/Socratic-Trade/pull/3075): build(deps): bump jose from 6.2.8 to 6.2.9 _(by dependabot[bot])_
-- **ST** [#3076](https://github.com/Simple-With-Us/Socratic-Trade/pull/3076): build(deps): bump lucide-react from 1.31.0 to 1.33.0 _(by dependabot[bot])_
-- **ST** [#3078](https://github.com/Simple-With-Us/Socratic-Trade/pull/3078): build(deps-dev): bump js-yaml from 5.2.1 to 5.3.0 _(by dependabot[bot])_
-- **ST** [#3079](https://github.com/Simple-With-Us/Socratic-Trade/pull/3079): build(deps): bump actions/upload-artifact from 4.6.2 to 7.0.1 _(by dependabot[bot])_
-- **ST** [#3080](https://github.com/Simple-With-Us/Socratic-Trade/pull/3080): build(deps): bump nanoid from 3.3.12 to 3.3.18 _(by dependabot[bot])_
-- **ST** [#3081](https://github.com/Simple-With-Us/Socratic-Trade/pull/3081): build(deps): bump fast-uri from 3.1.3 to 3.1.6 _(by dependabot[bot])_
-- **ST** [#3082](https://github.com/Simple-With-Us/Socratic-Trade/pull/3082): build(deps): bump undici from 7.28.0 to 7.29.0 _(by dependabot[bot])_
-- **ST** [#3083](https://github.com/Simple-With-Us/Socratic-Trade/pull/3083): ci(ios): switch iOS build and ship workflows to macos-latest cloud runners _(by jaywedgeworth22)_
-- **ST** [#3084](https://github.com/Simple-With-Us/Socratic-Trade/pull/3084): build(deps): bump brace-expansion _(by dependabot[bot])_
-- **ST** [#3086](https://github.com/Simple-With-Us/Socratic-Trade/pull/3086): build(deps): bump @auth/core and next-auth _(by dependabot[bot])_
-- **ST** [#3087](https://github.com/Simple-With-Us/Socratic-Trade/pull/3087): docs: Alpaca Paper approve fix deploy handoff (#3049) _(by jaywedgeworth22)_
-- **ST** [#3088](https://github.com/Simple-With-Us/Socratic-Trade/pull/3088): docs: Paper approve close-out — live verify + TestFlight blocked _(by jaywedgeworth22)_
-- **ST** [#3089](https://github.com/Simple-With-Us/Socratic-Trade/pull/3089): ci(ios): TestFlight from hosted macos-latest via in-repo fleet _(by jaywedgeworth22)_
-- **ST** [#3090](https://github.com/Simple-With-Us/Socratic-Trade/pull/3090): fix(rag): keep hydrated 1A when MD&A also reserves a slot _(by jaywedgeworth22)_
-- **ST** [#3093](https://github.com/Simple-With-Us/Socratic-Trade/pull/3093): fix(console): Discard universe draft, approve typed-confirm, Coach chips _(by jaywedgeworth22)_
-- **ST** [#3094](https://github.com/Simple-With-Us/Socratic-Trade/pull/3094): feat: Datadog logs, APM, and RUM on the existing us5 account _(by jaywedgeworth22)_
-- **ST** [#3096](https://github.com/Simple-With-Us/Socratic-Trade/pull/3096): docs: TestFlight 1.0.69 installable via hosted macos-latest _(by jaywedgeworth22)_
-- **ST** [#3097](https://github.com/Simple-With-Us/Socratic-Trade/pull/3097): test(e2e): assert Scan via More on mobile smoke _(by jaywedgeworth22)_
-- **ST** [#3100](https://github.com/Simple-With-Us/Socratic-Trade/pull/3100): test(e2e): dismiss ConsentGate before mobile More in smoke _(by jaywedgeworth22)_
-- **ST** [#3101](https://github.com/Simple-With-Us/Socratic-Trade/pull/3101): docs: close out ConsentGate smoke after Playwright Smoke green _(by jaywedgeworth22)_
-- **ST** [#3102](https://github.com/Simple-With-Us/Socratic-Trade/pull/3102): fix(ios): move AppUpdatePrompt Apple IDs off Swift _(by jaywedgeworth22)_
-- **UM** `Grok` `DeepSeek` [#1321](https://github.com/Simple-With-Us/Usage-Monitor/pull/1321): feat(receipts): classify fallback _(by jaywedgeworth22)_
-- **UM** [#1323](https://github.com/Simple-With-Us/Usage-Monitor/pull/1323): fix(ios): budget editing affordances and Mac health auth _(by jaywedgeworth22)_
-- **UM** [#1330](https://github.com/Simple-With-Us/Usage-Monitor/pull/1330): chore(deps): bump congress-trading-shared to v2.6.0 _(by jaywedgeworth22)_
-- **UM** [#1331](https://github.com/Simple-With-Us/Usage-Monitor/pull/1331): ci(ios): switch iOS build and ship workflows to macos-latest cloud runners _(by jaywedgeworth22)_
-- **UM** [#1332](https://github.com/Simple-With-Us/Usage-Monitor/pull/1332): feat(agents): add dedicated Agents tab with live quota matrix & runtime indicators _(by jaywedgeworth22)_
-- **UM** [#1333](https://github.com/Simple-With-Us/Usage-Monitor/pull/1333): chore(deps): bump the npm-minor-and-patch group with 7 updates _(by dependabot[bot])_
-- **UM** [#1335](https://github.com/Simple-With-Us/Usage-Monitor/pull/1335): feat(alerts): enrich Pushover alerts for usage spikes with details and sounds _(by jaywedgeworth22)_
-- **UM** [#1336](https://github.com/Simple-With-Us/Usage-Monitor/pull/1336): fix(ios-local): connect restored accounts instead of a dead toggle _(by jaywedgeworth22)_
-- **UM** [#1337](https://github.com/Simple-With-Us/Usage-Monitor/pull/1337): fix(r2): keep idle orphan buckets in GraphQL storage lookback _(by jaywedgeworth22)_
-- **UM** [#1338](https://github.com/Simple-With-Us/Usage-Monitor/pull/1338): fix(r2): group month storage by bucket so idle orphans stay visible _(by jaywedgeworth22)_
-- **UM** [#1339](https://github.com/Simple-With-Us/Usage-Monitor/pull/1339): fix(collectors): post fleet seats under their own producerIds _(by jaywedgeworth22)_
-- **UM** [#1341](https://github.com/Simple-With-Us/Usage-Monitor/pull/1341): feat(observability): add Datadog APM, logs, and gated RUM _(by jaywedgeworth22)_
-- **UM** [#1342](https://github.com/Simple-With-Us/Usage-Monitor/pull/1342): fix(observability): do not fail boot on RUM labels or a partial public pair _(by jaywedgeworth22)_
-- **UM** [#1343](https://github.com/Simple-With-Us/Usage-Monitor/pull/1343): fix(ios): import existing ASC secrets on hosted ios-ship _(by jaywedgeworth22)_
-- **UM** [#1345](https://github.com/Simple-With-Us/Usage-Monitor/pull/1345): docs: mark Datadog #1341 complete on the effort board _(by jaywedgeworth22)_
-- **UM** [#1347](https://github.com/Simple-With-Us/Usage-Monitor/pull/1347): fix(ios): pin AppUpdatePrompt.swift for both targets _(by jaywedgeworth22)_
-- **UM** [#1348](https://github.com/Simple-With-Us/Usage-Monitor/pull/1348): docs: mark AppUpdatePrompt pin #1347 complete on the effort board _(by jaywedgeworth22)_
-- **UM** [#1349](https://github.com/Simple-With-Us/Usage-Monitor/pull/1349): feat(ios): Usage Monitor widget topics — Budget, LLM Quotas, Servers _(by jaywedgeworth22)_
-- **CTS** [#282](https://github.com/Simple-With-Us/congress-trading-shared/pull/282): chore(deps): bump anthropics/claude-code-action from 1.0.193 to 1.0.199 _(by dependabot[bot])_
-- **CTS** [#283](https://github.com/Simple-With-Us/congress-trading-shared/pull/283): chore(deps-dev): bump vitest from 4.1.10 to 4.1.11 _(by dependabot[bot])_
-- **CTS** [#284](https://github.com/Simple-With-Us/congress-trading-shared/pull/284): chore(deps-dev): bump @vitest/coverage-v8 from 4.1.10 to 4.1.11 _(by dependabot[bot])_
-- **CTS** [#285](https://github.com/Simple-With-Us/congress-trading-shared/pull/285): chore(deps-dev): bump publint from 0.3.23 to 0.3.24 _(by dependabot[bot])_
-
-### Issues closed
-
-- **AR** [#64](https://github.com/Simple-With-Us/Autorotate/issues/64): Site & App Triage, Security Fixes, Cross-Platform Master 3D Icons, and
-- **AR** `Cursor` [#65](https://github.com/Simple-With-Us/Autorotate/issues/65): 2026-08-22 — COMPLETED - Autorotate Apple IDs codes.autorotate after
-- **AR** `Grok` [#66](https://github.com/Simple-With-Us/Autorotate/issues/66): Apple IDs in git (codes.autorotate) — PR
-- **CT** `Antigravity` [CT-2015](https://linear.app/simple-with-us/issue/CT-2015/2026-08-24-antigravity-completeddeployed-f41fc75d-x-twitter-oauth-20): 2026-08-24 — COMPLETED/DEPLOYED (f41fc75d) — X (Twitter) OAuth 2.0 PKCE auth integration + DOCKER-USER network timeout resolution & Infisical c
-- **CT** `Antigravity` [CT-2016](https://linear.app/simple-with-us/issue/CT-2016/2026-08-24-antigravity-completed-pr-open-latency-snapshots-pre-publish): 2026-08-24 — COMPLETED / PR OPEN — Latency Snapshots Pre-Publish and Sweeping Backfill
-- **CT** `Antigravity` [CT-2017](https://linear.app/simple-with-us/issue/CT-2017/2026-08-24-ag-completeddeployed-2198-be1028bd-switch-ios-ci-and): 2026-08-24 — COMPLETED/DEPLOYED #2198 (be1028bd) — Switch iOS CI & Actions workflows to GitHub-hosted cloud macOS runners (branch antigravity/cloud-ios
-- **PS** `Cursor` [PS-20](https://linear.app/simple-with-us/issue/PS-20/2026-08-22-cursor-deployed-vercel-web-analytics-pr-17): 2026-08-22 — DEPLOYED — Vercel Web Analytics (PR #17)
-- **PS** `Grok` [PS-21](https://linear.app/simple-with-us/issue/PS-21/2026-08-22-grok-deployed-personal-hobby-vercel-backup-handoff): 2026-08-22 — DEPLOYED — Personal Hobby Vercel + backup handoff
-- **PS** `Cursor` `Grok` [PS-23](https://linear.app/simple-with-us/issue/PS-23/2026-08-22-cursor-pickup-grok-github-sync-chat-already-deployed-hobby): 2026-08-22 — PICKUP — github-sync chat already DEPLOYED (Hobby Vercel + Drive #94)
-- **PS** `Cursor` [PS-28](https://linear.app/simple-with-us/issue/PS-28/2026-08-22-cursor-in-progress-vercel-web-analytics): 2026-08-22 — IN PROGRESS — Vercel Web Analytics
-- **PS** `Cursor` [PS-29](https://linear.app/simple-with-us/issue/PS-29/2026-08-25-cursor-completed-datadog-logs-apm-rum): 2026-08-25 — COMPLETED — Datadog logs + APM + RUM
-- **PS** `Cursor` [PS-31](https://linear.app/simple-with-us/issue/PS-31/2026-08-22-cursor-completed-vercel-web-analytics): 2026-08-22 — COMPLETED — Vercel Web Analytics
-- **PS** `Cursor` [PS-33](https://linear.app/simple-with-us/issue/PS-33/2026-08-25-cursor-completed-designer-leftover-ux-visitor-blurbs): 2026-08-25 — COMPLETED — Designer leftover UX (visitor blurbs + CL/Fleet icons)
-- **PS** `Antigravity` [PS-40](https://linear.app/simple-with-us/issue/PS-40/2026-08-25-ag-completed-add-autorotate-and-contactlogo-portfolio-work): 2026-08-25 — COMPLETED — Add Autorotate and ContactLogo portfolio work cards (branch ag/portfolio-autorotate-and-contactlogo)
-- **ST** [ST-2708](https://linear.app/simple-with-us/issue/ST-2708/migrations-2-and-14-use-pragma-table-info-as-an-existence-check-which): Migrations 2 and 14 use PRAGMA table_info as an existence check, which returns empty (not an error) for a missing table
-- **ST** `Antigravity` [ST-2931](https://linear.app/simple-with-us/issue/ST-2931/2026-08-24-ag-completedmerged-3083-9ad573e66-switch-ios-ci-and-actions): 2026-08-24 — COMPLETED/MERGED #3083 (9ad573e66) — Switch iOS CI & Actions workflows to GitHub-hosted cloud macOS runners (branch antigravity/cloud-ios-a
-- **ST** `Antigravity` [ST-2933](https://linear.app/simple-with-us/issue/ST-2933/2026-08-24-antigravity-completed-pr-open-kalshi-and-guardrail-scope): 2026-08-24 — COMPLETED / PR OPEN — Kalshi & Guardrail Scope
-- **UM** [UM-1226](https://linear.app/simple-with-us/issue/UM-1226/uptime-usage-monitor-hetzner-origin-readiness-failure): [Uptime] Usage Monitor Hetzner origin readiness failure
-- **UM** `Cursor` [UM-1228](https://linear.app/simple-with-us/issue/UM-1228/2026-08-25-cursor-in-pr-1341-datadog-logs-apm-rum-on): 2026-08-25 — IN PR #1341 — Datadog logs + APM + RUM on
-
-### Issues opened
-
-- **AR** [#64](https://github.com/Simple-With-Us/Autorotate/issues/64): Site & App Triage, Security Fixes, Cross-Platform Master 3D Icons, and
-- **AR** `Cursor` [#65](https://github.com/Simple-With-Us/Autorotate/issues/65): 2026-08-22 — COMPLETED - Autorotate Apple IDs codes.autorotate after
-- **AR** `Grok` [#66](https://github.com/Simple-With-Us/Autorotate/issues/66): Apple IDs in git (codes.autorotate) — PR
-- **AR** `Grok` [#67](https://github.com/Simple-With-Us/Autorotate/issues/67): Owner: Developer portal App IDs for Autorotate — leftover after — #50 closed
-- **AR** [AR-55](https://linear.app/simple-with-us/issue/AR-55/site-and-app-triage-security-fixes-cross-platform-master-3d-icons-and): Site & App Triage, Security Fixes, Cross-Platform Master 3D Icons, and
-- **AR** `Cursor` [AR-56](https://linear.app/simple-with-us/issue/AR-56/2026-08-22-cursor-completed-autorotate-apple-ids-codesautorotate-after): 2026-08-22 — COMPLETED - Autorotate Apple IDs codes.autorotate after
-- **AR** `Grok` [AR-57](https://linear.app/simple-with-us/issue/AR-57/autorotate-apple-ids-in-git-codesautorotate-grok-pr): Apple IDs in git (codes.autorotate) — PR
-- **AR** `Grok` [AR-58](https://linear.app/simple-with-us/issue/AR-58/owner-developer-portal-app-ids-for-autorotate-leftover-after-grok-50): Owner: Developer portal App IDs for Autorotate — leftover after — #50 closed
-- **CT** `Antigravity` [CT-2015](https://linear.app/simple-with-us/issue/CT-2015/2026-08-24-antigravity-completeddeployed-f41fc75d-x-twitter-oauth-20): 2026-08-24 — COMPLETED/DEPLOYED (f41fc75d) — X (Twitter) OAuth 2.0 PKCE auth integration + DOCKER-USER network timeout resolution & Infisical c
-- **CT** `Antigravity` [CT-2016](https://linear.app/simple-with-us/issue/CT-2016/2026-08-24-antigravity-completed-pr-open-latency-snapshots-pre-publish): 2026-08-24 — COMPLETED / PR OPEN — Latency Snapshots Pre-Publish and Sweeping Backfill
-- **CT** `Antigravity` [CT-2017](https://linear.app/simple-with-us/issue/CT-2017/2026-08-24-ag-completeddeployed-2198-be1028bd-switch-ios-ci-and): 2026-08-24 — COMPLETED/DEPLOYED #2198 (be1028bd) — Switch iOS CI & Actions workflows to GitHub-hosted cloud macOS runners (branch antigravity/cloud-ios
-- **DD** `Antigravity` [DD-175](https://linear.app/simple-with-us/issue/DD-175/2026-08-24-ag-in-progress-switch-ios-ci-and-actions-workflows-to): 2026-08-24 — IN PROGRESS — Switch iOS CI & Actions workflows to
-- **DD** `Cursor` [DD-176](https://linear.app/simple-with-us/issue/DD-176/2026-08-22-cursor-in-progress-og-logo-only-social-card-centered): 2026-08-22 — IN PROGRESS — OG logo-only social card. Centered DealDex
-- **DD** `Cursor` [DD-177](https://linear.app/simple-with-us/issue/DD-177/2026-08-24-cursor-in-progress-vendor-ios-fleet-restore-mac-runner-so): 2026-08-24 — IN PROGRESS — Vendor ios-fleet + restore Mac runner so
-- **DD** `Cursor` [DD-178](https://linear.app/simple-with-us/issue/DD-178/2026-08-24-cursor-in-progress-put-ios-ship-back-on-github-hosted): 2026-08-24 — IN PROGRESS — Put ios-ship back on GitHub-hosted
-- **DD** `Cursor` [DD-179](https://linear.app/simple-with-us/issue/DD-179/2026-08-25-cursor-in-progress-accept-dealdex-in-vendored): 2026-08-25 — IN PROGRESS — Accept dealdex in vendored
-- **DD** `Cursor` [DD-180](https://linear.app/simple-with-us/issue/DD-180/2026-08-25-cursor-in-progress-android-play-pwa-skippable-update-alerts): 2026-08-25 — IN PROGRESS — Android Play + PWA skippable update alerts
-- **DD** `Cursor` [DD-181](https://linear.app/simple-with-us/issue/DD-181/2026-08-25-cursor-in-progress-center-ios-scan-empty-loading-spinner): 2026-08-25 — IN PROGRESS — Center iOS Scan empty-loading spinner +
-- **DD** `Cursor` [DD-182](https://linear.app/simple-with-us/issue/DD-182/2026-08-25-cursor-in-progress-testersjson-comcast-typo-johnwedeworth): 2026-08-25 — IN PROGRESS — testers.json Comcast typo (johnwedeworth →
-- **DD** `Cursor` `Grok` [DD-183](https://linear.app/simple-with-us/issue/DD-183/2026-08-22-cursor-pickup-grok-analytics-already-live-remaining): 2026-08-22 — PICKUP — Analytics already live; remaining Autorotate (autorotate.codes, GitHub Autorotate) + DealDex.net copy is — Auto
-- **DD** `Cursor` `Grok` [DD-184](https://linear.app/simple-with-us/issue/DD-184/2026-08-22-cursor-pickup-grok-analytics-already-live-remaining): 2026-08-22 — PICKUP — Analytics already live; remaining
-- **DD** `Cursor` [DD-185](https://linear.app/simple-with-us/issue/DD-185/2026-08-25-cursor-in-progress-pin-appupdatepromptswift-from-in-repo): 2026-08-25 — IN PROGRESS — Pin AppUpdatePrompt.swift from in-repo
-- **PS** `Cursor` [PS-29](https://linear.app/simple-with-us/issue/PS-29/2026-08-25-cursor-completed-datadog-logs-apm-rum): 2026-08-25 — COMPLETED — Datadog logs + APM + RUM
-- **PS** `Cursor` [PS-30](https://linear.app/simple-with-us/issue/PS-30/2026-08-25-cursor-completed-datadog-logs-apm-rum-pr-19-existing): 2026-08-25 — COMPLETED — Datadog logs + APM + RUM. PR #19. Existing
-- **PS** `Cursor` [PS-31](https://linear.app/simple-with-us/issue/PS-31/2026-08-22-cursor-completed-vercel-web-analytics): 2026-08-22 — COMPLETED — Vercel Web Analytics
-- **PS** `Cursor` [PS-32](https://linear.app/simple-with-us/issue/PS-32/2026-08-22-cursor-completed-vercel-web-analytics-vercelanalyticsreact): 2026-08-22 — COMPLETED — Vercel Web Analytics. @vercel/analytics/react
-- **PS** `Cursor` [PS-33](https://linear.app/simple-with-us/issue/PS-33/2026-08-25-cursor-completed-designer-leftover-ux-visitor-blurbs): 2026-08-25 — COMPLETED — Designer leftover UX (visitor blurbs + CL/Fleet icons)
-- **PS** `Cursor` [PS-34](https://linear.app/simple-with-us/issue/PS-34/2026-08-25-cursor-completed-designer-leftover-ux-visitor-blurbs): 2026-08-25 — COMPLETED — Designer leftover UX (visitor blurbs +
-- **PS** `Cursor` [PS-35](https://linear.app/simple-with-us/issue/PS-35/2026-08-22-cursor-deployed-enable-vercel-web-analytics-on-personal): 2026-08-22 — DEPLOYED - Enable Vercel Web Analytics on Personal-Site
-- **PS** `Cursor` [PS-36](https://linear.app/simple-with-us/issue/PS-36/2026-08-22-cursor-deployed-vercel-web-analytics-pr-17): 2026-08-22 — DEPLOYED — Vercel Web Analytics (PR #17)
-- **PS** `Cursor` `Grok` [PS-37](https://linear.app/simple-with-us/issue/PS-37/2026-08-22-cursor-pickup-grok-github-sync-chat-already-deployed-hobby): 2026-08-22 — PICKUP — github-sync chat already DEPLOYED (Hobby
-- **PS** `Grok` [PS-38](https://linear.app/simple-with-us/issue/PS-38/2026-08-22-grok-deployed-personal-site-on-personal-hobby-vercel): 2026-08-22 — DEPLOYED - Personal-Site on personal Hobby Vercel +
-- **PS** `Grok` [PS-39](https://linear.app/simple-with-us/issue/PS-39/2026-08-22-grok-deployed-personal-hobby-vercel-backup-handoff): 2026-08-22 — DEPLOYED — Personal Hobby Vercel + backup handoff
-- **PS** `Antigravity` [PS-40](https://linear.app/simple-with-us/issue/PS-40/2026-08-25-ag-completed-add-autorotate-and-contactlogo-portfolio-work): 2026-08-25 — COMPLETED — Add Autorotate and ContactLogo portfolio work cards (branch ag/portfolio-autorotate-and-contactlogo)
-- **PS** `Antigravity` [PS-41](https://linear.app/simple-with-us/issue/PS-41/2026-08-25-ag-completed-add-autorotate-and-contactlogo-portfolio-work): 2026-08-25 — COMPLETED — Add Autorotate and ContactLogo portfolio work
-- **ST** `Antigravity` [ST-2931](https://linear.app/simple-with-us/issue/ST-2931/2026-08-24-ag-completedmerged-3083-9ad573e66-switch-ios-ci-and-actions): 2026-08-24 — COMPLETED/MERGED #3083 (9ad573e66) — Switch iOS CI & Actions workflows to GitHub-hosted cloud macOS runners (branch antigravity/cloud-ios-a
-- **ST** `Antigravity` [ST-2932](https://linear.app/simple-with-us/issue/ST-2932/socratictradeag-alpaca-trade-api-v4-migration-and-compatibility-fix-pr): Alpaca-trade-api v4 migration & compatibility fix (PR #3077) — IN PR 2026-08-24
-- **ST** `Antigravity` [ST-2933](https://linear.app/simple-with-us/issue/ST-2933/2026-08-24-antigravity-completed-pr-open-kalshi-and-guardrail-scope): 2026-08-24 — COMPLETED / PR OPEN — Kalshi & Guardrail Scope
-- **ST** `Cursor` [ST-2934](https://linear.app/simple-with-us/issue/ST-2934/2026-08-25-cursor-planned-console-honesty-guardrails-discard-approve): 2026-08-25 — PLANNED — Console honesty: Guardrails Discard, approve
-- **ST** `Cursor` [ST-2935](https://linear.app/simple-with-us/issue/ST-2935/2026-08-25-cursor-in-progress-console-honesty-guardrails-discard): 2026-08-25 — IN PROGRESS — Console honesty: Guardrails Discard
-- **UM** [UM-1226](https://linear.app/simple-with-us/issue/UM-1226/uptime-usage-monitor-hetzner-origin-readiness-failure): [Uptime] Usage Monitor Hetzner origin readiness failure
-- **UM** `Antigravity` [UM-1227](https://linear.app/simple-with-us/issue/UM-1227/2026-08-24-ag-in-progress-switch-ios-ci-and-actions-workflows-to): 2026-08-24 — IN PROGRESS — Switch iOS CI & Actions workflows to GitHub-hosted cloud macOS runners (branch antigravity/cloud-ios-actions-runners)
-- **UM** `Cursor` [UM-1228](https://linear.app/simple-with-us/issue/UM-1228/2026-08-25-cursor-in-pr-1341-datadog-logs-apm-rum-on): 2026-08-25 — IN PR #1341 — Datadog logs + APM + RUM on
-- **UM** [UM-1229](https://linear.app/simple-with-us/issue/UM-1229/uptime-usage-monitor-production-is-stale-vs-main): [Uptime] Usage Monitor production is stale vs main
-- **CTS** `Cursor` [CTS-302](https://linear.app/simple-with-us/issue/CTS-302/congress-trading-sharedcursor-tickerlogopolicy-abcd-seed-v260-2026-08): tickerLogoPolicy A/B/C/D seed (v2.6.0) (2026-08-23)
-- **CTS** `Cursor` [CTS-303](https://linear.app/simple-with-us/issue/CTS-303/congress-trading-sharedcursor-tickerlogopolicy-abcd-seed-v260): tickerLogoPolicy A/B/C/D seed (v2.6.0)
