@@ -770,11 +770,9 @@ class Relay:
                     except handbook_scope.OutOfScope:
                         raise PolicyDenied(handbook_scope.DENIAL) from None
                     except RelayGitHubError as exc:
-                        if exc.status == 404:
-                            raise PolicyDenied(handbook_scope.DENIAL) from None
-                        # Definite auth/rate/redirect refusals already have safe,
-                        # typed responses and release the outcome reservation.
-                        if exc.status in (401, 403, 429) or exc.code in {
+                        # Missing targets and definite auth/rate/redirect refusals
+                        # keep their typed responses and release the reservation.
+                        if exc.status in (401, 403, 404, 429) or exc.code in {
                             "invalid_grant",
                             "repository_moved",
                         }:

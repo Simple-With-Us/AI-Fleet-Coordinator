@@ -11,6 +11,7 @@ from git_relay.audit import AuditLog
 from git_relay.github_client import RelayGitHubError
 from git_relay.policy import PolicyError, SeatPolicy
 from git_relay.server import Relay
+from git_relay.workflow_verbs import WorkflowVerbs
 
 MAIN, STAGE, HEAD, NEW, MAIN_TREE, STAGE_TREE, FINAL_TREE, BLOB = (str(i) * 40 for i in range(1, 9))
 OTHER = "a" * 40
@@ -67,7 +68,7 @@ class ScopeTests(unittest.TestCase):
         for action, repo in (
             ("wf_branch_update", s.SOURCE),
             ("wf_commit_status_create", s.SOURCE),
-            ("wf_git_commit_get", "Simple-With-Us/PiP-Portal"),
+            ("wf_git_commit_get", "example-org/fixture-repo"),
             ("mint_token", s.TARGET),
             ("pr_automerge_disable", s.TARGET),
             ("workflow_dispatch", s.TARGET),
@@ -110,18 +111,46 @@ class ScopeTests(unittest.TestCase):
     def test_matches_normal_mirror_sequence(self):
         valid = [
             ("wf_branch_create", {"branch": s.CONTENT, "sha": MAIN}),
-            ("wf_files_put", {"branch": s.CONTENT, "expected_head_sha": STAGE}),
-            ("wf_git_tree_create", {"base_tree": MAIN_TREE, "files": [{"sha": BLOB}]}),
-            ("wf_git_commit_create", {"tree_sha": FINAL_TREE, "parents": [HEAD, MAIN]}),
+            (
+                "wf_files_put",
+                {
+                    "branch": s.CONTENT,
+                    "expected_head_sha": STAGE,
+                    "message": "Upload mirror",
+                    "files": [{"path": s.PATH, "content_b64": "YQ=="}],
+                },
+            ),
+            (
+                "wf_git_tree_create",
+                {
+                    "base_tree": MAIN_TREE,
+                    "files": [{"path": s.PATH, "mode": "100644", "sha": BLOB}],
+                },
+            ),
+            (
+                "wf_git_commit_create",
+                {"tree_sha": FINAL_TREE, "parents": [HEAD, MAIN], "message": "Write mirror"},
+            ),
             ("wf_branch_update", {"branch": s.MIRROR, "sha": NEW, "expected_sha": HEAD}),
             ("wf_branch_delete", {"branch": s.MIRROR, "expected_sha": HEAD}),
-            ("open_pr", {}),
-            ("edit_pr", {"number": 7}),
-            ("wf_pr_close", {"number": 7, "expected_head_sha": HEAD}),
-            ("wf_merge_guarded", {"number": 7, "expected_head_sha": HEAD}),
+            (
+                "open_pr",
+                {
+                    "head": s.MIRROR,
+                    "base": s.BASE,
+                    "title": "Mirror",
+                    "body": "Refresh the fixture",
+                },
+            ),
+            ("edit_pr", {"number": 7, "title": "Mirror"}),
+            ("wf_pr_close", {"number": 7, "expected_head_sha": HEAD, "expected_base_ref": s.BASE}),
+            ("wf_merge_guarded", {"number": 7, "expected_head_sha": HEAD, "method": "squash"}),
         ]
         for action, args in valid:
             with self.subTest(action=action):
+                self.assertTrue(s.args_allowed(action, args))
+                if action in SeatPolicy.WORKFLOW_ACTIONS:
+                    WorkflowVerbs.check_shape(action, {"repo": s.TARGET, **args}, s.TARGET)
                 self.proof.check(action, args)
 
     def test_unverifiable_or_wider_git_objects_refuse(self):
@@ -148,7 +177,7 @@ class ScopeTests(unittest.TestCase):
         for field, key, value in (
             ("head", "sha", OTHER),
             ("head", "ref", "different"),
-            ("head", "repo", {"full_name": "fork/AI-Fleet-Coordinator"}),
+            ("head", "repo", {"full_name": "fork/fixture-repo"}),
             ("base", "ref", "staging"),
         ):
             prior = pr[field][key]
@@ -203,7 +232,7 @@ class ScopeTests(unittest.TestCase):
             relay._dispatch.assert_not_called()
             minter.token_for.return_value = ("offline read handle", 0)
             original = client._call.side_effect
-            for upstream, expected in ((401, 400), (403, 400), (429, 429), (503, 503)):
+            for upstream, expected in ((401, 400), (403, 400), (404, 400), (429, 429), (503, 503)):
                 with self.subTest(upstream=upstream):
                     client._call.side_effect = RelayGitHubError(upstream, "fixture", retry_after=15)
                     status, failure = relay.handle("offline", "edit_pr", args)
