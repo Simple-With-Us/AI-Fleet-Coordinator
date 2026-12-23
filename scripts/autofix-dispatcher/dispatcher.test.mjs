@@ -292,19 +292,21 @@ check('an explicit Kodus-Config run posts nothing but recovers an existing tag',
   const kodus = 'kOdUs-CoNfIg';
   const name = `${OWNER}/${kodus}`;
   const path = `repos/${name}`;
-  const rows = [1, 2].map((number) => pr(number, { fullName: name, baseName: name }));
-  const out = run(scenario([], { extra: {
+  const rows = [1, 2, 3].map((number) => pr(number, { fullName: name, baseName: name }));
+  const tally = [{ repo: 'Kodus-Config', number: 2, run_id: '42', conclusion: 'success', cost_usd: 0.25 }];
+  const out = run(scenario([], { tally, extra: {
     [`GET ${path}/actions/runs?status=in_progress&per_page=100`]: { workflow_runs: [] },
     [`GET ${path}/actions/runs?status=queued&per_page=100`]: { workflow_runs: [] },
     [`GET ${path}/pulls?state=open&per_page=100`]: rows,
     [`GET ${path}/issues/1/comments?per_page=100`]: [],
     [`GET ${path}/issues/2/comments?per_page=100`]: [dispatchComment(2)],
+    [`GET ${path}/issues/3/comments?per_page=100`]: [dispatchComment(3)],
   } }), [], { repos: kodus });
   assert.equal(out.status, 0, out.stderr);
   assert.equal(out.result.candidate_count, 0);
   assert.deepEqual(out.result.paused, [kodus]);
   assert.equal(out.posts.length, 0);
-  assert.deepEqual(out.saved.map((entry) => [entry.repo, entry.number]), [[kodus, 2]]);
+  assert.deepEqual(out.saved.map((entry) => [entry.repo, entry.number]), [['Kodus-Config', 2], [kodus, 3]]);
 });
 
 check('the default scan still checks Kodus-Config but only selects non-paused candidates', () => {
