@@ -1,7 +1,9 @@
-"""Content of the public "How The Fleet Works" page on the Activity site.
+"""Content of the public "Fleet Operations" page on the Activity site.
 
 ``build-fleet-daily-digest.py`` wraps this page in the same head, header and
-footer as the Activity page and writes it to ``site/how-the-fleet-works/``.
+footer as the Activity page and writes it to ``site/fleet-operations/``.  The
+page was called How The Fleet Works until December 2026;  its old address,
+``how-the-fleet-works/``, now only forwards here.
 Only the page's own copy, diagrams and scoped styles live here, so a content
 edit never touches the 2,000-line generator.
 
@@ -21,8 +23,11 @@ import re
 from collections.abc import Iterable
 from html import escape
 
-PAGE_DIR = "how-the-fleet-works"
-PAGE_TITLE = "How The Fleet Works"
+PAGE_DIR = "fleet-operations"
+OLD_PAGE_DIR = "how-the-fleet-works"
+PAGE_TITLE = "Fleet Operations"
+# The full address:  activity.jays.services redirects to the activity log and drops the path.
+PAGE_URL = f"https://simple-with-us.github.io/AI-Fleet-Coordinator/{PAGE_DIR}/"
 SENTENCE_GAP = "\u00a0"
 
 # Every rule is scoped under .how so the Activity page's shared rules for
@@ -560,8 +565,13 @@ CLAUDE_MEANS = "<strong>What That Means.</strong>{G} Work that must react right 
 
 _BODY = """
   <p class="eyebrow">How It Works</p>
-  <h1>How The Fleet Works</h1>
+  <h1>Fleet Operations</h1>
   <p class="lede">The work in the activity log is done by a fleet of AI coding agents working for one owner.{G} Plain code listens, routes and delivers; an agent is woken only when there is judgment to apply.</p>
+  <nav class="links" aria-label="Where to go next">
+    <a href="https://github.com/Simple-With-Us/AI-Fleet-Coordinator">Code On GitHub</a>
+    <a href="https://simplewithus.com/ai-fleet-coordinator/">AI Fleet Coordinator On Simple With Us</a>
+    <a href="../">Activity Log</a>
+  </nav>
   <ul class="stats" aria-label="The fleet in four numbers">
     <li class="stat"><span class="stat-n">1</span><span class="stat-l">Operator, shared by every platform</span></li>
     <li class="stat"><span class="stat-n">0</span><span class="stat-l">AI tokens spent while waiting for work</span></li>
@@ -969,5 +979,5 @@ def main_html() -> str:
         body = body.replace(f"{{{name}}}", part)
     body = body.replace("{G}", SENTENCE_GAP)
     if re.search(r"\{[A-Z_]+\}", body):
-        raise AssertionError("unfilled placeholder in the How The Fleet Works page")
+        raise AssertionError("unfilled placeholder in the Fleet Operations page")
     return body

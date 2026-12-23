@@ -59,6 +59,7 @@
       line-height: 1.15;
       letter-spacing: -0.03em;
       font-weight: 700;
+      white-space: nowrap;
     }
     .site-brand:not(:hover), .site-nav a:not(:hover) { text-decoration-color: transparent; }
     .site-nav { display: flex; align-items: center; gap: 0.25rem; }
@@ -76,6 +77,10 @@
       color: var(--text);
     }
     .site-nav [aria-current] { font-weight: 700; }
+    .site-nav a { gap: 0.35rem; white-space: nowrap; }
+    .site-nav svg { flex: none; }
+    .site-nav .nav-out { margin-left: -0.15rem; color: #71717a; }
+    .nav-divider { flex: none; width: 1px; height: 1.25rem; margin-inline: 0.25rem; background: #d4d4d8; }
     .desktop-nav { display: none; }
     .site-menu { position: relative; flex: none; }
     .site-menu summary { cursor: pointer; list-style: none; }
@@ -88,12 +93,15 @@
       flex-direction: column;
       align-items: stretch;
       width: min(14rem, calc(100vw - 2rem));
+      max-height: calc(100dvh - 5rem);
+      overflow-y: auto;
       padding: 0.25rem;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
       box-shadow: 0 8px 24px rgb(15 23 42 / 8%);
     }
+    .site-menu .nav-divider { width: auto; height: 1px; margin: 0.25rem 0.75rem; }
     .site-menu summary:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
     .skip-link { position: absolute; clip-path: inset(50%); }
     .skip-link:focus { z-index: 20; top: 0.5rem; left: 1rem; clip-path: none; background: var(--card); padding: 0.5rem; }
@@ -103,9 +111,13 @@
       .site-frame { padding-inline: 1.5rem; }
       .site-header-inner { min-height: 4.25rem; }
       .site-brand { font-size: 2.35rem; }
-      .desktop-nav { display: flex; }
-      .site-menu { display: none; }
       .activity-main { padding-top: 2.5rem; }
+    }
+    /* The menu needs the full 64rem frame to stay on one row.  Narrower screens get the Menu button. */
+    @media (min-width: 1080px) {
+      .desktop-nav { display: flex; gap: 0; }
+      .desktop-nav a { padding-inline: 0.625rem; }
+      .site-menu { display: none; }
     }
     h1 { font-size: clamp(1.875rem, 4vw, 2.5rem); margin: 0 0 0.35rem; letter-spacing: -0.03em; line-height: 1.15; }
     h2 { font-size: 1.2rem; margin: 0 0 0.35rem; color: var(--accent); }
@@ -276,10 +288,10 @@
   <header class="site-header">
     <div class="site-frame site-header-inner">
       <a class="site-brand" href="https://jays.services/">Jay Wedgeworth</a>
-      <nav class="site-nav desktop-nav" aria-label="Primary"><a href="https://jays.services/">Home</a><a href="https://jays.services/#about">About</a><a href="https://jays.services/#work">Work</a><a href="https://jays.services/#apps">Apps</a><a href="https://activity.jays.services/" aria-current="page">Activity</a></nav>
+      <nav class="site-nav desktop-nav" aria-label="Primary"><a href="https://jays.services/">Home</a><a href="https://jays.services/#about">About</a><a href="https://jays.services/#work">Work</a><a href="https://jays.services/#apps">Apps</a><a href="https://activity.jays.services/" aria-current="page">Activity</a><a href="https://simple-with-us.github.io/AI-Fleet-Coordinator/fleet-operations/">Fleet Operations</a><span class="nav-divider" aria-hidden="true"></span><a href="https://github.com/Simple-With-Us" rel="noopener"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59 .4 .07 .55-.17 .55-.38 0-.19-.01-.82-.01-1.49-2.01 .37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53 .63-.01 1.08 .58 1.23 .82 .72 1.21 1.87 .87 2.33 .66 .07-.52 .28-.87 .51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87 .31-1.59 .82-2.15-.08-.2-.36-1.02 .08-2.12 0 0 .67-.21 2.2 .82 .64-.18 1.32-.27 2-.27 .68 0 1.36 .09 2 .27 1.53-1.04 2.2-.82 2.2-.82 .44 1.1 .16 1.92 .08 2.12 .51 .56 .82 1.27 .82 2.15 0 3.07-1.87 3.75-3.65 3.95 .29 .25 .54 .73 .54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21 .15 .46 .55 .38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub<svg class="nav-out" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10v10M7 17 17 7"/></svg></a><a href="https://simplewithus.com/" rel="noopener">Simple With Us<svg class="nav-out" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10v10M7 17 17 7"/></svg></a></nav>
       <details class="site-menu">
         <summary>Menu</summary>
-        <nav class="site-nav" aria-label="Primary"><a href="https://jays.services/">Home</a><a href="https://jays.services/#about">About</a><a href="https://jays.services/#work">Work</a><a href="https://jays.services/#apps">Apps</a><a href="https://activity.jays.services/" aria-current="page">Activity</a></nav>
+        <nav class="site-nav" aria-label="Primary"><a href="https://jays.services/">Home</a><a href="https://jays.services/#about">About</a><a href="https://jays.services/#work">Work</a><a href="https://jays.services/#apps">Apps</a><a href="https://activity.jays.services/" aria-current="page">Activity</a><a href="https://simple-with-us.github.io/AI-Fleet-Coordinator/fleet-operations/">Fleet Operations</a><span class="nav-divider" aria-hidden="true"></span><a href="https://github.com/Simple-With-Us" rel="noopener"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59 .4 .07 .55-.17 .55-.38 0-.19-.01-.82-.01-1.49-2.01 .37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53 .63-.01 1.08 .58 1.23 .82 .72 1.21 1.87 .87 2.33 .66 .07-.52 .28-.87 .51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87 .31-1.59 .82-2.15-.08-.2-.36-1.02 .08-2.12 0 0 .67-.21 2.2 .82 .64-.18 1.32-.27 2-.27 .68 0 1.36 .09 2 .27 1.53-1.04 2.2-.82 2.2-.82 .44 1.1 .16 1.92 .08 2.12 .51 .56 .82 1.27 .82 2.15 0 3.07-1.87 3.75-3.65 3.95 .29 .25 .54 .73 .54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21 .15 .46 .55 .38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub<svg class="nav-out" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10v10M7 17 17 7"/></svg></a><a href="https://simplewithus.com/" rel="noopener">Simple With Us<svg class="nav-out" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10v10M7 17 17 7"/></svg></a></nav>
       </details>
     </div>
   </header>
@@ -287,6 +299,14 @@
   <p class="eyebrow">Activity</p>
   <h1>Jay's Daily Log</h1>
   <p class="lede">Created: Oct 28, 2026 at 1:00pm</p>
+  <nav class="links" aria-label="Where to go next, and downloads">
+    <a href="fleet-operations/">Fleet Operations</a>
+    <a href="https://github.com/Simple-With-Us">Code On GitHub</a>
+    <a href="https://simplewithus.com/">Simple With Us</a>
+    <a href="digest.md">Markdown</a>
+    <a href="https://example.com/calendar/daily-digest.ics">ICS - daily</a>
+    <a href="https://example.com/calendar/agent-activity.ics">ICS - per commit</a>
+  </nav>
   <div class="legend" aria-label="Legend">
     <div class="legend-section" aria-label="Repositories">
       <span class="legend-heading">Repos</span>
@@ -301,11 +321,6 @@
       </div>
     </div>
   </div>
-  <nav class="links" aria-label="Activity downloads">
-    <a href="digest.md">Markdown</a>
-    <a href="https://example.com/calendar/daily-digest.ics">ICS - daily</a>
-    <a href="https://example.com/calendar/agent-activity.ics">ICS - per commit</a>
-  </nav>
   <section class="day" id="2026-10-28"><h2>October 28, 2026</h2><p class="meta">4 PRs merged · 1 issues opened · 0 issues closed</p><h3>Merged PRs</h3><ul class="prs"><li><span class="item-lead"><span class="repo repo-with-icon repo-icon-only repo-bf" title="BotFleet"><img class="repo-app-icon" src="agent-logos/app-bf.png" alt="BotFleet" width="16" height="16" loading="eager" decoding="async" /></span><span class="agents" aria-label="Agents: Codex"><span class="agent" title="Codex"><img src="agent-logos/codex.svg" alt="Codex" width="14" height="14" loading="eager" decoding="async" /></span></span></span><span class="item-body"><a href="https://github.com/Simple-With-Us/BotFleet/pull/700">#700</a>: Fix composer paste</span></li><li><span class="item-lead"><span class="repo repo-with-icon repo-icon-only repo-clutch" title="Clutch"><img class="repo-app-icon" src="agent-logos/app-clutch.svg" alt="Clutch" width="16" height="16" loading="eager" decoding="async" /></span><span class="agents" aria-label="Agents: Antigravity"><span class="agent" title="Antigravity"><img src="agent-logos/ag.svg" alt="Antigravity" width="14" height="14" loading="eager" decoding="async" /></span></span></span><span class="item-body"><a href="https://github.com/Simple-With-Us/Clutch/pull/31">#31</a>: Shellular path fix</span></li><li><span class="item-lead"><span class="repo repo-with-icon repo-icon-only repo-fl" title="FleetLink"><img class="repo-app-icon" src="agent-logos/app-fl.png" alt="FleetLink" width="16" height="16" loading="eager" decoding="async" /></span><span class="agents" aria-label="Agents: OpenCode, Z Code"><span class="agent" title="OpenCode"><img src="agent-logos/opencode.svg" alt="OpenCode" width="14" height="14" loading="eager" decoding="async" /></span><span class="agent" title="Z Code"><img src="agent-logos/zcode.svg" alt="Z Code" width="14" height="14" loading="eager" decoding="async" /></span></span></span><span class="item-body"><a href="https://github.com/Simple-With-Us/FleetLink/pull/42">#42</a>: Refresh public sharing</span></li><li><span class="item-lead"><span class="repo repo-with-icon repo-icon-only repo-swu" title="Simple-With-Us"><img class="repo-app-icon" src="agent-logos/app-swu.png" alt="Simple-With-Us" width="16" height="16" loading="eager" decoding="async" /></span><span class="agents" aria-label="Agents: Instinct, Fx"><span class="agent" title="Instinct"><img src="agent-logos/instinct.png" alt="Instinct" width="14" height="14" loading="eager" decoding="async" /></span><span class="agent" title="Fx"><img src="agent-logos/fx.svg" alt="Fx" width="14" height="14" loading="eager" decoding="async" /></span></span></span><span class="item-body"><a href="https://github.com/Simple-With-Us/Simple-With-Us/pull/43">#43</a>: Update product catalog</span></li></ul><h3>Issues opened</h3><ul class="opened"><li><span class="item-lead"><span class="repo repo-with-icon repo-icon-only repo-fleet" title="AI-Fleet-Coordinator"><img class="repo-app-icon" src="agent-logos/app-afc.png" alt="AI-Fleet-Coordinator" width="16" height="16" loading="eager" decoding="async" /></span><span class="agents" aria-label="Agents: Instinct, ChatGPT"><span class="agent" title="Instinct"><img src="agent-logos/instinct.png" alt="Instinct" width="14" height="14" loading="eager" decoding="async" /></span><span class="agent" title="ChatGPT"><img src="agent-logos/chatgpt.svg" alt="ChatGPT" width="14" height="14" loading="eager" decoding="async" /></span></span></span><span class="item-body"><a href="https://github.com/Simple-With-Us/AI-Fleet-Coordinator/issues/600">#600</a>: Refresh digest pipeline</span></li></ul></section>
 <details class="day" id="2026-10-27"><summary><h2>October 27, 2026</h2><p class="meta">0 PRs merged · 0 issues opened · 1 issues closed</p></summary><h3>Issues closed</h3><ul class="closed"><li><span class="item-lead"><span class="repo repo-with-icon repo-icon-only repo-st" title="Socratic-Trade"><img class="repo-app-icon" src="agent-logos/app-st.svg" alt="Socratic-Trade" width="16" height="16" loading="lazy" decoding="async" /></span></span><span class="item-body"><a href="https://github.com/Simple-With-Us/Socratic-Trade/issues/3900">#3900</a>: Tighten public links</span></li></ul></details>
   <footer>
@@ -314,7 +329,7 @@
     shown with platform marks or text badges. Owner/Jay is not badged (not a coding seat). Subscribe
     to the daily ICS in Apple Calendar (Add Subscription Calendar) or Google
     Calendar (From URL).
-    <nav class="site-pages" aria-label="Site pages"><a href="./" aria-current="page">Activity</a><a href="how-the-fleet-works/">How The Fleet Works</a></nav>
+    <nav class="site-pages" aria-label="Site pages"><a href="./" aria-current="page">Activity</a><a href="fleet-operations/">Fleet Operations</a></nav>
   </footer>
   </main>
 </body>

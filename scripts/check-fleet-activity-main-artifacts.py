@@ -23,9 +23,14 @@ FORBIDDEN_TRACKED: tuple[str, ...] = (
     "calendar/agent-activity.ics",
 )
 
-# site/how-the-fleet-works/ is written by build-fleet-daily-digest.py from
+# site/fleet-operations/, and the page that forwards to it from the old address
+# site/how-the-fleet-works/, are written by build-fleet-daily-digest.py from
 # scripts/how_the_fleet_works.py on every run.
-FORBIDDEN_PREFIXES: tuple[str, ...] = ("site/calendar/", "site/how-the-fleet-works/")
+FORBIDDEN_PREFIXES: tuple[str, ...] = (
+    "site/calendar/",
+    "site/fleet-operations/",
+    "site/how-the-fleet-works/",
+)
 
 
 def tracked_files(root: Path) -> list[str]:
