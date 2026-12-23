@@ -1352,6 +1352,22 @@ class IgnoredStateTests(GitCase):
                 local, ["ios/App/Info.plist", "ios/App/HandKept.plist", "Other/Info.plist"])
             self.assertEqual(regenerable, 0)
 
+    def test_split_ignored_keeps_a_climbing_info_plist_path_as_local_state(self) -> None:
+        """A path that climbs out of the checkout with ".." is local state even when a
+        project.yml outside the checkout names it:  the spec lookup stays inside the root."""
+        with tempfile.TemporaryDirectory() as tmp:
+            base = pathlib.Path(tmp)
+            root = base / "lane"
+            root.mkdir()
+            outside = base / "outside"
+            (outside / "App").mkdir(parents=True)
+            (outside / "project.yml").write_text(
+                "targets:\n  App:\n    info:\n      path: App/Info.plist\n",
+                encoding="utf-8")
+            local, regenerable = doctor.split_ignored("!! ../outside/App/Info.plist\n", root)
+            self.assertEqual(local, ["../outside/App/Info.plist"])
+            self.assertEqual(regenerable, 0)
+
     def test_a_collapsed_tree_path_outside_the_checkout_stays_local_state(self) -> None:
         """A path that climbs out of the checkout cannot be read as a tree under it.
 
