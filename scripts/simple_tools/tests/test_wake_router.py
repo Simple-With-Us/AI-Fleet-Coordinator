@@ -3328,7 +3328,9 @@ class Receipts(Base):
                 self.assertIsNone(receipt["delivered"])
 
     def test_a_refusal_that_cannot_have_run_says_so(self) -> None:
-        for code in sorted(WR.NEVER_RAN):
+        # A code that also re-picks an inferred wake is not settled by the first refusal
+        # (test_wake_router_repicks, NoModelSelected).
+        for code in sorted(WR.NEVER_RAN - WR.REJECTED_TARGET_CODES):
             with self.subTest(code):
                 self.assertIs(self.settled(code)["delivered"], False)
 
@@ -3336,6 +3338,7 @@ class Receipts(Base):
         self.assertEqual(
             WR.NEVER_RAN,
             {
+                "cli-no-model-selected",
                 "target-released",
                 "bad-request",
                 "bad-session-id",
