@@ -285,8 +285,9 @@ then an unaddressed wake must not be picked for a Mac chat (AFC-1071).
 The receipt for such a refusal says the wake never ran, and only beside a store that was read
 and holds no such prompt: `cli-no-model-selected` is one of the module's `NEVER_RAN` codes
 (`STARTUP_LINES`), and the adapter types it only when that store answered (`_store_answers`).  
-Whether an unaddressed wake refused with it is picked again for another chat is the router's own
-rule (AFC-1071), not this module's.
+It is not a host code and this module declares no `TARGET_INELIGIBLE` for it, so the router
+does not pick the wake again for another chat:  an unaddressed wake refused with it ends where
+it was picked, booked `dead` with `delivered: false`.
 
 ## What the module guarantees
 

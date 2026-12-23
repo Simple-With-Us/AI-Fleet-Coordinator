@@ -219,7 +219,8 @@ NEVER_RAN: frozenset[str] = frozenset(
 #: AFC-977:  this platform's own codes about the host, its install or the request, never about
 #: the chat (wake_service, HOST_CODES).  Three of the startup codes are the host's:  its
 #: environment file, its app and its Provider Registry.  `cli-no-model-selected` is not here:
-#: whether a chat that answers it may be picked again is the router's own rule (AFC-1071).
+#: it is not a host code and this module declares no `TARGET_INELIGIBLE` for it, so the
+#: router does not pick the wake again for another chat:  it ends where it was picked.
 HOST_CODES: frozenset[str] = frozenset(
     {
         "zcode-not-found",
@@ -626,7 +627,10 @@ def _store_answers(env: Mapping[str, str]) -> bool:
     The other half of a never-ran booking for a typed startup line (`STARTUP_LINES`):
     `_prompt_evidence` answers `None` both for a store without the prompt and for a store that
     cannot say, so on its own it cannot tell a silent store from a missing one.  Read only, and
-    bounded:  one row is asked of each table and nothing it holds is kept."""
+    bounded:  one row is asked of each table and nothing it holds is kept.  The probe runs the
+    evidence read's own shape (the `part` select it orders by `time_created`, and the `message`
+    lookup by id and session), so a table that exists but lacks a column that read needs does
+    not answer:  it stands beside nothing, like a store that cannot be read at all."""
     if not cli_db_path(env).is_file():
         return False
     try:
@@ -636,8 +640,14 @@ def _store_answers(env: Mapping[str, str]) -> bool:
     except (OSError, sqlite3.Error):
         return False
     try:
-        conn.execute("SELECT 1 FROM part LIMIT 1").fetchall()
-        conn.execute("SELECT 1 FROM message LIMIT 1").fetchall()
+        conn.execute(
+            "SELECT message_id, data FROM part WHERE session_id = ? "
+            "ORDER BY time_created DESC, id DESC LIMIT 1",
+            ("",),
+        ).fetchall()
+        conn.execute(
+            "SELECT data FROM message WHERE id = ? AND session_id = ?", ("", "")
+        ).fetchall()
     except sqlite3.Error:
         return False
     finally:

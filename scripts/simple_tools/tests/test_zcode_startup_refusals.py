@@ -26,12 +26,17 @@ AFTER_THE_PROMPT = frozenset(
     {"model-auth-login-failed", "cli-process-error", "cli-session-not-found"}
 )
 #: The startup codes that are the host's, never the chat's, so they never move a wake.
-#: `cli-no-model-selected` is not among them:  what the router does with it is its own rule (AFC-1071).
+#: `cli-no-model-selected` is not among them, and this module declares no `TARGET_INELIGIBLE`
+#: for it either, so the router does not pick its wake again:  it ends where it was picked.
 HOST_STARTUP = frozenset(
     {"cli-env-file-load", "cli-app-factory-unavailable", "cli-provider-runtime-unavailable"}
 )
-#: The startup codes whose booking is this module's alone to pin, through the router.
-BOOKED_HERE = STARTUP - {"cli-no-model-selected"}
+#: The startup codes whose booking is this module's alone to pin, through the router:  all
+#: five, `cli-no-model-selected` included.  It is in `NEVER_RAN`, so the router books it
+#: (`dead`, `delivered: false`) and a turn's riders go back with nothing used, exactly like
+#: the other four;  that it is no host code and no target-ineligible code is pinned
+#: separately, in `Declarations` above.
+BOOKED_HERE = STARTUP
 
 
 class Declarations(unittest.TestCase):
@@ -119,7 +124,10 @@ class StartupLinesAtTheAdapter(TW.Base):
     def evidence_tables(self) -> None:
         """Give the fixture's store the two tables the evidence read needs, both empty."""
         con = sqlite3.connect(self.cli)
-        con.execute("CREATE TABLE part (id TEXT, message_id TEXT, session_id TEXT, data TEXT)")
+        con.execute(
+            "CREATE TABLE part (id TEXT, message_id TEXT, session_id TEXT, data TEXT, "
+            "time_created INTEGER)"
+        )
         con.execute("CREATE TABLE message (id TEXT, session_id TEXT, data TEXT)")
         con.commit()
         con.close()
@@ -132,6 +140,23 @@ class StartupLinesAtTheAdapter(TW.Base):
         delivery = self._deliver_local(exit_code=1, output=self.LINE)
         self.assertEqual((delivery.outcome, delivery.code), ("refused", "cli-no-model-selected"))
         self.assertIn(delivery.code, Z.NEVER_RAN)
+
+    def test_a_startup_line_beside_a_store_whose_evidence_read_cannot_run_keeps_the_plain_exit(self) -> None:
+        """A store whose tables exist but cannot answer the evidence read stands beside
+        nothing, like a store that cannot be read at all (Kody, PR 3261):  here `part` lacks
+        the `time_created` column the evidence query orders by, so `_prompt_evidence` can
+        only answer `None` for a read that failed, and the line is not booked."""
+        con = sqlite3.connect(self.cli)
+        con.execute("CREATE TABLE part (id TEXT, message_id TEXT, session_id TEXT, data TEXT)")
+        con.execute("CREATE TABLE message (id TEXT, session_id TEXT, data TEXT)")
+        con.commit()
+        con.close()
+        delivery = self._deliver_local(exit_code=1, output=self.LINE)
+        self.assertEqual(
+            (delivery.outcome, delivery.code, delivery.note),
+            ("refused", "resume-exit-1", "cli-line-not-booked:cli-no-model-selected"),
+        )
+        self.assertNotIn(delivery.code, Z.NEVER_RAN)
 
     def test_a_startup_line_beside_a_store_that_cannot_say_keeps_the_plain_exit(self) -> None:
         """A line can be quoted by output that ran something (Kody, PR 3257), and a store that
