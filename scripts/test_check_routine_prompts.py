@@ -461,6 +461,25 @@ class UsageTests(unittest.TestCase):
     def test_secretscan_is_loaded_from_the_repo_copy(self):
         self.assertIsNotNone(chk._SCAN, "scripts/simple_tools/secretscan.py should load by path")
 
+    def test_fallback_scanner_keeps_the_camelcase_carve_out(self):
+        # OPS-1144:  with the repo scanner unloadable, the local fallback must judge a
+        # Zulip-shaped token the same way the canonical scanner does - a strict CamelCase
+        # identifier passes, a random-shaped key is refused.
+        original = chk._SCAN
+        chk._SCAN = None
+        try:
+            key = "Rt7" + "Wqmx2" + "Lmx9" + "Xvz3" + "Bpy6" + "Znw4" + "Cka1" + "Dyq8"
+            self.assertEqual(len(key), 32)
+            self.assertEqual(
+                chk._secret_kind("the key " + key + " was posted"),
+                "a Zulip-shaped API key",
+            )
+            name = "Phase4" + "Direct" + "LLM" + "And" + "CUA" + "Socket" + "Tests"
+            self.assertEqual(len(name), 32)
+            self.assertIsNone(chk._secret_kind("the file " + name + " covers it"))
+        finally:
+            chk._SCAN = original
+
 
 if __name__ == "__main__":
     unittest.main()
