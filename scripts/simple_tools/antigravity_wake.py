@@ -30,11 +30,16 @@ browser sign-in:  its print mode falls back to the browser whenever stdin is a c
 empty pipe on stdin, in a session of its own.  Its stderr goes into a pipe that a thread reads
 one line at a time, holding only the line being read (at most `OUTPUT_SCAN_CAP` bytes) in
 memory.  The last line the CLI wrote that says how a failed run ended maps to a fixed code:
-`resume-quota-exhausted`, `resume-signin-required` or `resume-signin-interactive`;  anything else
-keeps `resume-exit-N`.  An exit 0 that the CLI moved to a new chat answers `resume-new-chat`,
-wherever its warning falls in the output.  All of them are final, and none of them changes what
-happens to a later wake.  A run past its timeout answers `unknown` (`resume-timeout`), since it
-may have run its turn.
+`resume-quota-exhausted`, `resume-signin-required`, `resume-signin-interactive`,
+`conversation-not-found` or `resume-chat-not-loaded`;  anything else keeps `resume-exit-N`.
+An exit 0 that the CLI moved to a new chat answers `resume-new-chat`, wherever its warning falls
+in the output.  All of them are final, and none of them changes what happens to a later wake.
+A run past its timeout answers `unknown` (`resume-timeout`), since it may have run its turn.
+
+Whose chat it is (AFC-1071).  The Antigravity app and `agy` keep their chats in separate stores
+(`~/.gemini/antigravity` and `~/.gemini/antigravity-cli`), and `agy` opens only its own.  A chat
+that is only the app's is refused before launch as `conversation-app-only`:  no last mile here
+reaches one.
 
 Python 3.11+, standard library only.
 """
@@ -50,7 +55,6 @@ import shutil
 import sqlite3
 import stat
 import subprocess
-import threading
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
@@ -68,7 +72,13 @@ SESSION_RE = re.compile(UUID_SESSION)
 LETTER_RE = re.compile(r"^[A-Z]{1,2}$")
 BAD_REQUEST = "bad-request"
 TARGET_FIELDS = frozenset({"session_id", "letter", "host", "generation"})
-STORE_PRODUCTS = ("antigravity-cli", "antigravity")
+#: The two products that keep chats on a host, each in its own store:  `agy` opens the first and
+#: the Antigravity app the second.  Neither opens the other's (`conversation_app_only`).
+CLI_PRODUCT = "antigravity-cli"
+APP_PRODUCT = "antigravity"
+STORE_PRODUCTS = (CLI_PRODUCT, APP_PRODUCT)
+#: The refusal of a chat that only the app can open (AFC-1071).
+APP_ONLY = "conversation-app-only"
 
 DEFAULTS: Mapping[str, Any] = {
     **WR.ROUTER_DEFAULTS,
@@ -83,6 +93,7 @@ NEVER_RAN: frozenset[str] = frozenset(
         "no-ssh-destination",
         "conversation-not-found",
         "conversation-data-missing",
+        APP_ONLY,
         "conversation-subagent",
         "conversation-killed",
         "session-cwd-gone",
@@ -103,9 +114,9 @@ NEVER_RAN: frozenset[str] = frozenset(
     }
 )
 #: AFC-977:  the refusals above that say the picked conversation can never take a wake (its
-#: data is gone, or it is a sub-agent's), so the router picks another chat at once for an
-#: unaddressed wake (wake_service, TARGET_INELIGIBLE).
-TARGET_INELIGIBLE = frozenset({"conversation-data-missing", "conversation-subagent"})
+#: data is gone, it is a sub-agent's, or only the app can open it), so the router picks another
+#: chat at once for an unaddressed wake (wake_service, TARGET_INELIGIBLE).
+TARGET_INELIGIBLE = frozenset({"conversation-data-missing", "conversation-subagent", APP_ONLY})
 #: AFC-977:  this platform's own codes about the host, its install or its sign-in, never about
 #: the chat (wake_service, HOST_CODES).
 HOST_CODES = frozenset({"agy-not-found", "resume-signin-required", "resume-signin-interactive"})
@@ -300,6 +311,33 @@ def conversation_data_missing(env: Mapping[str, str], session_id: str, root: Pat
     return unreadable or understood
 
 
+def conversation_app_only(session_id: str, root: Path | None) -> bool:
+    """True when this chat is the Antigravity app's and `agy` cannot open it (AFC-1071).
+
+    The app and the CLI keep separate stores under one folder, and the CLI loads a chat from its own
+    alone:  asked for one of the app's it exits 1 with "trajectory not found" and runs nothing, and
+    its 1.5.20 changelog says as much of its editor (ACP) mode.  Every server wake to such a chat ended
+    that way, so it is refused by name before anything is launched.
+
+    It answers True only when the summary row came from the app's store (`root`) and the CLI's store
+    beside it holds no conversation file for the id.  A chat brought over with the CLI's own import
+    has one and is delivered.  An annotation is a title and not a conversation, so it does not
+    count.  A store that cannot be read says nothing, and the launch and the CLI's own error line
+    decide."""
+    if root is None or root.name != APP_PRODUCT:
+        return False
+    cli = root.parent / CLI_PRODUCT
+    for relative in ("conversations/%s.db", "conversations/%s.pb", "implicit/%s.pb"):
+        try:
+            if stat.S_ISREG((cli / (relative % session_id)).stat().st_mode):
+                return False
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError:
+            return False
+    return True
+
+
 def _excluded_ids(stores: list[Path], sids: list[str]) -> set[str]:
     """The ids among `sids` that any summaries database marks as a sub-agent or killed."""
     if not sids:
@@ -446,6 +484,14 @@ QUOTA_EXHAUSTED = "resume-quota-exhausted"
 SIGNIN_REQUIRED = "resume-signin-required"
 SIGNIN_INTERACTIVE = "resume-signin-interactive"
 NEW_CHAT = "resume-new-chat"
+#: The CLI could not load the chat it was asked for (AFC-1071).  Its own refusal of an id it does
+#: not know is written before it makes a session, so nothing ran and the code is the one the
+#: pre-launch check gives.  The other line comes from sending the message, and it could name a
+#: sub-agent's chat late in a turn that did run, so its code is not in NEVER_RAN.
+CHAT_NOT_FOUND = "conversation-not-found"
+CHAT_NOT_LOADED = "resume-chat-not-loaded"
+CHAT_NOT_FOUND_RE = re.compile(r'error: conversation ".*" not found')
+CHAT_NOT_LOADED_MARK = "trajectory not found"
 #: Lines the compiled agy writes itself, each from one place in printmode.waitForAuth.  The fast
 #: exit when no terminal was found, so no browser was tried (printmode.go:426-429):
 SIGNIN_REQUIRED_RE = re.compile(
@@ -475,105 +521,14 @@ QUOTA_RE = re.compile(
 NEW_CHAT_RE = re.compile(r'warning: conversation ".*" not found')
 
 
-class _StderrLines:
-    """The CLI's stderr through a pipe that a daemon thread drains to its end, reading it one line
-    at a time as it comes (AFC-838).  What a line names is kept as a fixed code, and only the line
-    being read is held, at most `cap` bytes of it:  nothing reaches disk, nothing grows with
-    output, and a line counts wherever it falls in the output (PR 2320)."""
+class _StderrLines(WR.ChildStderr):
+    """The router's reader of a child's stderr, read for what `agy` writes (`_line_says`):  the code
+    is an ending's, and the flag is the new-chat warning."""
 
-    __slots__ = (
-        "_cap",
-        "_done",
-        "_ended",
-        "_line",
-        "_lock",
-        "_long",
-        "_new_chat",
-        "_read_fd",
-        "write_fd",
-    )
+    __slots__ = ()
 
     def __init__(self, cap: int) -> None:
-        self._cap = cap
-        self._ended = ""
-        self._new_chat = False
-        self._line = bytearray()
-        self._long = False
-        self._done = threading.Event()
-        self._lock = threading.Lock()
-        self._read_fd, self.write_fd = os.pipe()
-        try:
-            threading.Thread(target=self._drain, name="agy-stderr", daemon=True).start()
-        except BaseException:
-            os.close(self._read_fd)
-            os.close(self.write_fd)
-            raise
-
-    def _drain(self) -> None:
-        try:
-            while chunk := os.read(self._read_fd, 65536):
-                with self._lock:
-                    self._feed(chunk)
-        except OSError:
-            pass
-        finally:
-            try:
-                os.close(self._read_fd)
-            except OSError:
-                pass
-            self._done.set()
-
-    def finish(self, wait: float) -> None:
-        """Close this process's write end, then give the pipe up to `wait` seconds to end.  Only
-        the first call waits."""
-        if self.write_fd < 0:
-            return
-        try:
-            os.close(self.write_fd)
-        except OSError:
-            pass
-        self.write_fd = -1
-        self._done.wait(wait)
-
-    def _feed(self, chunk: bytes) -> None:
-        """Read `chunk` on from where the last one stopped.  The caller holds the lock."""
-        *ended, rest = chunk.split(b"\n")
-        for piece in ended:
-            self._add(piece)
-            if not self._long:
-                self._note(bytes(self._line))
-            self._line.clear()
-            self._long = False
-        self._add(rest)
-
-    def _add(self, piece: bytes) -> None:
-        """Hold the next piece of the line being read, unless the line is past the cap."""
-        if self._long:
-            return
-        if len(self._line) + len(piece) > self._cap:
-            self._line.clear()
-            self._long = True
-            return
-        self._line += piece
-
-    def _note(self, raw: bytes) -> None:
-        """Keep what one whole line names.  The last line that names an ending decides, since
-        the CLI writes how it ended last;  the new-chat warning counts wherever it falls."""
-        ended, new_chat = _line_says(raw)
-        if ended:
-            self._ended = ended
-        if new_chat:
-            self._new_chat = True
-
-    def result(self) -> tuple[str, bool]:
-        """The code of the last line that named an ending, or "", and whether a line was the
-        new-chat warning.  A last line that has no newline yet counts too."""
-        with self._lock:
-            ended, new_chat = self._ended, self._new_chat
-            if self._line and not self._long:
-                last, warned = _line_says(bytes(self._line))
-                ended, new_chat = last or ended, new_chat or warned
-        return ended, new_chat
+        super().__init__(cap, _line_says)
 
 
 def _line_says(raw: bytes) -> tuple[str, bool]:
@@ -589,6 +544,10 @@ def _line_code(line: str) -> str:
         return SIGNIN_INTERACTIVE
     if SIGNIN_REQUIRED_RE.fullmatch(line):
         return SIGNIN_REQUIRED
+    if CHAT_NOT_FOUND_RE.fullmatch(line):
+        return CHAT_NOT_FOUND
+    if line.startswith(ERROR_LINE_MARKS) and CHAT_NOT_LOADED_MARK in line:
+        return CHAT_NOT_LOADED
     if line.startswith(ERROR_LINE_MARKS) and QUOTA_RE.search(line):
         return QUOTA_EXHAUSTED
     return ""
@@ -667,6 +626,8 @@ def deliver_local(
             # data is gone would make the CLI run the turn in a new chat.
             if conversation_data_missing(env, session_id, store_root):
                 return WR.Delivery("refused", "resume", code="conversation-data-missing")
+            if conversation_app_only(session_id, store_root):
+                return WR.Delivery("refused", "resume", code=APP_ONLY)
 
             child_env = _child_env(env)
             binary = _find_agy_binary(child_env)
