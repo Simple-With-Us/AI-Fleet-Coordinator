@@ -58,7 +58,6 @@ const DEFAULT_REPOS = [
   'ContactLogo',
   'DealDex',
   'HogHunter',
-  'Kodus-Config',
   'Personal-Site',
   'Simple-With-Us',
   'Socratic-Trade',
