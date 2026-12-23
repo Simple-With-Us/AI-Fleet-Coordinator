@@ -169,8 +169,8 @@ its own errors from that point on and return `refused`.  `route`, `code` and `no
 codes for the receipt, never message text and never a credential.  A receipt says `delivered: false`
 for a refusal only when its code is in `NEVER_RAN` or in the seat's own module's `NEVER_RAN` (the
 Router's `never_ran`):  any other refusal may follow a turn that started, so it says
-`delivered: null`, because nobody knows.  The classified never-run refusals, `session-subagent`
-and the platform's own `TARGET_INELIGIBLE` (AFC-977), mean the selected binding cannot receive a
+`delivered: null`, because nobody knows.  The classified never-run refusals, `session-subagent`,
+`cli-no-model-selected` and the platform's own `TARGET_INELIGIBLE` (AFC-977), mean the selected binding cannot receive a
 chat wake.  An unaddressed pick excludes that exact binding and picks again at once, with no
 backoff, within the same attempt and age caps, and later unaddressed picks skip the binding for
 INELIGIBLE_MEMORY_SECONDS;  an addressed pick and every other refusal stay final.
@@ -431,7 +431,13 @@ FRAGMENT_MAX_PLAIN = 12
 MAX_FRAGMENTS = 8
 # Durable per-wake exclusions are bounded even if a pending file is malformed or edited.
 MAX_REJECTED_TARGETS = 64
-REJECTED_TARGET_CODES = frozenset({"session-subagent"})
+#: The platform's CLI has no model to run this chat with, so it refused before it wrote the prompt
+#: (AFC-932:  a Z Code chat on the Mac, whose stored selection a headless resume does not load).
+#: The adapter gives this code only after it looked for the prompt in the chat's own store and did
+#: not find it, so nothing ran, and every later wake to the chat ends the same way until its app
+#: changes.  Before AFC-1071 an inferred pick chose such a chat again each time and died there.
+NO_MODEL_SELECTED = "cli-no-model-selected"
+REJECTED_TARGET_CODES = frozenset({"session-subagent", NO_MODEL_SELECTED})
 # `most-recent` is produced only on a repick, when a routed wake's chat proved ineligible and
 # no rule links the wake to a chat that is left (AFC-977);  an unmatched wake is held instead
 # (AFC-988).  `topic-bound` is a topic the router inferred, so it rides no turn.
@@ -642,6 +648,7 @@ OUTAGE_CODES = frozenset({REGISTRY_UNAVAILABLE, UNCONFIRMED, IN_FLIGHT_MARK_FAIL
 # so a new code reads as unknown until someone adds it here.
 NEVER_RAN = frozenset(
     {
+        NO_MODEL_SELECTED,
         RELEASED,
         "bad-request",
         "bad-session-id",

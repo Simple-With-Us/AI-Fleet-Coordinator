@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import threading
 import time
+from dataclasses import replace
 from unittest import mock
 
 from simple_tools.tests.test_wake_router import (
@@ -292,6 +293,92 @@ class IneligibleRepicks(_RouterBase):
         self.assertEqual((receipt["status"], receipt["delivered"]), ("dead", False))
         self.assertEqual(self.delivered, [(SID_A, "unknown"), (SID_A, "other-refusal")])
         self.assertNotIn("rejected_targets", receipt)
+
+
+
+class NoModelSelected(_RouterBase):
+    """AFC-1071:  a chat whose CLI has no model selected refuses every wake (AFC-932), so an inferred
+    pick must not keep choosing it.  The router here is as built:  the code is the router's own."""
+
+    ROUTE = "ssh:resume"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.registry.rows = [
+            row(SID_A, "AA", "Parser work", assigned_at=NEWER),
+            row(SID_B, "BB", "Other things", assigned_at=OLDER),
+        ]
+        self.registry.letters = {"AA": row(SID_A, "AA", "Parser work")}
+
+    def refuses(self, target, wake, host=""):
+        """The first chat has no model;  every other chat takes the wake."""
+        self.delivered.append((target.session_id, wake.wake_id))
+        if target.session_id == SID_A:
+            return WR.Delivery("refused", self.ROUTE, code=WR.NO_MODEL_SELECTED)
+        return WR.Delivery("completed", "resume", ack="confirmed")
+
+    def test_the_code_is_the_one_the_z_code_adapter_gives(self) -> None:
+        from simple_tools import zcode_wake
+
+        self.assertIn(WR.NO_MODEL_SELECTED, {code for _, code in zcode_wake.CLI_EXIT_CATEGORIES})
+        self.assertIn(WR.NO_MODEL_SELECTED, WR.NEVER_RAN & WR.REJECTED_TARGET_CODES)
+        self.assertNotIn(WR.NO_MODEL_SELECTED, WR.HOST_ROUTE_CODES)
+
+    def test_an_inferred_wake_goes_to_another_chat_and_the_next_one_skips_the_refuser(self) -> None:
+        router = self.router(deliver=self.refuses)
+        router.accept(self.wake("w-1", topic="parser"))
+        self.drain(router)
+        receipt = self.done("w-1")
+        self.assertEqual((receipt["status"], receipt["session_id"]), ("delivered", SID_B))
+        self.assertEqual(receipt["rejected_targets"][0]["code"], WR.NO_MODEL_SELECTED)
+
+        router.accept(self.wake("w-2", topic="other things"))
+        router.accept(self.wake("w-3", topic="other parser things"))
+        self.drain(router)
+        self.assertEqual(
+            self.delivered, [(SID_A, "w-1"), (SID_B, "w-1"), (SID_B, "w-2"), (SID_B, "w-3")]
+        )
+
+    def test_a_lettered_wake_stays_with_its_chat_and_says_why(self) -> None:
+        router = self.router(deliver=self.refuses)
+        router.accept(self.wake("w-1", letter="AA"))
+        self.drain(router)
+        receipt = self.done("w-1")
+        self.assertEqual(
+            (receipt["status"], receipt["code"], receipt["delivered"], receipt["attempts"]),
+            ("dead", WR.NO_MODEL_SELECTED, False, 1),
+        )
+        self.assertNotIn("rejected_targets", receipt)
+
+        # It taught the memory, so an inferred wake goes elsewhere at once;  another lettered wake
+        # still goes to the chat it names, because only that chat's own answer can say it changed.
+        router.accept(self.wake("w-2", topic="other parser things"))
+        router.accept(self.wake("w-3", letter="AA"))
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_A, "w-1"), (SID_B, "w-2"), (SID_A, "w-3")])
+
+    def test_a_chat_that_takes_a_wake_again_is_picked_again(self) -> None:
+        router = self.router(deliver=self.refuses)
+        router.accept(self.wake("w-1", letter="AA"))
+        self.drain(router)
+        self.assertEqual(len(router._ineligible), 1)
+        router.platform = replace(router.platform, deliver=self.fake_deliver)  # the app was fixed
+        router.accept(self.wake("w-2", letter="AA"))
+        router.accept(self.wake("w-3", topic="parser"))
+        self.drain(router)
+        self.assertEqual(self.delivered[1:], [(SID_A, "w-2"), (SID_A, "w-3")])
+
+    def test_the_only_chat_left_ends_as_for_every_other_ineligible_code(self) -> None:
+        self.registry.rows = self.registry.rows[:1]
+        router = self.router(deliver=self.refuses, max_attempts=2, retry_backoff=[0])
+        router.accept(self.wake("w-1", topic="parser"))
+        self.drain(router)
+        receipt = self.done("w-1")
+        self.assertEqual(
+            (receipt["status"], receipt["code"], receipt["delivered"]),
+            ("dead", "no-live-session", False),
+        )
+        self.assertEqual(self.delivered, [(SID_A, "w-1")])
 
 
 del _RouterBase
