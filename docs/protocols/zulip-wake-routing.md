@@ -455,7 +455,9 @@ message.
   own `NEVER_RAN` that says the picked chat can never take a wake (Codex:  `not-interactive-chat`,
   `archived`;  Muse Code:  `session-cwd-gone`, `subagent-session`;  Antigravity:
   `conversation-data-missing`, `conversation-subagent`, `conversation-app-only`;  MiniMax:  `session-not-a-chat`,
-  `session-archived`, `session-cwd-gone`), alongside the router's own `session-subagent`.  A
+  `session-archived`, `session-cwd-gone`), alongside the router's own `session-subagent`
+  and `cli-no-model-selected` (AFC-1071:  the CLI has no model for the chat and refuses before it
+  writes the prompt, which is every Z Code chat on the Mac until AFC-932 is fixed in its app).  A
   code a chat that has just started could also give (MiniMax `session-not-found`, Muse Code
   `no-such-session`) is left out.  The service refuses a declaration outside the module's
   `NEVER_RAN` or one that names a host or route code, the router's shared `HOST_ROUTE_CODES` or
