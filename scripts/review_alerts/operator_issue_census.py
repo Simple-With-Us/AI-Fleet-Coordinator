@@ -16,7 +16,8 @@ Every projection is fail closed.  An unreadable census raises Held (never an emp
 census), a row whose seat or platform does not match the configured maps is dropped, and
 a malformed entry is dropped:  a dropped row can only make the binder hold, never bind.
 None of them is dropped silently:  `dropped` counts the bound issues the last read left out, by
-reason, and `status.json` shows it (`issue_census_dropped`).
+reason, and `status.json` shows it (`issue_census_dropped`).  `row-invalid` counts rows instead:  a
+row that is not a dict, or whose bound_issues is not a list, has no issues to count.
 """
 
 from __future__ import annotations

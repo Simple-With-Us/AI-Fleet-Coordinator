@@ -2634,7 +2634,8 @@ class AlertService:
             "title_bindings": dict(self.title_bindings),
             "skipped_settings": list(self.skipped_settings),
             "targeted_holds": dict(self.targeted_holds),
-            # The bound issues the last issue census left out, by reason (AFC-1078).
+            # The bound issues the last issue census left out, by reason (AFC-1078).  `row-invalid`
+            # counts rows instead:  a row that cannot be read has no issues to count.
             "issue_census_dropped": (
                 {k: n for k, n in sorted(self.issue_census_dropped().items()) if n}
                 if self.issue_census_dropped is not None
