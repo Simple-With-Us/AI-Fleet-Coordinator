@@ -23,19 +23,24 @@ one marked `running` in the index is `busy` and retried;  a sub-agent child in t
 (`task_type = 'subagent_child'`) is refused (`session-subagent`).  A timeout is `unknown`,
 because the turn may have run and nobody can tell.
 
-What a child's exit means.  A resume into a chat does not run the turn itself:  it writes the
-wake into the chat's own transcript, and the open chat takes it from there (a chat that is
-closed shows it when it is opened).  So the child's exit code is not the outcome;  the
-transcript is.  Once the child is gone, a failed exit is checked against the session's own
-store (`_prompt_evidence`):  `sent` when a user turn in the session holds exactly this prompt
-(a hand-over with no proof it was acted on, never a confirmed delivery).  Absence from the
-store, or a store that cannot say, proves nothing about a child that started, so it never makes
-anything retryable.  Exit 0 with no failure signature is `sent`.  Any other end after launch
-without exact evidence is final (`refused`), including one whose output tail carries the
-documented failure signature (typed `model-auth-login-failed`), because that text can be quoted
-and the prompt may have arrived.  Only an end before launch (no binary, a refused spawn, a
-lock, an unreadable index) is `failed` and may be tried again.  The tail is the bounded one the
-shared wake contract names.
+What a child's exit means.  A resume into a chat starts the chat's next turn in a headless child
+of its own session (the 3.19.0 runtime, read December 22, 2026):  the child writes the wake into
+the chat's own transcript first, then runs it.  A child that fails after the prompt is written
+leaves the prompt in that transcript as a turn of its own that ended in error, and the open chat
+does not run it again (read December 23, 2026, in one server chat:  three such prompts, none run
+across a 36-minute idle window), so no receipt says a turn of the chat ran it.  The child's exit
+code is still not the outcome;  the transcript is.  Once the child is gone, a failed exit is
+checked against the session's own store (`_prompt_evidence`):  `sent` when a user turn in the
+session holds exactly this prompt (a hand-over with no proof it was acted on, never a confirmed
+delivery).  Absence from the store, or a store that cannot say, proves nothing about a child
+that started, so it never makes anything retryable.  Exit 0 with no failure signature is `sent`.
+Any other end after launch without exact evidence is final (`refused`), including one whose
+output tail carries the documented failure signature (typed `model-auth-login-failed`), because
+that text can be quoted and the prompt may have arrived.  A CLI startup line (`STARTUP_LINES`)
+is typed, and so booked as never ran, only beside a store that was read and holds no such
+prompt (`_store_answers`), because that line can be quoted too.  Only an end before launch (no
+binary, a refused spawn, a lock, an unreadable index) is `failed` and may be tried again.  The
+tail is the bounded one the shared wake contract names.
 
 The legacy standalone bridge (`~/.local/state/zc-wake`, OPS-1048's first delivery) contends
 on the same per-session lock file during the cutover, so the two paths can never run one
@@ -123,7 +128,9 @@ FAILURE_SIGNATURES = (("project_token_login_failed", "model-auth-login-failed"),
 
 # Diagnostic categories only for an already nonzero child exit. Exact CLI-owned
 # line templates, never arbitrary exception text. Matching a category cannot
-# change delivery certainty, retry eligibility, or a clean-exit classification.
+# change delivery certainty, retry eligibility, or a clean-exit classification
+# here:  which of them the router books as never run is declared once, in
+# NEVER_RAN, with the CLI's own code as the citation.
 CLI_EXIT_CATEGORIES = (
     (r"^Error: Failed to load environment file: [^\r\n]+$", "cli-env-file-load"),
     (r"^Error: ZCode app factory is unavailable\.$", "cli-app-factory-unavailable"),
@@ -140,6 +147,21 @@ CLI_EXIT_CATEGORIES = (
         r"origin=(?:uncaughtException|unhandledRejection)$",
         "cli-process-error",
     ),
+)
+
+#: The CLI's own startup lines above whose only throw sites in the 3.19.0 runtime run before a
+#: prompt is admitted (AFC-932).  A refusal is typed with one only beside a store that was read
+#: and holds no such prompt (`_store_answers`), and the router then books it as never ran
+#: (`NEVER_RAN`):  a line can be quoted by output that ran something (Kody, PR 3257), and
+#: `_prompt_evidence` has no `False`, so a store that cannot say stands beside nothing.
+STARTUP_LINES: frozenset[str] = frozenset(
+    {
+        "cli-no-model-selected",
+        "cli-session-not-persisted",
+        "cli-env-file-load",
+        "cli-app-factory-unavailable",
+        "cli-provider-runtime-unavailable",
+    }
 )
 
 DEFAULTS: Mapping[str, Any] = {
@@ -178,13 +200,37 @@ NEVER_RAN: frozenset[str] = frozenset(
         "unknown-platform",
         "platform-handler-missing",
         "platform-not-installed",
+        # The CLI's own startup lines whose only throw sites in the 3.19.0 runtime run before a
+        # prompt is admitted (`STARTUP_LINES`):  `prepareInput` throws `Select a model before
+        # sending a message` before `submitPrompt` calls `admitPrompt`;  the environment file,
+        # the app factory and the Provider Registry runtime are checked before the app that
+        # would take the prompt exists;  a session that is neither active nor persisted has
+        # nothing to write to.  A refusal carries one only beside a store that was read and holds
+        # no such prompt, and then takes the router's never-ran path as the module's other such
+        # codes do (`wake_router`, Turns):  a turn's riders go back with nothing used
+        # (`test_zcode_startup_refusals`).  Left out on purpose:  `cli-session-not-found` (its
+        # line has other throw sites in the CLI, so a match cannot place it before the prompt),
+        # `cli-process-error` (anywhere in a run), and `model-auth-login-failed` (measured:  the
+        # prompt is in the transcript before the mint fails).
+        *STARTUP_LINES,
         WR.RELEASED,
     }
 )
 #: AFC-977:  this platform's own codes about the host, its install or the request, never about
-#: the chat (wake_service, HOST_CODES).
+#: the chat (wake_service, HOST_CODES).  Three of the startup codes are the host's:  its
+#: environment file, its app and its Provider Registry.  `cli-no-model-selected` is not here:
+#: it is not a host code and this module declares no `TARGET_INELIGIBLE` for it, so the
+#: router does not pick the wake again for another chat:  it ends where it was picked.
 HOST_CODES: frozenset[str] = frozenset(
-    {"zcode-not-found", "request-too-large", "request-too-complex", "secret-field"}
+    {
+        "zcode-not-found",
+        "request-too-large",
+        "request-too-complex",
+        "secret-field",
+        "cli-env-file-load",
+        "cli-app-factory-unavailable",
+        "cli-provider-runtime-unavailable",
+    }
 )
 
 WAKE_TEXT = (
@@ -575,6 +621,42 @@ def _prompt_evidence(
         conn.close()
 
 
+def _store_answers(env: Mapping[str, str]) -> bool:
+    """Did the session store's two evidence tables answer a read?  `True` only when both did.
+
+    The other half of a never-ran booking for a typed startup line (`STARTUP_LINES`):
+    `_prompt_evidence` answers `None` both for a store without the prompt and for a store that
+    cannot say, so on its own it cannot tell a silent store from a missing one.  Read only, and
+    bounded:  no row is visited.  The probe is the evidence read's own shape with `LIMIT 0`
+    (the `part` select it orders by `time_created`, and the `message` lookup by id and
+    session), so every name that read needs is resolved when the statement is prepared, and
+    nothing is read whatever indexes the store has.  A table that exists but lacks a column that
+    read needs does not answer:  it stands beside nothing, like a store that cannot be read at
+    all."""
+    if not cli_db_path(env).is_file():
+        return False
+    try:
+        conn = sqlite3.connect(
+            "file:" + urllib.parse.quote(str(cli_db_path(env))) + "?mode=ro", uri=True, timeout=2.0
+        )
+    except (OSError, sqlite3.Error):
+        return False
+    try:
+        conn.execute(
+            "SELECT message_id, data FROM part WHERE session_id = ? "
+            "ORDER BY time_created DESC, id DESC LIMIT 0",
+            ("",),
+        ).fetchall()
+        conn.execute(
+            "SELECT data FROM message WHERE id = ? AND session_id = ? LIMIT 0", ("", "")
+        ).fetchall()
+    except sqlite3.Error:
+        return False
+    finally:
+        conn.close()
+    return True
+
+
 def exclude_non_interactive(
     env: Mapping[str, str],
     local_host: str,
@@ -872,9 +954,11 @@ def _deliver_prompt(
                 return WR.Delivery("sent", "resume", ack="unknown", note="zcode-exit-0")
 
             # The child did not end well.  Its exit is not the outcome:  a resume writes the
-            # wake into the chat's own transcript and the open chat runs it from there, so the
-            # first question is whether the prompt reached that transcript at all.
-            code = failure or "resume-exit-%d" % returncode
+            # wake into the chat's own transcript before its turn runs, and a child that fails
+            # after that leaves the prompt there, so the first question is whether the prompt
+            # reached that transcript at all.
+            plain_exit = "resume-exit-%d" % returncode
+            code = failure or plain_exit
             if _prompt_evidence(env, session_id, prompt, evidence_ids):
                 # Exact transport evidence:  the prompt is in the session as a user turn.
                 # Nothing proves the chat acted on it, so this is never a confirmed delivery,
@@ -887,6 +971,16 @@ def _deliver_prompt(
             # signature can be ordinary quoted text.  Nothing after launch is tried again:  the
             # end is refused (a typed code when the output named one), never failed.  Only a
             # try that never launched returned `failed` above.
+            if failure in STARTUP_LINES and not _store_answers(env):
+                # The startup line is not booked as never ran on its own:  output can quote it,
+                # and only a store that was read and holds no such prompt stands beside it.  The
+                # line stays in the note;  the code is the plain exit, which is never `never_ran`.
+                return WR.Delivery(
+                    "refused",
+                    "resume",
+                    code=plain_exit,
+                    note="cli-line-not-booked:" + failure,
+                )
             return WR.Delivery(
                 "refused",
                 "resume",

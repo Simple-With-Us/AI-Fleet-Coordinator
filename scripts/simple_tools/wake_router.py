@@ -436,9 +436,9 @@ MAX_REJECTED_TARGETS = 64
 REJECTED_TARGET_CODES = frozenset({"session-subagent"})
 #: The platform's CLI said it has no model to run this chat with (AFC-932:  a Z Code chat on the Mac,
 #: whose stored selection a headless resume does not load).  The code names the cause and proves
-#: nothing about the wake that met it:  the Z Code adapter reads it from the child's whole output,
-#: which can quote the line, and a store it cannot read answers the same as a prompt that is not
-#: there.
+#: nothing about the wake that met it on its own:  the Z Code adapter reads it from the child's
+#: whole output, which can quote the line, and books it as never ran only beside a store it could
+#: read that holds no such prompt (`zcode_wake._store_answers`).
 NO_MODEL_SELECTED = "cli-no-model-selected"
 #: The refusals that make later inferred wakes skip the chat, each with how long (AFC-1071).  The
 #: refused wake itself is never moved for one, because it may have run, and no platform can declare

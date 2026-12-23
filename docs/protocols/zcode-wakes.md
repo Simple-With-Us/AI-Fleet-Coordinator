@@ -226,6 +226,72 @@ key problem, and not a lost wake:  the wake reached the router and the router r
 The receipt now names the cause (`cli-no-model-selected`) instead of the content-free
 `cli-unmapped:error-line`.
 
+Read again on Dec 22, 2026 from the installed runtime's own code (release 3.19.0), which the
+router ledger agrees with: every Mac resume that reached the CLI since Nov 30 ended on this
+line (37), the 88 before them carry no cause, and no server receipt ever has.
+
+- The runtime config resolves no model for a resume.  A resume without a requested selection
+  gets nothing from it, and the configured default is read for a new session only, so the holder
+  a prompt is checked against starts empty.
+- A resume fills that holder from the chat's own stored selection, and only when the provider
+  registry of that headless process accepts it (`restorePersistedModelSelection`).  A store read
+  that throws logs `session.model_selection.restore_failed`.  A stored provider or model the
+  registry refuses logs `session.model_selection.restore_unbound` with the `modelId`, the
+  `providerId` and a `validationCode`, and the holder stays empty.  A chat with no stored
+  selection logs neither and leaves it empty as well.
+- The prompt is then refused before it is admitted: `Select a model before sending a message`
+  is thrown in `prepareInput`, ahead of the call that admits the prompt, so nothing reaches the
+  chat.
+- The headless command has no model option and no model environment variable (the option list of
+  CLI 0.17.3), so the adapter cannot supply one.
+
+Read over ssh on Dec 22, 2026, on the owner's standing permission for that host and with nothing
+changed there:  the CLI's own log, printing only each event's time, name, model, provider and
+validation code, and the store files by name, size and cipher class, never a value.
+
+- The Mac's log holds seven `restore_unbound` lines and they are all the same:
+  `provider-not-found` for `account:zai-individual-coding-plan`, the coding plan provider the
+  chat has stored.  So the headless process on the Mac has no account provider in its registry
+  at all.
+- The runtime builds that provider from its credential store:  it is entitled only when the
+  store holds the account identity (`account-provider:<id>:identity`) and a token for it, the
+  OAuth access token unless the source is a manual key.
+- The child the router starts reads another store, and could not open the right one either.
+  It runs with the home folder as its data folder, so it reads `~/.zcode/v2/credentials.json`,
+  a copy last written Nov 2 in the first cipher's form and holding no account identity, while
+  the desktop app keeps its live data folder elsewhere (the deployment already names the app's
+  tasks index for the same reason).  The live store's entries are encrypted with a key the
+  runtime keeps in the login Keychain (every entry `enc:v2:os:`, the source pinned in
+  `credential-source`), and a process started over ssh cannot use it:  macOS starts that
+  process in the Background launch session, and the keychain answers `User interaction is not
+  allowed`.
+- The runtime's own error text names what a headless host needs:  Secret Service,
+  `ZCODE_CREDENTIAL_SECRET`, or a readable `ZCODE_CREDENTIAL_SECRET_FILE`.  The server has the
+  last form (its entries are `enc:v2:env:`, keyed by `credential-secret`, which is why a server
+  resume gets as far as the login exchange);  the Mac has none of them for a Background session.
+- The ssh session can address the owner's GUI launch domain (`launchctl print gui/<uid>`
+  answers), so a job started in the login session, where that keychain is unlocked, is
+  reachable from the route that runs today.
+
+So the Mac refusal is two things, not one:  the data folder the headless child is given, and
+the session it is started in.  Both are outside this module's settings today, and what
+would make a Mac resume run is the owner's decision:  (a) start the resume inside the login
+session and give it the app's data folder, which needs a new job on the Mac and may need one
+keychain approval at the Mac;  (b) give the headless child a login of its own through the two
+variables the runtime names, which the vendor's token defect (next section) then limits as it
+limits the server;  or (c) keep the ZC chats that must be wakeable on the server.  Until
+then an unaddressed wake must not be picked for a Mac chat (AFC-1071).
+
+The receipt for such a refusal says the wake never ran, and only beside a store that was read
+and holds no such prompt: `cli-no-model-selected` is one of the module's `NEVER_RAN` codes
+(`STARTUP_LINES`), and the adapter types it only when that store answered (`_store_answers`).
+It is not a host code and this module declares no `TARGET_INELIGIBLE` for it, so the router
+does not pick the refused wake again for another chat:  it ends where it was picked,
+booked `dead` with `delivered: false`.  What the router does for the wakes that come after
+is its own rule (AFC-1071) and not this module's:  only the steps that infer a chat skip one
+that answered it, for a day.  A wake that names the chat, or that was assigned to it, still
+goes there, and a wake the chat takes ends the skip at once.
+
 ## What the module guarantees
 
 The delivery contract is the one the sibling platforms use, with the parts that are ZCode's own
@@ -245,19 +311,31 @@ made explicit.
   router's own sentence.
 - A workspace path that begins with a dash is refused (`invalid-workspace`), so it can never be
   read as an option by the CLI.
-- The outcomes of a resume are kept apart, and the chat's own transcript decides them.  A resume does not run the turn: it writes the wake's prompt into the chat's transcript (the
-  session's input history or its messages in `~/.zcode/cli/db/db.sqlite`), and the open chat
-  takes it from there.  So once the child is gone the store is asked, by the wake id, whether the prompt is
-  there.  A timeout is `unknown`: the turn may have run, so the wake is neither recorded as delivered
-  nor retried, and the receipt keeps it visible.  A prompt that is in the transcript is `sent` with an unconfirmed
-  acknowledgement however the child ended (its note says `zcode-prompt-persisted` and why the
-  child did not end well), and it is never repeated: a second prompt would be a second turn.  A
-  prompt that is in neither table is `failed`, because no turn started from it and the router's
-  bounded retry may run it again.  When the store cannot say (unreadable, or a runtime without those
-  tables) the exit decides as it used to: a turn that fails before any model response (the
-  runtime's own documented `project_token_login_failed`) is `failed` even when the process
-  exits 0, an exit 0 with nothing to show is `sent`, and any other exit is final (`refused`).  The
-  receipt never claims a confirmed delivery for a resume.
+- The outcomes of a resume are kept apart, and the chat's own transcript decides them.  A resume
+  starts the chat's next turn in a headless child of its own session:  the child writes the wake
+  into the chat's transcript first, then runs it.  A child that fails after the prompt is
+  written leaves the prompt there as a turn of its own that ended in error, and the open chat
+  does not run it again (read December 23, 2026, in one server chat:  three such prompts, none
+  run across a 36-minute idle window), so no receipt says a turn of the chat ran it.  So once
+  the child is gone the store is asked, by the wake id, whether the prompt is there.  A timeout
+  is `unknown`: the turn may have run, so the wake is neither recorded as delivered nor retried,
+  and the receipt keeps it visible.  A prompt that is in the transcript is `sent` with an
+  unconfirmed acknowledgement however the child ended (its note says `zcode-prompt-persisted` and
+  why the child did not end well), and it is never repeated: a second prompt would be a second
+  turn.  A prompt that is in neither table is `refused`, never `failed`: the child started, so
+  nobody can prove the prompt did not reach the session, and the wake is not repeated for the
+  same reason.  Its code is the CLI's own line when the output named one, else `resume-exit-<n>`.  
+  The router books such a refusal as never run (`delivered: false`) for the five startup lines
+  the runtime throws before a prompt is admitted (`STARTUP_LINES`, in `NEVER_RAN`:
+  `cli-no-model-selected`, `cli-session-not-persisted`, `cli-env-file-load`,
+  `cli-app-factory-unavailable` and `cli-provider-runtime-unavailable`), and only beside a store
+  that was read and holds no such prompt (`_store_answers`): the line can be quoted by output
+  that ran something, and a store that cannot say stands beside nothing.  Beside such a
+  store the refusal keeps the plain exit, and its note says `cli-line-not-booked` with the line.  
+  Every other refusal after launch keeps `delivered: null`, the login failure among them, because
+  its prompt may sit in the session in a form the store read does not match.  An exit 0 with
+  no failure line is `sent` whatever the store says.  The receipt never claims a confirmed
+  delivery for a resume.
 - A review alert (the review service's own credential scope, with or without a Zulip message) is
   delivered by the same resume, behind the same checks as every other wake (AFC-1071).  From the
   day the static review bridge was removed (December 3, 2026) it was refused as
@@ -315,10 +393,11 @@ seat's own per-seat file is `~/.local/state/wake-router/zc/config.json`.
 
 What is still open is the seat's model credential for the headless leg on the server.  The headless run asks the Z.AI project-access token for the `zai` family, and the answer is
 `project_token_login_failed` (stage `resolve`), so the headless turn fails before any model
-response and the child exits 1.  The wake is delivered all the same when the prompt reaches the chat's transcript: an open
-chat runs it from there, and the receipt records the hand-over (`sent`, note
-`zcode-prompt-persisted:model-auth-login-failed`).  A closed chat has nothing to run the prompt; what it does with the prompt when it is opened
-has not been checked.
+response and the child exits 1.  When the prompt reaches the chat's transcript the receipt
+records the hand-over (`sent`, note `zcode-prompt-persisted:model-auth-login-failed`), and that
+is all it records:  read on Dec 23, 2026, the open chat does not run the prompt from there.
+Each such prompt is the child's own turn in the store, closed as an error within a second, and
+nothing starts it later, whether the chat is open or closed.
 
 A fresh sign-in is not the fix.  The owner signed in on the server on Nov 18, 2026, twice, and the mint failed the same way
 after each one, on releases 3.17.2 and 3.19.0 alike, while interactive chats kept working on
@@ -326,6 +405,44 @@ the token the running app already held.  The defect is in the zcode runtime's p
 vendor's to fix.  Do not ask the owner to sign in again for it.  The older note about a dead MiniMax key in the desktop's provider order no longer
 describes what the headless run does:  the run asks the Z.AI account, and it never gets as far
 as a model.
+
+Measured again on Dec 22, 2026, from the router's ledger for this seat (742 receipts) and the
+CLI's own log (`~/.zcode/cli/log/`): the headless leg has run in two windows and failed at the
+mint in three.
+
+- Ran: Nov 25 to 26 (42 receipts `zcode-exit-0`) and Nov 30 to Dec 3 (9 `zcode-exit-0`, 15
+  `resume-timeout`, turns that ran past the router's 15 minutes).
+- Failed at the mint: Nov 27 to 29 (43) and from Dec 4 on (18 to Dec 17, and three probes by hand
+  on Dec 22), every one `zcode-prompt-persisted:model-auth-login-failed`.
+- No file under `~/.zcode` changed between Dec 3 and 5, so the Dec 4 break is not a local edit.
+- The CLI's log for the Dec 17 child shows the order: the chat's model is restored (GLM-5.4 on
+  the coding plan), the prompt is written, and the turn ends with
+  `CodingPlanApiKeyError: project_token_login_failed`.  The CLI raises that when the Z.AI login
+  exchange answers with a code other than 0 or 200, returns no access token, hands back one that
+  is already expired, or cannot be reached, and its receipt never says which.  The same account
+  served the interactive chats throughout.
+- The account's own limit failed turns that week too: 15 `model_rate_limited` turn failures on
+  four chats and their subagents from 10:51 PM on Dec 16 to 5:46 PM on Dec 17, each a usage or
+  request limit on the coding plan every server chat shares.
+
+So the mint is broken for days at a time, not for good, and the note above still holds: a fresh
+sign-in is not asked for.  The CLI has no command that reports the sign-in's state (`doctor`
+reports packaging only), so which answer the exchange gives is the vendor's to read.
+
+What the installed runtime does at that mint, read on Dec 23, 2026 (release 3.19.0,
+`createCodingPlanApiKeyResolver`):  for the `zai` family it posts the stored access token
+(`oauth:zai:access_token`) to `https://api.z.ai/api/auth/z/login` again on every resolve, uses
+the token that call returns as the login token, and reports every failure of that call under the
+one code:  an answer whose code is not 0 or 200, no access token in it, one already expired,
+or an exchange that could not be reached.  The refresh token stored beside it
+(`oauth:zai:refresh_token`) is not read on that path.  So the code by itself does not say the
+stored token expired.  A reading of the 4.2.0 source by Claude HH.3.S's worker (Dec 23, 2026)
+finds no second exchange there, and 4.0.0 still has it, which fits the report on the vendor's
+issue that 4.0.0 still fails.  That makes the old CLI, which exchanges the token a second
+time, the likely cause, in place of an expired token.  It is not proven:  nothing has been
+run on a newer release, and the two windows in which the headless leg ran are not explained by
+it.  Claude HH.3.S asked the owner that day to update the app and to reinstall its remote
+service on the server;  that is the test.
 
 The retired bridge's own switch was a different file on a different path:
 `~/.local/state/zc-wake/config.json` carried `delivery_enabled` for the bridge only, and the
