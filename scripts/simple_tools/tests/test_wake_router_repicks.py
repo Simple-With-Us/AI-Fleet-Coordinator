@@ -437,6 +437,7 @@ class NoModelSelected(_RouterBase):
             target_ineligible=declared,
         )
         self.assertEqual(router.target_ineligible, WR.REJECTED_TARGET_CODES | {"archived"})
+        self.assertIsInstance(router.target_ineligible, frozenset)
         self.send(router, "w-1", topic="parser")
         self.ended("w-1", False)
         self.assertEqual(self.delivered, [(SID_A, "w-1")])

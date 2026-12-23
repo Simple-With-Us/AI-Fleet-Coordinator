@@ -2788,9 +2788,9 @@ class Router:
         # checks).  An unaddressed wake refused with one is picked again at once.
         # A code that only skips a chat never moves the wake it refused, whoever declares it
         # (SKIPPED_TARGET_SECONDS).
-        self.target_ineligible = (
-            REJECTED_TARGET_CODES | frozenset(target_ineligible)
-        ) - SKIPPED_TARGET_SECONDS.keys()
+        self.target_ineligible = (REJECTED_TARGET_CODES | frozenset(target_ineligible)).difference(
+            SKIPPED_TARGET_SECONDS
+        )
         # The `busy` codes that say the chat holds a turn or a prompt right now (AFC-977):  the
         # shared ones and the platform's own (its module's OCCUPIED and PARKED, which wake_service
         # checks).  Occupied codes and outages pause a wake's age;  a parked wake is never moved.
