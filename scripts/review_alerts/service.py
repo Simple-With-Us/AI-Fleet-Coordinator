@@ -806,6 +806,15 @@ class AlertService:
                     continue
                 if (repo, number) in self.mention_this_cycle:
                     counts["mention_fallback"] += 1
+                # Binding can take a while (a registry resolve, a bind write, a title
+                # census), so the snapshot above may already be superseded:  read the
+                # PR again, and let the scan's head and the check runs read from it be
+                # the freshest this cycle can name.
+                try:
+                    pr = self.gh.pull(repo, number)
+                except github_read.GithubReadError:
+                    counts["read_errors"] += 1
+                    continue
             self._scan_owner(row, counts, pr)
         issue_owners = None
         if self.issue_owner_provider is not None:
@@ -1778,9 +1787,16 @@ class AlertService:
             return counts
         if self.origin_binder is not None:
             try:
-                origin = self.origin_binder(repo, number)
-                self.origins_this_cycle[(repo, number)] = origin
-                self.bound_this_cycle.add((repo, number))
+                pr = self.gh.pull(repo, number)
+            except github_read.GithubReadError:
+                # A binding read failure is raised back unconsumed, like the census
+                # and binding reads above:  the hint is retried, never dropped.
+                raise RetryHint("GithubReadError")
+            try:
+                # The poll cycle's one binding contract (AFC-1078):  the claim, else
+                # the title, else the Side-Chats mention.  Binding a hint through
+                # `origin_binder` alone held every PR its title names.
+                self._bind_origin(owner, pr)
             except Exception as exc:  # noqa: BLE001 - a bind failure holds, never guesses
                 self._targeted_hold(repo, number, type(exc).__name__)
                 counts["held"] += 1
