@@ -64,8 +64,11 @@ class ReportNameRefusalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             client = Client(*([reply] if reply else []))
             relay = Relay(
-                SeatPolicy(SEATS), client, AuditLog(os.path.join(td, "audit.jsonl")),
-                app_minter=Minter(), workflow_verbs_enabled=True,
+                SeatPolicy(SEATS),
+                client,
+                AuditLog(os.path.join(td, "audit.jsonl")),
+                app_minter=Minter(),
+                workflow_verbs_enabled=True,
             )
             result = relay.handle(TOKEN, action, args)
             return result, client
@@ -97,8 +100,16 @@ class ReportNameRefusalTests(unittest.TestCase):
         self.assertFalse(hasattr(ReportNameRefused("x"), "expected_report_name"))
 
     def test_own_name_still_works(self):
-        row = {"id": 7, "head_sha": SHA, "name": APP + "/report", "status": "completed", "conclusion": "success"}
-        (status, payload), client = self._handle("wf_check_create", check_args(APP + "/report"), row)
+        row = {
+            "id": 7,
+            "head_sha": SHA,
+            "name": APP + "/report",
+            "status": "completed",
+            "conclusion": "success",
+        }
+        (status, payload), client = self._handle(
+            "wf_check_create", check_args(APP + "/report"), row
+        )
         self.assertEqual(status, 200, payload)
         self.assertNotIn("expected_report_name", payload)
         self.assertEqual(len(client.calls), 1)
@@ -106,7 +117,9 @@ class ReportNameRefusalTests(unittest.TestCase):
     def test_another_refusal_stays_generic(self):
         with tempfile.TemporaryDirectory() as td:
             relay = Relay(
-                SeatPolicy(SEATS), Client(), AuditLog(os.path.join(td, "audit.jsonl")),
+                SeatPolicy(SEATS),
+                Client(),
+                AuditLog(os.path.join(td, "audit.jsonl")),
                 workflow_verbs_enabled=True,
             )
 
@@ -124,7 +137,9 @@ class ReportNameRefusalTests(unittest.TestCase):
         for exc in (Refused("x"), Refused("check name must be own App report namespace")):
             with tempfile.TemporaryDirectory() as td:
                 relay = Relay(
-                    SeatPolicy(SEATS), Client(), AuditLog(os.path.join(td, "audit.jsonl")),
+                    SeatPolicy(SEATS),
+                    Client(),
+                    AuditLog(os.path.join(td, "audit.jsonl")),
                     workflow_verbs_enabled=True,
                 )
 
@@ -143,8 +158,11 @@ class ReportNameRefusalTests(unittest.TestCase):
         entry["app_slug"] = slug
         with tempfile.TemporaryDirectory() as td:
             relay = Relay(
-                SeatPolicy(json.dumps({slug: entry})), Client(), AuditLog(os.path.join(td, "audit.jsonl")),
-                app_minter=Minter(), workflow_verbs_enabled=True,
+                SeatPolicy(json.dumps({slug: entry})),
+                Client(),
+                AuditLog(os.path.join(td, "audit.jsonl")),
+                app_minter=Minter(),
+                workflow_verbs_enabled=True,
             )
             status, payload = relay.handle(TOKEN, "wf_check_create", check_args(OTHER))
         self.assertEqual(status, 400)
