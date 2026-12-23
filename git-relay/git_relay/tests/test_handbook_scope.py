@@ -10,7 +10,7 @@ from git_relay import handbook_scope as s
 from git_relay.audit import AuditLog
 from git_relay.github_client import RelayGitHubError
 from git_relay.policy import PolicyError, SeatPolicy
-from git_relay.server import Relay
+from git_relay.server import Relay, _validate_args
 from git_relay.workflow_verbs import WorkflowVerbs
 
 MAIN, STAGE, HEAD, NEW, MAIN_TREE, STAGE_TREE, FINAL_TREE, BLOB = (str(i) * 40 for i in range(1, 9))
@@ -143,14 +143,27 @@ class ScopeTests(unittest.TestCase):
                 },
             ),
             ("edit_pr", {"number": 7, "title": "Mirror"}),
+            (
+                "comment_pr",
+                {
+                    "number": 7,
+                    "body": (
+                        f"@kody start-review\n[{s.IDENTITY}]\nReview the handbook mirror head {HEAD}.\u00a0 "
+                        "The sync job asks once per mirror pull request."
+                    ),
+                },
+            ),
             ("wf_pr_close", {"number": 7, "expected_head_sha": HEAD, "expected_base_ref": s.BASE}),
             ("wf_merge_guarded", {"number": 7, "expected_head_sha": HEAD, "method": "squash"}),
         ]
         for action, args in valid:
             with self.subTest(action=action):
                 self.assertTrue(s.args_allowed(action, args))
+                payload = {"repo": s.TARGET, **args}
                 if action in SeatPolicy.WORKFLOW_ACTIONS:
-                    WorkflowVerbs.check_shape(action, {"repo": s.TARGET, **args}, s.TARGET)
+                    WorkflowVerbs.check_shape(action, payload, s.TARGET)
+                else:
+                    self.assertEqual(_validate_args(action, payload), payload)
                 self.proof.check(action, args)
 
     def test_unverifiable_or_wider_git_objects_refuse(self):
