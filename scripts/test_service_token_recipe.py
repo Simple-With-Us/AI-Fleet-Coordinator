@@ -57,7 +57,6 @@ METADATA = {
     "verifiedAt": "2026-11-02T00:00:00Z",
     "evidence": "Synthetic positive read",
     "secureStorageReference": "Fixture store reference",
-    "allConsumers": "fixture consumer script",
 }
 
 STUB = r"""
@@ -114,8 +113,9 @@ export async function api(path, init = {}) {
   if (!match) throw new Error('unexpected fixture read range');
   const row = [...state.rows[Number(match[1]) - 2]];
   if (state.mode === 'readback_mismatch') row[0] = 'different fixture row';
+  state.trimmed = 0;
   if (state.mode === 'trim_readback') {
-    while (row[row.length - 1] === '') row.pop();
+    while (row[row.length - 1] === '') { row.pop(); state.trimmed += 1; }
   }
   state.readbackSeen = true;
   if (state.mode === 'duplicate_after_readback' && !state.duplicateInjected) {
@@ -351,6 +351,7 @@ class ServiceTokenRecipeTests(unittest.TestCase):
         result = fixture.run()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(fixture.marker.read_text())["outcome"], "ok")
+        self.assertGreaterEqual(fixture.state()["trimmed"], 1)  # the sheet cut the row short
         self.assertEqual(fixture.state()["rows"], [expected_row(fixture.metadata)])
 
     def test_thrown_append_without_visible_commit_also_blocks_replay(self) -> None:
@@ -571,7 +572,11 @@ class ServiceTokenRecipeTests(unittest.TestCase):
                 self.assert_no_mutation(fixture)
 
     def test_the_twentieth_column_carries_all_consumers(self) -> None:
+        # Filled here and not in the shared fixture: a filled last cell leaves the readback-trim
+        # test a full row and nothing to trim (Kody, PR 3266).
         fixture = self.fixture()
+        fixture.metadata["allConsumers"] = "fixture consumer script"
+        fixture.write_metadata()
         result = fixture.run()
         self.assertEqual(result.returncode, 0, result.stderr)
         row = fixture.state()["rows"][0]
@@ -580,12 +585,10 @@ class ServiceTokenRecipeTests(unittest.TestCase):
             row[HEADERS.index("All consumers (apps, scripts, machines; comma-separated)")],
             "fixture consumer script",
         )
-        fixture = self.fixture()
-        del fixture.metadata["allConsumers"]
-        fixture.write_metadata()
+        fixture = self.fixture()  # the shared fixture omits it: an empty cell
         result = fixture.run()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(fixture.state()["rows"][0][-1], "")  # omitted:  an empty cell
+        self.assertEqual(fixture.state()["rows"][0][-1], "")
 
     def test_stable_content_collision_never_appends_a_different_id(self) -> None:
         fixture = self.fixture()
