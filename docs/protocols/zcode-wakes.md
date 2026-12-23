@@ -258,6 +258,13 @@ made explicit.
   runtime's own documented `project_token_login_failed`) is `failed` even when the process
   exits 0, an exit 0 with nothing to show is `sent`, and any other exit is final (`refused`).  The
   receipt never claims a confirmed delivery for a resume.
+- A review alert (the review service's own credential scope, with or without a Zulip message) is
+  delivered by the same resume, behind the same checks as every other wake (AFC-1071).  From the
+  day the static review bridge was removed (December 3, 2026) it was refused as
+  `review-bridge-removed`, because the findings also came as an ordinary Zulip wake.  Since AFC-976
+  a review alert is not posted to Zulip, so that refusal left it no way to a Z Code chat.  An alert
+  goes in a turn of its own.  A chat on the Mac takes one once the Mac runs this version, and then
+  meets the same headless-resume fault as any other wake there (AFC-932).
 - The turn never outlives its delivery.  The module keeps the child handle and stops and
   reaps it on every path, including a timeout and an interruption, so a turn can never keep
   running behind a session lock the delivery already holds.

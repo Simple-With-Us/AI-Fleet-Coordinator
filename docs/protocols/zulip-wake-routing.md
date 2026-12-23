@@ -185,6 +185,11 @@ longer records such a try as delivered and confirmed.
   cannot be read all leave the delivery as the platform had it.
 - The code is one of `reply-auth-failed`, `reply-rate-limited` and `reply-api-error`.  A code is
   all that is kept, never the reply's text and never a child's output.
+- A resume that ends before it reaches the chat's record has no reply to read.  It keeps
+  `resume-exit-N`, and its note is a fixed word for the CLI's own stderr line
+  (`claude_wake.CHILD_ERRORS`:  `no-conversation`, `bad-session-argument`, `unknown-option`), or
+  `cli-error-unmapped` for an error line it does not know.  The line itself is read in memory, one
+  at a time, and is never kept (`wake_router.ChildStderr`, shared with Antigravity).
 - The retry is the router's ordinary counted one: the same backoff (`WAKE_ROUTER_RETRY_BACKOFF`),
   the same cap (`WAKE_ROUTER_MAX_ATTEMPTS`) and the same chat.  A wake that still fails at the cap
   ends `dead` with the reply's code and `delivered` false.
@@ -426,8 +431,14 @@ message.
   age passes the limit, whatever the head is waiting on.
 - The busy wait grows:  `WAKE_ROUTER_BUSY_RETRY_SECONDS` after the first busy answer, doubling
   with each answer of the same code in a row, up to three minutes, so a chat that lets go gets
-  its wake within three minutes;  a different answer starts the wait over.  An outage keeps its
-  own wait.
+  its wake within three minutes;  a different answer starts the wait over.  An outage keeps its
+  own wait, which grows with the outages in a row:  any other answer starts it over.
+- The router's own registry reads (AFC-1071):  at most `REGISTRY_SLOTS` (four) are open at once for
+  the whole process, every seat together.  The registry's front door serves eight connections and
+  closes one more without an answer, which reads as `registry-unavailable`, and a start wakes every
+  worker of every seat in the same instant.  A read that gets no slot inside its own timeout is
+  never sent and answers the same outage.  No wake was lost to such a burst, because an outage
+  spends no attempt and no age;  it was only held back, for up to 15 minutes.
 - Replay:  a router whose settings are not confirmed yet replays its pending wakes but neither
   delivers nor ages them out;  they wait as `settings-unconfirmed` until a read works, so a
   restart in an Infisical outage never closes a wake by a limit nobody has read.  A wake found in
@@ -441,7 +452,7 @@ message.
 - Ineligible targets:  each platform module may declare `TARGET_INELIGIBLE`, the subset of its
   own `NEVER_RAN` that says the picked chat can never take a wake (Codex:  `not-interactive-chat`,
   `archived`;  Muse Code:  `session-cwd-gone`, `subagent-session`;  Antigravity:
-  `conversation-data-missing`, `conversation-subagent`;  MiniMax:  `session-not-a-chat`,
+  `conversation-data-missing`, `conversation-subagent`, `conversation-app-only`;  MiniMax:  `session-not-a-chat`,
   `session-archived`, `session-cwd-gone`), alongside the router's own `session-subagent`.  A
   code a chat that has just started could also give (MiniMax `session-not-found`, Muse Code
   `no-such-session`) is left out.  The service refuses a declaration outside the module's

@@ -877,5 +877,82 @@ class TasksIndexConfigTests(Base):
         self.assertEqual(answer["delivery"]["outcome"], "sent")
 
 
+class ReviewAlertTests(Base):
+    """AFC-1071:  a review alert reaches the chat that opened the pull request by the same resume,
+    behind the same checks, as every other wake.  There is no other route for one since AFC-976
+    took review alerts out of Zulip."""
+
+    HEAD = "0123456789abcdef0123456789abcdef01234567"
+
+    def alert(self, **over) -> WR.Wake:
+        base = {
+            "wake_id": "ra-0123456789abcdef",
+            "seat": "ZC",
+            "message_id": 0,
+            "channel": "review-alerts",
+            "topic": "words the producer wrote",
+            "required_session": SID,
+            "require_letter": "BB",
+            "require_generation": 3,
+            "require_pr": "Fixture-Org/Fixture-Repo#7",
+            "credential_scope": WR.REVIEW_ALERT_SCOPE,
+            "alert_kind": "ci_failed",
+            "alert_head": self.HEAD,
+        }
+        return WR.Wake(**{**base, **over})
+
+    def deliver(self, wake=None, session_id=SID):
+        return zcode_wake.deliver_local(
+            self.env,
+            {"workspace": str(self.workspace), "local_host": "server"},
+            session_id,
+            wake or self.alert(),
+            runner=self._runner(),
+        )
+
+    def test_the_owning_chat_gets_the_routers_own_text(self):
+        wake = self.alert()
+        delivery = self.deliver(wake)
+        self.assertEqual((delivery.outcome, delivery.note), ("sent", "zcode-exit-0"))
+        argv = self.calls[0]
+        self.assertEqual(argv[argv.index("--resume") + 1], SID)
+        self.assertEqual(argv[-1], "[ZC wake] " + WR.direct_text(wake))
+        self.assertIn("Fixture-Org/Fixture-Repo#7", argv[-1])
+        self.assertNotIn("the producer wrote", argv[-1])
+
+    def test_an_alert_that_has_a_zulip_message_keeps_its_pointer(self):
+        delivery = self.deliver(self.alert(message_id=42, alert_kind="", alert_head=""))
+        self.assertEqual(delivery.outcome, "sent")
+        self.assertIn("message_id 42", self.calls[0][-1])
+
+    def test_every_check_of_an_ordinary_wake_still_comes_first(self):
+        con = sqlite3.connect(self.index)
+        con.execute("UPDATE tasks SET task_status = 'running' WHERE task_id = ?", (SID,))
+        con.commit()
+        con.close()
+        self.assertEqual(self.deliver().code, "session-busy")
+        self._session_directory(SID_OTHER, str(self.tmp))
+        self.assertEqual(self.deliver(session_id=SID_OTHER).code, "workspace-mismatch")
+        self.assertEqual(self.deliver(session_id=SID_SUB).code, "session-not-found")
+        self.assertEqual(self.calls, [])
+
+    def test_an_alert_is_a_turn_of_its_own(self):
+        target = WR.Target(session_id=SID, letter="BB", host="server", generation=3)
+        config = {"workspace": str(self.workspace), "local_host": "server"}
+        turn = zcode_wake.deliver_turn_local(
+            self.env, config, target, self.alert(), (), "t-" + "0" * 16, runner=self._runner()
+        )
+        self.assertEqual((turn.delivery.outcome, turn.carried), ("sent", ()))
+        rider = WR.Wake(wake_id="w2-abcdef", seat="ZC", message_id=2)
+        refused = zcode_wake.deliver_turn_local(
+            self.env, config, target, self.alert(), (rider,), "t-" + "0" * 16, runner=self._runner()
+        )
+        self.assertEqual(refused.delivery.code, "review-riders-refused")
+        self.assertEqual(len(self.calls), 1)
+
+    def test_an_older_macs_refusal_still_says_nothing_ran(self):
+        self.assertIn("review-bridge-removed", zcode_wake.NEVER_RAN)
+
+
 if __name__ == "__main__":
     unittest.main()
