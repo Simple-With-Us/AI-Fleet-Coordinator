@@ -175,7 +175,7 @@ class TitleHarness(unittest.TestCase):
             owner_provider=lambda: [dict(r) for r in rows],
             message_poster=post,
             origin_binder=RegistryOriginBinder(census, self.call, SEATS, PLATFORMS).bind,
-            title_binder=self.title_binder().bind,
+            title_binder=self.title_binder(),
             pr_releaser=self.registry.release_prs,
         )
 
@@ -209,7 +209,11 @@ class ReadTitleTests(unittest.TestCase):
             ),
             ("[AG] [P1] Fix", (("AG",), None, False, "[P1] Fix")),
             ("[AG: BB.1.S] [AG: CC.1.S] Fix", (("AG", "AG"), None, True, "Fix")),
+            ("[P1] Fix", ((), None, False, "[P1] Fix")),
+            ("[WIP do not merge] Fix", ((), None, False, "[WIP do not merge] Fix")),
+            ("[P1] [CLAUDE: BB.3.S] Fix", (("CLAUDE",), ("BB", 3, "S"), False, "[P1] Fix")),
             ("Fix the thing", ((), None, False, "Fix the thing")),
+            (None, ((), None, False, "")),
             ("", ((), None, False, "")),
         ):
             self.assertEqual(read_title(title), want, title)
@@ -224,6 +228,25 @@ class ReadTitleTests(unittest.TestCase):
         ):
             tag, letters, unreadable, _ = read_title(title)
             self.assertEqual((tag, letters, unreadable), (("CLAUDE",), None, True), title)
+
+
+class PlainTitleTests(unittest.TestCase):
+    def test_a_ticket_or_a_letter_prefix_is_removed_only_from_the_front(self):
+        for title, want in (
+            ("AFC-12: Fix relay handling", "fix relay handling"),
+            ("Fix relay AFC-12 handling", "fix relay afc 12 handling"),
+            ("Fix relay (AFC-12) handling", "fix relay handling"),
+            ("AA.1.S: Fix relay", "fix relay"),
+            ("Fix UI: colour", "fix ui colour"),
+        ):
+            self.assertEqual(title_origin.plain_title(title), want, title)
+
+    def test_seat_names_come_from_the_fleet_lists_and_labels_are_not_seats(self):
+        for name in ("CODEX", "ROB", "WISE", "MiniMax", "GROK-BUILD", "GB-PUBLISHER", "BF-FIXER"):
+            self.assertTrue(title_origin.is_seat_name(name), name)
+        self.assertTrue(title_origin.is_seat_name("MUSE", {"muse"}))
+        for name in ("P1", "WIP", "RFC", "Draft", "DNM"):
+            self.assertFalse(title_origin.is_seat_name(name, PLATFORMS.values()), name)
 
 
 class LetterTests(TitleHarness):
@@ -291,6 +314,11 @@ class TitleMatchTests(TitleHarness):
             "title-no-match",
             "four words were taken for enough",
         )
+
+    def test_a_label_in_front_does_not_stop_a_title_match(self):
+        chat = self.chat("session-aaaa", self.LONG)
+        self.assertEqual(self.bind("[P1] " + self.LONG)["session"], chat["sid"])
+        self.assertEqual(self.miss("[WISE] " + self.LONG, number=8), "title-other-seat")
 
     def test_one_shared_word_binds_nothing(self):
         chat = self.chat("session-aaaa", "Relay notes")
@@ -365,6 +393,36 @@ class CycleTests(TitleHarness):
         self.assertEqual(status["title_bindings"][REPO + "#1"]["bound_by"], "title-letter")
         self.assertEqual(status["binding_kinds"], counts["binding_kinds"])
 
+    def test_a_cycle_reads_the_open_chats_once(self):
+        self.chat("session-aaaa", "First")
+        rows = [self.created(n) for n in range(1, 6)]
+        svc = self.service(rows, Read({n: "[CLAUDE] Nothing alike" for n in range(1, 6)}))
+        with mock.patch.object(OR, "live_chats", wraps=OR.live_chats) as reads:
+            svc.cycle()
+            self.assertEqual(reads.call_count, 1)
+            svc.cycle()
+            self.assertEqual(reads.call_count, 2, "a new cycle used the last one's chats")
+
+    def test_the_scan_reads_the_checks_of_the_newest_head(self):
+        chat = self.chat("session-aaaa")
+        old, new = "a" * 40, "c" * 40
+
+        class Moving(Read):
+            heads, checked = [old, new], []
+
+            def pull(self, repo, number):
+                pr = super().pull(repo, number)
+                pr["head"] = {"sha": self.heads.pop(0) if len(self.heads) > 1 else self.heads[0]}
+                return pr
+
+            def check_runs(self, repo, head):
+                self.checked.append(head)
+                return []
+
+        read = Moving({7: self.bracket(chat) + " Fix"})
+        self.service([self.created()], read).cycle()
+        self.assertEqual(read.checked, [new], "a head pushed during the binding was missed")
+
     def test_a_closed_origin_chat_falls_back_to_the_mention_and_to_no_other_chat(self):
         chat = self.chat("session-aaaa", "Relay deploy")
         self.chat("session-bbbb", "Relay deploy gateway")
@@ -437,6 +495,67 @@ class CycleTests(TitleHarness):
         counts = svc.cycle()
         self.assertEqual((counts["read_errors"], counts["slots_freed"]), (1, 0))
         self.assertEqual(self.bound(chat), {(7, "title-letter")})
+
+
+class HintTests(TitleHarness):
+    """A hint finds the same chat the poll does."""
+
+    HINT = {"subject": "pr", "repo": REPO, "number": 7, "hint_kind": "pr_review"}
+
+    def alert(self, svc):
+        return svc.store.get(REPO, 7, "review_submitted", "50")
+
+    def test_a_hint_binds_from_the_title(self):
+        chat = self.chat("session-aaaa")
+        svc = self.service([self.created()], Read({7: self.bracket(chat) + " Fix"}))
+        counts = svc.reconcile_hint(self.HINT)
+        self.assertEqual((counts["outcome"], counts["held"]), ("reconciled", 0))
+        self.assertEqual(
+            (self.alert(svc)["target_session"], self.alert(svc)["bound_by"]),
+            (chat["sid"], "title-letter"),
+        )
+        self.assertEqual(len(svc.router.submitted), 1)
+        self.assertEqual(
+            svc.status_snapshot()["binding_kinds"], {}, "a hint changed the cycle's counts"
+        )
+
+    def test_a_hint_with_no_match_or_a_closed_chat_is_posted_not_held(self):
+        chat = self.chat("session-aaaa")
+        self.close(chat)
+        for row in (self.created(), self.created(chat=chat)):
+            with self.subTest(claimed="origin_session_claim" in row):
+                self.posted.clear()
+                Path(self.tmp.name, "events.jsonl").unlink(missing_ok=True)
+                svc = self.service([row], Read({7: "[CLAUDE] Nothing alike"}))
+                self.assertEqual(svc.reconcile_hint(self.HINT)["outcome"], "reconciled")
+                self.assertEqual((self.posted, self.alert(svc)["status"]), ([(REPO, 7)], "posted"))
+
+    def test_a_hint_for_a_mention_only_seat_is_posted(self):
+        svc = self.service([self.created(seat="echo")], Read({7: "[ECHO] Fix"}))
+        self.assertEqual(svc.reconcile_hint(self.HINT)["outcome"], "reconciled")
+        self.assertEqual(self.posted, [(REPO, 7)])
+
+    def test_a_hint_sees_a_chat_opened_since_the_last_cycle(self):
+        svc = self.service([self.created()], Read({7: "[CLAUDE] Relay deploy"}))
+        svc.title_binder.begin()
+        with self.assertRaises(TitleMiss):
+            svc.title_binder.bind(self.created(), "[CLAUDE] Relay deploy")
+        chat = self.chat("session-aaaa", "Relay deploy")
+        svc.reconcile_hint(self.HINT)
+        self.assertEqual(self.alert(svc)["target_session"], chat["sid"])
+
+    def test_a_hint_that_cannot_read_the_pull_request_is_retried_and_a_finished_one_is_not_bound(
+        self,
+    ):
+        chat = self.chat("session-aaaa")
+        read = Read({7: self.bracket(chat) + " Fix"})
+        svc = self.service([self.created()], read)
+        read.failing = {7}
+        with self.assertRaises(service.RetryHint):
+            svc.reconcile_hint(self.HINT)
+        read.failing, read.states = set(), {7: "closed"}
+        self.assertEqual(svc.reconcile_hint(self.HINT)["outcome"], "reconciled")
+        self.assertEqual(self.bound(chat), set())
 
 
 if __name__ == "__main__":

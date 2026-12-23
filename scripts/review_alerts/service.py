@@ -617,8 +617,9 @@ class AlertService:
         # conservatively across every census read within one scan).
         self.coverage_reset = coverage_reset
         self.origin_binder = origin_binder
-        # AFC-1078:  `title_binder(row, title)` answers a PR with no usable claim, and
-        # `pr_releaser([(repo, number)])` frees the slots of the ones read as closed.
+        # AFC-1078:  `title_binder.bind(row, title)` answers a PR with no usable claim (its
+        # `begin()` opens a fresh read of the open chats), and `pr_releaser([(repo, number)])`
+        # frees the slots of the ones read as closed.
         self.title_binder = title_binder
         self.pr_releaser = pr_releaser
         self._reset_binding_counts()
@@ -668,10 +669,26 @@ class AlertService:
         self.title_misses = Counter()
         self.title_bindings = {}
 
-    def _bind_origin(self, row: dict, pr: dict) -> None:
+    def _bind_mention_only(self, row: dict) -> None:
+        """No native session to bind:  the row is the authenticated relay creation record, and the
+        only effect is the Side-Chats mention of that seat's bot."""
+        key = (row["repo"], int(row["number"]))
+        self.origins_this_cycle[key] = mention_origin(row, self.seat_map)
+        self.bound_this_cycle.add(key)
+        self.mention_this_cycle.add(key)
+
+    def _bind_origin(self, row: dict, pr: dict, counted: bool = True) -> None:
         """Bind one open PR to its chat:  its claim, else its title, else the Side-Chats mention.
-        Raises for a hold;  the caller records it."""
+        The poll and a hint both bind here, so an alert finds the same chat either way.  Raises for
+        a hold;  the caller records it.  Only the poll is `counted`:  a cycle's counts describe
+        that cycle."""
         repo, number = row["repo"], int(row["number"])
+        # A hint may bind a PR the last cycle already bound another way.
+        self.origins_this_cycle.pop((repo, number), None)
+        self.bound_this_cycle.discard((repo, number))
+        self.mention_this_cycle.discard((repo, number))
+        self.fallback_mentions.pop((repo, number), None)
+        self.title_bindings.pop("%s#%s" % (repo, number), None)
         try:
             try:
                 origin = self.origin_binder(repo, number)
@@ -679,9 +696,10 @@ class AlertService:
                 if self.title_binder is None or str(exc) not in TITLE_ELIGIBLE_HOLDS:
                     raise
                 try:
-                    origin = self.title_binder(row, str(pr.get("title") or ""))
+                    origin = self.title_binder.bind(row, str(pr.get("title") or ""))
                 except TitleMiss as miss:
-                    self.title_misses[miss.reason] += 1
+                    if counted:
+                        self.title_misses[miss.reason] += 1
                     raise exc from miss
         except Exception as exc:
             if str(exc) not in MENTION_FALLBACK_HOLDS or not row.get("seat"):
@@ -690,11 +708,13 @@ class AlertService:
             self.origins_this_cycle[(repo, number)] = mention_origin(row, self.seat_map)
             self.mention_this_cycle.add((repo, number))
             self.fallback_mentions[(repo, number)] = str(exc)
-            self.fallback_reasons[str(exc)] += 1
+            if counted:
+                self.fallback_reasons[str(exc)] += 1
         else:
             self.origins_this_cycle[(repo, number)] = origin
             kind = str((origin if isinstance(origin, dict) else {}).get("bound_by") or "claim")
-            self.binding_kinds[kind] += 1
+            if counted:
+                self.binding_kinds[kind] += 1
             if kind in TITLE_KINDS and len(self.title_bindings) < 1000:
                 self.title_bindings["%s#%s" % (repo, number)] = {
                     k: origin.get(k) for k in ("bound_by", "seat", "letter", "generation")
@@ -762,6 +782,8 @@ class AlertService:
         self.issue_origins_this_cycle = {}
         self.binding_holds = {}
         self._reset_binding_counts()
+        if self.title_binder is not None:
+            self.title_binder.begin()
         # A closed PR is bound only while one of its alerts is still in flight.
         in_flight = {(r["repo"], int(r["number"])) for r in self.store.pending()}
         finished = []
@@ -773,13 +795,8 @@ class AlertService:
             if repo not in self.repos:
                 continue
             counts["prs"] += 1
-            pr = None
             if is_mention_only(row, self.seat_map):
-                # No native session to bind:  the row is the authenticated relay creation
-                # record, and the only effect is the Side-Chats mention of that seat's bot.
-                self.origins_this_cycle[(repo, number)] = mention_origin(row, self.seat_map)
-                self.bound_this_cycle.add((repo, number))
-                self.mention_this_cycle.add((repo, number))
+                self._bind_mention_only(row)
             elif self.origin_binder is not None:
                 if self.cancelled():
                     continue
@@ -806,16 +823,9 @@ class AlertService:
                     continue
                 if (repo, number) in self.mention_this_cycle:
                     counts["mention_fallback"] += 1
-                # Binding can take a while (a registry resolve, a bind write, a title
-                # census), so the snapshot above may already be superseded:  read the
-                # PR again, and let the scan's head and the check runs read from it be
-                # the freshest this cycle can name.
-                try:
-                    pr = self.gh.pull(repo, number)
-                except github_read.GithubReadError:
-                    counts["read_errors"] += 1
-                    continue
-            self._scan_owner(row, counts, pr)
+            # Its own read of the PR, after the binding:  the head whose checks it reads must be
+            # the newest one.
+            self._scan_owner(row, counts)
         issue_owners = None
         if self.issue_owner_provider is not None:
             issue_owners = self._issue_cycle(counts)
@@ -841,16 +851,14 @@ class AlertService:
             counts["coverage"] = self.coverage_provider()
         return counts
 
-    def _scan_owner(self, row: dict, counts: dict, pr: dict | None = None) -> None:
+    def _scan_owner(self, row: dict, counts: dict) -> None:
         """The per-owner poll body:  read, first-sight seed, derive, dispatch.
-        `pr` is this cycle's own read of the PR, when the caller already made it.
         Shared by the full cycle and a targeted reconcile alike;  it owns no
         global census, coverage or settlement state, and it never resets
         anything outside its owner."""
         repo, number = row["repo"], int(row["number"])
         try:
-            if pr is None:
-                pr = self.gh.pull(repo, number)
+            pr = self.gh.pull(repo, number)
             if str(pr.get("state") or "") != "open":
                 return
             current_head = str((pr.get("head") or {}).get("sha") or "")
@@ -1785,18 +1793,35 @@ class AlertService:
             counts["disposition"] = "held"
             counts["outcome"] = "held:owner-unknown"
             return counts
-        if self.origin_binder is not None:
+        if kind == "pr_comment" and not self.pr_comment_alerts:
+            # Lane disabled (the default):  hold the hint DURABLY,
+            # never consume it - the inbox row carries the full
+            # evidence until the lane is explicitly enabled;  no
+            # canonical read, no ledger write, no dispatch.
+            self._targeted_hold(repo, number, "pr-comment-alerts-disabled")
+            counts["held"] += 1
+            counts["disposition"] = "held"
+            counts["outcome"] = "held:pr-comment-alerts-disabled"
+            return counts
+        if is_mention_only(owner, self.seat_map):
+            self._bind_mention_only(owner)
+        elif self.origin_binder is not None:
             try:
                 pr = self.gh.pull(repo, number)
-            except github_read.GithubReadError:
-                # A binding read failure is raised back unconsumed, like the census
-                # and binding reads above:  the hint is retried, never dropped.
-                raise RetryHint("GithubReadError")
+            except github_read.GithubReadError as exc:
+                counts["read_errors"] += 1
+                raise RetryHint("GithubReadError") from exc
+            if str(pr.get("state") or "") != "open" and not any(
+                (r["repo"], int(r["number"])) == (repo, number) for r in self.store.pending()
+            ):
+                # Finished, with nothing in flight:  not bound, as in the poll.
+                self.targeted_holds.pop(repo + "#" + str(number), None)
+                counts["outcome"] = "reconciled"
+                return counts
+            if self.title_binder is not None:
+                self.title_binder.begin()
             try:
-                # The poll cycle's one binding contract (AFC-1078):  the claim, else
-                # the title, else the Side-Chats mention.  Binding a hint through
-                # `origin_binder` alone held every PR its title names.
-                self._bind_origin(owner, pr)
+                self._bind_origin(owner, pr, counted=False)
             except Exception as exc:  # noqa: BLE001 - a bind failure holds, never guesses
                 self._targeted_hold(repo, number, type(exc).__name__)
                 counts["held"] += 1
@@ -1805,16 +1830,6 @@ class AlertService:
                 return counts
         self.targeted_holds.pop(repo + "#" + str(number), None)
         if kind == "pr_comment":
-            if not self.pr_comment_alerts:
-                # Lane disabled (the default):  hold the hint DURABLY,
-                # never consume it - the inbox row carries the full
-                # evidence until the lane is explicitly enabled;  no
-                # canonical read, no ledger write, no dispatch.
-                self._targeted_hold(repo, number, "pr-comment-alerts-disabled")
-                counts["held"] += 1
-                counts["disposition"] = "held"
-                counts["outcome"] = "held:pr-comment-alerts-disabled"
-                return counts
             self._comment_event(owner, hint, counts)
         elif kind in (
             "pr",

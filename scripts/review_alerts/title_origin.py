@@ -24,7 +24,9 @@ from __future__ import annotations
 
 import re
 
+from simple_tools import config as C
 from simple_tools import identity as I
+from simple_tools import session_ids as SI
 from simple_tools import wake_router as WR
 
 from .operator_pr_origin import IDENTITY, Held, check_bind_receipt
@@ -59,9 +61,10 @@ _LETTERS_RE = re.compile(
 _LISTS_RE = re.compile("[\U0001f4c1\U0001f4c2\u2192].*", re.DOTALL)
 
 
-_CHAT_LETTERS_RE = re.compile(r"\s*[A-Z]{2}(?:\.[1-9][0-9]*\.%s)?:\s+" % I.HOST_PATTERN)
+# Both are anchored:  taken out of the middle of a title, they would join the words around them.
+_CHAT_LETTERS_RE = re.compile(r"\A\s*[A-Z]{2}(?:\.[1-9][0-9]*\.%s)?:\s+" % I.HOST_PATTERN)
 _TICKETS = r"%s(?:[\s,;/&+]+%s)*" % (WR.ISSUE_ID, WR.ISSUE_ID)
-_FRONT_TICKETS_RE = re.compile(r"^\s*%s(?![A-Za-z0-9_-])[\s:.,-]*" % _TICKETS)
+_FRONT_TICKETS_RE = re.compile(r"\A\s*%s(?![A-Za-z0-9_-])[\s:.,-]*" % _TICKETS)
 _PAREN_TICKETS_RE = re.compile(r"\(\s*%s\s*\)" % _TICKETS)
 _PR_NUMBER_RE = re.compile(r"(?:\bPR\s*)?#[0-9]+\b|\bPR\s+[0-9]+\b", re.IGNORECASE)
 
@@ -99,31 +102,52 @@ class TitleMiss(Exception):
         self.reason = reason if reason in MISS_REASONS else "title-no-match"
 
 
-def read_title(title):
-    """(the seat names in the title's brackets, (letter, generation, host) or None, whether
-    letters are there but cannot be read, the words after the brackets).
+#: Every name a header may give a seat:  the fleet's own lists, so a new seat is added there.
+_SEAT_NAMES = frozenset(
+    name.upper()
+    for names in (
+        C.FLEET_SEATS,
+        SI.EXEMPT_SEATS,
+        I.SEAT_NAME_ALIASES,
+        WR.MENTION_NAMES,
+        WR.MENTION_NAMES.values(),
+    )
+    for name in names
+)
+_BOT_SEATS = ("GB-", "BF-")
 
-    A title may stack two headers (`[AG] [ANTIGRAVITY: HH.3.S] ...`), so a later bracket counts
-    when it carries letters.  Two different sets of letters name no chat."""
-    rest, names, letters, unreadable = title or "", [], None, False
-    while True:
-        found = _BRACKET_RE.match(rest)
-        inside = _TAG_RE.fullmatch(_LISTS_RE.sub("", found.group(1))) if found else None
-        if not inside:
-            break
-        after = inside.group(2).strip()
-        named = _LETTERS_RE.match(after)
-        if names and not named:
-            break  # an ordinary bracket after the header, such as [P1]:  part of the words
-        names.append(inside.group(1))
+
+def is_seat_name(name, platforms=()):
+    """Whether a bracket's first word names a seat, and is not a label such as P1 or WIP."""
+    seat = I.canonical_seat(name)
+    return seat in _SEAT_NAMES or seat.startswith(_BOT_SEATS) or name.lower() in platforms
+
+
+def read_title(title, platforms=()):
+    """(the seat names in the title's brackets, (letter, generation, host) or None, whether
+    letters are there but cannot be read, the title's other words).
+
+    A bracket is a header when it carries letters or names a seat, and a title may stack two
+    (`[AG] [ANTIGRAVITY: HH.3.S] ...`).  Any other leading bracket, such as [P1] or [WIP], is part
+    of the words.  Two different sets of letters name no chat."""
+    rest = title if isinstance(title, str) else ""
+    names, letters, unreadable, labels = [], None, False, []
+    while found := _BRACKET_RE.match(rest):
         rest = rest[found.end() :]
+        inside = _TAG_RE.fullmatch(_LISTS_RE.sub("", found.group(1)))
+        after = inside.group(2).strip() if inside else ""
+        named = _LETTERS_RE.match(after)
+        if not inside or not (named or is_seat_name(inside.group(1), platforms)):
+            labels.append(found.group(0).strip())
+            continue
+        names.append(inside.group(1))
         if named:
             this = (named.group(1), int(named.group(2)), named.group(3))
             unreadable = unreadable or letters not in (None, this)
             letters = this
         elif after:
             unreadable = True
-    return tuple(names), None if unreadable else letters, unreadable, rest
+    return tuple(names), None if unreadable else letters, unreadable, " ".join([*labels, rest])
 
 
 class TitleOriginBinder:
@@ -132,26 +156,13 @@ class TitleOriginBinder:
         self.live_chats = live_chats
         self.seat_map = dict(seat_map)
         self.platform_map = dict(platform_map)
-        self._known_seats = set(self.seat_map.values()) | set(self.platform_map)
-        self._known_platforms = {str(p).lower() for p in self.platform_map.values()}
-        # The open-chat census, read once per cycle (see `begin_cycle`):  reading it for
-        # every title bind made a cycle do O(PRs x chats) registry work.
-        self._census = {}
+        self._chats = {}
 
-    def begin_cycle(self):
-        """Forget the cached census:  the next bind re-reads which chats are open."""
-        self._census = {}
-
-    def _names_a_seat(self, name, seat, platform):
-        """Whether a title bracket names a seat at all:  a configured seat or platform, or
-        this PR's own seat.  A bracket that names no seat (`[P1]`, `[WIP]`) is a title
-        word, never another seat."""
-        return (
-            I.canonical_seat(name) in self._known_seats
-            or name.lower() in self._known_platforms
-            or I.canonical_seat(name) == seat
-            or name.lower() == platform
-        )
+    def begin(self):
+        """Read the open chats again.  The service calls this once per cycle and once per hint, so
+        a cycle reads each platform's chats once however many pull requests need them.  A chat that
+        closes in between is still refused by bind-pr, which checks it in its own transaction."""
+        self._chats = {}
 
     def bind(self, row, title):
         """Bind the creation record `row` to the one open chat `title` names, or raise TitleMiss.
@@ -160,17 +171,9 @@ class TitleOriginBinder:
         platform = self.platform_map.get(seat)
         if not platform:
             raise Held("platform-not-configured")
-        names, letters, unreadable, words = read_title(title)
-        if any(
-            self._names_a_seat(n, seat, platform)
-            and I.canonical_seat(n) != seat
-            and n.lower() != platform
-            for n in names
-        ):
+        names, letters, unreadable, words = read_title(title, self.platform_map.values())
+        if any(I.canonical_seat(n) != seat and n.lower() != platform for n in names):
             raise TitleMiss("title-other-seat")
-        # Brackets that name no seat stay with the words, as `read_title` already leaves
-        # them when they follow the header.
-        words = " ".join([n for n in names if not self._names_a_seat(n, seat, platform)] + [words])
         if unreadable:
             raise TitleMiss("title-letters-unreadable")
         repo, number = row["repo"], int(row["number"])
@@ -182,12 +185,12 @@ class TitleOriginBinder:
         return self._bind(chat, kind, platform, seat, repo, number)
 
     def _open_chats(self, platform, seat):
-        if platform not in self._census:
-            try:
-                self._census[platform] = self.live_chats(platform)
-            except Exception as exc:
-                raise Held("resolve-unavailable") from exc
-        rows = self._census[platform]
+        if platform in self._chats:
+            return self._chats[platform]
+        try:
+            rows = self.live_chats(platform)
+        except Exception as exc:
+            raise Held("resolve-unavailable") from exc
         out = []
         for row in rows:
             if WR._closed(row) or row.get("state") not in ("active", "open"):
@@ -195,6 +198,7 @@ class TitleOriginBinder:
             target = WR.target_from_row(row, seat, WR.SESSION_ID_RE)
             if target is not None:
                 out.append((target, row))
+        self._chats[platform] = out
         return out
 
     @staticmethod

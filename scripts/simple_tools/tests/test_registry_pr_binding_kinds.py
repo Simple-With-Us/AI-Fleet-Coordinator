@@ -1,8 +1,10 @@
 """AFC-1078:  the registry records how a PR binding was made, and a claim outranks a title match."""
 
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from simple_tools import listener_registry as LR
 from simple_tools import operator_registry as OR
@@ -33,7 +35,7 @@ class BindingKinds(unittest.TestCase):
         )
 
     def kinds(self):
-        return {c["native_session_id"][-1]: [b.get("bound_by", "claim") for b in c["bound_prs"]] for c in OR.live_chats(self.db, "testbed")}
+        return {c["native_session_id"][-1]: [b.get("bound_by", "claim") for b in c["bound_prs"]] for c in OR.letter_history(self.db, "testbed")}
 
     def test_a_title_binding_gives_way_to_as_strong_a_kind_and_a_claim_to_none(self):
         a, b = "test-session-a", "test-session-b"
@@ -87,6 +89,45 @@ class BindingKinds(unittest.TestCase):
         # A number bound again later starts with no old kind.
         self.bind("test-session-b", number=5)
         self.assertEqual(self.kinds()["b"], ["claim"])
+
+    def test_release_refuses_a_malformed_key_before_it_touches_anything(self):
+        self.bind("test-session-a", number=5)
+        for repo, number, field in (
+            (REPO, "5", "number"),
+            (REPO, 5.0, "number"),
+            (REPO, True, "number"),
+            (REPO, 0, "number"),
+            (REPO, OR.MAX_PR_NUMBER + 1, "number"),
+            (None, 5, "repo"),
+            (" ", 5, "repo"),
+        ):
+            with self.assertRaisesRegex(ValueError, "^" + field):
+                OR.release_prs(self.db, [(REPO, 5), (repo, number)])
+        self.assertEqual(self.kinds()["a"], ["claim"], "a refused call freed a slot")
+
+    def test_a_registry_that_cannot_be_read_is_never_reported_as_nothing_to_free(self):
+        self.bind("test-session-a", number=5)
+        with self.assertRaises(OR.RegistryUnavailable):
+            OR.release_prs(self.db + ".missing", [(REPO, 5)])
+        broken = Path(self.tmp.name) / "broken.db"
+        broken.write_bytes(b"not a database" * 100)
+        with self.assertRaises(OR.RegistryUnavailable):
+            OR.release_prs(str(broken), [(REPO, 5)])
+        lock = sqlite3.connect(self.db)
+        self.addCleanup(lock.close)
+        lock.execute("BEGIN EXCLUSIVE")
+        connect = sqlite3.connect
+        with mock.patch.object(
+            OR.sqlite3, "connect", side_effect=lambda *a, **k: connect(*a, **{**k, "timeout": 0.05})
+        ), self.assertRaises(OR.RegistryUnavailable):
+            OR.release_prs(self.db, [(REPO, 5)])
+
+    def test_a_registry_from_before_pr_bindings_has_nothing_to_free(self):
+        registry = OR.SessionRegistry(self.db)
+        registry._conn.execute("DROP TABLE session_pr_bindings")
+        registry._conn.commit()
+        registry.close_db()
+        self.assertEqual(OR.release_prs(self.db, [(REPO, 5)]), 0)
 
     def test_a_registry_from_before_the_kinds_reads_as_claims_and_gains_the_table(self):
         self.bind("test-session-a")

@@ -4168,6 +4168,7 @@ PR_BIND_REPOS = frozenset(
     }
 )
 MAX_BOUND_PRS = 32
+MAX_PR_NUMBER = 10**12
 
 #: How a PR binding was made, weakest first (AFC-1078).  On another chat, one made from a title is
 #: replaced by any kind as strong or stronger, and a claim by none.
@@ -4261,7 +4262,8 @@ def _bound_prs(conn, record_id: str) -> list[dict[str, Any]]:
 
 def live_chats(db_path: str, platform: str) -> list[dict[str, Any]]:
     """Every open, lettered chat of one platform (AFC-1078):  no limit, so a caller that needs
-    exactly one match sees them all.  Read-only, in-process only:  not an operation, no route."""
+    exactly one match sees them all.  One query, without the chats' bindings or issues.
+    Read-only, in-process only:  not an operation, no route."""
     if not os.path.isfile(str(db_path)):
         raise RegistryUnavailable("the registry is not there")
     try:
@@ -4279,33 +4281,29 @@ def live_chats(db_path: str, platform: str) -> list[dict[str, Any]]:
             " ORDER BY a.assigned_at DESC",
             (normalize_platform(platform),),
         ).fetchall()
-        issues = _stored_issues_many(registry._conn, [row["record_id"] for row in rows])
-        out = []
-        for row in rows:
-            item = dict(row, bound_prs=_bound_prs(registry._conn, row["record_id"]))
-            if row["record_id"] in issues:
-                item["issues"] = issues[row["record_id"]]
-            out.append(item)
-        return out
+        return [dict(row) for row in rows]
     except sqlite3.Error as exc:
         raise RegistryUnavailable(type(exc).__name__) from exc
     finally:
         registry.close_db()
 
 
+def _check_pr_key(repo: Any, number: Any) -> tuple[str, int]:
+    """One PR's (repo, number) as the bindings are matched, or a ValueError naming the field."""
+    if not isinstance(repo, str) or not repo.strip():
+        raise ValueError("repo must be a non-empty string")
+    if type(number) is not int or not 1 <= number <= MAX_PR_NUMBER:
+        raise ValueError("number must be an integer from 1 to %d" % MAX_PR_NUMBER)
+    return repo.casefold(), number
+
+
 def release_prs(db_path: str, prs: Iterable[tuple[str, int]]) -> int:
     """Drop the bindings of these finished PRs, so they stop using their chats' slots
     (AFC-1078).  The caller has read each PR as closed.  Returns how many bindings went;  nothing
-    is written when none of them is bound.  In-process only, like `live_chats`."""
-    done: set[tuple[str, int]] = set()
-    for repo, number in prs:
-        # The identifiers are external data:  validate their shape, as `bind_pr` does,
-        # instead of coercing a malformed one into a key that names the wrong PR.
-        if not isinstance(repo, str) or not repo.strip():
-            raise ValueError("repo must be a non-empty string")
-        if type(number) is not int or not 1 <= number <= 10**12:
-            raise ValueError("number must be an integer between 1 and 10**12")
-        done.add((repo.casefold(), number))
+    is written when none of them is bound.  A malformed key raises ValueError before anything is
+    read, and a registry that cannot be read or written raises RegistryUnavailable:  0 always
+    means there was nothing to free.  In-process only, like `live_chats`."""
+    done = {_check_pr_key(repo, number) for repo, number in prs}
     if not done:
         return 0
 
@@ -4316,44 +4314,45 @@ def release_prs(db_path: str, prs: Iterable[tuple[str, int]]) -> int:
             if (row["repo"].casefold(), row["number"]) in done
         ]
 
-    registry = SessionRegistry(str(db_path), read_only=True)
     try:
-        if not bound(registry._conn):
-            return 0
-    except sqlite3.OperationalError as exc:
-        if "no such table" in str(exc).lower():
-            return 0  # an old registry with no binding table
-        # A registry that cannot be read is an outage, not an empty one:  returning 0
-        # would report the finished PRs released when their slots were never freed.
-        raise RegistryUnavailable(f"registry read failed: {db_path}") from exc
-    finally:
-        registry.close_db()
-    registry = SessionRegistry(str(db_path))
-    try:
-        with registry._write_txn() as conn:
-            rows = bound(conn)
-            at = _utcnow()
-            for row in rows:
-                rid = row["record_id"]
-                _drop_pr_binding(conn, rid, row["repo"], row["number"])
-                letter, _generation = registry._active_alias(conn, rid)
-                registry._insert_event(
-                    conn,
-                    rid,
-                    letter,
-                    "release-pr",
-                    "registry",
-                    "released",
-                    "registry",
-                    row["repo"] + "#" + str(row["number"]),
-                    at,
-                )
-            for rid in {row["record_id"] for row in rows}:
-                if registry._active_alias(conn, rid)[0]:
-                    registry._enqueue_session_upsert(conn, rid, at)
-            return len(rows)
-    finally:
-        registry.close_db()
+        registry = SessionRegistry(str(db_path), read_only=True)
+        try:
+            if not bound(registry._conn):
+                return 0
+        finally:
+            registry.close_db()
+        registry = SessionRegistry(str(db_path))
+        try:
+            with registry._write_txn() as conn:
+                rows = bound(conn)
+                at = _utcnow()
+                for row in rows:
+                    rid = row["record_id"]
+                    _drop_pr_binding(conn, rid, row["repo"], row["number"])
+                    letter, _generation = registry._active_alias(conn, rid)
+                    registry._insert_event(
+                        conn,
+                        rid,
+                        letter,
+                        "release-pr",
+                        "registry",
+                        "released",
+                        "registry",
+                        row["repo"] + "#" + str(row["number"]),
+                        at,
+                    )
+                for rid in {row["record_id"] for row in rows}:
+                    if registry._active_alias(conn, rid)[0]:
+                        registry._enqueue_session_upsert(conn, rid, at)
+                return len(rows)
+        finally:
+            registry.close_db()
+    except sqlite3.Error as exc:
+        if str(exc) == "no such table: session_pr_bindings":
+            return 0  # a registry from before PR bindings holds none
+        raise RegistryUnavailable(
+            "the registry %s could not free PR slots: %s" % (db_path, exc)
+        ) from exc
 
 
 def bind_pr(
@@ -4382,7 +4381,7 @@ def bind_pr(
     rank = PR_BINDING_KINDS.index(bound_by)
     if repo not in PR_BIND_REPOS:
         raise ValueError("repository is not qualified for PR binding")
-    if type(number) is not int or not 1 <= number <= 10**12:
+    if type(number) is not int or not 1 <= number <= MAX_PR_NUMBER:
         raise ValueError("PR number out of range")
     if type(generation) is not int or not 1 <= generation <= 2147483647:
         raise ValueError("generation required")
