@@ -112,7 +112,9 @@ class FallbackRecordsPostedNotDelivered(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             svc = self.svc(directory, poster, "origin-closed")
             counts = svc.cycle()
-            self.assertEqual((counts["held"], counts["mention_fallback"], counts["posted"]), (0, 1, 1))
+            self.assertEqual(
+                (counts["held"], counts["mention_fallback"], counts["posted"]), (0, 1, 1)
+            )
             self.assertEqual(counts["fallback_reasons"], {"origin-closed": 1})
             self.assertEqual(svc.binding_holds, {})
             poster.assert_called_once()

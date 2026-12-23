@@ -8,13 +8,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from simple_tools import listener_registry as LR
+from simple_tools import operator_registry as OR
+
 from review_alerts import events, github_read, service, title_origin
 from review_alerts.operator_origin_bridge import RegistryOriginBinder
 from review_alerts.operator_pr_origin import HOLD_REASONS, Held
 from review_alerts.tests import test_review_alerts as fixtures
 from review_alerts.title_origin import TitleMiss, read_title
-from simple_tools import listener_registry as LR
-from simple_tools import operator_registry as OR
 
 REPO = "Simple-With-Us/AI-Fleet-Coordinator"
 SEATS = {"claude": "CLAUDE", "codex": "CODEX", "opencode": "OPENCODE"}
@@ -44,7 +45,9 @@ class Census:
         self.rows = rows
 
     def lookup(self, repo, number):
-        return next((dict(r) for r in self.rows if (r["repo"], r["number"]) == (repo, number)), None)
+        return next(
+            (dict(r) for r in self.rows if (r["repo"], r["number"]) == (repo, number)), None
+        )
 
 
 class TitleHarness(unittest.TestCase):
@@ -58,47 +61,86 @@ class TitleHarness(unittest.TestCase):
 
     def chat(self, sid, title="", seat="CLAUDE", host="server", issues=()):
         row = OR.register_session(
-            self.db, platform=PLATFORMS[seat], verified_host=host, profile_scope="default",
-            native_session_id=sid, seat=seat, source="test", issuer="OPERATOR",
-            letter_space="double", letter_pick="primary",
+            self.db,
+            platform=PLATFORMS[seat],
+            verified_host=host,
+            profile_scope="default",
+            native_session_id=sid,
+            seat=seat,
+            source="test",
+            issuer="OPERATOR",
+            letter_space="double",
+            letter_pick="primary",
         )
         registry = OR.SessionRegistry(self.db)
         with registry._write_txn() as conn:
             conn.execute("UPDATE sessions SET title=? WHERE record_id=?", (title, row["record_id"]))
             if issues:
                 OR._store_issues(
-                    conn, row["record_id"],
-                    [{"id": i, "seen_at": "2026-12-20T00:00:00Z"} for i in issues], OR._utcnow(),
+                    conn,
+                    row["record_id"],
+                    [{"id": i, "seen_at": "2026-12-20T00:00:00Z"} for i in issues],
+                    OR._utcnow(),
                 )
             letter, generation = registry._active_alias(conn, row["record_id"])
         registry.close_db()
-        return {"sid": sid, "letter": letter, "gen": generation, "rid": row["record_id"], "seat": seat, "host": host}
+        return {
+            "sid": sid,
+            "letter": letter,
+            "gen": generation,
+            "rid": row["record_id"],
+            "seat": seat,
+            "host": host,
+        }
 
     def close(self, chat):
         registry = OR.SessionRegistry(self.db)
         with registry._write_txn() as conn:
             now = OR._utcnow()
-            conn.execute("UPDATE sessions SET closed_at=?, state='closed' WHERE record_id=?", (now, chat["rid"]))
-            conn.execute("UPDATE alias_assignments SET retired_at=? WHERE record_id=?", (now, chat["rid"]))
+            conn.execute(
+                "UPDATE sessions SET closed_at=?, state='closed' WHERE record_id=?",
+                (now, chat["rid"]),
+            )
+            conn.execute(
+                "UPDATE alias_assignments SET retired_at=? WHERE record_id=?", (now, chat["rid"])
+            )
         registry.close_db()
 
     @staticmethod
     def bracket(chat, seat=None, gen=None, host="S"):
-        return "[%s:%s%s.%d.%s]" % (seat or chat["seat"], HAIR, chat["letter"], gen or chat["gen"], host)
+        return "[%s:%s%s.%d.%s]" % (
+            seat or chat["seat"],
+            HAIR,
+            chat["letter"],
+            gen or chat["gen"],
+            host,
+        )
 
     @staticmethod
     def created(number=7, seat="claude", chat=None):
-        row = dict(seat=seat, repo=REPO, number=number, confirmed=True, source="open_pr",
-                   corr="c%d" % number, ts="2026-11-21T00:00:00Z")
+        row = dict(
+            seat=seat,
+            repo=REPO,
+            number=number,
+            confirmed=True,
+            source="open_pr",
+            corr="c%d" % number,
+            ts="2026-11-21T00:00:00Z",
+        )
         if chat:
-            row.update(origin_session_claim=chat["sid"], origin_letter_claim=chat["letter"],
-                       origin_generation_claim=chat["gen"])
+            row.update(
+                origin_session_claim=chat["sid"],
+                origin_letter_claim=chat["letter"],
+                origin_generation_claim=chat["gen"],
+            )
         return row
 
     def call(self, op, payload):
         """operator_loop's registry_call:  the registry's refusal by its fixed code."""
         try:
-            status, answer = getattr(self.registry, "_op_" + op.replace("-", "_"))("OPERATOR", payload)
+            status, answer = getattr(self.registry, "_op_" + op.replace("-", "_"))(
+                "OPERATOR", payload
+            )
         except ValueError as exc:
             code = getattr(exc, "code", "")
             raise Held(code if code in HOLD_REASONS else "registry-bind-refused") from exc
@@ -123,16 +165,27 @@ class TitleHarness(unittest.TestCase):
 
         census = Census(rows)
         return service.AlertService(
-            events.EventStore(str(Path(self.tmp.name) / "events.jsonl")), read, fixtures.FakeRouter(),
-            "", SEATS, {REPO}, gate_seat="CLAUDE", owner_provider=lambda: [dict(r) for r in rows], message_poster=post,
+            events.EventStore(str(Path(self.tmp.name) / "events.jsonl")),
+            read,
+            fixtures.FakeRouter(),
+            "",
+            SEATS,
+            {REPO},
+            gate_seat="CLAUDE",
+            owner_provider=lambda: [dict(r) for r in rows],
+            message_poster=post,
             origin_binder=RegistryOriginBinder(census, self.call, SEATS, PLATFORMS).bind,
-            title_binder=self.title_binder().bind, pr_releaser=self.registry.release_prs,
+            title_binder=self.title_binder().bind,
+            pr_releaser=self.registry.release_prs,
         )
 
     def bound(self, chat):
         registry = OR.SessionRegistry(self.db, read_only=True)
         try:
-            return {(b["number"], b.get("bound_by", "claim")) for b in OR._bound_prs(registry._conn, chat["rid"])}
+            return {
+                (b["number"], b.get("bound_by", "claim"))
+                for b in OR._bound_prs(registry._conn, chat["rid"])
+            }
         finally:
             registry.close_db()
 
@@ -140,11 +193,20 @@ class TitleHarness(unittest.TestCase):
 class ReadTitleTests(unittest.TestCase):
     def test_the_forms_the_fleet_writes(self):
         for title, want in (
-            ("[CODEX:%sGG.1.S] Fix the thing" % HAIR, (("CODEX",), ("GG", 1, "S"), False, "Fix the thing")),
-            ("[CLAUDE: BB.3.S \U0001f4c1AFC\u2192ZC] Fix", (("CLAUDE",), ("BB", 3, "S"), False, "Fix")),
+            (
+                "[CODEX:%sGG.1.S] Fix the thing" % HAIR,
+                (("CODEX",), ("GG", 1, "S"), False, "Fix the thing"),
+            ),
+            (
+                "[CLAUDE: BB.3.S \U0001f4c1AFC\u2192ZC] Fix",
+                (("CLAUDE",), ("BB", 3, "S"), False, "Fix"),
+            ),
             ("[MC] Fix", (("MC",), None, False, "Fix")),
             ("[ZC  \U0001f4c2 AFC, OPS] Fix", (("ZC",), None, False, "Fix")),
-            ("[AG] [ANTIGRAVITY:%sHH.3.S] Fix" % HAIR, (("AG", "ANTIGRAVITY"), ("HH", 3, "S"), False, "Fix")),
+            (
+                "[AG] [ANTIGRAVITY:%sHH.3.S] Fix" % HAIR,
+                (("AG", "ANTIGRAVITY"), ("HH", 3, "S"), False, "Fix"),
+            ),
             ("[AG] [P1] Fix", (("AG",), None, False, "[P1] Fix")),
             ("[AG: BB.1.S] [AG: CC.1.S] Fix", (("AG", "AG"), None, True, "Fix")),
             ("Fix the thing", ((), None, False, "Fix the thing")),
@@ -153,7 +215,13 @@ class ReadTitleTests(unittest.TestCase):
             self.assertEqual(read_title(title), want, title)
 
     def test_letters_that_cannot_be_read_whole_are_not_taken_for_none(self):
-        for title in ("[CLAUDE: BB] Fix", "[CLAUDE: BB.3] Fix", "[CLAUDE: BB.0.S] Fix", "[CLAUDE BB 3 S] Fix", "[CLAUDE: BB.3.X] Fix"):
+        for title in (
+            "[CLAUDE: BB] Fix",
+            "[CLAUDE: BB.3] Fix",
+            "[CLAUDE: BB.0.S] Fix",
+            "[CLAUDE BB 3 S] Fix",
+            "[CLAUDE: BB.3.X] Fix",
+        ):
             tag, letters, unreadable, _ = read_title(title)
             self.assertEqual((tag, letters, unreadable), (("CLAUDE",), None, True), title)
 
@@ -175,15 +243,24 @@ class LetterTests(TitleHarness):
     def test_a_closed_chat_or_a_wrong_generation_binds_nothing_and_never_tries_words(self):
         chat = self.chat("session-aaaa", "Relay deploy")
         self.chat("session-bbbb", "Relay deploy gateway")
-        self.assertEqual(self.miss(self.bracket(chat, gen=chat["gen"] + 1) + " Relay deploy gateway"), "title-letter-not-live")
+        self.assertEqual(
+            self.miss(self.bracket(chat, gen=chat["gen"] + 1) + " Relay deploy gateway"),
+            "title-letter-not-live",
+        )
         self.close(chat)
-        self.assertEqual(self.miss(self.bracket(chat) + " Relay deploy gateway"), "title-letter-not-live")
+        self.assertEqual(
+            self.miss(self.bracket(chat) + " Relay deploy gateway"), "title-letter-not-live"
+        )
         self.assertEqual(self.miss("[CLAUDE: AA] Relay deploy gateway"), "title-letters-unreadable")
 
     def test_a_stacked_header_is_read_by_its_letters_and_every_name_must_be_the_seat(self):
         chat = self.chat("session-aaaa")
-        self.assertEqual(self.bind("[CLAUDE] " + self.bracket(chat) + " Fix")["bound_by"], "title-letter")
-        self.assertEqual(self.miss("[CODEX] " + self.bracket(chat) + " Fix", number=8), "title-other-seat")
+        self.assertEqual(
+            self.bind("[CLAUDE] " + self.bracket(chat) + " Fix")["bound_by"], "title-letter"
+        )
+        self.assertEqual(
+            self.miss("[CODEX] " + self.bracket(chat) + " Fix", number=8), "title-other-seat"
+        )
 
     def test_the_host_must_match(self):
         chat = self.chat("session-aaaa")
@@ -238,16 +315,43 @@ class CycleTests(TitleHarness):
         ticket = self.chat("session-cccc", "Second", issues=["AFC-9"])
         claim = self.chat("session-dddd", "Third")
         rows = [self.created(n) for n in (1, 2, 3, 5)] + [self.created(4, chat=claim)]
-        read = Read({1: self.bracket(letter) + " Fix", 2: "[CLAUDE] Relay deploy", 3: "[CLAUDE] Odd (AFC-9)", 4: "x", 5: "[CLAUDE] Nothing alike"})
+        read = Read(
+            {
+                1: self.bracket(letter) + " Fix",
+                2: "[CLAUDE] Relay deploy",
+                3: "[CLAUDE] Odd (AFC-9)",
+                4: "x",
+                5: "[CLAUDE] Nothing alike",
+            }
+        )
         svc = self.service(rows, read)
         counts = svc.cycle()
-        self.assertEqual(counts["binding_kinds"], {"claim": 1, "title-letter": 1, "title-ticket": 1, "title-words": 1})
-        self.assertEqual((counts["fallback_reasons"], counts["title_misses"]), ({"no-native-origin": 1}, {"title-no-match": 1}))
+        self.assertEqual(
+            counts["binding_kinds"],
+            {"claim": 1, "title-letter": 1, "title-ticket": 1, "title-words": 1},
+        )
+        self.assertEqual(
+            (counts["fallback_reasons"], counts["title_misses"]),
+            ({"no-native-origin": 1}, {"title-no-match": 1}),
+        )
         self.assertEqual(counts["mention_fallback"], 1)
-        self.assertEqual(len(svc.router.submitted), 4, "an alert that matched a chat did not wake it")
-        rows_by = {r["number"]: r for r in map(lambda n: svc.store.get(REPO, n, "review_submitted", "50"), (1, 2, 3, 4, 5))}
-        self.assertEqual([rows_by[n].get("target_session") for n in (1, 2, 3)], [letter["sid"], words["sid"], ticket["sid"]])
-        self.assertEqual([rows_by[n].get("bound_by") for n in (1, 2, 3, 4)], ["title-letter", "title-words", "title-ticket", None])
+        self.assertEqual(
+            len(svc.router.submitted), 4, "an alert that matched a chat did not wake it"
+        )
+        rows_by = {
+            r["number"]: r
+            for r in map(
+                lambda n: svc.store.get(REPO, n, "review_submitted", "50"), (1, 2, 3, 4, 5)
+            )
+        }
+        self.assertEqual(
+            [rows_by[n].get("target_session") for n in (1, 2, 3)],
+            [letter["sid"], words["sid"], ticket["sid"]],
+        )
+        self.assertEqual(
+            [rows_by[n].get("bound_by") for n in (1, 2, 3, 4)],
+            ["title-letter", "title-words", "title-ticket", None],
+        )
         self.assertEqual((rows_by[5]["status"], rows_by[5]["wake_id"]), ("posted", None))
         status = svc.status_snapshot()
         self.assertEqual(status["title_bindings"][REPO + "#1"]["bound_by"], "title-letter")
@@ -279,12 +383,27 @@ class CycleTests(TitleHarness):
     def test_finished_pull_requests_free_their_slots(self):
         chat = self.chat("session-aaaa")
         for number in range(1, OR.MAX_BOUND_PRS + 1):
-            self.call("bind-pr", dict(platform="claude", verified_host="server", profile_scope="default", native_session_id=chat["sid"], repo=REPO, number=number, generation=chat["gen"]))
+            self.call(
+                "bind-pr",
+                dict(
+                    platform="claude",
+                    verified_host="server",
+                    profile_scope="default",
+                    native_session_id=chat["sid"],
+                    repo=REPO,
+                    number=number,
+                    generation=chat["gen"],
+                ),
+            )
         rows = [self.created(n, chat=chat) for n in range(1, 34)]
         read = Read({n: "x" for n in range(1, 34)})
         svc = self.service(rows, read)
         svc.cycle()
-        self.assertEqual(svc.binding_holds, {REPO + "#33": "Held:binding-limit"}, "the limit has no name of its own")
+        self.assertEqual(
+            svc.binding_holds,
+            {REPO + "#33": "Held:binding-limit"},
+            "the limit has no name of its own",
+        )
         read.states = {n: "closed" for n in range(1, 31)}
         for row in svc.store.pending():
             svc._finish(row, "delivered", None)

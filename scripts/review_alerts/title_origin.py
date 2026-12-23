@@ -45,7 +45,9 @@ MISS_REASONS = frozenset(
 
 _BRACKET_RE = re.compile(r"\s*\[([^\[\]]*)\]\s*")
 _TAG_RE = re.compile(r"\s*([A-Za-z][A-Za-z0-9_-]*)\s*(.*)", re.DOTALL)
-_LETTERS_RE = re.compile(r":?\s*([A-Z]{2})\.([1-9][0-9]{0,8})\.(%s)(?![A-Za-z0-9.])" % I.HOST_PATTERN)
+_LETTERS_RE = re.compile(
+    r":?\s*([A-Z]{2})\.([1-9][0-9]{0,8})\.(%s)(?![A-Za-z0-9.])" % I.HOST_PATTERN
+)
 # A header's folder glyph starts its repository list, and its arrow the recipients.
 _LISTS_RE = re.compile("[\U0001f4c1\U0001f4c2\u2192].*", re.DOTALL)
 
@@ -115,7 +117,7 @@ class TitleOriginBinder:
     def _open_chats(self, platform, seat):
         try:
             rows = self.live_chats(platform)
-        except Exception as exc:  # noqa: BLE001 - an unreadable registry is an outage, not a miss
+        except Exception as exc:
             raise Held("resolve-unavailable") from exc
         out = []
         for row in rows:
