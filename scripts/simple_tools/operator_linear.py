@@ -163,8 +163,12 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def _default_http(
-    method: str, url: str, headers: dict[str, str] | None = None, body: bytes | None = None,
-    *, timeout: float = 30.0,
+    method: str,
+    url: str,
+    headers: dict[str, str] | None = None,
+    body: bytes | None = None,
+    *,
+    timeout: float = 30.0,
 ) -> tuple[int, Any]:
     """(status, parsed JSON) for one request; an unparseable body reads as {}.  Mirrors
     linear_project_linkifiers._default_http, plus the no-redirect opener the rest of
@@ -297,7 +301,9 @@ def _read_app_setting(request: HttpFn, token: str, name: str) -> str:
         }
     )
     raw = _infisical_get(
-        request, INFISICAL_API + "/v3/secrets/raw/" + name + "?" + query, token,
+        request,
+        INFISICAL_API + "/v3/secrets/raw/" + name + "?" + query,
+        token,
         "read " + name,
     )
     item = raw.get("secret") if isinstance(raw, dict) else None
@@ -310,7 +316,8 @@ def _read_app_setting(request: HttpFn, token: str, name: str) -> str:
         or any(
             item.get(field, expected) != expected
             for field, expected in (
-                ("workspace", INFISICAL_PROJECT_ID), ("environment", INFISICAL_ENVIRONMENT),
+                ("workspace", INFISICAL_PROJECT_ID),
+                ("environment", INFISICAL_ENVIRONMENT),
                 ("secretPath", INFISICAL_SECRET_PATH),
             )
         )
@@ -377,10 +384,14 @@ class OperatorAppClient(lr.LinearClient):
         status, answer = self._request(
             OAUTH_URL,
             {"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
-            urllib.parse.urlencode({
-                "grant_type": "client_credentials", "client_id": self._client_id,
-                "client_secret": self._client_secret, "scope": ",".join(sorted(OAUTH_SCOPES)),
-            }).encode(),
+            urllib.parse.urlencode(
+                {
+                    "grant_type": "client_credentials",
+                    "client_id": self._client_id,
+                    "client_secret": self._client_secret,
+                    "scope": ",".join(sorted(OAUTH_SCOPES)),
+                }
+            ).encode(),
             deadline,
         )
         if status != 200:
@@ -408,7 +419,9 @@ class OperatorAppClient(lr.LinearClient):
         data = answer.get("data") if isinstance(answer, dict) and not answer.get("errors") else None
         viewer = data.get("viewer") if isinstance(data, dict) else None
         if (
-            status != 200 or not isinstance(viewer, dict) or viewer.get("app") is not True
+            status != 200
+            or not isinstance(viewer, dict)
+            or viewer.get("app") is not True
             or viewer.get("id") != self._actor_id
         ):
             raise lr.LinearError("Operator app credential: app viewer did not match the pin")
@@ -438,7 +451,9 @@ class OperatorAppClient(lr.LinearClient):
                 if not idempotent:
                     # Never send a create twice across an auth boundary. Keep the ledger
                     # pending so its marker is checked after credentials recover.
-                    raise lr.LinearUncertain("Operator app credential refused during create") from None
+                    raise lr.LinearUncertain(
+                        "Operator app credential refused during create"
+                    ) from None
                 if attempt:
                     self._retry_at = self.monotonic() + OAUTH_BACKOFF
         raise lr.LinearError("Operator app credential refused after renewal")
