@@ -226,6 +226,37 @@ key problem, and not a lost wake:  the wake reached the router and the router r
 The receipt now names the cause (`cli-no-model-selected`) instead of the content-free
 `cli-unmapped:error-line`.
 
+Read again on Dec 22, 2026 from the installed runtime's own code (release 3.19.0), which the
+router ledger agrees with: every Mac resume that reached the CLI since Nov 30 ended on this
+line (37), the 88 before them carry no cause, and no server receipt ever has.
+
+- The runtime config resolves no model for a resume.  A resume without a requested selection
+  gets nothing from it, and the configured default is read for a new session only, so the holder
+  a prompt is checked against starts empty.
+- A resume fills that holder from the chat's own stored selection, and only when the provider
+  registry of that headless process accepts it (`restorePersistedModelSelection`).  A store read
+  that throws logs `session.model_selection.restore_failed`.  A stored provider or model the
+  registry refuses logs `session.model_selection.restore_unbound` with the `modelId`, the
+  `providerId` and a `validationCode`, and the holder stays empty.  A chat with no stored
+  selection logs neither and leaves it empty as well.
+- The prompt is then refused before it is admitted: `Select a model before sending a message`
+  is thrown in `prepareInput`, ahead of the call that admits the prompt, so nothing reaches the
+  chat.
+- The headless command has no model option and no model environment variable (the option list of
+  CLI 0.17.3), so the adapter cannot supply one.
+
+So the next step on the Mac is one read of the Mac's own CLI log,
+`~/.zcode/cli/log/zcode-<date>.jsonl`, for the session id of a refused wake, not another resume
+attempt: the `validationCode` of a `restore_unbound` line names what a headless process on that
+host lacks for the chat's provider.  The server's log holds one such line, from an interactive
+session on Dec 17 (`provider-not-found` for the coding plan), so the event and its fields are
+known to be written.
+
+The receipt for such a refusal now says the wake never ran: `cli-no-model-selected` is one of
+the module's `NEVER_RAN` codes, and a host code (`HOST_CODES`), so an unaddressed wake refused
+with it ends where it was picked and is never moved to another chat for a fault that is the
+host's (AFC-977).
+
 ## What the module guarantees
 
 The delivery contract is the one the sibling platforms use, with the parts that are ZCode's own
@@ -245,19 +276,25 @@ made explicit.
   router's own sentence.
 - A workspace path that begins with a dash is refused (`invalid-workspace`), so it can never be
   read as an option by the CLI.
-- The outcomes of a resume are kept apart, and the chat's own transcript decides them.  A resume does not run the turn: it writes the wake's prompt into the chat's transcript (the
-  session's input history or its messages in `~/.zcode/cli/db/db.sqlite`), and the open chat
-  takes it from there.  So once the child is gone the store is asked, by the wake id, whether the prompt is
-  there.  A timeout is `unknown`: the turn may have run, so the wake is neither recorded as delivered
-  nor retried, and the receipt keeps it visible.  A prompt that is in the transcript is `sent` with an unconfirmed
-  acknowledgement however the child ended (its note says `zcode-prompt-persisted` and why the
-  child did not end well), and it is never repeated: a second prompt would be a second turn.  A
-  prompt that is in neither table is `failed`, because no turn started from it and the router's
-  bounded retry may run it again.  When the store cannot say (unreadable, or a runtime without those
-  tables) the exit decides as it used to: a turn that fails before any model response (the
-  runtime's own documented `project_token_login_failed`) is `failed` even when the process
-  exits 0, an exit 0 with nothing to show is `sent`, and any other exit is final (`refused`).  The
-  receipt never claims a confirmed delivery for a resume.
+- The outcomes of a resume are kept apart, and the chat's own transcript decides them.  A resume
+  runs the wake as a headless turn in the chat's own session.  When that turn fails after the
+  prompt is written, the prompt is still in the chat's transcript (the session's input history or
+  its messages in `~/.zcode/cli/db/db.sqlite`), and an open chat runs it from there.  So once
+  the child is gone the store is asked, by the wake id, whether the prompt is there.  A timeout
+  is `unknown`: the turn may have run, so the wake is neither recorded as delivered nor retried,
+  and the receipt keeps it visible.  A prompt that is in the transcript is `sent` with an
+  unconfirmed acknowledgement however the child ended (its note says `zcode-prompt-persisted` and
+  why the child did not end well), and it is never repeated: a second prompt would be a second
+  turn.  A prompt that is in neither table is `refused`, never `failed`: the child started, so
+  nobody can prove the prompt did not reach the session, and the wake is not repeated for the
+  same reason.  Its code is the CLI's own line when the output named one, else `resume-exit-<n>`. 
+  The router books such a refusal as never run (`delivered: false`) for the five startup lines
+  the runtime throws before a prompt is admitted (`NEVER_RAN`: `cli-no-model-selected`,
+  `cli-session-not-persisted`, `cli-env-file-load`, `cli-app-factory-unavailable` and
+  `cli-provider-runtime-unavailable`), and for nothing else after launch: every other refusal
+  keeps `delivered: null`, the login failure among them, because its prompt may sit in the
+  session in a form the store read does not match.  An exit 0 with no failure line is `sent`
+  whatever the store says.  The receipt never claims a confirmed delivery for a resume.
 - The turn never outlives its delivery.  The module keeps the child handle and stops and
   reaps it on every path, including a timeout and an interruption, so a turn can never keep
   running behind a session lock the delivery already holds.
@@ -318,6 +355,29 @@ the token the running app already held.  The defect is in the zcode runtime's p
 vendor's to fix.  Do not ask the owner to sign in again for it.  The older note about a dead MiniMax key in the desktop's provider order no longer
 describes what the headless run does:  the run asks the Z.AI account, and it never gets as far
 as a model.
+
+Measured again on Dec 22, 2026, from the router's ledger for this seat (742 receipts) and the
+CLI's own log (`~/.zcode/cli/log/`): the headless leg has run in two windows and failed at the
+mint in three.
+
+- Ran: Nov 25 to 26 (42 receipts `zcode-exit-0`) and Nov 30 to Dec 3 (9 `zcode-exit-0`, 15
+  `resume-timeout`, turns that ran past the router's 15 minutes).
+- Failed at the mint: Nov 27 to 29 (43) and from Dec 4 on (18 to Dec 17, and three probes by hand
+  on Dec 22), every one `zcode-prompt-persisted:model-auth-login-failed`.
+- No file under `~/.zcode` changed between Dec 3 and 5, so the Dec 4 break is not a local edit.
+- The CLI's log for the Dec 17 child shows the order: the chat's model is restored (GLM-5.4 on
+  the coding plan), the prompt is written, and the turn ends with
+  `CodingPlanApiKeyError: project_token_login_failed`.  The CLI raises that when the Z.AI login
+  exchange answers with a code other than 0 or 200, returns no access token, hands back one that
+  is already expired, or cannot be reached, and its receipt never says which.  The same account
+  served the interactive chats throughout.
+- The account's own limit failed turns that week too: 15 `model_rate_limited` turn failures on
+  four chats and their subagents from 10:51 PM on Dec 16 to 5:46 PM on Dec 17, each a usage or
+  request limit on the coding plan every server chat shares.
+
+So the mint is broken for days at a time, not for good, and the note above still holds: a fresh
+sign-in is not asked for.  The CLI has no command that reports the sign-in's state (`doctor`
+reports packaging only), so which answer the exchange gives is the vendor's to read.
 
 The retired bridge's own switch was a different file on a different path:
 `~/.local/state/zc-wake/config.json` carried `delivery_enabled` for the bridge only, and the

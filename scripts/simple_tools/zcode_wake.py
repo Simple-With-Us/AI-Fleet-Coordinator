@@ -123,7 +123,9 @@ FAILURE_SIGNATURES = (("project_token_login_failed", "model-auth-login-failed"),
 
 # Diagnostic categories only for an already nonzero child exit. Exact CLI-owned
 # line templates, never arbitrary exception text. Matching a category cannot
-# change delivery certainty, retry eligibility, or a clean-exit classification.
+# change delivery certainty, retry eligibility, or a clean-exit classification
+# here:  which of them the router books as never run is declared once, in
+# NEVER_RAN, with the CLI's own code as the citation.
 CLI_EXIT_CATEGORIES = (
     (r"^Error: Failed to load environment file: [^\r\n]+$", "cli-env-file-load"),
     (r"^Error: ZCode app factory is unavailable\.$", "cli-app-factory-unavailable"),
@@ -176,13 +178,39 @@ NEVER_RAN: frozenset[str] = frozenset(
         "unknown-platform",
         "platform-handler-missing",
         "platform-not-installed",
+        # The CLI's own startup lines (CLI_EXIT_CATEGORIES) whose only throw sites in the 3.19.0
+        # runtime run before a prompt is admitted, so a refusal that names one, after the store
+        # showed no prompt, ran nothing (AFC-932).  `prepareInput` throws `Select a model before
+        # sending a message` before `submitPrompt` calls `admitPrompt`;  the environment file,
+        # the app factory and the Provider Registry runtime are checked before the app that
+        # would take the prompt exists;  a session that is neither active nor persisted has
+        # nothing to write to.  Left out on purpose:  `cli-session-not-found` (its line has
+        # other throw sites in the CLI, so a match cannot place it before the prompt),
+        # `cli-process-error` (anywhere in a run), and `model-auth-login-failed` (measured:  the
+        # prompt is in the transcript before the mint fails).
+        "cli-no-model-selected",
+        "cli-session-not-persisted",
+        "cli-env-file-load",
+        "cli-app-factory-unavailable",
+        "cli-provider-runtime-unavailable",
         WR.RELEASED,
     }
 )
 #: AFC-977:  this platform's own codes about the host, its install or the request, never about
-#: the chat (wake_service, HOST_CODES).
+#: the chat (wake_service, HOST_CODES).  Four of the startup codes are the host's:  its
+#: environment file, its app, its Provider Registry, and the model a headless child can
+#: restore on it, which every chat on that host shares.
 HOST_CODES: frozenset[str] = frozenset(
-    {"zcode-not-found", "request-too-large", "request-too-complex", "secret-field"}
+    {
+        "zcode-not-found",
+        "request-too-large",
+        "request-too-complex",
+        "secret-field",
+        "cli-no-model-selected",
+        "cli-env-file-load",
+        "cli-app-factory-unavailable",
+        "cli-provider-runtime-unavailable",
+    }
 )
 
 WAKE_TEXT = (
