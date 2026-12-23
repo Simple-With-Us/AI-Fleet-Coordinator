@@ -156,6 +156,7 @@ def direct_alert_fields(row: dict) -> dict:
 
 
 _SEAT_TAG_RE = re.compile(r"[A-Z0-9][A-Z0-9_-]{0,31}")
+_ANY_CASE_TAG_RE = re.compile(_SEAT_TAG_RE.pattern, re.IGNORECASE | re.ASCII)
 _SLUG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
 
@@ -182,8 +183,9 @@ def _settings_map(env, name: str, key_re, value_re, skipped) -> dict:
 
 
 def seat_map_from(env, skipped=None) -> dict:
-    """Relay seat slug to router seat tag."""
-    table = _settings_map(env, "RA_SEAT_MAP_JSON", _SLUG_RE, _SLUG_RE, skipped)
+    """Relay seat slug to router seat tag, in upper case.  A tag has the one shape the platform map's
+    keys have, so every tag kept here can have a platform there."""
+    table = _settings_map(env, "RA_SEAT_MAP_JSON", _SLUG_RE, _ANY_CASE_TAG_RE, skipped)
     return {key: value.upper() for key, value in table.items()}
 
 
@@ -2739,20 +2741,25 @@ def main(argv=None) -> int:
         )
         return 2
     store = events.EventStore(os.path.join(state_dir, "events.jsonl"))
+    skipped_settings: list[str] = []
     try:
         zulip_fallback = zulip_fallback_from(env)
+        seat_map = seat_map_from(env, skipped_settings)
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 2
+    if skipped_settings:
+        print(json.dumps({"settings_skipped": skipped_settings}), flush=True)
     service = AlertService(
         store,
         gh,
         router,
         owners_path,
-        seat_map_from(env),
+        seat_map,
         repos=repos,
         gate_seat=selftest_seat,
         zulip_fallback=zulip_fallback,
+        skipped_settings=skipped_settings,
     )
     try:
         recovery_selection = _recovery_selection(env)

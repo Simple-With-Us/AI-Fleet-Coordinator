@@ -140,8 +140,11 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
         raise Held("canonical-pr-binding-capability-required")
     repos = {s.strip() for s in str(env.get("RA_REPOS", "")).split(",") if s.strip()}
     skipped_settings = []
-    seat_map = service.seat_map_from(env, skipped_settings)
-    platforms = service.platform_map_from(env, skipped_settings)
+    try:
+        seat_map = service.seat_map_from(env, skipped_settings)
+        platforms = service.platform_map_from(env, skipped_settings)
+    except ValueError as exc:  # not a JSON object at all
+        raise Held("review-service-config-incomplete") from exc
     if skipped_settings:
         # One bad entry costs only that seat its chat:  it is named here and in status.json.
         log("review-alert-settings-skipped", entries=list(skipped_settings))

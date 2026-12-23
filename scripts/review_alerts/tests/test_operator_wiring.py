@@ -1,3 +1,6 @@
+import contextlib
+import io
+import json
 import tempfile
 import threading
 import unittest
@@ -293,6 +296,69 @@ class Wiring(unittest.TestCase):
             for raw in ("[1]", "null", "7", "{not json"):
                 with self.assertRaises(ValueError, msg=raw):
                     read({name: raw})
+
+    def test_a_map_that_is_not_an_object_holds_the_start_under_the_config_code(self):
+        good = {
+            "RA_SEAT_MAP_JSON": '{"claude":"CLAUDE"}',
+            "RA_PLATFORM_MAP_JSON": '{"CLAUDE":"claude"}',
+        }
+        for name in good:
+            for raw in ("[1]", "null", "{not json"):
+                with self.subTest(name=name, raw=raw), self.assertRaises(Exception) as caught:
+                    operator_loop.start(
+                        {
+                            **good,
+                            "RA_ENABLED": "true",
+                            "RA_REPOS": REPO,
+                            "RA_STATE_DIR": "/x",
+                            name: raw,
+                        },
+                        mock.Mock(),
+                        threading.Event(),
+                        mock.Mock(),
+                        operator_send=mock.Mock(),
+                        destination_for_origin=mock.Mock(),
+                    )
+                self.assertIsInstance(caught.exception, operator_loop.Held)
+                self.assertEqual(str(caught.exception), "review-service-config-incomplete")
+
+    def test_a_seat_tag_the_platform_map_could_not_key_is_skipped(self):
+        for tag, kept in (("a" * 32, True), ("a" * 33, False), ("-A", False), ("grok-build", True)):
+            skipped = []
+            table = service.seat_map_from({"RA_SEAT_MAP_JSON": json.dumps({"slug": tag})}, skipped)
+            self.assertEqual(table, {"slug": tag.upper()} if kept else {}, tag)
+            self.assertEqual(skipped, [] if kept else ["RA_SEAT_MAP_JSON:slug"], tag)
+            if kept:
+                platforms = {"RA_PLATFORM_MAP_JSON": json.dumps({tag.upper(): "x"})}
+                self.assertEqual(service.platform_map_from(platforms), {tag.upper(): "x"})
+
+    def test_the_standalone_entry_reports_skipped_settings_too(self):
+        with tempfile.TemporaryDirectory() as d:
+            env = dict(
+                RA_OWNERS_PATH=str(Path(d) / "owners.jsonl"),
+                RA_STATE_DIR=d,
+                RA_SELFTEST_SEAT="CLAUDE",
+                RA_SERVICE_TOKEN="fixture-service-key",
+                RA_WAKE_KEY="fixture-wake-key",
+                RA_REPOS=REPO,
+                RA_SEAT_MAP_JSON='{"claude":"CLAUDE","codex":null}',
+            )
+            out, err = io.StringIO(), io.StringIO()
+            with (
+                mock.patch.dict(service.os.environ, env, clear=True),
+                mock.patch.object(service.AlertService, "cycle", return_value={"prs": 0}),
+                mock.patch.object(service.wakes.WakeClient, "check_required_session_support"),
+                contextlib.redirect_stdout(out),
+                contextlib.redirect_stderr(err),
+            ):
+                self.assertEqual(service.main(["--once"]), 0)
+                status = json.loads((Path(d) / "status.json").read_text())
+                service.os.environ["RA_SEAT_MAP_JSON"] = "[1]"
+                service.os.environ["RA_STATE_DIR"] = str(Path(d) / "second")
+                self.assertEqual(service.main(["--once"]), 2)
+        self.assertEqual(status["skipped_settings"], ["RA_SEAT_MAP_JSON:codex"])
+        self.assertIn('{"settings_skipped": ["RA_SEAT_MAP_JSON:codex"]}', out.getvalue())
+        self.assertIn("RA_SEAT_MAP_JSON must be a JSON object", err.getvalue())
 
     def test_retry_redrive_gated_but_delivered_reconciled_during_binding_outage(self):
         from review_alerts import wakes
