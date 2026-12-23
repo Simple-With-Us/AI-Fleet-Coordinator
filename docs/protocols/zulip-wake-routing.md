@@ -455,9 +455,7 @@ message.
   own `NEVER_RAN` that says the picked chat can never take a wake (Codex:  `not-interactive-chat`,
   `archived`;  Muse Code:  `session-cwd-gone`, `subagent-session`;  Antigravity:
   `conversation-data-missing`, `conversation-subagent`, `conversation-app-only`;  MiniMax:  `session-not-a-chat`,
-  `session-archived`, `session-cwd-gone`), alongside the router's own `session-subagent`
-  and `cli-no-model-selected` (AFC-1071:  the CLI has no model for the chat and refuses before it
-  writes the prompt, which is every Z Code chat on the Mac until AFC-932 is fixed in its app).  A
+  `session-archived`, `session-cwd-gone`), alongside the router's own `session-subagent`.  A
   code a chat that has just started could also give (MiniMax `session-not-found`, Muse Code
   `no-such-session`) is left out.  The service refuses a declaration outside the module's
   `NEVER_RAN` or one that names a host or route code, the router's shared `HOST_ROUTE_CODES` or
@@ -470,6 +468,12 @@ message.
   from that chat forgets it at once.  An addressed wake goes to the chat it names, and ends `dead`
   with the platform's code.  A pending wake keeps its own exclusions on disk, and replay loads them
   by the code's shape, so a code a platform later drops still loads.
+- Skipped chats (AFC-1071):  `cli-no-model-selected` (a Z Code chat on the Mac, AFC-932) makes later
+  unaddressed picks skip the chat for a day (`SKIPPED_TARGET_SECONDS`), or until it takes a wake.  The
+  wake that was refused is never moved:  the code names a cause and does not prove that the prompt
+  never reached the chat, so moving it could run one wake twice.  It ends `dead` with the code.  An
+  addressed wake still goes to the chat it names, and when that chat is the only one left the
+  memory is ignored, as for an ineligible target.
 - Rolling back:  a router from before AFC-977 checks a rejected binding's code against
   `session-subagent` alone, so it leaves a pending wake whose exclusions carry `busy-ceiling`,
   `busy-ceiling-head` or a platform's ineligible code in `pending/`, unloaded (`pending-unreadable`
