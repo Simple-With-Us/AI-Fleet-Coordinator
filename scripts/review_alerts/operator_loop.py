@@ -8,7 +8,6 @@ RegistryService and transactional store. No alternate registry is opened here.
 from __future__ import annotations
 
 import fcntl
-import json
 import os
 import threading
 import time
@@ -140,16 +139,14 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
     if not callable(getattr(registry, "_op_bind_pr", None)):
         raise Held("canonical-pr-binding-capability-required")
     repos = {s.strip() for s in str(env.get("RA_REPOS", "")).split(",") if s.strip()}
-    seat_map = service.seat_map_from(env)
-    platforms = json.loads(env.get("RA_PLATFORM_MAP_JSON") or "{}")
+    skipped_settings = []
+    seat_map = service.seat_map_from(env, skipped_settings)
+    platforms = service.platform_map_from(env, skipped_settings)
+    if skipped_settings:
+        # One bad entry costs only that seat its chat:  it is named here and in status.json.
+        log("review-alert-settings-skipped", entries=list(skipped_settings))
     state = str(env.get("RA_STATE_DIR") or "")
-    if (
-        not repos
-        or not seat_map
-        or not isinstance(platforms, dict)
-        or not state
-        or not os.path.isabs(state)
-    ):
+    if not repos or not seat_map or not state or not os.path.isabs(state):
         raise Held("review-service-config-incomplete")
     if not callable(operator_send) or not callable(destination_for_origin):
         raise Held("review-service-message-callbacks-required")
@@ -233,7 +230,7 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
         service.credential_loader(env, "RA_WAKE_KEY", "RA_WAKE_KEY_FILE"),
     )
     gate = str(env.get("RA_SELFTEST_SEAT") or "")
-    if gate not in platforms:
+    if gate not in platforms and "RA_PLATFORM_MAP_JSON:" + gate not in skipped_settings:
         raise Held("review-service-gate-unconfigured")
     try:
         zulip_fallback = service.zulip_fallback_from(env)
@@ -261,6 +258,7 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
             origin_binder=binder.bind,
             title_binder=title_binder,
             pr_releaser=release_prs if callable(release_prs) else None,
+            skipped_settings=skipped_settings,
             cancelled=stop.is_set,
             message_poster=messenger.post,
             issue_store=issue_events.IssueEventStore(os.path.join(state, "issues.jsonl")),

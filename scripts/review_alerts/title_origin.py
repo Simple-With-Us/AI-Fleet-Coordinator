@@ -69,10 +69,11 @@ _PAREN_TICKETS_RE = re.compile(r"\(\s*%s\s*\)" % _TICKETS)
 _PR_NUMBER_RE = re.compile(r"(?:\bPR\s*)?#[0-9]+\b|\bPR\s+[0-9]+\b", re.IGNORECASE)
 
 
-def plain_title(text):
+def plain_title(text, extra=()):
     """A title's own words:  no header bracket, letter prefix, ticket at the front or in
-    parentheses, or PR number, in one case, with punctuation and spacing evened out."""
-    text = _CHAT_LETTERS_RE.sub("", read_title(text)[3], count=1)
+    parentheses, or PR number, in one case, with punctuation and spacing evened out.  `extra` is
+    more seat names a header may carry (`is_seat_name`)."""
+    text = _CHAT_LETTERS_RE.sub("", read_title(text, extra)[3], count=1)
     text = _FRONT_TICKETS_RE.sub("", _PAREN_TICKETS_RE.sub(" ", text), count=1)
     text = _PR_NUMBER_RE.sub(" ", text).casefold()
     return " ".join(re.sub(r"[\W_]+", " ", text).split())
@@ -84,10 +85,11 @@ def significant_words(plain, platform):
     return set(WR.WORD_RE.findall(plain)) - WR.STOP_WORDS - {platform}
 
 
-def same_work(one, other, platform, min_words=MIN_WORDS):
+def same_work(one, other, platform, min_words=MIN_WORDS, extra=()):
     """Whether two titles name the same work:  equal, or every significant word of the shorter is
-    in the longer and the shorter has at least `min_words` of them."""
-    a, b = plain_title(one), plain_title(other)
+    in the longer and the shorter has at least `min_words` of them.  Both are read with the same
+    seat names (`extra`), so a header one drops the other drops too."""
+    a, b = plain_title(one, extra), plain_title(other, extra)
     short, long = sorted((significant_words(a, platform), significant_words(b, platform)), key=len)
     if not short:
         return False
@@ -120,7 +122,7 @@ _BOT_SEATS = ("GB-", "BF-")
 
 def is_seat_name(name, extra=()):
     """Whether a bracket's first word names a seat, and is not a label such as P1 or WIP.
-    `extra` is more names that count, in upper case."""
+    `extra` is more names that count, each as `identity.canonical_seat` writes it."""
     seat = I.canonical_seat(name)
     return seat in _SEAT_NAMES or seat in extra or seat.startswith(_BOT_SEATS)
 
@@ -158,8 +160,11 @@ class TitleOriginBinder:
         self.live_chats = live_chats
         self.seat_map = dict(seat_map)
         self.platform_map = dict(platform_map)
-        served = {*self.seat_map.values(), *self.platform_map, *self.platform_map.values()}
-        self._names = frozenset(name.upper() for name in served)
+        # `is_seat_name` looks a name up in its canonical form, so they are kept in it.  The service
+        # has already dropped an entry that is not text (`service.platform_map_from`);  this never
+        # trusts that, because one bad setting must not cost every seat its alerts.
+        served = [*self.seat_map.values(), *self.platform_map, *self.platform_map.values()]
+        self._names = frozenset(I.canonical_seat(n) for n in served if isinstance(n, str) and n)
         self._rows = {}
 
     def begin(self):
@@ -173,10 +178,12 @@ class TitleOriginBinder:
         A registry that cannot answer raises Held, which is retried, never taken for a miss."""
         seat = self.seat_map.get(row.get("seat"))
         platform = self.platform_map.get(seat)
-        if not platform:
+        if not isinstance(platform, str) or not platform:
             raise Held("platform-not-configured")
         names, letters, unreadable, words = read_title(title, self._names)
-        if any(I.canonical_seat(n) != seat and n.lower() != platform for n in names):
+        # The settings may spell a seat by an older name (ROB for MA), and a title by either.
+        own = I.canonical_seat(seat)
+        if any(I.canonical_seat(n) != own and n.lower() != platform for n in names):
             raise TitleMiss("title-other-seat")
         if unreadable:
             raise TitleMiss("title-letters-unreadable")
@@ -185,7 +192,7 @@ class TitleOriginBinder:
         if letters:
             kind, chat = TITLE_LETTER, self._by_letter(chats, *letters)
         else:
-            kind, chat = TITLE_MATCH, self._by_title(chats, platform, words)
+            kind, chat = TITLE_MATCH, self._by_title(chats, platform, words, self._names)
         return self._bind(chat, kind, platform, seat, repo, number)
 
     def _open_chats(self, platform, seat):
@@ -216,8 +223,8 @@ class TitleOriginBinder:
         return here[0][1]
 
     @staticmethod
-    def _by_title(chats, platform, words):
-        found = [r for t, r in chats if same_work(words, t.title, platform)]
+    def _by_title(chats, platform, words, names):
+        found = [r for t, r in chats if same_work(words, t.title, platform, extra=names)]
         if len(found) != 1:
             raise TitleMiss("title-match-tie" if found else "title-no-match")
         return found[0]

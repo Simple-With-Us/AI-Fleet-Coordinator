@@ -155,14 +155,42 @@ def direct_alert_fields(row: dict) -> dict:
     }
 
 
-def seat_map_from(env) -> dict:
-    raw = str(env.get("RA_SEAT_MAP_JSON") or "").strip()
+_SEAT_TAG_RE = re.compile(r"[A-Z0-9][A-Z0-9_-]{0,31}")
+_SLUG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+
+
+def _settings_map(env, name: str, key_re, value_re, skipped) -> dict:
+    """One JSON-object setting, without the entries that are not `key_re` to `value_re` text.
+
+    A bad entry costs only itself (AFC-1078):  it is left out, and `skipped` gets the setting's
+    name and the entry's key, never its value.  A key that is not of its shape is not repeated
+    either.  A setting that is not a JSON object at all still refuses the start:  nothing in it can
+    be trusted."""
+    raw = str(env.get(name) or "").strip()
     if not raw:
         return {}
     table = json.loads(raw)
     if not isinstance(table, dict):
-        raise ValueError("RA_SEAT_MAP_JSON must be a JSON object")
-    return {str(k): str(v).upper() for k, v in table.items()}
+        raise ValueError(name + " must be a JSON object")
+    out = {}
+    for key, value in table.items():
+        if key_re.fullmatch(key) and isinstance(value, str) and value_re.fullmatch(value):
+            out[key] = value
+        elif skipped is not None:
+            skipped.append(name + ":" + (key if key_re.fullmatch(key) else "<invalid key>"))
+    return out
+
+
+def seat_map_from(env, skipped=None) -> dict:
+    """Relay seat slug to router seat tag."""
+    table = _settings_map(env, "RA_SEAT_MAP_JSON", _SLUG_RE, _SLUG_RE, skipped)
+    return {key: value.upper() for key, value in table.items()}
+
+
+def platform_map_from(env, skipped=None) -> dict:
+    """Router seat tag to registry platform.  A seat whose entry is skipped has no platform, so its
+    alerts are Side-Chats mentions (`platform-not-configured`)."""
+    return _settings_map(env, "RA_PLATFORM_MAP_JSON", _SEAT_TAG_RE, _SLUG_RE, skipped)
 
 
 def load_owner_rows(path: str) -> list[dict]:
@@ -573,6 +601,7 @@ class AlertService:
         origin_binder=None,
         title_binder=None,
         pr_releaser=None,
+        skipped_settings=(),
         cancelled=None,
         message_poster=None,
         issue_store=None,
@@ -623,6 +652,8 @@ class AlertService:
         self.title_binder = title_binder
         self.pr_releaser = pr_releaser
         self._reset_binding_counts()
+        # Settings entries left out because they were malformed, as `NAME:key` (AFC-1078).
+        self.skipped_settings = list(skipped_settings)
         self.store = store
         self.gh = gh
         self.router = router
@@ -2587,6 +2618,7 @@ class AlertService:
             "fallback_reasons": dict(sorted(self.fallback_reasons.items())),
             "title_misses": dict(sorted(self.title_misses.items())),
             "title_bindings": dict(self.title_bindings),
+            "skipped_settings": list(self.skipped_settings),
             "targeted_holds": dict(self.targeted_holds),
             "issue_held": [
                 {

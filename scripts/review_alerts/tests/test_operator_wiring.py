@@ -226,6 +226,74 @@ class Wiring(unittest.TestCase):
             self.assertFalse(thread.is_alive())
             log.assert_called()
 
+    def test_a_bad_settings_entry_is_skipped_and_shown_and_the_service_still_starts(self):
+        """AFC-1078:  one bad map value used to stop every seat's alerts at the start."""
+        cases = {
+            "platform": (
+                '{"claude":"CLAUDE","codex":"CODEX"}',
+                '{"CLAUDE":"claude","CODEX":null,"ZC":["PRIVATE-VALUE"],"bad key PRIVATE":"x"}',
+                ["RA_PLATFORM_MAP_JSON:" + k for k in ("CODEX", "ZC", "<invalid key>")],
+            ),
+            "seat": (
+                '{"claude":"CLAUDE","codex":{"a":"PRIVATE-VALUE"}}',
+                '{"CLAUDE":"claude"}',
+                ["RA_SEAT_MAP_JSON:codex"],
+            ),
+            "gate": (
+                '{"claude":"CLAUDE"}',
+                '{"CLAUDE":7,"CODEX":"codex"}',
+                ["RA_PLATFORM_MAP_JSON:CLAUDE"],
+            ),
+        }
+        for name, (seats, platforms, skipped) in cases.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as d:
+                for key in ("service", "wake"):
+                    (Path(d) / key).write_text("fixture-%s-key" % key)
+                env = dict(
+                    RA_ENABLED="true",
+                    RA_REPOS=REPO,
+                    RA_SEAT_MAP_JSON=seats,
+                    RA_PLATFORM_MAP_JSON=platforms,
+                    RA_STATE_DIR=d,
+                    RA_SERVICE_TOKEN_FILE=str(Path(d) / "service"),
+                    RA_WAKE_KEY_FILE=str(Path(d) / "wake"),
+                    RA_SELFTEST_SEAT="CLAUDE",
+                )
+                stop, log, seen = threading.Event(), mock.Mock(), []
+
+                def cycle(runner, stop=stop, seen=seen):
+                    seen.append(runner)
+                    stop.set()
+                    return dict(prs=0)
+
+                with (
+                    mock.patch.object(service.AlertService, "cycle", cycle),
+                    mock.patch.object(
+                        operator_loop.wakes.WakeClient, "check_required_session_support"
+                    ),
+                ):
+                    thread = operator_loop.start(
+                        env,
+                        mock.Mock(),
+                        stop,
+                        log,
+                        operator_send=mock.Mock(),
+                        destination_for_origin=mock.Mock(),
+                    )
+                    thread.join(5)
+                self.assertEqual(len(seen), 1, "the service did not run a cycle")
+                self.assertEqual(seen[0].status_snapshot()["skipped_settings"], skipped)
+                log.assert_any_call("review-alert-settings-skipped", entries=skipped)
+                self.assertNotIn("PRIVATE", repr(log.mock_calls))
+
+    def test_a_map_that_is_not_an_object_still_refuses(self):
+        for read in (service.seat_map_from, service.platform_map_from):
+            name = "RA_SEAT_MAP_JSON" if read is service.seat_map_from else "RA_PLATFORM_MAP_JSON"
+            self.assertEqual(read({}), {})
+            for raw in ("[1]", "null", "7", "{not json"):
+                with self.assertRaises(ValueError, msg=raw):
+                    read({name: raw})
+
     def test_retry_redrive_gated_but_delivered_reconciled_during_binding_outage(self):
         from review_alerts import wakes
 

@@ -337,6 +337,51 @@ class TitleMatchTests(TitleHarness):
             binder.bind(self.created(2), "[NOVA] " + self.LONG)
         self.assertEqual(caught.exception.reason, "title-other-seat")
 
+    def nova(self, seat_map, platform_map):
+        return title_origin.TitleOriginBinder(
+            self.call, self.registry.live_chats, seat_map, platform_map
+        )
+
+    def test_both_titles_drop_a_header_only_the_settings_know(self):
+        with mock.patch.dict(PLATFORMS, NOVA="testbed"):
+            chat = self.chat("session-nova", "[NOVA] Relay deploy", seat="NOVA")
+        binder = self.nova({"nova": "NOVA"}, {"NOVA": "testbed"})
+        for number, title in enumerate(("[NOVA] Relay deploy", "Relay deploy"), 1):
+            with self.subTest(title=title):
+                origin = binder.bind(self.created(number, "nova"), title)
+                self.assertEqual(origin["session"], chat["sid"])
+
+    def test_a_seat_the_settings_spell_by_an_older_name_is_still_itself(self):
+        with mock.patch.dict(PLATFORMS, ROB="testbed"):
+            chat = self.chat("session-robb", "Relay deploy", seat="ROB")
+        binder = self.nova({"rob": "ROB"}, {"ROB": "testbed"})
+        titles = (
+            "[ROB] Relay deploy",
+            "[MA] Relay deploy",
+            "[ROB:%s%s.%d.S] Fix" % (HAIR, chat["letter"], chat["gen"]),
+        )
+        for number, title in enumerate(titles, 1):
+            with self.subTest(title=title):
+                origin = binder.bind(self.created(number, "rob"), title)
+                self.assertEqual(origin["session"], chat["sid"])
+        with self.assertRaises(TitleMiss) as caught:
+            binder.bind(self.created(9, "rob"), "[WISE] Relay deploy")
+        self.assertEqual(caught.exception.reason, "title-other-seat")
+
+    def test_a_bad_map_value_costs_only_its_own_seat(self):
+        chat = self.chat("session-aaaa", "Relay deploy")
+        for bad in (None, 7, True, ["codex"], {"a": 1}, ""):
+            with self.subTest(bad=bad):
+                binder = self.nova(
+                    {"claude": "CLAUDE", "codex": "CODEX"}, {"CLAUDE": "claude", "CODEX": bad}
+                )
+                self.assertEqual(
+                    binder.bind(self.created(), "[CLAUDE] Relay deploy")["session"], chat["sid"]
+                )
+                with self.assertRaises(Held) as caught:
+                    binder.bind(self.created(8, "codex"), "[CODEX] Relay deploy")
+                self.assertEqual(str(caught.exception), "platform-not-configured")
+
     def test_one_shared_word_binds_nothing(self):
         chat = self.chat("session-aaaa", "Relay notes")
         self.assertEqual(self.miss("[CLAUDE] Deploy the relay"), "title-no-match")
