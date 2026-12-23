@@ -300,7 +300,9 @@ class CreateRepoTests(unittest.TestCase):
                     script, {"repo": "Simple-With-Us/Widget", "visibility": "public"}, auth=auth
                 )
                 self.assertEqual(status, 403)
-                self.assertEqual(body["error"], "action 'create_repo_public' not allowed for this seat")
+                self.assertEqual(
+                    body["error"], "action 'create_repo_public' not allowed for this seat"
+                )
                 self.assertEqual(script.requests, [])
                 self.assertEqual(minter.mints, [])
         with self.assertRaises(PolicyError):
