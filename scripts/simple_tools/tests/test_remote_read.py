@@ -294,6 +294,16 @@ class RemoteRead(unittest.TestCase):
                 {"channel": "sandbox", "topic": "t1", "text": "hello there", "to": ["CODEX"]},
             ),
             (["reply", "--id", "42", "ok"], "zulip_reply", {"message_id": 42, "text": "ok"}),
+            (
+                ["post", "--topic", "t1", "--channel", "sandbox", "--no-tag", "[MM:  AA.1.S] exact"],
+                "zulip_post",
+                {"channel": "sandbox", "topic": "t1", "text": "[MM:  AA.1.S] exact"},
+            ),
+            (
+                ["edit", "--id", "42", "--no-tag", "edited"],
+                "zulip_edit_message",
+                {"message_id": 42, "text": "edited"},
+            ),
             (["react", "--id", "42", "eyes"], "zulip_react", {"message_id": 42, "emoji": "eyes"}),
             (
                 ["dm", "--to", "7", "--to", "a@b.co", "hi"],
@@ -409,7 +419,6 @@ class RemoteRead(unittest.TestCase):
         for argv in (
             ["post", "--topic", "t", "--fleet", "x"],
             ["post", "--topic", "t", "--quiet", "x"],
-            ["post", "--topic", "t", "--no-tag", "x"],
             ["post", "--topic", "t", "--to-owner", "x"],
             ["post", "--topic", "t", "--body-file", "/x"],
             ["dm", "hi"],
