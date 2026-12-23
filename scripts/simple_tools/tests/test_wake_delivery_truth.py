@@ -9,10 +9,13 @@ shapes Claude Code was measured to write:  no test reaches a live chat or a real
 from __future__ import annotations
 
 import json
+import os
+import stat
 import unittest
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from simple_tools import claude_wake as CW
 from simple_tools.tests.test_wake_router import (
@@ -547,12 +550,97 @@ class ResumeTruth(_Chat):
         result = self.deliver(self.headless(reply()))
         self.assertEqual(result, WR.Delivery("completed", "resume", ack="confirmed"))
 
-    def test_the_childs_output_is_never_read(self) -> None:
-        self.deliver(self.headless(api_error()))
-        kwargs = self.runs[0][1]
-        self.assertEqual(
-            (kwargs["stdout"], kwargs["stderr"]), (CW.subprocess.DEVNULL, CW.subprocess.DEVNULL)
+    def test_the_childs_reply_is_never_read_and_its_stderr_is_a_pipe_of_ours(self) -> None:
+        pipes = []
+
+        def runner(argv, **kwargs):
+            pipes.append(stat.S_ISFIFO(os.fstat(kwargs["stderr"]).st_mode))
+            return self.headless(api_error())(argv, **kwargs)
+
+        self.deliver(runner)
+        self.assertEqual(self.runs[0][1]["stdout"], CW.subprocess.DEVNULL)
+        self.assertEqual(pipes, [True])
+
+    def says(self, *lines: str):
+        """A resume whose CLI writes `lines` to stderr and never reaches the chat's record."""
+
+        def runner(argv, **kwargs):
+            os.write(kwargs["stderr"], "".join(line + "\n" for line in lines).encode("utf-8"))
+            return SimpleNamespace(returncode=self.exit_code, stdout=None, stderr=None)
+
+        return runner
+
+    def test_a_start_that_failed_says_why_in_a_fixed_word(self) -> None:
+        # The CLI's own lines, as it wrote them on Dec 22, 2026.
+        self.exit_code = 1
+        cases = (
+            ("No conversation found with session ID: %s" % SID_A, "no-conversation"),
+            ("error: unknown option '--resume-now'", "unknown-option"),
+            (
+                "Error: --resume requires a valid session ID or session title when used with --print.",
+                "bad-session-argument",
+            ),
+            ("Error: something new /home/someone/secret-file", CW.CHILD_ERROR_UNMAPPED),
+            ("ERROR: loud", CW.CHILD_ERROR_UNMAPPED),
+            ("a warning that names no error", ""),
         )
+        for line, word in cases:
+            with self.subTest(word=word, line=line[:12]):
+                result = self.deliver(self.says(line))
+                self.assertEqual(
+                    result, WR.Delivery("refused", "resume", code="resume-exit-1", note=word)
+                )
+
+    def test_a_known_word_wins_over_an_unknown_error_line(self) -> None:
+        self.exit_code = 1
+        known = "No conversation found with session ID: %s" % SID_A
+        for lines in ((known, "Error: and more"), ("Error: and more", known)):
+            with self.subTest(first=lines[0][:5]):
+                self.assertEqual(self.deliver(self.says(*lines)).note, "no-conversation")
+
+    def test_a_clean_exit_ignores_what_stderr_said(self) -> None:
+        result = self.deliver(self.says("Error: a hook complained"))
+        self.assertEqual(result, WR.Delivery("completed", "resume", ack="confirmed"))
+
+    def test_the_api_error_in_the_record_still_decides(self) -> None:
+        self.exit_code = 1
+
+        def runner(argv, **kwargs):
+            os.write(kwargs["stderr"], b"Error: noise\n")
+            return self.headless(api_error("authentication_failed"))(argv, **kwargs)
+
+        self.assertEqual(
+            self.deliver(runner),
+            WR.Delivery("failed", "resume", code=WR.REPLY_AUTH_FAILED, note="resume-exit-1"),
+        )
+
+    def test_a_resume_with_no_pipe_to_read_has_not_run_and_is_tried_again(self) -> None:
+        with mock.patch.object(WR, "ChildStderr", side_effect=OSError("no descriptors")):
+            result = self.deliver()
+        self.assertEqual(
+            (result.outcome, result.code), ("failed", "resume-capture-OSError")
+        )
+        self.assertEqual(self.runs, [])
+
+    def test_every_ending_closes_the_pipe(self) -> None:
+        fds = []
+
+        def ends(exc):
+            def runner(argv, **kwargs):
+                fds.append(kwargs["stderr"])
+                raise exc
+
+            return runner
+
+        for exc, code in (
+            (CW.subprocess.TimeoutExpired("claude", 1), "resume-timeout"),
+            (FileNotFoundError("claude"), "resume-FileNotFoundError"),
+            (RuntimeError("x"), "resume-error-RuntimeError"),
+        ):
+            with self.subTest(code=code):
+                self.assertEqual(self.deliver(ends(exc)).code, code)
+                with self.assertRaises(OSError):
+                    os.fstat(fds[-1])
 
     def test_a_retry_resumes_on_the_retry_line(self) -> None:
         self.exit_code = 1

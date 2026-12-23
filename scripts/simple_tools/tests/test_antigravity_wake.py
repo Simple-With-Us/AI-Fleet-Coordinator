@@ -10,6 +10,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import shutil
 import sqlite3
 import stat
 import subprocess
@@ -1235,7 +1236,7 @@ class TestAntigravityResumeOutcome(ResumeBase):
             (delivery.outcome, delivery.route, delivery.code),
             ("failed", "resume", "resume-capture-OSError"),
         )
-        with mock.patch.object(AGW.threading, "Thread") as thread:
+        with mock.patch.object(WR.threading, "Thread") as thread:
             thread.return_value.start.side_effect = RuntimeError("can't start new thread")
             delivery = self.server(agy(0, calls=calls))
         self.assertEqual(
@@ -1365,6 +1366,142 @@ class TestAntigravityBuilderIntegration(unittest.TestCase):
         self.assertEqual(platform.platform, "antigravity")
         self.assertEqual(platform.mention, "Antigravity")
         self.assertEqual(platform.target_re.pattern, SVC.UUID_SESSION)
+
+
+class TestAntigravityAppStore(BaseTest):
+    """The app and `agy` keep chats in separate stores, and `agy` opens only its own (AFC-1071)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        # The two stores as a host has them, found under HOME and not by the override.
+        del self.env["AG_WAKE_STORE"]
+        self.cli = self.root / ".gemini" / "antigravity-cli"
+        self.app = self.root / ".gemini" / "antigravity"
+        for store in (self.cli, self.app):
+            (store / "conversations").mkdir(parents=True)
+            (store / "annotations").mkdir()
+            self.db_path = store / "conversation_summaries.db"
+            self._init_db()
+        self.calls: list = []
+
+    def chat(self, store: Path, row: bool = True, data: str = "conversations/%s.db") -> None:
+        if row:
+            self.db_path = store / "conversation_summaries.db"
+            self._insert(SID_VALID)
+        path = store / (data % SID_VALID)
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(b"x")
+
+    def deliver(self, runner=None, wake=None) -> WR.Delivery:
+        with mock.patch.object(AGW, "_find_agy_binary", return_value="/bin/agy"):
+            return AGW.deliver_local(
+                self.env,
+                AGW.DEFAULTS,
+                SID_VALID,
+                wake or self.wake(),
+                runner=runner or agy(0, calls=self.calls),
+            )
+
+    def test_an_app_chat_is_refused_before_anything_is_launched(self) -> None:
+        self.chat(self.app)
+        delivery = self.deliver()
+        self.assertEqual(
+            (delivery.outcome, delivery.route, delivery.code),
+            ("refused", "resume", "conversation-app-only"),
+        )
+        self.assertEqual(self.calls, [])
+
+    def test_a_cli_chat_is_delivered(self) -> None:
+        self.chat(self.cli)
+        self.assertEqual(self.deliver().outcome, "sent")
+        self.assertEqual(len(self.calls), 1)
+
+    def test_an_app_chat_the_cli_has_its_own_copy_of_is_delivered(self) -> None:
+        for data in ("conversations/%s.db", "conversations/%s.pb", "implicit/%s.pb"):
+            with self.subTest(data=data):
+                self.setUp()
+                self.chat(self.app)
+                self.chat(self.cli, row=False, data=data)
+                self.assertEqual(self.deliver().outcome, "sent")
+
+    def test_a_title_in_the_cli_store_is_not_the_chat(self) -> None:
+        self.chat(self.app)
+        self.chat(self.cli, row=False, data="annotations/%s.pbtxt")
+        self.assertEqual(self.deliver().code, "conversation-app-only")
+
+    def test_a_host_with_no_cli_store_cannot_open_an_app_chat_either(self) -> None:
+        self.chat(self.app)
+        shutil.rmtree(self.cli)
+        self.assertEqual(self.deliver().code, "conversation-app-only")
+
+    def test_a_cli_store_that_cannot_be_read_lets_the_launch_decide(self) -> None:
+        self.chat(self.app)
+        real = Path.stat
+
+        def denied(path, **kwargs):
+            if AGW.CLI_PRODUCT in path.parts and SID_VALID in path.name:
+                raise PermissionError("denied")
+            return real(path, **kwargs)
+
+        with mock.patch.object(Path, "stat", denied):
+            self.assertFalse(AGW.conversation_app_only(SID_VALID, self.app))
+
+    def test_only_the_apps_own_store_is_ever_refused(self) -> None:
+        self.assertFalse(AGW.conversation_app_only(SID_VALID, None))
+        self.assertFalse(AGW.conversation_app_only(SID_VALID, self.cli))
+        self.assertFalse(AGW.conversation_app_only(SID_VALID, self.root / "a-named-store"))
+
+    def test_the_refusal_says_nothing_ran_and_lets_the_router_pick_again(self) -> None:
+        self.assertIn(AGW.APP_ONLY, AGW.NEVER_RAN)
+        self.assertIn(AGW.APP_ONLY, AGW.TARGET_INELIGIBLE)
+        self.assertNotIn(AGW.APP_ONLY, AGW.HOST_CODES)
+
+    def test_the_mac_gives_the_same_answer(self) -> None:
+        self.chat(self.app)
+        request = {
+            "platform": "antigravity",
+            "target": {"session_id": SID_VALID, "letter": "CC", "host": "mac", "generation": 1},
+            "wake": WR.asdict(self.wake()),
+        }
+        with mock.patch("simple_tools.wake_router.registry_api.call", return_value=RESOLVE_MAC):
+            answer = AGW.deliver_request(
+                request, env=self.env, runner=agy(0, calls=self.calls)
+            )
+        self.assertEqual(answer["delivery"]["code"], "conversation-app-only")
+        self.assertEqual(self.calls, [])
+
+
+class TestAntigravityChatNotLoaded(ResumeBase):
+    """The CLI's own words for a chat it could not load, as fixed codes (AFC-1071)."""
+
+    def test_an_id_the_cli_does_not_know(self) -> None:
+        # As agy 1.6.1 wrote it on Dec 22, 2026.
+        line = 'error: conversation "%s" not found' % SID_VALID
+        self.assertEqual(
+            self.four(self.server(agy(1, line))),
+            ("refused", "resume", "conversation-not-found", "agy-exit-1"),
+        )
+        self.assertIn("conversation-not-found", AGW.NEVER_RAN)
+
+    def test_a_chat_whose_data_the_cli_could_not_load(self) -> None:
+        line = "error: not_found: trajectory not found: %s: not found" % SID_VALID
+        self.assertEqual(
+            self.four(self.server(agy(1, line))),
+            ("refused", "resume", "resume-chat-not-loaded", "agy-exit-1"),
+        )
+        # The line may name a sub-agent's chat in a turn that ran, so it never claims otherwise.
+        self.assertNotIn("resume-chat-not-loaded", AGW.NEVER_RAN)
+
+    def test_the_words_must_be_the_clis_own_line(self) -> None:
+        for line in (
+            'tool said: error: conversation "x" not found',
+            "note: trajectory not found",
+            'error: conversation "x" not found in the archive',
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(
+                    self.four(self.server(agy(1, line))), ("refused", "resume", "resume-exit-1", "")
+                )
 
 
 if __name__ == "__main__":
