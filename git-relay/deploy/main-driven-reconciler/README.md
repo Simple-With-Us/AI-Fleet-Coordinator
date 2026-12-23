@@ -204,8 +204,10 @@ After bootstrap, ordinary updates and recovery come only from reviewed AFC
 
 The reconciler never treats a mutable checkout, Kody-neutral review, unbound
 commit, same-commit conflict or non-ancestor baseline as deployable. An
-unrelated main merge whose complete Relay inventory is unchanged returns
-`no-code-change` without a stop, receipt or timer change. It never uses
+unrelated main merge whose complete Relay inventory is unchanged plans
+`no-code-change`. The rehearsal returns `noop` only after the exact staged
+active payload and same-service read-only proof pass. It writes no deployment
+receipt, starts or stops nothing, and does not change the timer. It never uses
 `fleet-host-autodeploy.sh` as Relay authority.
 
 ## Exact legacy rollback capture, source qualification only
@@ -246,15 +248,18 @@ source review, not authority to add files or restart the service.
 
 ### New staging and proof boundaries
 
-The source implementation stages the reviewed code into a digest-named,
-service-read-only directory and verifies every pinned Git blob, SHA-256, mode,
-file count and directory. It refuses checkout input, symlinks, hard links,
+The rehearsal stages the reviewed code into a digest-named private directory
+and verifies every pinned Git blob, SHA-256, mode, file count and directory. It refuses checkout input, symlinks, hard links,
 extra files, missing files, wrong bytes and unexpected directories. The
 one-time migration stages a separate rollback digest which cannot pass ordinary
 main admission. The store and payload directories are owner-only. An already
 sealed digest is reused only if all bytes and modes still match. Corrupt or
 foreign digest paths are left intact for reconciliation: this stage method
 cannot prove that a suspect path is inactive and is not a rollback target.
+No deployed generation is adopted or resealed by this rehearsal. A future
+production adapter must independently prove that the service DynamicUser can
+read but not mutate the exact mounted payload; the private store by itself
+does not supply that access.
 
 The controller rehearsal splits the outer deployment lock from the short
 journal lock. The fixed launcher claims a candidate or restore invocation

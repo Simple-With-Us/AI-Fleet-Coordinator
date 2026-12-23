@@ -12,10 +12,11 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from main_release_plan import Refused, inventory_digest
+from main_release_plan import Refused, _validate_manifest, inventory_digest
 from steady_release_stager import stage_inactive, verify_payload
 from steady_release_state import (
     UNIT,
+    _prove,
     claim_candidate,
     claim_restore,
     commit_candidate,
@@ -72,10 +73,24 @@ def rehearse_steady_once(
             baseline["files"]
         ):
             raise Refused("relay-established-baseline-not-qualified")
-        if transition.get("action") == "noop":
-            return {"result": "noop", "inventory": initial.active}
+        if not isinstance(transition, dict):
+            raise Refused("relay-steady-plan-required")
         rollback = Path(store) / initial.active
         verify_payload(rollback, baseline, os.geteuid())
+        if transition.get("action") == "noop":
+            admission = transition.get("admission")
+            if (
+                not isinstance(admission, dict)
+                or admission.get("verdict") != "no-code-change"
+                or admission.get("beforeInventorySha256") != initial.active
+                or admission.get("candidateInventorySha256") != initial.active
+                or inventory_digest(_validate_manifest(candidate, expected_paths)) != initial.active
+                or admission.get("sourceCommit") != candidate["sourceCommit"]
+            ):
+                raise Refused("relay-noop-plan-not-bound")
+            _prove(host.prove_running(initial.active), initial.active)
+            verify_payload(rollback, baseline, os.geteuid())
+            return {"result": "noop", "inventory": initial.active}
         path = stage_inactive(store, transition, candidate, expected_paths, pinned_blobs)
         tx = host.fresh_transaction()
         old_proof = host.prove_running(initial.active)

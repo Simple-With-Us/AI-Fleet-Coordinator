@@ -320,3 +320,60 @@ class SteadyRelayTest(unittest.TestCase):
             rehearse_steady_once(*args)
         self.assertEqual(journal.load().phase, "candidate-started")
         self.assertEqual(host.starts, ["candidate"])
+
+    def test_noop_requires_exact_staged_payload_and_same_service_proof(self):
+        state_dir = self.store / "journal"
+        state_dir.mkdir(mode=0o700)
+        journal = ReleaseJournal(state_dir)
+        with journal.locked() as locked:
+            locked.replace(None, ReleaseState(self.old_id))
+        same_payload = manifest(MAIN, self.old)
+        noop = plan_steady(
+            self.baseline,
+            same_payload,
+            self.baseline["files"],
+            fetched_main=MAIN,
+            baseline_is_ancestor=True,
+            baseline_expected_paths=PATHS,
+            candidate_expected_paths=PATHS,
+            reviewed_release=None,
+        )
+        test = self
+
+        class Host:
+            unit = "git-relay.service"
+            live_effects = False
+
+            def __init__(self):
+                self.calls = 0
+                self.available = True
+
+            def deployment_lock(self):
+                return contextlib.nullcontext()
+
+            def prove_running(self, active):
+                self.calls += 1
+                test.assertEqual(active, test.old_id)
+                return proof(OLD, active) if self.available else None
+
+        host = Host()
+        args = journal, self.store, noop, self.baseline, same_payload, PATHS, {}, host
+        before = journal.path.read_bytes()
+        self.assertEqual(rehearse_steady_once(*args), {"result": "noop", "inventory": self.old_id})
+        self.assertEqual(host.calls, 1)
+        self.assertEqual(journal.path.read_bytes(), before)
+        self.assertFalse((self.store / self.new_id).exists())
+        with self.assertRaisesRegex(Refused, "relay-noop-plan-not-bound"):
+            rehearse_steady_once(
+                journal, self.store, noop, self.baseline, self.candidate, PATHS, {}, host
+            )
+        self.assertEqual(host.calls, 1)
+        host.available = False
+        with self.assertRaisesRegex(Refused, "same-service-runtime-proof-unqualified"):
+            rehearse_steady_once(*args)
+        self.assertEqual(host.calls, 2)
+        (self.store / self.old_id / FILE).unlink()
+        with self.assertRaisesRegex(Refused, "steady-stage-inventory-mismatch"):
+            rehearse_steady_once(*args)
+        self.assertEqual(host.calls, 2)
+        self.assertEqual(journal.path.read_bytes(), before)
