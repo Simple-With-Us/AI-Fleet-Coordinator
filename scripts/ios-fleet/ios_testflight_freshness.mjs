@@ -62,7 +62,7 @@
  * TestFlight App and Zulip uses simple-chat.
  */
 import { randomUUID } from "node:crypto";
-import { makeServiceGitHub, serviceGitHubRefusalLabel } from "./testflight_github_service.mjs";
+import { makeServiceGitHub, serviceGitHubReadRevocationFailed, serviceGitHubRefusalLabel } from "./testflight_github_service.mjs";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -958,6 +958,12 @@ async function resolveShippedSource(ctx, key, app, full, branch, build) {
   return { sha: null, source: "time", runUrl: null, cut: cut ?? build.uploadedAt };
 }
 
+function githubReadRefusals(err) {
+  const label = serviceGitHubRefusalLabel(err);
+  return serviceGitHubReadRevocationFailed(err)
+    ? `${label}; repository-token-revoke-failed` : label;
+}
+
 export async function evaluateApp(ctx, key, app, now) {
   const reg = ctx.registry;
   const r = {
@@ -1127,7 +1133,8 @@ export async function evaluateApp(ctx, key, app, now) {
     const label = serviceGitHubRefusalLabel(err);
     if (label) {
       r.githubRefusal = label;
-      r.reason += ` (${label})`;
+      r.reason = `${r.reason} (${githubReadRefusals(err)})`;
+      if (serviceGitHubReadRevocationFailed(err)) r.githubRevocationFailed = true;
     }
   }
   return r;
@@ -1424,7 +1431,7 @@ export async function assertRegistryPathsExist(registry, gh) {
       try {
         await gh(`repos/${repo}/contents/${enc}?ref=main`);
       } catch (err) {
-        const detail = err.notFound ? "not found on main" : String(err.message || err);
+        const detail = err.notFound ? "not found on main" : githubReadRefusals(err) || String(err.message || err);
         missing.push(`${key}: ${repo}/${p} (${detail})`);
       }
     }
@@ -1484,7 +1491,7 @@ export async function runCheck(opts, deps, registry) {
     if (opts.shipBehind || opts.alert) state = deps.readState();
     if (opts.shipBehind && (!mutating || unlock)) {
       // One ship at a time across the fleet, even when --app narrowed the check.
-      const extraInflight = fullRun ? [] : await otherAppsInFlight(ctx, registry, keys, now);
+      const extraInflight = fullRun ? [] : await otherAppsInFlight(ctx, registry, keys, now, errors);
       await runRemedies(results, state, deps, registry, { dryRun: opts.dryRun, maxShips: opts.maxShips, now, extraInflight });
     }
     for (const [appKey, saved] of Object.entries(state?.apps || {})) {
@@ -1543,14 +1550,15 @@ export async function runCheck(opts, deps, registry) {
   }
 }
 
-async function otherAppsInFlight(ctx, registry, checkedKeys, now) {
+async function otherAppsInFlight(ctx, registry, checkedKeys, now, errors) {
   const others = Object.keys(registry.apps).filter((k) => !checkedKeys.includes(k) && !registry.apps[k].skip && registry.apps[k].ship?.workflow);
   const hits = await pool(others, 4, async (k) => {
     const a = registry.apps[k];
     try {
       const j = await ctx.gh(`repos/${registry.owner}/${a.repo}/actions/workflows/${a.ship.workflow}/runs?branch=${encodeURIComponent(a.branch || "main")}&per_page=20`);
       return splitInflight(j.workflow_runs, now.getTime(), Number(registry.inflightMaxHours ?? DEFAULT_INFLIGHT_MAX_HOURS)).live.length ? k : null;
-    } catch {
+    } catch (err) {
+      if (serviceGitHubReadRevocationFailed(err)) errors.push(`${k}: ${githubReadRefusals(err)}`);
       return k; // Unknown other-app run visibility cannot establish serial clearance.
     }
   });

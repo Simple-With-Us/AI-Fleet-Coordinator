@@ -128,3 +128,32 @@ test('repository endpoint failure names the request stage and revokes',async()=>
  await assert.rejects(()=>w.github(readRoute),e=>serviceGitHubRefusalLabel(e)==='repository-request-failed'&&e.status===403);
  assert.equal(w.calls.at(-1).method,'DELETE');
 });
+
+for (const [label, change, reachesRepository] of [
+ ['repository-token-scope-unverified', {mint:{permissions:{contents:'write'}}}, false],
+ ['repository-request-failed', {dataFail:403}, true],
+ ['repository-request-failed', {dataFail:404}, true],
+]) test(`freshness report keeps ${label} and the failed revocation (${change.dataFail ?? 'scope'})`, async () => {
+ const w = world({...change, revokeFail:true});
+ const app = {repo:'Example',appleId:'1',platform:'IOS'};
+ const ctx = {registry:{owner:'Simple-With-Us'},asc:async()=>({data:[]}),gh:w.github};
+ const row = await evaluateApp(ctx,'demo',app,new Date());
+ assert.equal(row.status,'error');
+ assert.equal(row.githubRefusal,label);
+ assert.equal(row.githubRevocationFailed,true);
+ assert.equal(row.reason,`dedicated-testflight-service-auth-unavailable (${label}; repository-token-revoke-failed)`);
+ assert.match(renderTable({apps:[row],summary:{error:1},exitCode:2,generatedAt:new Date().toISOString()}), /repository-token-revoke-failed/);
+ assert.equal(w.calls.some(c=>c.route.startsWith('/repos/')),reachesRepository);
+ assert.equal(w.calls.at(-1).method,'DELETE');
+ assert.ok(!row.reason.includes('fixture'));
+ const replayed = Object.assign(new Error('fixture failure'),{githubRevocationFailed:true,revocationFailed:true});
+ const other = await evaluateApp({...ctx,gh:async()=>{throw replayed}},'demo',app,new Date());
+ assert.equal(Object.hasOwn(other,'githubRevocationFailed'),false);
+});
+
+test('cleanup failure prevents treating a GitHub 404 as an ordinary missing optional endpoint',async()=>{
+ const failed = world({dataFail:404,revokeFail:true});
+ await assert.rejects(()=>failed.github(readRoute),e=>e.status===404 && e.notFound===false && serviceGitHubRefusalLabel(e)==='repository-request-failed');
+ const ordinary = world({dataFail:404});
+ await assert.rejects(()=>ordinary.github(readRoute),e=>e.status===404 && e.notFound===true);
+});

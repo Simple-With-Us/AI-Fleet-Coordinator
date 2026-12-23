@@ -5,6 +5,7 @@ export const APP_ID = 5840817;
 export const INSTALLATION_ID = 183854416;
 const API = 'https://api.github.com';
 const refusalLabels = new WeakMap();
+const failedReadRevocations = new WeakSet();
 const refusal = (label = 'other-or-unverified') => {
   const error = new Error('dedicated-testflight-service-auth-unavailable');
   refusalLabels.set(error, label);
@@ -12,6 +13,7 @@ const refusal = (label = 'other-or-unverified') => {
 };
 // Only errors created by this adapter can carry its fixed diagnostic labels.
 export function serviceGitHubRefusalLabel(error) { return refusalLabels.get(error); }
+export function serviceGitHubReadRevocationFailed(error) { return failedReadRevocations.has(error); }
 export function makeServiceGitHub({ key = resolveIsolatedTestflightKey, fetchImpl = fetch, now = Date.now, budgetMs = 8 * 60 * 1000 } = {}) {
   const deadline = now() + budgetMs;
   // One resolver promise per run-scoped adapter, including a failed resolution.
@@ -65,7 +67,14 @@ export function makeServiceGitHub({ key = resolveIsolatedTestflightKey, fetchImp
       if (failure) { failure.dispatchOutcome = !dispatchAttempted ? 'not-attempted' : [400,401,403,404,422].includes(failure.status) ? 'rejected' : 'unknown'; failure.revocationFailed = revokeFailed; throw failure; }
       return { dispatchOutcome: dispatchAccepted ? 'accepted' : 'not-attempted', revocationFailed: revokeFailed, ...(Number.isSafeInteger(result?.workflow_run_id) && result.workflow_run_id > 0 ? {runId: result.workflow_run_id} : {}) };
     }
-    if (failure) throw failure;
+    if (failure) {
+      if (revokeFailed) {
+        failedReadRevocations.add(failure);
+        // A benign lookup miss must not swallow an independent cleanup failure.
+        failure.notFound = false;
+      }
+      throw failure;
+    }
     if (revokeFailed) throw refusal('repository-token-revoke-failed');
     return result;
   };
