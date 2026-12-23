@@ -581,7 +581,7 @@ const relationIssue=z.object({id:z.number().int().positive(),number:z.number().i
 const relationParent=z.object({issue:relationIssue}).strict();
 const relationPage=z.object({issues:z.array(relationIssue).max(50),page:z.number().int().min(1).max(1000),has_more:z.boolean()}).strict();
 const historyActor=z.object({id:positive,login:z.string().regex(/^[A-Za-z0-9_-]{1,100}(?:\[bot\])?$/).refine(v=>!metadataCredential.test(v)),type:z.enum(['User','Bot','Organization','Mannequin'])}).strict();
-const historyEvent=z.object({id:positive.nullable(),event:z.string().regex(/^[a-z][a-z_-]{0,79}$/),created_at:z.string().max(100).nullable(),commit_id:shaValue.nullable(),actor:historyActor.nullable()}).strict();
+const historyEvent=z.object({id:positive.nullable(),event:z.string().regex(/^[a-z][a-z_-]{0,79}$/),created_at:z.string().max(100).nullable(),commit_id:shaValue.nullable(),actor:historyActor.nullable().optional()}).strict();
 const historyResponses={wf_issue_events:z.object({events:z.array(historyEvent.refine(v=>v.id!==null)).max(50),page:z.number().int().min(1).max(1000),has_more:z.boolean()}).strict(),wf_issue_timeline:z.object({events:z.array(historyEvent).max(50),page:z.number().int().min(1).max(1000),has_more:z.boolean()}).strict()};
 const dependencyResult=(blocking)=>z.object({completed:z.literal(true),number:positive,blocker_number:positive,blocking:z.literal(blocking)}).strict();
 const relationResponses={wf_issue_dependency_add:dependencyResult(true),wf_issue_dependency_remove:dependencyResult(false)};

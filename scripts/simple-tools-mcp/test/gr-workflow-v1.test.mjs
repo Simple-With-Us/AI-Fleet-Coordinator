@@ -606,6 +606,7 @@ test('history events carry the projected actor and refuse malformed actors',()=>
  const base={id:1,event:'auto_merge_disabled',created_at:'2026-12-23T09:09:02Z',commit_id:null,actor};
  for(const action of ['wf_issue_events','wf_issue_timeline']){
   assert.equal(validWfV1Response(action,{events:[base],page:1,has_more:false}),true);
+  assert.equal(validWfV1Response(action,{events:[{id:1,event:'closed',created_at:null,commit_id:null}],page:1,has_more:false}),true);
   for(const bad of [{...base,actor:{...actor,url:'https://evil.invalid'}},{...base,actor:{...actor,type:'App'}},{...base,actor:{...actor,id:true}},{...base,actor:{...actor,login:'ghp_'+'x'.repeat(36)}}])assert.equal(validWfV1Response(action,{events:[bad],page:1,has_more:false}),false);
  }
 });
