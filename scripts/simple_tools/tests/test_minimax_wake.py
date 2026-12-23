@@ -19,6 +19,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from simple_tools import claude_wake
 from simple_tools import minimax_wake
 #: The repo's own descriptor probe:  it looks at /proc/self/fd first and skips
 #: the test when the host has no descriptor listing at all.
@@ -209,7 +210,7 @@ class Base(unittest.TestCase):
         for index in self.MESSAGE_INDEX_DDL:
             con.execute(index)
 
-    def _add_transcript_row(self, session_id, content, role="user", raw=None):
+    def _add_transcript_row(self, session_id, content, role="user", raw=None, turn="turn-1"):
         """The runtime's own transcript:  a message row in this session carrying `content`.
 
         The table is the runtime's own shape, so the fixture proves the contract against
@@ -225,7 +226,7 @@ class Base(unittest.TestCase):
             "INSERT INTO local_runtime_message_rows "
             "(session_id, msg_id, role, turn_id, created_at_ms, data_json, source) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (session_id, "msg-%d" % self._msg_seq, role, "turn-1", 1, payload, "api"),
+            (session_id, "msg-%d" % self._msg_seq, role, turn, 1, payload, "api"),
         )
         con.commit()
         con.close()
@@ -1000,6 +1001,112 @@ class DeliverLocalTests(Base):
         self.assertEqual(delivery.outcome, "failed")
         self.assertEqual(delivery.code, "mcode-not-found")
         self.assertEqual(self.calls, [])
+
+
+class CutTurnTests(Base):
+    """AFC-1071:  a turn that a limit cut.  The receipt says so, and says it was read only when the
+    chat's own record shows the model replying in the wake's own turn."""
+
+    def _turn(self, wake, reply_turn="turn-1", reply_first=False):
+        """What the runtime writes while the child runs:  the prompt, then a model reply."""
+
+        def write():
+            reply = lambda: self._add_transcript_row(  # noqa: E731
+                SID, "", role="assistant", turn=reply_turn
+            )
+            if reply_turn is not None and reply_first:
+                reply()
+            self._add_transcript_row(SID, minimax_wake.wake_text(wake))
+            if reply_turn is not None and not reply_first:
+                reply()
+
+        return write
+
+    def test_a_turn_cut_at_a_limit_was_read(self):
+        wake = self._wake()
+        for ending, note in (
+            ({"exit_code": 7}, "turn-cut-at-step-limit:wake-exit-7"),
+            ({"exit_code": 6}, "turn-cut-at-time-limit:wake-exit-6"),
+            ({"runner": self._runner(timeout=True, on_run=self._turn(wake))}, "turn-cut-at-time-limit:wake-timeout"),
+        ):
+            with self.subTest(note=note):
+                delivery = self._deliver_local(wake=wake, on_run=self._turn(wake), **ending)
+                self.assertEqual(
+                    (delivery.outcome, delivery.ack, delivery.code, delivery.note),
+                    ("sent", "confirmed", "", note),
+                )
+                # The note crosses the Mac route unchanged.
+                self.assertEqual(claude_wake._short(delivery.note), note)
+
+    def test_a_cut_turn_with_no_reply_of_its_own_is_not_called_read(self):
+        wake = self._wake()
+        for name, kwargs in (
+            ("no reply", {"reply_turn": None}),
+            ("another turn's reply", {"reply_turn": "turn-2"}),
+            ("a reply from before the prompt", {"reply_first": True}),
+        ):
+            with self.subTest(name):
+                con = sqlite3.connect(self.store)
+                con.execute("DELETE FROM local_runtime_message_rows")
+                con.commit()
+                con.close()
+                delivery = self._deliver_local(
+                    wake=wake, exit_code=7, on_run=self._turn(wake, **kwargs)
+                )
+                self.assertEqual(
+                    (delivery.outcome, delivery.ack, delivery.note),
+                    ("sent", "unknown", "turn-cut-at-step-limit:wake-exit-7"),
+                )
+
+    def test_a_limit_exit_with_no_prompt_stays_a_refusal(self):
+        for code in (6, 7):
+            delivery = self._deliver_local(exit_code=code)
+            self.assertEqual(
+                (delivery.outcome, delivery.code, delivery.note),
+                ("refused", "wake-exit-%d" % code, ""),
+            )
+
+    def test_any_other_exit_stays_unknown_even_with_a_reply(self):
+        """130 is a run that was cancelled:  a reply was there, and nobody says how it ended."""
+        wake = self._wake()
+        for code in (4, 130):
+            delivery = self._deliver_local(wake=wake, exit_code=code, on_run=self._turn(wake))
+            self.assertEqual(
+                (delivery.outcome, delivery.ack, delivery.note),
+                ("sent", "unknown", "minimax-prompt-persisted:wake-exit-%d" % code),
+            )
+
+    def test_the_reply_read_is_served_by_the_index(self):
+        con = sqlite3.connect(self.store)
+        plan = con.execute(
+            "EXPLAIN QUERY PLAN " + minimax_wake._reply_query(), (SID, 1, 1)
+        ).fetchall()
+        con.close()
+        self.assertNotIn("SCAN", " ".join(str(row[3]) for row in plan).replace("SEARCH", ""))
+
+    def test_time_is_the_bound_on_a_turn_and_steps_only_stop_a_loop(self):
+        # The longest of the turns measured inside the time limit took 128 steps.
+        self.assertGreaterEqual(minimax_wake.MCODE_MAX_STEPS, 128)
+        seconds = []
+        runner = self._runner()
+
+        def timed(argv, **kwargs):
+            seconds.append(kwargs["timeout"])
+            return runner(argv, **kwargs)
+
+        for config, said in (({}, 870), ({"resume_timeout_seconds": 60}, 30)):
+            self._deliver_local(config=config, runner=timed)
+            argv = self.calls[-1]
+            self.assertEqual(argv[argv.index("--timeout") + 1], "%ds" % said)
+            # The CLI closes the turn first, and this module's stop is the backstop.
+            self.assertLess(said, seconds[-1])
+
+    def test_the_limits_around_a_turn_nest(self):
+        """The CLI, then this module, then the ssh wait for the Mac, then a router stop."""
+        turn = minimax_wake.DEFAULTS["resume_timeout_seconds"]
+        ssh = turn + claude_wake.SSH_MARGIN_SECONDS
+        self.assertLess(turn - minimax_wake.CLI_STOP_SECONDS, turn)
+        self.assertLess(ssh, minimax_wake.DEFAULTS["shutdown_wait_seconds"])
 
 
 class StoreLimitTests(Base):
