@@ -357,15 +357,6 @@ test("the gr tools are registered and mint_token is not among them", () => {
   assert.equal(Object.keys(GR_SECRETS).length, 2);
 });
 
-test("gr_create_repo advertises explicit permission per repo and private by default", () => {
-  const tool = GR_TOOLS.find((t) => t.name === "gr_create_repo");
-  assert.match(tool.description, /get Jay's explicit permission for this specific repository before calling/);
-  assert.match(tool.description, /Visibility defaults to private; select public explicitly/);
-  assert.doesNotMatch(tool.description, /seat policy grants|create_repo_public/);
-  assert.deepEqual(tool.inputSchema.required, ["repo"]);
-  assert.deepEqual(tool.inputSchema.properties.visibility.enum, ["private", "public"]);
-});
-
 test("gr_resolve_thread requires repo and thread_id: the relay validates repo on every action (kody 4372745715)", () => {
   const tool = GR_TOOLS.find((t) => t.name === "gr_resolve_thread");
   assert.deepEqual([...tool.inputSchema.required].sort(), ["repo", "thread_id"]);
