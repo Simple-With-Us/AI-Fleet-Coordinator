@@ -184,6 +184,7 @@ test('budget exhausted before token issuance does not call or blame GitHub mint'
 for (const [name, dataFail, diagnostic] of [
  ['cleanup alone', undefined, 'repository-token-revoke-failed'],
  ['request and cleanup', 403, 'repository-request-failed; repository-token-revoke-failed'],
+ ['not found and cleanup', 404, 'repository-request-failed; repository-token-revoke-failed'],
 ]) test(`narrowed run reports other-app ${name}`, async () => {
  const w = world({dataFail,revokeFail:true});
  const registry = {owner:fixtureOwner,apps:{demo:{skip:true},other:{repo:'Example',ship:{workflow:'ship.yml'}}}};
@@ -194,6 +195,16 @@ for (const [name, dataFail, diagnostic] of [
  assert.deepEqual(report.errors,[`other: ${diagnostic}`]);
  assert.equal(report.exitCode,2);
  assert.match(w.calls.at(-2).route,/actions\/workflows\/ship\.yml\/runs$/);
+ assert.equal(w.calls.at(-1).method,'DELETE');
+});
+
+test('narrowed workflow 404 is an unproven overlap warning after successful cleanup', async () => {
+ const w=world({dataFail:404});
+ const registry={owner:fixtureOwner,apps:{demo:{skip:true},other:{repo:'Example',ship:{workflow:'ship.yml'}}}};
+ const report=await runCheck({apps:['demo'],shipBehind:true,dryRun:true},{now:()=>new Date(),readState:()=>({apps:{}}),gh:fixtureRead(w.github)},registry);
+ assert.deepEqual(report.overlapWarnings,['other: workflow-runs-not-found']);
+ assert.deepEqual(report.errors,[]);
+ assert.equal(report.exitCode,0);
  assert.equal(w.calls.at(-1).method,'DELETE');
 });
 

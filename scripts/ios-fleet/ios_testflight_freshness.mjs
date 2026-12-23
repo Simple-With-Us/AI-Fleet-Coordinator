@@ -1375,6 +1375,7 @@ export function renderTable(report) {
   out.push(`Summary:  ${s.current} current, ${s.behind} behind, ${s.shipping} shipping, ${s.processing} processing, ${s["no-build"]} without a build, ${s.expired} expired, ${s.skipped} skipped, ${s.error} errors.  Exit ${report.exitCode}.  Checked ${ownerTime(report.generatedAt)}.`);
   if (report.unmapped?.length) out.push(`Not in testflight-apps.json:  ${report.unmapped.map((u) => `${u.name} (${u.bundleId}, ${u.appleId})`).join(";  ")}.`);
   for (const e of report.errors || []) out.push(`ERROR:  ${e}`);
+  for (const e of report.overlapWarnings || []) out.push(`Overlap warning:  ${e}`);
   if (report.alert) out.push(`Alert ${report.alert.posted ? "posted" : report.alert.dryRun ? "(dry run, not posted)" : "NOT posted"} for:  ${report.alert.apps.join(", ") || "check failure"}.`);
   return out.join("\n");
 }
@@ -1490,6 +1491,7 @@ export async function runCheck(opts, deps, registry) {
 
   let state = null;
   let unlock = null;
+  let overlapWarnings = [];
   const mutating = (opts.shipBehind || opts.alert) && !opts.dryRun;
   if (mutating) {
     unlock = deps.lock();
@@ -1500,6 +1502,7 @@ export async function runCheck(opts, deps, registry) {
     if (opts.shipBehind && (!mutating || unlock)) {
       // One ship at a time across the fleet, even when --app narrowed the check.
       const overlap = fullRun ? {} : await checkOtherAppOverlap(ctx, registry, keys, now, errors);
+      overlapWarnings = overlap.overlapWarnings || [];
       await runRemedies(results, state, deps, registry, { dryRun: opts.dryRun, maxShips: opts.maxShips, now, ...overlap });
     }
     for (const [appKey, saved] of Object.entries(state?.apps || {})) {
@@ -1520,6 +1523,7 @@ export async function runCheck(opts, deps, registry) {
       apps: results,
       unmapped,
       errors,
+      ...(overlapWarnings.length ? { overlapWarnings } : {}),
     };
     if (opts.alert && (!mutating || unlock)) {
       const plan = planAlerts(results, state, registry, { now, exitCode, errors });
@@ -1570,26 +1574,24 @@ async function checkOtherAppOverlap(ctx, registry, checkedKeys, now, errors) {
       if (!Array.isArray(runs) || !runs.every((run) => run && typeof run === "object" && !Array.isArray(run)
           && (run.status === "completed" || IN_FLIGHT.has(run.status))
           && typeof run.created_at === "string" && Number.isFinite(Date.parse(run.created_at)))) {
-        return { blocked: `${k}: workflow-runs-response-invalid` };
+        return { blocked: `${k}: workflow-runs-response-invalid`, isError: true };
       }
       return splitInflight(runs, now.getTime(), Number(registry.inflightMaxHours ?? DEFAULT_INFLIGHT_MAX_HOURS)).live.length ? { live: k } : {};
     } catch (err) {
-      // A ship workflow that does not exist yet is no runs, matching
-      // evaluateApp's missing-workflow contract; it must not block others.
-      if (err?.notFound === true) return {};
-      const diagnostic = githubReadRefusals(err) || "github-read-failed";
-      return { blocked: `${k}: ${diagnostic}` };
+      // GitHub can return 404 when access is hidden. Unlike an optional
+      // selected-app display, this result cannot establish fleet clearance.
+      const hiddenOrMissing = err?.notFound === true && !serviceGitHubReadRevocationFailed(err);
+      const diagnostic = hiddenOrMissing ? "workflow-runs-not-found" : githubReadRefusals(err) || "github-read-failed";
+      return { blocked: `${k}: ${diagnostic}`, isError: serviceGitHubReadRevocationFailed(err) };
     }
   });
   // Preserve the no-dispatch outcome without claiming that a workflow is live.
   const overlapBlocks = reports.flatMap((item) => item.blocked ? [item.blocked] : []);
-  // A generic read failure on an unrelated app only defers a dispatch; it is
-  // not a failure of this run.  Only malformed responses and failed token
-  // cleanup enter run-level errors and the exit code.
-  errors.push(...overlapBlocks.filter((b) => b.endsWith("workflow-runs-response-invalid") || b.includes("repository-token-revoke-failed")));
+  errors.push(...reports.flatMap((item) => item.blocked && item.isError ? [item.blocked] : []));
   return {
     extraInflight: reports.flatMap((item) => item.live ? [item.live] : []),
     overlapBlocks,
+    overlapWarnings: reports.flatMap((item) => item.blocked && !item.isError ? [item.blocked] : []),
   };
 }
 

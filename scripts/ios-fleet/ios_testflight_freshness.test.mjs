@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import {
   EXIT_BEHIND, EXIT_CURRENT, EXIT_FAILED, SENTENCE_GAP,
   acquireLockDir, annotateExternalGroups, annotateInternalLanding, assertRegistryPathsExist, attachPreReleaseVersions, betaTesterCountFromJson, buildCutTime, buildsFilterForBetaGroupPath, buildsRelationshipForBetaGroupPath, externalBetaGroupsListPath, oldestRun, preReleaseVersionsBulkPath, correlateRun, dispatchCommand, evaluateApp, exitCodeFor, loadRegistry, shouldRemedyApp,
-  ascFailureText, ascRequest, main, makeAscGuard, makeContext, makeDeps, makeGate, matchCheckName, ownerTime, parseArgs, planAlerts, runRemedies, sentences,
+  ascFailureText, ascRequest, main, makeAscGuard, makeContext, makeDeps, makeGate, matchCheckName, ownerTime, parseArgs, planAlerts, renderTable, runRemedies, sentences,
 } from "./ios_testflight_freshness.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -1068,9 +1068,47 @@ test("narrowed catch-up reports unknown overlap without claiming another ship is
   const out = sink();
   await main(["--app", "b", "--ship-behind", "--json", "--registry", writeRegistry(reg)], deps, out);
   const rep = JSON.parse(out.text);
+  assert.equal(rep.exitCode, EXIT_BEHIND);
+  assert.deepEqual(rep.errors, []);
+  assert.deepEqual(rep.overlapWarnings, ["other: github-read-failed"]);
+  assert.match(renderTable(rep), /Overlap warning:  other: github-read-failed/);
   assert.deepEqual(rep.apps[0].remedy, {action:"deferred", reason:"fleet overlap check could not clear a new ship (other: github-read-failed)"});
   assert.equal(calls.dispatch.length, 0);
   assert.doesNotMatch(out.text,/provider-private-fixture/);
+});
+
+test("unrelated overlap read warning does not fail or alert on a current selected app", async () => {
+  const reg = registry({ b: app({repo:"B"}), other: app({repo:"O",appleId:"999"}) });
+  const {deps,calls} = fakeDeps({repos:{B:botfleetLike()},builds:BOTFLEET_BUILDS});
+  const read = deps.gh.bind(deps);
+  deps.gh = route => route.includes("/O/actions/workflows/") ? Promise.reject(new Error("fixture upstream body")) : read(route);
+  const out = sink();
+  assert.equal(await main(["--app","b","--ship-behind","--alert","--json","--registry",writeRegistry(reg)],deps,out),EXIT_CURRENT);
+  const rep = JSON.parse(out.text);
+  assert.equal(rep.apps[0].status,"current");
+  assert.deepEqual(rep.errors,[]);
+  assert.deepEqual(rep.overlapWarnings,["other: github-read-failed"]);
+  assert.equal(calls.posts.length,0);
+  assert.equal(calls.dispatch.length,0);
+});
+
+test("narrowed dispatch holds on an unauthenticated or missing other-app workflow", async () => {
+  const reg = registry({ b: app({ repo: "B" }), other: app({ repo: "O", appleId: "999" }) });
+  const {deps,calls} = fakeDeps({
+    repos:{B:botfleetLike({natives:{ios:{sha:"nat2",date:"2026-10-17T14:15:00Z"}},createdRuns:[]})},
+    builds:{111:[ascBuild(1,"202610100000","1.0.5","2026-10-10T00:05:00Z")]},
+  });
+  const read = deps.gh.bind(deps);
+  deps.gh = route => route.includes("/O/actions/workflows/")
+    ? Promise.reject(Object.assign(new Error("provider-private-fixture"),{notFound:true})) : read(route);
+  const out = sink();
+  assert.equal(await main(["--app","b","--ship-behind","--json","--registry",writeRegistry(reg)],deps,out),EXIT_BEHIND);
+  const rep = JSON.parse(out.text);
+  assert.deepEqual(rep.apps[0].remedy,{action:"deferred",reason:"fleet overlap check could not clear a new ship (other: workflow-runs-not-found)"});
+  assert.deepEqual(rep.overlapWarnings,["other: workflow-runs-not-found"]);
+  assert.deepEqual(rep.errors,[]);
+  assert.equal(out.text.includes("provider-private-fixture"),false);
+  assert.equal(calls.dispatch.length,0);
 });
 
 test("narrowed overlap preserves a proven live run and an independent malformed read", async () => {
@@ -1111,45 +1149,6 @@ test("narrowed overlap distinguishes missing runs from a verified empty list", a
     assert.equal(rep.exitCode,workflowRuns ? EXIT_BEHIND : EXIT_FAILED);
     assert.equal(calls.dispatch.length,0);
   }
-});
-
-test("narrowed overlap ignores another app whose ship workflow is missing", async () => {
-  const reg = registry({ b: app({ repo: "B" }), other: app({ repo: "O", appleId: "999" }) });
-  const {deps,calls} = fakeDeps({
-    repos: {B: botfleetLike({natives:{ios:{sha:"nat2",date:"2026-10-17T14:15:00Z"}},createdRuns:[]})},
-    builds: {111: [ascBuild(1,"202610100000","1.0.5","2026-10-10T00:05:00Z")]},
-  });
-  const read = deps.gh.bind(deps);
-  deps.gh = async route => {
-    if (route.includes("/O/actions/workflows/")) { const e = new Error("gh: Not Found (HTTP 404)"); e.notFound = true; throw e; }
-    return read(route);
-  };
-  const out = sink();
-  await main(["--app","b","--ship-behind","--dry-run","--json","--registry",writeRegistry(reg)],deps,out);
-  const rep = JSON.parse(out.text);
-  assert.equal(rep.apps[0].remedy.action,"would-dispatch");
-  assert.deepEqual(rep.errors,[]);
-  assert.equal(calls.dispatch.length,0);
-});
-
-test("narrowed overlap generic other-app read failure defers without failing the run", async () => {
-  const reg = registry({ b: app({ repo: "B" }), other: app({ repo: "O", appleId: "999" }) });
-  const {deps,calls} = fakeDeps({
-    repos: {B: botfleetLike({natives:{ios:{sha:"nat2",date:"2026-10-17T14:15:00Z"}},createdRuns:[]})},
-    builds: {111: [ascBuild(1,"202610100000","1.0.5","2026-10-10T00:05:00Z")]},
-  });
-  const read = deps.gh.bind(deps);
-  deps.gh = async route => {
-    if (route.includes("/O/actions/workflows/")) throw new Error("provider-private-fixture");
-    return read(route);
-  };
-  const out = sink();
-  await main(["--app","b","--ship-behind","--json","--registry",writeRegistry(reg)],deps,out);
-  const rep = JSON.parse(out.text);
-  assert.deepEqual(rep.apps[0].remedy, {action:"deferred", reason:"fleet overlap check could not clear a new ship (other: github-read-failed)"});
-  assert.deepEqual(rep.errors,[]);
-  assert.equal(rep.exitCode,EXIT_BEHIND);
-  assert.equal(calls.dispatch.length, 0);
 });
 
 test("reported overlap token cleanup stays a separate no-dispatch reason", async () => {
