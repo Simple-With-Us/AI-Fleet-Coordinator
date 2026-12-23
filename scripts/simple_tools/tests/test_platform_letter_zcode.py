@@ -986,14 +986,29 @@ class TitleAdvice(Base):
         request = self.request(sid, title="CC.1.M: Some words", words="Some words", current="Some words")
         self.assertEqual(Z.zcode_title_advice(request), "")
 
-    def test_the_advice_opens_no_store_connection_of_its_own(self) -> None:
-        # A fifth connection could wait out the hook's budget on a busy store (Kody, PR 3260).
+    def test_the_advice_reads_no_store_once_the_writer_ran_in_this_process(self) -> None:
+        # A fifth connection could wait out the hook's budget on a busy store (Kody, PR 3260):  once the
+        # writer has decided in this process, the advice answers from that record alone.
         sid = sess(168)
         self.add_session(sid, title="Fix the wake path")
         request = self.request(sid, title="CC.1.M: Fix the wake path", words="Fix the wake path",
                                current="Fix the wake path")
+        self.assertTrue(Z.zcode_rename(request))
         with mock.patch.object(Z, "_Store", side_effect=AssertionError("the advice read the store")):
             self.assertIn("call RenameSession with sessionId", Z.zcode_title_advice(request))
+
+    def test_a_kept_name_stays_kept_on_a_later_event_in_a_new_process(self) -> None:
+        # The kept-name record is process-local (Kody, PR 3260):  a later event whose own process never ran
+        # the writer must still not be asked to rename over the name the writer keeps, so the advice falls
+        # back to the store row the writer judges.
+        sid = sess(169)
+        self.add_session(sid, title="QQ.1.M: Jay named this", title_source="custom")
+        request = self.request(sid, current="QQ.1.M: Jay named this")
+        self.assertTrue(Z.zcode_rename(request))
+        Z._KEPT_NAMES.clear()
+        Z._WRITER_DECIDED.clear()  # the next event is a new hook process:  both records are empty there
+        self.assertEqual(Z.zcode_title_advice(request), "")
+        self.assertEqual(dict((r[0], r[1]) for r in self.rows())[sid], "QQ.1.M: Jay named this")  # kept
 
     def test_a_letterless_name_the_writer_letters_is_renamed_by_the_chat(self) -> None:
         sid = sess(166)
