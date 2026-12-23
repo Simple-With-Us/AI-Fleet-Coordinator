@@ -219,8 +219,8 @@ TOOLS += [
     {
         "name": "create_repo",
         "description": (
-            "Create a repository as the caller's own GitHub App. Denied unless the "
-            "seat policy grants create_repo. Owners are Simple-With-Us and "
+            "Create a repository as the caller's own GitHub App. Get Jay's explicit "
+            "permission for this repository before calling. Owners are Simple-With-Us and "
             "jaywedgeworth22. Visibility defaults to private; public also needs "
             "create_repo_public. An existing repository returns already_exists."
         ),

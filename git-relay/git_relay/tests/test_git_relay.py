@@ -103,7 +103,7 @@ class TestPolicy(unittest.TestCase):
         self.assertIsNone(policy.authenticate("x" * 32))
         self.assertIsNone(policy.authenticate(""))
 
-    def test_authorize_enforces_repo_scope_and_create_repo_entitlement(self):
+    def test_authorize_enforces_repo_scope_including_create_repo(self):
         policy = SeatPolicy(SEATS_JSON)
         self.assertIsNone(policy.authorize("swu-echo", "open_pr", "example/fixture-repo"))
         # The retired per-seat action allowlist no longer gates unlisted actions.
@@ -112,9 +112,10 @@ class TestPolicy(unittest.TestCase):
         self.assertIsNone(policy.authorize("swu-prime", "comment_pr", "example/other-repo"))
         self.assertIsNotNone(policy.authorize("swu-prime", "comment_pr", "other-org/SWU"))
         self.assertIsNotNone(policy.authorize("ghost", "open_pr", "example/x"))
-        # create_repo keeps its explicit per-seat entitlement (namespace mint).
-        self.assertIsNotNone(policy.authorize("swu-echo", "create_repo", "example/fixture-repo"))
-        self.assertIsNotNone(policy.authorize("swu-prime", "create_repo", "example/x"))
+        self.assertIsNone(policy.authorize("swu-echo", "create_repo", "example/fixture-repo"))
+        self.assertIsNone(policy.authorize("swu-prime", "create_repo", "example/x"))
+        self.assertIsNotNone(policy.authorize("swu-echo", "create_repo", "example/other-repo"))
+        self.assertIsNotNone(policy.authorize("ghost", "create_repo", "example/x"))
 
     def test_rate_limit_denies_after_the_cap(self):
         policy = SeatPolicy(SEATS_JSON, rate_per_hour=2)

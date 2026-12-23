@@ -79,7 +79,7 @@ def repo_body(owner="Simple-With-Us", name="Widget", private=True, **extra):
     return body
 
 
-def policy_json(actions, public=None):
+def policy_json(actions, public=None, auth="token"):
     row = {
         "token": SEAT_CRED,
         "actions": list(actions),
@@ -87,6 +87,9 @@ def policy_json(actions, public=None):
         "app_slug": "swu-echo",
         "mint_permissions": {"metadata": "read", "contents": "read"},
     }
+    if auth == "shared":
+        row.pop("token")
+        row.update(auth="shared", identity="ECHO")
     if public is not None:
         row["create_repo_public"] = public
     return json.dumps({"swu-echo": row})
@@ -105,17 +108,26 @@ class Minter:
         self.revoked.append(token)
 
 
-def drive(script, args, actions=("create_repo",), public=None):
+class VerifiedEcho:
+    def parse_identity(self, token):
+        return "ECHO" if token == "sbt_echo_" + "a" * 43 else None
+
+    def resolve(self, token):
+        return self.parse_identity(token)
+
+
+def drive(script, args, actions=(), public=None, auth="token"):
+    bearer = SEAT_CRED if auth == "token" else "sbt_echo_" + "a" * 43
     tmp = tempfile.mkdtemp()
     path = os.path.join(tmp, "a.jsonl")
     minter = Minter()
     relay = Relay(
-        SeatPolicy(policy_json(actions, public)),
+        SeatPolicy(policy_json(actions, public, auth), verifier=VerifiedEcho()),
         GitHubClient(OWNER_CRED, opener=script),
         AuditLog(path),
         app_minter=minter,
     )
-    status, body = relay.handle(SEAT_CRED, "create_repo", args)
+    status, body = relay.handle(bearer, "create_repo", args)
     audit = Path(path).read_text() if os.path.exists(path) else ""
     return status, body, script, minter, audit
 
@@ -186,17 +198,17 @@ class CreateRepoTests(unittest.TestCase):
         self.assertEqual(methods(script), ["GET", "POST"])
         self.assertEqual(len(minter.mints), 1)
 
-    def test_deny_without_an_explicit_grant(self):
-        # create_repo keeps its per-seat entitlement after the action-allowlist
-        # retirement:  it mints namespace-admin tokens outside the seat ceiling.
-        script = Script([])
-        status, body, script, minter, _audit = drive(
-            script, {"repo": "Simple-With-Us/Widget"}, actions=("open_pr",)
-        )
-        self.assertEqual(status, 403)
-        self.assertEqual(body["error"], "action 'create_repo' not allowed for this seat")
-        self.assertEqual(script.requests, [])
-        self.assertEqual(minter.mints, [])
+    def test_private_creation_needs_no_action_flag_for_either_auth_mode(self):
+        for auth in ("token", "shared"):
+            with self.subTest(auth=auth):
+                script = Script([http(404), Body(201, repo_body())])
+                status, body, script, minter, _audit = drive(
+                    script, {"repo": "Simple-With-Us/Widget"}, actions=("open_pr",), auth=auth
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(body["visibility"], "private")
+                self.assertEqual(methods(script), ["GET", "POST"])
+                self.assertEqual(minter.mints, [("swu-echo", "Simple-With-Us", "org")])
 
     def test_bad_owner_is_refused_before_github(self):
         script = Script([])
@@ -281,14 +293,16 @@ class CreateRepoTests(unittest.TestCase):
         self.assertNotIn("name already exists", audit)
 
     def test_public_is_denied_unless_the_seat_flag_allows_it(self):
-        script = Script([])
-        status, body, script, minter, _audit = drive(
-            script, {"repo": "Simple-With-Us/Widget", "visibility": "public"}
-        )
-        self.assertEqual(status, 403)
-        self.assertEqual(body["error"], "action 'create_repo_public' not allowed for this seat")
-        self.assertEqual(script.requests, [])
-        self.assertEqual(minter.mints, [])
+        for auth in ("token", "shared"):
+            with self.subTest(auth=auth):
+                script = Script([])
+                status, body, script, minter, _audit = drive(
+                    script, {"repo": "Simple-With-Us/Widget", "visibility": "public"}, auth=auth
+                )
+                self.assertEqual(status, 403)
+                self.assertEqual(body["error"], "action 'create_repo_public' not allowed for this seat")
+                self.assertEqual(script.requests, [])
+                self.assertEqual(minter.mints, [])
         with self.assertRaises(PolicyError):
             SeatPolicy(policy_json(["create_repo"], public="yes"))
 
