@@ -61,7 +61,7 @@ _LISTS_RE = re.compile("[\U0001f4c1\U0001f4c2\u2192].*", re.DOTALL)
 
 _CHAT_LETTERS_RE = re.compile(r"\s*[A-Z]{2}(?:\.[1-9][0-9]*\.%s)?:\s+" % I.HOST_PATTERN)
 _TICKETS = r"%s(?:[\s,;/&+]+%s)*" % (WR.ISSUE_ID, WR.ISSUE_ID)
-_FRONT_TICKETS_RE = re.compile(r"\s*%s(?![A-Za-z0-9_-])[\s:.,-]*" % _TICKETS)
+_FRONT_TICKETS_RE = re.compile(r"^\s*%s(?![A-Za-z0-9_-])[\s:.,-]*" % _TICKETS)
 _PAREN_TICKETS_RE = re.compile(r"\(\s*%s\s*\)" % _TICKETS)
 _PR_NUMBER_RE = re.compile(r"(?:\bPR\s*)?#[0-9]+\b|\bPR\s+[0-9]+\b", re.IGNORECASE)
 
@@ -132,6 +132,26 @@ class TitleOriginBinder:
         self.live_chats = live_chats
         self.seat_map = dict(seat_map)
         self.platform_map = dict(platform_map)
+        self._known_seats = set(self.seat_map.values()) | set(self.platform_map)
+        self._known_platforms = {str(p).lower() for p in self.platform_map.values()}
+        # The open-chat census, read once per cycle (see `begin_cycle`):  reading it for
+        # every title bind made a cycle do O(PRs x chats) registry work.
+        self._census = {}
+
+    def begin_cycle(self):
+        """Forget the cached census:  the next bind re-reads which chats are open."""
+        self._census = {}
+
+    def _names_a_seat(self, name, seat, platform):
+        """Whether a title bracket names a seat at all:  a configured seat or platform, or
+        this PR's own seat.  A bracket that names no seat (`[P1]`, `[WIP]`) is a title
+        word, never another seat."""
+        return (
+            I.canonical_seat(name) in self._known_seats
+            or name.lower() in self._known_platforms
+            or I.canonical_seat(name) == seat
+            or name.lower() == platform
+        )
 
     def bind(self, row, title):
         """Bind the creation record `row` to the one open chat `title` names, or raise TitleMiss.
@@ -141,8 +161,16 @@ class TitleOriginBinder:
         if not platform:
             raise Held("platform-not-configured")
         names, letters, unreadable, words = read_title(title)
-        if any(I.canonical_seat(n) != seat and n.lower() != platform for n in names):
+        if any(
+            self._names_a_seat(n, seat, platform)
+            and I.canonical_seat(n) != seat
+            and n.lower() != platform
+            for n in names
+        ):
             raise TitleMiss("title-other-seat")
+        # Brackets that name no seat stay with the words, as `read_title` already leaves
+        # them when they follow the header.
+        words = " ".join([n for n in names if not self._names_a_seat(n, seat, platform)] + [words])
         if unreadable:
             raise TitleMiss("title-letters-unreadable")
         repo, number = row["repo"], int(row["number"])
@@ -154,10 +182,12 @@ class TitleOriginBinder:
         return self._bind(chat, kind, platform, seat, repo, number)
 
     def _open_chats(self, platform, seat):
-        try:
-            rows = self.live_chats(platform)
-        except Exception as exc:
-            raise Held("resolve-unavailable") from exc
+        if platform not in self._census:
+            try:
+                self._census[platform] = self.live_chats(platform)
+            except Exception as exc:
+                raise Held("resolve-unavailable") from exc
+        rows = self._census[platform]
         out = []
         for row in rows:
             if WR._closed(row) or row.get("state") not in ("active", "open"):
