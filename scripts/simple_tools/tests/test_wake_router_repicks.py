@@ -294,4 +294,172 @@ class IneligibleRepicks(_RouterBase):
         self.assertNotIn("rejected_targets", receipt)
 
 
+
+class NoModelSelected(_RouterBase):
+    """AFC-1071:  a chat whose CLI has no model selected refuses every wake (AFC-932), so later inferred
+    picks skip it.  The code does not prove the prompt never reached the chat, so the wake that met it
+    is never sent anywhere else."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.registry.rows = [
+            row(SID_A, "AA", "Parser work", assigned_at=NEWER),
+            row(SID_B, "BB", "Other things", assigned_at=OLDER),
+        ]
+        self.registry.letters = {"AA": row(SID_A, "AA", "Parser work")}
+
+    def refuses(self, target, wake, host=""):
+        """The first chat has no model, or gives the next of `results`;  every other chat takes the
+        wake."""
+        self.delivered.append((target.session_id, wake.wake_id))
+        if target.session_id == SID_A:
+            if self.results:
+                return self.results.pop(0)
+            return WR.Delivery("refused", "ssh:resume", code=WR.NO_MODEL_SELECTED)
+        return WR.Delivery("completed", "resume", ack="confirmed")
+
+    def send(self, router: WR.Router, wake_id: str, **over) -> None:
+        router.accept(self.wake(wake_id, **over))
+        self.drain(router)
+
+    def ended(self, wake_id: str, delivered) -> None:
+        receipt = self.done(wake_id)
+        self.assertEqual(
+            (receipt["status"], receipt["code"], receipt["delivered"], receipt["attempts"]),
+            ("dead", WR.NO_MODEL_SELECTED, delivered, 1),
+        )
+        self.assertNotIn("rejected_targets", receipt)
+
+    def test_the_adapter_can_give_the_code_for_a_turn_that_ran(self) -> None:
+        """Why the wake is never moved:  the reply of a turn that ran may hold the CLI's line, and a
+        store that cannot be read answers the same as one without the prompt."""
+        from simple_tools import zcode_wake
+
+        line = b"Error: Select a model before sending a message"
+        reply = b"The cause is this line:\n" + line + b"\nI have answered the thread.\n"
+        said = zcode_wake._failure_signature(reply, include_cli_errors=True)
+        self.assertEqual(said, WR.NO_MODEL_SELECTED)
+        no_store = {"HOME": self.tmp}
+        self.assertIsNone(zcode_wake._prompt_evidence(no_store, SID_A, "the wake", ("w-1",)))
+        self.assertNotIn(WR.NO_MODEL_SELECTED, WR.NEVER_RAN | WR.REJECTED_TARGET_CODES)
+
+    def test_the_refused_wake_ends_there_and_later_inferred_wakes_skip_the_chat(self) -> None:
+        router = self.router(deliver=self.refuses)
+        self.send(router, "w-1", topic="parser")
+        self.ended("w-1", None)
+        # Both topics' words fit the refuser as well, or better:  it is skipped all the same.
+        self.send(router, "w-2", topic="other parser things")
+        self.clock.now += WR.INELIGIBLE_MEMORY_SECONDS + 1  # longer than an ineligible chat's hour
+        self.send(router, "w-3", topic="other parser work")
+        self.assertEqual(self.delivered, [(SID_A, "w-1"), (SID_B, "w-2"), (SID_B, "w-3")])
+
+    def test_the_skip_ends_by_itself(self) -> None:
+        router = self.router(deliver=self.refuses)
+        self.send(router, "w-1", topic="parser")
+        self.clock.now += WR.SKIPPED_TARGET_SECONDS[WR.NO_MODEL_SELECTED]
+        self.send(router, "w-2", topic="parser work")
+        self.assertEqual(self.delivered, [(SID_A, "w-1"), (SID_A, "w-2")])
+        self.assertEqual(len(router._skipped), 1)  # and its answer starts a new one
+
+    def test_a_lettered_wake_goes_to_its_chat_every_time(self) -> None:
+        router = self.router(deliver=self.refuses)
+        self.send(router, "w-1", letter="AA")
+        self.ended("w-1", None)
+        self.send(router, "w-2", topic="other parser things")  # the refusal taught the skip
+        self.send(router, "w-3", letter="AA")
+        self.assertEqual(self.delivered, [(SID_A, "w-1"), (SID_B, "w-2"), (SID_A, "w-3")])
+
+    def test_a_wake_assigned_to_a_skipped_chat_goes_to_it(self) -> None:
+        """Review of PR 3257:  a person who names a chat for a held wake is not second-guessed."""
+        router = self.router(deliver=self.refuses)
+        self.send(router, "w-1", letter="AA")
+        self.send(router, "w-2", topic="nothing in common")  # no rule links it, so it is held
+        self.assertEqual(router.receipt("w-2")["waiting_code"], WR.HELD_FOR_REVIEW)
+        # A person posts in that topic and names the chat, which assigns the held wake to it.
+        self.send(router, "w-3", topic="nothing in common", letter="AA")
+        self.clock.now += 1
+        self.drain(router)
+        self.assertEqual(self.done("w-2")["reason"], "assigned")
+        self.assertNotIn(SID_B, [session for session, _ in self.delivered])
+        self.assertEqual({w for _, w in self.delivered}, {"w-1", "w-2", "w-3"})
+
+    def test_only_a_wake_the_chat_takes_ends_the_skip_early(self) -> None:
+        """Review of PR 3257:  a busy chat, a timeout, an outage or another refusal says nothing
+        about its model."""
+        others = (
+            WR.Delivery("busy", "ssh:resume", code="session-busy"),
+            WR.Delivery("busy", "ssh:resume", code=WR.REGISTRY_UNAVAILABLE),
+            WR.Delivery("unreachable", "ssh", code="ssh-unreachable"),
+            WR.Delivery("unknown", "ssh:resume", code="resume-timeout"),
+            WR.Delivery("failed", "ssh:resume", code="store-cli-db"),
+            WR.Delivery("refused", "ssh:resume", code="session-cwd-gone"),
+            WR.Delivery("refused", "ssh:resume", code="session-subagent"),
+        )
+        for number, answer in enumerate(others):
+            with self.subTest(answer=answer.outcome + " " + answer.code):
+                router = self.router(deliver=self.refuses)
+                self.send(router, "a-%d" % number, letter="AA")
+                self.results = [answer]
+                self.send(router, "b-%d" % number, letter="AA")
+                self.assertEqual(self.delivered[-1], (SID_A, "b-%d" % number))
+                self.send(router, "c-%d" % number, topic="other parser things")
+                self.assertEqual(self.delivered[-1], (SID_B, "c-%d" % number))
+                self.assertEqual(len(router._skipped), 1)
+
+        for number, answer in enumerate(
+            (
+                WR.Delivery("completed", "resume", ack="confirmed"),
+                WR.Delivery("sent", "ssh:resume", ack="unknown", note="zcode-exit-0"),
+            )
+        ):
+            with self.subTest(taken=answer.outcome):
+                router = self.router(deliver=self.refuses)
+                self.send(router, "d-%d" % number, letter="AA")
+                self.results = [answer, answer]
+                self.send(router, "e-%d" % number, letter="AA")
+                self.assertEqual(router._skipped, {})
+                self.send(router, "f-%d" % number, topic="parser")
+                self.assertEqual(self.delivered[-1], (SID_A, "f-%d" % number))
+
+    def test_a_module_cannot_bring_the_move_back(self) -> None:
+        """Review of PR 3257:  a module may book the code as never run, and even declare it an
+        ineligible target.  The receipt may then say false, and the wake still stays put."""
+        declared = frozenset({WR.NO_MODEL_SELECTED, "archived"})
+        plain = self.router(deliver=self.refuses)
+        router = WR.Router(
+            plain.platform,
+            self.router_env(),
+            self.config(),
+            self.state,
+            self.key_source,
+            clock=self.clock,
+            never_ran=declared,
+            target_ineligible=declared,
+        )
+        self.assertEqual(router.target_ineligible, WR.REJECTED_TARGET_CODES | {"archived"})
+        self.assertIsInstance(router.target_ineligible, frozenset)
+        self.send(router, "w-1", topic="parser")
+        self.ended("w-1", False)
+        self.assertEqual(self.delivered, [(SID_A, "w-1")])
+        self.assertEqual((len(router._skipped), router._ineligible), (1, {}))
+
+    def test_a_prompt_that_was_persisted_is_sent_once_and_the_chat_is_not_skipped(self) -> None:
+        note = "zcode-prompt-persisted:" + WR.NO_MODEL_SELECTED
+        self.results = [WR.Delivery("sent", "ssh:resume", ack="unknown", note=note)]
+        router = self.router(deliver=self.refuses)
+        self.send(router, "w-1", topic="parser")
+        receipt = self.done("w-1")
+        self.assertEqual((receipt["status"], receipt["delivered"]), ("delivered", None))
+        self.assertEqual(self.delivered, [(SID_A, "w-1")])
+        self.assertEqual(router._skipped, {})
+
+    def test_the_only_chat_is_tried_anyway(self) -> None:
+        self.registry.rows = self.registry.rows[:1]
+        router = self.router(deliver=self.refuses)
+        for wake_id in ("w-1", "w-2"):
+            self.send(router, wake_id, topic="parser")
+            self.ended(wake_id, None)
+        self.assertEqual(self.delivered, [(SID_A, "w-1"), (SID_A, "w-2")])
+
+
 del _RouterBase

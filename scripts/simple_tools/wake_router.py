@@ -173,7 +173,9 @@ Router's `never_ran`):  any other refusal may follow a turn that started, so it 
 and the platform's own `TARGET_INELIGIBLE` (AFC-977), mean the selected binding cannot receive a
 chat wake.  An unaddressed pick excludes that exact binding and picks again at once, with no
 backoff, within the same attempt and age caps, and later unaddressed picks skip the binding for
-INELIGIBLE_MEMORY_SECONDS;  an addressed pick and every other refusal stay final.
+INELIGIBLE_MEMORY_SECONDS;  an addressed pick and every other refusal stay final.  A refusal in
+SKIPPED_TARGET_SECONDS is final for its wake too, and only makes later inferred picks skip the
+chat (AFC-1071).
 
 Waits are bounded (AFC-977).  Only an occupied chat (OCCUPIED_CODES and the platform's own
 OCCUPIED) or an outage (OUTAGE_CODES) pauses `max_age_seconds`;  every other `busy` or
@@ -432,6 +434,20 @@ MAX_FRAGMENTS = 8
 # Durable per-wake exclusions are bounded even if a pending file is malformed or edited.
 MAX_REJECTED_TARGETS = 64
 REJECTED_TARGET_CODES = frozenset({"session-subagent"})
+#: The platform's CLI said it has no model to run this chat with (AFC-932:  a Z Code chat on the Mac,
+#: whose stored selection a headless resume does not load).  The code names the cause and proves
+#: nothing about the wake that met it:  the Z Code adapter reads it from the child's whole output,
+#: which can quote the line, and a store it cannot read answers the same as a prompt that is not
+#: there.
+NO_MODEL_SELECTED = "cli-no-model-selected"
+#: The refusals that make later inferred wakes skip the chat, each with how long (AFC-1071).  The
+#: refused wake itself is never moved for one, because it may have run, and no platform can declare
+#: such a code ineligible to bring that back (`Router.target_ineligible`).  Skipping the chat for
+#: the wakes that come after needs no proof, since none of them has been anywhere yet.  Only the
+#: steps that infer a chat skip one:  a wake that names the chat, or that was assigned to it, goes
+#: there.  A day, because this fault lasts until the chat's app changes;  a wake the chat takes
+#: ends it at once, and no other answer does.  Memory only, like the ineligible bindings.
+SKIPPED_TARGET_SECONDS = {NO_MODEL_SELECTED: 86400}
 # `most-recent` is produced only on a repick, when a routed wake's chat proved ineligible and
 # no rule links the wake to a chat that is left (AFC-977);  an unmatched wake is held instead
 # (AFC-988).  `topic-bound` is a topic the router inferred, so it rides no turn.
@@ -2892,7 +2908,11 @@ class Router:
         # The never-ran refusals that say the picked chat can never take a wake (AFC-977):  the
         # shared ones and the platform's own (its module's TARGET_INELIGIBLE, which wake_service
         # checks).  An unaddressed wake refused with one is picked again at once.
-        self.target_ineligible = REJECTED_TARGET_CODES | frozenset(target_ineligible)
+        # A code that only skips a chat never moves the wake it refused, whoever declares it
+        # (SKIPPED_TARGET_SECONDS).
+        self.target_ineligible = (REJECTED_TARGET_CODES | frozenset(target_ineligible)).difference(
+            SKIPPED_TARGET_SECONDS
+        )
         # The `busy` codes that say the chat holds a turn or a prompt right now (AFC-977):  the
         # shared ones and the platform's own (its module's OCCUPIED and PARKED, which wake_service
         # checks).  Occupied codes and outages pause a wake's age;  a parked wake is never moved.
@@ -2904,6 +2924,8 @@ class Router:
         # Bindings proven ineligible, skipped by later unaddressed picks until they expire:
         # (host, session_id, letter, generation) -> (code, expires at).  Guarded by `_cond`.
         self._ineligible: dict[tuple[str, str, str, int], tuple[str, float]] = {}
+        # Chats later inferred picks skip, and until when (AFC-1071, SKIPPED_TARGET_SECONDS).
+        self._skipped: dict[tuple[str, str, str, int], float] = {}
         # The topics this router has routed, and the chat each one is bound to (AFC-988:  one
         # work chat per topic, and a follow-up in that topic follows the same chat).  Guarded by
         # `_cond`, and read from this router's own state on first use.
@@ -3411,6 +3433,12 @@ class Router:
                 # a chat that took the wake itself is not told a person named it (AFC-1071).
                 took = bool(assigned_session) or self._taken_by(wake) == assigned
                 return chosen(fit, "assigned", "taken" if took else "assigned")
+
+        # From here on the chat is inferred, so one that took no wake lately is skipped
+        # (AFC-1071, SKIPPED_TARGET_SECONDS), unless that would leave no chat at all.  It comes
+        # after the assignment:  whoever named a chat for this wake is not second-guessed.
+        skipped = self._skipped_chats()
+        candidates = [t for t in candidates if _binding_key(t) not in skipped] or candidates
 
         # The topic's own chat, when it is still one of the live candidates (AFC-988:  one work
         # chat per topic, and a follow-up in that topic follows the same chat).  An exact address
@@ -3986,6 +4014,30 @@ class Router:
             return
         with self._cond:
             self._ineligible.pop(_binding_key(target), None)
+
+    def _skip_chat(self, target: Target, code: str) -> None:
+        """Later inferred picks skip this chat for the code's own time (SKIPPED_TARGET_SECONDS).
+        Bounded like the ineligible bindings:  the oldest entry goes first."""
+        with self._cond:
+            self._skipped.pop(_binding_key(target), None)
+            while len(self._skipped) >= INELIGIBLE_MEMORY_MAX:
+                del self._skipped[next(iter(self._skipped))]
+            self._skipped[_binding_key(target)] = self.clock() + SKIPPED_TARGET_SECONDS[code]
+
+    def _skipped_chats(self) -> set[tuple[str, str, str, int]]:
+        """The chats an inferred pick skips now."""
+        now = self.clock()
+        with self._cond:
+            for key in [k for k, until in self._skipped.items() if until <= now]:
+                del self._skipped[key]
+            return set(self._skipped)
+
+    def _took_a_wake(self, target: Target | None) -> None:
+        """A chat that took a wake is skipped no longer.  Nothing else ends a skip early:  a busy
+        chat, a timeout and an outage say nothing about whether its CLI has a model."""
+        if target is not None:
+            with self._cond:
+                self._skipped.pop(_binding_key(target), None)
 
     def _decide(self, candidates: list[Target], wake: Wake) -> Target | None:
         """The optional decider's choice, or None for anything but one of these candidates."""
@@ -4566,10 +4618,13 @@ class Router:
             # The chat answered something else, so it is not remembered as ineligible (AFC-977).
             self._forget_ineligible(pick.target)
         if outcome in ("sent", "completed"):
+            self._took_a_wake(pick.target)
             # A hand-over with no proof is recorded as unknown (null), never as delivered.
             delivered = True if outcome == "completed" or result.ack == "confirmed" else None
             self._finish(entry, pick, status="delivered", delivered=delivered, result=result)
         elif outcome == "refused":
+            if result.code in SKIPPED_TARGET_SECONDS and pick.target:
+                self._skip_chat(pick.target, result.code)
             delivered = False if result.code in self.never_ran else None
             if delivered is False and result.code in self.target_ineligible and pick.target:
                 # The chat can never take a wake (AFC-977):  later unaddressed wakes skip it.
