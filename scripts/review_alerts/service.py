@@ -618,6 +618,7 @@ class AlertService:
         message_poster=None,
         issue_store=None,
         issue_owner_provider=None,
+        issue_census_dropped=None,
         issue_origin_binder=None,
         issue_probe_target=None,
         pr_comment_alerts=False,
@@ -690,6 +691,7 @@ class AlertService:
         # (never dispatches against an unproven router) while the PR lane
         # runs unaffected.
         self.issue_owner_provider = issue_owner_provider
+        self.issue_census_dropped = issue_census_dropped
         self.issue_origin_binder = issue_origin_binder
         self.issue_probe_target = issue_probe_target
         # Generic PR conversation-comment (issue_comment on a PR) add/edit
@@ -2632,6 +2634,12 @@ class AlertService:
             "title_bindings": dict(self.title_bindings),
             "skipped_settings": list(self.skipped_settings),
             "targeted_holds": dict(self.targeted_holds),
+            # The bound issues the last issue census left out, by reason (AFC-1078).
+            "issue_census_dropped": (
+                {k: n for k, n in sorted(self.issue_census_dropped().items()) if n}
+                if self.issue_census_dropped is not None
+                else {}
+            ),
             "issue_held": [
                 {
                     k: r.get(k)

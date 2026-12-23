@@ -15,9 +15,15 @@ route and never caller JSON) feeds three consumers from the SAME snapshot logic:
 Every projection is fail closed.  An unreadable census raises Held (never an empty
 census), a row whose seat or platform does not match the configured maps is dropped, and
 a malformed entry is dropped:  a dropped row can only make the binder hold, never bind.
+None of them is dropped silently:  `dropped` counts the bound issues the last read left out, by
+reason, and `status.json` shows it (`issue_census_dropped`).
 """
 
 from __future__ import annotations
+
+from collections import Counter
+
+from simple_tools.operator_registry import normalize_platform
 
 from .operator_pr_origin import Held
 
@@ -38,11 +44,13 @@ class IssueCensus:
         self.platform_map = {str(k): str(v) for k, v in dict(platform_map).items()}
         self.stop = stop
         self.repos = tuple(sorted(repos))
-        inverse: dict[str, list[str]] = {}
+        # Two relay slugs may name one seat (swu-rob and swu-ma are both MA).  A session's row names
+        # the seat, and every reader of a slug only maps it back to that seat, so either slug says
+        # the same thing:  the first one in the settings stands for the seat.
+        self._slug_for_tag: dict[str, str] = {}
         for slug, tag in self.seat_map.items():
-            inverse.setdefault(tag, []).append(slug)
-        # A tag two slugs share is ambiguous:  those rows are dropped, never guessed.
-        self._slug_for_tag = {tag: s[0] for tag, s in inverse.items() if len(s) == 1}
+            self._slug_for_tag.setdefault(tag, slug)
+        self.dropped: Counter = Counter()
 
     def _read(self):
         if self.stop is not None and self.stop():
@@ -59,15 +67,29 @@ class IssueCensus:
 
     def sessions(self) -> list[dict]:
         out = []
+        self.dropped = dropped = Counter()
         for row in self._read():
-            if not isinstance(row, dict) or row.get("closed_at"):
+            if not isinstance(row, dict):
+                dropped["row-invalid"] += 1
+                continue
+            if row.get("closed_at"):
+                continue
+            issues = row.get("bound_issues") or []
+            if not isinstance(issues, list):
+                dropped["row-invalid"] += 1
                 continue
             tag = str(row.get("seat") or "")
             slug = self._slug_for_tag.get(tag)
             platform = self.platform_map.get(tag)
-            if slug is None or not platform:
+            if slug is None:
+                dropped["seat-unmapped"] += len(issues)
                 continue
-            if str(row.get("platform") or "").casefold() != platform.casefold():
+            if not platform:
+                dropped["platform-not-configured"] += len(issues)
+                continue
+            # The registry files a platform under its folded name (grok is grok-leader).
+            if normalize_platform(row.get("platform")) != normalize_platform(platform):
+                dropped["platform-mismatch"] += len(issues)
                 continue
             generation = row.get("generation")
             session, letter = row.get("session_id"), row.get("letter")
@@ -77,9 +99,10 @@ class IssueCensus:
                 or generation < 1
                 or not all(isinstance(v, str) and v for v in (session, letter, host, scope))
             ):
+                dropped["identity-incomplete"] += len(issues)
                 continue
             entries = []
-            for entry in row.get("bound_issues") or []:
+            for entry in issues:
                 if (
                     isinstance(entry, dict)
                     and isinstance(entry.get("repo"), str)
@@ -97,6 +120,8 @@ class IssueCensus:
                             "ts": entry["ts"] if isinstance(entry.get("ts"), str) else "",
                         }
                     )
+                else:
+                    dropped["issue-invalid"] += 1
             if entries:
                 out.append(
                     {
