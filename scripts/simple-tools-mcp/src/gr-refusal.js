@@ -145,11 +145,12 @@ const REPORT_NAME_ERRORS = new Set([
 ]);
 
 /** An own-App report name, strictly:  the only shape a relay `expected_report_name`
- * may take (an App slug is swu- and up to 90 more characters, as the relay accepts).
- * The relay builds it from the authenticated seat alone, never from the caller's
- * input.  A refusal field is clipped at 60 characters, so a longer name travels in
- * the message text only (REPORT_NAME_FIELD_MAX). */
-export const REPORT_NAME_RE = /^swu-[a-z0-9-]{1,90}\/report$/;
+ * may take (an App slug is swu- and up to 89 more characters, which keeps the whole
+ * name within the 100 characters the check verbs accept).  The relay builds it from
+ * the authenticated seat alone, never from the caller's input.  A refusal field is
+ * clipped at 60 characters, so a longer name travels in the message text only
+ * (REPORT_NAME_FIELD_MAX), and the message must still fit MESSAGE_LIMIT with it. */
+export const REPORT_NAME_RE = /^swu-[a-z0-9-]{1,89}\/report$/;
 export const REPORT_NAME_FIELD_MAX = 60;
 
 /** The validated expected report name of a relay body, as the one field it may
@@ -166,8 +167,8 @@ export function expectedReportName(body) {
  * anything the caller sent. */
 export function reportNameText({ expected_report_name: name } = {}) {
   const must = name
-    ? `The name must be exactly ${name}:  your own GitHub App's slug, which is not always your seat tag, followed by /report.`
-    : "The name must be exactly your own GitHub App's slug followed by /report (swu-<your app>/report), and the slug is not always your seat tag.";
+    ? `Use exactly ${name}, your own GitHub App's slug plus /report (not always your seat tag).`
+    : "Use exactly your own GitHub App's slug plus /report (swu-<your app>/report, not always your seat tag).";
   return `git-relay refused the check name or commit-status context.  ${must}  Nothing was written.  This is not a missing permission.`;
 }
 

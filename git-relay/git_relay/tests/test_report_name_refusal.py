@@ -150,23 +150,43 @@ class ReportNameRefusalTests(unittest.TestCase):
                 _status, payload = relay.handle(TOKEN, "wf_check_create", check_args(OTHER))
                 self.assertNotIn("expected_report_name", payload)
 
-    def test_the_longest_app_slug_is_named(self):
-        # app_tokens accepts swu- plus 90 characters;  the relay names all of it.
-        slug = "swu-" + "r" * 90
-        seats = json.loads(SEATS)
-        entry = seats[APP]
+    def _handle_with_slug(self, slug, name, reply=None):
+        entry = json.loads(SEATS)[APP]
         entry["app_slug"] = slug
         with tempfile.TemporaryDirectory() as td:
             relay = Relay(
                 SeatPolicy(json.dumps({slug: entry})),
-                Client(),
+                Client(*([reply] if reply else [])),
                 AuditLog(os.path.join(td, "audit.jsonl")),
                 app_minter=Minter(),
                 workflow_verbs_enabled=True,
             )
-            status, payload = relay.handle(TOKEN, "wf_check_create", check_args(OTHER))
+            return relay.handle(TOKEN, "wf_check_create", check_args(name))
+
+    def test_the_longest_name_the_verb_accepts_is_named_and_accepted(self):
+        # A check name is at most 100 characters, so the longest slug is swu- plus
+        # 89:  the name we tell a seat to use is one the verb then takes.
+        slug = "swu-" + "r" * 89
+        self.assertEqual(len(slug + "/report"), 100)
+        status, payload = self._handle_with_slug(slug, OTHER)
         self.assertEqual(status, 400)
         self.assertEqual(payload["expected_report_name"], slug + "/report")
+        row = {
+            "id": 7,
+            "head_sha": SHA,
+            "name": slug + "/report",
+            "status": "completed",
+            "conclusion": "success",
+        }
+        status, payload = self._handle_with_slug(slug, slug + "/report", row)
+        self.assertEqual(status, 200, payload)
+
+    def test_a_name_the_verb_would_refuse_is_never_named(self):
+        # swu- plus 90 makes 101 characters, over the verb's 100:  naming it would
+        # tell the seat to send a name we then refuse, so no name is carried.
+        status, payload = self._handle_with_slug("swu-" + "r" * 90, OTHER)
+        self.assertEqual(status, 400)
+        self.assertNotIn("expected_report_name", payload)
 
     def test_the_syntax_probe_refusal_gets_the_real_seat_name(self):
         # "test" fails the shape probe (which has no seat) before any dispatch:
