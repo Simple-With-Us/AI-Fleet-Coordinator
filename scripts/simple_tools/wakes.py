@@ -1073,6 +1073,11 @@ RECEIPT_LATE_EVERY = 6 * HOUR
 #: The router's waiting code for a wake it holds for review (wake_router.HELD_FOR_REVIEW).
 RECEIPT_HELD_CODE = "held-for-review"
 RECEIPT_HELD_WORD = "held_for_review"
+#: The router's waiting code while it cannot read the chat registry (wake_router.
+#: REGISTRY_UNAVAILABLE), as after a router restart.  It replaces `held-for-review` on a held
+#: wake until the registry answers, so it says nothing about the hold (AFC-1077).
+RECEIPT_OUTAGE_CODE = "registry-unavailable"
+RECEIPT_OUTAGE_WORD = "registry_unavailable"
 
 _RECEIPT_CODE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}")
 _RECEIPT_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}")
@@ -1189,7 +1194,8 @@ def receipt_outcome(
 
 def receipt_read_word(status: int | None, body: Any, error: str | None) -> str:
     """What one read that settled nothing answered, as a RECEIPT_LAST_RE word from a fixed set:
-    `accepted` (the router still holds the wake), `other` (a 200 with any other status that is not
+    `accepted` (the router still has the wake), RECEIPT_HELD_WORD and RECEIPT_OUTAGE_WORD (the same,
+    waiting for review or for its registry), `other` (a 200 with any other status that is not
     terminal), `mismatched` (a terminal receipt that names another wake or seat, or a test one),
     `malformed` (a 200 that is no receipt), `http_<code>`, `no_answer`, or the read's own error
     word (A.ReceiptRead).  Nothing the router wrote is copied:  the word reaches the ledger, the
@@ -1203,7 +1209,12 @@ def receipt_read_word(status: int | None, body: Any, error: str | None) -> str:
         elif found in RECEIPT_TERMINAL:
             word = "mismatched"
         elif found == "accepted":
-            word = RECEIPT_HELD_WORD if receipt_held(body) else "accepted"
+            if receipt_held(body):
+                word = RECEIPT_HELD_WORD
+            elif body.get("waiting_code") == RECEIPT_OUTAGE_CODE:
+                word = RECEIPT_OUTAGE_WORD
+            else:
+                word = "accepted"
         else:
             word = "other"
     elif status is None:

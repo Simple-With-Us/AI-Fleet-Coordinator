@@ -625,23 +625,37 @@ class InboxPending:
     missing_named: dict[str, str] = field(default_factory=dict)
 
 
-def merge_routine_env(seats, env, home, *, fetch=None):
-    """Put a seat's routine URL and key into the environment its wake resolves against.
-
-    Every seat whose config carries a routine names two environment variables (url_env,
-    key_env);  the values live in Infisical Fleet-OPS /zulip under those exact names, so this
-    asks the one fleet-secrets reader for all of them at once and writes what came back into
-    `env`.  The names are returned (a test's assertion, and the log's count);  a value the
-    store does not hold is simply absent afterwards, which `resolve_routine` reports as
-    routine-unready.  `fetch` is the reader, overridable in tests;  the default never
-    returns a value for a name it could not read, and this never logs one."""
-    names = []
+def routine_env_names(seats) -> list[str]:
+    """Every environment variable the seats' routines name, once each."""
+    names: list[str] = []
     for runner in seats.values():
         routine = getattr(runner.cfg, "routine", None)
         if routine is not None:
             names.extend((routine.url_env, routine.key_env))
-            if getattr(routine, "bot_email_env", None) and not env.get(routine.bot_email_env):
+            if getattr(routine, "bot_email_env", None):
                 names.append(routine.bot_email_env)
+    return list(dict.fromkeys(names))
+
+
+def routine_env_unset(names: Iterable[str], env: Mapping[str, str]) -> list[str]:
+    """The names that hold no value:  absent, blank or only quotes, as `resolve_routine` reads
+    them."""
+    return [name for name in names if not Z._strip_quotes(env.get(name) or "").strip()]
+
+
+def merge_routine_env(seats, env, home, *, fetch=None):
+    """Fill in the routine URLs and keys the environment does not hold.
+
+    Every seat whose config carries a routine names two environment variables (url_env,
+    key_env).  A name the environment already sets is kept and not even asked for (AFC-1077):
+    the server's loader gave it from the store that governs it, and Infisical Fleet-OPS /zulip,
+    read here, can hold an older value under the same name.  Replacing it sent Z Code's wakes to
+    a retired bridge.  The names that are not set (all of them on a Mac, which has no folder
+    loader) are read from that second store in one batch and written into `env`.  The names asked
+    for are returned;  a value the store does not hold is simply absent afterwards, which
+    `resolve_routine` reports as routine-unready.  `fetch` is the reader, overridable in tests;
+    the default never returns a value for a name it could not read, and this never logs one."""
+    names = routine_env_unset(routine_env_names(seats), env)
     if not names:
         return []
     if fetch is None:
@@ -1066,6 +1080,30 @@ class Daemon:
         elif why == "routine_not_configured" and "not set" in detail:
             detail = "%s; %s" % (detail, ENV_RESTART_HINT)
         return target, why, detail
+
+    def _fill_routine_env(self) -> None:
+        """Run merge_routine_env once at startup, and log one `routine-env` line:  the names and
+        counts kept, filled and still missing.  Never a value, and never raises."""
+        names = routine_env_names(self.seats)
+        unset = routine_env_unset(names, self.env)
+        error = None
+        try:
+            merge_routine_env(self.seats, self.env, Path(self.home))
+        except Exception as exc:  # noqa: BLE001 - a store that cannot be read never stops the start
+            error = type(exc).__name__
+        missing = routine_env_unset(unset, self.env)
+        kept = [name for name in names if name not in unset]
+        filled = [name for name in unset if name not in missing]
+        self.log.write(
+            "routine-env",
+            kept=len(kept),
+            filled=len(filled),
+            missing=len(missing),
+            kept_names=sorted(kept),
+            filled_names=sorted(filled),
+            missing_names=sorted(missing),
+            **({"error": error} if error else {}),
+        )
 
     def _pin_operator_identity(self) -> None:
         """Fill the Operator's identity pins in the environment from `[daemon]` in listener.toml.
@@ -7232,7 +7270,8 @@ class Daemon:
                 continue
             last = W.receipt_read_word(read.status, read.body, read.error)
             # Only the router's own answer changes the recorded hold:  `held_for_review` begins
-            # one and a plain `accepted` ends it.  A failed read (a timeout, a 5xx, no answer)
+            # one and a plain `accepted` ends it.  A failed read (a timeout, a 5xx, no answer), or
+            # a router that cannot read its registry for now (`registry_unavailable`, AFC-1077),
             # says nothing about the hold and leaves it as recorded.  A late read records it too:
             # a wake the deadline wrote `unknown` that the router still holds is a held wake.
             if last in (W.RECEIPT_HELD_WORD, "accepted"):
@@ -8132,14 +8171,11 @@ class Daemon:
         )
         # A seat's remote routine (wake = "http") resolves its URL and key from this process's
         # environment (resolve_routine).  The server's container carries those names in the
-        # environment it starts with;  this Mac instance has no folder loader, so the routine
-        # names ride the same one Infisical fetch the seat pairs use, and the values land in
-        # the environment the routines resolve against.  Never raises:  a name Infisical does
-        # not hold leaves the routine in its routine-unready state, exactly as before.
-        try:
-            merge_routine_env(self.seats, self.env, Path(self.home))
-        except Exception:
-            pass
+        # environment it starts with, and they are kept (AFC-1077);  a Mac instance has no folder
+        # loader, so its missing names ride the same one Infisical fetch the seat pairs use, and
+        # the values land in the environment the routines resolve against.  Never raises:  a name
+        # Infisical does not hold leaves the routine in its routine-unready state, as before.
+        self._fill_routine_env()
         self.log.write(
             "started",
             pid=os.getpid(),
