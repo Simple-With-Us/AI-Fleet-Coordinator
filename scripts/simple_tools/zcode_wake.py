@@ -168,6 +168,8 @@ NEVER_RAN: frozenset[str] = frozenset(
         "bad-session-id",
         "request-too-complex",
         "request-too-large",
+        # No longer given here:  a review alert is delivered like any wake (AFC-1071).  A Mac
+        # that has not updated yet still answers it, and it still says nothing ran.
         "review-bridge-removed",
         "session-not-found",
         "session-subagent",
@@ -735,7 +737,6 @@ def deliver_local(
         target=target,
         recheck_registry=recheck_registry,
         runner=runner,
-        native_wake=wake,
     )
 
 
@@ -750,7 +751,6 @@ def _deliver_prompt(
     target: WR.Target | None = None,
     recheck_registry: bool = False,
     runner: Runner = subprocess.Popen,
-    native_wake: WR.Wake | None = None,
 ) -> WR.Delivery:
     """One `zcode --resume` child carrying `prompt`:  the per-session lock and every check."""
     if not isinstance(session_id, str) or not SESSION_RE.fullmatch(session_id):
@@ -842,12 +842,6 @@ def _deliver_prompt(
                 return WR.Delivery("failed", "resume", code="store-cli-db")
             if session_id in subagents:
                 return WR.Delivery("refused", "resume", code="session-subagent")
-
-            if native_wake is not None and native_wake.credential_scope == WR.REVIEW_ALERT_SCOPE:
-                # Authenticated review alerts never fall back to CLI resume. The static
-                # review bridge is gone: review-alert delivery to zcode sessions is
-                # refused here, and the findings ride the normal wake route.
-                return WR.Delivery("refused", "resume", code="review-bridge-removed")
 
             child_env = _child_env(env)
             if config.get("zcode_bin"):

@@ -272,6 +272,16 @@ API_ERRORS = {
     "authentication_failed": WR.REPLY_AUTH_FAILED,
     "rate_limit": WR.REPLY_RATE_LIMITED,
 }
+#: What a resume's own stderr can say about a start that failed (AFC-1071), as the word its
+#: receipt's note keeps.  A failed sign-in and a usage limit are not here:  the CLI writes those
+#: to stdout, which is never read, and to the chat's record, which is (`classify_record`).  Any
+#: other line that opens as an error is CHILD_ERROR_UNMAPPED:  its text never leaves the reader.
+CHILD_ERRORS = (
+    ("No conversation found with session ID", "no-conversation"),
+    ("Error: --resume requires a valid session ID", "bad-session-argument"),
+    ("error: unknown option", "unknown-option"),
+)
+CHILD_ERROR_UNMAPPED = "cli-error-unmapped"
 
 WAKE_TEXT = (
     PROMPT_PREFIX + " You were tagged in Zulip (wake id {wake_id}).  {note}Read the message in "
@@ -673,6 +683,16 @@ def _child_env(env: Mapping[str, str]) -> dict[str, str]:
     return child
 
 
+def _child_says(raw: bytes) -> tuple[str, bool]:
+    """What one line of a resume's stderr names:  a word of CHILD_ERRORS, or "", and whether it is an
+    error line this does not know.  The text is matched here and never kept."""
+    line = raw.decode("utf-8", "replace").strip()
+    for opening, word in CHILD_ERRORS:
+        if line.startswith(opening):
+            return word, False
+    return "", line[:6].lower() == "error:"
+
+
 def _via_resume(
     env: Mapping[str, str],
     config: Mapping[str, Any],
@@ -681,10 +701,12 @@ def _via_resume(
     runner: Runner,
     text: str,
 ) -> WR.Delivery:
-    """Run one headless turn of the chat on `text` (the wake's prompt, or its retry line).  The
-    child's output is never read.  Once it has exited, the chat's own record says what its
-    first reply to the prompt was, and an API error there is a try that ran nothing (AFC-1071,
-    `WR.delivery_after_reply`), whatever the child's exit status."""
+    """Run one headless turn of the chat on `text` (the wake's prompt, or its retry line).  Its
+    stdout is the chat's reply and is never read.  Once it has exited, the chat's own record says
+    what its first reply to the prompt was, and an API error there is a try that ran nothing
+    (AFC-1071, `WR.delivery_after_reply`), whatever the child's exit status.  An exit that left
+    no such record is named from the child's stderr, one line at a time, as a fixed word in the
+    note (CHILD_ERRORS), so a receipt can say why a chat was not resumed."""
     transcript = transcript_path(env, session_id)
     if transcript is None:
         return WR.Delivery("refused", "resume", code="no-transcript")
@@ -698,13 +720,18 @@ def _via_resume(
     argv = [binary, "--resume", session_id, "-p", text]
     offset = _size(transcript)
     try:
+        lines = WR.ChildStderr(WR.CHILD_LINE_CAP, _child_says)
+    except (OSError, RuntimeError) as exc:
+        # No pipe or no thread for it:  nothing has run, so this is safe to try again.
+        return WR.Delivery("failed", "resume", code="resume-capture-" + type(exc).__name__)
+    try:
         proc = runner(
             argv,
             cwd=cwd,
             env=child_env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stderr=lines.write_fd,
             timeout=int(config["resume_timeout_seconds"]),
             check=False,
         )
@@ -716,12 +743,20 @@ def _via_resume(
         return WR.Delivery("failed", "resume", code="resume-%s" % type(exc).__name__)
     except Exception as exc:  # noqa: BLE001 - it may have started, so it is final
         return WR.Delivery("refused", "resume", code="resume-error-%s" % type(exc).__name__)
+    finally:
+        lines.finish(WR.CHILD_OUTPUT_WAIT_SECONDS)
     if proc.returncode == 0:
         ended = WR.Delivery("completed", "resume", ack="confirmed")
     else:
         # It started, so it may have run the turn before it exited or was killed:  never retried,
         # unless the chat's own record proves below that the turn ended before anything ran.
-        ended = WR.Delivery("refused", "resume", code="resume-exit-%d" % proc.returncode)
+        word, unmapped = lines.result()
+        ended = WR.Delivery(
+            "refused",
+            "resume",
+            code="resume-exit-%d" % proc.returncode,
+            note=word or (CHILD_ERROR_UNMAPPED if unmapped else ""),
+        )
     reply = WR.reply_evidence(transcript, wake.wake_id, classify_record, offset=offset)
     return WR.delivery_after_reply(ended, reply)
 

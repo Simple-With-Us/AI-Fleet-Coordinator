@@ -480,6 +480,14 @@ HISTORY_LIMIT = 200
 # Short enough that two reads fit inside the listener's default 15-second wait on a test wake.
 TEST_REGISTRY_TIMEOUT = 6
 REGISTRY_TIMEOUT = 15
+#: How many registry reads this process has open at once, for every seat together (AFC-1071).
+#: The registry's front door serves a few connections at a time and closes one more without an
+#: answer (`listener_api`, eight), and that reads here as an outage.  A start wakes every worker
+#: of every seat in the same instant, and held wakes that share a backoff wake together after it,
+#: so without this bound the router was its own outage.  Half of the door, so the letter hooks and
+#: the other callers still get in.
+REGISTRY_SLOTS = 4
+_REGISTRY_GATE = threading.BoundedSemaphore(REGISTRY_SLOTS)
 DONE_KEEP_SECONDS = 30 * 86400
 # Longer than the listener's routine timeout, so only a client that has stalled is cut off.
 REQUEST_TIMEOUT = 30
@@ -1272,6 +1280,120 @@ def delivery_after_nonzero_exit(
     if landed:
         return Delivery("sent", route, ack="unknown", note="%s:%s" % (landed_note, code))
     return Delivery("refused", route, code=code)
+
+
+# ---- what a child said as it ended -------------------------------------------------------------
+#
+#: The longest stderr line of a platform's CLI that is read, in bytes.  A longer one is skipped:
+#: a CLI's own ending lines are short.
+CHILD_LINE_CAP = 8192
+#: How long a finished child's stderr pipe gets to end.  A process the child left holding the pipe
+#: is not waited for:  the drain thread keeps reading it until it lets go.
+CHILD_OUTPUT_WAIT_SECONDS = 2.0
+
+ChildSays = Callable[[bytes], tuple[str, bool]]
+
+
+class ChildStderr:
+    """A CLI's stderr through a pipe that a daemon thread drains to its end, reading it one line at
+    a time as it comes (AFC-838;  shared since AFC-1071).  The platform's `says` maps one whole
+    line to a fixed code, or "", and to a flag of its own.  The last line that names a code
+    decides, since a CLI writes how it ended last, and the flag is up once any line raised it.
+    Only the line being read is held, at most `cap` bytes of it, in memory:  nothing reaches disk
+    or a log, nothing grows with output, and a line counts wherever it falls in the output."""
+
+    __slots__ = (
+        "_cap",
+        "_code",
+        "_done",
+        "_flag",
+        "_line",
+        "_lock",
+        "_long",
+        "_read_fd",
+        "_says",
+        "write_fd",
+    )
+
+    def __init__(self, cap: int, says: ChildSays) -> None:
+        self._cap = cap
+        self._says = says
+        self._code = ""
+        self._flag = False
+        self._line = bytearray()
+        self._long = False
+        self._done = threading.Event()
+        self._lock = threading.Lock()
+        self._read_fd, self.write_fd = os.pipe()
+        try:
+            threading.Thread(target=self._drain, name="wake-child-stderr", daemon=True).start()
+        except BaseException:
+            os.close(self._read_fd)
+            os.close(self.write_fd)
+            raise
+
+    def _drain(self) -> None:
+        try:
+            while chunk := os.read(self._read_fd, 65536):
+                with self._lock:
+                    self._feed(chunk)
+        except OSError:
+            pass
+        finally:
+            try:
+                os.close(self._read_fd)
+            except OSError:
+                pass
+            self._done.set()
+
+    def finish(self, wait: float) -> None:
+        """Close this process's write end, then give the pipe up to `wait` seconds to end.  Only
+        the first call waits."""
+        if self.write_fd < 0:
+            return
+        try:
+            os.close(self.write_fd)
+        except OSError:
+            pass
+        self.write_fd = -1
+        self._done.wait(wait)
+
+    def _feed(self, chunk: bytes) -> None:
+        """Read `chunk` on from where the last one stopped.  The caller holds the lock."""
+        *ended, rest = chunk.split(b"\n")
+        for piece in ended:
+            self._add(piece)
+            if not self._long:
+                self._note(bytes(self._line))
+            self._line.clear()
+            self._long = False
+        self._add(rest)
+
+    def _add(self, piece: bytes) -> None:
+        """Hold the next piece of the line being read, unless the line is past the cap."""
+        if self._long:
+            return
+        if len(self._line) + len(piece) > self._cap:
+            self._line.clear()
+            self._long = True
+            return
+        self._line += piece
+
+    def _note(self, raw: bytes) -> None:
+        """Keep what one whole line names."""
+        code, flag = self._says(raw)
+        self._code = code or self._code
+        self._flag = self._flag or flag
+
+    def result(self) -> tuple[str, bool]:
+        """The code of the last line that named one, or "", and whether any line raised the flag.
+        A last line that has no newline yet counts too."""
+        with self._lock:
+            code, flag = self._code, self._flag
+            if self._line and not self._long:
+                last, raised = self._says(bytes(self._line))
+                code, flag = last or code, flag or raised
+        return code, flag
 
 
 # ---- what a turn did after the hand-over (AFC-1071;  module docstring, What a turn did) --------
@@ -3111,7 +3233,7 @@ class Router:
             )
 
         if wake.letter and not wake.required_session:
-            answer = registry_api.call(
+            answer = registry_read(
                 self.env,
                 "resolve",
                 {
@@ -3167,7 +3289,7 @@ class Router:
                 letter_live=letter_live,
                 letter_other_seat=letter_other_seat,
             )
-        answer = registry_api.call(
+        answer = registry_read(
             self.env,
             "history",
             {"platform": self.platform.platform, "limit": HISTORY_LIMIT},
@@ -3490,7 +3612,7 @@ class Router:
         generation = binding.get("generation")
         if type(generation) is int:
             request["generation"] = generation
-        answer = registry_api.call(self.env, "resolve", request, timeout=REGISTRY_TIMEOUT)
+        answer = registry_read(self.env, "resolve", request, timeout=REGISTRY_TIMEOUT)
         if not isinstance(answer, Mapping) or "error" in answer:
             return True
         if answer.get("ambiguous") is True:
@@ -4377,7 +4499,7 @@ class Router:
         the failure says what to fix.  The registry read itself is the third element, so a turn
         gathered right after re-verifies every rider's attested constraints against this same
         read instead of asking the registry again."""
-        answer = registry_api.call(
+        answer = registry_read(
             self.env,
             "resolve",
             self._address(target, wake),
@@ -4551,7 +4673,9 @@ class Router:
         An outage is not a failed delivery:  it spends none of the wake's five attempts, so a
         registry that is down for twenty minutes cannot kill a wake it would have carried.
         The wait grows like a failed delivery's backoff, because an outage may last hours and
-        every try costs a call to a service that is down.  An outage pauses the wake's age
+        every try costs a call to a service that is down.  It counts the outages in a row:  any
+        other answer starts it over (`_retry`), so a wake that met an outage last week does not
+        wait fifteen minutes for one dropped read today (AFC-1071).  An outage pauses the wake's age
         (OUTAGE_CODES, AFC-977) and never counts toward the busy ceiling, so nothing but the
         registry coming back ends this wait:  the wake is the router's to deliver, not the chat's
         to refuse.
@@ -4776,6 +4900,9 @@ class Router:
         does, and a dependency that is merely unavailable does not.  `wait` is for the caller
         that knows better than the defaults:  a counted retry uses the backoff."""
         entry.pop("turn", None)  # a try that is tried again carried nobody
+        if code not in (REGISTRY_UNAVAILABLE, UNCONFIRMED):
+            # The registry answered since, so the next outage is a new one (`_retry_outage`).
+            entry.pop("outages", None)
         now = self.clock()
         # Only outcomes that prove nothing was submitted are waits;  unknown/refused/sent never
         # come here as one.  Every wait is timed from its first answer (AFC-977):  only an
@@ -5274,6 +5401,37 @@ def registry_configured(env: Mapping[str, str]) -> bool:
     registry_api's own readers (SIMPLE_TOOLS_OPERATOR_REGISTRY_URL and _KEY).  A router's env is
     an explicit mapping, so they read only that mapping and never reach Infisical here."""
     return bool(registry_api.base_url(env)) and bool(registry_api.signing_key(env))
+
+
+def registry_read(
+    env: Mapping[str, str], op: str, params: Mapping[str, Any], *, timeout: float
+) -> dict[str, Any]:
+    """One registry read made in the router's process, inside its few open ones (REGISTRY_SLOTS).
+
+    Every read this process makes comes here:  the router's own, and the last look Codex, Grok and
+    Muse Code take before they deliver to a chat on this host.  The rechecks of the other platforms
+    run only in `wake-deliver`, a process of its own on the Mac that makes one read, and the letter
+    hooks are processes of their own too, so a limit held in this one could not count them.
+
+    A slot is held for the one call and nothing else:  `registry_api.call` sends its request and
+    calls nothing back, so no read ever waits on a slot its own caller holds.
+
+    `timeout` is the read's whole budget, the wait for a slot included.  A read that got no slot in
+    time, or got one with nothing left to spend, is never sent, and answers what a registry that
+    did not answer in time does:  an outage, so the wake keeps its attempts and is tried again."""
+    late = {"error": "the registry did not answer in time", "code": "timeout"}
+    left = timeout
+    if not _REGISTRY_GATE.acquire(blocking=False):
+        started = time.monotonic()
+        if not _REGISTRY_GATE.acquire(timeout=timeout):
+            return late
+        left = timeout - (time.monotonic() - started)
+    try:
+        if left <= 0:
+            return late
+        return registry_api.call(env, op, params, timeout=left)
+    finally:
+        _REGISTRY_GATE.release()
 
 
 def registry_trouble(answer: object) -> str:

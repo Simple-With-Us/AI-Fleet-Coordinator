@@ -277,8 +277,9 @@ def _registry_env(env: Mapping[str, str]) -> Mapping[str, str]:
 
 def _resolve(registry_env: Mapping[str, str], letter: str) -> Any:
     """The registry's answer for one letter, made on the registry environment the caller
-    built."""
-    return WR.registry_api.call(
+    built.  A server chat is delivered in the router's process, so this read counts toward its
+    limit."""
+    return WR.registry_read(
         registry_env,
         "resolve",
         {"platform": PLATFORM, "letter": letter},
