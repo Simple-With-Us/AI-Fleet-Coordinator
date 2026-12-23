@@ -680,15 +680,14 @@ class AlertService:
     def _bind_origin(self, row: dict, pr: dict, counted: bool = True) -> None:
         """Bind one open PR to its chat:  its claim, else its title, else the Side-Chats mention.
         The poll and a hint both bind here, so an alert finds the same chat either way.  Raises for
-        a hold;  the caller records it.  Only the poll is `counted`:  a cycle's counts describe
-        that cycle."""
+        a hold;  the caller records it.  Only the poll is `counted`:  a cycle's counts and its
+        list of title matches describe that cycle.  A hint's match is on its ledger row."""
         repo, number = row["repo"], int(row["number"])
         # A hint may bind a PR the last cycle already bound another way.
         self.origins_this_cycle.pop((repo, number), None)
         self.bound_this_cycle.discard((repo, number))
         self.mention_this_cycle.discard((repo, number))
         self.fallback_mentions.pop((repo, number), None)
-        self.title_bindings.pop("%s#%s" % (repo, number), None)
         try:
             try:
                 origin = self.origin_binder(repo, number)
@@ -715,7 +714,7 @@ class AlertService:
             kind = str((origin if isinstance(origin, dict) else {}).get("bound_by") or "claim")
             if counted:
                 self.binding_kinds[kind] += 1
-            if kind in TITLE_KINDS and len(self.title_bindings) < 1000:
+            if counted and kind in TITLE_KINDS and len(self.title_bindings) < 1000:
                 self.title_bindings["%s#%s" % (repo, number)] = {
                     k: origin.get(k) for k in ("bound_by", "seat", "letter", "generation")
                 }
@@ -1823,7 +1822,7 @@ class AlertService:
             try:
                 self._bind_origin(owner, pr, counted=False)
             except Exception as exc:  # noqa: BLE001 - a bind failure holds, never guesses
-                self._targeted_hold(repo, number, type(exc).__name__)
+                self._targeted_hold(repo, number, hold_label(exc))
                 counts["held"] += 1
                 counts["disposition"] = "held"
                 counts["outcome"] = "held:bind:%s" % type(exc).__name__

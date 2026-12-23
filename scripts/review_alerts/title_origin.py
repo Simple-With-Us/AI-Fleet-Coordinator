@@ -102,7 +102,8 @@ class TitleMiss(Exception):
         self.reason = reason if reason in MISS_REASONS else "title-no-match"
 
 
-#: Every name a header may give a seat:  the fleet's own lists, so a new seat is added there.
+#: The names a header may give a seat, from the fleet's own lists.  The binder adds the seats and
+#: platforms its own maps name, so a seat this service serves always counts.
 _SEAT_NAMES = frozenset(
     name.upper()
     for names in (
@@ -117,13 +118,14 @@ _SEAT_NAMES = frozenset(
 _BOT_SEATS = ("GB-", "BF-")
 
 
-def is_seat_name(name, platforms=()):
-    """Whether a bracket's first word names a seat, and is not a label such as P1 or WIP."""
+def is_seat_name(name, extra=()):
+    """Whether a bracket's first word names a seat, and is not a label such as P1 or WIP.
+    `extra` is more names that count, in upper case."""
     seat = I.canonical_seat(name)
-    return seat in _SEAT_NAMES or seat.startswith(_BOT_SEATS) or name.lower() in platforms
+    return seat in _SEAT_NAMES or seat in extra or seat.startswith(_BOT_SEATS)
 
 
-def read_title(title, platforms=()):
+def read_title(title, extra=()):
     """(the seat names in the title's brackets, (letter, generation, host) or None, whether
     letters are there but cannot be read, the title's other words).
 
@@ -137,7 +139,7 @@ def read_title(title, platforms=()):
         inside = _TAG_RE.fullmatch(_LISTS_RE.sub("", found.group(1)))
         after = inside.group(2).strip() if inside else ""
         named = _LETTERS_RE.match(after)
-        if not inside or not (named or is_seat_name(inside.group(1), platforms)):
+        if not inside or not (named or is_seat_name(inside.group(1), extra)):
             labels.append(found.group(0).strip())
             continue
         names.append(inside.group(1))
@@ -156,13 +158,15 @@ class TitleOriginBinder:
         self.live_chats = live_chats
         self.seat_map = dict(seat_map)
         self.platform_map = dict(platform_map)
-        self._chats = {}
+        served = {*self.seat_map.values(), *self.platform_map, *self.platform_map.values()}
+        self._names = frozenset(name.upper() for name in served)
+        self._rows = {}
 
     def begin(self):
         """Read the open chats again.  The service calls this once per cycle and once per hint, so
         a cycle reads each platform's chats once however many pull requests need them.  A chat that
         closes in between is still refused by bind-pr, which checks it in its own transaction."""
-        self._chats = {}
+        self._rows = {}
 
     def bind(self, row, title):
         """Bind the creation record `row` to the one open chat `title` names, or raise TitleMiss.
@@ -171,7 +175,7 @@ class TitleOriginBinder:
         platform = self.platform_map.get(seat)
         if not platform:
             raise Held("platform-not-configured")
-        names, letters, unreadable, words = read_title(title, self.platform_map.values())
+        names, letters, unreadable, words = read_title(title, self._names)
         if any(I.canonical_seat(n) != seat and n.lower() != platform for n in names):
             raise TitleMiss("title-other-seat")
         if unreadable:
@@ -185,20 +189,20 @@ class TitleOriginBinder:
         return self._bind(chat, kind, platform, seat, repo, number)
 
     def _open_chats(self, platform, seat):
-        if platform in self._chats:
-            return self._chats[platform]
-        try:
-            rows = self.live_chats(platform)
-        except Exception as exc:
-            raise Held("resolve-unavailable") from exc
+        """This seat's open chats.  A platform's rows are read once and kept as they came:  the
+        seat is checked on every call, so two seats on one platform never see each other's."""
+        if platform not in self._rows:
+            try:
+                self._rows[platform] = self.live_chats(platform)
+            except Exception as exc:
+                raise Held("resolve-unavailable") from exc
         out = []
-        for row in rows:
+        for row in self._rows[platform]:
             if WR._closed(row) or row.get("state") not in ("active", "open"):
                 continue
             target = WR.target_from_row(row, seat, WR.SESSION_ID_RE)
             if target is not None:
                 out.append((target, row))
-        self._chats[platform] = out
         return out
 
     @staticmethod

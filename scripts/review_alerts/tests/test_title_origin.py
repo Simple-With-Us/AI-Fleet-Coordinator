@@ -244,9 +244,9 @@ class PlainTitleTests(unittest.TestCase):
     def test_seat_names_come_from_the_fleet_lists_and_labels_are_not_seats(self):
         for name in ("CODEX", "ROB", "WISE", "MiniMax", "GROK-BUILD", "GB-PUBLISHER", "BF-FIXER"):
             self.assertTrue(title_origin.is_seat_name(name), name)
-        self.assertTrue(title_origin.is_seat_name("MUSE", {"muse"}))
+        self.assertTrue(title_origin.is_seat_name("Muse", {"MUSE"}))
         for name in ("P1", "WIP", "RFC", "Draft", "DNM"):
-            self.assertFalse(title_origin.is_seat_name(name, PLATFORMS.values()), name)
+            self.assertFalse(title_origin.is_seat_name(name, set(PLATFORMS)), name)
 
 
 class LetterTests(TitleHarness):
@@ -320,6 +320,23 @@ class TitleMatchTests(TitleHarness):
         self.assertEqual(self.bind("[P1] " + self.LONG)["session"], chat["sid"])
         self.assertEqual(self.miss("[WISE] " + self.LONG, number=8), "title-other-seat")
 
+    def test_a_seat_only_the_settings_name_is_still_a_seat(self):
+        self.assertFalse(title_origin.is_seat_name("NOVA"), "NOVA is on the fleet's lists now")
+        with mock.patch.dict(PLATFORMS, NOVA="testbed"):
+            chat = self.chat("session-nova", "Relay deploy", seat="NOVA")
+        binder = title_origin.TitleOriginBinder(
+            self.call,
+            self.registry.live_chats,
+            {"claude": "CLAUDE", "nova": "NOVA"},
+            {"CLAUDE": "claude", "NOVA": "testbed"},
+        )
+        origin = binder.bind(self.created(1, "nova"), "[NOVA] Relay deploy")
+        self.assertEqual(origin["session"], chat["sid"])
+        self.chat("session-aaaa", self.LONG)
+        with self.assertRaises(TitleMiss) as caught:
+            binder.bind(self.created(2), "[NOVA] " + self.LONG)
+        self.assertEqual(caught.exception.reason, "title-other-seat")
+
     def test_one_shared_word_binds_nothing(self):
         chat = self.chat("session-aaaa", "Relay notes")
         self.assertEqual(self.miss("[CLAUDE] Deploy the relay"), "title-no-match")
@@ -332,6 +349,31 @@ class TitleMatchTests(TitleHarness):
         self.assertEqual(self.miss("[CLAUDE] AFC-123: Relay deploy (AFC-123)"), "title-no-match")
         self.assertEqual(self.miss("[CLAUDE] AFC-123"), "title-no-match")
         self.assertEqual(self.bound(chat), set())
+
+    def test_two_seats_on_one_platform_never_see_each_others_chats(self):
+        # One cycle, one platform, two seats:  the rows read for the first must not answer for
+        # the second.  Same letters and same title, so only the seat tells the chats apart.
+        mine = self.chat("session-aaaa", self.LONG)
+        binder = title_origin.TitleOriginBinder(
+            self.call,
+            self.registry.live_chats,
+            {"claude": "CLAUDE", "other": "DUET"},
+            {"CLAUDE": "claude", "DUET": "claude"},
+        )
+        title = "[CLAUDE:%s%s.%d.S] Fix" % (HAIR, mine["letter"], mine["gen"])
+        self.assertEqual(binder.bind(self.created(1), title)["session"], mine["sid"])
+        for number, other in (
+            (2, self.LONG),
+            (3, "[DUET:%s%s.%d.S] Fix" % (HAIR, mine["letter"], mine["gen"])),
+        ):
+            with self.assertRaises(TitleMiss, msg=other):
+                binder.bind(self.created(number, "other"), other)
+        # And the other way round, after the second seat's read.
+        binder.begin()
+        with self.assertRaises(TitleMiss):
+            binder.bind(self.created(4, "other"), self.LONG)
+        self.assertEqual(binder.bind(self.created(5), self.LONG)["session"], mine["sid"])
+        self.assertEqual({n for n, _ in self.bound(mine)}, {1, 5})
 
     def test_two_matching_chats_bind_nothing(self):
         self.chat("session-aaaa", self.LONG)
@@ -519,6 +561,20 @@ class HintTests(TitleHarness):
             svc.status_snapshot()["binding_kinds"], {}, "a hint changed the cycle's counts"
         )
 
+    def test_a_hint_leaves_the_cycles_list_of_title_matches_alone(self):
+        first, second = self.chat("session-aaaa"), self.chat("session-bbbb")
+        read = Read({7: self.bracket(first) + " Fix"})
+        svc = self.service([self.created()], read)
+        svc.cycle()
+        before = svc.status_snapshot()
+        self.assertEqual(before["title_bindings"][REPO + "#7"]["letter"], first["letter"])
+        for title in (self.bracket(second) + " Fix", "[CLAUDE] Nothing alike"):
+            read.titles[7] = title
+            svc.reconcile_hint(self.HINT)
+            after = svc.status_snapshot()
+            for view in ("title_bindings", "binding_kinds", "fallback_reasons", "title_misses"):
+                self.assertEqual(after[view], before[view], (title, view))
+
     def test_a_hint_with_no_match_or_a_closed_chat_is_posted_not_held(self):
         chat = self.chat("session-aaaa")
         self.close(chat)
@@ -543,6 +599,14 @@ class HintTests(TitleHarness):
         chat = self.chat("session-aaaa", "Relay deploy")
         svc.reconcile_hint(self.HINT)
         self.assertEqual(self.alert(svc)["target_session"], chat["sid"])
+
+    def test_a_held_hint_names_its_reason(self):
+        svc = self.service([self.created()], Read({7: "[CLAUDE] Relay"}))
+        svc.title_binder.live_chats = mock.Mock(side_effect=OR.RegistryUnavailable("locked"))
+        self.assertEqual(svc.reconcile_hint(self.HINT)["outcome"], "held:bind:Held")
+        self.assertEqual(
+            svc.status_snapshot()["targeted_holds"], {REPO + "#7": "Held:resolve-unavailable"}
+        )
 
     def test_a_hint_that_cannot_read_the_pull_request_is_retried_and_a_finished_one_is_not_bound(
         self,
