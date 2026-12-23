@@ -203,6 +203,11 @@ class CamelCaseIdentifierTests(unittest.TestCase):
         # One long repeated-letter run is one word, not an identifier (the whatsapp
         # redaction fixtures in the Worker suite carry this shape as a key).
         self.assertEqual(scan("before " + "Aa1" + "b" * 29 + " after"), "a Zulip-shaped API key")
+        # Kody's counterexample on PR #3254:  letter runs of three or more separated by
+        # single digits parse as words, but the seven digit segments give the key away.
+        counter = "Rt7" + "Wqmx2" + "Lmx9" + "Xvz3" + "Bpy6" + "Znw4" + "Cka1" + "Dyq8"
+        self.assertEqual(len(counter), 32)
+        self.assertEqual(scan("the key " + counter + " was posted"), "a Zulip-shaped API key")
 
 
 class RoutineCheckerParityTests(unittest.TestCase):
