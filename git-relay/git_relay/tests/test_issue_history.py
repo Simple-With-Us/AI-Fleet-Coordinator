@@ -76,6 +76,8 @@ class History(unittest.TestCase):
             {"login": "x", "id": 0, "type": "User"},
             {"login": "x", "id": 2, "type": "App"},
             {"login": "bad login", "id": 2, "type": "User"},
+            {"login": "sk-ant-" + "x" * 24, "id": 2, "type": "User"},
+            {"login": "sk_live_" + "x" * 16, "id": 2, "type": "User"},
             "swu-rob",
         ):
             with self.assertRaises(RelayGitHubError):

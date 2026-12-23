@@ -4607,7 +4607,7 @@
   },
   {
    "name": "gr_wf_issue_events",
-   "description": "Read bounded issue event metadata only; no actor, content, label details or full history claim. Nullable ID/time/commit means unavailable. PR issue endpoints may return PR events. Inactive candidate; runs as your own GitHub App only when the relay enables workflow verbs.",
+   "description": "Read bounded issue event metadata only; the actor is projected to login, numeric ID and account type, or null when the provider gives no actor. No content, label details or full history claim. Nullable ID/time/commit means unavailable. PR issue endpoints may return PR events. Inactive candidate; runs as your own GitHub App only when the relay enables workflow verbs.",
    "read": true,
    "input_bytes": 65536,
    "schema": {

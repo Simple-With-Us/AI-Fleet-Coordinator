@@ -193,6 +193,11 @@ _NODE_ID = re.compile(r"[A-Za-z0-9_/=+-]{1,200}")
 
 
 _SHA = re.compile(r"[0-9a-f]{40}")
+# The front receipt schema (historyActor in gr-workflow-v1.js) refuses logins matching its
+# metadataCredential shapes;  find_secret has no sk- shapes, so the actor login is also
+# checked against them here - one shared credential-shape policy in both layers, or the
+# relay could emit an actor the front then rejects for the whole history page.
+_ACTOR_CREDENTIAL_SHAPE = re.compile(r"\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}|\bsk_(?:live|test)_[A-Za-z0-9]{16,}")
 _REF = re.compile(r"[A-Za-z0-9._/-]{1,200}")
 _PATH = re.compile(r"[A-Za-z0-9._/+@~\[\]-]{1,1024}")
 _REPO = re.compile(r"[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}")
@@ -3618,6 +3623,7 @@ class WorkflowVerbs(
                 or not isinstance(actor.get("login"), str)
                 or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}(?:\[bot\])?", actor["login"])
                 or find_secret(actor["login"])
+                or _ACTOR_CREDENTIAL_SHAPE.search(actor["login"])
                 or type(actor.get("id")) is not int
                 or actor["id"] < 1
                 or actor.get("type") not in ("User", "Bot", "Organization", "Mannequin")
