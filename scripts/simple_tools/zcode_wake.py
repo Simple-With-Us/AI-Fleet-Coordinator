@@ -197,16 +197,15 @@ NEVER_RAN: frozenset[str] = frozenset(
     }
 )
 #: AFC-977:  this platform's own codes about the host, its install or the request, never about
-#: the chat (wake_service, HOST_CODES).  Four of the startup codes are the host's:  its
-#: environment file, its app, its Provider Registry, and the model a headless child can
-#: restore on it, which every chat on that host shares.
+#: the chat (wake_service, HOST_CODES).  Three of the startup codes are the host's:  its
+#: environment file, its app and its Provider Registry.  `cli-no-model-selected` is not here:
+#: whether a chat that answers it may be picked again is the router's own rule (AFC-1071).
 HOST_CODES: frozenset[str] = frozenset(
     {
         "zcode-not-found",
         "request-too-large",
         "request-too-complex",
         "secret-field",
-        "cli-no-model-selected",
         "cli-env-file-load",
         "cli-app-factory-unavailable",
         "cli-provider-runtime-unavailable",

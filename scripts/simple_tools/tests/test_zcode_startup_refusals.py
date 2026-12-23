@@ -23,7 +23,12 @@ AFTER_THE_PROMPT = frozenset(
     {"model-auth-login-failed", "cli-process-error", "cli-session-not-found"}
 )
 #: The startup codes that are the host's, never the chat's, so they never move a wake.
-HOST_STARTUP = STARTUP - {"cli-session-not-persisted"}
+#: `cli-no-model-selected` is not among them:  what the router does with it is its own rule (AFC-1071).
+HOST_STARTUP = frozenset(
+    {"cli-env-file-load", "cli-app-factory-unavailable", "cli-provider-runtime-unavailable"}
+)
+#: The startup codes whose booking is this module's alone to pin, through the router.
+BOOKED_HERE = STARTUP - {"cli-no-model-selected"}
 
 
 class Declarations(unittest.TestCase):
@@ -57,7 +62,7 @@ class StartupRefusalsInTheRouter(TWR.Base):
         code that may follow a prompt keeps `delivered` null:  no retry either way, and no hold
         on the chat, so the next wake to it runs as usual."""
         self.registry.rows = [TWR.row(TWR.SID_A, "AA", "Only chat")]
-        cases = [(code, False) for code in sorted(STARTUP)] + [
+        cases = [(code, False) for code in sorted(BOOKED_HERE)] + [
             (code, None) for code in sorted(AFTER_THE_PROMPT)
         ]
         for code, delivered in cases:
@@ -88,14 +93,17 @@ class StartupRefusalsInTheRouter(TWR.Base):
             TWR.row(TWR.SID_A, "AA", "Only chat"),
             TWR.row(TWR.SID_B, "BB", "Only chat"),
         ]
-        self.results = [WR.Delivery("refused", "resume", code="cli-no-model-selected")]
+        self.results = [WR.Delivery("refused", "resume", code="cli-env-file-load")]
         router = self.router()
         router.never_ran = WR.NEVER_RAN | Z.NEVER_RAN
         router.accept(self.wake("w-1", topic="only chat"))
         self.drain(router)
         self.assertEqual(len(self.delivered), 1)
         receipt = self.done("w-1")
-        self.assertEqual((receipt["status"], receipt["delivered"]), ("dead", False))
+        self.assertEqual(
+            (receipt["status"], receipt["code"], receipt["delivered"]),
+            ("dead", "cli-env-file-load", False),
+        )
         self.assertEqual(router._remembered_ineligible(), set())
 
 

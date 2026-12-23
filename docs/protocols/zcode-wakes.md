@@ -253,9 +253,8 @@ session on Dec 17 (`provider-not-found` for the coding plan), so the event and i
 known to be written.
 
 The receipt for such a refusal now says the wake never ran: `cli-no-model-selected` is one of
-the module's `NEVER_RAN` codes, and a host code (`HOST_CODES`), so an unaddressed wake refused
-with it ends where it was picked and is never moved to another chat for a fault that is the
-host's (AFC-977).
+the module's `NEVER_RAN` codes.  Whether an unaddressed wake refused with it is picked again for
+another chat is the router's own rule (AFC-1071), not this module's.
 
 ## What the module guarantees
 
