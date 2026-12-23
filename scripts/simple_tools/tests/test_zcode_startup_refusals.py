@@ -6,6 +6,7 @@ from simple_tools import wake_router as WR
 from simple_tools import wake_service as SVC
 from simple_tools import zcode_wake as Z
 from simple_tools.tests import test_wake_router as TWR
+from simple_tools.tests import test_wake_turns as TWT
 from simple_tools.tests.test_zcode_failure_categories import SAMPLES
 
 #: The CLI's own lines whose only throw sites in the runtime run before a prompt is admitted.
@@ -105,6 +106,64 @@ class StartupRefusalsInTheRouter(TWR.Base):
             ("dead", "cli-env-file-load", False),
         )
         self.assertEqual(router._remembered_ineligible(), set())
+
+
+class StartupRefusalsInATurn(TWT.TurnBase):
+    """The startup refusals on the router's turn path, with the shared turn tests' fixtures."""
+
+    def refused(self, code: str) -> WR.Turn:
+        """What `deliver_turn_local` answers for a refusal:  unreadable, naming no rider."""
+        return WR.Turn(WR.Delivery("refused", "resume", code=code), unreadable=True)
+
+    def test_a_startup_refusal_returns_the_riders_and_nothing_runs_twice(self) -> None:
+        """A turn the CLI refuses before any prompt is admitted ran nothing (AFC-932), so it takes
+        the router's never-ran path like any other such refusal (Kody, PR 3261):  the head alone
+        ends dead, the riders go back with nothing used, and the next turn carries each once."""
+        for code in sorted(BOOKED_HERE):
+            with self.subTest(code=code):
+                self.fresh()
+                router = self.turns()
+                router.never_ran = WR.NEVER_RAN | Z.NEVER_RAN
+                self.letters(router, "w-1", "w-2", "w-3")
+                self.prime(router)
+                self.answers = [self.refused(code)]
+                self.assertTrue(router.run_once())
+                record = self.done("w-1")
+                self.assertEqual(
+                    (record["status"], record["code"], record["delivered"]),
+                    ("dead", code, False),
+                )
+                self.assertEqual(record["turn"]["carried"], [])  # the riders went back
+                for wake_id in ("w-2", "w-3"):
+                    self.assertClean(router, wake_id)
+                self.drain(router)
+                self.assertEqual(self.calls, [("T", "w-1", ("w-2", "w-3")), ("T", "w-2", ("w-3",))])
+                for wake_id in ("w-2", "w-3"):
+                    self.assertEqual(self.done(wake_id)["status"], "delivered")
+
+    def test_a_refusal_that_may_follow_a_prompt_closes_every_member_once(self) -> None:
+        """A refusal whose prompt may already be in the transcript is never `never ran`:  the turn
+        counts as run, its riders close with it, and nothing is started a second time."""
+        for code in sorted(AFTER_THE_PROMPT):
+            with self.subTest(code=code):
+                self.fresh()
+                router = self.turns()
+                router.never_ran = WR.NEVER_RAN | Z.NEVER_RAN
+                self.letters(router, "w-1", "w-2", "w-3")
+                self.prime(router)
+                self.answers = [self.refused(code)]
+                self.drain(router)
+                self.assertEqual(self.calls, [("T", "w-1", ("w-2", "w-3"))])  # one child
+                head = self.done("w-1")
+                self.assertEqual(
+                    (head["status"], head["code"], head["delivered"]), ("dead", code, None)
+                )
+                for wake_id in ("w-2", "w-3"):
+                    rider = self.done(wake_id)
+                    self.assertEqual(
+                        (rider["status"], rider["delivered"], rider["code"]),
+                        ("unknown", None, WR.TURN_UNCONFIRMED),
+                    )
 
 
 if __name__ == "__main__":

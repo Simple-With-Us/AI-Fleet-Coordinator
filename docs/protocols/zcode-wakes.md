@@ -245,12 +245,42 @@ line (37), the 88 before them carry no cause, and no server receipt ever has.
 - The headless command has no model option and no model environment variable (the option list of
   CLI 0.17.3), so the adapter cannot supply one.
 
-So the next step on the Mac is one read of the Mac's own CLI log,
-`~/.zcode/cli/log/zcode-<date>.jsonl`, for the session id of a refused wake, not another resume
-attempt: the `validationCode` of a `restore_unbound` line names what a headless process on that
-host lacks for the chat's provider.  The server's log holds one such line, from an interactive
-session on Dec 17 (`provider-not-found` for the coding plan), so the event and its fields are
-known to be written.
+Read over ssh on Dec 22, 2026, on the owner's standing permission for that host and with nothing
+changed there:  the CLI's own log, printing only each event's time, name, model, provider and
+validation code, and the store files by name, size and cipher class, never a value.
+
+- The Mac's log holds seven `restore_unbound` lines and they are all the same:
+  `provider-not-found` for `account:zai-individual-coding-plan`, the coding plan provider the
+  chat has stored.  So the headless process on the Mac has no account provider in its registry
+  at all.
+- The runtime builds that provider from its credential store:  it is entitled only when the
+  store holds the account identity (`account-provider:<id>:identity`) and a token for it, the
+  OAuth access token unless the source is a manual key.
+- The child the router starts reads another store, and could not open the right one either.
+  It runs with the home folder as its data folder, so it reads `~/.zcode/v2/credentials.json`,
+  a copy last written Nov 2 in the first cipher's form and holding no account identity, while
+  the desktop app keeps its live data folder elsewhere (the deployment already names the app's
+  tasks index for the same reason).  The live store's entries are encrypted with a key the
+  runtime keeps in the login Keychain (every entry `enc:v2:os:`, the source pinned in
+  `credential-source`), and a process started over ssh cannot use it:  macOS starts that
+  process in the Background launch session, and the keychain answers `User interaction is not
+  allowed`.
+- The runtime's own error text names what a headless host needs:  Secret Service,
+  `ZCODE_CREDENTIAL_SECRET`, or a readable `ZCODE_CREDENTIAL_SECRET_FILE`.  The server has the
+  last form (its entries are `enc:v2:env:`, keyed by `credential-secret`, which is why a server
+  resume gets as far as the login exchange);  the Mac has none of them for a Background session.
+- The ssh session can address the owner's GUI launch domain (`launchctl print gui/<uid>`
+  answers), so a job started in the login session, where that keychain is unlocked, is
+  reachable from the route that runs today.
+
+So the Mac refusal is two things, not one:  the data folder the headless child is given, and
+the session it is started in.  Both are outside this module's settings today, and what
+would make a Mac resume run is the owner's decision:  (a) start the resume inside the login
+session and give it the app's data folder, which needs a new job on the Mac and may need one
+keychain approval at the Mac;  (b) give the headless child a login of its own through the two
+variables the runtime names, which the vendor's token defect (next section) then limits as it
+limits the server;  or (c) keep the ZC chats that must be wakeable on the server.  Until
+then an unaddressed wake must not be picked for a Mac chat (AFC-1071).
 
 The receipt for such a refusal now says the wake never ran: `cli-no-model-selected` is one of
 the module's `NEVER_RAN` codes.  Whether an unaddressed wake refused with it is picked again for
@@ -276,10 +306,12 @@ made explicit.
 - A workspace path that begins with a dash is refused (`invalid-workspace`), so it can never be
   read as an option by the CLI.
 - The outcomes of a resume are kept apart, and the chat's own transcript decides them.  A resume
-  runs the wake as a headless turn in the chat's own session.  When that turn fails after the
-  prompt is written, the prompt is still in the chat's transcript (the session's input history or
-  its messages in `~/.zcode/cli/db/db.sqlite`), and an open chat runs it from there.  So once
-  the child is gone the store is asked, by the wake id, whether the prompt is there.  A timeout
+  starts the chat's next turn in a headless child of its own session:  the child writes the wake
+  into the chat's transcript first, then runs it.  When the child fails after the prompt is
+  written, the prompt is still in the chat's transcript (the session's input history or
+  its messages in `~/.zcode/cli/db/db.sqlite`), and whether an open chat then runs it from
+  there is not measured, so no receipt says it did.  So once the child is gone the store is
+  asked, by the wake id, whether the prompt is there.  A timeout
   is `unknown`: the turn may have run, so the wake is neither recorded as delivered nor retried,
   and the receipt keeps it visible.  A prompt that is in the transcript is `sent` with an
   unconfirmed acknowledgement however the child ended (its note says `zcode-prompt-persisted` and

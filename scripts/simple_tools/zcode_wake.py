@@ -23,10 +23,12 @@ one marked `running` in the index is `busy` and retried;  a sub-agent child in t
 (`task_type = 'subagent_child'`) is refused (`session-subagent`).  A timeout is `unknown`,
 because the turn may have run and nobody can tell.
 
-What a child's exit means.  A resume into a chat does not run the turn itself:  it writes the
-wake into the chat's own transcript, and the open chat takes it from there (a chat that is
-closed shows it when it is opened).  So the child's exit code is not the outcome;  the
-transcript is.  Once the child is gone, a failed exit is checked against the session's own
+What a child's exit means.  A resume into a chat starts the chat's next turn in a headless child
+of its own session (the 3.19.0 runtime, read December 22, 2026):  the child writes the wake into
+the chat's own transcript first, then runs it.  A child that fails after the prompt is written
+leaves the prompt in that transcript, and whether the open chat then runs it is not measured, so
+no receipt says it did.  The child's exit code is still not the outcome;  the transcript is.
+Once the child is gone, a failed exit is checked against the session's own
 store (`_prompt_evidence`):  `sent` when a user turn in the session holds exactly this prompt
 (a hand-over with no proof it was acted on, never a confirmed delivery).  Absence from the
 store, or a store that cannot say, proves nothing about a child that started, so it never makes
@@ -187,7 +189,10 @@ NEVER_RAN: frozenset[str] = frozenset(
         # nothing to write to.  Left out on purpose:  `cli-session-not-found` (its line has
         # other throw sites in the CLI, so a match cannot place it before the prompt),
         # `cli-process-error` (anywhere in a run), and `model-auth-login-failed` (measured:  the
-        # prompt is in the transcript before the mint fails).
+        # prompt is in the transcript before the mint fails).  A refusal that names one of the
+        # five takes the router's never-ran path as the module's other such codes do
+        # (`wake_router`, Turns):  a turn's riders go back with nothing used, because nothing was
+        # admitted to any transcript (`test_zcode_startup_refusals`).
         "cli-no-model-selected",
         "cli-session-not-persisted",
         "cli-env-file-load",
@@ -905,8 +910,9 @@ def _deliver_prompt(
                 return WR.Delivery("sent", "resume", ack="unknown", note="zcode-exit-0")
 
             # The child did not end well.  Its exit is not the outcome:  a resume writes the
-            # wake into the chat's own transcript and the open chat runs it from there, so the
-            # first question is whether the prompt reached that transcript at all.
+            # wake into the chat's own transcript before its turn runs, and a child that fails
+            # after that leaves the prompt there, so the first question is whether the prompt
+            # reached that transcript at all.
             code = failure or "resume-exit-%d" % returncode
             if _prompt_evidence(env, session_id, prompt, evidence_ids):
                 # Exact transport evidence:  the prompt is in the session as a user turn.
