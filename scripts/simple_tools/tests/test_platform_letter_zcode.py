@@ -955,22 +955,52 @@ class TitleAdvice(Base):
         self.assertIn("No Operator letter yet", out)
         self.assertNotIn("RenameSession", out)
 
+    def request(self, sid: str, **fields: object) -> PL.TitleRequest:
+        fields.setdefault("label", "CC")
+        fields.setdefault("title", "CC.1.M: Jay named this")
+        fields.setdefault("words", "Jay named this")
+        fields.setdefault("current", "Jay named this")
+        fields.setdefault("shown", "")
+        fields.setdefault("held", ("CC",))
+        return PL.TitleRequest(platform=Z.PLATFORM, session_id=sid, reason="start", data={}, env=self.env(),
+                               **fields)
+
     def test_a_name_the_writer_keeps_is_never_renamed_by_the_chat(self) -> None:
         sid = sess(165)
         self.add_session(sid, title="QQ.1.M: Jay named this", title_source="custom")  # another chat's identity
-        request = PL.TitleRequest(platform=Z.PLATFORM, session_id=sid, label="CC",
-                                  title="CC.1.M: Jay named this", words="Jay named this",
-                                  current="QQ.1.M: Jay named this", reason="start", data={}, env=self.env(),
-                                  shown="", held=("CC",))
+        request = self.request(sid, current="QQ.1.M: Jay named this")
+        self.assertTrue(Z.zcode_rename(request))
+        self.assertEqual(dict((r[0], r[1]) for r in self.rows())[sid], "QQ.1.M: Jay named this")  # kept
         self.assertEqual(Z.zcode_title_advice(request), "")
+
+    def test_a_payload_title_that_differs_from_the_kept_name_asks_no_rename(self) -> None:
+        # The writer judges the stored title, whatever the payload says (Kody, PR 3260):  it keeps the stored
+        # name, so the chat is not asked to rename over it.
+        sid = sess(167)
+        self.add_session(sid, title="QQ.1.M: Jay named this", title_source="custom")
+        code, out = self.run_hook({"session_id": sid, "hook_event_name": "SessionStart", "source": "startup",
+                                   "title": "Some words"})
+        self.assertEqual(code, 0)
+        self.assertEqual(dict((r[0], r[1]) for r in self.rows())[sid], "QQ.1.M: Jay named this")
+        self.assertNotIn("RenameSession", out)
+        request = self.request(sid, title="CC.1.M: Some words", words="Some words", current="Some words")
+        self.assertEqual(Z.zcode_title_advice(request), "")
+
+    def test_the_advice_opens_no_store_connection_of_its_own(self) -> None:
+        # A fifth connection could wait out the hook's budget on a busy store (Kody, PR 3260).
+        sid = sess(168)
+        self.add_session(sid, title="Fix the wake path")
+        request = self.request(sid, title="CC.1.M: Fix the wake path", words="Fix the wake path",
+                               current="Fix the wake path")
+        with mock.patch.object(Z, "_Store", side_effect=AssertionError("the advice read the store")):
+            self.assertIn("call RenameSession with sessionId", Z.zcode_title_advice(request))
 
     def test_a_letterless_name_the_writer_letters_is_renamed_by_the_chat(self) -> None:
         sid = sess(166)
         self.add_session(sid, title="Jay named this", title_source="custom")
-        request = PL.TitleRequest(platform=Z.PLATFORM, session_id=sid, label="CC",
-                                  title="CC.1.M: Jay named this", words="Jay named this",
-                                  current="Jay named this", reason="start", data={}, env=self.env(),
-                                  shown="", held=("CC",))
+        request = self.request(sid)
+        self.assertTrue(Z.zcode_rename(request))
+        self.assertEqual(dict((r[0], r[1]) for r in self.rows())[sid], "CC.1.M: Jay named this")
         self.assertIn("call RenameSession with sessionId %s and title %s"
                       % (json.dumps(sid), json.dumps("CC.1.M: Jay named this")),
                       Z.zcode_title_advice(request))

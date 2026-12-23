@@ -34,7 +34,7 @@ Never write `AGENT_LAUNCH_SEAT` or `AGENT_LAUNCHER`, overwrite an existing `AGEN
 
 ### Title First
 
-Z Code's chat list shows a lettered title only after the chat itself renames through its runtime; a start hook's own write reaches the screen at the chat's next prompt.  So when a chat's SessionStart context asks for a `RenameSession` call, that call is the chat's first action, before any other tool, with the exact title it names: letter, generation and host code (AFC-922, owner, December 22, 2026).  A chat whose context asks for no call already shows its title and spends none.
+Z Code's chat list shows a lettered title only after the chat itself renames through its runtime; a start hook's own write reaches the screen at the chat's next prompt.  So when a chat's SessionStart or UserPromptSubmit context asks for a `RenameSession` call, that call is the chat's first action, before any other tool, with the exact title it names: letter, generation and host code (AFC-922, owner, December 22, 2026).  A chat whose context asks for no call already shows its title and spends none.
 
 ### Authentication And Native Session Id
 

@@ -521,6 +521,13 @@ def _stored_seconds(value: object) -> float | None:
     return stamp if stamp > 0 else None
 
 
+#: The sessions whose custom name `zcode_rename` kept on its latest call in this hook process (Kody, PR 3260).
+#: The title advice asks the chat to rename only to a title the writer put on the chat, so it reads this record
+#: instead of the session store:  one hook process serves one chat's event, every writer call clears its own
+#: session first, and a read of the store here would be a fifth connection waiting on a busy store.
+_KEPT_NAMES: set[str] = set()
+
+
 def zcode_rename(request: Any) -> bool:
     """Put the lettered title on the chat:  one UPDATE in the store, `title_source` `custom`.
 
@@ -544,6 +551,7 @@ def zcode_rename(request: Any) -> bool:
         return False
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", sid):
         return False
+    _KEPT_NAMES.discard(sid)
     path = store_file(env)
     if not os.path.isfile(path):
         return False
@@ -552,6 +560,7 @@ def zcode_rename(request: Any) -> bool:
     if row and row.get("title_source") == "custom":
         current = str(row.get("title") or "")
         if current and not hook_owned(request, current):
+            _KEPT_NAMES.add(sid)
             return True  # a person's whole-identity naming:  the words stay
     for attempt in range(2):
         try:
@@ -653,8 +662,10 @@ def zcode_title_advice(request: PL.TitleRequest) -> str:
     hook there may return `additionalContext` alone), and only the model can call the rename.  So a start, or a
     prompt, that finds a title other than the one the hook wants asks for that call before other work, naming the
     tool and the exact title (owner, December 22, 2026:  the letter, the generation and the host are the first
-    thing a chat puts on its title).  The line never asks for more than the writer did:  a custom name the writer
-    keeps (`hook_owned`) asks nothing, while a write that failed still does, since the call writes the store too.
+    thing a chat puts on its title).  The line never asks for more than the writer did, and reads the store
+    for nothing itself:  `zcode_rename` notes the custom name it keeps (`hook_owned`) for this hook process
+    (`_KEPT_NAMES`, judged on the stored title, whatever a payload says), and that chat is asked nothing, while
+    a write that failed still is, since the call writes the store too.
     A chat already showing the wanted title is told nothing, so a resumed or reopened chat spends no call on it,
     and neither is a chat with no letter."""
     label = str(request.label or "")
@@ -664,9 +675,7 @@ def zcode_title_advice(request: PL.TitleRequest) -> str:
     current = PL.chat_name(request.current)
     if current == PL.chat_name(title):
         return ""  # the chat shows the title the hook wants:  the list has nothing to catch up on
-    with _Store(request.env) as store:
-        row = store.row(request.session_id)
-    if row and row.get("title_source") == "custom" and current and not hook_owned(request, current):
+    if request.session_id in _KEPT_NAMES:
         return ""  # the writer kept that name (`zcode_rename`):  nothing new is due on the screen
     return (
         "ZCode's chat list still shows the title it read before this hook ran, so this chat's letter is not on "
