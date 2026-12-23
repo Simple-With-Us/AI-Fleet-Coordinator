@@ -470,7 +470,7 @@ def _opening_tag_seat(head: str) -> tuple[str, bool]:
         return seat.strip(), bool(mark)
     compact = re.match(
         r"^(?P<seat>[A-Za-z0-9][A-Za-z0-9_-]*)"
-        r"(?:\s*:\s*[A-Za-z0-9]+(?:[.-]\d+[.-][MSC]))?"
+        r"(?:\s*:\s*[A-Za-z0-9]+(?:[.-]\d+[.-][MSCA]))?"
         r"(?:\s+[📁📂].*)?$",
         head,
     )

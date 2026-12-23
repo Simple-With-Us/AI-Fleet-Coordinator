@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="456" viewBox="-20 -10 760 456" role="img" aria-labelledby="map-title map-desc" font-family="-apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+<title id="map-title">The Fleet At A Glance</title>
+<desc id="map-desc">The owner tags, assigns and reads. A Mac laptop holds Apple Notes and agent chats. A Linux server runs the Operator, agent chats and the always-on bots. Vendor clouds run agent chats, each in its vendor's own VM. Agents in all three places use Fleet Tools to reach the shared services: Linear, GitHub, Zulip, Infisical, Notes and Recall. A Zulip message goes to the listener, then to the wake router, which wakes a chat on the server directly and a chat on the Mac over ssh.</desc>
+<defs><marker id="gA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#d6127e"/></marker><marker id="kA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#13242e"/></marker></defs>
+<rect x="-19.5" y="-9.5" width="759" height="455" rx="16" fill="#fbfbf2" stroke="#dcdccb"/>
+<path d="M20 26 H64" stroke="#d6127e" stroke-width="3"/>
+<text x="72" y="31" font-size="15" font-weight="700" fill="#d6127e">Wake Path</text>
+<path d="M20 50 H64" stroke="#13242e" stroke-dasharray="4 4" stroke-width="1.4"/>
+<text x="72" y="55" font-size="15" fill="#13242e">Uses Fleet Tools</text>
+<circle cx="360" cy="28" r="20" fill="#13242e"/>
+<circle cx="360" cy="22" r="7" fill="#fbfbf2"/>
+<path d="M348 40 Q360 28 372 40" fill="#fbfbf2"/>
+<text x="390" y="26" font-size="18" font-weight="700" fill="#13242e">Owner</text>
+<text x="390" y="46" font-size="15" fill="#13242e">tags, assigns, reads</text>
+<path d="M360 48 V62 M92.5 76 V62 H627.5 V76 M360 62 V76" fill="none" stroke="#13242e" stroke-width="1.2"/>
+<g transform="translate(0 -14)">
+<rect x="10" y="90" width="165" height="224" rx="14" fill="#ffffff" stroke="#a8551b" stroke-width="1.5"/>
+<text x="92.5" y="117" text-anchor="middle" font-size="17" font-weight="700" fill="#13242e">Mac Laptop</text>
+<rect x="185" y="90" width="350" height="224" rx="14" fill="#ffffff" stroke="#a8551b" stroke-width="1.5"/>
+<text x="360" y="117" text-anchor="middle" font-size="17" font-weight="700" fill="#13242e">Linux Server</text>
+<rect x="545" y="90" width="165" height="224" rx="14" fill="#ffffff" stroke="#a8551b" stroke-width="1.5"/>
+<text x="627.5" y="117" text-anchor="middle" font-size="17" font-weight="700" fill="#13242e">Vendor Clouds</text>
+<rect x="22" y="134" width="141" height="40" rx="8" fill="#fbfbf2" stroke="#13242e"/>
+<text x="92.5" y="159.6" text-anchor="middle" font-size="16" fill="#13242e">Apple Notes</text>
+<rect x="22" y="210" width="141" height="40" rx="8" fill="#fbfbf2" stroke="#d6127e" stroke-width="1.5"/>
+<text x="92.5" y="235.6" text-anchor="middle" font-size="16" fill="#13242e">Agent Chats</text>
+<text x="92.5" y="272" text-anchor="middle" font-size="14" font-weight="700" fill="#d6127e">woken via ssh</text>
+<rect x="195" y="128" width="172" height="174" rx="10" fill="#fdeef6" stroke="#d6127e" stroke-width="1.5"/>
+<text x="281" y="149" text-anchor="middle" font-size="16" font-weight="700" fill="#d6127e">The Operator</text>
+<rect x="205" y="156" width="152" height="28" rx="5" fill="#ffffff" stroke="#13242e" stroke-opacity=".5"/>
+<text x="281" y="174.9" text-anchor="middle" font-size="14" fill="#13242e">Registry + Letters</text>
+<rect x="205" y="188" width="152" height="28" rx="5" fill="#ffffff" stroke="#13242e" stroke-opacity=".5"/>
+<text x="281" y="206.9" text-anchor="middle" font-size="14" fill="#13242e">Sweeper</text>
+<rect x="205" y="222" width="152" height="28" rx="5" fill="#ffffff" stroke="#d6127e" stroke-width="1.5"/>
+<text x="281" y="240.9" text-anchor="middle" font-size="14" font-weight="700" fill="#13242e">Wake Router</text>
+<rect x="205" y="266" width="152" height="28" rx="5" fill="#ffffff" stroke="#d6127e" stroke-width="1.5"/>
+<text x="281" y="284.9" text-anchor="middle" font-size="14" font-weight="700" fill="#13242e">Listener</text>
+<rect x="379" y="210" width="146" height="40" rx="8" fill="#fbfbf2" stroke="#d6127e" stroke-width="1.5"/>
+<text x="452" y="235.6" text-anchor="middle" font-size="16" fill="#13242e">Agent Chats</text>
+<rect x="379" y="262" width="146" height="40" rx="8" fill="#fbfbf2" stroke="#13242e"/>
+<text x="452" y="287.25" text-anchor="middle" font-size="15" fill="#13242e">Always-On Bots</text>
+<rect x="557" y="178" width="141" height="40" rx="8" fill="#fbfbf2" stroke="#13242e"/>
+<text x="627.5" y="203.6" text-anchor="middle" font-size="16" fill="#13242e">Agent Chats</text>
+<text x="627.5" y="241" text-anchor="middle" font-size="13" fill="#4b5c64">each in its</text>
+<text x="627.5" y="258" text-anchor="middle" font-size="13" fill="#4b5c64">vendor's own VM</text>
+<rect x="10" y="340" width="700" height="28" rx="8" fill="#ffffff" stroke="#13242e" stroke-width="1.5"/>
+<text x="24" y="359" font-size="16" font-weight="700" fill="#13242e">Fleet Tools</text>
+<text x="698" y="359" text-anchor="end" font-size="14" fill="#13242e">for agents on the Mac, the server and the clouds</text>
+<rect x="10" y="376" width="700" height="66" rx="14" fill="#bfe3ee"/>
+<text x="698" y="393" text-anchor="end" font-size="13.5" font-weight="700" fill="#13242e">Shared Services</text>
+<rect x="13" y="401" width="96" height="34" rx="17" fill="#ffffff"/>
+<text x="61" y="423" text-anchor="middle" font-size="15" fill="#13242e">Linear</text>
+<rect x="123" y="401" width="96" height="34" rx="17" fill="#ffffff"/>
+<text x="171" y="423" text-anchor="middle" font-size="15" fill="#13242e">GitHub</text>
+<rect x="233" y="401" width="96" height="34" rx="17" fill="#ffffff" stroke="#d6127e" stroke-width="1.5"/>
+<text x="281" y="423" text-anchor="middle" font-size="15" font-weight="700" fill="#13242e">Zulip</text>
+<rect x="343" y="401" width="96" height="34" rx="17" fill="#ffffff"/>
+<text x="391" y="423" text-anchor="middle" font-size="15" fill="#13242e">Infisical</text>
+<rect x="453" y="401" width="96" height="34" rx="17" fill="#ffffff"/>
+<text x="501" y="423" text-anchor="middle" font-size="15" fill="#13242e">Notes</text>
+<rect x="563" y="401" width="96" height="34" rx="17" fill="#ffffff"/>
+<text x="611" y="416" text-anchor="middle" font-size="13.5" fill="#13242e">Recall</text>
+<text x="611" y="429" text-anchor="middle" font-size="10.5" fill="#4b5c64">fleet RAG</text>
+<g fill="none" stroke="#13242e" stroke-dasharray="4 4" stroke-width="1.8"><path d="M92.5 314 V338" marker-end="url(#kA)"/><path d="M452 314 V338" marker-end="url(#kA)"/><path d="M627.5 314 V338" marker-end="url(#kA)"/></g>
+<g fill="none" stroke="#d6127e" stroke-width="3"><path d="M281 401 V298" marker-end="url(#gA)"/><path d="M281 266 V254" marker-end="url(#gA)"/><path d="M357 236 H375" marker-end="url(#gA)"/><path d="M205 236 H167" marker-end="url(#gA)"/></g>
+</g>
+</svg>

@@ -173,10 +173,19 @@ struct RootTabs: View {
             })
         }
         .safeAreaInset(edge: .bottom) {
-            // A dismissed explanation never becomes a dead end: while the phone is
-            // disconnected, this bar opens it and the pairing screen again.
-            if store.snapshot.connection == .disconnected && onboarding.isDismissed {
+            // The saved flag controls the next launch.  Observe the cover itself here
+            // so closing it immediately restores Get Started, even if saving failed.
+            if didRestore && !showingOnboarding && store.snapshot.connection == .disconnected {
                 PairingReminderBar { showingOnboarding = true }
+            } else if store.samplePreviewActive {
+                Button { store.stopSamplePreview() } label: {
+                    Label("End Sample Preview", systemImage: "stop.circle")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .disabled(store.isAuthenticating || store.inFlight)
+                .background(.regularMaterial)
+                .accessibilityIdentifier("preview.end")
             }
         }
         .overlay {

@@ -49,6 +49,18 @@ class Refused(ValueError):
     """Fixed public refusal; never wraps upstream text."""
 
 
+class ReportNameRefused(Refused):
+    """A check name or status context outside the seat's own App report namespace.
+
+    A marker only:  it carries no value.  The relay's request handler, which
+    holds the authenticated seat, adds the one name that would be accepted (that
+    seat's own App slug plus ``/report``).  The syntax probe that runs first has
+    no seat, so the exception cannot build the name itself, and nothing the
+    caller sent is ever part of the answer."""
+
+    report_name_refusal = True
+
+
 class CeilingDenied(Refused):
     """The seat's App ceiling does not cover the verb's permissions (a 403, not a bad request)."""
 
@@ -134,6 +146,31 @@ _AUTO_MERGE_REFUSAL_REASONS = (
     ("auto-merge is not allowed", AUTO_MERGE_REFUSED_REPO),
     ("auto merge is not allowed", AUTO_MERGE_REFUSED_REPO),
 )
+
+
+_MERGE_QUEUE_STATES = ("AWAITING_CHECKS", "LOCKED", "MERGEABLE", "QUEUED", "UNMERGEABLE")
+
+
+def _queue_entry_receipt(entry):
+    """The cleaned merge-queue entry, or None when the shape is not one.
+
+    Mirrors the field validation wf_merge_queue_entry applies, so an answer
+    built from an entry carries the same fields that verb returns.
+    """
+    if not isinstance(entry, dict):
+        return None
+    if (
+        not isinstance(entry.get("id"), str)
+        or not entry["id"]
+        or entry.get("state") not in _MERGE_QUEUE_STATES
+        or isinstance(entry.get("position"), bool)
+        or not isinstance(entry.get("position"), int)
+        or entry["position"] < 1
+        or type(entry.get("jump")) is not bool
+        or not isinstance(entry.get("enqueuedAt"), str)
+    ):
+        return None
+    return {k: entry[k] for k in ("id", "state", "position", "jump", "enqueuedAt")}
 
 
 def _auto_merge_refusal(message):
@@ -280,6 +317,23 @@ def _check_instant(value):
         return value, instant.astimezone(UTC)
     except (ValueError, OverflowError):
         return None, None
+
+
+def _check_receipt_detail(run):
+    started_at, started = _check_instant(run.get("started_at"))
+    output = run.get("output")
+    output = output if isinstance(output, dict) else {}
+    title, title_cut, title_held = _check_text(output.get("title"), CHECK_TITLE_MAX)
+    summary, summary_cut, summary_held = _check_text(output.get("summary"), CHECK_SUMMARY_MAX)
+    return {
+        "started_at": started_at,
+        "completed_at": _check_instant(run.get("completed_at"))[0],
+        "title": title,
+        "title_truncated": title_cut,
+        "summary": summary,
+        "summary_truncated": summary_cut,
+        "output_withheld": title_held or summary_held,
+    }, started
 
 
 MAX_WORKFLOW_TEXT = 40000
@@ -4162,7 +4216,7 @@ class WorkflowVerbs(
         if not re.fullmatch(r"swu-[a-z0-9-]+/report", context) or (
             self.seat != "probe" and context != self.seat + "/report"
         ):
-            raise Refused("status context must be own App report namespace")
+            raise ReportNameRefused("status context must be own App report namespace")
         result = self._status_summary(
             self.client._call(
                 "POST",
@@ -4279,7 +4333,7 @@ class WorkflowVerbs(
         if not re.fullmatch(r"swu-[a-z0-9-]+/report", name) or (
             self.seat != "probe" and name != self.seat + "/report"
         ):
-            raise Refused("check name must be own App report namespace")
+            raise ReportNameRefused("check name must be own App report namespace")
         title = self._text(args, "title", 255)
         summary = self._text(args, "summary", 32768)
         status = _enum(args, "status", ("queued", "in_progress", "completed"))
@@ -5635,14 +5689,17 @@ class WorkflowVerbs(
         """Read auto-merge after an uncertain enable.  None means still unreadable.
 
         False means a matching read showed it off.  "mismatch" means it is armed
-        with a different method.  A dict is the confirmed receipt for `method`.
+        with a different method.  A dict is the confirmed receipt for `method`,
+        or, on a merge-queue branch, the queue entry GitHub put the pull
+        request into instead of arming auto-merge (OPS-1166).
         The read is GraphQL: the REST auto_merge field can stay stale.
         """
         owner, name = repo.split("/", 1)
         query = (
             "query($owner:String!,$name:String!,$number:Int!){"
             "repository(owner:$owner,name:$name){pullRequest(number:$number){"
-            "id autoMergeRequest{enabledAt mergeMethod}}}}"
+            "id autoMergeRequest{enabledAt mergeMethod} "
+            "mergeQueueEntry{id state position jump enqueuedAt}}}}"
         )
         try:
             result = self._fixed_graph(
@@ -5658,6 +5715,14 @@ class WorkflowVerbs(
             return None
         arm = pull.get("autoMergeRequest")
         if arm is None:
+            # On a merge-queue branch GitHub enqueues an already-mergeable
+            # pull request directly and leaves autoMergeRequest null, so a
+            # queued entry is a successful enable, not a refusal (OPS-1166).
+            entry = _queue_entry_receipt(pull.get("mergeQueueEntry"))
+            if entry is not None:
+                return {"id": node, "mergeQueueEntry": entry}
+            if "mergeQueueEntry" in pull and pull["mergeQueueEntry"] is not None:
+                return None
             return False
         if not isinstance(arm, dict):
             return None
@@ -5677,7 +5742,8 @@ class WorkflowVerbs(
         query = (
             "mutation($id: ID!, $method: PullRequestMergeMethod!) { "
             "enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:$method}) { "
-            "pullRequest { id autoMergeRequest { enabledAt mergeMethod } } } }"
+            "pullRequest { id autoMergeRequest { enabledAt mergeMethod } "
+            "mergeQueueEntry { id state position jump enqueuedAt } } } }"
         )
         try:
             result = self._fixed_graph(
@@ -5689,6 +5755,12 @@ class WorkflowVerbs(
             pull = _sub(result, "pullRequest")
             arm = pull.get("autoMergeRequest")
             if pull.get("id") != node or not isinstance(arm, dict):
+                # A merge-queue branch can take the pull request straight
+                # into the queue:  the mutation succeeded, autoMergeRequest
+                # stays null, and the queue entry is the receipt (OPS-1166).
+                entry = _queue_entry_receipt(pull.get("mergeQueueEntry"))
+                if pull.get("id") == node and entry is not None:
+                    return {"pull": {"id": node, "mergeQueueEntry": entry}}
                 raise RelayGitHubError(502, "auto-merge outcome unverifiable")
             seen = arm.get("mergeMethod")
             if seen is not None and seen != method:
@@ -7744,10 +7816,16 @@ class WorkflowVerbs(
     def wf_check_run_get(self, repo, args):
         _only(args, ("repo", "check_run_id", "head_sha"))
         ident, head = _int(args, "check_run_id"), _sha(args, "head_sha")
-        row = self._check_run_metadata(self._get(f"/repos/{repo}/check-runs/{ident}"))
+        run = self._get(f"/repos/{repo}/check-runs/{ident}")
+        row = self._check_run_metadata(run)
         if row["id"] != ident or row["head_sha"] != head:
             raise RelayGitHubError(502, "check-run identity mismatch")
-        return {"check": row}
+        detail, _ = _check_receipt_detail(run)
+        slug = run["app"].get("slug")
+        if isinstance(slug, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", slug):
+            if not find_secret(slug) and not _CHECK_PROVIDER_SHAPES.search(slug):
+                row["app_slug"] = slug
+        return {"check": {**row, **detail}}
 
     def wf_checks(self, repo, args):
         """Check runs for one EXACT commit (Kody, Seer, merge-gate and Actions jobs
@@ -7828,29 +7906,17 @@ class WorkflowVerbs(
                 if latest and not isinstance(c.get("name"), str):
                     raise RelayGitHubError(502, "check run row unverifiable")
                 seen.add(c["id"])
-                started_at, started = _check_instant(c.get("started_at"))
-                output = c.get("output")
-                output = output if isinstance(output, dict) else {}
-                title, title_cut, title_held = _check_text(output.get("title"), CHECK_TITLE_MAX)
-                summary, summary_cut, summary_held = _check_text(
-                    output.get("summary"), CHECK_SUMMARY_MAX
-                )
+                detail, started = _check_receipt_detail(c)
                 checks.append(
                     {
                         "id": c["id"],
                         "name": c.get("name"),
                         "status": c.get("status"),
                         "conclusion": c.get("conclusion"),
-                        "started_at": started_at,
-                        "completed_at": _check_instant(c.get("completed_at"))[0],
                         "head_sha": c["head_sha"],
                         "app_id": app["id"],
                         "app_slug": app["slug"],
-                        "title": title,
-                        "title_truncated": title_cut,
-                        "summary": summary,
-                        "summary_truncated": summary_cut,
-                        "output_withheld": title_held or summary_held,
+                        **detail,
                     }
                 )
                 order.append((started is not None, started or _EPOCH, c["id"]))

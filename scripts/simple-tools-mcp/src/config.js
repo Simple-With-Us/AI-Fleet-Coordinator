@@ -136,7 +136,6 @@ export const SEAT_SECRETS = Object.freeze({
 export const WAKE_SECRETS = Object.freeze({
   JET: "WAKE_HMAC_KEY_JET",
   "GROK-WEB": "WAKE_HMAC_KEY_GROK_WEB",
-  ECHO: "WAKE_HMAC_KEY_ECHO",
   WISE: "WAKE_HMAC_KEY_INSTINCT",
 });
 
@@ -156,6 +155,8 @@ export const WAKE_SECRETS = Object.freeze({
 // tools sign /listener/v1/<SEAT> with the listener's own <CODE>_ROUTINE_KEY value (Fleet-OPS
 // prod /wake, resolved Infisical-first).  Seats in WAKE_SECRETS keep their wake keys.
 export const LISTENER_READ_SECRETS = Object.freeze({
+  // AFC-1065: Echo delivery uses the separate Operator email webhook, not Worker wakes.
+  ECHO: "WAKE_HMAC_KEY_ECHO",
   MA: "WAKE_HMAC_KEY_MA",
   CLAUDE: "WAKE_HMAC_KEY_CLAUDE",
   DUET: "WAKE_HMAC_KEY_DUET",

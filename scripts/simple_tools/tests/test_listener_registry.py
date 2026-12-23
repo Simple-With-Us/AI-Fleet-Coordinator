@@ -1077,6 +1077,21 @@ class OneWriterTest(RegistryApiTest):
             issuer=OR.ISSUER_OPERATOR,
         )
 
+    def test_aws_reports_and_power_off_are_isolated_from_other_hosts(self) -> None:
+        self.create_store()
+        self.register_at("CODEX", "aws-1", "aws", platform="codex")
+        self.age("aws-1", 240)
+        self.register_at("CODEX", "server-1", "server", platform="codex")
+        self.assertEqual(self.sweeper().run(self.clock.now)["ended"], 0)
+        self.assertEqual(self.open_sids(), {"aws-1", "server-1"})
+        status, answer = self.call("OPERATOR", "POST", "report-live", {
+            "platform": "codex", "verified_host": "aws", "live": {"aws-1": datetime.now(UTC).isoformat()},
+        })
+        self.assertEqual(status, 200, answer)
+        status, answer = self.gone(["server-1"], platform="codex", verified_host="aws")
+        self.assertEqual((status, answer["count"]), (200, 0), answer)
+        self.assertEqual(self.open_sids(), {"aws-1", "server-1"})
+
     def test_a_new_chat_on_one_host_never_ends_another_hosts_chats(self) -> None:
         # The review's case:  eight quiet Mac chats, then one new chat of the seat on the
         # server.  The replaced test is scoped to the host, so none of the Mac chats end.

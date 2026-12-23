@@ -554,6 +554,7 @@ _REFUSAL_REASONS = frozenset(
         "no_app_credential",
         "repository_moved",
         "read_too_large",
+        "check_name_not_own_app",
         "bad_request_auto_merge_method_mismatch",
         "bad_request_auto_merge_not_armed",
         "bad_request_merge_unresolved_threads",
@@ -588,6 +589,8 @@ _REFUSAL_REASONS = frozenset(
 
 
 _MOVED_SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!.*\.\.)[A-Za-z0-9_.-]{1,100}")
+# The own-App report name a refused check or status names (same shape the hosted front accepts).
+_REPORT_NAME = re.compile(r"swu-[a-z0-9-]{1,49}/report")
 
 
 def _refusal_detail_of(result: dict) -> str:
@@ -624,6 +627,11 @@ def _refusal_detail_of(result: dict) -> str:
                 # A renamed or transferred repository (OPS-1036):  name its current owner/name,
                 # validated as strictly as the hosted front does, so a caller can retry with it.
                 return f" (reason={reason}, moved_to={moved})"
+            named = cand.get("expected_name")
+            if reason == "check_name_not_own_app" and isinstance(named, str) and _REPORT_NAME.fullmatch(named):
+                # A check name or status context outside the seat's own App namespace:  name the one
+                # value that would be accepted, validated as strictly as the hosted front does.
+                return f" (reason={reason}, expected_name={named})"
             status = cand.get("github_status")
             if type(status) is int and 400 <= status <= 499 and status != 429:
                 return f" (reason={reason}, github_status={status})"

@@ -1305,10 +1305,11 @@ enum OperatorPanelPresentation {
     // MARK: Seats and chats
 
     static func hostLabel(code: String?, host: String?) -> String {
-        switch code ?? host?.uppercased().prefix(1).description {
+        switch code ?? OperatorWakeTarget.hostCode(forWord: host?.lowercased()) {
         case "M"?: return "Mac"
         case "S"?: return "Server"
         case "C"?: return "Cloud"
+        case "A"?: return "AWS"
         default: return "Not known"
         }
     }

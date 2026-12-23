@@ -43,6 +43,10 @@ try:
 except ModuleNotFoundError:  # pragma: no cover - Python < 3.11
     tomllib = None  # type: ignore[assignment]
 
+# Chat locations are independent of seats and listener instances.
+HOST_CODES = {"mac": "M", "server": "S", "cloud": "C", "aws": "A"}
+HOST_PATTERN = "[" + "".join(HOST_CODES.values()) + "]"
+
 ENV_LAUNCHER = "AGENT_LAUNCHER"
 ENV_LAUNCH_SEAT = "AGENT_LAUNCH_SEAT"
 ENV_ATTACH = "SIMPLE_TOOLS_ATTACH"

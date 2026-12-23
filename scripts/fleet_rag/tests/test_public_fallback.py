@@ -99,11 +99,11 @@ class TailscaleBelievedDownTests(unittest.TestCase):
         self.assertFalse(public_fallback.tailscale_believed_down(""))
 
     def test_online_status_is_not_down(self):
-        text = "100.113.106.39  macbook  userid:5254496729001592  macOS  online\n"
+        text = "100.100.100.100  mac  userid:1111111111111111  macOS  online\n"
         self.assertFalse(public_fallback.tailscale_believed_down(text))
 
     def test_stopped_is_down(self):
-        text = "100.113.106.39  macbook  userid:...  macOS  offline\n\nTailscale is stopped.\n"
+        text = "100.100.100.100  mac  userid:...  macOS  offline\n\nTailscale is stopped.\n"
         self.assertTrue(public_fallback.tailscale_believed_down(text))
 
     def test_logged_out_is_down_case_insensitive(self):

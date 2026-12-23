@@ -204,6 +204,31 @@ class PrivateCommentRouteTests(unittest.TestCase):
         self.assertEqual(bearer, "classic-owner-token")
         self.assertEqual(client.visibility_calls[0][2], "classic-owner-token")
 
+    def test_private_kody_command_stays_on_first_line(self):
+        client = VisibilityStub(private=True)
+        client.issues_fallback_token = "classic-owner-token"
+        body, bearer = self.relay(client)._private_comment_route(
+            "swu-echo", "example/fixture-repo", "app-token", "@kody start-review"
+        )
+        lines = body.split("\n")
+        self.assertEqual(lines[0], "@kody start-review")
+        self.assertEqual(lines[1], "[ECHO]")
+        self.assertEqual(bearer, "classic-owner-token")
+
+    def test_private_kody_command_tag_moves_to_next_line(self):
+        client = VisibilityStub(private=True)
+        client.issues_fallback_token = "classic-owner-token"
+        body, bearer = self.relay(client)._private_comment_route(
+            "swu-echo",
+            "example/fixture-repo",
+            "app-token",
+            "[ECHO] @kody start-review\nplease review",
+        )
+        lines = body.split("\n")
+        self.assertEqual(lines[0], "@kody start-review")
+        self.assertEqual(lines[1], "[ECHO] please review")
+        self.assertEqual(bearer, "classic-owner-token")
+
     def test_public_repo_keeps_app_path(self):
         client = VisibilityStub(private=False)
         client.issues_fallback_token = "classic-owner-token"

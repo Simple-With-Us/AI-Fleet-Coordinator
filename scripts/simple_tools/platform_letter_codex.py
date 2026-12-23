@@ -119,6 +119,10 @@ HOOK_TIMEOUTS = {
     "SubagentStart": 20,
     "SubagentStop": 15,
 }
+if sys.platform == "win32":
+    # Reserve the full title RPC plus process startup and thread-store time
+    # even when a busy Tailscale client uses the entire SSH allowance.
+    HOOK_TIMEOUTS = dict.fromkeys(HOOK_TIMEOUTS, PL.REGISTRY_SSH_SECONDS + int(RPC_SECONDS) + 4)
 
 CLIENT_INFO = {"name": "platform-letter", "title": "Operator Session Letters", "version": "1"}
 WS_GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -373,7 +377,10 @@ def codex_stored_title(payload: Mapping[str, Any], env: Mapping[str, str]) -> st
     thread = thread_row(env, codex_session_id(payload, env))
     if thread is None:
         return ""
-    return thread.name or PL.title_from_prompt(thread.first_message or thread.title)
+    if thread.name:
+        # A resume before the first prompt can read our own placeholder back.
+        return "" if PL.bare(thread.name) == PL.PLACEHOLDER else thread.name
+    return PL.title_from_prompt(thread.first_message or thread.title)
 
 
 # --------------------------------------------------------------------------------------------
@@ -383,6 +390,28 @@ def codex_stored_title(payload: Mapping[str, Any], env: Mapping[str, str]) -> st
 
 class RpcError(RuntimeError):
     """The app-server did not answer the way the hook needs.  The message never holds a request's contents."""
+
+
+class RpcRejected(RpcError):
+    """A correlated, explicit JSON-RPC rejection, distinct from a lost reply."""
+
+    def __init__(self, method: str, code: int):
+        super().__init__(f"{method} failed (code {code})")
+        self.method = method
+        self.code = code
+
+
+def _available_bytes(fd: int) -> int:
+    import _winapi
+    import msvcrt
+
+    try:
+        # At size zero CPython returns (available, left).  A positive size
+        # would also return a leading bytes object (Modules/_winapi.c).
+        available, _ = _winapi.PeekNamedPipe(msvcrt.get_osfhandle(fd), 0)
+    except OSError as exc:
+        raise RpcError("the app-server closed its output") from exc
+    return available
 
 
 class Rpc:
@@ -437,10 +466,19 @@ class Rpc:
             left = self.deadline - time.monotonic()
             if left <= 0:
                 raise RpcError("the app-server did not answer in time")
-            ready, _, _ = select.select([fd], [], [], min(left, 0.5))
-            if not ready:
-                continue
-            chunk = os.read(fd, 65536)
+            size = 65536
+            if sys.platform == "win32":
+                # select on Windows only supports sockets.  Peek without consuming
+                # or waiting past the RPC deadline, then read the available bytes.
+                size = min(size, _available_bytes(fd))
+                if not size:
+                    time.sleep(min(left, 0.01))
+                    continue
+            else:
+                ready, _, _ = select.select([fd], [], [], min(left, 0.5))
+                if not ready:
+                    continue
+            chunk = os.read(fd, size)
             if not chunk:
                 raise RpcError("the app-server closed its output")
             self.buf += chunk
@@ -536,11 +574,17 @@ class Rpc:
         self._send({"id": want, "method": method, "params": params})
         while True:
             msg = self._recv()
-            if msg.get("id") != want or "method" in msg:
+            if type(msg.get("id")) is not int or msg["id"] != want or "method" in msg:
                 continue
             if "error" in msg:
                 error = msg["error"] if isinstance(msg["error"], dict) else {}
-                raise RpcError("%s failed (code %s)" % (method, error.get("code")))
+                if (
+                    "result" not in msg
+                    and type(error.get("code")) is int
+                    and isinstance(error.get("message"), str)
+                ):
+                    raise RpcRejected(method, error["code"])
+                raise RpcError(f"{method} returned a malformed error")
             result = msg.get("result")
             return result if isinstance(result, dict) else {}
 
@@ -569,7 +613,21 @@ def codex_binary(env: Mapping[str, str]) -> str:
     """The codex program to ask: CODEX_LETTER_BIN, else the PATH, else where Codex is usually installed."""
     named = _text(env.get(ENV_BIN))
     if named:
-        return named if os.access(named, os.X_OK) else ""
+        return (
+            named
+            if (sys.platform != "win32" or os.path.isabs(named)) and os.access(named, os.X_OK)
+            else ""
+        )
+    if sys.platform == "win32":
+        # A project may contain its own codex.exe.  Never implicitly search the
+        # working directory or a relative PATH entry from a trusted hook.
+        for directory in env.get("PATH", "").split(os.pathsep):
+            if os.path.isabs(directory):
+                for name in ("codex.exe", "codex.cmd"):
+                    candidate = os.path.join(directory, name)
+                    if os.path.isfile(candidate):
+                        return candidate
+        return ""
     found = shutil.which("codex", path=env.get("PATH") or os.defpath)
     if found:
         return found
@@ -713,6 +771,7 @@ SPEC = PL.PlatformSpec(
     seat=SEAT,
     source=SOURCE,
     display="Codex",
+    locations=PL.LOCATIONS,
     session_id=codex_session_id,
     parent_id=codex_parent,
     kind=codex_kind,
@@ -738,6 +797,10 @@ def codex_entry(command: str, timeout: int, event: str) -> dict[str, Any]:
     """One hook entry.  The command ends in `|| true`: Codex refuses a prompt when a hook exits 2 with a message on
     stderr, and the interpreter exits 2 when the script it is told to run is gone (a server rollback leaves the
     managed wrapper without its target), so no exit status of ours may reach Codex."""
+    if sys.platform == "win32":
+        # command_for uses the isolated Python launcher on Windows.  It exits
+        # successfully even if a rollback removed the hook script.
+        return PL.command_entry(command, timeout, event)
     return PL.command_entry(command + " || true", timeout, event)
 
 

@@ -1,9 +1,12 @@
 """Codex server transport tests use an injected daemon and never start a real app-server."""
 
 import os
+import socket
 import tempfile
 import unittest
-from unittest.mock import patch
+from contextlib import nullcontext
+from pathlib import Path
+from unittest.mock import Mock, patch
 
 from simple_tools import codex_server_transport as CST
 from simple_tools import platform_letter_codex as PLC
@@ -77,6 +80,13 @@ class DaemonStatusTests(unittest.TestCase):
 
         with patch.object(PLC, "daemon_socket", return_value="/tmp/app-server-control.sock"):
             status = CST.daemon_status({"HOME": "/home/test"}, "thread-1", opener=open_rpc)
+        self.assertEqual(status, "")
+
+    def test_a_status_from_another_thread_is_never_loaded_proof(self):
+        rpc = Mock()
+        rpc.call.return_value = {"thread": {"id": "other", "status": {"type": "active"}}}
+        with patch.object(PLC, "daemon_socket", return_value="/unused.sock"):
+            status = CST.daemon_status({}, "target", opener=lambda *args, **kwargs: nullcontext(rpc))
         self.assertEqual(status, "")
 
     def test_one_answer_serves_the_next_caller_and_a_fresh_probe_asks_again(self):
@@ -166,3 +176,161 @@ class ServerTransportTests(unittest.TestCase):
             )
         self.assertEqual(transport.binary, "")
         self.assertFalse(transport._prerequisites())
+
+
+class ActiveDeliveryTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        home = Path(tmp.name)
+        rollout = home / ".codex/sessions/test.jsonl"
+        rollout.parent.mkdir(parents=True)
+        rollout.touch()
+        (home / ".codex/queue_1.sqlite").touch()
+        self.sid = "11111111-1111-4111-8111-111111111111"
+        self.binding = {
+            "platform": "codex",
+            "host": socket.gethostname(),
+            "session_id": self.sid,
+            "cwd": tmp.name,
+        }
+        self.thread = {"id": self.sid, "cwd": tmp.name, "path": str(rollout)}
+        self.live = {
+            **self.thread,
+            "status": {"type": "active", "activeFlags": []},
+            "canAcceptDirectInput": True,
+        }
+        self.replies = {
+            "thread/read": {"thread": self.live},
+            "thread/turns/list": {"data": [{"id": "turn-A", "status": "inProgress"}]},
+            "turn/steer": {"turnId": "turn-A"},
+        }
+        self.calls = []
+        self.queue = Mock()
+        self.queue.request.side_effect = self.queue_call
+        daemon = Mock()
+        daemon.call.side_effect = self.daemon_call
+        probe = CST.DaemonStatus({}, opener=lambda *args, **kwargs: nullcontext(daemon))
+        with patch.object(PLC, "codex_binary", return_value="/bin/true"):
+            self.transport = CST.CodexServerChatTransport(
+                env={"HOME": tmp.name},
+                rpc_factory=lambda: self.queue,
+                status=probe,
+            )
+        self.socket = patch.object(PLC, "daemon_socket", return_value="/unused.sock")
+        self.socket.start()
+        self.addCleanup(self.socket.stop)
+
+    def queue_call(self, method, params, **kwargs):
+        self.calls.append(method)
+        if method == "thread/read":
+            return {"thread": {**self.thread, "status": {"type": "notLoaded"}}}
+        if method == "thread/queue/add":
+            return {
+                "queuedSubmission": {
+                    "id": "queued",
+                    "clientUserMessageId": params["clientUserMessageId"],
+                }
+            }
+        self.fail(method)
+
+    def daemon_call(self, method, params):
+        self.calls.append(method)
+        if method == "thread/turns/list":
+            self.assertEqual(
+                params,
+                {
+                    "threadId": self.sid,
+                    "limit": 1,
+                    "sortDirection": "desc",
+                    "itemsView": "notLoaded",
+                },
+            )
+        if method == "turn/steer":
+            self.assertEqual(
+                params,
+                {
+                    "threadId": self.sid,
+                    "expectedTurnId": "turn-A",
+                    "input": [{"type": "text", "text": "test", "textElements": []}],
+                    "clientUserMessageId": CST.CT.message_id(self.binding, "test"),
+                },
+            )
+        reply = self.replies[method]
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    def send(self, permit=lambda: True):
+        return self.transport.send(self.binding, "test", permit=permit, prefer_active=True)
+
+    def test_exact_turn_steered_once_and_cached_absence_invalidated(self):
+        key = self.transport._key(self.binding)
+        self.transport._receipts[key] = (float("inf"), set(), set())
+        self.assertEqual(self.send(), "steered")
+        self.assertNotIn(key, self.transport._receipts)
+        self.assertEqual(self.calls.count("turn/steer"), 1)
+        self.assertNotIn("thread/queue/add", self.calls)
+
+    def test_full_queue_allows_active_delivery_and_defers_idle_fallback(self):
+        self.transport._mark_full(self.binding)
+        self.assertEqual(self.transport.preflight(self.binding), "busy")
+        self.assertEqual(self.transport.preflight(self.binding, prefer_active=True), "ready")
+        self.assertEqual(self.send(), "steered")
+        self.live["status"] = {"type": "idle"}
+        self.assertEqual(self.send(), "deferred")
+        self.assertNotIn("thread/queue/add", self.calls)
+
+    def test_idle_approval_or_unsupported_client_uses_durable_queue(self):
+        for change in (
+            {"status": {"type": "idle"}},
+            {"status": {"type": "active", "activeFlags": ["waitingOnApproval"]}},
+            {"canAcceptDirectInput": False},
+        ):
+            with self.subTest(change=change), patch.dict(self.live, change):
+                self.calls.clear()
+                self.assertEqual(self.send(), "accepted")
+                self.assertIn("thread/queue/add", self.calls)
+                self.assertNotIn("turn/steer", self.calls)
+
+    def test_binding_changes_or_missing_active_turn_defer_both_writes(self):
+        for key, value in (
+            ("id", "other"),
+            ("path", "other"),
+            ("cwd", "other"),
+            ("archived", True),
+            ("readOnly", True),
+        ):
+            with self.subTest(key=key), patch.dict(self.live, {key: value}):
+                self.assertEqual(self.send(), "deferred")
+        self.replies["thread/turns/list"] = {"data": []}
+        self.assertEqual(self.send(), "deferred")
+        self.assertNotIn("thread/queue/add", self.calls)
+        self.assertNotIn("turn/steer", self.calls)
+
+    def test_failed_or_raised_permit_never_uses_fallback(self):
+        for permit in (None, Mock(return_value=False), Mock(side_effect=TimeoutError)):
+            with self.subTest(permit=permit):
+                self.assertEqual(self.send(permit), "deferred")
+        self.assertNotIn("thread/queue/add", self.calls)
+        self.assertNotIn("turn/steer", self.calls)
+
+    def test_explicit_protocol_rejection_falls_back_only_with_new_permit(self):
+        for method in ("thread/turns/list", "turn/steer"):
+            with (
+                self.subTest(method=method),
+                patch.dict(self.replies, {method: PLC.RpcRejected(method, -32601)}),
+            ):
+                self.calls.clear()
+                self.assertEqual(self.send(Mock(side_effect=[True, False])), "deferred")
+                self.assertNotIn("thread/queue/add", self.calls)
+                self.assertEqual(self.send(), "accepted")
+                self.assertEqual(self.calls.count("thread/queue/add"), 1)
+
+    def test_missing_or_ambiguous_steer_reply_never_queues_or_steers_again(self):
+        for reply in ({}, {"turnId": "other"}, TimeoutError(), PLC.RpcError("bad reply")):
+            with self.subTest(reply=reply), patch.dict(self.replies, {"turn/steer": reply}):
+                self.calls.clear()
+                self.assertEqual(self.send(), "unknown")
+                self.assertEqual(self.calls.count("turn/steer"), 1)
+                self.assertNotIn("thread/queue/add", self.calls)

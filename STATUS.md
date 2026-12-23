@@ -1,5 +1,15 @@
 # Status
 
+## 2026-12-21 ZC — The Mac's Tool Updater On A Loaded Mac ([AFC-1070](https://linear.app/simple-with-us/issue/AFC-1070))
+
+`simple-tools-runtime-sync` failed every tick for two hours on a Mac at a load of about 220, because the job launchd starts receives about 1% of a core and its first step, a local copy of about 62,000 objects, needs 14 seconds of CPU.  The public-source stage now starts from one alternates entry and one ref instead of that copy, and a smoke test that runs out of time is tried again instead of being remembered as a bad revision.  Next: the owner decides whether the job should receive more CPU, and a checkout killed by its alarm can still leave the runtime half moved.
+
+Rollout: `docs/rollouts/2026-12-21-mac-runtime-updater-starved.md`.
+
+### 2026-12-21 AWS Codex Host (AFC-1067)
+
+The shared Operator recognizes AWS as `.A` and uses the existing CODEX sequence.  A Windows session registered and saved its title through the staged client.  After the server update, verify the installed hooks against the managed command using the [rollout steps](docs/rollouts/2026-12-21-aws-codex-host.md).
+
 ### 2026-12-02 MA — gr_open_pr Outcome Reporting Re-Verified (OPS-1110)
 
 [OPS-1110](https://linear.app/simple-with-us/issue/OPS-1110) recorded that `gr_open_pr` answered `outcome_unknown` for every attempt against Simple-With-Us/Clutch on 2026-11-22, with no pull request created, forcing a `gh` fallback.  Re-verified live on 2026-12-02 as MA: this pull request was itself opened through `gr_open_pr` on the hosted relay, and its existence was read back through the relay before merge, so the verb now reports a true outcome on the supported route.  The hosted front's create path also distinguishes a lost response from a refused write: a real 5xx, oversize, echoed, or badly shaped upstream answer carries an unknown outcome, while a parsed relay refusal is returned as data to the caller (`scripts/simple-tools-mcp/src/gr-tools.js`, `GrRelayClient.call`).  No relay code changed in this verification.

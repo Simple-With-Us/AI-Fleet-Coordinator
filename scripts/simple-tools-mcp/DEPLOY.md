@@ -58,11 +58,10 @@ nowhere, which every mode answers the same way, so `required` changes nothing
 that works.  A fallback event names the Infisical record that is missing and
 the binding that served it, and either the record is created or the binding
 was serving a capability that is meant to go.  Absent reads do not hold the
-gate:  the wake keys of GROK-WEB (disregarded for wakes since Nov 29, 2026),
-ECHO and WISE, which neither a binding nor an Infisical record holds (so those seats
-get no events), and the FleetLink tokens of MA
-and JET-CHAT, which have none (so those seats keep the agent secret with
-`X-Fleet-Seat`, as on main).
+gate:  the wake keys of GROK-WEB (disregarded for wakes since Nov 29, 2026) and WISE
+(so those seats get no events), and the FleetLink tokens of MA and JET-CHAT,
+which have none (so those seats keep the agent secret with `X-Fleet-Seat`, as on main).
+ECHO uses the Operator email wake and is not a Worker Events seat.
 
 The declaration list is `INFISICAL_EXPECT` (comma-separated `path:name`), and
 it defaults to `INFISICAL_EXPECT_DEFAULT` in `src/infisical-manifest.js` -
@@ -300,9 +299,11 @@ The `eavesdropper_status`, `eavesdropper_inbox`, `eavesdropper_owner_queue`, `ea
    - **The value** is that seat's own `<CODE>_ROUTINE_KEY`, copied in memory from the listener's key home: AFC `prod` `/zulip` for the base seats and the BF bots, Fleet-OPS `prod` `/zulip` for the GB bots, MA and ZC.  Nothing is minted.
    - **The route** is the reviewed writer, `scripts/fleet_infisical.py` `put_secret`, with a short-lived exact-folder write grant.  Its allowlist names each read-key seat.  A `/wake` name is created once and never replaced: a name already in the folder is refused `wake-key-exists` before any mutation, because the key is a copy of the listener's own and replacing it could only desync a seat's reads.  The create is also the only request the writer sends to that folder, never an update, so a name that appeared between the check and the write (the lock covers one host only) is refused by the provider rather than replaced.  A key that must change changes at its source, and the owner refreshes the copy.
    - **The shape** is 32 to 128 printable ASCII characters with no whitespace, which is what every routine-key format shares: 64 lowercase hex for most seats, 64-character base64-style or symbol passwords for the GB bots.  The listener strips its copy and the Worker trims its own, so a key stored with a trailing newline is copied stripped, as each of them reads it.
-   - **Installed:** CLAUDE, CODEX, CURSOR and MA from Nov 10, 2026 (owner: "make the wake key for everyone"; CLAUDE, CODEX and CURSOR as Worker secrets), JET, INSTINCT and DUET, ZC from Nov 27, 2026. The remaining seats (AG, AMP, CLUTCH, FX, GROK, KIMI, MC, MM, OPENCODE and the GB and BF bots) went in through this route on Nov 28, 2026 (AFC-931: 33 names created, each read back equal to its source).  GROK-WEB is disregarded for wakes (owner, Nov 29, 2026): it has no wake key, and none is added.
+   - **Installed:** MA from Nov 10, 2026 (owner: "make the wake key for everyone"), JET, INSTINCT and DUET, ZC from Nov 27, 2026. The remaining seats (AG, AMP, CLUTCH, FX, GROK, KIMI, MC, MM, OPENCODE and the GB and BF bots) went in through this route on Nov 28, 2026 (AFC-931: 33 names created, each read back equal to its source).  GROK-WEB is disregarded for wakes (owner, Nov 29, 2026): it has no wake key, and none is added.
+   - **CLAUDE, CODEX and CURSOR (AFC-1065):** their keys were installed on Nov 10, 2026 as Worker secrets only, and those Worker secrets were deleted on Dec 12, 2026, so no key of theirs is in `/wake` and their `eavesdropper_*` tools answer `not_configured`.  The writer's `/wake` allowlist now names all three, so each takes the same one-time create as every other seat.  Until that create is done and read back, the three stay `not_configured`.
    - **JET-CHAT** is the one seat that reads another seat's records.  It runs on JET's bot and the listener holds one section per bot, so it signs `/listener/v1/JET` with JET's existing key (`LISTENER_RECORDS_SEAT` in `src/eavesdropper.js`, kept equal to `SEAT_TAG_EXPECTATIONS` by a test).  It gains no wake route.
    - A seat whose key is not in the folder has no listener reads:  there is no Worker-secret fallback for this family (AFC-1001).
+   - **ECHO (AFC-1065):** ECHO is read-only on the Worker. Its existing Operator email wake does not use the Worker wake table. Confirm the read-only code is live **before** creating `WAKE_HMAC_KEY_ECHO` through the create-only writer. Copy only the listener's existing `ECHO_ROUTINE_KEY`; never use the email webhook credential. Verify `eavesdropper_status` and count-only `operator_inbox_pending` with ECHO's own connection. Do not change WISE or redeploy the listener if it already recognizes the ECHO record route.
 4. Deploy (step 1).  From a connected chat, `eavesdropper_status` answers counts; a 401 there means the two keys differ or the clocks are more than five minutes apart, a 404 that the listener has no key for the seat.  Deployed Nov 27, 2026 (version a0785f45) with the Nov 27 tables.  A merge is never a deploy.
 
 ### Pending inbox for inbox-only seats (OPS-1047)

@@ -143,10 +143,56 @@ _ZULIP_SHAPED = re.compile(r"(?<![A-Za-z0-9])[A-Za-z0-9]{32}(?![A-Za-z0-9])")
 
 
 def _zulip_shaped(token: str) -> bool:
+    # The CamelCase exemption lives here, not only in scan(), so every
+    # caller of this predicate - including provenance_patch's direct
+    # calls - judges a token the same way (OPS-1144).
     return (
         any(c.isupper() for c in token)
         and any(c.islower() for c in token)
         and any(c.isdigit() for c in token)
+        and not _camel_identifier(token)
+    )
+
+
+_IDENTIFIER_SEGMENT = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|[0-9]+")
+
+
+def _camel_identifier(token: str) -> bool:
+    """A strict CamelCase identifier, not a key (OPS-1144).
+
+    Word segments of at least two letters each (a Capitalized word, a
+    lowercase word, or an acronym run), digits as their own segments, at
+    least two word segments, at least three words of three or more
+    letters, and at most two digit segments, covering the whole token.
+    A Swift test class or file name parses this way;  a random
+    32-character key almost never does, because one isolated letter
+    segment is enough to fail it, and a key that groups its letters into
+    words interleaves digits between them, past the digit bound.
+    """
+    if not token or not token[0].isalpha():
+        return False
+    pos = 0
+    words = 0
+    long_words = 0
+    digit_segments = 0
+    for match in _IDENTIFIER_SEGMENT.finditer(token):
+        if match.start() != pos:
+            return False
+        pos = match.end()
+        segment = match.group()
+        if segment.isalpha():
+            if len(segment) < 2:
+                return False
+            words += 1
+            if len(segment) >= 3:
+                long_words += 1
+        else:
+            digit_segments += 1
+    return (
+        pos == len(token)
+        and words >= 2
+        and long_words >= 3
+        and digit_segments <= 2
     )
 
 

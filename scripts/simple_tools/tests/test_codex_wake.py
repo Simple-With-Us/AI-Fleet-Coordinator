@@ -64,21 +64,23 @@ class FakeTransport:
         self.events = []
         self.queue_add_calls = 0
 
-    def preflight(self, binding):
+    def preflight(self, binding, *, prefer_active=False):
         self.events.append("preflight")
         self.calls.append(("preflight", binding.copy()))
         if self.preflight_error:
             raise self.preflight_error
         return self.preflight_result
 
-    def receipt_state(self, binding, text):
+    def receipt_state(self, binding, text, *, fresh=False):
+        self.fresh_receipt = fresh
         self.events.append("receipt_state")
         self.calls.append(("receipt_state", binding.copy(), text))
         if self.receipt_error:
             raise self.receipt_error
         return self.receipt_result
 
-    def send(self, binding, text, *, permit=None):
+    def send(self, binding, text, *, permit=None, prefer_active=False):
+        self.prefer_active = prefer_active
         self.events.append("send")
         self.calls.append(("send", binding.copy(), text))
         if self.send_error:
@@ -353,8 +355,29 @@ class CodexWakeTests(unittest.TestCase):
 
     def test_accepted_queue_is_sent_unknown_not_confirmed_pickup(self):
         result = self.deliver()
+        self.assertFalse(self.transport.prefer_active)
         self.assertEqual(result.outcome, "sent")
         self.assertEqual(result.ack, "unknown")
+
+    def test_server_steer_is_sent_with_unknown_ack_and_only_for_zulip_wakes(self):
+        self.adapter.route = CW.ROUTE_DAEMON
+        self.transport.send_result = "steered"
+        self.assertEqual(
+            self.deliver(), WR.Delivery("sent", route="codex-daemon", ack="unknown", code="steered")
+        )
+        self.assertTrue(self.transport.prefer_active)
+        self.assertTrue(self.transport.fresh_receipt)
+        self.wake = replace(
+            self.wake,
+            wake_id="ra-test",
+            message_id=0,
+            credential_scope=WR.REVIEW_ALERT_SCOPE,
+            require_pr="Simple-With-Us/AI-Fleet-Coordinator#42",
+            alert_kind=next(iter(WR.REVIEW_ALERT_KINDS)),
+        )
+        self.transport.send_result = "accepted"
+        self.assertEqual(self.deliver().code, "queued")
+        self.assertFalse(self.transport.prefer_active)
 
     def test_existing_native_receipt_deduplicates_without_send(self):
         self.transport.receipt_result = "queued"
@@ -479,9 +502,9 @@ class CodexWakeTests(unittest.TestCase):
     def test_registry_is_rechecked_at_native_permit_after_binding_validation(self):
         original_send = self.transport.send
 
-        def native_validate_then_change_generation(binding, text, *, permit=None):
+        def native_validate_then_change_generation(binding, text, **options):
             self.registry_result = {**self.registry_result, "generation": 8}
-            return original_send(binding, text, permit=permit)
+            return original_send(binding, text, **options)
 
         self.transport.send = native_validate_then_change_generation
         result = self.deliver()
@@ -889,6 +912,17 @@ class CodexWakeTests(unittest.TestCase):
             platform.deliver(mac_target, self.wake)
             platform.deliver(mac_target, self.wake)
         self.assertEqual(builds, ["server", "mac"])
+
+    def test_aws_never_falls_through_to_mac_or_server_delivery(self):
+        for host in ("mac", "server"):
+            platform = CW.router_platform(
+                {"HOME": self.tmp.name}, {"local_host": host, "mac_ssh": "test@example.test"},
+                transport=self.transport,
+            )
+            target = TargetWithGeneration(SID, letter="BC", host="aws", generation=7)
+            with patch.object(CW, "native_transport", side_effect=AssertionError):
+                delivery = platform.deliver(target, self.wake)
+            self.assertEqual((delivery.outcome, delivery.code), ("refused", "unknown-host"))
 
     def test_the_server_refuses_a_host_it_cannot_reach(self):
         platform = CW.router_platform(

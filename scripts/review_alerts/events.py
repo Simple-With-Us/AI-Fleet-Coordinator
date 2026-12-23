@@ -65,6 +65,10 @@ EVENT_FIELDS = (
     "target_session",
     "target_letter",
     "target_generation",
+    # How the chat above was found when the pull request's title named it
+    # (`title-letter` or `title-match`, AFC-1078).  None when a
+    # claim did.
+    "bound_by",
     # A findings batch's exact constituent membership (id, creation time,
     # head per comment), or None when the batch exports none:  old rows and
     # every non-findings row carry None and deliver ordinarily.
@@ -97,7 +101,9 @@ KINDS = (
     "pr_comment_added",
     "pr_comment_edited",
 )
-TERMINAL = ("delivered", "unknown", "held")
+#: `posted` (AFC-971):  the event's only effect was a Side-Chats post, with no router wake, so it
+#: is final but is not a delivery.  Rows written before it say `delivered` for the same thing.
+TERMINAL = ("delivered", "unknown", "held", "posted")
 #: submitted = wake accepted, receipt pending;  submit-pending = the submit's
 #: outcome is not settled (transport failure or a possibly-lost answer) and is
 #: retried or reconciled by receipt, never re-detected.

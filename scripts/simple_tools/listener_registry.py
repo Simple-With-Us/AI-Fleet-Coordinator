@@ -95,6 +95,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
+from . import identity as I
 from . import operator_registry as OR
 
 CONTRACT = "simple-tools-registry/1"
@@ -153,7 +154,7 @@ DEFAULT_GONE_REPORT_WINDOW_MINUTES = 60
 #: The most of a (platform, host)'s open rows one stale sweep pass may end.
 DEFAULT_SWEEP_MAX_SHARE = 0.5
 #: The hosts a session is registered at (the client letter module's REGISTRY_LOCATIONS).
-HOSTS = ("mac", "server", "cloud")
+HOSTS = tuple(I.HOST_CODES)
 
 
 def body_hash(body: bytes) -> str:
@@ -520,6 +521,16 @@ class RegistryService:
         self._require_store()
         return OR.issue_census(self.db_path)
 
+    def live_chats(self, platform: str) -> list[dict[str, Any]]:
+        """In-process only, like `issue_census`:  every open chat of one platform."""
+        self._require_store()
+        return OR.live_chats(self.db_path, platform)
+
+    def release_prs(self, prs: Any) -> int:
+        """In-process only:  free the slots of pull requests the review alerts read as closed."""
+        self._require_store()
+        return OR.release_prs(self.db_path, prs)
+
     def _op_history(self, principal: str, payload: Mapping[str, Any]) -> Answer:
         self._require_store()
         limit = payload.get("limit", 50)
@@ -635,6 +646,8 @@ class RegistryService:
             repo=payload.get("repo"),
             number=payload.get("number"),
             generation=payload.get("generation"),
+            # Only the Operator's own review alerts bind from a title;  a seat binds its own chat.
+            bound_by=(payload.get("bound_by") or OR.CLAIM) if principal == OPERATOR else OR.CLAIM,
         )
         return 200, out
 
@@ -797,7 +810,7 @@ class RegistryService:
     def _op_report_gone(self, principal: str, payload: Mapping[str, Any]) -> Answer:
         """Close the rows of chats a host reports gone (OPERATOR only).
 
-        The body names one platform, the host (`verified_host`, or `location`:  mac, server or
+        The body names one platform, the host (`verified_host`, or `location`:  mac, server, AWS or
         cloud), optionally one `profile_scope`, and `native_session_ids`:  the chats the host's
         letter hook knows have ended.  Only open rows of that platform and host whose session id
         is named are closed, each with source host-report.
@@ -1005,7 +1018,7 @@ class RegistryService:
     def _op_report_live(self, principal: str, payload: Mapping[str, Any]) -> Answer:
         """Store the host's own view of the chats it still holds open (OPERATOR only).
 
-        The body names one platform,  the host (`verified_host`,  or `location`:  mac,  server or
+        The body names one platform,  the host (`verified_host`,  or `location`:  mac, server, AWS or
         cloud),  and `live`:  an object of native session id to the host's own last-activity time
         for that chat.  The report is what the sweep asks before it recycles a letter:  a chat the
         host says it still holds open keeps its letter,  and a host that has gone silent is not

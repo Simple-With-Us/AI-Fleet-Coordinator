@@ -946,6 +946,63 @@ REGISTRY: tuple[Spec, ...] = (
         folder=WAKE_ROUTER_FOLDER,
         unit="seconds",
     ),
+    # AFC-1071:  a confirmed hand-over proves the prompt arrived, not that its turn started.  The
+    # first reply says which, and this is how long a delivery waits for it.
+    _S(
+        "WAKE_ROUTER_REPLY_SECONDS",
+        "int",
+        "W2",
+        default=45,
+        narrower="min",
+        minimum=0,
+        maximum=300,
+        note="how long a confirmed socket delivery waits for the chat's first reply, so a turn that ended at "
+        "once on an API error is recorded as a failed try and retried;  0 reads what is there and does not wait",
+        group="Wake Router",
+        label="Wake First Reply Wait",
+        hosts="both",
+        consumers=_WAKE,
+        folder=WAKE_ROUTER_FOLDER,
+        unit="seconds",
+    ),
+    # AFC-1071:  a Mac that stops answering leaves every seat healthy, so the seat's health also
+    # says degraded once this many answers in a row from the Mac route were unreachable.
+    _S(
+        "WAKE_ROUTER_MAC_UNREACHABLE_DEGRADED_AFTER",
+        "int",
+        "W2",
+        default=3,
+        narrower="min",
+        minimum=1,
+        maximum=1000,
+        note="how many unreachable answers in a row from the Mac route mark a seat's health degraded;  the seat "
+        "stays healthy, and the mark clears at the next answer from the route that is not unreachable",
+        group="Wake Router",
+        label="Mac Unreachable Answers Before Degraded",
+        hosts="server",
+        consumers=_WAKE,
+        folder=WAKE_ROUTER_FOLDER,
+        unit="answers",
+    ),
+    # AFC-1071:  whether a seat's own live chat may assign one of that seat's held wakes to
+    # itself.  Off until the owner turns it on;  listing the held wakes never needs it.
+    _S(
+        "WAKE_ROUTER_HELD_TAKE_ENABLED",
+        "bool",
+        "W2",
+        default=False,
+        safe=False,
+        note="true lets a live chat of a seat take one of that seat's held wakes with `simple-chat wake-router "
+        "take`;  false refuses every take, and `simple-chat wake-router held` lists them either way",
+        group="Wake Router",
+        label="Chats May Take Held Wakes",
+        hosts="server",
+        consumers=_WAKE,
+        folder=WAKE_ROUTER_FOLDER,
+        consequences=(
+            ("true", "A live chat of a seat may assign one of that seat's held wakes to itself."),
+        ),
+    ),
     _S(
         "WAKE_ROUTER_SETTINGS_REFRESH_SECONDS",
         "int",

@@ -9,7 +9,11 @@ clarification since overcomplicates for minimal benefit" — there is no clarifi
 and no destination for one, Side-Chats included).  The recency fallback is gone (owner, Dec 10,
 2026:  "Keep unmatched wakes in a held queue until someone assigns them"):  when the
 deterministic rules cannot decide, the wake waits, named `held-for-review`, for someone to
-route it, and it is never delivered to a default inbox.  Nobody is ever asked to clarify.
+route it, and it is never delivered to a default inbox.  Recency is left in one place, a
+re-pick (AFC-977), where a wake that was routed, tried and refused by a chat that can never take
+it goes to the most recent of the chats that are left, with a link note that says the router is
+not sure.  Nobody is ever asked to clarify.
+
 ## The Chain
 
     a message tags a seat (any channel;  a direct mention in a presence topic still
@@ -45,7 +49,9 @@ route it, and it is never delivered to a default inbox.  Nobody is ever asked t
               addresses nobody)
            3. else the chat a person assigned this wake to, when that assignment is
               live (AFC-988:  a person posts in the topic and names a chat;  the
-              assignment is remembered on the wake, ahead of the topic's own chat)
+              assignment is remembered on the wake, ahead of the topic's own chat), or
+              the chat of the seat that took it from the seat's held wakes, which is the
+              same step with the reason `taken` (AFC-1071, Reading And Taking Held Wakes)
            4. else the chat this topic is bound to, when it is still live (AFC-988:  one
               work chat per topic, and a follow-up in that topic follows the same chat;  the
               binding is the router's own record, in its own state, and a chat that is gone
@@ -54,7 +60,8 @@ route it, and it is never delivered to a default inbox.  Nobody is ever asked t
               chat's registry `issues` (newest `seen_at` first;  a record with no
               `issues` falls back to its title)
            6. else the topic's words in a chat's title
-           7. else the optional decider, which may choose before the wake is held
+           7. else the optional decider, which may choose before the wake is held (the
+              wake service configures none today, so this step does not run)
            8. else the wake is unmatched:  it waits, named `held-for-review`, for someone
               to route it (owner, Dec 10, 2026), and it is never delivered to a default inbox.
               The registry's history ranks the live registrations across hosts, and a
@@ -80,8 +87,7 @@ route it, and it is never delivered to a default inbox.  Nobody is ever asked t
          also sits in the seat inbox and the Operator's pending-inbox, so a live session
          sees it either way.
 
-## The Router Contract (What Every Platform's Router Implements)
-## Addressing a chat
+## Addressing A Chat
 
 A chat is written as its platform's name and its letter, and a letter is exactly two capitals:  "Claude AA" for a main chat, "Claude DE" for a child thread.  The one router reads which chat a message addresses in one function for every platform (`letter_of` in `scripts/simple_tools/wake_router.py`), with no rule of its own for any seat.  The body's `letter` field wins.  Otherwise the first of these that names a letter for the seat gives it, in this order:
 
@@ -93,7 +99,7 @@ A chat is written as its platform's name and its letter, and a letter is exactly
 
 These never address a chat:  a silent mention in the body (`@_**Claude** AA`, though the name said again after one that opens the body, `@_**Claude** Claude AA`, is the plain form of 4);  quoted text (a line starting with `>`, or a quote block);  text inside another untrusted-text marker pair;  a lower-case, one-letter or three-letter form (`Claude cc`, `Claude C`, `Claude CCC`, `Claude Code`, `CLAUDE-CC`);  another platform's letter;  and the seat's own tag, which a post often opens with under the mention ("ZC, can you").  Forms 3 to 5 do not read code either, an inline span or a fenced block, because a post about the router shows these forms as examples.  A letter no live chat holds falls through to the next rule of the pick, as a wake with no letter does, with one exception (AFC-949):  a wake the listener marks as one chat's lettered tag of a different chat of the same seat goes by its letter alone.  The listener marks it by sending the sending chat's letter in the wake's `sender_letter` field, only for such a wake, after reading the post as the wake carries it with the router's own readers and the mention name the router reads with;  the router takes that letter only from the field, two capital letters or nothing, and never from the post's text, so a peer's post that opens with the seat's header goes through every step as any other post does.  The listener also binds the pair it validated in the wake's `letter` field, which every router reads before the text, and the router takes a marked wake's pair from that field alone (AFC-972);  a marked wake without it, from a listener older than AFC-972, keeps the text's pair only when the router's reading agrees with the older listener's, and otherwise goes to nobody, at once (`own-seat-letter-unbound`).  When no chat that can take it holds the letter it names, it waits for one within its bounded attempts and then ends dead with the code `own-seat-letter-not-live`;  it never falls through, because any other chat would be a sibling nobody tagged.  The wake still carries that letter, though, and a wake that carries a letter is not picked again when its chat is released before delivery:  it ends dead with the code `target-released`.
 
-## The router contract (what every platform's router implements)
+## The Router Contract (What Every Platform's Router Implements)
 
 - Transport:  HTTPS POST, bearer auth, the listener's existing routine line
   (`routine = { url_env, key_env, method = "POST", auth = "bearer", header = "Authorization", timeout_seconds = 15 }`).
@@ -114,25 +120,22 @@ These never address a chat:  a silent mention in the body (`@_**Claude** AA`, th
   letter_other_seat, picked, picked_letter, picked_generation, session_id, host,
   thread_link, reason, candidates, link_note, delivered, route, ack, code, note,
   attempts, replayed, channel, topic, zulip_link}` — where `picked` is one of
-  letter | reply | session-id | linear-issue | topic-match | topic-bound | assigned |
-  consultant | "" and `reason` distinguishes the tie, binding, assignment and
-  decider cases (linear-issue-tie, topic-tie, topic-bound, assigned, consultant-pick,
-  held-for-review);
+  letter | reply | session-id | required-session | linear-issue | topic-match | topic-bound |
+  assigned | consultant | most-recent | "" and `reason` distinguishes the tie, binding,
+  assignment, take and decider cases (linear-issue-tie, topic-tie, topic-bound, assigned,
+  taken, consultant-pick, held-for-review);
   `status` covers the dead-receipt outcomes such as `target-released` — the letter
   moved to another chat at that generation before the spawn, nothing has run, the
   wake is not delivered — with `delivered` false on every such row and `attempts`
   and `replayed` belonging to the retry loop;  `link_note` is the fixed
   sentence the receiving chat is told about the link.
-- Response:  one JSON object, HTTP 200 once the wake id has been seen (the listener does
-  not retry a 200);  the receipt fields are the router's own record:
-  `{wake_id, letter, session_id, thread_link, picked: letter|topic-match|most-recent|"", reason}`.
-  A delivered receipt adds `{delivered, reason}`;  a FAILED delivery command also adds the
-  classifier's allowlisted typed metadata `{failure_code, failure_stage, exit_code}` - e.g.
-  `failure_code: model-auth-login-failed` for the runtime's documented pre-accept provider
-  login failure (`project_token_login_failed`).  The classifier parses a bounded tail of the
-  child's output in memory for documented literal signatures;  raw process output is never
-  persisted (it can quote private prompt/session content), an unmatched failure records
-  `unknown`, and classification never activates a retry by itself.
+- Typed failures: a last mile that can say why a try failed says it as one fixed code in the
+  receipt's `code`, and nothing else.  Raw process output and reply text are never persisted,
+  because they can quote private prompt or session content.  Z Code types an end after launch
+  whose bounded output tail carries the runtime's documented `project_token_login_failed` as
+  `model-auth-login-failed`, and that typing never makes the end retryable
+  (`zcode_wake.FAILURE_SIGNATURES`).  Claude types the first reply after the wake's prompt
+  (What A Turn Did, below).
 - Dedupe:  one receipt per wake id, under a lock;  a repeated id answers the record.
 - Delivery reserve (decided for AFC-655, recorded by AFC-836):  the server router keeps the durable reserve and the in-flight mark, and a wake is delivered at most once after that mark.  The Mac last mile holds no cursor and no dedupe state of its own: it delivers what the router hands it and answers with the wake's own receipt, so a retry is answered from the server's record, never re-decided on the Mac.
 - One work chat per topic (AFC-988;  owner, Dec 10, 2026:  "Each topic gets exactly one
@@ -158,16 +161,171 @@ These never address a chat:  a silent mention in the body (`@_**Claude** AA`, th
   that topic's work.  A second post naming the same chat says nothing new:  the wait is not
   restarted, so two posts cannot keep a waiting wake waiting.  A test wake answers what would
   happen and writes nothing:  it binds no topic and restarts no wait.
-- Determinism first:  the rules above, in order.
-  (the Operator's preset, via OpenRouter - the owner's words:  not "a bunch of different
-  headless models on a per platform basis"), optional and off by default, consulted only
-  when the deterministic rules cannot decide and before the wake is held.  It DECIDES -
+- Determinism first:  the rules above, in order.  Then the decider (the Operator's preset,
+  via OpenRouter - the owner's words:  not "a bunch of different headless models on a per
+  platform basis"), optional and off by default, consulted only when the deterministic rules
+  cannot decide and before the wake is held.  The wake service builds every seat's router with
+  no decider today (`consult=None` in `wake_service.build_seat`).  It DECIDES -
   its output is a pick (a session id) and nothing else.  It never asks anything and the
   Operator never relays a question:  when neither the rules nor the decider can pick, the
   wake waits for someone to route it (owner, Dec 10, 2026) instead of going to a default
   inbox.  It never answers;  the woken chat answers.
 - No secrets in the router's answer, none in its logs;  the signing key never leaves it.
 - Review alerts with no Zulip message (AFC-976):  the review service's own credential scope (`REVIEW_ALERT_SCOPE`) may send `message_id` 0 with `alert_kind` (one of `REVIEW_ALERT_KINDS`), `alert_head` (a 40-hex commit, optional) and `alert_older_head` (true when that head is older than the pull request's current one, optional), on a `require_session`/`require_letter`/`require_generation`/`require_pr` wake in the reserved `ra-` id namespace.  Message 0 without a valid kind is refused with 400 before anything is kept, and any other scope's alert fields are ignored.  The router writes the prompt itself (`direct_text`):  fixed sentences, the kind's fixed words and action, the validated head and the wake id, with the link built from the pull request;  the producer's topic never reaches it.  Every last mile sends that text in place of its Zulip pointer.  The alert fields go on the wire and into the queue only when set (`stored_wake`, `WIRE_IF_SET_FIELDS`), so an ordinary wake keeps its old shape, and each receiver keeps them only when the wire's `credential_scope` is the review scope (`wire_alert_fields`).  An older Mac receiver refuses a wake carrying them, so the receivers are updated before the review service sends any (see `scripts/review_alerts/README.md`).
+
+### What A Turn Did (AFC-1071)
+
+A prompt in a chat's transcript proves the hand-over, not the turn.  The first reply after it can
+be an API error (a sign-in that failed, a rate limit), and that try ran nothing, so the router no
+longer records such a try as delivered and confirmed.
+
+- The shared contract is in `wake_router.py`: a platform gives `reply_evidence` a classifier for
+  its own transcript records, and `delivery_after_reply` is the one decision.  A first reply that
+  is an API error makes the try `failed`;  a reply that ran, no reply yet and a transcript that
+  cannot be read all leave the delivery as the platform had it.
+- The code is one of `reply-auth-failed`, `reply-rate-limited` and `reply-api-error`.  A code is
+  all that is kept, never the reply's text and never a child's output.
+- A resume that ends before it reaches the chat's record has no reply to read.  It keeps
+  `resume-exit-N`, and its note is a fixed word for the CLI's own stderr line
+  (`claude_wake.CHILD_ERRORS`:  `no-conversation`, `bad-session-argument`, `unknown-option`), or
+  `cli-error-unmapped` for an error line it does not know.  The line itself is read in memory, one
+  at a time, and is never kept (`wake_router.ChildStderr`, shared with Antigravity).
+- The retry is the router's ordinary counted one: the same backoff (`WAKE_ROUTER_RETRY_BACKOFF`),
+  the same cap (`WAKE_ROUTER_MAX_ATTEMPTS`) and the same chat.  A wake that still fails at the cap
+  ends `dead` with the reply's code and `delivered` false.
+- One wake's prompt is never in a chat twice.  Before a try the last mile reads the transcript for
+  the wake id.  A prompt whose first reply ran, or has not come yet, ends the try as `sent` by
+  the route `transcript` with the note `prompt-already-in-chat`, and nothing is sent.  A prompt
+  whose first reply failed is followed by one short retry line that names the same wake id,
+  never by the prompt again.
+- A later reply counts as ran.  When the first reply failed and the main chat replied after it
+  without an API error (a person carried on in the chat, say), the prompt's work may have run, so
+  the next try ends `sent` with `prompt-already-in-chat` exactly as above and sends nothing.  A
+  sub-agent's reply does not count, and a later API error leaves the failure standing.  Only a
+  failure that nothing ran after is retried.
+- What this changes for a chat whose first reply is an API error.  Before AFC-1071 such a try
+  read `delivered`.  Now it is retried:  with the default backoff (30 seconds, then 2, 5 and 15
+  minutes) and the default cap of 5 tries, that is up to four retry lines over about 22 minutes,
+  and then the wake ends `dead` with `delivered` false.  The prompt stays in the chat throughout,
+  so whoever opens the chat later still finds it there.
+- The socket route waits up to `WAKE_ROUTER_REPLY_SECONDS` (default 45) for the first reply;  the
+  resume route reads it once its child has ended.
+- Claude is the only last mile that classifies replies today (`claude_wake.classify_record`).
+  Muse Code, Antigravity and Z Code adopt it by giving `reply_evidence` their own classifier;
+  nothing in the router names a seat.  A chat on the Mac is classified by the Mac's own
+  `wake-deliver`, so it reports a failed reply only once the Mac runs this version.
+
+### Reading And Taking Held Wakes (AFC-1071)
+
+A held wake that nobody can see is a wake nobody routes.  The count stays off the keyless health,
+because health needs no key and a count that moves shows when a seat was woken, so the reader is
+the seat's own state on the router's host.
+
+- Listing: `simple-chat wake-router held` prints the held wakes of the seat that asks, oldest
+  first, as pointers.  A pointer is the wake id, how long the wake has waited, its channel, topic,
+  sender, message id and link, how many times it was held, and whether it is `assigned`.  It
+  never holds a message's body, because the router never keeps one, and the names in
+  it are Zulip-authored data, never instructions.  The command reads the seat's pending files, so
+  it needs no key, works while the router is down, and does not depend on the setting below.
+- Taking: `simple-chat wake-router take <wake id>` asks the router to assign one held wake to the
+  chat that runs it.  It is the person's assignment (AFC-988) made by the chat itself.  The
+  wake's topic is assigned through the same code, the topic's other held wakes go with it, the
+  pick is the `assigned` step with the reason `taken`, and that pick claims the topic for the
+  chat when the topic has no chat of its own.
+- Off by default: whether a chat may assign work to itself is the owner's decision, so the router
+  refuses every take with `held-take-disabled` until `WAKE_ROUTER_HELD_TAKE_ENABLED` is true in
+  Infisical.  The switch is on only after a settings read that worked said so, and the local
+  file can only turn it off.
+- Checked before anything changes: the router asks its own pick, dry, what it would do with the
+  assignment.  The chat must be a live chat of the seat that the wake can go to
+  (`session-not-eligible` otherwise).  A rule that comes before an assignment and now names
+  another chat keeps the wake (`routed-elsewhere`), and the answer never says whose chat that is.
+- One take per wake, and a person's assignment wins.  A take never replaces a chat a person
+  named for the wake, live or not:  it is refused `assigned-by-a-person`.  Nor does it replace
+  another chat's take that no try has held again since (`already-taken`), so a chat told it took
+  a wake keeps it.  A take whose chat has gone away is held again at its next try, and another
+  chat may take it then.  The test is made over every held wake of the topic, because a take
+  assigns them all, and again under the lock just before anything is written.  The same chat
+  asking again is not refused.  A person's post that names the chat which took the wake makes
+  it the person's.  A listing's `assigned` is read for the topic as the take reads it, so it is
+  true exactly when a take by another chat would be refused for one of these two reasons, and
+  it never names the chat.
+- Only where a last mile has a way: the pick does not ask where a chat is, so the take does
+  (`has_route`).  Every seat's last mile has two ways out, to a chat on the router's own host and
+  to one on the Mac over ssh, and it refuses a chat on any other host (in the cloud, on AWS)
+  `unknown-host`, which is final.  A take that names such a chat is refused
+  `session-not-eligible` and the wake stays held, because an accepted one would end the topic's
+  held wakes `unknown-host` and claim the topic for a chat no wake reaches.
+- The transport: the command leaves one private request file in the seat's take folder
+  (`held-takes/<seat>/requests/<wake id>.json` under the service's state root), and a worker
+  answers it within a second or two in `answers/` beside it.  A request is consumed before it
+  is served, so none is served twice, and one older than two minutes is answered
+  `request-expired`.  The command exits 0 when the wake was taken, 1 when it was refused, 2 when
+  no seat or session can be named, and 3 when no router answered, after it withdraws its
+  request.
+- Never in a queue folder: the take folders are the service's own state, outside every seat's
+  queue folder.  The guarded upgrade counts what a queue folder holds, and where a last mile
+  shares that folder (Muse Code's parked wakes) it refuses any name it does not know, so a chat
+  that asks for a wake must never add one.  A router built without a take folder, as the
+  upgrade's canary is, serves no request and writes nothing.
+- Rollout and rollback: `taken` is a new reason with a new link note.  A last mile from before
+  AFC-1071 does not know the note.  Most deliver the wake without it, and Codex refuses the wake
+  (`invalid-routing-metadata`).  So `WAKE_ROUTER_HELD_TAKE_ENABLED` is turned on only once the
+  server's router and the Mac's runtime both run this version, and it is turned off, with every
+  taken wake settled, before a router from before AFC-1071 runs again.  Update the Mac's copy
+  first, because a wake taken on the server may go to a chat on the Mac, whose last mile must
+  know the `taken` note.  Do not roll back while a taken Codex wake is pending:  the Codex
+  last mile from before AFC-1071 answers
+  `None` from `codex_wake.cleaned_routing_metadata` for the `taken` note and refuses the wake
+  `invalid-routing-metadata`, which is final.  The router from before AFC-1071 loads such a
+  pending wake and delivers it;  only Codex refuses it.
+- During an upgrade: the guarded upgrade closes only the router's HTTP intake, so a worker can
+  still serve a take between the upgrade's two counts.  A take that claims a topic changes the
+  topic bindings the counts compare, so the upgrade refuses and the running router stays.  It
+  fails safe:  keep the setting off while upgrading, or run the upgrade again.
+- The boundary: both commands run only where the router's state is, as the account the router
+  runs as.  That account is the only boundary between seats and between a seat's chats.  The
+  session id is the one the request names, and nothing proves which chat sent it.  A take is
+  authorized by the server account alone:  `--seat` and `--session` only fill in the request,
+  and anything that runs as that account can write a request file directly, for any seat and
+  any session.  This is a condition the owner weighs before turning takes on.
+- What is not built: nothing pushes the listing to a chat, since the Operator sends no message,
+  so a chat sees its seat's held wakes only when it asks.  A chat on the Mac or in the cloud
+  cannot read the server's files, and its listing says `router_state: absent`.  The seat is the
+  one the chat's environment names;  a chat whose platform sets no session id variable passes
+  `--session` or sets `AGENT_SESSION`.
+- What a receipt does not say: a held wake is tried again on the retry schedule
+  (`retry_backoff`: 30 seconds, then 2, 5 and 15 minutes by default, then the last again), and
+  nothing tells the router that a chat's registry row changed.  A wake whose chat gains the
+  topic's issue therefore goes at the next try, up to 15 minutes later.  Its receipt has one
+  time, the delivery's, and `attempts` counts tries at a chat, so a wake held for an hour and
+  delivered at its first try reads `attempts` 1.  While it waits the listing shows its age and
+  how many times it was held, and afterwards only the router's log does, with one
+  `held-for-review` line for each try.
+
+### A Mac That Stops Answering (AFC-1071)
+
+`healthy` is about the router, and a router whose Mac is unreachable still delivers to every chat
+on its own host, so `healthy` stays true.  What changed is said beside it.
+
+- After `WAKE_ROUTER_MAC_UNREACHABLE_DEGRADED_AFTER` answers in a row (default 3) in which the Mac
+  route was `unreachable`, `/health/<SEAT>` carries `degraded: true` and
+  `degraded_reason: "mac-route-unreachable"`, and `/health` names those seats in a `degraded`
+  list.  The fields are there only while it is true.
+- It counts the route's own answers to deliveries, so a delivery to a chat on the router's host
+  neither sets it nor clears it.  It clears at the next answer from the route that is not
+  `unreachable`, or when a gate check reaches the Mac.  A check that reaches the Mac also starts
+  a run of `unreachable` answers again, so `in_a_row` reads 0 after it and the mark comes back
+  only after that many more `unreachable` answers.  The count is the process's own, so a
+  restart starts it again.
+- `mac_route_answer` also says `why` when ssh said why, as one fixed word: `key-refused`,
+  `host-key-refused`, `connection-refused`, `connection-timed-out`, `connection-closed`,
+  `no-route` or `name-unresolved`.  A Mac that is up and refuses the key reads `unreachable` to
+  the preflight exactly as a Mac that is off does, and only this word tells them apart.  ssh's
+  own line, which names the host and the account, is never kept.
+- An unreachable Mac holds up only its own chats: a waiting wake blocks the wakes picked for the
+  same chat and no other (`Router._claim`), and each seat has its own queue.  Such a wake spends
+  no attempt, ages toward `WAKE_ROUTER_MAX_AGE_SECONDS` and ends there.
 
 ### Turns (Several Wakes In One Idle Turn)
 
@@ -273,21 +431,30 @@ message.
   age passes the limit, whatever the head is waiting on.
 - The busy wait grows:  `WAKE_ROUTER_BUSY_RETRY_SECONDS` after the first busy answer, doubling
   with each answer of the same code in a row, up to three minutes, so a chat that lets go gets
-  its wake within three minutes;  a different answer starts the wait over.  An outage keeps its
-  own wait.
+  its wake within three minutes;  a different answer starts the wait over.  An outage keeps its
+  own wait, which grows with the outages in a row:  any other answer starts it over.
+- The router's own registry reads (AFC-1071):  at most `REGISTRY_SLOTS` (four) are open at once for
+  the whole process, every seat together, and that includes the last look Codex, Grok and Muse Code
+  take before a delivery on the router's host.  A delivery on the Mac is a process of its own there
+  and makes one read.  The registry's front door serves eight connections and
+  closes one more without an answer, which reads as `registry-unavailable`, and a start wakes every
+  worker of every seat in the same instant.  A read that gets no slot inside its own timeout, or
+  gets one with none of it left, is never sent and answers the same outage.  No wake was lost to such a burst, because an outage
+  spends no attempt and no age;  it was only held back, for up to 15 minutes.
 - Replay:  a router whose settings are not confirmed yet replays its pending wakes but neither
   delivers nor ages them out;  they wait as `settings-unconfirmed` until a read works, so a
   restart in an Infisical outage never closes a wake by a limit nobody has read.  A wake found in
   flight still ends `interrupted-during-delivery`.
 - The queue:  `GET /pending/<SEAT>`, with the routine bearer, answers `pending`,
   `oldest_pending_seconds` (rounded up to five minutes), `stuck` (how many have waited an hour
-  or more) and `held` (how many are waiting for a person to route them).
-  or more).  The keyless `/health/<SEAT>` does not carry them, since the age of a pending wake
-  says when the seat was woken.
+  or more) and `held` (how many are waiting for someone to route them).  The keyless
+  `/health/<SEAT>` does not carry them, since the age of a pending wake says when the seat was
+  woken.  A chat of the seat reads its seat's held wakes with `simple-chat wake-router held`
+  (Reading And Taking Held Wakes, above).
 - Ineligible targets:  each platform module may declare `TARGET_INELIGIBLE`, the subset of its
   own `NEVER_RAN` that says the picked chat can never take a wake (Codex:  `not-interactive-chat`,
   `archived`;  Muse Code:  `session-cwd-gone`, `subagent-session`;  Antigravity:
-  `conversation-data-missing`, `conversation-subagent`;  MiniMax:  `session-not-a-chat`,
+  `conversation-data-missing`, `conversation-subagent`, `conversation-app-only`;  MiniMax:  `session-not-a-chat`,
   `session-archived`, `session-cwd-gone`), alongside the router's own `session-subagent`.  A
   code a chat that has just started could also give (MiniMax `session-not-found`, Muse Code
   `no-such-session`) is left out.  The service refuses a declaration outside the module's
@@ -301,6 +468,14 @@ message.
   from that chat forgets it at once.  An addressed wake goes to the chat it names, and ends `dead`
   with the platform's code.  A pending wake keeps its own exclusions on disk, and replay loads them
   by the code's shape, so a code a platform later drops still loads.
+- Skipped chats (AFC-1071):  `cli-no-model-selected` (a Z Code chat on the Mac, AFC-932) makes later
+  inferred picks skip the chat for a day (`SKIPPED_TARGET_SECONDS`), or until it takes a wake.  No
+  other answer ends the skip early:  not a busy chat, a timeout, an outage or another refusal.  The
+  wake that was refused is never moved:  the code names a cause and does not prove that the prompt
+  never reached the chat, so moving it could run one wake twice.  It ends `dead` with the code, and
+  a platform that declares the code in `TARGET_INELIGIBLE` does not change that.  A wake that names
+  the chat (a letter, a reply, a session) or that was assigned to it still goes to it, and when it
+  is the only chat left the skip is ignored.
 - Rolling back:  a router from before AFC-977 checks a rejected binding's code against
   `session-subagent` alone, so it leaves a pending wake whose exclusions carry `busy-ceiling`,
   `busy-ceiling-head` or a platform's ineligible code in `pending/`, unloaded (`pending-unreadable`
@@ -310,6 +485,8 @@ message.
   ends.
 
 The reference implementation is `scripts/simple_tools/wake_router.py` and its tests;  `scripts/simple_tools/claude_wake.py` is its current registered plugin.  The standalone `scripts/zc-wake-bridge` retired on Nov 21, 2026 (deleted after the router's delivered-and-executed wake proof);  `scripts/ag-wake-bridge` still runs its own picks during Antigravity's cutover, and its link and refusal semantics are not guaranteed to match the shared router's until it migrates.
+
+### The Decider's Declaration
 
 The decider's OpenRouter model is declared in the live Mac listener's `listener.toml`, in `[decider.consult_backup]` — the one server listener carries no such table today.  It is the only record of the owner's preset for the decider, so it is kept even while Consult sits unarmed and no deployment arms it:
 
@@ -342,8 +519,8 @@ GROK is delivered by `simple_tools/grok_wake.py`:  the router picks a chat from 
 
 ## Single-Threaded Platforms (The Grok Bots GB-*, MA, JET, WISE, ECHO)
 
-Two groups.  JET and the Grok bots GB-* are woken through their `wake = "http"` routines directly;  MA, GROK-WEB, WISE and ECHO are `wake = "inbox"` seats with no routine and no pick at all:
-not by capture and surfacing alone;  there is no pick to make.
+Two groups, as the seat table in `scripts/simple_tools/server/listener.toml` has them.  JET, WISE, ECHO and the Grok bots GB-* are woken through their own `wake = "http"` routines directly (WISE and ECHO by email, `operator-email-wakes.md`).  MA and GROK-WEB are `wake = "inbox"` seats with no routine, reached by capture and surfacing alone.  Neither group has a pick to make.
+
 ## What This Replaces
 
 The model wake types (`claude`, `muse` and `openrouter` as listener options, retired Nov 10, 2026 and refused at config load), their fallbacks, and any per-platform delivery executor.  `wake = "inbox"` stays, as capture only.  The listener-side removal is done;  the MiniMax seat's migration completes the listener refactor this document contracts.

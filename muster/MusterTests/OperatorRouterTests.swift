@@ -37,6 +37,8 @@ final class OperatorWakeTargetTests: XCTestCase {
         XCTAssertEqual(target.name, "CLAUDE BB.2 (server)")
         XCTAssertEqual(OperatorWakeTarget(word: "CLAUDE.BB.2.S"), target)
         XCTAssertEqual(OperatorWakeTarget(word: "GB-HOUSEKEEPER.A.1.M")?.hostWord, "Mac")
+        XCTAssertEqual(OperatorWakeTarget(word: "CODEX.AA.1.A")?.hostWord, "AWS")
+        XCTAssertEqual(OperatorWakeTarget.hostCode(forWord: "aws"), "A")
     }
 
     func test_anything_that_is_not_exactly_one_chat_is_no_target() {
