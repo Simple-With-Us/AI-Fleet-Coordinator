@@ -1,5 +1,6 @@
 """The CLI's startup refusals are booked as never run (AFC-932)."""
 
+import json
 import sqlite3
 import unittest
 
@@ -36,6 +37,8 @@ HOST_STARTUP = frozenset(
 #: (`dead`, `delivered: false`) and a turn's riders go back with nothing used, exactly like
 #: the other four;  that it is no host code and no target-ineligible code is pinned
 #: separately, in `Declarations` above.
+#: What the router does beyond the booking for `cli-no-model-selected` (later inferred
+#: picks skip the chat, AFC-1071) is the router's own rule, and is asserted beside the booking.
 BOOKED_HERE = STARTUP
 
 
@@ -87,6 +90,12 @@ class StartupRefusalsInTheRouter(TWR.Base):
                 receipt = self.done(wake_id)
                 self.assertEqual(receipt["status"], "dead")
                 self.assertIs(receipt["delivered"], delivered)
+                # The router's own rule for the one code (AFC-1071): later inferred picks skip the
+                # chat for a day. The booking adds no ineligible binding for any of them.
+                self.assertEqual(
+                    len(router._skipped_chats()), 1 if code == WR.NO_MODEL_SELECTED else 0, code
+                )
+                self.assertEqual(router._remembered_ineligible(), set())
                 self.assertFalse(self.pending(wake_id).exists())
                 router.accept(self.wake(wake_id + "-next", topic="only chat"))
                 self.drain(router)
@@ -94,6 +103,30 @@ class StartupRefusalsInTheRouter(TWR.Base):
                     self.delivered, [(TWR.SID_A, wake_id), (TWR.SID_A, wake_id + "-next")]
                 )
                 self.assertEqual(self.done(wake_id + "-next")["status"], "delivered")
+
+    def test_a_line_that_was_not_booked_skips_no_chat(self) -> None:
+        """Beside a store that could not say, the adapter keeps the plain exit (its note keeps the
+        line). That refusal books nothing and, the router's skip rule reading the typed code only
+        (AFC-1071), skips the chat for no later wake."""
+        self.registry.rows = [TWR.row(TWR.SID_A, "AA", "Only chat")]
+        self.results = [
+            WR.Delivery(
+                "refused",
+                "resume",
+                code="resume-exit-1",
+                note="cli-line-not-booked:" + WR.NO_MODEL_SELECTED,
+            )
+        ]
+        router = self.router()
+        router.never_ran = WR.NEVER_RAN | Z.NEVER_RAN
+        router.accept(self.wake("w-1", topic="only chat"))
+        self.drain(router)
+        receipt = self.done("w-1")
+        self.assertEqual(
+            (receipt["status"], receipt["code"], receipt["delivered"]),
+            ("dead", "resume-exit-1", None),
+        )
+        self.assertEqual(router._skipped_chats(), set())
 
     def test_a_startup_refusal_moves_no_wake_to_another_chat(self) -> None:
         """The fault is the host's (HOST_CODES, AFC-977):  an unaddressed wake refused with one
@@ -122,7 +155,8 @@ class StartupLinesAtTheAdapter(TW.Base):
     LINE = b"Error: Select a model before sending a message\n"
 
     def evidence_tables(self) -> None:
-        """Give the fixture's store the two tables the evidence read needs, both empty."""
+        """Give the fixture's store the two tables the evidence read needs, both empty, with every
+        column that read names (Kody, PR 3261)."""
         con = sqlite3.connect(self.cli)
         con.execute(
             "CREATE TABLE part (id TEXT, message_id TEXT, session_id TEXT, data TEXT, "
@@ -131,6 +165,29 @@ class StartupLinesAtTheAdapter(TW.Base):
         con.execute("CREATE TABLE message (id TEXT, session_id TEXT, data TEXT)")
         con.commit()
         con.close()
+
+    def hold(self, prompt: str) -> None:
+        """Put `prompt` in the store as the chat's own user turn, in the shape the evidence read
+        matches."""
+        con = sqlite3.connect(self.cli)
+        con.execute(
+            "INSERT INTO message (id, session_id, data) VALUES (?, ?, ?)",
+            ("m-1", TW.SID, json.dumps({"role": "user"})),
+        )
+        con.execute(
+            "INSERT INTO part (id, message_id, session_id, data, time_created)"
+            " VALUES (?, ?, ?, ?, ?)",
+            ("p-1", "m-1", TW.SID, json.dumps({"type": "text", "text": prompt}), 1),
+        )
+        con.commit()
+        con.close()
+
+    def the_prompt(self) -> str:
+        """The exact prompt one wake delivers with, read off the child the fixture launched."""
+        self.evidence_tables()
+        self._deliver_local()  # a clean exit: the child runs, and nothing is booked
+        argv = self.calls[-1]
+        return argv[argv.index("-p") + 1]
 
     def test_a_startup_line_beside_a_read_store_that_holds_no_prompt_is_typed(self) -> None:
         """The booking has two witnesses:  the CLI's own line, and a store that answered and
@@ -141,7 +198,9 @@ class StartupLinesAtTheAdapter(TW.Base):
         self.assertEqual((delivery.outcome, delivery.code), ("refused", "cli-no-model-selected"))
         self.assertIn(delivery.code, Z.NEVER_RAN)
 
-    def test_a_startup_line_beside_a_store_whose_evidence_read_cannot_run_keeps_the_plain_exit(self) -> None:
+    def test_a_startup_line_beside_a_store_whose_evidence_read_cannot_run_keeps_the_plain_exit(
+        self,
+    ) -> None:
         """A store whose tables exist but cannot answer the evidence read stands beside
         nothing, like a store that cannot be read at all (Kody, PR 3261):  here `part` lacks
         the `time_created` column the evidence query orders by, so `_prompt_evidence` can
@@ -157,6 +216,17 @@ class StartupLinesAtTheAdapter(TW.Base):
             ("refused", "resume-exit-1", "cli-line-not-booked:cli-no-model-selected"),
         )
         self.assertNotIn(delivery.code, Z.NEVER_RAN)
+
+    def test_a_read_store_that_holds_the_prompt_wins_over_the_line(self) -> None:
+        """The control for the test above, on the same tables: with the prompt in the store as the
+        chat's own user turn, the evidence read answers `True`, and the typed line is only the note
+        on a hand-over, never a never-ran booking."""
+        self.hold(self.the_prompt())
+        delivery = self._deliver_local(exit_code=1, output=self.LINE)
+        self.assertEqual(
+            (delivery.outcome, delivery.code, delivery.note),
+            ("sent", "", "zcode-prompt-persisted:cli-no-model-selected"),
+        )
 
     def test_a_startup_line_beside_a_store_that_cannot_say_keeps_the_plain_exit(self) -> None:
         """A line can be quoted by output that ran something (Kody, PR 3257), and a store that
