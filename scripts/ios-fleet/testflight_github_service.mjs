@@ -78,7 +78,14 @@ export function makeServiceGitHub({ key = resolveIsolatedTestflightKey, fetchImp
       if (typeof token !== 'string' || !token || !Number.isFinite(Date.parse(minted.expires_at)) || Date.parse(minted.expires_at) <= now() || !Array.isArray(minted.repositories) || minted.repositories.length !== 1 || minted.repositories[0]?.full_name !== `Simple-With-Us/${m[1]}` || Object.entries(minted.permissions || {}).some(([k,v]) => permissions[k] !== v) || Object.entries(permissions).some(([k,v]) => minted.permissions?.[k] !== v)) throw refusal('repository-token-scope-unverified');
       result = await request('/' + route, token, method, body, () => { dispatchAttempted = write; });
       dispatchAccepted = write;
-    } catch (e) { failure = refusal(serviceGitHubRefusalLabel(e)); failure.notFound = e.notFound === true; failure.status = e.status; }
+    } catch (e) {
+      const label = serviceGitHubRefusalLabel(e);
+      failure = refusal(label);
+      // Callers can only interpret a missing resource on the route they asked
+      // to read, never a 404 from App/installation metadata or token minting.
+      failure.notFound = label === 'repository-request-failed' && e.notFound === true;
+      failure.status = e.status;
+    }
     finally { if (token) { try { await request('/installation/token', token, 'DELETE'); } catch { revokeFailed = true; } } }
     if (method !== 'GET') {
       if (failure) { failure.dispatchOutcome = !dispatchAttempted ? 'not-attempted' : [400,401,403,404,422].includes(failure.status) ? 'rejected' : 'unknown'; failure.revocationFailed = revokeFailed; throw failure; }

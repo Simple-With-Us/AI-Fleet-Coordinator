@@ -198,6 +198,20 @@ for (const [name, dataFail, diagnostic] of [
  assert.equal(w.calls.at(-1).method,'DELETE');
 });
 
+for (const [change,label] of [
+ [{installFail:404},'installation-metadata-unavailable'],
+ [{mintFail:404},'repository-token-request-failed'],
+]) test(`narrowed overlap identifies setup 404 at ${label}, not at the workflow`, async () => {
+ const w=world(change);
+ const registry={owner:fixtureOwner,apps:{demo:{skip:true},other:{repo:'Example',ship:{workflow:'ship.yml'}}}};
+ const report=await runCheck({apps:['demo'],shipBehind:true,dryRun:true},{now:()=>new Date(),readState:()=>({apps:{}}),gh:fixtureRead(w.github)},registry);
+ assert.deepEqual(report.overlapWarnings,[`other: ${label}`]);
+ assert.deepEqual(report.errors,[]);
+ assert.equal(report.exitCode,0);
+ assert.ok(w.calls.every(c=>!c.route.startsWith('/repos/')));
+ await assert.rejects(()=>w.github(readRoute),e=>e.notFound===false && e.status===404 && serviceGitHubRefusalLabel(e)===label);
+});
+
 test('narrowed workflow 404 is an unproven overlap warning after successful cleanup', async () => {
  const w=world({dataFail:404});
  const registry={owner:fixtureOwner,apps:{demo:{skip:true},other:{repo:'Example',ship:{workflow:'ship.yml'}}}};
