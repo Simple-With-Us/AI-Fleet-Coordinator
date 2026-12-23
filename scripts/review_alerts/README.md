@@ -2,6 +2,18 @@
 
 The review-alert service watches the pull requests a chat opened and wakes that chat when a review, a finding, a check or a merge block needs it.  It runs inside the Operator listener on the server (`operator_loop.py`).
 
+## How An Alert Finds Its Chat (AFC-1078)
+
+Only open pull requests are bound, in this order:
+
+1. The claim on the relay's creation record.
+2. With no usable claim, the pull request's title:  its letters, else its ticket, else its words (`title_origin.py`, and `docs/protocols/native-origin-projection.md` for the rule and the owner's words).
+3. Otherwise one Side-Chats mention of the seat's bot.  A claim whose chat is closed also goes here:  the chat keeps its letter, so no other chat is given its alert.
+
+The cycle line and `status.json` count each kind (`binding_kinds`), each mention's reason (`fallback_reasons`), why a title matched nothing (`title_misses`) and each hold (`hold_reasons`, in the cycle line).  `status.json` also lists every title match by pull request (`title_bindings`), and the alert's ledger row names the chat (`bound_by`, `target_*`).
+
+A chat holds at most 32 pull requests.  Each cycle frees the ones it read as closed (`slots_freed`).  A chat with no free slot is the hold `binding-limit`.
+
 ## RA_ZULIP_FALLBACK (AFC-976)
 
 Owner ruling, December 10, 2026:  review alerts wake the exact chat that opened the pull request the way a mention wake does, with no Zulip post.  `RA_ZULIP_FALLBACK` (Infisical, read through the RA config loader) picks the route:

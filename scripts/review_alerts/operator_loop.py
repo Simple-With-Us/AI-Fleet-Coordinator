@@ -15,7 +15,8 @@ import time
 
 from . import events, github_read, hint_inbox, issue_events, messages, service, wakes
 from .operator_origin_bridge import RegistryOriginBinder
-from .operator_pr_origin import Held, hold_label
+from .operator_pr_origin import HOLD_REASONS, Held, hold_label
+from .title_origin import TitleOriginBinder
 
 #: Bounded hint drain per worker iteration:  a hint burst can never postpone
 #: the independent poll deadline forever, and status writes stay cheap.
@@ -177,12 +178,27 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
         # Existing service object supplies ownership checks and the one database.
         if stop.is_set():
             raise Held("operator-stopping")
-        status, answer = getattr(registry, "_op_" + op.replace("-", "_"))("OPERATOR", payload)
+        try:
+            status, answer = getattr(registry, "_op_" + op.replace("-", "_"))("OPERATOR", payload)
+        except ValueError as exc:
+            # The registry's own refusal, by its fixed code (AFC-1078):  a chat with no free slot
+            # used to show as a bare `ValueError`.
+            code = getattr(exc, "code", "")
+            raise Held(code if code in HOLD_REASONS else "registry-bind-refused") from exc
         if status != 200:
             raise Held("registry-operation-refused")
         return answer
 
     binder = RegistryOriginBinder(receipts, registry_call, seat_map, platforms)
+    # A pull request with no usable claim is bound from its title (AFC-1078).  Wired only when the
+    # registry offers its in-process list of open chats;  without it the mention stands.
+    live_chats = getattr(registry, "live_chats", None)
+    title_binder = (
+        TitleOriginBinder(registry_call, live_chats, seat_map, platforms).bind
+        if callable(live_chats)
+        else None
+    )
+    release_prs = getattr(registry, "release_prs", None)
 
     # The standalone-issue lane (explicit bound_issues).  Wired only when the Operator's own
     # registry service offers its in-process complete census;  without it the lane stays
@@ -243,6 +259,8 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
             coverage_provider=lambda: receipts.coverage,
             coverage_reset=receipts.begin_scan,
             origin_binder=binder.bind,
+            title_binder=title_binder,
+            pr_releaser=release_prs if callable(release_prs) else None,
             cancelled=stop.is_set,
             message_poster=messenger.post,
             issue_store=issue_events.IssueEventStore(os.path.join(state, "issues.jsonl")),

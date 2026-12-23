@@ -521,6 +521,16 @@ class RegistryService:
         self._require_store()
         return OR.issue_census(self.db_path)
 
+    def live_chats(self, platform: str) -> list[dict[str, Any]]:
+        """In-process only, like `issue_census`:  every open chat of one platform."""
+        self._require_store()
+        return OR.live_chats(self.db_path, platform)
+
+    def release_prs(self, prs: Any) -> int:
+        """In-process only:  free the slots of pull requests the review alerts read as closed."""
+        self._require_store()
+        return OR.release_prs(self.db_path, prs)
+
     def _op_history(self, principal: str, payload: Mapping[str, Any]) -> Answer:
         self._require_store()
         limit = payload.get("limit", 50)
@@ -636,6 +646,8 @@ class RegistryService:
             repo=payload.get("repo"),
             number=payload.get("number"),
             generation=payload.get("generation"),
+            # Only the Operator's own review alerts bind from a title;  a seat binds its own chat.
+            bound_by=(payload.get("bound_by") or OR.CLAIM) if principal == OPERATOR else OR.CLAIM,
         )
         return 200, out
 

@@ -1,9 +1,16 @@
-"""Bind only an immutable authenticated creation record through Operator custody.
+"""Bind an immutable authenticated creation record's claim through Operator custody.
 
 The trusted lookup is the relay's first-confirmed ownership record, not caller JSON.
 Origin fields remain seat self-attestation, not per-chat cryptographic proof. The
 native transport derives them; the relay commits them with the actual create
-receipt. No binding is inferred for older records or from a title/branch.
+receipt. This module binds a claim and nothing else.
+
+A record with no usable claim (`no-native-origin`) may then be bound from the pull request's
+title, by title_origin.py:  inside the same authenticated seat, to an open chat, when exactly one
+matches (owner, December 22, 2026, asked whether a review alert may use the title to find its
+chat:  "yes use title if it matches without letter";  AFC-1078). It replaces the earlier rule
+that a title was never used. A claim always outranks a title. No binding is inferred from a
+branch.
 """
 
 from __future__ import annotations
@@ -61,6 +68,11 @@ HOLD_REASONS = frozenset(
         # registry_call / StopAwareRead, reachable inside a cycle
         "operator-stopping",
         "registry-operation-refused",
+        # bind-pr refusals (simple_tools/operator_registry.py PrBindingRefused, AFC-1078)
+        "binding-limit",
+        "binding-conflict",
+        "binding-not-live",
+        "registry-bind-refused",
     }
 )
 
@@ -72,6 +84,24 @@ def hold_label(exc):
     if isinstance(exc, Held) and str(exc) in HOLD_REASONS:
         return "Held:" + str(exc)
     return type(exc).__name__
+
+
+def check_bind_receipt(receipt, sid, gen, repo, number):
+    """The registry's answer must name this chat, generation and PR, or nothing is bound."""
+    if (
+        not isinstance(receipt, dict)
+        or receipt.get("outcome") not in ("bound", "unchanged", "renewed")
+        or receipt.get("native_session_id") != sid
+        or receipt.get("generation") != gen
+        or not any(
+            isinstance(p, dict)
+            and p.get("repo", "").casefold() == repo.casefold()
+            and p.get("number") == number
+            and p.get("generation") == gen
+            for p in receipt.get("bound_prs", [])
+        )
+    ):
+        raise Held("binding-receipt-mismatch")
 
 
 def bind_creation(repo, number, *, lookup_creation, registry_history, registry_bind, seat_map):
@@ -146,20 +176,7 @@ def bind_creation(repo, number, *, lookup_creation, registry_history, registry_b
     payload = {k: session[k] for k in IDENTITY}
     payload.update(repo=row["repo"], number=number, generation=gen)
     receipt = registry_bind(payload)
-    if (
-        not isinstance(receipt, dict)
-        or receipt.get("outcome") not in ("bound", "unchanged", "renewed")
-        or receipt.get("native_session_id") != sid
-        or receipt.get("generation") != gen
-        or not any(
-            isinstance(p, dict)
-            and p.get("repo", "").casefold() == repo.casefold()
-            and p.get("number") == number
-            and p.get("generation") == gen
-            for p in receipt.get("bound_prs", [])
-        )
-    ):
-        raise Held("binding-receipt-mismatch")
+    check_bind_receipt(receipt, sid, gen, repo, number)
     return {
         "platform": session["platform"],
         "verified_host": session["verified_host"],
@@ -171,5 +188,6 @@ def bind_creation(repo, number, *, lookup_creation, registry_history, registry_b
         "session": sid,
         "generation": gen,
         "outcome": receipt["outcome"],
+        "bound_by": "claim",
         "trust": "authenticated-seat-origin-attestation",
     }
