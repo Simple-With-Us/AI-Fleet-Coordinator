@@ -136,6 +136,31 @@ _AUTO_MERGE_REFUSAL_REASONS = (
 )
 
 
+_MERGE_QUEUE_STATES = ("AWAITING_CHECKS", "LOCKED", "MERGEABLE", "QUEUED", "UNMERGEABLE")
+
+
+def _queue_entry_receipt(entry):
+    """The cleaned merge-queue entry, or None when the shape is not one.
+
+    Mirrors the field validation wf_merge_queue_entry applies, so an answer
+    built from an entry carries the same fields that verb returns.
+    """
+    if not isinstance(entry, dict):
+        return None
+    if (
+        not isinstance(entry.get("id"), str)
+        or not entry["id"]
+        or entry.get("state") not in _MERGE_QUEUE_STATES
+        or isinstance(entry.get("position"), bool)
+        or not isinstance(entry.get("position"), int)
+        or entry["position"] < 1
+        or type(entry.get("jump")) is not bool
+        or not isinstance(entry.get("enqueuedAt"), str)
+    ):
+        return None
+    return {k: entry[k] for k in ("id", "state", "position", "jump", "enqueuedAt")}
+
+
 def _auto_merge_refusal(message):
     """The fixed reason for GitHub's refusal, classified from its own message.
 
@@ -5652,14 +5677,17 @@ class WorkflowVerbs(
         """Read auto-merge after an uncertain enable.  None means still unreadable.
 
         False means a matching read showed it off.  "mismatch" means it is armed
-        with a different method.  A dict is the confirmed receipt for `method`.
+        with a different method.  A dict is the confirmed receipt for `method`,
+        or, on a merge-queue branch, the queue entry GitHub put the pull
+        request into instead of arming auto-merge (OPS-1166).
         The read is GraphQL: the REST auto_merge field can stay stale.
         """
         owner, name = repo.split("/", 1)
         query = (
             "query($owner:String!,$name:String!,$number:Int!){"
             "repository(owner:$owner,name:$name){pullRequest(number:$number){"
-            "id autoMergeRequest{enabledAt mergeMethod}}}}"
+            "id autoMergeRequest{enabledAt mergeMethod} "
+            "mergeQueueEntry{id state position jump enqueuedAt}}}}"
         )
         try:
             result = self._fixed_graph(
@@ -5675,6 +5703,14 @@ class WorkflowVerbs(
             return None
         arm = pull.get("autoMergeRequest")
         if arm is None:
+            # On a merge-queue branch GitHub enqueues an already-mergeable
+            # pull request directly and leaves autoMergeRequest null, so a
+            # queued entry is a successful enable, not a refusal (OPS-1166).
+            entry = _queue_entry_receipt(pull.get("mergeQueueEntry"))
+            if entry is not None:
+                return {"id": node, "mergeQueueEntry": entry}
+            if "mergeQueueEntry" in pull and pull["mergeQueueEntry"] is not None:
+                return None
             return False
         if not isinstance(arm, dict):
             return None
@@ -5694,7 +5730,8 @@ class WorkflowVerbs(
         query = (
             "mutation($id: ID!, $method: PullRequestMergeMethod!) { "
             "enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:$method}) { "
-            "pullRequest { id autoMergeRequest { enabledAt mergeMethod } } } }"
+            "pullRequest { id autoMergeRequest { enabledAt mergeMethod } "
+            "mergeQueueEntry { id state position jump enqueuedAt } } } }"
         )
         try:
             result = self._fixed_graph(
@@ -5706,6 +5743,12 @@ class WorkflowVerbs(
             pull = _sub(result, "pullRequest")
             arm = pull.get("autoMergeRequest")
             if pull.get("id") != node or not isinstance(arm, dict):
+                # A merge-queue branch can take the pull request straight
+                # into the queue:  the mutation succeeded, autoMergeRequest
+                # stays null, and the queue entry is the receipt (OPS-1166).
+                entry = _queue_entry_receipt(pull.get("mergeQueueEntry"))
+                if pull.get("id") == node and entry is not None:
+                    return {"pull": {"id": node, "mergeQueueEntry": entry}}
                 raise RelayGitHubError(502, "auto-merge outcome unverifiable")
             seen = arm.get("mergeMethod")
             if seen is not None and seen != method:
