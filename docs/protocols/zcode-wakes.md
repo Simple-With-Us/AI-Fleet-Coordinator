@@ -282,9 +282,11 @@ variables the runtime names, which the vendor's token defect (next section) then
 limits the server;  or (c) keep the ZC chats that must be wakeable on the server.  Until
 then an unaddressed wake must not be picked for a Mac chat (AFC-1071).
 
-The receipt for such a refusal now says the wake never ran: `cli-no-model-selected` is one of
-the module's `NEVER_RAN` codes.  Whether an unaddressed wake refused with it is picked again for
-another chat is the router's own rule (AFC-1071), not this module's.
+The receipt for such a refusal says the wake never ran, and only beside a store that was read
+and holds no such prompt: `cli-no-model-selected` is one of the module's `NEVER_RAN` codes
+(`STARTUP_LINES`), and the adapter types it only when that store answered (`_store_answers`).  
+Whether an unaddressed wake refused with it is picked again for another chat is the router's own
+rule (AFC-1071), not this module's.
 
 ## What the module guarantees
 
@@ -306,26 +308,30 @@ made explicit.
 - A workspace path that begins with a dash is refused (`invalid-workspace`), so it can never be
   read as an option by the CLI.
 - The outcomes of a resume are kept apart, and the chat's own transcript decides them.  A resume
-  starts the chat's next turn in a headless child of its own session:  the child writes the wake
-  into the chat's transcript first, then runs it.  When the child fails after the prompt is
-  written, the prompt is still in the chat's transcript (the session's input history or
-  its messages in `~/.zcode/cli/db/db.sqlite`), and whether an open chat then runs it from
-  there is not measured, so no receipt says it did.  So once the child is gone the store is
-  asked, by the wake id, whether the prompt is there.  A timeout
+  starts the chat's next turn in a headless child of its own session:  the child writes the wake
+  into the chat's transcript first, then runs it.  A child that fails after the prompt is
+  written leaves the prompt there as a turn of its own that ended in error, and the open chat
+  does not run it again (read December 23, 2026, in one server chat:  three such prompts, none
+  run across a 36-minute idle window), so no receipt says a turn of the chat ran it.  So once
+  the child is gone the store is asked, by the wake id, whether the prompt is there.  A timeout
   is `unknown`: the turn may have run, so the wake is neither recorded as delivered nor retried,
   and the receipt keeps it visible.  A prompt that is in the transcript is `sent` with an
   unconfirmed acknowledgement however the child ended (its note says `zcode-prompt-persisted` and
   why the child did not end well), and it is never repeated: a second prompt would be a second
   turn.  A prompt that is in neither table is `refused`, never `failed`: the child started, so
   nobody can prove the prompt did not reach the session, and the wake is not repeated for the
-  same reason.  Its code is the CLI's own line when the output named one, else `resume-exit-<n>`. 
+  same reason.  Its code is the CLI's own line when the output named one, else `resume-exit-<n>`.  
   The router books such a refusal as never run (`delivered: false`) for the five startup lines
-  the runtime throws before a prompt is admitted (`NEVER_RAN`: `cli-no-model-selected`,
-  `cli-session-not-persisted`, `cli-env-file-load`, `cli-app-factory-unavailable` and
-  `cli-provider-runtime-unavailable`), and for nothing else after launch: every other refusal
-  keeps `delivered: null`, the login failure among them, because its prompt may sit in the
-  session in a form the store read does not match.  An exit 0 with no failure line is `sent`
-  whatever the store says.  The receipt never claims a confirmed delivery for a resume.
+  the runtime throws before a prompt is admitted (`STARTUP_LINES`, in `NEVER_RAN`:
+  `cli-no-model-selected`, `cli-session-not-persisted`, `cli-env-file-load`,
+  `cli-app-factory-unavailable` and `cli-provider-runtime-unavailable`), and only beside a store
+  that was read and holds no such prompt (`_store_answers`): the line can be quoted by output
+  that ran something, and a store that cannot say stands beside nothing.  Beside such a
+  store the refusal keeps the plain exit, and its note says `cli-line-not-booked` with the line.  
+  Every other refusal after launch keeps `delivered: null`, the login failure among them, because
+  its prompt may sit in the session in a form the store read does not match.  An exit 0 with
+  no failure line is `sent` whatever the store says.  The receipt never claims a confirmed
+  delivery for a resume.
 - A review alert (the review service's own credential scope, with or without a Zulip message) is
   delivered by the same resume, behind the same checks as every other wake (AFC-1071).  From the
   day the static review bridge was removed (December 3, 2026) it was refused as

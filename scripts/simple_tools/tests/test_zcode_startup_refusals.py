@@ -1,5 +1,6 @@
 """The CLI's startup refusals are booked as never run (AFC-932)."""
 
+import sqlite3
 import unittest
 
 from simple_tools import wake_router as WR
@@ -7,6 +8,7 @@ from simple_tools import wake_service as SVC
 from simple_tools import zcode_wake as Z
 from simple_tools.tests import test_wake_router as TWR
 from simple_tools.tests import test_wake_turns as TWT
+from simple_tools.tests import test_zcode_wake as TW
 from simple_tools.tests.test_zcode_failure_categories import SAMPLES
 
 #: The CLI's own lines whose only throw sites in the runtime run before a prompt is admitted.
@@ -34,6 +36,7 @@ BOOKED_HERE = STARTUP - {"cli-no-model-selected"}
 
 class Declarations(unittest.TestCase):
     def test_startup_codes_are_declared_never_ran_and_well_formed(self) -> None:
+        self.assertEqual(STARTUP, Z.STARTUP_LINES)  # one list feeds the table and the booking
         self.assertLessEqual(STARTUP, Z.NEVER_RAN)
         for code in STARTUP:
             self.assertTrue(SVC.NEVER_RAN_CODE.fullmatch(code), code)
@@ -106,6 +109,41 @@ class StartupRefusalsInTheRouter(TWR.Base):
             ("dead", "cli-env-file-load", False),
         )
         self.assertEqual(router._remembered_ineligible(), set())
+
+
+class StartupLinesAtTheAdapter(TW.Base):
+    """The typed startup line through the adapter itself, with the adapter tests' fixtures."""
+
+    LINE = b"Error: Select a model before sending a message\n"
+
+    def evidence_tables(self) -> None:
+        """Give the fixture's store the two tables the evidence read needs, both empty."""
+        con = sqlite3.connect(self.cli)
+        con.execute("CREATE TABLE part (id TEXT, message_id TEXT, session_id TEXT, data TEXT)")
+        con.execute("CREATE TABLE message (id TEXT, session_id TEXT, data TEXT)")
+        con.commit()
+        con.close()
+
+    def test_a_startup_line_beside_a_read_store_that_holds_no_prompt_is_typed(self) -> None:
+        """The booking has two witnesses:  the CLI's own line, and a store that answered and
+        holds no such prompt.  With both, the refusal carries the typed code, and that is what
+        the router books as never ran."""
+        self.evidence_tables()
+        delivery = self._deliver_local(exit_code=1, output=self.LINE)
+        self.assertEqual((delivery.outcome, delivery.code), ("refused", "cli-no-model-selected"))
+        self.assertIn(delivery.code, Z.NEVER_RAN)
+
+    def test_a_startup_line_beside_a_store_that_cannot_say_keeps_the_plain_exit(self) -> None:
+        """A line can be quoted by output that ran something (Kody, PR 3257), and a store that
+        cannot say stands beside nothing.  The adapter fixture's store has the session row and no
+        evidence tables, as a runtime without them or a store that cannot be read has:  the line
+        stays in the note, and the plain exit is a refusal that is never booked as never ran."""
+        delivery = self._deliver_local(exit_code=1, output=self.LINE)
+        self.assertEqual(
+            (delivery.outcome, delivery.code, delivery.note),
+            ("refused", "resume-exit-1", "cli-line-not-booked:cli-no-model-selected"),
+        )
+        self.assertNotIn(delivery.code, Z.NEVER_RAN)
 
 
 class StartupRefusalsInATurn(TWT.TurnBase):
