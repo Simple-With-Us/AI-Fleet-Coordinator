@@ -169,11 +169,13 @@ its own errors from that point on and return `refused`.  `route`, `code` and `no
 codes for the receipt, never message text and never a credential.  A receipt says `delivered: false`
 for a refusal only when its code is in `NEVER_RAN` or in the seat's own module's `NEVER_RAN` (the
 Router's `never_ran`):  any other refusal may follow a turn that started, so it says
-`delivered: null`, because nobody knows.  The classified never-run refusals, `session-subagent`,
-`cli-no-model-selected` and the platform's own `TARGET_INELIGIBLE` (AFC-977), mean the selected binding cannot receive a
+`delivered: null`, because nobody knows.  The classified never-run refusals, `session-subagent`
+and the platform's own `TARGET_INELIGIBLE` (AFC-977), mean the selected binding cannot receive a
 chat wake.  An unaddressed pick excludes that exact binding and picks again at once, with no
 backoff, within the same attempt and age caps, and later unaddressed picks skip the binding for
-INELIGIBLE_MEMORY_SECONDS;  an addressed pick and every other refusal stay final.
+INELIGIBLE_MEMORY_SECONDS;  an addressed pick and every other refusal stay final.  A refusal in
+SKIPPED_TARGET_SECONDS is final for its wake too, and only makes later unaddressed picks skip the
+chat (AFC-1071).
 
 Waits are bounded (AFC-977).  Only an occupied chat (OCCUPIED_CODES and the platform's own
 OCCUPIED) or an outage (OUTAGE_CODES) pauses `max_age_seconds`;  every other `busy` or
@@ -431,13 +433,19 @@ FRAGMENT_MAX_PLAIN = 12
 MAX_FRAGMENTS = 8
 # Durable per-wake exclusions are bounded even if a pending file is malformed or edited.
 MAX_REJECTED_TARGETS = 64
-#: The platform's CLI has no model to run this chat with, so it refused before it wrote the prompt
-#: (AFC-932:  a Z Code chat on the Mac, whose stored selection a headless resume does not load).
-#: The adapter gives this code only after it looked for the prompt in the chat's own store and did
-#: not find it, so nothing ran, and every later wake to the chat ends the same way until its app
-#: changes.  Before AFC-1071 an inferred pick chose such a chat again each time and died there.
+REJECTED_TARGET_CODES = frozenset({"session-subagent"})
+#: The platform's CLI said it has no model to run this chat with (AFC-932:  a Z Code chat on the Mac,
+#: whose stored selection a headless resume does not load).  The code names the cause and proves
+#: nothing about the wake that met it:  the Z Code adapter reads it from the child's whole output,
+#: which can quote the line, and a store it cannot read answers the same as a prompt that is not
+#: there.
 NO_MODEL_SELECTED = "cli-no-model-selected"
-REJECTED_TARGET_CODES = frozenset({"session-subagent", NO_MODEL_SELECTED})
+#: The refusals that make later inferred wakes skip the chat, each with how long (AFC-1071).  The
+#: refused wake itself is never moved for one, whatever its module books it as, because it may have
+#: run:  only a TARGET_INELIGIBLE code moves a wake.  Skipping a chat for the wakes that come after
+#: needs no such proof, since none of them has been anywhere yet.  A day, because this fault lasts
+#: until the chat's app changes;  a wake the chat takes ends it at once.
+SKIPPED_TARGET_SECONDS = {NO_MODEL_SELECTED: 86400}
 # `most-recent` is produced only on a repick, when a routed wake's chat proved ineligible and
 # no rule links the wake to a chat that is left (AFC-977);  an unmatched wake is held instead
 # (AFC-988).  `topic-bound` is a topic the router inferred, so it rides no turn.
@@ -648,7 +656,6 @@ OUTAGE_CODES = frozenset({REGISTRY_UNAVAILABLE, UNCONFIRMED, IN_FLIGHT_MARK_FAIL
 # so a new code reads as unknown until someone adds it here.
 NEVER_RAN = frozenset(
     {
-        NO_MODEL_SELECTED,
         RELEASED,
         "bad-request",
         "bad-session-id",
@@ -3975,8 +3982,9 @@ class Router:
             return set(self._ineligible)
 
     def _remember_ineligible(self, target: Target, code: str) -> None:
-        """Keep a binding a platform refused as never able to take a wake, for
-        INELIGIBLE_MEMORY_SECONDS, so the next unaddressed wake of the seat does not pick it
+        """Keep a binding a platform refused as never able to take a wake, for the code's own time
+        (SKIPPED_TARGET_SECONDS) or INELIGIBLE_MEMORY_SECONDS, so the next unaddressed wake of the
+        seat does not pick it
         and pay a delivery to learn it again.  Bounded:  the oldest entry goes first."""
         with self._cond:
             self._ineligible.pop(_binding_key(target), None)
@@ -3984,7 +3992,7 @@ class Router:
                 del self._ineligible[next(iter(self._ineligible))]
             self._ineligible[_binding_key(target)] = (
                 code,
-                self.clock() + INELIGIBLE_MEMORY_SECONDS,
+                self.clock() + SKIPPED_TARGET_SECONDS.get(code, INELIGIBLE_MEMORY_SECONDS),
             )
 
     def _forget_ineligible(self, target: Target | None) -> None:
@@ -4569,7 +4577,8 @@ class Router:
             # answer stays final, because the delivery may have run and nobody can tell.
             self._retry_outage(entry, result=result, pick=pick)
             return
-        if not (outcome == "refused" and result.code in self.target_ineligible):
+        skipped = outcome == "refused" and result.code in SKIPPED_TARGET_SECONDS
+        if not skipped and not (outcome == "refused" and result.code in self.target_ineligible):
             # The chat answered something else, so it is not remembered as ineligible (AFC-977).
             self._forget_ineligible(pick.target)
         if outcome in ("sent", "completed"):
@@ -4578,8 +4587,10 @@ class Router:
             self._finish(entry, pick, status="delivered", delivered=delivered, result=result)
         elif outcome == "refused":
             delivered = False if result.code in self.never_ran else None
-            if delivered is False and result.code in self.target_ineligible and pick.target:
-                # The chat can never take a wake (AFC-977):  later unaddressed wakes skip it.
+            unable = delivered is False and result.code in self.target_ineligible
+            if (unable or skipped) and pick.target:
+                # The chat can never take a wake (AFC-977), or takes none for now (AFC-1071):
+                # later unaddressed wakes skip it.
                 self._remember_ineligible(pick.target, result.code)
             if delivered is False and self._repick_ineligible_target(entry, pick, wake, result):
                 return
