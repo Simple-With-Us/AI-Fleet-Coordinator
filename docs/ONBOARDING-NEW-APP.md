@@ -119,13 +119,16 @@ before you start;  the new app's own team is created by Jay in Phase 4.
 
 ### Seed a mirror without running full onboarding
 
-When a GitHub repository already exists and the only task is to seed its
-keeper-managed mirror, run the reviewed script in the host's approved integration
-provisioning context. Use the host's existing Code root; it must already exist.
-Run `--dry-run` first to check the destination. For example:
+When the GitHub repository already exists and its app is registered in the host's
+fleet app registry, run the reviewed script in the host's approved integration
+provisioning context. The script reads the registry without changing it and uses
+the app's registered `codeDir`, which can differ from the repo name. It refuses
+unregistered repos and ambiguous rows. Use the host's existing `FLEET_CODE_ROOT`;
+the directory must already exist. Run `--dry-run` first to check the destination.
+On a Mac with Code in the home directory, for example:
 
 ```bash
-CODE_ROOT="$HOME/Code" ./scripts/onboard-new-app.sh --provision-only --repo DealDex --dry-run
+FLEET_CODE_ROOT="$HOME/Code" ./scripts/onboard-new-app.sh --provision-only --repo DealDex --dry-run
 ```
 
 Omit `--dry-run` to seed the checkout on `main` with `origin/main` as its

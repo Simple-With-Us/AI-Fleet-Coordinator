@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -10,27 +11,30 @@ import tempfile
 import unittest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "onboard-new-app.sh"
-ORIGIN = "https://github.com/Simple-With-Us/Example-App.git"
+ORIGIN = "https://github.com/example-org/Example-App.git"
 
 
 class ProvisionOnlyTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
+        self.root = Path(self.tmp.name).resolve()
         self.code = self.root / "Code"
         self.code.mkdir()
         self.bin = self.root / "bin"
         self.bin.mkdir()
         self.repo = self.root / "upstream"
-        self.dest = self.code / "Example-App"
+        self.dest = self.code / "Example-Integration"
+        self.registry = self.root / "fleet-apps.json"
+        self.write_registry([{"repo": "Example-App", "codeDir": self.dest.name}])
         self.log = self.root / "calls"
         self.git_bin = shutil.which("git")
         self.env = dict(
             os.environ,
             HOME=str(self.root),
             CODE_ROOT=str(self.code),
-            FLEET_OWNER="Simple-With-Us",
+            FLEET_OWNER="example-org",
+            FLEET_APPS_JSON=str(self.registry),
             GIT_CONFIG_NOSYSTEM="1",
             GIT_CONFIG_GLOBAL=os.devnull,
             PATH=str(self.bin) + os.pathsep + os.environ["PATH"],
@@ -39,7 +43,8 @@ class ProvisionOnlyTests(unittest.TestCase):
             TEST_GIT=self.git_bin,
             TEST_CALLS=str(self.log),
         )
-        self.env.pop("TEST_DENY_CLONE", None)
+        for name in ("TEST_DENY_CLONE", "FLEET_CODE_ROOT"):
+            self.env.pop(name, None)
         self.git("init", "-q", "-b", "main", str(self.repo))
         (self.repo / "README.md").write_text("Example\n")
         self.git("-C", str(self.repo), "add", "README.md")
@@ -54,8 +59,11 @@ class ProvisionOnlyTests(unittest.TestCase):
             'fi\n'
             'exec "$TEST_GIT" "$@"\n',
         )
-        for name in ("gh", "python3", "cp", "mkdir"):
+        for name in ("gh", "cp", "mkdir"):
             self.install_stub(name, f'#!/bin/bash\nprintf "{name}\\n" >> "$TEST_CALLS"\nexit 90\n')
+
+    def write_registry(self, apps):
+        self.registry.write_text(json.dumps({"owner": "example-org", "apps": apps}))
 
     def install_stub(self, name, text):
         stub = self.bin / name
@@ -81,7 +89,8 @@ class ProvisionOnlyTests(unittest.TestCase):
         self.assertEqual((self.dest / "README.md").read_text(), "Example\n")
         self.assertFalse((self.dest / "LICENSE").exists())
         before = self.dest.stat().st_ino
-        again = self.provision()
+        self.git("-C", str(self.dest), "config", "remote.origin.url", "https://github.com/EXAMPLE-ORG/example-app.git")
+        again = self.provision(repo="example-app")
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertIn("left unchanged", again.stdout)
         self.assertEqual(self.dest.stat().st_ino, before)
@@ -119,3 +128,24 @@ class ProvisionOnlyTests(unittest.TestCase):
         self.assertIn("placement denied", result.stderr)
         self.assertFalse(self.dest.exists())
         self.assertEqual(len(self.log.read_text().splitlines()), 1)
+
+    def test_fleet_code_root_takes_precedence(self):
+        fleet_code = self.root / "FleetCode"
+        fleet_code.mkdir()
+        self.env["FLEET_CODE_ROOT"] = str(fleet_code)
+        result = self.provision()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.dest.exists())
+        self.assertTrue((fleet_code / self.dest.name / ".git").is_dir())
+
+    def test_unregistered_duplicate_and_colliding_apps_do_not_reach_git(self):
+        good = {"repo": "Example-App", "codeDir": self.dest.name}
+        conflict = {"repo": "Other-App", "codeDir": self.dest.name.lower()}
+        for apps in ([], [good, good], [good, conflict], [{**good, "codeDir": "../outside"}]):
+            with self.subTest(apps=apps):
+                self.write_registry(apps)
+                before = self.registry.read_bytes()
+                self.assertEqual(self.provision().returncode, 2)
+                self.assertEqual(self.registry.read_bytes(), before)
+        self.assertFalse(self.log.exists())
+        self.assertFalse(self.dest.exists())

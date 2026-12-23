@@ -78,12 +78,39 @@ if [ "$PROVISION_ONLY" -eq 1 ]; then
     echo 'provision-only: repo creation and registration options are not allowed' >&2
     exit 2
   fi
-  if ! root="$(cd -- "$CODE_ROOT" && pwd -P)"; then
+  if ! root="$(cd -- "${FLEET_CODE_ROOT:-$CODE_ROOT}" && pwd -P)"; then
     echo 'provision-only: the Code root must already exist' >&2
     exit 2
   fi
-  destination="$root/$REPO"
-  origin="https://github.com/$OWNER/$REPO.git"
+  if ! registered="$(python3 -I -B - "$here/scripts" "$OWNER/$REPO" <<'PYREG'
+import re
+import sys
+sys.path.insert(0, sys.argv[1])
+from fleet_lanes.layout import load_registry
+
+requested = sys.argv[2].casefold()
+try:
+    registry = load_registry(include_extras=False)
+except (OSError, ValueError) as exc:
+    sys.exit(f"provision-only: could not read fleet app registry: {exc}")
+matches = [app for app in registry.apps if app.owner_repo.casefold() == requested]
+if len(matches) != 1:
+    sys.exit("provision-only: expected one registered fleet app for the requested repository")
+app = matches[0]
+code_dir = app.integration_dir_name
+if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", code_dir):
+    sys.exit("provision-only: registered Code directory must be a safe single folder name")
+if sum(other.integration_dir_name.casefold() == code_dir.casefold() for other in registry.apps) != 1:
+    sys.exit("provision-only: registered Code directory is shared by multiple apps")
+print(app.owner_repo, code_dir, sep="\t")
+PYREG
+  )"; then
+    exit 2
+  fi
+  IFS=$'\t' read -r registered_repo registered_dir <<< "$registered"
+  destination="$root/$registered_dir"
+  origin="https://github.com/$registered_repo.git"
+  lower_ascii() { LC_ALL=C tr '[:upper:]' '[:lower:]'; }
   if [[ -L "$destination" ]]; then
     printf 'provision-only: refusing symbolic link: %s\n' "$destination" >&2
     exit 2
@@ -100,7 +127,7 @@ if [ "$PROVISION_ONLY" -eq 1 ]; then
   if [ "$occupied" -eq 1 ]; then
     if [[ -d "$destination/.git" && ! -L "$destination/.git" ]] &&
        [[ "$(git -C "$destination" rev-parse --show-toplevel)" == "$destination" ]] &&
-       [[ "$(git -C "$destination" config --local --get remote.origin.url)" == "$origin" ]] &&
+       [[ "$(git -C "$destination" config --local --get remote.origin.url | lower_ascii)" == "$(printf %s "$origin" | lower_ascii)" ]] &&
        [[ "$(git -C "$destination" symbolic-ref -q HEAD)" == refs/heads/main ]] &&
        [[ "$(git -C "$destination" config --local --get branch.main.remote)" == origin ]] &&
        [[ "$(git -C "$destination" config --local --get branch.main.merge)" == refs/heads/main ]]; then
