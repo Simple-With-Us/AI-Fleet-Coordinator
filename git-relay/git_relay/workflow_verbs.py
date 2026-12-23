@@ -49,6 +49,18 @@ class Refused(ValueError):
     """Fixed public refusal; never wraps upstream text."""
 
 
+class ReportNameRefused(Refused):
+    """A check name or status context outside the seat's own App report namespace.
+
+    A marker only:  it carries no value.  The relay's request handler, which
+    holds the authenticated seat, adds the one name that would be accepted (that
+    seat's own App slug plus ``/report``).  The syntax probe that runs first has
+    no seat, so the exception cannot build the name itself, and nothing the
+    caller sent is ever part of the answer."""
+
+    report_name_refusal = True
+
+
 class CeilingDenied(Refused):
     """The seat's App ceiling does not cover the verb's permissions (a 403, not a bad request)."""
 
@@ -4204,7 +4216,7 @@ class WorkflowVerbs(
         if not re.fullmatch(r"swu-[a-z0-9-]+/report", context) or (
             self.seat != "probe" and context != self.seat + "/report"
         ):
-            raise Refused("status context must be own App report namespace")
+            raise ReportNameRefused("status context must be own App report namespace")
         result = self._status_summary(
             self.client._call(
                 "POST",
@@ -4321,7 +4333,7 @@ class WorkflowVerbs(
         if not re.fullmatch(r"swu-[a-z0-9-]+/report", name) or (
             self.seat != "probe" and name != self.seat + "/report"
         ):
-            raise Refused("check name must be own App report namespace")
+            raise ReportNameRefused("check name must be own App report namespace")
         title = self._text(args, "title", 255)
         summary = self._text(args, "summary", 32768)
         status = _enum(args, "status", ("queued", "in_progress", "completed"))

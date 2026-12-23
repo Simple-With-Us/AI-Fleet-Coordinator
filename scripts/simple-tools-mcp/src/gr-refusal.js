@@ -133,7 +133,41 @@ const REFUSAL_BASE_REASONS = Object.freeze([
   "no_app_credential",
   "repository_moved",
   "read_too_large",
+  "check_name_not_own_app",
 ]);
+
+/** The relay's two fixed refusals of a check name or commit-status context
+ * that is not exactly the seat's own App slug plus /report.  Both are the same
+ * caller mistake, so both map to one reason. */
+const REPORT_NAME_ERRORS = new Set([
+  "check name must be own App report namespace",
+  "status context must be own App report namespace",
+]);
+
+/** An own-App report name, strictly:  the only shape a relay `expected_report_name`
+ * may take (the App slug starts swu-, and a refusal field is clipped at 60
+ * characters).  The relay builds it from the authenticated seat alone, never from
+ * the caller's input. */
+export const REPORT_NAME_RE = /^swu-[a-z0-9-]{1,49}\/report$/;
+
+/** The validated expected report name of a relay body, as the one field it may
+ * travel in, or an empty object.  Anything else is dropped, never reflected. */
+export function expectedReportName(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return {};
+  return typeof body.expected_report_name === "string" && REPORT_NAME_RE.test(body.expected_report_name)
+    ? { expected_report_name: body.expected_report_name }
+    : {};
+}
+
+/** Caller-facing text for a refused check name or status context:  ours, built
+ * only from the validated name (the seat's own App slug plus /report), never from
+ * anything the caller sent. */
+export function reportNameText({ expected_report_name: name } = {}) {
+  const must = name
+    ? `The name must be exactly ${name}:  your own GitHub App's slug, which is not always your seat tag, followed by /report.`
+    : "The name must be exactly your own GitHub App's slug followed by /report (swu-<your app>/report), and the slug is not always your seat tag.";
+  return `git-relay refused the check name or commit-status context.  ${must}  Nothing was written.  This is not a missing permission.`;
+}
 
 /** The relay's fixed strings for a renamed or transferred repository (GitHub
  * redirected the slug, OPS-1036) and for a well-formed read answer over the
@@ -262,6 +296,7 @@ export function classifyRelayRefusal(error, githubStatus) {
   if (error === "no_app_credential") return { reason: "no_app_credential" };
   if (error === REPOSITORY_MOVED_ERROR) return { reason: "repository_moved" };
   if (error === READ_TOO_LARGE_ERROR) return { reason: "read_too_large" };
+  if (REPORT_NAME_ERRORS.has(error)) return { reason: "check_name_not_own_app" };
   if (READ_SIZE_ERRORS.has(error)) return { reason: "read_too_large" };
   if (SEAT_RATE_LIMIT_ERRORS.has(error)) return { reason: "seat_rate_limit" };
   if (SEAT_POLICY_ERRORS.has(error) || SEAT_POLICY_PATTERNS.some((re) => re.test(error))) return { reason: "seat_policy" };
@@ -287,6 +322,7 @@ const REASON_TEXT = Object.freeze({
   verifier_unavailable: "git-relay could not ask the credential checker, so this bearer was not confirmed.  Nothing was written.  Try again shortly.",
   no_app_credential: "git-relay authenticated this seat, but its GitHub App id or private key is missing or unusable.  Nothing was written.",
   repository_moved: repositoryMovedText(),
+  check_name_not_own_app: reportNameText(),
   read_too_large: "GitHub's answer to this read is larger than git-relay's read bound.  Ask for less per call:  a smaller per_page, or the paged verb (for example gr_wf_pr_reviews_page, gr_wf_pr_comments_page or gr_wf_compare_commits_page).  One blob: gr_wf_git_blob_get, allow_large_text: true, cap 700 KiB.",
   bad_request_pr_not_issue_target: "The target is a pull request, not an issue.  Use the pull-request tool for it.",
   bad_request_default_branch_protected: "The relay refuses to write the default branch, except wf_file_put and wf_file_delete for an exact path in that seat's default_branch_paths.  Anything else stays on a feature branch and a pull request.",

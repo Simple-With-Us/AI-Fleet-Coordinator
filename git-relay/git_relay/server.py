@@ -69,6 +69,25 @@ _REFUSAL_GITHUB_CODES = frozenset(
     {"graphql_forbidden", "graphql_not_found", "graphql_unprocessable"}
 )
 
+# The one name a refused check or status may carry back:  an own-App slug
+# (policy requires the swu- prefix) plus /report, within the 60 characters the
+# hosted front allows a refusal field.
+_REPORT_NAME = re.compile(r"swu-[a-z0-9-]{1,49}/report")
+
+
+def _with_report_name(payload, exc, seat):
+    """Add the one name a refused check or status would have been accepted under.
+
+    Only the check-name and status-context refusal gets it, and only the
+    authenticated seat's own App slug plus /report, never any caller input.
+    Everything else keeps its flat answer."""
+    if getattr(exc, "report_name_refusal", False):
+        name = f"{seat}/report"
+        if isinstance(seat, str) and _REPORT_NAME.fullmatch(name):
+            payload["expected_report_name"] = name
+    return payload
+
+
 MAX_REQUEST_BYTES = 64 * 1024
 # Only the binary release-asset upload may exceed MAX_REQUEST_BYTES (base64 of 180 KiB).
 MAX_BINARY_REQUEST_BYTES = 256 * 1024
@@ -641,7 +660,7 @@ class Relay:
             except ValueError as exc:
                 outcome = "bad_request"
                 detail = {"reason": str(exc)}
-                return 400, {"error": str(exc)}
+                return 400, _with_report_name({"error": str(exc)}, exc, seat)
             if action != "mint_token" and not self._is_workflow_read(action):
                 # Idempotency gate for non-idempotent writes:  mint_token is exempt
                 # because it returns a credential (a replay could only be served
@@ -793,7 +812,7 @@ class Relay:
                 code = getattr(exc, "code", None)
                 if code in _REFUSAL_GITHUB_CODES:
                     payload["github_code"] = detail["github_code"] = code
-                return 400, payload
+                return 400, _with_report_name(payload, exc, seat)
             except RelayGitHubError as exc:
                 # Audit only allow-listed scalar fields:  an upstream error message
                 # can carry response-body content, so it is never logged.
