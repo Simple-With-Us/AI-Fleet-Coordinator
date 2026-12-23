@@ -8,6 +8,7 @@ from unittest.mock import Mock
 
 from git_relay import handbook_scope as s
 from git_relay.audit import AuditLog
+from git_relay.github_client import RelayGitHubError
 from git_relay.policy import PolicyError, SeatPolicy
 from git_relay.server import Relay
 
@@ -190,6 +191,31 @@ class ScopeTests(unittest.TestCase):
             self.assertEqual(relay.handle("offline", "edit_pr", args)[0], 200)
             relay._dispatch.assert_called_once()
             self.assertTrue(all(call.args[0] == "GET" for call in client._call.call_args_list))
+
+            # Preflight failures have not written anything: auth and rate
+            # metadata survives, and the same intent may retry after recovery.
+            relay._dispatch.reset_mock()
+            args["title"] = "Retry after proof failure"
+            minter.token_for.return_value = (None, 0)
+            status, failure = relay.handle("offline", "edit_pr", args)
+            self.assertEqual(status, 503)
+            self.assertIn("proof_bearer", failure["error"])
+            relay._dispatch.assert_not_called()
+            minter.token_for.return_value = ("offline read handle", 0)
+            original = client._call.side_effect
+            for upstream, expected in ((401, 400), (403, 400), (429, 429), (503, 503)):
+                with self.subTest(upstream=upstream):
+                    client._call.side_effect = RelayGitHubError(upstream, "fixture", retry_after=15)
+                    status, failure = relay.handle("offline", "edit_pr", args)
+                    self.assertEqual(status, expected)
+                    if upstream != 503:
+                        self.assertEqual(failure["github_status"], upstream)
+                    if upstream == 429:
+                        self.assertEqual(failure["retry_after_seconds"], 15)
+                    relay._dispatch.assert_not_called()
+            client._call.side_effect = original
+            self.assertEqual(relay.handle("offline", "edit_pr", args)[0], 200)
+            relay._dispatch.assert_called_once()
 
     def test_provider_kody_request_bound_to_current_head(self):
         body = (

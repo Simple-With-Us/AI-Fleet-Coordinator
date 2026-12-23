@@ -763,7 +763,7 @@ class Relay:
                             {"contents": "read", "pull_requests": "read", "metadata": "read"},
                         )
                         if not proof_bearer:
-                            raise PreReadUnavailable()
+                            raise ServerUnavailable("handbook publisher proof_bearer unavailable")
                         handbook_scope.Proof(
                             lambda path: self.client._call("GET", path, bearer=proof_bearer)
                         ).check(action, canonical)
@@ -772,6 +772,15 @@ class Relay:
                     except RelayGitHubError as exc:
                         if exc.status == 404:
                             raise PolicyDenied(handbook_scope.DENIAL) from None
+                        # Definite auth/rate/redirect refusals already have safe,
+                        # typed responses and release the outcome reservation.
+                        if exc.status in (401, 403, 429) or exc.code in {
+                            "invalid_grant",
+                            "repository_moved",
+                        }:
+                            raise
+                        # No mutation has happened yet, even after a transport
+                        # failure or 5xx. Do not hold the write key as unknown.
                         raise PreReadUnavailable() from None
                 if action == "open_pr" and self.pr_owners is not None:
                     # The creation fence is durable BEFORE the upstream
