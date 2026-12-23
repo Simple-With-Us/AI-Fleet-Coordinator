@@ -49,6 +49,8 @@ import time
 from collections import Counter
 from datetime import UTC, datetime
 
+from simple_tools.identity import canonical_seat
+
 from . import (
     comment_evidence,
     detect,
@@ -155,8 +157,7 @@ def direct_alert_fields(row: dict) -> dict:
     }
 
 
-_SEAT_TAG_RE = re.compile(r"[A-Z0-9][A-Z0-9_-]{0,31}")
-_ANY_CASE_TAG_RE = re.compile(_SEAT_TAG_RE.pattern, re.IGNORECASE | re.ASCII)
+_SEAT_TAG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,31}")
 _SLUG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
 
@@ -183,16 +184,25 @@ def _settings_map(env, name: str, key_re, value_re, skipped) -> dict:
 
 
 def seat_map_from(env, skipped=None) -> dict:
-    """Relay seat slug to router seat tag, in upper case.  A tag has the one shape the platform map's
-    keys have, so every tag kept here can have a platform there."""
-    table = _settings_map(env, "RA_SEAT_MAP_JSON", _SLUG_RE, _ANY_CASE_TAG_RE, skipped)
-    return {key: value.upper() for key, value in table.items()}
+    """Relay seat slug to router seat tag, in the form the registry stores and the router compares
+    (`identity.canonical_seat`:  ROB is MA).  A tag has the one shape the platform map's keys have,
+    so every tag kept here can have a platform there."""
+    table = _settings_map(env, "RA_SEAT_MAP_JSON", _SLUG_RE, _SEAT_TAG_RE, skipped)
+    return {key: canonical_seat(value) for key, value in table.items()}
 
 
 def platform_map_from(env, skipped=None) -> dict:
-    """Router seat tag to registry platform.  A seat whose entry is skipped has no platform, so its
-    alerts are Side-Chats mentions (`platform-not-configured`)."""
-    return _settings_map(env, "RA_PLATFORM_MAP_JSON", _SEAT_TAG_RE, _SLUG_RE, skipped)
+    """Router seat tag, in the same form as `seat_map_from`, to registry platform, in lower case as
+    the registry stores it.  A seat whose entry is skipped has no platform, so its alerts are
+    Side-Chats mentions (`platform-not-configured`).  Two names of one seat keep the first entry,
+    and a second one that names another platform is skipped."""
+    out: dict[str, str] = {}
+    table = _settings_map(env, "RA_PLATFORM_MAP_JSON", _SEAT_TAG_RE, _SLUG_RE, skipped)
+    for key, value in table.items():
+        platform = value.lower()
+        if out.setdefault(canonical_seat(key), platform) != platform and skipped is not None:
+            skipped.append("RA_PLATFORM_MAP_JSON:" + key)
+    return out
 
 
 def load_owner_rows(path: str) -> list[dict]:
@@ -2696,7 +2706,7 @@ def main(argv=None) -> int:
     env = os.environ
     owners_path = str(env.get("RA_OWNERS_PATH") or "").strip()
     state_dir = str(env.get("RA_STATE_DIR") or "").strip()
-    selftest_seat = str(env.get("RA_SELFTEST_SEAT") or "").strip()
+    selftest_seat = canonical_seat(env.get("RA_SELFTEST_SEAT"))
     token = credential(env, "RA_SERVICE_TOKEN", "RA_SERVICE_TOKEN_FILE")
     wake_key = credential(env, "RA_WAKE_KEY", "RA_WAKE_KEY_FILE")
     missing = [

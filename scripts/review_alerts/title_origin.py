@@ -155,6 +155,10 @@ def read_title(title, extra=()):
 
 
 class TitleOriginBinder:
+    """`seat_map` and `platform_map` are as `service.seat_map_from` and `platform_map_from` read them:
+    seats in their canonical form, which is the registry's own, and platforms in lower case.  So one
+    seat form serves the title check, the chat lookup and the origin this returns."""
+
     def __init__(self, registry_call, live_chats, seat_map, platform_map):
         self.registry_call = registry_call
         self.live_chats = live_chats
@@ -181,9 +185,8 @@ class TitleOriginBinder:
         if not isinstance(platform, str) or not platform:
             raise Held("platform-not-configured")
         names, letters, unreadable, words = read_title(title, self._names)
-        # The settings may spell a seat by an older name (ROB for MA), and a title by either.
-        own = I.canonical_seat(seat)
-        if any(I.canonical_seat(n) != own and n.lower() != platform for n in names):
+        # A title may spell its seat by an older name (ROB for MA).
+        if any(I.canonical_seat(n) != seat and n.lower() != platform for n in names):
             raise TitleMiss("title-other-seat")
         if unreadable:
             raise TitleMiss("title-letters-unreadable")

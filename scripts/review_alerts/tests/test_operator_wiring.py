@@ -242,6 +242,11 @@ class Wiring(unittest.TestCase):
                 '{"CLAUDE":"claude"}',
                 ["RA_SEAT_MAP_JSON:codex"],
             ),
+            "gate by an older name": (
+                '{"claude":"CLAUDE","grok":"GROK"}',
+                '{"CLAUDE":"claude","GROK-BUILD":7}',
+                ["RA_PLATFORM_MAP_JSON:GROK-BUILD"],
+            ),
             "gate": (
                 '{"claude":"CLAUDE"}',
                 '{"CLAUDE":7,"CODEX":"codex"}',
@@ -260,7 +265,7 @@ class Wiring(unittest.TestCase):
                     RA_STATE_DIR=d,
                     RA_SERVICE_TOKEN_FILE=str(Path(d) / "service"),
                     RA_WAKE_KEY_FILE=str(Path(d) / "wake"),
-                    RA_SELFTEST_SEAT="CLAUDE",
+                    RA_SELFTEST_SEAT="Grok-Build" if "older" in name else "CLAUDE",
                 )
                 stop, log, seen = threading.Event(), mock.Mock(), []
 
@@ -286,6 +291,7 @@ class Wiring(unittest.TestCase):
                     thread.join(5)
                 self.assertEqual(len(seen), 1, "the service did not run a cycle")
                 self.assertEqual(seen[0].status_snapshot()["skipped_settings"], skipped)
+                self.assertEqual(seen[0].gate_seat, "GROK" if "older" in name else "CLAUDE")
                 log.assert_any_call("review-alert-settings-skipped", entries=skipped)
                 self.assertNotIn("PRIVATE", repr(log.mock_calls))
 
@@ -323,7 +329,7 @@ class Wiring(unittest.TestCase):
                 self.assertEqual(str(caught.exception), "review-service-config-incomplete")
 
     def test_a_seat_tag_the_platform_map_could_not_key_is_skipped(self):
-        for tag, kept in (("a" * 32, True), ("a" * 33, False), ("-A", False), ("grok-build", True)):
+        for tag, kept in (("a" * 32, True), ("a" * 33, False), ("-A", False), ("a_b-c", True)):
             skipped = []
             table = service.seat_map_from({"RA_SEAT_MAP_JSON": json.dumps({"slug": tag})}, skipped)
             self.assertEqual(table, {"slug": tag.upper()} if kept else {}, tag)

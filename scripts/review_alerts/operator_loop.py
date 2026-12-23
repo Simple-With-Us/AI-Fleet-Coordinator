@@ -12,6 +12,8 @@ import os
 import threading
 import time
 
+from simple_tools.identity import canonical_seat
+
 from . import events, github_read, hint_inbox, issue_events, messages, service, wakes
 from .operator_origin_bridge import RegistryOriginBinder
 from .operator_pr_origin import HOLD_REASONS, Held, hold_label
@@ -232,8 +234,13 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
         env.get("RA_ROUTER_URL", "http://127.0.0.1:8794"),
         service.credential_loader(env, "RA_WAKE_KEY", "RA_WAKE_KEY_FILE"),
     )
-    gate = str(env.get("RA_SELFTEST_SEAT") or "")
-    if gate not in platforms and "RA_PLATFORM_MAP_JSON:" + gate not in skipped_settings:
+    gate = canonical_seat(env.get("RA_SELFTEST_SEAT"))
+    skipped_seats = {
+        canonical_seat(entry.partition(":")[2])
+        for entry in skipped_settings
+        if entry.startswith("RA_PLATFORM_MAP_JSON:")
+    }
+    if gate not in platforms and gate not in skipped_seats:
         raise Held("review-service-gate-unconfigured")
     try:
         zulip_fallback = service.zulip_fallback_from(env)

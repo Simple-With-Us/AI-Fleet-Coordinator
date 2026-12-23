@@ -14,7 +14,9 @@ The cycle line and `status.json` count each kind (`binding_kinds`), each mention
 
 A chat holds at most 32 pull requests.  Each cycle frees the ones it read as closed (`slots_freed`).  A chat with no free slot is the hold `binding-limit`.
 
-An entry in `RA_SEAT_MAP_JSON` or `RA_PLATFORM_MAP_JSON` that is not text of the right shape is left out, and every other seat keeps its alerts.  `status.json` lists it by setting and key, never its value (`skipped_settings`), and the start logs one `review-alert-settings-skipped` line.  Until it is fixed, a seat with a bad platform entry gets Side-Chats mentions, and one with a bad seat entry has no known bot, so its alerts wait as `message-pending`.  A setting that is not a JSON object still stops the service from starting.
+An entry in `RA_SEAT_MAP_JSON` or `RA_PLATFORM_MAP_JSON` that is not text of the right shape is left out, and every other seat keeps its alerts.  `status.json` lists it by setting and key, never its value (`skipped_settings`), and the start logs one `review-alert-settings-skipped` line.  Until it is fixed, a seat with a bad platform entry gets Side-Chats mentions, and one with a bad seat entry has no known bot, so its alerts wait as `message-pending`.  A setting that is not a JSON object still stops the service from starting.  The standalone `python -m review_alerts.service` does the same for `RA_SEAT_MAP_JSON`, on standard output as `settings_skipped`;  it binds no chats, so it never reads `RA_PLATFORM_MAP_JSON`.
+
+Both maps may use any published name of a seat, such as ROB for MA (`identity.canonical_seat`).  If two names of one seat give two platforms, the first is kept and the second is listed as skipped.
 
 ## RA_ZULIP_FALLBACK (AFC-976)
 
