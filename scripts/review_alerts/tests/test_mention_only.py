@@ -120,6 +120,48 @@ class MentionOnlySeat(unittest.TestCase):
         self.assertTrue(service.is_mention_only({"seat": "newseat"}, {"claude": "CLAUDE"}))
         self.assertFalse(service.is_mention_only({"seat": "claude"}, {"claude": "CLAUDE"}))
 
+    def test_publisher_relay_slug_mentions_its_own_bot_and_never_wakes(self):
+        from review_alerts import service
+        from simple_tools.identity import seat_tag_for
+
+        gb = dict(user_id=101, email="publisher-grok-bot@example.invalid", is_active=True, is_bot=True)
+        bf = dict(user_id=102, email="bf-publisher-bot@example.invalid", is_active=True, is_bot=True)
+
+        def resolve(origin):
+            client = mock.Mock()
+            client.get.side_effect = [
+                {"subscriptions": [{"stream_id": 3, "subscribers": [101, 102]}]},
+                {"members": [bf, gb]},
+            ]
+            return messages.side_chats_destination(client, origin, seat_tag_for, 3, "+".join)
+
+        for slug in ("swu-gb-publisher", "SWU-GB-PUBLISHER"):
+            with self.subTest(slug=slug), tempfile.TemporaryDirectory() as directory:
+                send = mock.Mock(return_value={"id": 906})
+                poster = messages.OperatorMessages(send, resolve).post
+                svc = self.service(
+                    directory,
+                    wise_owner(seat=slug, ts="2026-11-21T02:00:00Z"),
+                    fixtures.FakeRead(reviews=[fixtures.kody_review(50)]),
+                    poster,
+                )
+                svc.cycle()
+                svc.gh = fixtures.FakeRead(reviews=[fixtures.kody_review(50), fixtures.kody_review(51)])
+                svc.cycle()
+                svc.cycle()
+                send.assert_called_once()
+                post = send.call_args.args[0]
+                self.assertEqual(post["topic"], "OPERATOR+GB-PUBLISHER")
+                self.assertIn("@**GB-PUBLISHER|101**", post["content"])
+                self.assertNotIn("|102**", post["content"])
+                self.assertEqual(svc.router.submitted, [])
+                svc.origin_binder.assert_not_called()
+                self.assertEqual(svc.store.pending(), [])
+
+        # Don't infer identities for neighboring App slugs or change the native seat map.
+        self.assertEqual(service.mention_origin({"seat": "swu-bf-publisher"})["seat"], "SWU-BF-PUBLISHER")
+        self.assertEqual(service.seat_for("swu-gb-publisher", {}), "")
+
     def test_exempt_seats_match_session_ids(self):
         import pathlib
         import re

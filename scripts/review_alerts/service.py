@@ -79,6 +79,10 @@ from .title_origin import TITLE_KINDS, TitleMiss
 #: not a setting:  a seat joins it only through a reviewed change here.
 MENTION_ONLY_SEATS = frozenset({"ECHO", "GROK-BOT", "JET", "JET-CHAT", "MA", "WISE"})
 MENTION_ONLY_PLATFORM = "instinct"
+# Authenticated Relay app slug -> the same principal's published Zulip seat.
+# These explicit aliases are only for the mention destination, not native
+# binding or wake authorization. See git-relay/deploy/seat-policy.json.
+MENTION_SEAT_ALIASES = {"swu-gb-publisher": "GB-PUBLISHER"}
 
 
 #: Binder holds that mean this PR can never get a native wake (permanent, not transient).
@@ -113,8 +117,9 @@ def is_mention_only(owner, seat_map=None) -> bool:
 def mention_origin(owner, seat_map=None) -> dict:
     """The fixed destination envelope for a mention-only seat (no session claim exists)."""
     slug = str(owner["seat"])
+    seat = seat_for(slug, seat_map or {}) or MENTION_SEAT_ALIASES.get(slug.lower(), slug)
     return {
-        "seat": (seat_for(slug, seat_map or {}) or slug).upper(),
+        "seat": seat.upper(),
         "platform": MENTION_ONLY_PLATFORM,
         "verified_host": MENTION_ONLY_PLATFORM,
         "profile_scope": MENTION_ONLY_PLATFORM,
