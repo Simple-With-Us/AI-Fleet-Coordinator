@@ -63,6 +63,14 @@ class ReadWordTests(ReceiptHarness):
         )
         self.assertTrue(W.RECEIPT_LAST_RE.fullmatch("held_for_review"))
 
+    def test_a_registry_outage_reads_as_its_own_word(self) -> None:
+        from simple_tools import wake_router as WR
+
+        self.assertEqual(W.RECEIPT_OUTAGE_CODE, WR.REGISTRY_UNAVAILABLE)
+        body = held_body("w1", waiting_code="registry-unavailable")
+        self.assertEqual(W.receipt_read_word(200, body, None), "registry_unavailable")
+        self.assertTrue(W.RECEIPT_LAST_RE.fullmatch("registry_unavailable"))
+
 
 class RouterHeldTests(ReceiptHarness):
     def held_rows(self, wake_id: str) -> list[dict[str, Any]]:
@@ -153,6 +161,42 @@ class RouterHeldTests(ReceiptHarness):
         now = self.clock.time()
         (entry,) = LR.held_back_view(self.root, "CLAUDE", now=now)["router_held"]
         self.assertEqual(entry["held_seconds"], int(now - began), "the hold's age was reset")
+
+    def test_a_registry_outage_keeps_a_held_wake_held_past_the_deadline_too(self) -> None:
+        # AFC-1077:  after a router restart a held wake answers `registry-unavailable` for a few
+        # minutes, and a read that landed then recorded the wake as released.
+        daemon = self.start(router_seat("CLAUDE", "Claude"), CLAUDE_ROUTINE_URL=self.url())
+        wake_id = self.wake(daemon)
+        held, outage = held_body(wake_id), held_body(wake_id, waiting_code="registry-unavailable")
+        self.answer(wake_id, held)
+        self.pass_at(daemon, 31)
+        began = self.held_rows(wake_id)[0]["ts"]
+        self.answer(wake_id, outage)
+        self.pass_at(daemon, 120)
+        self.assertEqual(LR.status_view(self.root, "CLAUDE", now=self.clock.time())["router_held"]["count"], 1)
+        # The same at the deadline, and at the next slot after it.
+        self.pass_at(daemon, DEADLINE)
+        self.assertEqual(self.outcomes(), [], "an outage at the deadline wrote a held wake unknown")
+        self.pass_at(daemon, W.RECEIPT_EVERY + 1)
+        self.answer(wake_id, held)
+        reads = len(self.receipt_gets())
+        self.pass_at(daemon, W.RECEIPT_EVERY + 1)
+        self.assertEqual(len(self.receipt_gets()), reads + 1, "the held wake lost its 30-minute reads")
+        self.assertEqual([r["router_held"] for r in self.held_rows(wake_id)], [True])
+        now = self.clock.time()
+        (entry,) = LR.held_back_view(self.root, "CLAUDE", now=now)["router_held"]
+        self.assertEqual(entry["held_seconds"], int(now - began), "the hold's age was reset")
+        self.assertEqual(self.outcomes(), [])
+
+    def test_a_registry_outage_on_a_wake_that_was_not_held_starts_no_hold(self) -> None:
+        daemon = self.start(router_seat("CLAUDE", "Claude"), CLAUDE_ROUTINE_URL=self.url())
+        wake_id = self.wake(daemon)
+        self.answer(wake_id, held_body(wake_id, waiting_code="registry-unavailable"))
+        self.pass_at(daemon, 31)
+        self.assertEqual(self.held_rows(wake_id), [])
+        self.pass_at(daemon, DEADLINE)
+        row = self.outcome()
+        self.assertEqual((row["state"], row["receipt_last"]), ("unknown", "registry_unavailable"))
 
     def test_a_hold_past_the_backfill_window_ends_unknown(self) -> None:
         daemon = self.start(router_seat("CLAUDE", "Claude"), CLAUDE_ROUTINE_URL=self.url())
