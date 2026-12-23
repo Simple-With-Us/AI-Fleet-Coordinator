@@ -145,10 +145,12 @@ const REPORT_NAME_ERRORS = new Set([
 ]);
 
 /** An own-App report name, strictly:  the only shape a relay `expected_report_name`
- * may take (the App slug starts swu-, and a refusal field is clipped at 60
- * characters).  The relay builds it from the authenticated seat alone, never from
- * the caller's input. */
-export const REPORT_NAME_RE = /^swu-[a-z0-9-]{1,49}\/report$/;
+ * may take (an App slug is swu- and up to 90 more characters, as the relay accepts).
+ * The relay builds it from the authenticated seat alone, never from the caller's
+ * input.  A refusal field is clipped at 60 characters, so a longer name travels in
+ * the message text only (REPORT_NAME_FIELD_MAX). */
+export const REPORT_NAME_RE = /^swu-[a-z0-9-]{1,90}\/report$/;
+export const REPORT_NAME_FIELD_MAX = 60;
 
 /** The validated expected report name of a relay body, as the one field it may
  * travel in, or an empty object.  Anything else is dropped, never reflected. */
