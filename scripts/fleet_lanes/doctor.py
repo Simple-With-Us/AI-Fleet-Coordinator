@@ -652,6 +652,8 @@ def _xcodegen_generated_plist(root: str | os.PathLike[str], path: str) -> bool:
     nowhere else, and the name alone proves nothing.
     """
     parts = [part for part in path.split("/") if part]
+    if ".." in parts:
+        return False
     base = Path(root)
     for cut in range(len(parts) - 1, -1, -1):
         spec_dir = parts[:cut]
