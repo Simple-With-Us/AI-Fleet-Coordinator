@@ -138,14 +138,34 @@ export function grUpstreamUrl(raw) {
   return url.origin;
 }
 
+/** The delay before the one GR pair re-read:  long enough for a momentary
+ * Infisical rate-limit window to pass, short against a connection wiring
+ * that already awaits several folder prefetches. */
+export const GR_SECRETS_RETRY_DELAY_MS = 1500;
+
 /** The Access service-token pair, resolved from the Worker-only Fleet-OPS
  * folder /gr-front (never /tools:  the relay host reads /tools for its own
  * keys and must never gain this pair);  both absent reads as capability-off,
- * never a throw. */
-export async function resolveGrSecrets(env) {
-  const read = async (name) => (await resolveSecret(env, { name, path: "/gr-front", envName: name, optional: true })).trim();
-  const [accessId, accessSecret] = await Promise.all([read(GR_SECRETS.accessId), read(GR_SECRETS.accessSecret)]);
-  return { accessId, accessSecret };
+ * never a throw.  An empty first resolution is re-read exactly once, after
+ * a short delay and bypassing the negative caches:  a transient Infisical
+ * failure is indistinguishable from absence at this layer - in fallback
+ * mode a failed /gr-front listing or per-name read serves the legacy
+ * binding, which by design never holds this pair, and the negative caches
+ * can hold that answer for a whole isolate (a failed listing for 60
+ * seconds, a remembered 404 for the cache TTL) - so without the re-read
+ * one transient takes every gr tool on the connection down as
+ * not_configured.  A genuinely absent pair answers empty again and stays
+ * capability-off, exactly as before. */
+export async function resolveGrSecrets(env, { retryDelayMs = GR_SECRETS_RETRY_DELAY_MS } = {}) {
+  const read = async (name, options = {}) => (await resolveSecret(env, { name, path: "/gr-front", envName: name, optional: true, ...options })).trim();
+  const resolve = async (options) => {
+    const [accessId, accessSecret] = await Promise.all([read(GR_SECRETS.accessId, options), read(GR_SECRETS.accessSecret, options)]);
+    return { accessId, accessSecret };
+  };
+  const pair = await resolve();
+  if (pair.accessId && pair.accessSecret) return pair;
+  if (retryDelayMs > 0) await new Promise((done) => setTimeout(done, retryDelayMs));
+  return resolve({ bypassNegativeCache: true });
 }
 
 export class GrRelayClient {
