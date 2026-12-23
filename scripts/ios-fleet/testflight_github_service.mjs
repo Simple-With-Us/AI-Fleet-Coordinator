@@ -14,6 +14,23 @@ const refusal = (label = 'other-or-unverified') => {
 // Only errors created by this adapter can carry its fixed diagnostic labels.
 export function serviceGitHubRefusalLabel(error) { return refusalLabels.get(error); }
 export function serviceGitHubReadRevocationFailed(error) { return failedReadRevocations.has(error); }
+const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const positiveId = value => Number.isSafeInteger(value) && value > 0;
+function parseGitHubApp(value) {
+  if (!record(value) || !positiveId(value.id)) throw refusal('app-metadata-invalid');
+  return { id: value.id };
+}
+function parseGitHubInstallation(value) {
+  if (!record(value) || !positiveId(value.app_id) || !record(value.account)
+      || typeof value.account.login !== 'string' || !value.account.login) {
+    throw refusal('installation-metadata-invalid');
+  }
+  const suspendedAt = value.suspended_at;
+  if (suspendedAt !== null && (typeof suspendedAt !== 'string' || !Number.isFinite(Date.parse(suspendedAt)))) {
+    throw refusal('installation-suspension-state-invalid');
+  }
+  return { appId: value.app_id, login: value.account.login, suspendedAt };
+}
 export function makeServiceGitHub({ key = resolveIsolatedTestflightKey, fetchImpl = fetch, now = Date.now, budgetMs = 8 * 60 * 1000 } = {}) {
   const deadline = now() + budgetMs;
   // One resolver promise per run-scoped adapter, including a failed resolution.
@@ -48,14 +65,11 @@ export function makeServiceGitHub({ key = resolveIsolatedTestflightKey, fetchImp
       const unsigned = enc({ alg: 'RS256', typ: 'JWT' }) + '.' + enc({ iat: t - 30, exp: t + 300, iss: APP_ID });
       if (deadline <= now()) throw refusal('service-budget-exhausted');
       const jwt = unsigned + '.' + sign('RSA-SHA256', Buffer.from(unsigned), await runKey()).toString('base64url');
-      const app = await request('/app', jwt, 'GET', undefined, undefined, 'app-metadata-unavailable');
-      if (app?.id !== APP_ID) throw refusal('app-identity-mismatch');
-      const install = await request(`/app/installations/${INSTALLATION_ID}`, jwt, 'GET', undefined, undefined, 'installation-metadata-unavailable');
-      if (install?.app_id !== APP_ID || install.account?.login !== 'Simple-With-Us') throw refusal('installation-identity-mismatch');
-      if (install.suspended_at !== null && (typeof install.suspended_at !== 'string' || !Number.isFinite(Date.parse(install.suspended_at)))) {
-        throw refusal('installation-suspension-state-invalid');
-      }
-      if (install.suspended_at !== null) throw refusal('installation-suspended');
+      const app = parseGitHubApp(await request('/app', jwt, 'GET', undefined, undefined, 'app-metadata-unavailable'));
+      if (app.id !== APP_ID) throw refusal('app-identity-mismatch');
+      const install = parseGitHubInstallation(await request(`/app/installations/${INSTALLATION_ID}`, jwt, 'GET', undefined, undefined, 'installation-metadata-unavailable'));
+      if (install.appId !== APP_ID || install.login !== 'Simple-With-Us') throw refusal('installation-identity-mismatch');
+      if (install.suspendedAt !== null) throw refusal('installation-suspended');
       // The organization chooses the installation's scope. Only the exact
       // repository and permissions proved by this call's token permit its use.
       const permissions = { contents: 'read', metadata: 'read', checks: 'read', actions_variables: 'read', actions: write ? 'write' : 'read' };

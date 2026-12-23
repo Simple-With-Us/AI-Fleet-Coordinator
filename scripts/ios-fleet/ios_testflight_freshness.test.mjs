@@ -1054,6 +1054,34 @@ test("main --app --ship-behind still sees another app's ship in flight", async (
   assert.equal(calls.dispatch.length, 0);
 });
 
+test("narrowed catch-up reports unknown overlap without claiming another ship is running", async () => {
+  const reg = registry({ b: app({ repo: "B" }), other: app({ repo: "O", appleId: "999" }) });
+  const {deps,calls} = fakeDeps({
+    repos: {B: botfleetLike({natives:{ios:{sha:"nat2",date:"2026-10-17T14:15:00Z"}},createdRuns:[]})},
+    builds: {111: [ascBuild(1,"202610100000","1.0.5","2026-10-10T00:05:00Z")]},
+  });
+  const read = deps.gh.bind(deps);
+  deps.gh = async route => {
+    if (route.includes("/O/actions/workflows/")) throw new Error("provider-private-fixture");
+    return read(route);
+  };
+  const out = sink();
+  await main(["--app", "b", "--ship-behind", "--json", "--registry", writeRegistry(reg)], deps, out);
+  const rep = JSON.parse(out.text);
+  assert.deepEqual(rep.apps[0].remedy, {action:"deferred", reason:"fleet overlap check could not clear a new ship (other: github-read-failed)"});
+  assert.equal(calls.dispatch.length, 0);
+  assert.doesNotMatch(out.text,/provider-private-fixture/);
+});
+
+test("reported overlap token cleanup stays a separate no-dispatch reason", async () => {
+  const reg = registry({ b: app({ repo: "B" }) });
+  const {deps,calls} = fakeDeps();
+  const result = behindResult("b", {repo:"B"});
+  await runRemedies([result], {apps:{}}, deps, reg, {now:NOW, overlapBlocks:["other: repository-token-revoke-failed"]});
+  assert.deepEqual(result.remedy, {action:"deferred", reason:"fleet overlap check could not clear a new ship (other: repository-token-revoke-failed)"});
+  assert.equal(calls.dispatch.length, 0);
+});
+
 // ---------------------------------------------------------------------------
 // Review fixes (PR 617)
 // ---------------------------------------------------------------------------

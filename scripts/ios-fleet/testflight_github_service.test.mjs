@@ -7,8 +7,8 @@ const key=generateKeyPairSync('rsa',{modulusLength:2048}).privateKey;
 function world(change={}) {
  const calls=[];const github=makeServiceGitHub({key:()=>key,fetchImpl:async(url,opts)=>{
   const route=new URL(url).pathname;calls.push({route,...opts});let result={ok:true},status=200;
-  if(route==='/app')result={id:APP_ID,...change.app};
-  else if(route===`/app/installations/${INSTALLATION_ID}`){status=change.installFail||200;result={app_id:APP_ID,account:{login:'Simple-With-Us'},repository_selection:'selected',suspended_at:null,...change.install};}
+  if(route==='/app')result=Object.hasOwn(change,'appResponse') ? change.appResponse : {id:APP_ID,...change.app};
+  else if(route===`/app/installations/${INSTALLATION_ID}`){status=change.installFail||200;result=Object.hasOwn(change,'installationResponse') ? change.installationResponse : {app_id:APP_ID,account:{login:'Simple-With-Us'},repository_selection:'selected',suspended_at:null,...change.install};}
   else if(route.endsWith('/access_tokens')){status=change.mintFail||200;let b=JSON.parse(opts.body);result={token:'fixture',expires_at:new Date(Date.now()+60000).toISOString(),permissions:b.permissions,repositories:[{full_name:'Simple-With-Us/Example'}],...change.mint}}
   else if(route==='/installation/token')status=change.revokeFail?500:204;
   else if(change.dataFail)status=change.dataFail;
@@ -195,4 +195,20 @@ for (const [name, dataFail, diagnostic] of [
  assert.equal(report.exitCode,2);
  assert.match(w.calls.at(-2).route,/actions\/workflows\/ship\.yml\/runs$/);
  assert.equal(w.calls.at(-1).method,'DELETE');
+});
+
+for (const [name, change, label, calls] of [
+ ['null app', {appResponse:null}, 'app-metadata-invalid', 1],
+ ['array app', {appResponse:[]}, 'app-metadata-invalid', 1],
+ ['string app ID', {app:{id:String(APP_ID)}}, 'app-metadata-invalid', 1],
+ ['null installation', {installationResponse:null}, 'installation-metadata-invalid', 2],
+ ['array installation', {installationResponse:[]}, 'installation-metadata-invalid', 2],
+ ['non-object account', {install:{account:['fixture-owner']}}, 'installation-metadata-invalid', 2],
+ ['non-string account login', {install:{account:{login:true}}}, 'installation-metadata-invalid', 2],
+]) test(`malformed GitHub ${name} never mints or dispatches`, async () => {
+ const w=world(change);
+ await assert.rejects(()=>w.github('repos/Simple-With-Us/Example/actions/workflows/ios-ship.yml/dispatches',{method:'POST'}),e=>
+   serviceGitHubRefusalLabel(e)===label && e.dispatchOutcome==='not-attempted' && !e.cause);
+ assert.equal(w.calls.length,calls);
+ assert.ok(w.calls.every(c=>c.method==='GET'));
 });
