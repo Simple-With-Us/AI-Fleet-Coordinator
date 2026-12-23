@@ -650,7 +650,9 @@ class Relay:
                         # The prefix itself may not push the field past the
                         # bound _validate_args enforced on the original.
                         raise ValueError("title exceeds the 32 KiB bound")
-                if seat == handbook_scope.SEAT and not handbook_scope.args_allowed(action, canonical):
+                if seat == handbook_scope.SEAT and not handbook_scope.args_allowed(
+                    action, canonical
+                ):
                     raise PolicyDenied(handbook_scope.DENIAL)
                 denial = self.policy.authorize(seat, action, canonical["repo"])
                 if denial:
