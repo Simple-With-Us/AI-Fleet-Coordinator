@@ -66,8 +66,8 @@ const IDENTIFIER_SEGMENT_RE = /[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|[0-9]+/g
 
 /** A strict CamelCase identifier, not a key (OPS-1144):  word segments of at
  * least two letters each, digits as their own segments, at least two word
- * segments and at least two words of three or more letters, covering the
- * whole token.  The same rule as the other copies (secretscan.py,
+ * segments, at least three words of three or more letters, and at most two
+ * digit segments, covering the whole token.  The same rule as the other copies (secretscan.py,
  * patch_secretscan.py and the MCP contract.js), which move in lockstep with
  * this one. */
 function camelIdentifier(token) {
@@ -75,6 +75,7 @@ function camelIdentifier(token) {
   let pos = 0;
   let words = 0;
   let longWords = 0;
+  let digitSegments = 0;
   for (const match of token.matchAll(IDENTIFIER_SEGMENT_RE)) {
     if (match.index !== pos) return false;
     pos += match[0].length;
@@ -82,9 +83,11 @@ function camelIdentifier(token) {
       if (match[0].length < 2) return false;
       words += 1;
       if (match[0].length >= 3) longWords += 1;
+    } else {
+      digitSegments += 1;
     }
   }
-  return pos === token.length && words >= 2 && longWords >= 2;
+  return pos === token.length && words >= 2 && longWords >= 3 && digitSegments <= 2;
 }
 
 function zulipShaped(token) {
