@@ -1579,7 +1579,7 @@ class Daemon:
                 hide=self.hide_values,
             )
         except OPL.CredentialRefused as exc:
-            # The developer-token fetch was refused:  this feature fails
+            # The Operator app configuration was refused:  this feature fails
             # closed, the daemon does not.  The message names a stage and a status.
             self.log.write("linear-comments-error", error=self.scrub(str(exc)))
             self._linear_comments_state = "credential_refused"

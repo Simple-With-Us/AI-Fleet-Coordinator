@@ -154,11 +154,9 @@ Eavesdropper, and it hosts the mirror.
   `scripts/simple_tools/server/listener.toml`, and `apply_live_config.py` adds the section
   to a live volume that lacks it.  The server image copies the whole `simple_tools`
   package, so no Dockerfile change is needed.
-- **Credentials:** the daemon's Linear credential loads through the scoped Infisical
-  service token described in the credential seam below — the developer token is
-  fetched inside `operator_linear.build`, so a daemon reload that leaves the
-  service token unchanged keeps the running engine (and its ledger lock), and a
-  service-token change rebuilds the engine on the same ledger file.
+- **Credentials:** the Operator app credentials load through the existing scoped Infisical
+  service token. An unchanged listener reload keeps the same engine and ledger lock; a
+  changed service token rebuilds the engine on that ledger.
 - **Update policy** (inherited, unchanged):  create immediately on first mention;  edits
   batched to at most one per 10 minutes per comment;  one cycle's writes share a 120 s
   budget so a slow Linear never stalls the listener;  transient failures back off
@@ -167,46 +165,34 @@ Eavesdropper, and it hosts the mirror.
   the topic gives the entry new content;  an uncertain create is reconciled by marker
   before any re-create, at startup and before the next write.
 
-## The credential seam (resolved 2026-11-03)
+## The Operator's app credential
 
-The original design assumed a single baked token (`OPERATOR_LINEAR_TOKEN`, bound to
-the container).  That is superseded by the live layout, verified 2026-11-03:
+The Operator uses its own Linear app to create and edit living comments. A personal key is not
+read or used as a fallback. Linear documents that `comments:create` cannot edit; use the
+`client_credentials` grant (`app` actor) with exactly `read,write`. No admin scope is used.
+See [Linear OAuth](https://linear.app/developers/oauth-2-0-authentication) and
+[app actor authorization](https://linear.app/developers/oauth-actor-authorization).
 
-- **The app exists.**  The relay's dedicated Linear app was renamed to "Operator" by
-  the owner;  it keeps its scopes (`read` + `comments:create`) and its OAuth client
-  pair.  Its pair lives in Infisical, project AI Fleet Coordinator, prod, folder
-  `/linear`, as `LINEAR_OPERATOR_CLIENT_ID` and `LINEAR_OPERATOR_CLIENT_SECRET`
-  (registered in INFISICAL.md).  No seat's credential and not the
-  `/operator-linkifiers` `LINEAR_API_KEY` (that one reads projects for the webhook).
-- **The daemon reaches the key through a service token, never a machine identity.**
-  A scoped read-only Infisical service token, `operator-linear-read`, was minted for
-  exactly prod `/linear` (registry:  SWU Fleet References, "Infisical Service Tokens"
-  row 61).  The daemon resolves it from the file named by `[linear_comments]
-  infisical_token_file` (owner-only permissions, checked;  default
-  `~/workspace/.secrets/operator-linear-service-token`).  The environment is not a
-  source:  the host binds that bootstrap reader in its own protected store, never as a
-  runtime variable (owner ruling, November 22, 2026).
-- **The load, at engine build** (daemon start, and again when the service token
-  changes):  the token is verified against its own Infisical record (read-only, one
-  scope, exactly prod `/linear`, this project — anything wider is refused before a
-  secret is read), and the developer token is fetched from
-  `GET /api/v3/secrets/raw`.  There is no OAuth exchange:  the key is sent to Linear
-  as `Authorization: <key>` with no Bearer prefix.  The key is held in memory only
-  and registered with the daemon's log scrubber at fetch;  a refused load stops
-  this feature, never the daemon.
-- **Superseded (owner ruling, 2026-11-03):**  the mint design above was replaced
-  before enablement.  The app's registered scopes are create-only, so an edit under
-  a minted token fails with "Invalid scope: write required";  the owner ruled the
-  lane writes with his Linear developer token instead — a personal API key with
-  Write permission, stored in the same folder as `LINEAR_OPERATOR_DEVELOPER_TOKEN`.
-  The daemon no longer reads the app's client pair, and no scope change on the app
-  is needed.
-- **Still owed before any live enablement:**  the sandbox proof — create a comment
-  with the developer token, then EDIT it, on the server host.  It is step 1 of the
-  retirement sequence below.  A read-only check from the agent VM on 2026-11-10
-  found the value stored under `LINEAR_OPERATOR_DEVELOPER_TOKEN` is an OAuth-format
-  token that Linear currently refuses (401 in both header forms), so the stored
-  value must be a live personal API key before the proof can pass.
+- Keep `LINEAR_OPERATOR_CLIENT_ID`, `LINEAR_OPERATOR_CLIENT_SECRET`, and
+  `LINEAR_OPERATOR_APP_ACTOR_ID` in AI Fleet Coordinator `prod:/linear`. The last value
+  pins the Operator's workspace-specific Linear viewer UUID. The existing read-only
+  `operator-linear-read` grant is checked against its own project, scope and permissions
+  before the worker reads these three exact names. The grant only comes from the existing
+  owner-only `[linear_comments] infisical_token_file` custody; never from ambient env.
+- The worker mints on demand, pins `viewer.id` and verifies `viewer.app`, and caches the
+  bearer only in memory. It renews before reported expiry, or on a definite auth refusal.
+  A refused read or edit can retry once with fresh auth; a create is never repeated blind.
+  The existing marker reconciliation handles its uncertain result. An unavailable issuer
+  retries with backoff without stopping the listener. Reload after changes to client
+  custody; this mechanism renews access tokens, not OAuth client secrets.
+- Before requesting the wider token in production, check the app's client-credentials
+  setting, and verify that no active writer or other installation depends on its former
+  scope/grant. Linear can revoke old tokens on scope changes or replace an authorization-code
+  installation when client credentials are used. Do not make that change as a read probe.
+  Verify one authorized sandbox create and edit under the pinned app before relying on it.
+- Keep existing topic markers, ledger, and comment IDs. A refused edit can mean the old
+  comment is hidden from the app. Keep the comment ID and report the refusal rather than
+  creating another comment for that topic. Do not approve a rollout based on create alone.
 
 `OPERATOR_ZULIP_EMAIL` (the Operator bot's own address, already bound on the container
 for the Operator voice) is read when present so the engine skips the Operator's own
@@ -214,7 +200,7 @@ posts, as the relay skipped its own.
 
 ## Tests
 
-`scripts/simple_tools/tests/test_operator_linear.py` (63 tests):  mention first
+`scripts/simple_tools/tests/test_operator_linear.py` covers:  mention first
 appearing in the 3rd message produces a comment covering messages 1–3;  one comment per
 (topic, issue) across repeats, two issues in one topic, and one issue in two topics;
 edits in place reflecting the whole thread;  restart recovery from the ledger with no
@@ -234,13 +220,10 @@ page item that is not a message;  the daemon's backfill telling the engine a que
 registered;  silence until the public-stream set loads;  private
 streams never commented;  dry run writes nothing;  the ledger path;  the
 `[linear_comments]` config parsing (including `infisical_token_file`);  the credential
-load with the HTTP fetch faked — the service token's sources (bound variable wins,
-owner-only file, missing file is simply off, group-readable file refused), the scope
-verification (a write-capable token, a wider scope or another project's token is
-refused before any secret is read), the developer-token fetch and its bare-key
-Authorization form, and the daemon's configure step on a stub (engine built from the
-service token, kept across a reload, a stopped engine rebuilt on reload, a refused
-token file logged as this feature's error and nothing built).  The relay's own suite
+load with HTTP faked (owner-only store, exact read-only scope and named values); app
+viewer pin, OAuth scope, expiry and rejection, safe renewal without blind creates, and
+preservation of a refused legacy edit. The daemon configure tests cover unchanged reload,
+engine reconstruction, and refusal logging.  The relay's own suite
 (`test_linear_relay.py`, 181 tests) covers the worker, the whole-topic continuation
 above, and the AFC-821 archive and catch-up, malformed history messages and reads that
 answer no list at all included, and the whole post (the conversion, the bounds and the
@@ -254,10 +237,9 @@ Run only after the fold-in is merged and deployed, in this order — the order i
 safety property:  at no point are both writers live on the same topic, and at no point
 is neither live.
 
-1. **Sandbox proof.**  The developer token exists (seam above);  in the
-   sandbox, create and then EDIT a comment with it.  If the edit is refused, the
-   stored key lacks Write permission — replace the stored key;  do not proceed on a
-   create-only proof.
+1. **Sandbox proof.** Using the reviewed app code and isolated state, create one comment on
+   the authorized sandbox issue, edit that same ID, and independently read back its app
+   author and final body. No real topic or standing comment is a test target.
 2. **Deploy dark.**  Ship the fold-in with `[linear_comments] enabled = false` (the
    sample's default) in the server image;  restart the app;  confirm the daemon is
    healthy and logs no `linear-comments` errors.  The standalone relay keeps running.
@@ -285,11 +267,10 @@ is neither live.
    in place after further posts, and the footer naming the Operator.
 7. **Remove the wiring.**  Only after step 6 verifies:  delete the relay's Zulip bot
    credential env bindings (`ZULIP_RELAY_EMAIL`, `ZULIP_RELAY_API_KEY`) and
-   `LINEAR_RELAY_TOKEN` from the container/Infisical, retire the relay Zulip bot and
-   the relay Linear app in their consoles, archive its ledger file with the closeout
+   `LINEAR_RELAY_TOKEN` from the container/Infisical, retire the relay Zulip bot, and archive its ledger file with the closeout
    note, and remove the standalone `run`/`check` entry point from `linear_relay.py` in
    a follow-up PR (the worker, ledger and client stay:  the Operator hosts them).
-   Record the DONE closeout in the claim topic.
+   Keep the Linear Operator app; it now owns the hosted writer. Record the closeout in the claim topic.
 
 ## Paths
 
