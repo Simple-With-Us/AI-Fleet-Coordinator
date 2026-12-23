@@ -1125,7 +1125,10 @@ export async function evaluateApp(ctx, key, app, now) {
     r.status = "error";
     r.reason = String(err.message || err).slice(0, 300);
     const label = serviceGitHubRefusalLabel(err);
-    if (label) r.githubRefusal = label;
+    if (label) {
+      r.githubRefusal = label;
+      r.reason += ` (${label})`;
+    }
   }
   return r;
 }
@@ -1210,7 +1213,10 @@ export async function runRemedies(results, state, deps, registry, { dryRun = fal
     } catch (err) {
       if (["not-attempted", "rejected"].includes(err.dispatchOutcome)) {
         delete s.remedy;
-        decide("failed", "dedicated service refused before dispatch or GitHub explicitly rejected request");
+        const label = serviceGitHubRefusalLabel(err);
+        const reason = err.dispatchOutcome === "not-attempted"
+          ? "dedicated service refused before dispatch" : "GitHub rejected the dispatch request";
+        decide("failed", label ? `${reason} (${label})` : reason);
       } else {
         decide("dispatch-unknown", "dispatch acceptance unknown; automatic retry held pending reconciliation");
         s.remedy.revocationFailed = err.revocationFailed === true;

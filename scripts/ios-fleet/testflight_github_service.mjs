@@ -19,7 +19,7 @@ export function makeServiceGitHub({ key = resolveIsolatedTestflightKey, fetchImp
   // App/installation and mints/revokes its own repository-scoped token.
   let keyPromise;
   const runKey = () => keyPromise ??= Promise.resolve().then(() => key());
-  async function request(route, auth, method = 'GET', body, onSend) {
+  async function request(route, auth, method = 'GET', body, onSend, failureLabel = 'repository-request-failed') {
     try {
       const remaining = route === '/installation/token' ? 10000 : Math.min(30000, deadline - now());
       if (remaining <= 0) throw refusal();
@@ -30,7 +30,7 @@ export function makeServiceGitHub({ key = resolveIsolatedTestflightKey, fetchImp
       const response = await fetchImpl(API + route, options);
       if (!response.ok) { const e = refusal(); e.notFound = response.status === 404; e.status = response.status; throw e; }
       return response.status === 204 ? null : await response.json();
-    } catch (e) { const safe = refusal(); safe.notFound = e.notFound === true; safe.status = e.status; throw safe; }
+    } catch (e) { const safe = refusal(failureLabel); safe.notFound = e.notFound === true; safe.status = e.status; throw safe; }
   }
   return async function github(route, { method = 'GET', body } = {}) {
     let token, result, failure, revokeFailed = false, dispatchAttempted = false, dispatchAccepted = false;
@@ -46,20 +46,17 @@ export function makeServiceGitHub({ key = resolveIsolatedTestflightKey, fetchImp
       const unsigned = enc({ alg: 'RS256', typ: 'JWT' }) + '.' + enc({ iat: t - 30, exp: t + 300, iss: APP_ID });
       if (deadline <= now()) throw refusal();
       const jwt = unsigned + '.' + sign('RSA-SHA256', Buffer.from(unsigned), await runKey()).toString('base64url');
-      const app = await request('/app', jwt);
-      if (app.id !== APP_ID) throw refusal('app-identity-mismatch');
-      const install = await request(`/app/installations/${INSTALLATION_ID}`, jwt);
-      if (install.app_id !== APP_ID || install.account?.login !== 'Simple-With-Us' || install.suspended_at || install.repository_selection !== 'selected') {
-        const label = install.app_id !== APP_ID || install.account?.login !== 'Simple-With-Us' ? 'installation-identity-mismatch'
-          : install.suspended_at ? 'installation-suspended'
-          : install.repository_selection === 'all' ? 'installation-all-repositories'
-          : 'installation-selection-unverified';
-        throw refusal(label);
-      }
+      const app = await request('/app', jwt, 'GET', undefined, undefined, 'app-metadata-unavailable');
+      if (app?.id !== APP_ID) throw refusal('app-identity-mismatch');
+      const install = await request(`/app/installations/${INSTALLATION_ID}`, jwt, 'GET', undefined, undefined, 'installation-metadata-unavailable');
+      if (install?.app_id !== APP_ID || install.account?.login !== 'Simple-With-Us') throw refusal('installation-identity-mismatch');
+      if (install.suspended_at) throw refusal('installation-suspended');
+      // The organization chooses the installation's scope. Only the exact
+      // repository and permissions proved by this call's token permit its use.
       const permissions = { contents: 'read', metadata: 'read', checks: 'read', actions_variables: 'read', actions: write ? 'write' : 'read' };
-      const minted = await request(`/app/installations/${INSTALLATION_ID}/access_tokens`, jwt, 'POST', { repositories: [m[1]], permissions });
-      token = minted.token;
-      if (typeof token !== 'string' || !token || !Number.isFinite(Date.parse(minted.expires_at)) || Date.parse(minted.expires_at) <= now() || !Array.isArray(minted.repositories) || minted.repositories.length !== 1 || minted.repositories[0].full_name !== `Simple-With-Us/${m[1]}` || Object.entries(minted.permissions || {}).some(([k,v]) => permissions[k] !== v) || Object.entries(permissions).some(([k,v]) => minted.permissions?.[k] !== v)) throw refusal();
+      const minted = await request(`/app/installations/${INSTALLATION_ID}/access_tokens`, jwt, 'POST', { repositories: [m[1]], permissions }, undefined, 'repository-token-request-failed');
+      token = minted?.token;
+      if (typeof token !== 'string' || !token || !Number.isFinite(Date.parse(minted.expires_at)) || Date.parse(minted.expires_at) <= now() || !Array.isArray(minted.repositories) || minted.repositories.length !== 1 || minted.repositories[0]?.full_name !== `Simple-With-Us/${m[1]}` || Object.entries(minted.permissions || {}).some(([k,v]) => permissions[k] !== v) || Object.entries(permissions).some(([k,v]) => minted.permissions?.[k] !== v)) throw refusal('repository-token-scope-unverified');
       result = await request('/' + route, token, method, body, () => { dispatchAttempted = write; });
       dispatchAccepted = write;
     } catch (e) { failure = refusal(serviceGitHubRefusalLabel(e)); failure.notFound = e.notFound === true; failure.status = e.status; }
@@ -69,7 +66,7 @@ export function makeServiceGitHub({ key = resolveIsolatedTestflightKey, fetchImp
       return { dispatchOutcome: dispatchAccepted ? 'accepted' : 'not-attempted', revocationFailed: revokeFailed, ...(Number.isSafeInteger(result?.workflow_run_id) && result.workflow_run_id > 0 ? {runId: result.workflow_run_id} : {}) };
     }
     if (failure) throw failure;
-    if (revokeFailed) throw refusal();
+    if (revokeFailed) throw refusal('repository-token-revoke-failed');
     return result;
   };
 }

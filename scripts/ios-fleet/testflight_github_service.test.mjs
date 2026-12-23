@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import {makeServiceGitHub,serviceGitHubRefusalLabel,APP_ID,INSTALLATION_ID} from './testflight_github_service.mjs';
-import {evaluateApp,makeDeps} from './ios_testflight_freshness.mjs';
+import {evaluateApp,makeDeps,renderTable} from './ios_testflight_freshness.mjs';
 const key=generateKeyPairSync('rsa',{modulusLength:2048}).privateKey;
 function world(change={}) {
  const calls=[];const github=makeServiceGitHub({key:()=>key,fetchImpl:async(url,opts)=>{
   const route=new URL(url).pathname;calls.push({route,...opts});let result={ok:true},status=200;
   if(route==='/app')result={id:APP_ID,...change.app};
-  else if(route===`/app/installations/${INSTALLATION_ID}`)result={app_id:APP_ID,account:{login:'Simple-With-Us'},repository_selection:'selected',suspended_at:null,...change.install};
-  else if(route.endsWith('/access_tokens')){let b=JSON.parse(opts.body);result={token:'fixture',expires_at:new Date(Date.now()+60000).toISOString(),permissions:b.permissions,repositories:[{full_name:'Simple-With-Us/Example'}],...change.mint}}
+  else if(route===`/app/installations/${INSTALLATION_ID}`){status=change.installFail||200;result={app_id:APP_ID,account:{login:'Simple-With-Us'},repository_selection:'selected',suspended_at:null,...change.install};}
+  else if(route.endsWith('/access_tokens')){status=change.mintFail||200;let b=JSON.parse(opts.body);result={token:'fixture',expires_at:new Date(Date.now()+60000).toISOString(),permissions:b.permissions,repositories:[{full_name:'Simple-With-Us/Example'}],...change.mint}}
   else if(route==='/installation/token')status=change.revokeFail?500:204;
   else if(change.dataFail)status=change.dataFail;
   else if(change.dispatchResponse)result=change.dispatchResponse;
@@ -28,7 +28,7 @@ test('dispatch requests only actions write, revokes after execution',async()=>{
  const w=world();await w.github('repos/Simple-With-Us/Example/actions/workflows/ios-ship.yml/dispatches',{method:'POST',body:{ref:'main'}});
  assert.equal(JSON.parse(w.calls[2].body).permissions.actions,'write');assert.equal(w.calls.at(-1).method,'DELETE');
 });
-for(const [name,change] of Object.entries({wrongApp:{app:{id:1}},wrongInstallationApp:{install:{app_id:1}},wrongOwner:{install:{account:{login:'other'}}},allRepos:{install:{repository_selection:'all'}},suspended:{install:{suspended_at:'now'}},wrongRepo:{mint:{repositories:[{full_name:'Simple-With-Us/Other'}]}},broadPermission:{mint:{permissions:{contents:'write'}}},expired:{mint:{expires_at:'2000-01-01T00:00:00Z'}}}))test(name+' refuses data',async()=>{const w=world(change);await assert.rejects(()=>w.github('repos/Simple-With-Us/Example/commits/main'));assert.equal(w.calls.some(c=>c.route.startsWith('/repos/')),false)});
+for(const [name,change] of Object.entries({wrongApp:{app:{id:1}},wrongInstallationApp:{install:{app_id:1}},wrongOwner:{install:{account:{login:'other'}}},suspended:{install:{suspended_at:'now'}},wrongRepo:{mint:{repositories:[{full_name:'Simple-With-Us/Other'}]}},broadPermission:{mint:{permissions:{contents:'write'}}},expired:{mint:{expires_at:'2000-01-01T00:00:00Z'}}}))test(name+' refuses data',async()=>{const w=world(change);await assert.rejects(()=>w.github('repos/Simple-With-Us/Example/commits/main'));assert.equal(w.calls.some(c=>c.route.startsWith('/repos/')),false)});
 test('data failure still revokes without exposing upstream body',async()=>{const w=world({dataFail:503});await assert.rejects(()=>w.github('repos/Simple-With-Us/Example/commits/main'),/dedicated-testflight-service-auth-unavailable/);assert.equal(w.calls.at(-1).route,'/installation/token')});
 test('revoke failure refuses success',async()=>{const w=world({revokeFail:true});await assert.rejects(()=>w.github('repos/Simple-With-Us/Example/commits/main'))});
 test('foreign owner, traversal and unrelated writes refused before mint',async()=>{for(const route of ['repos/Other/Example/commits/main','repos/Simple-With-Us/Example/../Other']){const w=world();await assert.rejects(()=>w.github(route));assert.equal(w.calls.length,0)}const w=world();await assert.rejects(()=>w.github('repos/Simple-With-Us/Example/issues',{method:'POST'}));assert.equal(w.calls.length,0)});
@@ -80,8 +80,7 @@ for (const [label, change, reads] of [
  ['app-identity-mismatch', {app:{id:1}}, 1],
  ['installation-identity-mismatch', {install:{account:{login:'fixture'},repository_selection:'all'}}, 2],
  ['installation-suspended', {install:{suspended_at:'fixture',repository_selection:'all'}}, 2],
- ['installation-all-repositories', {install:{repository_selection:'all'}}, 2],
- ['installation-selection-unverified', {install:{repository_selection:'fixture-provider-value'}}, 2],
+ ['installation-metadata-unavailable', {installFail:503}, 2],
 ]) test(`reports ${label} without additional GitHub traffic`, async () => {
  const w=world(change);
  await assert.rejects(() => w.github(readRoute), e =>
@@ -91,14 +90,41 @@ for (const [label, change, reads] of [
 });
 test('freshness row reports only finite adapter-owned GitHub labels', async () => {
  const app={repo:'Example',appleId:'1',platform:'IOS'};
- const w=world({install:{repository_selection:'all'}});
+ const w=world({install:{repository_selection:'all'},mintFail:403});
  const ctx={registry:{owner:'Simple-With-Us'},asc:async()=>({data:[]}),gh:w.github};
  const report=await evaluateApp(ctx,'demo',app,new Date());
  assert.equal(report.status,'error');
- assert.equal(report.reason,'dedicated-testflight-service-auth-unavailable');
- assert.equal(report.githubRefusal,'installation-all-repositories');
- assert.equal(w.calls.length,2);
- const foreign=Object.assign(new Error('dedicated-testflight-service-auth-unavailable'),{githubRefusal:'installation-all-repositories'});
+ assert.equal(report.reason,'dedicated-testflight-service-auth-unavailable (repository-token-request-failed)');
+ assert.equal(report.githubRefusal,'repository-token-request-failed');
+ assert.match(renderTable({apps:[report],summary:{error:1},exitCode:2,generatedAt:new Date().toISOString()}), /repository-token-request-failed/);
+ assert.equal(w.calls.length,3);
+ const foreign=Object.assign(new Error('dedicated-testflight-service-auth-unavailable'),{githubRefusal:'repository-token-request-failed'});
  const other=await evaluateApp({...ctx,gh:async()=>{throw foreign}},'demo',app,new Date());
  assert.equal(Object.hasOwn(other,'githubRefusal'),false);
+});
+
+for (const selection of ['all','selected',undefined]) test(`installation selection ${selection} does not replace the per-repo proof`, async () => {
+ const w=world({install:{repository_selection:selection}});
+ assert.deepEqual(await w.github(readRoute),{ok:true});
+ assert.deepEqual(JSON.parse(w.calls[2].body),{repositories:['Example'],permissions:{contents:'read',metadata:'read',checks:'read',actions_variables:'read',actions:'read'}});
+ assert.equal(w.calls.at(-1).method,'DELETE');
+});
+for (const [label, change] of [
+ ['repository-token-request-failed', {mintFail:403}],
+ ['repository-token-request-failed', {mintFail:422}],
+ ['repository-token-request-failed', {mintFail:503}],
+ ['repository-token-scope-unverified', {mint:{repositories:[{full_name:'Simple-With-Us/Example'},{full_name:'Simple-With-Us/Other'}]}}],
+ ['repository-token-scope-unverified', {mint:{repositories:undefined}}],
+ ['repository-token-scope-unverified', {mint:{permissions:{contents:'write'}}}],
+].map(([label, change], i) => [`${label} fixture ${i + 1}`, change])) test(label, async () => {
+ const w=world({...change,install:{repository_selection:'all'}});
+ await assert.rejects(() => w.github('repos/Simple-With-Us/Example/actions/workflows/ios-ship.yml/dispatches',{method:'POST'}),e =>
+   e.dispatchOutcome==='not-attempted' && serviceGitHubRefusalLabel(e)===label.split(' ')[0]);
+ assert.ok(!w.calls.some(c => c.route.startsWith('/repos/')));
+ assert.equal(w.calls.some(c => c.route==='/installation/token'),!change.mintFail);
+});
+test('repository endpoint failure names the request stage and revokes',async()=>{
+ const w=world({install:{repository_selection:'all'},dataFail:403});
+ await assert.rejects(()=>w.github(readRoute),e=>serviceGitHubRefusalLabel(e)==='repository-request-failed'&&e.status===403);
+ assert.equal(w.calls.at(-1).method,'DELETE');
 });
