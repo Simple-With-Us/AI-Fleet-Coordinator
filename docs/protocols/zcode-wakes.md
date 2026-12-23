@@ -398,7 +398,7 @@ records the hand-over (`sent`, note `zcode-prompt-persisted:model-auth-login-fai
 is all it records:  read on Dec 23, 2026, the open chat does not run the prompt from there.
 Each such prompt is the child's own turn in the store, closed as an error within a second, and
 the open chat started none of them again in the window that was read (one server chat, 36
-minutes idle).  A closed chat has nothing to run the prompt; what it does with the prompt when
+minutes idle).  A closed chat has nothing to run the prompt; what it does with the prompt when
 it is opened has not been checked.
 
 A fresh sign-in is not the fix.  The owner signed in on the server on Nov 18, 2026, twice, and the mint failed the same way
