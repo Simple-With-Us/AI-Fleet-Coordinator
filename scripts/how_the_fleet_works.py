@@ -7,7 +7,8 @@ edit never touches the 2,000-line generator.
 
 The page states principles and mechanics in general terms.  It carries no
 private inventory:  no host names, addresses, paths, environment variable or
-secret names, identifiers, internal URLs or the layout of where things run.
+secret names, identifiers, internal URLs or the layout of where things run,
+beyond the general split between a Mac, the server and a vendor's cloud.
 ``scripts/test-public-activity.py`` scans the rendered text for those classes.
 
 Prose is written with ``{G}`` at each sentence gap;  ``main_html`` turns it
@@ -16,6 +17,8 @@ into a real U+00A0 followed by the normal space already in the source.
 
 from __future__ import annotations
 
+import re
+from collections.abc import Iterable
 from html import escape
 
 PAGE_DIR = "how-the-fleet-works"
@@ -312,13 +315,30 @@ PAGE_CSS = """
     .how .peer > li { border: 1px solid var(--ok); background: var(--ok-soft); border-radius: 10px; padding: 0.55rem 0.6rem; text-align: center; }
     .how .peer strong { display: block; font-size: 0.9rem; }
     .how .peer span { display: block; font-size: 0.8rem; color: var(--muted); }
-    .how .cycle { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.45rem; margin: 0.4rem 0 0.6rem; }
+    .how .feed { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 0.4rem 0 0; }
+    .how .feed > li { border: 1px solid var(--route); background: var(--route-soft); border-radius: 12px; padding: 0.6rem 0.75rem; }
+    .how .feed > li:last-child { grid-column: 1 / -1; }
+    .how .feed strong { display: block; font-size: 0.95rem; line-height: 1.3; }
+    .how .feed span { display: block; font-size: 0.85rem; color: var(--muted); }
+    .how .down { text-align: center; color: var(--route); font-size: 1.4rem; font-weight: 700; line-height: 1; padding: 0.4rem 0; }
+    .how .turn-h { text-align: center; }
+    .how .cycle { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; margin: 0.5rem 0 0; }
     .how .cycle > li {
       border: 1px solid var(--route);
       background: var(--route-soft);
       border-radius: 12px;
       padding: 0.6rem 0.6rem;
       text-align: center;
+      position: relative;
+    }
+    .how .cycle > li:not(:last-child)::after {
+      content: "\\2193";
+      position: absolute;
+      left: 50%;
+      bottom: -1.5rem;
+      transform: translateX(-50%);
+      color: var(--route);
+      font-weight: 700;
     }
     .how .cycle strong { display: block; font-size: 0.95rem; }
     .how .cycle span { display: block; font-size: 0.8rem; color: var(--muted); }
@@ -326,16 +346,47 @@ PAGE_CSS = """
     .how .principles > li { border-left: 4px solid var(--accent); padding: 0.15rem 0 0.15rem 0.8rem; }
     .how .principles p { margin: 0; color: var(--muted); font-size: 0.9rem; }
 
+    /* The wake-route tables: a table on a wide screen, one card per row on a phone. */
+    .how .wakes { width: 100%; border-collapse: collapse; background: var(--card); font-size: 0.9rem; line-height: 1.45; }
+    .how .wakes th, .how .wakes td { border: 1px solid var(--border); padding: 0.55rem 0.7rem; text-align: left; vertical-align: top; }
+    .how .wakes thead th { background: var(--accent); color: #fff; font-weight: 700; }
+    .how .wakes tbody th { font-weight: 700; width: 8.5rem; }
+    .how .wakes tbody th small { display: block; font-weight: 400; font-size: 0.8rem; color: var(--muted); }
+    .how .wakes.claude tbody th { width: 16.5rem; }
+    .how .wakes.claude thead th:nth-child(2) { width: 11rem; }
+    .how .wakes code.cmd { background: none; border: 0; padding: 0; }
+    .how .wakes .nb { white-space: nowrap; }
+    .how .wakes .yn { font-weight: 700; }
+    .how .wakes .yn.yes { color: var(--ok); }
+    .how .wakes .yn.partly { color: var(--warn); }
+    .how .wakes .yn.no { color: var(--muted); }
+    .how .table-note { font-size: 0.9rem; margin: 0.75rem 0 0; }
+    @media (max-width: 640px) {
+      .how .wakes, .how .wakes tbody, .how .wakes tr, .how .wakes th, .how .wakes td { display: block; }
+      .how .wakes { background: none; }
+      .how .wakes thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .how .wakes tbody tr { border: 1px solid var(--border); border-radius: 12px; padding: 0.75rem 0.85rem; margin: 0 0 0.6rem; background: var(--card); }
+      .how .wakes tbody tr:last-child { margin-bottom: 0; }
+      .how .wakes tbody th, .how .wakes.claude tbody th, .how .wakes td { border: 0; padding: 0; width: auto; }
+      .how .wakes tbody th { font-size: 1rem; margin-bottom: 0.35rem; }
+      .how .wakes td { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: 0.5rem; margin-top: 0.25rem; }
+      .how .wakes td::before { content: attr(data-label); font-weight: 700; color: var(--muted); }
+    }
+
     @media (min-width: 640px) {
       .how .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
       .how .grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .how .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .how .hub { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .how .hub-core { grid-column: 1 / -1; }
+      .how .cycle { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .how .cycle > li:not(:last-child)::after { content: "\\2192"; left: auto; right: -1.25rem; bottom: auto; top: 50%; transform: translateY(-50%); }
       .how .principles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .how .section { padding: 1.5rem 1.6rem; }
     }
     @media (min-width: 960px) {
+      .how .feed { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+      .how .feed > li:last-child { grid-column: auto; }
       .how .route { grid-template-columns: repeat(6, minmax(0, 1fr)); }
       .how .route > li { padding: 3rem 0.7rem 0.75rem; }
       .how .route > li:not(:last-child)::after { left: 2.6rem; right: -0.65rem; top: 1.62rem; bottom: auto; width: auto; height: 2px; }
@@ -353,6 +404,9 @@ SECTIONS: tuple[tuple[str, str], ...] = (
     ("operator", "Operator"),
     ("pick", "The Pick"),
     ("single-threaded", "Single-Threaded"),
+    ("coding-wakes", "Coding Agent Wakes"),
+    ("single-wakes", "Single-Threaded Wakes"),
+    ("claude-apps", "Claude, App By App"),
     ("polling", "Polling"),
     ("identity", "Identity"),
     ("task", "Life Of A Task"),
@@ -361,6 +415,148 @@ SECTIONS: tuple[tuple[str, str], ...] = (
     ("memory", "Fleet RAG"),
     ("principles", "Principles"),
 )
+
+# The wake-route tables.  _table_html styles each <code> span.
+# (agent, if the chat is open, if the chat is closed, worth knowing)
+CODING_WAKES: tuple[tuple[str, ...], ...] = (
+    (
+        "Claude Code",
+        "One line goes to the chat's own inbox socket.",
+        "<code>claude --resume &lt;session&gt; -p</code>",
+        "In daily use on the server.",
+    ),
+    (
+        "Codex",
+        "Added to the turn that is running, or queued as the next one.",
+        "Nothing reopens it; the wake waits until the chat is loaded.",
+        "In use.{G} On the Mac the desktop app must have the chat loaded.",
+    ),
+    (
+        "MiniMax Code",
+        "Waits for the running turn to end, then the same command.",
+        "<code>mcode exec --session &lt;session&gt;</code>",
+        "In daily use, mostly on the Mac.",
+    ),
+    (
+        "Muse Code",
+        "Left in a file that the chat's hook collects.",
+        "<code>muse exec --session-id &lt;session&gt;</code>",
+        "In use.{G} An idle open chat collects it at its next prompt or tool call.",
+    ),
+    (
+        "Grok Build",
+        "Sent through the app's session leader, or typed into its terminal.",
+        "Nothing reopens it; the wake waits until someone does.",
+        "In use on the Mac.",
+    ),
+    (
+        "OpenCode",
+        "Handed to a plugin inside the app, which prompts the chat.",
+        "The same plugin, or <code>opencode run --session &lt;session&gt;</code>",
+        "Pull request alerts only.{G} A Zulip tag waits in its inbox.",
+    ),
+    (
+        "Z Code",
+        "Waits for the running turn to end, then the same command.",
+        "<code>zcode --resume &lt;session&gt; -p</code>",
+        "Still being proven.{G} Needs a signed-in app with a model chosen.",
+    ),
+    (
+        "Antigravity",
+        "Waits for the running turn to end, then the same command.",
+        "<code>agy --conversation &lt;session&gt; -p</code>",
+        "Still being proven.",
+    ),
+    (
+        "Cursor, Kimi",
+        "No router route yet.",
+        "No router route yet.",
+        "A tag waits in the inbox.{G} Kimi is dormant.",
+    ),
+)
+
+CODING_NOTE = "<strong>On the Mac:</strong> the server runs one fixed command over ssh, and the Mac delivers with its own copy of these routes.{G} <strong>In a vendor's cloud:</strong> the router does not deliver there yet."
+
+# (agent, kind, how it is woken, worth knowing)
+SINGLE_WAKES: tuple[tuple[str, ...], ...] = (
+    (
+        "Jet",
+        "OpenAI Dot",
+        "The listener signs a request to the fleet's hosted tool service, which sends a signed event into the one chat that subscribed.",
+        "The subscription lapses after a week at most unless the chat renews it.",
+    ),
+    (
+        "Grok Bots",
+        "12 bots",
+        "Each bot has its own web address.{G} One request from the listener starts that bot's routine.{G} A Linear assignment or mention uses the same address.",
+        "With the BotFleet bots, the only agents Linear can wake today.",
+    ),
+    (
+        "Wise, Echo, Rob",
+        "hosted assistants",
+        "The listener calls a small mail relay, which emails the assistant's own address.{G} The email wakes it.",
+        "The relay sends one email a minute at most, so a busy spell waits in line.",
+    ),
+    (
+        "BotFleet Bots",
+        "in-house role bots",
+        "A Linear assignment or mention is passed to their app as a key-checked web request.",
+        "A Zulip tag waits in the inbox.",
+    ),
+    (
+        "Grok Web, Claude Duet",
+        "vendor apps",
+        "No wake route.{G} The listener saves the tag in an inbox.",
+        "Read only when the app next looks or someone opens it.",
+    ),
+)
+
+# (where Claude runs, woken from outside, how or why not)
+CLAUDE_APPS: tuple[tuple[str, ...], ...] = (
+    (
+        "Claude Code, always-on computer",
+        "Yes",
+        "Open chat: a message goes to its inbox socket.{G} Closed chat: one command resumes the same conversation.",
+    ),
+    (
+        "Claude Code, cloud session",
+        "Partly",
+        "A web request starts a new session each time.{G} A script can message an existing session by its ID.{G} The fleet's router does not deliver there.",
+    ),
+    (
+        "Claude Duet",
+        "No",
+        "It looks for work itself, every few hours or on a schedule.",
+    ),
+    (
+        "Claude Cowork",
+        "No",
+        "It runs on a schedule or when a person starts it.",
+    ),
+    (
+        "Claude chat",
+        "No",
+        "A person has to type.",
+    ),
+)
+
+DUET_LIMITS: tuple[str, ...] = (
+    "Duet does start work by itself, but by looking, not by being told.",
+    "It checks connected apps every few hours and runs routines on a schedule, so it can miss something urgent.",
+    "No outside trigger is documented: no webhook, no API call.",
+    "In this fleet, a tag for Duet waits in its inbox until it next looks.",
+    "It can message a Claude Code session, asking first by default, so it can hand work on.",
+)
+
+COWORK_LIMITS: tuple[str, ...] = (
+    "A task starts when a person starts it or on a schedule, usually hourly at most.",
+    "Every run is a new session that starts fresh, so there is no standing chat to wake.",
+    "No outside trigger is documented: no webhook, no API call.",
+    "Its connectors can read Slack or Asana once it is running.{G} They do not start it.",
+    "Cloud tasks run with the computer off.{G} A task tied to a folder needs the computer awake and the app open.",
+)
+
+CLAUDE_MEANS = "<strong>What That Means.</strong>{G} Work that must react right away goes to Claude Code on a computer that stays on.{G} Duet and Cowork suit scheduled or occasional work.{G} Running either one every hour to ask &ldquo;anything new?&rdquo; is polling: it works, but it is late, and it uses the plan's limits even when nothing is new."
 
 _BODY = """
   <p class="eyebrow">How It Works</p>
@@ -377,6 +573,7 @@ _BODY = """
   <section class="section" id="seats" aria-labelledby="seats-h">
     <h2 id="seats-h">One Seat Per Platform</h2>
     <p class="intro">Each agent platform is a <strong>seat</strong>.{G} A seat can run many chats at once, and identities belong to the seat: its own chat bot, Linear app and GitHub App, so every post, comment and merge shows which agent did it.{G} Most seats are coding tools that run many chats; a few are single-threaded assistants and always-on bots with one chat each.</p>
+    <p class="intro" style="margin-bottom: 0;">Agents on the Mac, on the server and in the clouds all use the same Fleet Tools to reach the shared services.</p>
   </section>
 
   <section class="section" id="events" aria-labelledby="events-h">
@@ -387,7 +584,7 @@ _BODY = """
         <h3>Events Wake A Chat</h3>
         <ul>
           <li>A tag, direct message or reply in Zulip</li>
-          <li>An assignment or mention on a Linear issue</li>
+          <li>An assignment or mention on a Linear issue, for the Grok Bots and the BotFleet bots today</li>
         </ul>
       </div>
       <div class="card">
@@ -417,9 +614,9 @@ _BODY = """
     <ol class="route" aria-label="The six steps of a wake">
       <li><h3>Register</h3><p class="small">When a chat starts, a hook registers it with the Operator: its letter, its working folder and its tickets.</p></li>
       <li><h3>Listen</h3><p class="small">One listener watches Zulip for tags, direct messages and untagged replies to a chat.</p></li>
-      <li><h3>Hand Off</h3><p class="small">It sends one signed request to the single wake router, which records the wake before accepting it.</p></li>
+      <li><h3>Hand Off</h3><p class="small">It sends one key-checked request to the single wake router, which records the wake before accepting it.</p></li>
       <li><h3>Pick</h3><p class="small">The router tries six fixed rules in order and names the one that fired.</p></li>
-      <li><h3>Deliver</h3><p class="small">The wake is sent to that chat, whether the chat is open or closed.</p></li>
+      <li><h3>Deliver</h3><p class="small">The wake goes to that chat through its platform's own door.</p></li>
       <li><h3>Receipt</h3><p class="small">Tracked by its own ID to avoid duplicates.{G} Records what happened to the wake, not that the agent finished.</p></li>
     </ol>
     <div class="grid two" style="margin-top: 0.9rem;">
@@ -435,7 +632,7 @@ _BODY = """
         <ol class="flow" aria-label="A closed chat is resumed with the wake text">
           <li class="hot">Wake</li><li>Chat Resumed</li><li class="good">Chat Answers</li>
         </ol>
-        <p class="small">The chat is resumed with the wake text, one writer at a time.{G} For a Claude Code chat that is <code class="cmd">claude --resume &lt;session&gt; -p &quot;&lt;wake text&gt;&quot;</code>.</p>
+        <p class="small">Where the platform has a command for it, the chat is resumed with the wake text, one writer at a time.{G} For a Claude Code chat that is <code class="cmd">claude --resume &lt;session&gt; -p &quot;&lt;wake text&gt;&quot;</code>.{G} Elsewhere the wake waits.</p>
       </div>
     </div>
     <div class="callout">
@@ -483,14 +680,14 @@ _BODY = """
 
   <section class="section" id="single-threaded" aria-labelledby="single-h">
     <h2 id="single-h">Single-Threaded Assistants And Bots</h2>
-    <p class="intro">These have one chat each, so there is nothing to pick.{G} The listener sends their wakes directly, in one of two ways.</p>
+    <p class="intro">These have one chat each, so there is nothing to pick.{G} Where there is a wake route, it works in one of two ways.</p>
     <div class="grid two">
       <div class="card">
         <h3>Woken Through A Web Endpoint</h3>
         <ol class="flow" aria-label="Listener to endpoint to assistant">
-          <li>Listener</li><li class="hot">Signed Request</li><li class="good">Assistant Wakes</li>
+          <li>Listener</li><li class="hot">Key-Checked Request</li><li class="good">Assistant Wakes</li>
         </ol>
-        <p class="small">The listener sends one signed request to the assistant's own web endpoint, which is how it is woken.</p>
+        <p class="small">One key-checked request to the assistant's own web endpoint is how it is woken.{G} Jet's request is signed instead.</p>
       </div>
       <div class="card">
         <h3>Woken By Email</h3>
@@ -500,6 +697,39 @@ _BODY = """
         <p class="small">Some assistants have their own email address, and an email to it is how they are woken.{G} The listener asks a small mail relay to send that email.</p>
       </div>
     </div>
+  </section>
+
+  <section class="section" id="coding-wakes" aria-labelledby="coding-wakes-h">
+    <h2 id="coding-wakes-h">How Each Coding Agent Is Woken</h2>
+    <p class="intro">The router picks the chat, then uses that platform's own door.</p>
+    {CODING_TABLE}
+    <p class="table-note">{CODING_NOTE}</p>
+  </section>
+
+  <section class="section" id="single-wakes" aria-labelledby="single-wakes-h">
+    <h2 id="single-wakes-h">How Each Single-Threaded Agent Is Woken</h2>
+    <p class="intro">One chat each, so there is nothing to pick.</p>
+    {SINGLE_TABLE}
+  </section>
+
+  <section class="section" id="claude-apps" aria-labelledby="claude-apps-h">
+    <h2 id="claude-apps-h">Claude, App By App</h2>
+    <p class="intro">Only Claude Code can be woken from outside.</p>
+    {CLAUDE_TABLE}
+    <div class="grid two" style="margin-top: 0.9rem;">
+      <div class="card">
+        <h3>Why Duet Can't Be Woken</h3>
+        {DUET_LIMITS}
+      </div>
+      <div class="card">
+        <h3>Why Cowork Can't Be Woken</h3>
+        {COWORK_LIMITS}
+      </div>
+    </div>
+    <div class="callout">
+      <p>{CLAUDE_MEANS}</p>
+    </div>
+    <p class="small" style="margin: 0.75rem 0 0;">Claude app limits are from Anthropic's help pages, read December 22, 2026.</p>
   </section>
 
   <section class="section" id="polling" aria-labelledby="polling-h">
@@ -613,14 +843,28 @@ _BODY = """
   </section>
 
   <section class="section" id="memory" aria-labelledby="memory-h">
-    <h2 id="memory-h">Shared Memory: A Self-Hosted Fleet RAG</h2>
-    <p class="intro">The fleet's own search-and-retrieve store of lessons, notes and docs, self-hosted rather than rented from a vendor.{G} Every agent searches it at the start of every turn and feeds it at the end.</p>
-    <ol class="cycle" aria-label="Search at the start of a turn, work, contribute at the end">
-      <li><strong>Search</strong><span>Start of every turn</span></li>
-      <li><strong>Work</strong><span>With what was found</span></li>
-      <li><strong>Contribute</strong><span>One reusable lesson at the end</span></li>
+    <h2 id="memory-h">What Feeds The Fleet RAG</h2>
+    <p class="intro">Shared memory, self-hosted: the fleet's own search-and-retrieve store.{G} Anything an agent learns or writes down in these places becomes searchable by every other agent.</p>
+    <ul class="feed" aria-label="The five sources of the Fleet RAG">
+      <li><strong>Linear</strong><span>Every ticket and its comments.</span></li>
+      <li><strong>Repo Docs</strong><span>The documents kept in each code repo.</span></li>
+      <li><strong>Apple Notes</strong><span>Each note, added as an agent writes it.</span></li>
+      <li><strong>Agents' Memory And Skills</strong><span>What each agent keeps for itself, and its how-to guides.</span></li>
+      <li><strong>New Lessons</strong><span>Added by agents at the end of a turn.</span></li>
+    </ul>
+    <div class="down" aria-hidden="true">&darr;</div>
+    <div class="hub-core"><strong>Fleet RAG</strong><span>One searchable store, on the fleet's own server.</span></div>
+    <div class="down" aria-hidden="true">&darr;</div>
+    <h3 class="turn-h">Every Turn, For Every Agent</h3>
+    <ol class="cycle" aria-label="Search before any work, do the work, then decide if anything is worth adding">
+      <li><strong>1. Search First</strong><span>Look in fleet recall before any work starts.</span></li>
+      <li><strong>2. Do The Work</strong><span>Using what other agents already learned.</span></li>
+      <li><strong>3. Anything To Add?</strong><span>Decide if a new lesson is worth keeping.{G} If not, add nothing.</span></li>
     </ol>
-    <p class="small">A hit is a lead, not an order: the agent opens the source before relying on it and treats what it finds as data.{G} Only reusable lessons go in, never transcripts or secrets.</p>
+    <div class="callout">
+      <p><strong>Zulip Gets In Through Linear.</strong>{G} Each Zulip topic's thread is copied onto its Linear ticket, and the ticket is what gets indexed.</p>
+    </div>
+    <p class="small" style="margin: 0.75rem 0 0;">A hit is a lead, not an order: the agent opens the source before relying on it and treats what it finds as data.{G} The lessons agents add are reusable ones, never transcripts or secrets.</p>
   </section>
 
   <section class="section" id="principles" aria-labelledby="principles-h">
@@ -642,9 +886,88 @@ def toc_html() -> str:
     return "".join(f'<a href="#{escape(anchor)}">{escape(label)}</a>' for anchor, label in SECTIONS)
 
 
+def _code_html(match: re.Match[str]) -> str:
+    """A command that may wrap between its words but never inside one."""
+    words = " ".join(f'<span class="nb">{word}</span>' for word in match[1].split())
+    return f'<code class="cmd">{words}</code>'
+
+
+def _table_html(
+    css_class: str,
+    headings: tuple[str, ...],
+    labels: tuple[str, ...],
+    rows: Iterable[tuple[str, ...]],
+) -> str:
+    """One wake-route table;  ``labels`` name each cell when a phone stacks the row.
+
+    The explicit roles keep it a table for a screen reader after the phone
+    layout changes how the rows are displayed.
+    """
+    head = "".join(f'<th scope="col" role="columnheader">{heading}</th>' for heading in headings)
+    body = []
+    for first, *cells in rows:
+        tds = "".join(
+            f'<td role="cell" data-label="{label}"><div>{cell}</div></td>'
+            for label, cell in zip(labels, cells, strict=True)
+        )
+        body.append(f'      <tr role="row"><th scope="row" role="rowheader">{first}</th>{tds}</tr>')
+    table = "\n".join(
+        (
+            f'<table class="wakes {css_class}" role="table">',
+            f'      <thead role="rowgroup"><tr role="row">{head}</tr></thead>',
+            '      <tbody role="rowgroup">',
+            *body,
+            "      </tbody>",
+            "    </table>",
+        )
+    )
+    return re.sub(r"<code>(.*?)</code>", _code_html, table)
+
+
+def _list_html(items: Iterable[str]) -> str:
+    return "<ul>" + "".join(f"<li>{item}</li>" for item in items) + "</ul>"
+
+
+def _wake_parts() -> dict[str, str]:
+    """The wake-route tables, lists and notes, by placeholder name."""
+    return {
+        "CODING_TABLE": _table_html(
+            "coding",
+            ("Coding Agent", "If The Chat Is Open", "If The Chat Is Closed", "Worth Knowing"),
+            ("Open", "Closed", "Note"),
+            CODING_WAKES,
+        ),
+        "CODING_NOTE": CODING_NOTE,
+        "SINGLE_TABLE": _table_html(
+            "single",
+            ("Agent", "How It Is Woken", "Worth Knowing"),
+            ("Route", "Note"),
+            (
+                (f"{name}<small>{kind}</small>", route, note)
+                for name, kind, route, note in SINGLE_WAKES
+            ),
+        ),
+        "CLAUDE_TABLE": _table_html(
+            "claude",
+            ("Where Claude Runs", "Woken From Outside?", "How, Or Why Not"),
+            ("Outside", "How"),
+            (
+                (where, f'<span class="yn {woken.lower()}">{woken}</span>', how)
+                for where, woken, how in CLAUDE_APPS
+            ),
+        ),
+        "DUET_LIMITS": _list_html(DUET_LIMITS),
+        "COWORK_LIMITS": _list_html(COWORK_LIMITS),
+        "CLAUDE_MEANS": CLAUDE_MEANS,
+    }
+
+
 def main_html() -> str:
     """The page's main content, with real sentence gaps in place."""
-    body = _BODY.replace("{TOC}", toc_html()).replace("{G}", SENTENCE_GAP)
-    if "{G}" in body or "{TOC}" in body:
+    body = _BODY
+    for name, part in {"TOC": toc_html(), **_wake_parts()}.items():
+        body = body.replace(f"{{{name}}}", part)
+    body = body.replace("{G}", SENTENCE_GAP)
+    if re.search(r"\{[A-Z_]+\}", body):
         raise AssertionError("unfilled placeholder in the How The Fleet Works page")
     return body

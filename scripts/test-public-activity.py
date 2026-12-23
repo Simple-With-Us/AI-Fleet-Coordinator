@@ -1276,6 +1276,9 @@ _KEEP_OUT = {
         re.IGNORECASE,
     ),
 }
+# The wake-route copy names two mechanisms in general words, with no host or address.  Only these
+# exact phrases may carry them;  any other mention still fails the check above.
+_GENERAL_MECHANISMS = ("inbox socket", "one fixed command over ssh")
 _PUBLIC_URL_HOSTS = {
     "jays.services",
     "activity.jays.services",
@@ -1333,12 +1336,15 @@ class HowTheFleetWorksPageTests(unittest.TestCase):
             "Inside The Operator",
             "The Pick: First Rule That Matches Wins",
             "Single-Threaded Assistants And Bots",
+            "How Each Coding Agent Is Woken",
+            "How Each Single-Threaded Agent Is Woken",
+            "Claude, App By App",
             "Polling Is A Backup Only",
             "Session Identity: Every Chat Has A Name",
             "Life Of A Task",
             "Guardrails",
             "Apple Notes: What The Owner Reads",
-            "Shared Memory: A Self-Hosted Fleet RAG",
+            "What Feeds The Fleet RAG",
             "Operating Principles",
         ):
             with self.subTest(heading=heading):
@@ -1352,6 +1358,7 @@ class HowTheFleetWorksPageTests(unittest.TestCase):
             "web endpoint",
             "an email to it is how they are woken",
             "never to keep the poll",
+            "on the Mac, on the server and in the clouds all use the same Fleet Tools",
             "none goes through chat",
             # A receipt records the hand-off, not that the agent finished.
             "not that the agent finished",
@@ -1361,6 +1368,59 @@ class HowTheFleetWorksPageTests(unittest.TestCase):
         for anchor, _label in how_page.SECTIONS:
             self.assertIn(f'id="{anchor}"', self.page)
             self.assertIn(f'href="#{anchor}"', self.page)
+
+    def test_wake_route_tables_carry_every_row(self) -> None:
+        text = _PageText()
+        text.feed(self.page)
+        joined = "".join(text.data)
+        for css_class, rows in (
+            ("coding", how_page.CODING_WAKES),
+            ("single", how_page.SINGLE_WAKES),
+            ("claude", how_page.CLAUDE_APPS),
+        ):
+            with self.subTest(table=css_class):
+                table = self.page.split(f'<table class="wakes {css_class}"', 1)[1]
+                table = table.split("</table>", 1)[0]
+                self.assertEqual(table.count('role="rowheader"'), len(rows))
+                # A phone stacks each row, so every cell carries its own label.
+                self.assertEqual(table.count("<td "), table.count("data-label="))
+                for row in rows:
+                    self.assertIn(f'role="rowheader">{row[0]}<', table)
+        for phrase in (
+            "claude --resume <session> -p",
+            "Why Duet Can't Be Woken",
+            "Why Cowork Can't Be Woken",
+            "What That Means.",
+            "Wise, Echo, Rob",
+            "BotFleet Bots",
+        ):
+            self.assertIn(phrase, joined)
+
+    def test_fleet_rag_names_its_five_sources(self) -> None:
+        feed = self.page.split('<ul class="feed"', 1)[1].split("</ul>", 1)[0]
+        self.assertEqual(
+            re.findall(r"<strong>(.*?)</strong>", feed),
+            ["Linear", "Repo Docs", "Apple Notes", "Agents' Memory And Skills", "New Lessons"],
+        )
+        self.assertIn("<strong>Zulip Gets In Through Linear.</strong>", self.page)
+        # Tickets, docs and notes go in too, so the page never says only lessons do.
+        self.assertNotIn("Only reusable lessons go in", self.page)
+
+    def test_only_linear_and_jet_are_called_signed(self) -> None:
+        # The other requests carry a bearer key, so the page calls them key-checked.
+        text = _PageText()
+        text.feed(self.page)
+        signed = [part for part in text.data if re.search(r"\bsign(?:s|ed)\b(?!-in)", part)]
+        self.assertEqual(
+            [part.split("\u00a0")[-1].strip() for part in signed],
+            [
+                "signed webhooks, checked and deduplicated before any wake.",
+                "Jet's request is signed instead.",
+                "The listener signs a request to the fleet's hosted tool service, "
+                "which sends a signed event into the one chat that subscribed.",
+            ],
+        )
+        self.assertIn("one key-checked request to the single wake router", self.page)
 
     def test_page_is_static_light_and_gapped(self) -> None:
         self.assertNotIn("<script", self.page)
@@ -1378,6 +1438,9 @@ class HowTheFleetWorksPageTests(unittest.TestCase):
         parsed = _PageText()
         parsed.feed(self.page)
         text = "\n".join(parsed.parts)
+        for phrase in _GENERAL_MECHANISMS:
+            self.assertIn(phrase, text)
+            text = text.replace(phrase, "")
         for name, pattern in _KEEP_OUT.items():
             with self.subTest(keep_out=name):
                 self.assertIsNone(pattern.search(text), f"{name}: {pattern.search(text)}")
