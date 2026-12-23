@@ -1574,13 +1574,19 @@ async function checkOtherAppOverlap(ctx, registry, checkedKeys, now, errors) {
       }
       return splitInflight(runs, now.getTime(), Number(registry.inflightMaxHours ?? DEFAULT_INFLIGHT_MAX_HOURS)).live.length ? { live: k } : {};
     } catch (err) {
+      // A ship workflow that does not exist yet is no runs, matching
+      // evaluateApp's missing-workflow contract; it must not block others.
+      if (err?.notFound === true) return {};
       const diagnostic = githubReadRefusals(err) || "github-read-failed";
       return { blocked: `${k}: ${diagnostic}` };
     }
   });
   // Preserve the no-dispatch outcome without claiming that a workflow is live.
   const overlapBlocks = reports.flatMap((item) => item.blocked ? [item.blocked] : []);
-  errors.push(...overlapBlocks);
+  // A generic read failure on an unrelated app only defers a dispatch; it is
+  // not a failure of this run.  Only malformed responses and failed token
+  // cleanup enter run-level errors and the exit code.
+  errors.push(...overlapBlocks.filter((b) => b.endsWith("workflow-runs-response-invalid") || b.includes("repository-token-revoke-failed")));
   return {
     extraInflight: reports.flatMap((item) => item.live ? [item.live] : []),
     overlapBlocks,
