@@ -119,6 +119,18 @@ CREATE TABLE IF NOT EXISTS session_pr_bindings (
     PRIMARY KEY(record_id, repo, number)
 );
 
+-- How a PR binding was made, when it was not a claim (AFC-1078):  `title-letter`,
+-- `title-ticket` or `title-words`.  A binding with no row here came from a claim or from the
+-- seat itself, which outranks every title match.  Its own table, so an older binary still opens
+-- the registry and a registry from before it gains the table when a writer opens it.
+CREATE TABLE IF NOT EXISTS session_pr_binding_sources (
+    record_id TEXT NOT NULL REFERENCES sessions(record_id),
+    repo TEXT NOT NULL,
+    number INTEGER NOT NULL,
+    bound_by TEXT NOT NULL,
+    PRIMARY KEY(record_id, repo, number)
+);
+
 -- Explicitly self-registered GitHub ISSUE associations (existing issues only).  A separate
 -- table from session_pr_bindings:  an issue number is never a PR binding.  No historical
 -- backfill, no creation receipt.  A registry from before it gains the table the next time a
