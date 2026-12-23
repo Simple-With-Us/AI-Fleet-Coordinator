@@ -89,7 +89,7 @@ import {
   GR_UNAVAILABLE_REASON,
   grNotConfiguredMessage,
 } from "./gr-tools.js";
-import { REFUSAL_REASONS, allowlistedGithubDiagnostics, classifyRelayRefusal, githubRefusalStatus, isScanCategory, movedRepository, refusalReasonText, repositoryMovedText, scanCategoryFromError } from "./gr-refusal.js";
+import { REFUSAL_REASONS, allowlistedGithubDiagnostics, classifyRelayRefusal, expectedReportName, githubRefusalStatus, isScanCategory, movedRepository, refusalReasonText, reportNameText, repositoryMovedText, scanCategoryFromError } from "./gr-refusal.js";
 import { TYPED_V1_ACTIONS, TYPED_V1_TOOLS } from "./gr-typed-v1.js";
 import { WF_V1_ACTIONS, WF_V1_TOOLS, parseWfV1Args, boundedWorkflowInput, WF_V1_READ_ACTIONS, workflowInputLimit } from "./gr-workflow-v1.js";
 import {
@@ -1699,6 +1699,10 @@ export class HostedTools {
         // when it is in GRAPHQL_ERROR_CODES below.
         github_code: z.string().max(60).optional(),
         github_status: z.unknown().optional(),
+        // The seat's own App report name on a refused check name or status
+        // context:  read as a bounded string here, trusted only when
+        // expectedReportName accepts its exact shape below.
+        expected_report_name: z.string().max(60).optional(),
       }).safeParse(body);
       if (!refusalShape.success) throw new ToolError("relay_refused", "refused");
       const refusalError = refusalShape.data.error;
@@ -1757,6 +1761,16 @@ export class HostedTools {
         // owner/name travels in the message only, never as a clipped field.
         const fields = { ...moved, ...(moved.moved_to && moved.moved_to.length > 60 ? { moved_to: undefined } : {}) };
         throw new ToolError("relay_refused", repositoryMovedText(moved), { extra: { reason: "repository_moved", ...fields, ...(diagnostics ? { github_diagnostics: diagnostics } : {}) } });
+      }
+      // A refused check name or status context says what to send instead:  the
+      // seat's own App slug plus /report, from the validated field only (the
+      // relay builds it from the authenticated seat), never caller input.  The
+      // name rides as a field too, so a CLI that prints codes shows it.
+      if (classified?.reason === "check_name_not_own_app") {
+        const named = expectedReportName(refusalShape.data);
+        throw new ToolError("relay_refused", reportNameText(named), {
+          extra: { reason: "check_name_not_own_app", ...(named.expected_report_name ? { expected_name: named.expected_report_name } : {}), ...(diagnostics ? { github_diagnostics: diagnostics } : {}) },
+        });
       }
       const extra = {
         ...(classified ? { reason: classified.reason, ...(classified.github_status !== undefined ? { github_status: classified.github_status } : {}) } : {}),
