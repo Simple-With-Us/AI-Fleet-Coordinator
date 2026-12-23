@@ -3585,10 +3585,12 @@ def _remote_write_args(
             f"`{cmd}` is a write:  set SIMPLE_CHAT_REMOTE_WRITES=1 as well as SIMPLE_CHAT_REMOTE=1 "
             "to send it to the hosted server (it is not sent directly instead)"
         )
+    # --no-tag is not refused (OPS-1152):  the remote path never prepends a local tag, and the
+    # hosted composer preserves a complete own-intro header as written, so the flag's meaning -
+    # the text goes out exactly as the seat wrote it - is what a hosted write already does.
     for flag, bad in (
         ("--fleet", "fleet"),
         ("--to-owner", "to_owner"),
-        ("--no-tag", "no_tag"),
         ("--quiet", "quiet"),
         ("--owner", "owner"),
         ("--body-file", "body_file"),
