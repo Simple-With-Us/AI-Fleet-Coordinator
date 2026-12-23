@@ -87,7 +87,12 @@ never trip a row by itself; a link's URL stays in the text, so a credential insi
 caught.  The post itself is relayed as readable Markdown:  its link openers stay escaped and
 never live, and its code spans and fenced blocks keep the sender's own formatting.  The
 Zulip-shaped row also withholds an opaque 32-character id, a cost
-accepted because a Zulip key is the credential most likely to be pasted into Zulip.  A keyword in
+accepted because a Zulip key is the credential most likely to be pasted into Zulip.  One shape is
+exempt (OPS-1144):  a token that parses in full as a strict CamelCase identifier - word segments
+of at least two letters each, at least three words of three or more letters, and at most two
+digit segments - is a name (a Swift test class or file name), not a key, and passes;  a key whose
+letters group into words interleaves digits between them, past the digit bound, and is withheld
+as before.  A keyword in
 plain prose, such as "token refresh", is not a hit.  A field with a hit is withheld whole: it shows as "(withheld: it
 looked like it carried a credential)", and the log names only the message id and the field.  Neither
 the comment nor the log says which row matched, so a reader cannot tell from Linear why one id was
