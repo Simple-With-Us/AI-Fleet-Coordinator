@@ -22,9 +22,9 @@ export function makeServiceGitHub({ key = resolveIsolatedTestflightKey, fetchImp
   let keyPromise;
   const runKey = () => keyPromise ??= Promise.resolve().then(() => key());
   async function request(route, auth, method = 'GET', body, onSend, failureLabel = 'repository-request-failed') {
+    const remaining = route === '/installation/token' ? 10000 : Math.min(30000, deadline - now());
+    if (remaining <= 0) throw refusal('service-budget-exhausted');
     try {
-      const remaining = route === '/installation/token' ? 10000 : Math.min(30000, deadline - now());
-      if (remaining <= 0) throw refusal();
       const options = { method, redirect: 'error', signal: AbortSignal.timeout(Math.max(1, Math.floor(remaining))),
         headers: { Authorization: `Bearer ${auth}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2026-03-10', 'User-Agent': 'swu-testflight-automation', 'Content-Type': 'application/json' },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) };
@@ -46,13 +46,16 @@ export function makeServiceGitHub({ key = resolveIsolatedTestflightKey, fetchImp
       if (write && (method !== 'POST' || !/^repos\/Simple-With-Us\/[A-Za-z0-9_.-]+\/actions\/workflows\/[A-Za-z0-9_.-]+\/dispatches$/.test(route))) throw refusal();
       const t = Math.floor(now() / 1000), enc = v => Buffer.from(JSON.stringify(v)).toString('base64url');
       const unsigned = enc({ alg: 'RS256', typ: 'JWT' }) + '.' + enc({ iat: t - 30, exp: t + 300, iss: APP_ID });
-      if (deadline <= now()) throw refusal();
+      if (deadline <= now()) throw refusal('service-budget-exhausted');
       const jwt = unsigned + '.' + sign('RSA-SHA256', Buffer.from(unsigned), await runKey()).toString('base64url');
       const app = await request('/app', jwt, 'GET', undefined, undefined, 'app-metadata-unavailable');
       if (app?.id !== APP_ID) throw refusal('app-identity-mismatch');
       const install = await request(`/app/installations/${INSTALLATION_ID}`, jwt, 'GET', undefined, undefined, 'installation-metadata-unavailable');
       if (install?.app_id !== APP_ID || install.account?.login !== 'Simple-With-Us') throw refusal('installation-identity-mismatch');
-      if (install.suspended_at) throw refusal('installation-suspended');
+      if (install.suspended_at !== null && (typeof install.suspended_at !== 'string' || !Number.isFinite(Date.parse(install.suspended_at)))) {
+        throw refusal('installation-suspension-state-invalid');
+      }
+      if (install.suspended_at !== null) throw refusal('installation-suspended');
       // The organization chooses the installation's scope. Only the exact
       // repository and permissions proved by this call's token permit its use.
       const permissions = { contents: 'read', metadata: 'read', checks: 'read', actions_variables: 'read', actions: write ? 'write' : 'read' };

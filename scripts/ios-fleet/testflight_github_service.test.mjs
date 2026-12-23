@@ -47,7 +47,7 @@ test('consumer deadline prevents dispatch network before POST',async()=>{let t=0
 test('consumer preflight refusal marks definitely not-attempted',async()=>{let n=0;const d=makeDeps({}, {serviceGitHub:async()=>n++});await assert.rejects(()=>d.ghDispatch('Simple-With-Us/Example','ios-ship.yml','other',{}),e=>e.dispatchOutcome==='not-attempted');assert.equal(n,0);});
 
 test('consumer explicitly requests dispatch run details',async()=>{let got;const d=makeDeps({}, {serviceGitHub:async(...a)=>{got=a}});await d.ghDispatch('Simple-With-Us/Example','ios-ship.yml','main',{});assert.equal(got[1].body.return_run_details,true);});
-test('deadline before POST fetch is definitely not-attempted',async()=>{let t=0,posts=0;const g=makeServiceGitHub({key:()=>key,now:()=>t,budgetMs:100,fetchImpl:async(url,opts)=>{const r=new URL(url).pathname;let j={};if(r==='/app')j={id:APP_ID};else if(r.includes('/access_tokens')){j={token:'synthetic',expires_at:new Date(100000).toISOString(),permissions:JSON.parse(opts.body).permissions,repositories:[{full_name:'Simple-With-Us/Example'}]};t=101}else if(r.includes('/app/installations/'))j={app_id:APP_ID,account:{login:'Simple-With-Us'},repository_selection:'selected',suspended_at:null};if(r.endsWith('/dispatches'))posts++;return {ok:true,status:r==='/installation/token'?204:200,json:async()=>j}}});await assert.rejects(()=>g('repos/Simple-With-Us/Example/actions/workflows/ios-ship.yml/dispatches',{method:'POST',body:{ref:'main',return_run_details:true}}),e=>e.dispatchOutcome==='not-attempted');assert.equal(posts,0);});
+test('deadline before POST fetch is definitely not-attempted',async()=>{let t=0,posts=0;const g=makeServiceGitHub({key:()=>key,now:()=>t,budgetMs:100,fetchImpl:async(url,opts)=>{const r=new URL(url).pathname;let j={};if(r==='/app')j={id:APP_ID};else if(r.includes('/access_tokens')){j={token:'synthetic',expires_at:new Date(100000).toISOString(),permissions:JSON.parse(opts.body).permissions,repositories:[{full_name:'Simple-With-Us/Example'}]};t=101}else if(r.includes('/app/installations/'))j={app_id:APP_ID,account:{login:'Simple-With-Us'},repository_selection:'selected',suspended_at:null};if(r.endsWith('/dispatches'))posts++;return {ok:true,status:r==='/installation/token'?204:200,json:async()=>j}}});await assert.rejects(()=>g('repos/Simple-With-Us/Example/actions/workflows/ios-ship.yml/dispatches',{method:'POST',body:{ref:'main',return_run_details:true}}),e=>e.dispatchOutcome==='not-attempted'&&serviceGitHubRefusalLabel(e)==='service-budget-exhausted');assert.equal(posts,0);});
 
 test('run-scoped key resolution is once even across concurrent calls',async()=>{
  let keys=0,mints=0,revokes=0;
@@ -79,7 +79,7 @@ const readRoute = 'repos/Simple-With-Us/Example/commits/main';
 for (const [label, change, reads] of [
  ['app-identity-mismatch', {app:{id:1}}, 1],
  ['installation-identity-mismatch', {install:{account:{login:'fixture'},repository_selection:'all'}}, 2],
- ['installation-suspended', {install:{suspended_at:'fixture',repository_selection:'all'}}, 2],
+ ['installation-suspended', {install:{suspended_at:'2026-08-07T18:15:00Z',repository_selection:'all'}}, 2],
  ['installation-metadata-unavailable', {installFail:503}, 2],
 ]) test(`reports ${label} without additional GitHub traffic`, async () => {
  const w=world(change);
@@ -156,4 +156,25 @@ test('cleanup failure prevents treating a GitHub 404 as an ordinary missing opti
  await assert.rejects(()=>failed.github(readRoute),e=>e.status===404 && e.notFound===false && serviceGitHubRefusalLabel(e)==='repository-request-failed');
  const ordinary = world({dataFail:404});
  await assert.rejects(()=>ordinary.github(readRoute),e=>e.status===404 && e.notFound===true);
+});
+
+for (const suspended_at of [undefined, false, 0, '', 'not a GitHub timestamp']) {
+ test(`malformed ${String(suspended_at)} suspension state stops before mint`,async()=>{
+  const w = world({install:{suspended_at}});
+  await assert.rejects(()=>w.github(readRoute), e=>serviceGitHubRefusalLabel(e)==='installation-suspension-state-invalid');
+  assert.deepEqual(w.calls.map(c=>c.route), ['/app', `/app/installations/${INSTALLATION_ID}`]);
+ });
+}
+
+test('budget exhausted before token issuance does not call or blame GitHub mint',async()=>{
+ let tick = 0;
+ const sent = [];
+ const github = makeServiceGitHub({key:()=>key,now:()=>tick,budgetMs:100,fetchImpl:async(url)=>{
+  const route = new URL(url).pathname; sent.push(route);
+  const json = route === '/app' ? {id:APP_ID} : {app_id:APP_ID,account:{login:'Simple-With-Us'},suspended_at:null};
+  if (route !== '/app') tick = 101;
+  return {status:200,ok:true,json:async()=>json};
+ }});
+ await assert.rejects(()=>github(readRoute),e=>serviceGitHubRefusalLabel(e)==='service-budget-exhausted');
+ assert.deepEqual(sent,['/app',`/app/installations/${INSTALLATION_ID}`]);
 });
