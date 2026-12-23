@@ -26,7 +26,7 @@ for (const viewport of viewports) {
     expect(serveErrors(page)).toEqual([]);
   });
 
-  test(`how the fleet works page has no serious a11y violations ${viewport.width}`, async ({ page }) => {
+  test(`fleet operations page has no serious a11y violations ${viewport.width}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await serveRepo(page);
     await page.goto(HOW_FIXTURE_PATH);

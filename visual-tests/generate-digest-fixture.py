@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate the pinned visual fixtures:  synthetic public activity and the static How The Fleet Works page."""
+"""Regenerate the pinned visual fixtures:  synthetic public activity and the static Fleet Operations page."""
 
 import importlib.util
 import sys
@@ -71,4 +71,4 @@ def offline(page: str) -> str:
 
 fixtures = ROOT / "visual-tests/tests/fixtures"
 (fixtures / "digest-2day.html").write_text(offline(rendered))
-(fixtures / "how-the-fleet-works.html").write_text(offline(digest.build_how_page_html()))
+(fixtures / "fleet-operations.html").write_text(offline(digest.build_how_page_html()))

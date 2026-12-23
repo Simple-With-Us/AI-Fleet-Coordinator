@@ -296,6 +296,7 @@ class PublicActivityTests(unittest.TestCase):
             "calendar/agent-activity.ics",
             "site/calendar/daily-digest.ics",
             "site/calendar/agent-activity.ics",
+            "site/fleet-operations/index.html",
             "site/how-the-fleet-works/index.html",
         )
         with tempfile.TemporaryDirectory() as tmp:
@@ -467,7 +468,15 @@ class PublicActivityTests(unittest.TestCase):
         )
         self.assertIn('<details class="site-menu">', rendered)
         self.assertIn('href="#activity-main"', rendered)
-        self.assertIn('aria-label="Activity downloads"', rendered)
+        row = rendered.split('<nav class="links"', 1)[1].split("</nav>", 1)[0]
+        self.assertEqual(
+            re.findall(r'<a href="([^"]+)">([^<]+)</a>', row)[:3],
+            [
+                ("fleet-operations/", "Fleet Operations"),
+                ("https://github.com/Simple-With-Us", "Code On GitHub"),
+                ("https://simplewithus.com/", "Simple With Us"),
+            ],
+        )
         self.assertIn(">Markdown</a>", rendered)
         self.assertIn(">ICS - daily</a>", rendered)
         self.assertIn(">ICS - per commit</a>", rendered)
@@ -1284,10 +1293,13 @@ _PUBLIC_URL_HOSTS = {
     "activity.jays.services",
     "fonts.googleapis.com",
     "fonts.gstatic.com",
+    "github.com",
+    "simplewithus.com",
+    "simple-with-us.github.io",
 }
 
 
-class HowTheFleetWorksPageTests(unittest.TestCase):
+class FleetOperationsPageTests(unittest.TestCase):
     def setUp(self) -> None:
         self.page = digest.build_how_page_html()
         self.activity = digest.build_html(
@@ -1323,14 +1335,86 @@ class HowTheFleetWorksPageTests(unittest.TestCase):
         for filename in re.findall(r'(?:src|href)="\.\./agent-logos/([^"<>]+)"', self.page):
             self.assertTrue((digest.LOGO_DIR / filename).is_file(), filename)
 
+    def test_both_pages_share_one_menu(self) -> None:
+        expected = [
+            ("https://jays.services/", "Home"),
+            ("https://jays.services/#about", "About"),
+            ("https://jays.services/#work", "Work"),
+            ("https://jays.services/#apps", "Apps"),
+            ("https://activity.jays.services/", "Activity"),
+            (
+                "https://simple-with-us.github.io/AI-Fleet-Coordinator/fleet-operations/",
+                "Fleet Operations",
+            ),
+            ("https://github.com/Simple-With-Us", "GitHub"),
+            ("https://simplewithus.com/", "Simple With Us"),
+        ]
+        for page, current in ((self.activity, "Activity"), (self.page, "Fleet Operations")):
+            menus = re.findall(r'<nav class="site-nav[^>]*>(.*?)</nav>', page, re.DOTALL)
+            self.assertEqual(len(menus), 2, "one menu for wide screens, one under the Menu button")
+            for menu in menus:
+                with self.subTest(current=current):
+                    links = re.findall(r'<a href="([^"]+)"([^>]*)>(.*?)</a>', menu)
+                    named = [(href, re.sub(r"<[^>]+>", "", label)) for href, _, label in links]
+                    self.assertEqual(named, expected)
+                    marked = [
+                        name
+                        for (_, name), link in zip(named, links, strict=True)
+                        if "aria-current" in link[1]
+                    ]
+                    self.assertEqual(marked, [current])
+                    ours, others = menu.split(
+                        '<span class="nav-divider" aria-hidden="true"></span>'
+                    )
+                    self.assertNotIn("<svg", ours)
+                    self.assertEqual(others.count('rel="noopener"'), 2)
+                    self.assertNotIn("target=", others)
+                    # The mark and both arrows are drawings that a screen reader skips.
+                    self.assertEqual(others.count("<svg"), 3)
+                    self.assertEqual(others.count('aria-hidden="true"'), 3)
+
+    def test_page_says_where_to_go_next(self) -> None:
+        row = self.page.split('<nav class="links"', 1)[1].split("</nav>", 1)[0]
+        self.assertEqual(
+            re.findall(r'<a href="([^"]+)">([^<]+)</a>', row),
+            [
+                ("https://github.com/Simple-With-Us/AI-Fleet-Coordinator", "Code On GitHub"),
+                (
+                    "https://simplewithus.com/ai-fleet-coordinator/",
+                    "AI Fleet Coordinator On Simple With Us",
+                ),
+                ("../", "Activity Log"),
+            ],
+        )
+
+    def test_old_address_forwards_and_keeps_the_section(self) -> None:
+        moved = digest.build_moved_page_html()
+        self.assertIn(
+            'location.replace("../fleet-operations/" + location.search + location.hash);', moved
+        )
+        # Only without a script:  a refresh that ran too could win and drop the #section.
+        self.assertIn(
+            '<noscript><meta http-equiv="refresh" content="0; url=../fleet-operations/" /></noscript>',
+            moved,
+        )
+        self.assertEqual(moved.count("http-equiv"), 1)
+        self.assertIn('<a href="../fleet-operations/">Fleet Operations</a>', moved)
+        self.assertIn(
+            '<link rel="canonical" '
+            'href="https://simple-with-us.github.io/AI-Fleet-Coordinator/fleet-operations/" />',
+            moved,
+        )
+
     def test_activity_footer_links_to_the_page(self) -> None:
         footer = self.activity.split("<footer>", 1)[1].split("</footer>", 1)[0]
-        self.assertIn('<a href="how-the-fleet-works/">How The Fleet Works</a>', footer)
+        self.assertIn('<a href="fleet-operations/">Fleet Operations</a>', footer)
         self.assertIn('<a href="./" aria-current="page">Activity</a>', footer)
 
     def test_page_carries_the_key_sections(self) -> None:
+        self.assertIn("<title>Fleet Operations | Jay Wedgeworth</title>", self.page)
+        self.assertNotIn("How The Fleet Works", self.page + self.activity)
         for heading in (
-            "How The Fleet Works",
+            "Fleet Operations",
             "Events Start The Work, Not Timers",
             "How A Wake Travels",
             "Inside The Operator",

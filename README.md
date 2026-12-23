@@ -7,7 +7,7 @@
 
 AI Fleet Coordinator (AFC) helps coding agents share work without stepping on each other: isolate task lanes, coordinate reviews, and inspect configuration across Mac and Linux.  This repository also contains **[Muster](muster/README.md)**, the native macOS app for fleet administration.
 
-[Website](https://simplewithus.com/ai-fleet-coordinator/) · [How The Fleet Works](https://simple-with-us.github.io/AI-Fleet-Coordinator/how-the-fleet-works/) · [Muster](https://simplewithus.com/muster/) · [Activity Feed](https://simple-with-us.github.io/AI-Fleet-Coordinator/)
+[Website](https://simplewithus.com/ai-fleet-coordinator/) · [Fleet Operations](https://simple-with-us.github.io/AI-Fleet-Coordinator/fleet-operations/) · [Muster](https://simplewithus.com/muster/) · [Activity Feed](https://simple-with-us.github.io/AI-Fleet-Coordinator/)
 
 **On This Page**
 
@@ -20,7 +20,7 @@ A fleet of AI coding agents works for one owner.  Plain code listens, routes an
 
 <p><img src="docs/how-the-fleet-works/fleet-map.svg" width="760" alt="Map of the fleet. The owner tags, assigns and reads. A Mac laptop holds Apple Notes and agent chats. A Linux server runs the Operator, agent chats and the always-on bots. Vendor clouds run agent chats, each in its vendor's own VM. Agents in all three places use Fleet Tools to reach Linear, GitHub, Zulip, Infisical, Notes and Recall. The wake path runs from Zulip to the listener, then to the wake router, which wakes a chat on the server directly and a chat on the Mac over ssh."></p>
 
-This page is the technical version.  The [Simple With Us website](https://simplewithus.com/ai-fleet-coordinator/) has a shorter, friendlier one, and [How The Fleet Works](https://simple-with-us.github.io/AI-Fleet-Coordinator/how-the-fleet-works/) has the illustrated one, which also covers [session names](https://simple-with-us.github.io/AI-Fleet-Coordinator/how-the-fleet-works/#identity), [the life of a task](https://simple-with-us.github.io/AI-Fleet-Coordinator/how-the-fleet-works/#task) and [why polling is a backup only](https://simple-with-us.github.io/AI-Fleet-Coordinator/how-the-fleet-works/#polling).
+This page is the technical version.  The [Simple With Us website](https://simplewithus.com/ai-fleet-coordinator/) has a shorter, friendlier one, and [Fleet Operations](https://simple-with-us.github.io/AI-Fleet-Coordinator/fleet-operations/) has the illustrated one, which also covers [session names](https://simple-with-us.github.io/AI-Fleet-Coordinator/fleet-operations/#identity), [the life of a task](https://simple-with-us.github.io/AI-Fleet-Coordinator/fleet-operations/#task) and [why polling is a backup only](https://simple-with-us.github.io/AI-Fleet-Coordinator/fleet-operations/#polling).
 
 ## How A Wake Travels
 

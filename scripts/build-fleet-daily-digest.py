@@ -1405,7 +1405,7 @@ def build_markdown(days: list[DayBucket], generated: datetime, tz: ZoneInfo, bas
     return "\n".join(lines).rstrip() + "\n"
 
 
-# The Activity page and the How The Fleet Works page share one shell:  these
+# The Activity page and the Fleet Operations page share one shell:  these
 # head links, this CSS, this header and the footer's page links.  A page one
 # folder down passes root="../" so its favicon resolves.
 SITE_SHARED_CSS = """    :root {
@@ -1458,6 +1458,7 @@ SITE_SHARED_CSS = """    :root {
       line-height: 1.15;
       letter-spacing: -0.03em;
       font-weight: 700;
+      white-space: nowrap;
     }
     .site-brand:not(:hover), .site-nav a:not(:hover) { text-decoration-color: transparent; }
     .site-nav { display: flex; align-items: center; gap: 0.25rem; }
@@ -1475,6 +1476,10 @@ SITE_SHARED_CSS = """    :root {
       color: var(--text);
     }
     .site-nav [aria-current] { font-weight: 700; }
+    .site-nav a { gap: 0.35rem; white-space: nowrap; }
+    .site-nav svg { flex: none; }
+    .site-nav .nav-out { margin-left: -0.15rem; color: #71717a; }
+    .nav-divider { flex: none; width: 1px; height: 1.25rem; margin-inline: 0.25rem; background: #d4d4d8; }
     .desktop-nav { display: none; }
     .site-menu { position: relative; flex: none; }
     .site-menu summary { cursor: pointer; list-style: none; }
@@ -1487,12 +1492,15 @@ SITE_SHARED_CSS = """    :root {
       flex-direction: column;
       align-items: stretch;
       width: min(14rem, calc(100vw - 2rem));
+      max-height: calc(100dvh - 5rem);
+      overflow-y: auto;
       padding: 0.25rem;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
       box-shadow: 0 8px 24px rgb(15 23 42 / 8%);
     }
+    .site-menu .nav-divider { width: auto; height: 1px; margin: 0.25rem 0.75rem; }
     .site-menu summary:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
     .skip-link { position: absolute; clip-path: inset(50%); }
     .skip-link:focus { z-index: 20; top: 0.5rem; left: 1rem; clip-path: none; background: var(--card); padding: 0.5rem; }
@@ -1502,9 +1510,13 @@ SITE_SHARED_CSS = """    :root {
       .site-frame { padding-inline: 1.5rem; }
       .site-header-inner { min-height: 4.25rem; }
       .site-brand { font-size: 2.35rem; }
-      .desktop-nav { display: flex; }
-      .site-menu { display: none; }
       .activity-main { padding-top: 2.5rem; }
+    }
+    /* The menu needs the full 64rem frame to stay on one row.  Narrower screens get the Menu button. */
+    @media (min-width: 1080px) {
+      .desktop-nav { display: flex; gap: 0; }
+      .desktop-nav a { padding-inline: 0.625rem; }
+      .site-menu { display: none; }
     }
     h1 { font-size: clamp(1.875rem, 4vw, 2.5rem); margin: 0 0 0.35rem; letter-spacing: -0.03em; line-height: 1.15; }
     h2 { font-size: 1.2rem; margin: 0 0 0.35rem; color: var(--accent); }
@@ -1528,21 +1540,52 @@ def site_head_links(root: str = "") -> str:
     )
 
 
-def site_nav_links(*, activity_current: bool) -> str:
+# The numbers are spaced out because a run such as 7.59.4.07 looks like an IP address to the privacy test.
+GITHUB_MARK = (
+    '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="'
+    "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59 .4 .07 .55-.17 .55-.38 0-.19-.01-.82"
+    "-.01-1.49-2.01 .37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53"
+    " .63-.01 1.08 .58 1.23 .82 .72 1.21 1.87 .87 2.33 .66 .07-.52 .28-.87 .51-1.07-1.78-.2"
+    "-3.64-.89-3.64-3.95 0-.87 .31-1.59 .82-2.15-.08-.2-.36-1.02 .08-2.12 0 0 .67-.21 2.2"
+    " .82 .64-.18 1.32-.27 2-.27 .68 0 1.36 .09 2 .27 1.53-1.04 2.2-.82 2.2-.82 .44 1.1 .16"
+    " 1.92 .08 2.12 .51 .56 .82 1.27 .82 2.15 0 3.07-1.87 3.75-3.65 3.95 .29 .25 .54 .73 .54"
+    " 1.48 0 1.07-.01 1.93-.01 2.2 0 .21 .15 .46 .55 .38A8.013 8.013 0 0016 8c0-4.42-3.58-8"
+    "-8-8z"
+    '"/></svg>'
+)
+# Drawn, not typed:  a typed arrow turns into an emoji on some phones.
+OUT_ARROW = (
+    '<svg class="nav-out" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<path d="M7 7h10v10M7 17 17 7"/></svg>'
+)
+
+
+def site_nav_links(*, current: str) -> str:
     # Mirror Personal-Site's primary navigation and light editorial tokens.
     # Keep URLs canonical so the same generated page works on either host.
-    current = ' aria-current="page"' if activity_current else ""
-    return (
-        '<a href="https://jays.services/">Home</a>'
-        '<a href="https://jays.services/#about">About</a>'
-        '<a href="https://jays.services/#work">Work</a>'
-        '<a href="https://jays.services/#apps">Apps</a>'
-        f'<a href="https://activity.jays.services/"{current}>Activity</a>'
+    pages = (
+        ("home", "https://jays.services/", "Home"),
+        ("about", "https://jays.services/#about", "About"),
+        ("work", "https://jays.services/#work", "Work"),
+        ("apps", "https://jays.services/#apps", "Apps"),
+        ("activity", "https://activity.jays.services/", "Activity"),
+        ("how", how_page.PAGE_URL, how_page.PAGE_TITLE),
     )
+    links = []
+    for key, href, label in pages:
+        mark = ' aria-current="page"' if key == current else ""
+        links.append(f'<a href="{href}"{mark}>{html.escape(label)}</a>')
+    links.append(
+        '<span class="nav-divider" aria-hidden="true"></span>'
+        f'<a href="https://github.com/Simple-With-Us" rel="noopener">{GITHUB_MARK}GitHub{OUT_ARROW}</a>'
+        f'<a href="https://simplewithus.com/" rel="noopener">Simple With Us{OUT_ARROW}</a>'
+    )
+    return "".join(links)
 
 
-def site_header_html(*, activity_current: bool, main_id: str = "activity-main") -> str:
-    nav_links = site_nav_links(activity_current=activity_current)
+def site_header_html(*, current: str, main_id: str = "activity-main") -> str:
+    nav_links = site_nav_links(current=current)
     return f"""  <a class="skip-link" href="#{main_id}">Skip to Content</a>
   <header class="site-header">
     <div class="site-frame site-header-inner">
@@ -1568,7 +1611,7 @@ def site_pages_html(root: str, *, current: str) -> str:
 
 
 def build_how_page_html() -> str:
-    """The How The Fleet Works page, in the Activity page's shell."""
+    """The Fleet Operations page, in the Activity page's shell."""
     root = "../"
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -1586,13 +1629,41 @@ def build_how_page_html() -> str:
   </style>
 </head>
 <body>
-{site_header_html(activity_current=False, main_id="how-main")}
+{site_header_html(current="how", main_id="how-main")}
   <main class="site-frame activity-main how" id="how-main" tabindex="-1">
 {how_page.main_html()}
   <footer>
     {site_pages_html(root, current="how")}
   </footer>
   </main>
+</body>
+</html>
+"""
+
+
+def build_moved_page_html() -> str:
+    """The page left at how-the-fleet-works/:  it forwards to Fleet Operations and keeps the #section.
+
+    The meta refresh sits in <noscript>, because a browser that ran both could let the refresh win
+    and lose the #section.
+    """
+    target = f"../{how_page.PAGE_DIR}/"
+    title = html.escape(how_page.PAGE_TITLE)
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light" />
+  <title>{title} | Jay Wedgeworth</title>
+  <link rel="canonical" href="{how_page.PAGE_URL}" />
+  <script>
+    location.replace("{target}" + location.search + location.hash);
+  </script>
+  <noscript><meta http-equiv="refresh" content="0; url={target}" /></noscript>
+</head>
+<body style="margin: 2rem 1rem; font-family: 'Lato', ui-sans-serif, system-ui, sans-serif; background: #fafafa; color: #141417;">
+  <p>This page is now called <a href="{target}">{title}</a>.</p>
 </body>
 </html>
 """
@@ -1884,11 +1955,19 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
   </style>
 </head>
 <body>
-{site_header_html(activity_current=True)}
+{site_header_html(current="activity")}
   <main class="site-frame activity-main" id="activity-main" tabindex="-1">
   <p class="eyebrow">Activity</p>
   <h1>Jay's Daily Log</h1>
   <p class="lede">{created_lede}</p>
+  <nav class="links" aria-label="Where to go next, and downloads">
+    <a href="{how_page.PAGE_DIR}/">{esc(how_page.PAGE_TITLE)}</a>
+    <a href="https://github.com/Simple-With-Us">Code On GitHub</a>
+    <a href="https://simplewithus.com/">Simple With Us</a>
+    <a href="{md_href}">Markdown</a>
+    <a href="{ics_daily}">ICS - daily</a>
+    <a href="{ics_act}">ICS - per commit</a>
+  </nav>
   <div class="legend" aria-label="Legend">
     <div class="legend-section" aria-label="Repositories">
       <span class="legend-heading">Repos</span>
@@ -1903,11 +1982,6 @@ def build_html(days: list[DayBucket], generated: datetime, tz: ZoneInfo, base_ur
       </div>
     </div>
   </div>
-  <nav class="links" aria-label="Activity downloads">
-    <a href="{md_href}">Markdown</a>
-    <a href="{ics_daily}">ICS - daily</a>
-    <a href="{ics_act}">ICS - per commit</a>
-  </nav>
   {body}
   <footer>
     Built by <code>scripts/build-fleet-daily-digest.py</code> in
@@ -2025,6 +2099,10 @@ def main() -> int:
     how_dir = site_out / how_page.PAGE_DIR
     how_dir.mkdir(parents=True, exist_ok=True)
     (how_dir / "index.html").write_text(how_doc, encoding="utf-8")
+    # The old address is linked from other sites, so it forwards instead of failing.
+    moved_dir = site_out / how_page.OLD_PAGE_DIR
+    moved_dir.mkdir(parents=True, exist_ok=True)
+    (moved_dir / "index.html").write_text(build_moved_page_html(), encoding="utf-8")
     # GitHub Pages: disable Jekyll so dotted paths / raw ICS serve as-is
     (site_out / ".nojekyll").write_text("", encoding="utf-8")
     ics_out.write_bytes(ics_body.encode("utf-8"))
@@ -2058,6 +2136,7 @@ def main() -> int:
     print(f"wrote {site_out / 'index.html'}")
     print(f"wrote {site_out / 'digest.md'}")
     print(f"wrote {how_dir / 'index.html'}")
+    print(f"wrote {moved_dir / 'index.html'}")
     print(f"wrote {ics_out} ({n_days} day events)")
     return 0
 

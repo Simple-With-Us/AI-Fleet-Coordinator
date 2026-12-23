@@ -26,6 +26,9 @@ class CheckFleetActivityMainArtifactsTests(unittest.TestCase):
     def test_tracked_index_html_fails(self) -> None:
         self._assert_tracked_path_fails("site/index.html")
 
+    def test_tracked_fleet_operations_page_fails(self) -> None:
+        self._assert_tracked_path_fails("site/fleet-operations/index.html")
+
     def test_tracked_how_the_fleet_works_page_fails(self) -> None:
         self._assert_tracked_path_fails("site/how-the-fleet-works/index.html")
 
