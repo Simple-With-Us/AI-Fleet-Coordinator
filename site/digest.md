@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-23 01:24 CST · timezone America/Chicago_
+_Generated 2026-12-23 09:01 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,22 +11,77 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-23
 
-*4 PRs merged · 1 issues opened · 1 issues closed*
+*32 PRs merged · 5 issues opened · 24 issues closed*
 
 ### Merged PRs
 
+- **AFC** [#3219](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3219): Update non-major dependencies _(by renovate[bot])_
+- **AFC** [#3254](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3254): [ROB] A Strict CamelCase Identifier Is Not A Zulip-Shaped Key (OPS-1144) _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3256](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3256): Let A Review Alert Find Its Chat From The Pull Request's Title (AFC-1078) _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3257](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3257): Name Why A Wake Failed, Bound The Router's Registry Reads And Take Z Code Review Alerts (AFC-1071) _(by jaywedgeworth22)_
 - **AFC** `Z Code` [#3260](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3260): Have A ZCode Chat Rename Itself First So The List Shows Its Letter Sooner (AFC-922) _(by jaywedgeworth22)_
+- **AFC** `Z Code` [#3261](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3261): Book The ZCode CLI's Startup Refusals As Never Run (AFC-932) _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3262](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3262): Say Why A Report Check Was Refused (AFC-1037) _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3263](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3263): Skip A Chat With No Model For Later Wakes (AFC-1071) _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3264](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3264): Harden Title Matching Against Bad Settings And Seat Names (AFC-1078) _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3265](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3265): Let Any Wrong Report Name Reach The Relay And Name Any App Slug (AFC-1037) _(by jaywedgeworth22)_
+- **AFC** `Z Code` [#3266](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3266): Teach The Service Tokens Registrar The Tab's Twentieth Column (AFC-1079) _(by jaywedgeworth22)_
+- **AFC** [#3267](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3267): chore(deps): bump hono from 4.13.22 to 4.13.28 in /scripts/simple-tools-mcp _(by dependabot[bot])_
+- **AFC** [#3268](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3268): [ROB] State The open_pr Provider Read-Back In The Hosted Description, Guide And Catalog (AFC-778) _(by jaywedgeworth22)_
+- **AFC** `Claude` `MiniMax` [#3269](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3269): Let A — Wake Finish Its Turn (AFC-1071) _(by jaywedgeworth22)_
+- **AFC** [#3270](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3270): [ROB] Lane Retire: Count XcodeGen-Generated Files As Build Output And Name Every Blocking Path (OPS-1135) _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3273](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3273): Keep Issue Alerts When Two Bots Share A Seat (AFC-1078) _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3274](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3274): Open private and public repo creation to every authenticated seat _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3275](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3275): Require real proofs for Relay reconciliation _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3276](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3276): Add provisioning-only mode for Code mirrors _(by jaywedgeworth22)_
+- **AFC** `Z Code` [#3277](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3277): Limit The Idle-Chat Reading To An Open Chat (AFC-932) _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3278](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3278): Refresh repository creation help from the live Worker catalog _(by jaywedgeworth22)_
+- **BF** [#2560](https://github.com/Simple-With-Us/BotFleet/pull/2560): [ROB] Pin the auto-merge reusable to the Kody-receipt release (OPS-1194) _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3327](https://github.com/Simple-With-Us/Congress.Trade/pull/3327): Read 20-rule checkbox House PTRs and filter garbled title, Yes label, and example rows _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3333](https://github.com/Simple-With-Us/Congress.Trade/pull/3333): Support verified_empty admin close, SEDOL exemption, and sourceText NTR detection _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3334](https://github.com/Simple-With-Us/Congress.Trade/pull/3334): Fix st_peer_prices stale-409 parsing, weekend not-covered sweep, and senate_efd proxy-recovery _(by jaywedgeworth22)_
+- **DD** [#668](https://github.com/Simple-With-Us/DealDex/pull/668): [ROB] DD-328: Functional tests for the native auth pending/code exchange _(by jaywedgeworth22)_
+- **PS** `Claude` [#340](https://github.com/Simple-With-Us/Personal-Site/pull/340): Add topography and translucency sliders to the farm map _(by jaywedgeworth22)_
+- **PS** `Claude` [#341](https://github.com/Simple-With-Us/Personal-Site/pull/341): Show likely live pines, pine survival and 1970s dates on the farm map _(by jaywedgeworth22)_
+- **PS** `Claude` [#342](https://github.com/Simple-With-Us/Personal-Site/pull/342): Add two old topographic maps and Tract 3's edge rows to the farm map _(by jaywedgeworth22)_
+- **PS** `Claude` [#343](https://github.com/Simple-With-Us/Personal-Site/pull/343): Add the flight date and short topography labels to the farm map _(by jaywedgeworth22)_
+- **ST** `Grok Bot` [#5620](https://github.com/Simple-With-Us/Socratic-Trade/pull/5620): Return HTTP 409 for stale peer price series so Cloudflare preserves JSON body _(by jaywedgeworth22)_
+- **ST** [#5621](https://github.com/Simple-With-Us/Socratic-Trade/pull/5621): [ROB] ST-4715: Keep post-run Red re-review failures out of a run's first error _(by jaywedgeworth22)_
 
 ### Issues closed
 
+- **AFC** `Muse Assist` [AFC-778](https://linear.app/simple-with-us/issue/AFC-778/relay-provider-read-back-on-open-pr-so-a-pr-number-is-never-reported): Relay: provider read-back on open_pr so a PR number is never reported unless it exists (P5)
 - **AFC** `Claude` [AFC-1078](https://linear.app/simple-with-us/issue/AFC-1078/review-alerts-do-not-reach-the-chat-that-opened-the-pull-request-for): Review Alerts Do Not Reach The Chat That Opened The Pull Request For Most Seats
+- **AFC** `Z Code` [AFC-1079](https://linear.app/simple-with-us/issue/AFC-1079/service-tokens-registrar-refuses-the-sheets-twentieth-column): Service Tokens Registrar Refuses The Sheet's Twentieth Column
+- **AFC** `Z Code` [AFC-1080](https://linear.app/simple-with-us/issue/AFC-1080/lane-retires-receipt-note-names-hog-hunter-for-every-repository): Lane Retire's Receipt Note Names Hog Hunter For Every Repository _(Canceled)_
+- **AFC** `Instinct` [AFC-1081](https://linear.app/simple-with-us/issue/AFC-1081/echo-register-pip-portal-pp-across-the-fleet): Register PiP-Portal (PP) across the fleet
+- **CT** `Antigravity` `Muse Assist` [CT-67](https://linear.app/simple-with-us/issue/CT-67/senate-scraper-hardening-ag-m-2026-07-05): Senate Scraper Hardening — 2026-07-05
+- **CT** `Antigravity` `Muse Assist` [CT-68](https://linear.app/simple-with-us/issue/CT-68/senate-scraper-hardening-ag-m-2026-07-05-overcome-waf-ip-blocks-via): Senate Scraper Hardening — 2026-07-05. Overcome WAF IP blocks via
+- **CT** `Claude` `Muse Assist` [CT-427](https://linear.app/simple-with-us/issue/CT-427/congresstradeclaude-monitor-informed-budget-throttle-get-apibudget): Monitor-informed budget throttle: GET /api/budget-status self-throttle feedback loop (2026-07-19) — PR OPENED, branch claude/ct-budg
+- **CT** `Claude` `Muse Assist` [CT-428](https://linear.app/simple-with-us/issue/CT-428/congresstradeclaude-monitor-informed-budget-throttle-get): Monitor-informed budget throttle: GET
+- **CT** `Muse Assist` [CT-993](https://linear.app/simple-with-us/issue/CT-993/ios-pre-existing-testsettradetypesendstypequeryparam-mock-race-flaky): iOS: pre-existing testSetTradeTypeSendsTypeQueryParam mock race (flaky on main)
+- **CT** `Grok` `Muse Assist` [CT-1096](https://linear.app/simple-with-us/issue/CT-1096/fleetgrok-confirm-mergeddeployed-in-progress-2026-08-13): [FLEET] Confirm merged/deployed — IN PROGRESS 2026-08-13
+- **CT** `Grok` `Muse Assist` [CT-1266](https://linear.app/simple-with-us/issue/CT-1266/congresstradegrok-fmp-collection-on-latency-system-mac-scout-as-off): FMP collection on latency system + Mac scout as OFF (grey, not red/stopped); alternate FMP paths for CT — COMPLETED + DEPLOYED 2026-08
+- **DD** `Muse Assist` [DD-328](https://linear.app/simple-with-us/issue/DD-328/native-auth-codepending-exchange-has-no-functional-test-coverage): Native auth code/pending exchange has no functional test coverage
+- **DD** `BotFleet` `Muse Assist` [DD-360](https://linear.app/simple-with-us/issue/DD-360/2026-09-19-bf-fixer-in-pr-ios-listings-lost-their-photos-on-device): 2026-09-19 — IN PR — iOS listings lost their photos (on-device parser dropped the image; branch fixer/ios-listing-images, worktree ~/apps/dealdex
+- **ST** `Codex` `Muse Assist` [ST-3811](https://linear.app/simple-with-us/issue/ST-3811/2026-09-27-codex-public-decision-coverage-and-outcome-review-copy): 2026-09-27 — Public decision coverage and outcome-review copy (board
+- **ST** `Claude` `Muse Assist` [ST-4715](https://linear.app/simple-with-us/issue/ST-4715/claude-low-priority-keep-post-run-red-re-review-failures-out-of-a-runs): Low priority: keep post-run Red re-review failures out of a run's first error
+- **UM** `Grok` `Muse Assist` [UM-957](https://linear.app/simple-with-us/issue/UM-957/grok-local-seed-truth-swipe-delete-confirm-2026-08-05-in-pr): Local seed truth + swipe-delete confirm (2026-08-05) — IN PR
+- **UM** `Grok` `Muse Assist` [UM-1172](https://linear.app/simple-with-us/issue/UM-1172/2026-08-20-grok-in-progress-pr-babysit-rebase-only-no-merge): 2026-08-20 — IN PROGRESS — PR babysit rebase only (no merge)
+- **UM** `Cursor` `Muse Assist` [UM-1232](https://linear.app/simple-with-us/issue/UM-1232/2026-08-25-cursor-in-pr-widget-topics-mac-alerts-providers-dedicated): 2026-08-25 — IN PR — Widget topics Mac, Alerts, Providers + dedicated Mac/Alerts tiles (branch cursor/widget-mac-alerts-providers-ef6c)
+- **UM** `Antigravity` `Muse Assist` [UM-1307](https://linear.app/simple-with-us/issue/UM-1307/2026-09-02-ag-in-progress-overview-timeframe-selection-on-web-and-ios): 2026-09-02 — IN PROGRESS — Overview timeframe selection on Web and iOS (branch feat/overview-timeframe-selection)
+- **UM** `Muse Assist` [UM-1329](https://linear.app/simple-with-us/issue/UM-1329/um-ios-agents-tab-parity-client-full-local-closer): iOS Agents tab parity (client full, local closer)
+- **UM** `Cursor` `Muse Assist` [UM-1465](https://linear.app/simple-with-us/issue/UM-1465/2026-09-18-cursor-in-pr-widen-effort-issues-sync-crons-margin-for): 2026-09-18 — IN PR — Widen Effort Issues Sync Crons margin for GitHub schedule delay (FLEET-INFRA-CF, branch cursor/effort-issues-sync-cron-margin)
+- **UM** `DeepSeek` `Muse Assist` [UM-1512](https://linear.app/simple-with-us/issue/UM-1512/coding-agents-mac-pill-layout-deepseek-payg-per-event-utc-pricing): Coding Agents Mac pill layout + — PAYG per-event UTC pricing
+- **UM** `Grok` `Muse Assist` [UM-1513](https://linear.app/simple-with-us/issue/UM-1513/2026-09-24-grok-build-in-progress-coding-agents-mac-status-pill-layout): 2026-09-24 — IN PROGRESS — Coding Agents Mac status pill layout
 
 ### Issues opened
 
 - **AFC** `Z Code` [AFC-1079](https://linear.app/simple-with-us/issue/AFC-1079/service-tokens-registrar-refuses-the-sheets-twentieth-column): Service Tokens Registrar Refuses The Sheet's Twentieth Column
+- **AFC** `Z Code` [AFC-1080](https://linear.app/simple-with-us/issue/AFC-1080/lane-retires-receipt-note-names-hog-hunter-for-every-repository): Lane Retire's Receipt Note Names Hog Hunter For Every Repository
+- **AFC** `Instinct` [AFC-1081](https://linear.app/simple-with-us/issue/AFC-1081/echo-register-pip-portal-pp-across-the-fleet): Register PiP-Portal (PP) across the fleet
+- **HH** `Instinct` [HH-293](https://linear.app/simple-with-us/issue/HH-293/show-multiple-windows-and-linux-cloud-machines-in-hog-hunter-on-mac): Show multiple Windows and Linux cloud machines in Hog Hunter on Mac and iPhone
+- **HH** `Instinct` [HH-294](https://linear.app/simple-with-us/issue/HH-294/add-single-and-multi-device-cloud-resource-widgets-to-hog-hunter-on): Add single- and multi-device cloud resource widgets to Hog Hunter on iPhone
 
 ## 2026-12-22
 
