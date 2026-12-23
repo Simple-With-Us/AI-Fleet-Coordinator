@@ -195,8 +195,9 @@ longer records such a try as delivered and confirmed.
   that it closes the turn itself.  Its step cap (`minimax_wake.MCODE_MAX_STEPS`, 128 model replies)
   only stops a loop.  It was 16, a number measured for the listener's retired fallback on a short
   prompt, and it cut turns that were still working.  When the prompt is in the chat's record the
-  receipt is `delivered` with the note `turn-cut-at-time-limit` or `turn-cut-at-step-limit`, then a
-  colon and the exit code.  The acknowledgement is `confirmed` only when the record also shows the
+  receipt is `delivered` with one of three notes:  `turn-cut-at-step-limit:wake-exit-7`,
+  `turn-cut-at-time-limit:wake-exit-6` when the CLI closed the turn at its own limit, and
+  `turn-cut-at-time-limit:wake-timeout` when it did not and the adapter stopped it.  The acknowledgement is `confirmed` only when the record also shows the
   model replying in that same turn:  the wake was read and worked on, which does not mean it was
   answered.  Every other nonzero exit with the prompt there stays `minimax-prompt-persisted` and
   unconfirmed, and none is run again.

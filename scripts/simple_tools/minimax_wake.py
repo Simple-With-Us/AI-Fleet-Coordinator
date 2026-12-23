@@ -170,6 +170,9 @@ MCODE_MAX_STEPS = 128
 #: backstop.
 CLI_STOP_SECONDS = 30
 #: The CLI's exit codes for a turn it cut at one of its limits, and the receipt's note for each.
+#: They are from the CLI's own exit table (0.7.4):  `exec` ends with 6 only for a run whose status is
+#: `timeout`, and with 7 only for `limit_exceeded`.  The number names how the turn ended and proves
+#: nothing about reading:  that is the reply row's to show.
 CUT_AT_TIME_LIMIT = "turn-cut-at-time-limit"
 CUT_EXITS = {6: CUT_AT_TIME_LIMIT, 7: "turn-cut-at-step-limit"}
 #: The bound on the child's own error text the receipt may be read from:  a child's output can
