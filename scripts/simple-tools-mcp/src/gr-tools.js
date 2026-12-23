@@ -467,7 +467,7 @@ export const GR_TOOLS = Object.freeze([
   {
     name: "gr_create_repo",
     title: "Create Repository",
-    description: "Create a repository through git-relay, as your own GitHub App. Denied unless the seat policy grants create_repo. Owners are Simple-With-Us and jaywedgeworth22. Visibility defaults to private; public also needs create_repo_public. An existing repository returns already_exists and is not created again.",
+    description: "Create a repository through git-relay, as your own GitHub App. Authenticated seats must get Jay's explicit permission for this specific repository before calling. Owners are Simple-With-Us and jaywedgeworth22. Visibility defaults to private; select public explicitly. An existing repository returns already_exists and is not created again.",
     inputSchema: obj(["repo"], {
       repo: REPO,
       visibility: { type: "string", enum: ["private", "public"] },

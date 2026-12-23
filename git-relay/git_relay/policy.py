@@ -215,10 +215,8 @@ class SeatPolicy:
     """Per-seat repo scopes and rate limits parsed from GIT_RELAY_SEATS_JSON.
 
     The per-seat action allowlist was retired 2026-11-25:  every implemented
-    action works for every seat through its own bearer.  A seat row's legacy
-    "actions" list is informational only, with one exception:  create_repo
-    mints a namespace-level token outside the seat mint ceiling, so it still
-    requires an explicit per-seat listing (see authorize()).
+    action works for every seat through its own bearer. A seat row's legacy
+    "actions" list is informational only.
 
     Shape:
         {
@@ -618,10 +616,6 @@ class SeatPolicy:
                 raise PolicyError(f"seat {seat!r}: oauth_assert must be true or absent")
             if oauth_assert and auth != "shared":
                 raise PolicyError(f"seat {seat!r}: oauth_assert needs shared auth")
-            # Absent means public creates are refused.  Only a literal true grants them.
-            create_repo_public = cfg.get("create_repo_public", False)
-            if not isinstance(create_repo_public, bool):
-                raise PolicyError(f"seat {seat!r}: create_repo_public must be true or absent")
             # Legacy informational field:  the per-seat action allowlist was
             # retired 2026-11-25 - every implemented action works for every seat
             # through its own bearer, so the list no longer gates anything.
@@ -704,7 +698,6 @@ class SeatPolicy:
                 "repos": repo_names,
                 "app_slug": app_slug,
                 "mint_permissions": dict(mint_perms),
-                "create_repo_public": create_repo_public,
                 "title_tag": final_tag,
             }
             if grants:
@@ -961,13 +954,6 @@ class SeatPolicy:
             return "unknown seat"
         if action == "wf_pr_create":
             return "PR creation requires owner-only open_pr"
-        # create_repo is the one action still entitled per seat:  it mints a
-        # namespace-level token (organization_administration/administration
-        # writes) OUTSIDE the seat mint ceiling, so it is not an action the
-        # seat's own bearer can perform, and the retired allowlist stays in
-        # force for it alone.
-        if action == "create_repo" and action not in self._seats[seat]["actions"]:
-            return f"action {action!r} not allowed for this seat"
         if not self._repo_allowed(seat, repo):
             return f"repo {repo!r} not allowed for this seat"
         # One authorize is one dispatch:  the quota is charged here, once, before the idempotency gate, exactly as
@@ -980,10 +966,6 @@ class SeatPolicy:
         """(app_slug, mintable permission ceiling) for a seat's App actions."""
         cfg = self._seats[seat]
         return cfg["app_slug"], dict(cfg["mint_permissions"])
-
-    def public_repo_allowed(self, seat: str) -> bool:
-        """Whether this seat may create a public repository.  Default false."""
-        return bool(self._seats[seat].get("create_repo_public"))
 
     @staticmethod
     def create_repo_account(owner: str) -> tuple[str, str] | None:
