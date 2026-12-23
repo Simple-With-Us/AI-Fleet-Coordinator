@@ -209,6 +209,14 @@ class CamelCaseIdentifierTests(unittest.TestCase):
         self.assertEqual(len(counter), 32)
         self.assertEqual(scan("the key " + counter + " was posted"), "a Zulip-shaped API key")
 
+    def test_the_predicate_itself_exempts_identifiers(self) -> None:
+        # provenance_patch calls the predicate directly;  the exemption lives in the
+        # predicate itself, not only in scan() (Kody on PR #3254).
+        name = "Phase4" + "Direct" + "LLM" + "And" + "CUA" + "Socket" + "Tests"
+        self.assertFalse(secretscan._zulip_shaped(name))
+        counter = "Rt7" + "Wqmx2" + "Lmx9" + "Xvz3" + "Bpy6" + "Znw4" + "Cka1" + "Dyq8"
+        self.assertTrue(secretscan._zulip_shaped(counter))
+
 
 class RoutineCheckerParityTests(unittest.TestCase):
     """scripts/check-routine-prompts.py keeps a local copy of these kinds for when it runs outside the repo.
