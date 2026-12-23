@@ -1320,6 +1320,7 @@ class IgnoredStateTests(GitCase):
         self.assertEqual(local, ["docs/fleet-skills/by-seat/minimax/local-notes.md",
                                  "data/corpus.zip", "data/app.db"])
         self.assertEqual(regenerable, 3)
+
     def test_split_ignored_counts_an_xcodegen_generated_info_plist_as_build_output(self) -> None:
         """OPS-1135:  `xcodegen generate` rewrites the Info.plist a project.yml names as a
         target's info path (BotFleet's ios/project.yml names App/Info.plist, and its
@@ -1350,7 +1351,6 @@ class IgnoredStateTests(GitCase):
             self.assertEqual(
                 local, ["ios/App/Info.plist", "ios/App/HandKept.plist", "Other/Info.plist"])
             self.assertEqual(regenerable, 0)
-
 
     def test_a_collapsed_tree_path_outside_the_checkout_stays_local_state(self) -> None:
         """A path that climbs out of the checkout cannot be read as a tree under it.
