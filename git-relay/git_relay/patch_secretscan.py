@@ -158,16 +158,19 @@ def _camel_identifier(token: str) -> bool:
 
     Word segments of at least two letters each (a Capitalized word, a
     lowercase word, or an acronym run), digits as their own segments, at
-    least two word segments and at least two words of three or more
-    letters, covering the whole token.  A Swift test class or file name
-    parses this way;  a random 32-character key almost never does, because
-    one isolated letter segment is enough to fail it.
+    least two word segments, at least three words of three or more
+    letters, and at most two digit segments, covering the whole token.
+    A Swift test class or file name parses this way;  a random
+    32-character key almost never does, because one isolated letter
+    segment is enough to fail it, and a key that groups its letters into
+    words interleaves digits between them, past the digit bound.
     """
     if not token or not token[0].isalpha():
         return False
     pos = 0
     words = 0
     long_words = 0
+    digit_segments = 0
     for match in _IDENTIFIER_SEGMENT.finditer(token):
         if match.start() != pos:
             return False
@@ -179,7 +182,14 @@ def _camel_identifier(token: str) -> bool:
             words += 1
             if len(segment) >= 3:
                 long_words += 1
-    return pos == len(token) and words >= 2 and long_words >= 2
+        else:
+            digit_segments += 1
+    return (
+        pos == len(token)
+        and words >= 2
+        and long_words >= 3
+        and digit_segments <= 2
+    )
 
 
 # OPS-1151: obviously synthetic values are not credentials.  File-aware scans
