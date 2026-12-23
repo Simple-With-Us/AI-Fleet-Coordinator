@@ -197,7 +197,9 @@ _SHA = re.compile(r"[0-9a-f]{40}")
 # metadataCredential shapes;  find_secret has no sk- shapes, so the actor login is also
 # checked against them here - one shared credential-shape policy in both layers, or the
 # relay could emit an actor the front then rejects for the whole history page.
-_ACTOR_CREDENTIAL_SHAPE = re.compile(r"\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}|\bsk_(?:live|test)_[A-Za-z0-9]{16,}")
+_ACTOR_CREDENTIAL_SHAPE = re.compile(
+    r"\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}|\bsk_(?:live|test)_[A-Za-z0-9]{16,}"
+)
 _REF = re.compile(r"[A-Za-z0-9._/-]{1,200}")
 _PATH = re.compile(r"[A-Za-z0-9._/+@~\[\]-]{1,1024}")
 _REPO = re.compile(r"[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}")
