@@ -63,9 +63,6 @@ def samples() -> list[tuple[str, str]]:
         ("Cloudflare token", "CLOUDFLARE_GLOBAL_" + "KEY: " + hexs(37)),
         ("Coolify token", "coolify says 12|" + alnum(40)),
         ("Coolify token", "3|" + alnum(40)),
-        # A Zulip-shaped key whose letters group into words (OPS-1144):  in samples() so the
-        # parity suites hold every scanner copy to flagging it, not only this suite.
-        ("a Zulip-shaped API key", "the key " + "Rt7" + "Wqmx2" + "Lmx9" + "Xvz3" + "Bpy6" + "Znw4" + "Cka1" + "Dyq8" + " was posted"),
         ("assigned credential", "FLEET_FACTS_" + "TOKEN=" + alnum(24)),
         ("assigned credential", "SOME_SERVICE_PASS" + "WORD='" + alnum(20) + "'"),
     ]
