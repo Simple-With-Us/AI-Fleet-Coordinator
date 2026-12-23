@@ -121,14 +121,16 @@ class GitHubChecksApproval:
         return matches[0]["sha"]
 
     def _reviewed_relay_identity(self, commit):
-        main_commit = self.get_json(self._url(f"/commits/{commit}"))
+        main_commit = self.get_json(self._url(f"/git/commits/{commit}"))
+        if main_commit.get("sha") != commit:
+            raise Refused("approved-main-commit-required")
         root = (main_commit.get("tree") or {}).get("sha")
         relay_tree = self._tree_entry(root, REVIEWED_RELAY_TREE, "tree")
         file_entries = []
         for path in REVIEWED_RELAY_FILES:
             parent, _, name = path.rpartition("/")
             parent_tree = self._tree_entry(root, parent, "tree")
-            file_entries.extend((parent_tree, self._tree_entry(parent_tree, name, "blob")))
+            file_entries.append(self._tree_entry(parent_tree, name, "blob"))
         return (relay_tree, *file_entries)
 
     def require_reviewed(self, commit):
@@ -136,7 +138,13 @@ class GitHubChecksApproval:
             raise Refused("approved-main-commit-required")
         pulls = self.get_json(self._url(f"/commits/{commit}/pulls"))
         merged = [
-            pr for pr in pulls if pr.get("merged_at") and pr.get("merge_commit_sha") == commit
+            pr
+            for pr in pulls
+            if pr.get("merged_at")
+            and pr.get("merge_commit_sha") == commit
+            and (pr.get("base") or {}).get("ref") == "main"
+            and ((pr.get("base") or {}).get("repo") or {}).get("full_name")
+            == f"{self.owner}/{self.repo}"
         ]
         if len(merged) != 1:
             raise Refused("approved-main-pull-request-required")

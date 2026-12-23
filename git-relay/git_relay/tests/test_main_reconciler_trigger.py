@@ -25,7 +25,7 @@ PATH = "git-relay/git_relay/server.py"
 
 
 def row(value):
-    return dict(blob=value * 40, sha256=value * 64, size=1, mode="100644")
+    return {"blob": value * 40, "sha256": value * 64, "size": 1, "mode": "100644"}
 
 
 def manifest(commit=MAIN):
@@ -57,6 +57,7 @@ class MainReconcilerTriggerTest(unittest.TestCase):
             "merged_at": "2026-12-16T00:00:00Z",
             "merge_commit_sha": MAIN,
             "head": {"sha": HEAD},
+            "base": {"ref": "main", "repo": {"full_name": "Simple-With-Us/AI-Fleet-Coordinator"}},
         }
         checks = [
             {"id": 1, "name": "test", "status": "completed", "conclusion": "success"},
@@ -95,8 +96,8 @@ class MainReconcilerTriggerTest(unittest.TestCase):
 
         payloads = {
             f"/commits/{MAIN}/pulls": changes.get("pulls", [pr]),
-            f"/commits/{MAIN}": {"tree": {"sha": main_root}},
-            f"/commits/{HEAD}": {"tree": {"sha": head_root}},
+            f"/git/commits/{MAIN}": {"sha": MAIN, "tree": {"sha": main_root}},
+            f"/git/commits/{HEAD}": {"sha": HEAD, "tree": {"sha": head_root}},
             f"/git/trees/{main_root}": root_payload(main_relay, main_scripts),
             f"/git/trees/{head_root}": root_payload(head_relay, head_scripts),
             f"/git/trees/{main_scripts}": scripts_payload(main_helper),
@@ -148,7 +149,9 @@ class MainReconcilerTriggerTest(unittest.TestCase):
             self.approval(check_updates={"Kody Code Review": "neutral"}).require_reviewed(MAIN)
 
     def test_unrelated_root_tree_change_does_not_block_relay_binding(self):
-        approved = self.approval(main_tree=TREE, head_tree=HEAD_TREE).require_reviewed(MAIN)
+        approved = self.approval(
+            main_tree=TREE, head_tree=HEAD_TREE, head_scripts_tree="d" * 40
+        ).require_reviewed(MAIN)
         self.assertEqual(approved.reviewed_head, HEAD)
 
     def test_binding_refuses_another_source_commit(self):

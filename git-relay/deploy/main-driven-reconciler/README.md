@@ -207,3 +207,68 @@ commit, same-commit conflict or non-ancestor baseline as deployable. An
 unrelated main merge whose complete Relay inventory is unchanged returns
 `no-code-change` without a stop, receipt or timer change. It never uses
 `fleet-host-autodeploy.sh` as Relay authority.
+
+## Exact legacy rollback capture, source qualification only
+
+The migration takes one previously captured code-only rollback inventory. The
+source pins its SHA-256 and file count. Supply the captured JSON from the owner
+backup, not from a new scan of whatever is on the host. The file contains only
+public-source object identities, byte counts and observed file modes, with no
+service config, policy, state or credentials. It
+is not a full GitHub main tree and never supplies the release's source commit.
+The source basis is `7adce726ef3bb4ab39b2e82a636593ccad1e5f5b`. Forty-six of
+the 47 captured paths match that basis. The one different path is
+`git-relay/git_relay/workflow_verbs.py`, byte-for-byte reconstructed from the
+reviewed #3064 version plus the relevant reviewed #3163 and #3176 hunks. A
+fresh copy of the public basis alone is not a rollback artifact. Refuse any
+additional, missing or changed code, including mode drift, rather than
+regenerating this reviewed pin from whatever is on the host.
+
+`legacy_rollback_inventory.plan_first_legacy_migration` is offline only. It
+matches the independently measured code inventory to the fixed raw capture,
+requires the exact reconstructed rollback bytes with group-write bits removed
+when sealed, and binds a fresh independently reviewed main candidate. Its
+result names a `captured-legacy-rollback`, not a main commit. The ordinary
+`plan_release` still rejects every mixed baseline, including this one. A future
+same-service migration may only use the captured artifact for that migration's
+restore; after a qualified main release, ordinary steady-state selection must
+never treat the capture as a release or a later rollback target.
+
+The currently rendered launcher and reconciler unit are intentionally not
+qualified for this artifact. The legacy rollback tree does not contain the
+controller; the old launcher also treats a pending selector as recovery, so
+its synthetic successful start is not a real candidate launch. Do not install
+those files or create the marker. A live controller needs a fixed reviewed
+location outside the rolling payload, a one-shot candidate launch distinct
+from ordinary recovery, actual process and same-unit proof, and an arming
+receipt bound to the qualified first release. These are requirements of the
+source review, not authority to add files or restart the service.
+
+### New staging and proof boundaries
+
+The source implementation stages the reviewed code into a digest-named,
+service-read-only directory and verifies every pinned Git blob, SHA-256, mode,
+file count and directory. It refuses checkout input, symlinks, hard links,
+extra files, missing files, wrong bytes and unexpected directories. The
+one-time migration stages a separate rollback digest which cannot pass ordinary
+main admission. An already sealed directory is reused only if it still proves
+the same exact payload.
+
+The controller rehearsal splits the outer deployment lock from the short
+journal lock. The fixed launcher claims a candidate or restore invocation
+once and persists the claim before returning a code path. A normal start
+cannot reuse a pending claim. A committed generation needs health, a scoped
+authenticated read, and a quiet ledger on the same systemd main process and
+boot before and after the checks. Candidate failure may restore only after an
+independent safe-stop check. Restore has a separate claim and receipt, then
+holds future reconciles. Missing proof, an interrupted commit, an uncertain
+stop, or an unverified write does not trigger another candidate restart.
+
+The rehearsal executes actual selected payload files in separate local
+processes. It uses synthetic systemd job and probe evidence. The live
+`main_reconciler_service.py` and rendered unit files are unchanged: do not
+arm or deploy them. The reviewed production routing must still bind the
+privileged launcher to the controller-owned systemd job, prove the live
+write ledger and authenticated read with an approved scoped credential,
+and authorize installation of that fixed controller and its arming receipt.
+No change here grants that authority or substitutes synthetic proof for it.
