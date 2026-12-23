@@ -4297,7 +4297,15 @@ def release_prs(db_path: str, prs: Iterable[tuple[str, int]]) -> int:
     """Drop the bindings of these finished PRs, so they stop using their chats' slots
     (AFC-1078).  The caller has read each PR as closed.  Returns how many bindings went;  nothing
     is written when none of them is bound.  In-process only, like `live_chats`."""
-    done = {(str(repo).casefold(), int(number)) for repo, number in prs}
+    done: set[tuple[str, int]] = set()
+    for repo, number in prs:
+        # The identifiers are external data:  validate their shape, as `bind_pr` does,
+        # instead of coercing a malformed one into a key that names the wrong PR.
+        if not isinstance(repo, str) or not repo.strip():
+            raise ValueError("repo must be a non-empty string")
+        if type(number) is not int or not 1 <= number <= 10**12:
+            raise ValueError("number must be an integer between 1 and 10**12")
+        done.add((repo.casefold(), number))
     if not done:
         return 0
 
@@ -4312,8 +4320,12 @@ def release_prs(db_path: str, prs: Iterable[tuple[str, int]]) -> int:
     try:
         if not bound(registry._conn):
             return 0
-    except sqlite3.OperationalError:
-        return 0  # an old registry with no binding table
+    except sqlite3.OperationalError as exc:
+        if "no such table" in str(exc).lower():
+            return 0  # an old registry with no binding table
+        # A registry that cannot be read is an outage, not an empty one:  returning 0
+        # would report the finished PRs released when their slots were never freed.
+        raise RegistryUnavailable(f"registry read failed: {db_path}") from exc
     finally:
         registry.close_db()
     registry = SessionRegistry(str(db_path))
