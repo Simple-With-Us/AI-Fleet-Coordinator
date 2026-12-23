@@ -143,10 +143,14 @@ _ZULIP_SHAPED = re.compile(r"(?<![A-Za-z0-9])[A-Za-z0-9]{32}(?![A-Za-z0-9])")
 
 
 def _zulip_shaped(token: str) -> bool:
+    # The CamelCase exemption lives here, not only in scan(), so every
+    # caller of this predicate - including provenance_patch's direct
+    # calls - judges a token the same way (OPS-1144).
     return (
         any(c.isupper() for c in token)
         and any(c.islower() for c in token)
         and any(c.isdigit() for c in token)
+        and not _camel_identifier(token)
     )
 
 
@@ -542,10 +546,8 @@ def _scan_inner(
                 if not _allowed(text, m.start(), label):
                     return label
     for match in _ZULIP_SHAPED.finditer(text):
-        if (
-            _zulip_shaped(match.group())
-            and not _camel_identifier(match.group())
-            and not _allowed(text, match.start(), "a Zulip-shaped API key")
+        if _zulip_shaped(match.group()) and not _allowed(
+            text, match.start(), "a Zulip-shaped API key"
         ):
             return "a Zulip-shaped API key"
     return None
