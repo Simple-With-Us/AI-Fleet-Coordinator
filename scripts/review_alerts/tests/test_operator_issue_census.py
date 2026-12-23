@@ -119,10 +119,37 @@ class IssueCensusTests(titles.TitleHarness):
         census._census = lambda: [good]
         self.assertEqual(census.sessions(), [])
         self.assertEqual(dict(census.dropped), {"platform-not-configured": 1})
-        census._census = mock.Mock(side_effect=OSError)
-        with self.assertRaises(Held):
-            census.sessions()
-        self.assertEqual(dict(census.dropped), {})
+
+    def test_a_failed_read_keeps_the_last_counts_and_names_itself(self):
+        unmapped = {"seat": "MC", "bound_issues": [{}, {}]}
+        census = self.census([unmapped])
+        self.assertEqual(census.owners(), [])
+        for read, stopping, reason in (
+            (mock.Mock(side_effect=OSError("PRIVATE")), False, "OSError"),
+            (lambda: None, False, "Held:issue-census-invalid"),
+            (lambda: [unmapped], True, "Held:operator-stopping"),
+        ):
+            with self.subTest(reason=reason):
+                census._census, census.stop = read, lambda stopping=stopping: stopping
+                with self.assertRaises(Held):
+                    census.probe_target("GROK")
+                self.assertEqual(dict(census.dropped), {"seat-unmapped": 2})
+                self.assertEqual(census.read_error, reason)
+        census._census, census.stop = lambda: [], None
+        census.sessions()
+        self.assertEqual((dict(census.dropped), census.read_error), ({}, ""))
+
+    def test_only_a_missing_issue_list_means_no_issues(self):
+        for value in ("", 0, False, {}, (), "x", 7):
+            with self.subTest(value=value):
+                census = self.census([{"seat": "CLAUDE", "bound_issues": value}])
+                self.assertEqual(census.sessions(), [])
+                self.assertEqual(dict(census.dropped), {"row-invalid": 1})
+        for row in ({}, {"bound_issues": None}, {"bound_issues": []}):
+            with self.subTest(row=row):
+                census = self.census([dict(row, seat="CLAUDE")])
+                self.assertEqual(census.sessions(), [])
+                self.assertEqual(sum(census.dropped.values()), 0)
 
     def test_the_running_service_shows_the_count_in_its_status(self):
         self.issue_chat("session-grok", "GROK", 41)
@@ -162,4 +189,12 @@ class IssueCensusTests(titles.TitleHarness):
         self.assertEqual(len(seen), 2, "the service did not run a cycle")
         (numbers, runner), gate = seen
         self.assertEqual((numbers, gate), ({41}, "GROK"))
-        self.assertEqual(runner.status_snapshot()["issue_census_dropped"], {"seat-unmapped": 2})
+        status = runner.status_snapshot()
+        self.assertEqual(status["issue_census_dropped"], {"seat-unmapped": 2})
+        self.assertEqual(status["issue_census_error"], "")
+        # The service has stopped, so the next read is refused.
+        with self.assertRaises(Held):
+            runner.issue_owner_provider()
+        status = runner.status_snapshot()
+        self.assertEqual(status["issue_census_dropped"], {"seat-unmapped": 2})
+        self.assertEqual(status["issue_census_error"], "Held:operator-stopping")

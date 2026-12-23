@@ -217,6 +217,7 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
         issue_lane = dict(
             issue_owner_provider=issue_census.owners,
             issue_census_dropped=lambda: issue_census.dropped,
+            issue_census_error=lambda: issue_census.read_error,
             issue_origin_binder=RegistryIssueOriginBinder(
                 issue_census.sessions, seat_map, platforms
             ),

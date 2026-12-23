@@ -67,6 +67,7 @@ HOLD_REASONS = frozenset(
         "platform-mismatch",
         # registry_call / StopAwareRead, reachable inside a cycle
         "operator-stopping",
+        "issue-census-invalid",
         "registry-operation-refused",
         # bind-pr refusals (simple_tools/operator_registry.py PrBindingRefused, AFC-1078)
         "binding-limit",

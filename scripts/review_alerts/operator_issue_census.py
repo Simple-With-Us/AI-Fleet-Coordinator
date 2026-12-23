@@ -15,9 +15,11 @@ route and never caller JSON) feeds three consumers from the SAME snapshot logic:
 Every projection is fail closed.  An unreadable census raises Held (never an empty
 census), a row whose seat or platform does not match the configured maps is dropped, and
 a malformed entry is dropped:  a dropped row can only make the binder hold, never bind.
-None of them is dropped silently:  `dropped` counts the bound issues the last read left out, by
-reason, and `status.json` shows it (`issue_census_dropped`).  `row-invalid` counts rows instead:  a
-row that is not a dict, or whose bound_issues is not a list, has no issues to count.
+None of them is dropped silently:  `dropped` counts the bound issues the last finished read left
+out, by reason, and `status.json` shows it (`issue_census_dropped`).  `row-invalid` counts rows
+instead:  a row that is not a dict, or whose bound_issues is not a list, has no issues to count.
+A read that fails keeps those counts and names itself in `read_error` (`issue_census_error`), so no
+count is ever mistaken for "nothing left out".
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ from collections import Counter
 
 from simple_tools.operator_registry import normalize_platform
 
-from .operator_pr_origin import Held
+from .operator_pr_origin import Held, hold_label
 
 ISSUE_NUMBER_MAX = 99_999_999
 PROBE_ATTEMPTS = 8
@@ -52,6 +54,7 @@ class IssueCensus:
         for slug, tag in self.seat_map.items():
             self._slug_for_tag.setdefault(tag, slug)
         self.dropped: Counter = Counter()
+        self.read_error = ""
 
     def _read(self):
         if self.stop is not None and self.stop():
@@ -67,15 +70,22 @@ class IssueCensus:
         return rows
 
     def sessions(self) -> list[dict]:
+        try:
+            rows = self._read()
+        except Held as exc:
+            self.read_error = hold_label(exc.__cause__ or exc)
+            raise
         out = []
-        self.dropped = dropped = Counter()
-        for row in self._read():
+        dropped: Counter = Counter()
+        for row in rows:
             if not isinstance(row, dict):
                 dropped["row-invalid"] += 1
                 continue
             if row.get("closed_at"):
                 continue
-            issues = row.get("bound_issues") or []
+            issues = row.get("bound_issues")
+            if issues is None:
+                issues = []
             if not isinstance(issues, list):
                 dropped["row-invalid"] += 1
                 continue
@@ -136,6 +146,7 @@ class IssueCensus:
                         "bound_issues": entries,
                     }
                 )
+        self.dropped, self.read_error = dropped, ""
         return out
 
     def owners(self) -> list[dict]:

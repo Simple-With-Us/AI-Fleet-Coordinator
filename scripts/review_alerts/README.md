@@ -18,7 +18,7 @@ An entry in `RA_SEAT_MAP_JSON` or `RA_PLATFORM_MAP_JSON` that is not text of the
 
 Both maps may use any published name of a seat, such as ROB for MA (`identity.canonical_seat`).  If two names of one seat give two platforms, the first is kept and the second is listed as skipped.  Two bots may also share one seat:  each bot's pull requests, and the seat's bound issues, all keep their alerts.
 
-`issue_census_dropped` in `status.json` counts the bound issues the last read of the registry left out, by reason:  `seat-unmapped`, `platform-not-configured`, `platform-mismatch`, `identity-incomplete` or `issue-invalid`.  `row-invalid` counts registry rows instead, because a row that cannot be read has no issues to count.
+`issue_census_dropped` in `status.json` counts the bound issues the last finished read of the registry left out, by reason:  `seat-unmapped`, `platform-not-configured`, `platform-mismatch`, `identity-incomplete` or `issue-invalid`.  `row-invalid` counts registry rows instead, because a row that cannot be read has no issues to count.  If the last read failed, `issue_census_error` says why and the counts are from the last one that worked;  otherwise it is empty.
 
 ## RA_ZULIP_FALLBACK (AFC-976)
 
