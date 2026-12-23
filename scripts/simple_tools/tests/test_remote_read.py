@@ -297,12 +297,12 @@ class RemoteRead(unittest.TestCase):
             (
                 ["post", "--topic", "t1", "--channel", "sandbox", "--no-tag", "[MM:  AA.1.S] exact"],
                 "zulip_post",
-                {"channel": "sandbox", "topic": "t1", "text": "[MM:  AA.1.S] exact"},
+                {"channel": "sandbox", "topic": "t1", "text": "[MM:  AA.1.S] exact", "no_tag": True},
             ),
             (
                 ["edit", "--id", "42", "--no-tag", "edited"],
                 "zulip_edit_message",
-                {"message_id": 42, "text": "edited"},
+                {"message_id": 42, "text": "edited", "no_tag": True},
             ),
             (["react", "--id", "42", "eyes"], "zulip_react", {"message_id": 42, "emoji": "eyes"}),
             (
@@ -424,6 +424,7 @@ class RemoteRead(unittest.TestCase):
             ["dm", "hi"],
             ["dm", "--owner", "hi"],
             ["dm", "--to", "CODEX", "hi"],
+            ["dm", "--to", "7", "--no-tag", "hi"],
             ["post", "--topic", "t"],
         ):
             with self.subTest(argv=argv):
