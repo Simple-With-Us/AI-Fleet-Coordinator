@@ -121,11 +121,16 @@ class MentionOnlySeat(unittest.TestCase):
         self.assertFalse(service.is_mention_only({"seat": "claude"}, {"claude": "CLAUDE"}))
 
     def test_publisher_relay_slug_mentions_its_own_bot_and_never_wakes(self):
-        from review_alerts import service
         from simple_tools.identity import seat_tag_for
 
-        gb = dict(user_id=101, email="publisher-grok-bot@example.invalid", is_active=True, is_bot=True)
-        bf = dict(user_id=102, email="bf-publisher-bot@example.invalid", is_active=True, is_bot=True)
+        from review_alerts import service
+
+        gb = dict(
+            user_id=101, email="publisher-grok-bot@example.invalid", is_active=True, is_bot=True
+        )
+        bf = dict(
+            user_id=102, email="bf-publisher-bot@example.invalid", is_active=True, is_bot=True
+        )
 
         def resolve(origin):
             client = mock.Mock()
@@ -146,7 +151,9 @@ class MentionOnlySeat(unittest.TestCase):
                     poster,
                 )
                 svc.cycle()
-                svc.gh = fixtures.FakeRead(reviews=[fixtures.kody_review(50), fixtures.kody_review(51)])
+                svc.gh = fixtures.FakeRead(
+                    reviews=[fixtures.kody_review(50), fixtures.kody_review(51)]
+                )
                 svc.cycle()
                 svc.cycle()
                 send.assert_called_once()
@@ -159,7 +166,9 @@ class MentionOnlySeat(unittest.TestCase):
                 self.assertEqual(svc.store.pending(), [])
 
         # Don't infer identities for neighboring App slugs or change the native seat map.
-        self.assertEqual(service.mention_origin({"seat": "swu-bf-publisher"})["seat"], "SWU-BF-PUBLISHER")
+        self.assertEqual(
+            service.mention_origin({"seat": "swu-bf-publisher"})["seat"], "SWU-BF-PUBLISHER"
+        )
         self.assertEqual(service.seat_for("swu-gb-publisher", {}), "")
 
     def test_exempt_seats_match_session_ids(self):
