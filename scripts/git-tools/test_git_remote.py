@@ -1745,8 +1745,8 @@ class TestReview1199(unittest.TestCase):
 
         walk(tools)
         self.assertEqual(
-            len(patterns), 22
-        )  # live capture: paired dispatch intent_id, the two origin claims, and the PRRT thread id; all digests are already in _KNOWN_PATTERN_DIGESTS
+            len(patterns), 25
+        )  # live capture: paired dispatch intent_id, the two origin claims, the PRRT thread id, the ruleset type, the workflow path, the audit dates, and the bracketed path pattern; all digests are already in _KNOWN_PATTERN_DIGESTS
         # every real pattern compiles and matches a plausible value inside the child, fast
         samples = {
             "repo": "acme/widgets",
