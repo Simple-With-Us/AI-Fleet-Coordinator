@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-22 18:49 CST · timezone America/Chicago_
+_Generated 2026-12-22 21:05 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-22
 
-*25 PRs merged · 4 issues opened · 92 issues closed*
+*35 PRs merged · 5 issues opened · 93 issues closed*
 
 ### Merged PRs
 
@@ -26,6 +26,12 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Claude` `Codex` `Cursor` [#3247](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3247): Let The Wake-Key Writer Create , — And — Read Keys (AFC-1065) _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3248](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3248): Remove The Mac's Old Private Address From Tracked Files (OPS-1195) _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3249](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3249): Show How Each Agent Is Woken, With The Duet And Cowork Limits _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3250](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3250): Keep A Seat's Wake Address When A Second Store Disagrees (AFC-1077) _(by jaywedgeworth22)_
+- **AFC** [#3251](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3251): [ROB] Keep A Leading Kody Command On The First Line Of Private-Repo Comments (OPS-1193) _(by jaywedgeworth22)_
+- **AFC** [#3252](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3252): [ROB] Report A Merge-Queue Enqueue Instead Of An Auto-Merge Refusal (OPS-1166) _(by jaywedgeworth22)_
+- **AFC** [#3253](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3253): [ROB] Name The Refused Code-Search Qualifier In The Hosted Relay Refusal (OPS-1139) _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3255](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3255): Explain How The Fleet Works On The Repository's Front Page _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3258](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3258): Rename The Fleet Page To Fleet Operations And Share One Menu _(by jaywedgeworth22)_
 - **C** `Claude` [#460](https://github.com/Simple-With-Us/Clutch/pull/460): Remove The Mac's Old Private Address And Name From Pairing Code (OPS-1195) _(by jaywedgeworth22)_
 - **CT** `Claude` [#3330](https://github.com/Simple-With-Us/Congress.Trade/pull/3330): Remove The Mac's Old Private Address From Docs And Test Samples (OPS-1195) _(by jaywedgeworth22)_
 - **CT** `Claude` [#3331](https://github.com/Simple-With-Us/Congress.Trade/pull/3331): Update Domutils And Hono So The Audit Check Passes _(by jaywedgeworth22)_
@@ -38,8 +44,12 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **PS** `Claude` [#334](https://github.com/Simple-With-Us/Personal-Site/pull/334): Add Farm Map Data and August 2024 _(by jaywedgeworth22)_
 - **PS** `Claude` [#335](https://github.com/Simple-With-Us/Personal-Site/pull/335): Mark Paths and Roads on Older Farm Map Dates _(by jaywedgeworth22)_
 - **PS** `Claude` [#336](https://github.com/Simple-With-Us/Personal-Site/pull/336): Say Why Hardwoods Aren't Marked on Some Farm Map Dates _(by jaywedgeworth22)_
+- **PS** `Claude` [#337](https://github.com/Simple-With-Us/Personal-Site/pull/337): Mark single trees on the older farm map dates _(by jaywedgeworth22)_
+- **PS** `Claude` [#338](https://github.com/Simple-With-Us/Personal-Site/pull/338): Note probable February color in the farm map pop-ups _(by jaywedgeworth22)_
 - **SWU** `Claude` [#135](https://github.com/Simple-With-Us/Simple-With-Us/pull/135): Show How Each Agent Is Woken, With The Duet And Cowork Limits _(by jaywedgeworth22)_
+- **SWU** `Claude` [#136](https://github.com/Simple-With-Us/Simple-With-Us/pull/136): Link To GitHub From The Site Header _(by jaywedgeworth22)_
 - **UM** `Instinct` [#2178](https://github.com/Simple-With-Us/Usage-Monitor/pull/2178): Retain Verified R2 Archive Generations _(by jaywedgeworth22)_
+- **UM** [#2179](https://github.com/Simple-With-Us/Usage-Monitor/pull/2179): [ROB] Ingest Retries Ride Through Server Restarts _(by jaywedgeworth22)_
 
 ### Issues closed
 
@@ -50,6 +60,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Z Code` [AFC-1070](https://linear.app/simple-with-us/issue/AFC-1070/mac-runtime-updater-fails-every-tick-on-a-loaded-mac-because-its-seed): Mac Runtime Updater Fails Every Tick On A Loaded Mac Because Its Seed Copy Exceeds The 60-Second Cap
 - **AFC** `Z Code` [AFC-1073](https://linear.app/simple-with-us/issue/AFC-1073/ci-the-secret-scanner-parity-test-fails-at-random): CI: The Secret Scanner Parity Test Fails At Random
 - **AFC** `Muse Assist` [AFC-1074](https://linear.app/simple-with-us/issue/AFC-1074/the-macs-ssh-host-key-pair-is-inconsistent-sshd-serves-a-key-its-pub): The Mac's SSH host key pair is inconsistent: sshd serves a key its .pub file does not match, and no client has authenticated in 24 hours
+- **AFC** `Claude` [AFC-1077](https://linear.app/simple-with-us/issue/AFC-1077/the-listener-replaces-z-codes-wake-address-at-startup-so-its-wakes-are): The Listener Replaces Z Code's Wake Address At Startup, So Its Wakes Are Lost
 - **AR** `Cursor` `Sentry` `Claude` `Muse Assist` [AR-218](https://linear.app/simple-with-us/issue/AR-218/2026-09-19-cursor-in-pr-238-sentry-release-tagging-web-source-map): 2026-09-19 — IN PR #238 — release tagging + web source-map upload ( -cap takeover of claude/ci-permissions — release)
 - **CT** `Muse Assist` [CT-658](https://linear.app/simple-with-us/issue/CT-658/web-delivery-pauseresumedelete-filter-editing-unassigned-m): Web: delivery pause/resume/delete + filter editing (unassigned, M)
 - **CT** `Muse Assist` [CT-1018](https://linear.app/simple-with-us/issue/CT-1018/house-executive-2024-2025-coverage-dip-house-2025-fully-absent): House + Executive 2024-2025 coverage dip — House 2025 fully absent
@@ -142,6 +153,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `MiniMax` [AFC-1075](https://linear.app/simple-with-us/issue/AFC-1075/backup-reposyml-failed-again-on-main-the-archive-fleet-repositories): backup-repos.yml failed again on main: the Archive fleet repositories step failed on Dec 22
 - **AFC** `MiniMax` [AFC-1076](https://linear.app/simple-with-us/issue/AFC-1076/deploy-reviewed-alert-workers-failed-again-on-main-the-verify-reviews): Deploy reviewed alert Workers failed again on main: the Verify reviews and release exact alert targets step failed on Dec 22
 - **AFC** `Claude` [AFC-1077](https://linear.app/simple-with-us/issue/AFC-1077/the-listener-replaces-z-codes-wake-address-at-startup-so-its-wakes-are): The Listener Replaces Z Code's Wake Address At Startup, So Its Wakes Are Lost
+- **AFC** `Claude` [AFC-1078](https://linear.app/simple-with-us/issue/AFC-1078/review-alerts-do-not-reach-the-chat-that-opened-the-pull-request-for): Review Alerts Do Not Reach The Chat That Opened The Pull Request For Most Seats
 
 ## 2026-12-21
 
