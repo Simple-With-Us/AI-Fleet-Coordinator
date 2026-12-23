@@ -1277,6 +1277,7 @@ def delivery_after_nonzero_exit(
     landed: bool,
     landed_note: str,
     route: str = "wake",
+    read: bool = False,
 ) -> Delivery:
     """The delivery a platform records after its CLI child exited nonzero.
 
@@ -1284,7 +1285,8 @@ def delivery_after_nonzero_exit(
     platform that can show the wake was accepted into the chat (`landed`) passes True, and
     the delivery is then `sent` with an unknown ack:  the hand-over happened, and only the
     turn's own outcome is still unknown.  Without that evidence the exit stays a refusal,
-    exactly as before.
+    exactly as before.  `read` is the stronger proof (AFC-1071):  the chat's record also shows the
+    model replying in the wake's own turn, so the ack is confirmed.  It means read, never answered.
 
     This is the one rule every platform shares, so a platform that grows the evidence calls
     this and never writes its own copy of the decision.  `landed_note` names the evidence in
@@ -1294,7 +1296,8 @@ def delivery_after_nonzero_exit(
     delivery that already happened.
     """
     if landed:
-        return Delivery("sent", route, ack="unknown", note="%s:%s" % (landed_note, code))
+        ack = "confirmed" if read else "unknown"
+        return Delivery("sent", route, ack=ack, note="%s:%s" % (landed_note, code))
     return Delivery("refused", route, code=code)
 
 
