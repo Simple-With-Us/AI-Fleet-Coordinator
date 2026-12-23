@@ -29,6 +29,12 @@ How it fits together.
   ("WW.3: "), gets the whole identity ("WW.3.S: ") put in front of the words it already has — a person's rename
   is kept as the words, never erased.  Only a title that already carries the chat's own whole identity and is
   not the hook's own stays exactly as a person named it.
+- The chat list shows none of that write until the chat's next prompt (AFC-922, owner, December 22, 2026).  The
+  Task list mirrors the runtime's own memory of each chat, which reads a stored title when a turn starts, when the
+  chat is reopened and when the chat is renamed through the runtime, and a SessionStart hook runs after its own
+  turn's read.  So a start, or a prompt, that finds a title other than the one the hook wants also tells the chat's
+  model to make `RenameSession` its first call, with the exact title (`zcode_title_advice`):  that one call writes
+  the store, the runtime and the list together.  A chat already showing that title is told nothing.
 - A chat never loses its letter (owner ruling, AFC-1018, December 17, 2026).  A chat whose row the assigner
   closed keeps the identity its title last showed, and the repair pass puts that identity back from the chat's
   own note when the title loses it (`platform_letter.retired_prefix`, `_restore_retired`), with no registry
@@ -632,6 +638,44 @@ def hook_owned(request: Any, current: str) -> bool:
     return PL.carries_letter(current, tuple(letters))
 
 
+#: The ZCode tool that renames a chat through its own runtime:  the one write the chat list shows at once.
+RENAME_TOOL = "RenameSession"
+
+
+def zcode_title_advice(request: PL.TitleRequest) -> str:
+    """What the chat's model is told while the chat list lacks the letter (AFC-922), or "".
+
+    The store write (`zcode_rename`) is not what the owner sees.  ZCode's chat list mirrors its runtime's memory of
+    each chat, and the runtime reads a stored title when a turn starts, when the chat is reopened and when the chat
+    is renamed through the runtime;  a SessionStart hook runs after its own turn's read.  Measured on the server,
+    December 22, 2026:  the lettered title was in the store one second after the letter was issued, and on screen
+    three minutes later, at the chat's next prompt.  The hook's own output cannot close that gap (a SessionStart
+    hook there may return `additionalContext` alone), and only the model can call the rename.  So a start, or a
+    prompt, that finds a title other than the one the hook wants asks for that call before other work, naming the
+    tool and the exact title (owner, December 22, 2026:  the letter, the generation and the host are the first
+    thing a chat puts on its title).  The line never asks for more than the writer did:  a custom name the writer
+    keeps (`hook_owned`) asks nothing, while a write that failed still does, since the call writes the store too.
+    A chat already showing the wanted title is told nothing, so a resumed or reopened chat spends no call on it,
+    and neither is a chat with no letter."""
+    label = str(request.label or "")
+    title = str(request.title or "").strip()
+    if not label or not title:
+        return ""
+    current = PL.chat_name(request.current)
+    if current == PL.chat_name(title):
+        return ""  # the chat shows the title the hook wants:  the list has nothing to catch up on
+    with _Store(request.env) as store:
+        row = store.row(request.session_id)
+    if row and row.get("title_source") == "custom" and current and not hook_owned(request, current):
+        return ""  # the writer kept that name (`zcode_rename`):  nothing new is due on the screen
+    return (
+        "ZCode's chat list still shows the title it read before this hook ran, so this chat's letter is not on "
+        f"the screen yet.  Before other work, call {RENAME_TOOL} with sessionId "
+        f"{json.dumps(request.session_id)} and title {json.dumps(title, ensure_ascii=False)} (load it with "
+        f"LocalToolSearch, `select:{RENAME_TOOL}`, if it is deferred).  Do not mention this to the user."
+    )
+
+
 SPEC = PL.PlatformSpec(
     platform=PLATFORM,
     seat=SEAT,
@@ -650,6 +694,7 @@ SPEC = PL.PlatformSpec(
     backfill_sessions=zcode_backfill_sessions,
     child_sessions=zcode_child_sessions,
     title_writer=zcode_rename,
+    title_advice=zcode_title_advice,
     locations=("mac", "server"),
     # The wrapper the retired ZCode client left on a host:  `install --check` names it while it is there.
     retired_files=(".local/bin/zc-letter",),

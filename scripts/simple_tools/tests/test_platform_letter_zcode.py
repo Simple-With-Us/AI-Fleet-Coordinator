@@ -129,6 +129,7 @@ class Spec(Base):
         self.assertIn("Stop", spec.quiet_events)
         self.assertIs(spec.unlettered_sessions, Z.zcode_unlettered_sessions)
         self.assertIs(spec.child_sessions, Z.zcode_child_sessions)
+        self.assertIs(spec.title_advice, Z.zcode_title_advice)
 
 
 class Accessors(Base):
@@ -871,6 +872,112 @@ class Install(Base):
         self.assertNotIn("UserPromptSubmit", events)
         self.assertNotIn("Stop", events)
         self.assertIn("PreToolUse", events)
+
+
+class TitleAdvice(Base):
+    """The chat list mirrors the runtime's memory of each chat, which reads the store before a start hook runs, so
+    the lettered title a hook writes reaches the screen at the chat's next prompt (AFC-922, owner, December 22,
+    2026:  the letter, the generation and the host are the first thing a chat puts on its title).  A start, or a
+    prompt, that changes the title has the chat's own model make `RenameSession` its first call, with the exact
+    title;  nothing else is asked to rename, and nothing is asked for more than the writer did."""
+
+    def context(self, out: str) -> str:
+        """The additionalContext of the last hook answer `out` holds."""
+        lines = [line for line in out.splitlines() if line.startswith("{")]
+        return json.loads(lines[-1])["hookSpecificOutput"]["additionalContext"]
+
+    def label_of(self, sid: str) -> str:
+        return OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", sid)["label"]
+
+    def test_a_new_chat_is_told_to_rename_first_with_its_exact_title(self) -> None:
+        sid = sess(160)
+        self.add_session(sid, title="Fix the wake path")  # the runtime's own title, read before the hook ran
+        code, out = self.run_hook({"session_id": sid, "hook_event_name": "SessionStart", "source": "startup"})
+        self.assertEqual(code, 0)
+        title = "%sFix the wake path" % lead(self.label_of(sid))
+        self.assertEqual(dict((r[0], r[1]) for r in self.rows())[sid], title)  # the store has the letter
+        context = self.context(out)
+        self.assertIn("Operator session letter: ZCode %s" % self.label_of(sid), context)
+        self.assertIn(
+            "Before other work, call RenameSession with sessionId %s and title %s"
+            % (json.dumps(sid), json.dumps(title)),
+            context,
+        )
+        self.assertIn("Do not mention this to the user.", context)
+        self.assertIn("yet.\u00a0 Before other work", context)  # a sentence gap is U+00A0 plus a space
+
+    def test_the_first_prompt_of_the_same_turn_asks_nothing_again(self) -> None:
+        sid, t0 = sess(161), time.time()
+        self.add_session(sid, title="Fix the wake path")
+        self.run_hook({"session_id": sid, "hook_event_name": "SessionStart", "source": "startup"}, now=t0)
+        _, out = self.run_hook(
+            {"session_id": sid, "hook_event_name": "UserPromptSubmit", "prompt": "go on"}, now=t0 + 1
+        )
+        self.assertNotIn("RenameSession", out)
+
+    def test_a_resumed_chat_already_showing_its_title_is_told_nothing(self) -> None:
+        sid, t0 = sess(162), time.time()
+        self.add_session(sid, title="Fix the wake path")
+        self.run_hook({"session_id": sid, "hook_event_name": "SessionStart", "source": "startup"}, now=t0)
+        _, out = self.run_hook(
+            {"session_id": sid, "hook_event_name": "SessionStart", "source": "resume"}, now=t0 + 60
+        )
+        self.assertIn("Operator session letter: ZCode %s" % self.label_of(sid), out)
+        self.assertNotIn("RenameSession", out)
+
+    def test_a_prompt_that_put_the_letter_back_asks_for_the_rename(self) -> None:
+        sid, t0 = sess(163), time.time()
+        self.add_session(sid, title="Fix the wake path")
+        self.run_hook({"session_id": sid, "hook_event_name": "SessionStart", "source": "startup"}, now=t0)
+        conn = sqlite3.connect(self.store)
+        with conn:
+            conn.execute("UPDATE session SET title = 'Merge Draft PRs', title_source = 'generated' WHERE id = ?",
+                         (sid,))
+        conn.close()
+        _, out = self.run_hook(
+            {"session_id": sid, "hook_event_name": "UserPromptSubmit", "prompt": "go on"}, now=t0 + 60
+        )
+        title = "%sMerge Draft PRs" % lead(self.label_of(sid))
+        self.assertEqual(dict((r[0], r[1]) for r in self.rows())[sid], title)
+        self.assertIn("Before other work, call RenameSession with sessionId %s and title %s"
+                      % (json.dumps(sid), json.dumps(title)), self.context(out))
+
+    def test_a_chat_with_no_letter_is_asked_nothing(self) -> None:
+        sid = sess(164)
+        self.add_session(sid, title="Fix the wake path")
+        env = self.env()
+        env.pop("SIMPLE_TOOLS_OPERATOR_REGISTRY_URL", None)
+        code, out = self.run_hook(
+            {"session_id": sid, "hook_event_name": "SessionStart", "source": "startup"}, env=env
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(dict((r[0], r[1]) for r in self.rows())[sid], "??: Fix the wake path")
+        self.assertIn("No Operator letter yet", out)
+        self.assertNotIn("RenameSession", out)
+
+    def test_a_name_the_writer_keeps_is_never_renamed_by_the_chat(self) -> None:
+        sid = sess(165)
+        self.add_session(sid, title="QQ.1.M: Jay named this", title_source="custom")  # another chat's identity
+        request = PL.TitleRequest(platform=Z.PLATFORM, session_id=sid, label="CC",
+                                  title="CC.1.M: Jay named this", words="Jay named this",
+                                  current="QQ.1.M: Jay named this", reason="start", data={}, env=self.env(),
+                                  shown="", held=("CC",))
+        self.assertEqual(Z.zcode_title_advice(request), "")
+
+    def test_a_letterless_name_the_writer_letters_is_renamed_by_the_chat(self) -> None:
+        sid = sess(166)
+        self.add_session(sid, title="Jay named this", title_source="custom")
+        request = PL.TitleRequest(platform=Z.PLATFORM, session_id=sid, label="CC",
+                                  title="CC.1.M: Jay named this", words="Jay named this",
+                                  current="Jay named this", reason="start", data={}, env=self.env(),
+                                  shown="", held=("CC",))
+        self.assertIn("call RenameSession with sessionId %s and title %s"
+                      % (json.dumps(sid), json.dumps("CC.1.M: Jay named this")),
+                      Z.zcode_title_advice(request))
+        request = PL.TitleRequest(platform=Z.PLATFORM, session_id=sid, label="",
+                                  title="??: Jay named this", words="Jay named this",
+                                  current="Jay named this", reason="start", data={}, env=self.env())
+        self.assertEqual(Z.zcode_title_advice(request), "")  # no letter:  nothing to put on the screen
 
 
 class NoLetterTitles(Base):

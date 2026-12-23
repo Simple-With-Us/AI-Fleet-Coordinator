@@ -32,6 +32,10 @@ Use the first applicable seat: one Jay names in this chat; a trusted launcher's 
 
 Never write `AGENT_LAUNCH_SEAT` or `AGENT_LAUNCHER`, overwrite an existing `AGENT_SEAT`, borrow credentials, or act as Jay.  Sub-agents inherit the verified seat.  New ZC branches use `zc/<id>-<slug>` and lanes use `zc-<slug>`.  Existing `zcode/` branches and `zcode-<slug>` lanes remain accepted legacy ZC work and retire normally; do not rename them merely to update spelling.
 
+### Title First
+
+Z Code's chat list shows a lettered title only after the chat itself renames through its runtime; a start hook's own write reaches the screen at the chat's next prompt.  So when a chat's SessionStart context asks for a `RenameSession` call, that call is the chat's first action, before any other tool, with the exact title it names: letter, generation and host code (AFC-922, owner, December 22, 2026).  A chat whose context asks for no call already shows its title and spends none.
+
 ### Authentication And Native Session Id
 
 Verify the authenticated seat with the installed route's `whoami` before a fleet action.  Local CLI routes accept `simple-chat whoami --as <SEAT>` and use that assigned seat on subsequent calls.  Hosted remote modes identify the seat from their bearer and reject `--as`, `--rc`, and `--session`; follow the installed route's contract instead of copying local examples.  MCP writes explicitly name the assigned identity.  Tool availability alone proves no configured integration.  On a mismatch or missing credential, stop that route and report; never try another seat or Jay's account.
