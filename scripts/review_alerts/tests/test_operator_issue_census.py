@@ -135,7 +135,7 @@ class IssueCensusTests(titles.TitleHarness):
                     census.probe_target("GROK")
                 self.assertEqual(dict(census.dropped), {"seat-unmapped": 2})
                 self.assertEqual(census.read_error, reason)
-        census._census, census.stop = lambda: [], None
+        census._census, census.stop = list, None
         census.sessions()
         self.assertEqual((dict(census.dropped), census.read_error), ({}, ""))
 
