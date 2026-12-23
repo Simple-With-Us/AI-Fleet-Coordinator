@@ -7,13 +7,16 @@ Only for a creation record with no usable claim, only among the open chats of th
 authenticated when the pull request was opened, and only when exactly one chat matches:
 
 1. `title-letter`:  the letters, generation and host in the title's bracket.
-2. `title-ticket`:  no letters, and exactly one chat has the title's ticket (the router's own
-   ticket rule).
-3. `title-words`:  no letters, and one chat's title shares the most words with it (the router's own
-   Topic Words rule).  A tie matches nothing.
+2. `title-match`:  no letters, and one chat has the same title, or a title that holds every
+   significant word of the other when the shorter has at least MIN_WORDS of them (`same_work`).
+   Two matching chats match nothing.
+
+There is no looser rule on purpose.  Replayed on a week of alerts whose right chat was known, the
+wake router's Topic Words rule (one shared word) named the wrong chat 26 times and the right one
+12, and its ticket rule was wrong 11 times of 11.
 
 A title that names another seat, a chat that is not open, or letters that cannot be read matches
-nothing, and is never looked up by words:  it says which chat it means.  Anyone who can edit the
+nothing, and its words are never tried:  it says which chat it means.  Anyone who can edit the
 title can steer an alert to another chat of the same seat, never to another seat.
 """
 
@@ -26,8 +29,13 @@ from simple_tools import wake_router as WR
 
 from .operator_pr_origin import IDENTITY, Held, check_bind_receipt
 
-TITLE_LETTER, TITLE_TICKET, TITLE_WORDS = "title-letter", "title-ticket", "title-words"
-TITLE_KINDS = frozenset({TITLE_LETTER, TITLE_TICKET, TITLE_WORDS})
+TITLE_LETTER, TITLE_MATCH = "title-letter", "title-match"
+TITLE_KINDS = frozenset({TITLE_LETTER, TITLE_MATCH})
+
+#: How many significant words the shorter title needs before containment counts as a match.  On the
+#: 135 pull requests of that week whose right chat was known, 4 made one match and it was wrong
+#: ("Build the Muster Hub relay service", a sister chat's title), and 5 made none.
+MIN_WORDS = 5
 
 #: Why a title matched no chat.  Fixed words, counted per cycle.
 MISS_REASONS = frozenset(
@@ -36,8 +44,7 @@ MISS_REASONS = frozenset(
         "title-letters-unreadable",
         "title-letter-not-live",
         "title-host-mismatch",
-        "title-ticket-tie",
-        "title-words-tie",
+        "title-match-tie",
         "title-no-match",
         "title-binding-conflict",
     }
@@ -50,6 +57,38 @@ _LETTERS_RE = re.compile(
 )
 # A header's folder glyph starts its repository list, and its arrow the recipients.
 _LISTS_RE = re.compile("[\U0001f4c1\U0001f4c2\u2192].*", re.DOTALL)
+
+
+_CHAT_LETTERS_RE = re.compile(r"\s*[A-Z]{2}(?:\.[1-9][0-9]*\.%s)?:\s+" % I.HOST_PATTERN)
+_TICKETS = r"%s(?:[\s,;/&+]+%s)*" % (WR.ISSUE_ID, WR.ISSUE_ID)
+_FRONT_TICKETS_RE = re.compile(r"\s*%s(?![A-Za-z0-9_-])[\s:.,-]*" % _TICKETS)
+_PAREN_TICKETS_RE = re.compile(r"\(\s*%s\s*\)" % _TICKETS)
+_PR_NUMBER_RE = re.compile(r"(?:\bPR\s*)?#[0-9]+\b|\bPR\s+[0-9]+\b", re.IGNORECASE)
+
+
+def plain_title(text):
+    """A title's own words:  no header bracket, letter prefix, ticket at the front or in
+    parentheses, or PR number, in one case, with punctuation and spacing evened out."""
+    text = _CHAT_LETTERS_RE.sub("", read_title(text)[3], count=1)
+    text = _FRONT_TICKETS_RE.sub("", _PAREN_TICKETS_RE.sub(" ", text), count=1)
+    text = _PR_NUMBER_RE.sub(" ", text).casefold()
+    return " ".join(re.sub(r"[\W_]+", " ", text).split())
+
+
+def significant_words(plain, platform):
+    """The words that say what a title is about:  the wake router's words, without the ones it
+    ignores or the platform's own name."""
+    return set(WR.WORD_RE.findall(plain)) - WR.STOP_WORDS - {platform}
+
+
+def same_work(one, other, platform, min_words=MIN_WORDS):
+    """Whether two titles name the same work:  equal, or every significant word of the shorter is
+    in the longer and the shorter has at least `min_words` of them."""
+    a, b = plain_title(one), plain_title(other)
+    short, long = sorted((significant_words(a, platform), significant_words(b, platform)), key=len)
+    if not short:
+        return False
+    return a == b or (len(short) >= min_words and short <= long)
 
 
 class TitleMiss(Exception):
@@ -111,7 +150,7 @@ class TitleOriginBinder:
         if letters:
             kind, chat = TITLE_LETTER, self._by_letter(chats, *letters)
         else:
-            kind, chat = self._by_words(chats, platform, repo, number, words)
+            kind, chat = TITLE_MATCH, self._by_title(chats, platform, words)
         return self._bind(chat, kind, platform, seat, repo, number)
 
     def _open_chats(self, platform, seat):
@@ -139,45 +178,11 @@ class TitleOriginBinder:
         return here[0][1]
 
     @staticmethod
-    def _by_words(chats, platform, repo, number, words):
-        by_id = {t.session_id: r for t, r in chats}
-        targets = [t for t, _ in chats]
-        if len(by_id) != len(targets):
-            raise TitleMiss("title-words-tie")  # one id on two hosts:  no single chat to name
-        tied = False
-        wanted = list(dict.fromkeys(WR.ISSUE_RE.findall(words)))
-        linked = WR.Router._on_issue(
-            targets,
-            wanted,
-            {t.session_id: WR._issues_of(r) for t, r in chats},
-            {t.session_id: WR._row_time(r) for t, r in chats},
-        )
-        if linked is not None:
-            target, _issue, among = linked
-            if len(among) == 1:
-                return TITLE_TICKET, by_id[target.session_id]
-            tied = True
-        # A title match that already stands is kept while its chat is open, so an alert does not
-        # move to another chat because a chat was renamed or opened since.
-        for target, row in chats:
-            for held in row.get("bound_prs") or []:
-                if (
-                    held.get("bound_by") in (TITLE_TICKET, TITLE_WORDS)
-                    and held.get("generation") == target.generation
-                    and held.get("number") == number
-                    and str(held.get("repo") or "").casefold() == repo.casefold()
-                ):
-                    return held["bound_by"], row
-
-        def words_of(text):
-            return WR.match_words(WR.ISSUE_RE.sub(" ", text), platform)
-
-        top = WR.best_titled(words_of(words), targets, words_of)
-        if len(top) == 1:
-            return TITLE_WORDS, by_id[top[0].session_id]
-        raise TitleMiss(
-            "title-words-tie" if top else "title-ticket-tie" if tied else "title-no-match"
-        )
+    def _by_title(chats, platform, words):
+        found = [r for t, r in chats if same_work(words, t.title, platform)]
+        if len(found) != 1:
+            raise TitleMiss("title-match-tie" if found else "title-no-match")
+        return found[0]
 
     def _bind(self, chat, kind, platform, seat, repo, number):
         if not all(isinstance(chat.get(k), str) and chat[k] for k in IDENTITY):

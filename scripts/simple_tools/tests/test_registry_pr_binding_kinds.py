@@ -35,15 +35,15 @@ class BindingKinds(unittest.TestCase):
     def kinds(self):
         return {c["native_session_id"][-1]: [b.get("bound_by", "claim") for b in c["bound_prs"]] for c in OR.live_chats(self.db, "testbed")}
 
-    def test_a_stronger_kind_replaces_a_weaker_one_on_another_chat_and_never_the_reverse(self):
+    def test_a_title_binding_gives_way_to_as_strong_a_kind_and_a_claim_to_none(self):
         a, b = "test-session-a", "test-session-b"
-        self.bind(a, "title-words")
-        with self.assertRaises(OR.PrBindingConflict):
-            self.bind(b, "title-words")
-        self.bind(b, "title-ticket")
-        self.assertEqual(self.kinds(), {"a": [], "b": ["title-ticket"]})
+        self.bind(a, "title-match")
+        self.bind(b, "title-match")  # the title now names the other chat
+        self.assertEqual(self.kinds(), {"a": [], "b": ["title-match"]})
         self.bind(a, "title-letter")
-        self.bind(b, "title-letter")  # the title was corrected to name the other chat
+        with self.assertRaises(OR.PrBindingConflict):
+            self.bind(b, "title-match")
+        self.bind(b, "title-letter")
         self.assertEqual(self.kinds(), {"a": [], "b": ["title-letter"]})
         self.bind(a)
         self.assertEqual(self.kinds(), {"a": ["claim"], "b": []})
@@ -52,21 +52,27 @@ class BindingKinds(unittest.TestCase):
                 self.bind(b, kind)
 
     def test_the_same_chat_keeps_its_strongest_kind(self):
-        for kind, want in (("title-words", "title-words"), ("title-letter", "title-letter"), ("title-ticket", "title-letter"), ("claim", "claim"), ("title-letter", "claim")):
+        for kind, want in (
+            ("title-match", "title-match"),
+            ("title-letter", "title-letter"),
+            ("title-match", "title-letter"),
+            ("claim", "claim"),
+            ("title-letter", "claim"),
+        ):
             self.bind("test-session-a", kind)
             self.assertEqual(self.kinds()["a"], [want])
 
     def test_a_full_chat_does_not_take_a_binding_from_another(self):
-        self.bind("test-session-a", "title-words", number=99)
+        self.bind("test-session-a", "title-match", number=99)
         for number in range(1, OR.MAX_BOUND_PRS + 1):
             self.bind("test-session-b", number=number)
         with self.assertRaises(OR.PrBindingLimit):
             self.bind("test-session-b", number=99)
-        self.assertEqual(self.kinds()["a"], ["title-words"])
+        self.assertEqual(self.kinds()["a"], ["title-match"])
 
     def test_a_seat_cannot_name_a_kind_and_an_unknown_one_is_refused(self):
         service = LR.RegistryService(self.db, {"CLAUDE": "c" * 48})
-        payload = {"platform": "testbed", "location": "mac", "scope": "default", "session_id": "test-session-a", "repo": REPO, "number": 5, "generation": self.gens["test-session-a"], "bound_by": "title-words"}
+        payload = {"platform": "testbed", "location": "mac", "scope": "default", "session_id": "test-session-a", "repo": REPO, "number": 5, "generation": self.gens["test-session-a"], "bound_by": "title-match"}
         self.assertEqual(service._op_bind_pr("CLAUDE", payload)[0], 200)
         self.assertEqual(self.kinds()["a"], ["claim"])
         with self.assertRaises(ValueError):
@@ -89,8 +95,8 @@ class BindingKinds(unittest.TestCase):
         registry._conn.commit()
         registry.close_db()
         self.assertEqual(self.kinds()["a"], ["claim"])
-        self.bind("test-session-b", "title-words", number=8)
-        self.assertEqual(self.kinds()["b"], ["title-words"])
+        self.bind("test-session-b", "title-match", number=8)
+        self.assertEqual(self.kinds()["b"], ["title-match"])
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ The review-alert service watches the pull requests a chat opened and wakes that 
 Only open pull requests are bound, in this order:
 
 1. The claim on the relay's creation record.
-2. With no usable claim, the pull request's title:  its letters, else its ticket, else its words (`title_origin.py`, and `docs/protocols/native-origin-projection.md` for the rule and the owner's words).
+2. With no usable claim, the pull request's title:  its letters, else a chat with the same title (`title_origin.py`, and `docs/protocols/native-origin-projection.md` for the rule and the owner's words).
 3. Otherwise one Side-Chats mention of the seat's bot.  A claim whose chat is closed also goes here:  the chat keeps its letter, so no other chat is given its alert.
 
 The cycle line and `status.json` count each kind (`binding_kinds`), each mention's reason (`fallback_reasons`), why a title matched nothing (`title_misses`) and each hold (`hold_reasons`, in the cycle line).  `status.json` also lists every title match by pull request (`title_bindings`), and the alert's ledger row names the chat (`bound_by`, `target_*`).

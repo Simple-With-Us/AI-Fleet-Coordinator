@@ -25,8 +25,9 @@ Owner, December 22, 2026, asked "Let a review alert use the letter in a pull req
 It applies only to a creation record with no usable claim, only among the open chats of the seat the relay authenticated, and only when exactly one chat matches.  `scripts/review_alerts/title_origin.py` tries, in order:
 
 1. `title-letter`:  the letters, generation and host in the title's bracket.  A title that names another seat, a chat that is not open or letters that cannot be read matches nothing, and its words are not tried.
-2. `title-ticket`:  with no letters, the one chat that has the title's ticket, by the wake router's own ticket rule.
-3. `title-words`:  with no letters, the one chat whose title shares the most words, by the wake router's own Topic Words rule, which needs only one shared word.  A tie matches nothing.
+2. `title-match`:  with no letters, the one chat with the same title.  Header brackets, letter prefixes, tickets at the front or in parentheses, PR numbers, case, spacing and punctuation do not count.  Titles also match when every significant word of the shorter is in the longer and the shorter has at least 5 of them, without the words the wake router ignores.  Two matching chats match nothing.
+
+There is no looser rule.  Replayed on a week of alerts whose right chat was known, one shared word (the router's Topic Words rule) named the wrong chat 26 times and the right one 12, and the ticket rule was wrong 11 times of 11.
 
 Otherwise the alert is a Side-Chats mention, as before.  The registry records how each binding was made.  A claim replaces a title match and is never replaced by one.  Anyone who can edit a pull request's title can steer its alerts to another chat of the same seat, never to another seat.
 

@@ -66,7 +66,7 @@ EVENT_FIELDS = (
     "target_letter",
     "target_generation",
     # How the chat above was found when the pull request's title named it
-    # (`title-letter`, `title-ticket` or `title-words`, AFC-1078).  None when a
+    # (`title-letter` or `title-match`, AFC-1078).  None when a
     # claim did.
     "bound_by",
     # A findings batch's exact constituent membership (id, creation time,

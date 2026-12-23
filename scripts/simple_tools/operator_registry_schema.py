@@ -119,8 +119,8 @@ CREATE TABLE IF NOT EXISTS session_pr_bindings (
     PRIMARY KEY(record_id, repo, number)
 );
 
--- How a PR binding was made, when it was not a claim (AFC-1078):  `title-letter`,
--- `title-ticket` or `title-words`.  A binding with no row here came from a claim or from the
+-- How a PR binding was made, when it was not a claim (AFC-1078):  `title-letter`
+-- or `title-match`.  A binding with no row here came from a claim or from the
 -- seat itself, which outranks every title match.  Its own table, so an older binary still opens
 -- the registry and a registry from before it gains the table when a writer opens it.
 CREATE TABLE IF NOT EXISTS session_pr_binding_sources (

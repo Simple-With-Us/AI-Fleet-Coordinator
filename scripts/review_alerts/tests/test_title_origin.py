@@ -267,39 +267,60 @@ class LetterTests(TitleHarness):
         self.assertEqual(self.miss(self.bracket(chat, host="M") + " Fix"), "title-host-mismatch")
 
 
-class WordsTests(TitleHarness):
-    def test_the_best_shared_words_win_and_a_tie_binds_nothing(self):
-        relay = self.chat("session-aaaa", "Relay deploy gateway")
-        self.chat("session-bbbb", "Relay notes")
-        origin = self.bind("[CLAUDE] Deploy the relay")
-        self.assertEqual((origin["session"], origin["bound_by"]), ("session-aaaa", "title-words"))
-        self.assertEqual(self.bound(relay), {(7, "title-words")})
-        self.assertEqual(self.miss("[CLAUDE] The relay", number=8), "title-words-tie")
-        self.assertEqual(self.miss("[CLAUDE] Unrelated subject", number=9), "title-no-match")
+class TitleMatchTests(TitleHarness):
+    LONG = "Relay deploy gateway health timers"
+
+    def test_the_same_title_matches_however_it_is_dressed(self):
+        chat = self.chat("session-aaaa", "AA.1.S: Relay Deploy, Gateway")
+        self.chat("session-bbbb", "Relay deploy notes")
+        origin = self.bind("[CLAUDE] AFC-12: relay deploy - gateway (AFC-12) #345")
+        self.assertEqual((origin["session"], origin["bound_by"]), (chat["sid"], "title-match"))
+        self.assertEqual(self.bound(chat), {(7, "title-match")})
+
+    def test_containment_needs_every_word_of_the_shorter_and_enough_of_them(self):
+        chat = self.chat("session-aaaa", self.LONG)
+        self.assertEqual(
+            self.bind("[CLAUDE] Fix the relay deploy gateway health timers")["session"], chat["sid"]
+        )
+        self.assertEqual(
+            self.miss("[CLAUDE] Relay deploy gateway health checks today", number=8),
+            "title-no-match",
+        )
+        self.assertEqual(
+            self.miss("[CLAUDE] Relay deploy gateway health", number=9),
+            "title-no-match",
+            "four words were taken for enough",
+        )
+
+    def test_one_shared_word_binds_nothing(self):
+        chat = self.chat("session-aaaa", "Relay notes")
+        self.assertEqual(self.miss("[CLAUDE] Deploy the relay"), "title-no-match")
+        self.assertEqual(self.miss("[CLAUDE] Relay"), "title-no-match")
+        self.assertEqual(self.bound(chat), set())
+
+    def test_a_shared_ticket_alone_binds_nothing(self):
+        chat = self.chat("session-aaaa", "Other work", issues=["AFC-123"])
+        self.chat("session-bbbb", "AFC-123: Something else")
+        self.assertEqual(self.miss("[CLAUDE] AFC-123: Relay deploy (AFC-123)"), "title-no-match")
+        self.assertEqual(self.miss("[CLAUDE] AFC-123"), "title-no-match")
+        self.assertEqual(self.bound(chat), set())
+
+    def test_two_matching_chats_bind_nothing(self):
+        self.chat("session-aaaa", self.LONG)
+        self.chat("session-bbbb", self.LONG + " again")
+        self.assertEqual(self.miss("[CLAUDE] " + self.LONG), "title-match-tie")
 
     def test_only_open_chats_of_the_authenticated_seat_are_looked_at(self):
-        closed = self.chat("session-aaaa", "Relay deploy")
+        closed = self.chat("session-aaaa", self.LONG)
         self.close(closed)
-        self.chat("session-cccc", "Relay deploy", seat="CODEX")
-        self.assertEqual(self.miss("Relay deploy"), "title-no-match")
+        self.chat("session-cccc", self.LONG, seat="CODEX")
+        self.assertEqual(self.miss(self.LONG), "title-no-match")
 
-    def test_a_registered_ticket_comes_before_words(self):
-        self.chat("session-aaaa", "Relay deploy gateway")
-        ticket = self.chat("session-bbbb", "Other work", issues=["AFC-123"])
-        origin = self.bind("[CLAUDE] Relay deploy gateway (AFC-123)")
-        self.assertEqual((origin["session"], origin["bound_by"]), ("session-bbbb", "title-ticket"))
-        self.assertEqual(self.bound(ticket), {(7, "title-ticket")})
-
-    def test_a_ticket_two_chats_share_does_not_pick_one(self):
-        self.chat("session-aaaa", "One", issues=["AFC-123"])
-        self.chat("session-bbbb", "Two", issues=["AFC-123"])
-        self.assertEqual(self.miss("[CLAUDE] Fix (AFC-123)"), "title-ticket-tie")
-
-    def test_a_standing_words_match_does_not_move_to_a_chat_opened_later(self):
-        first = self.chat("session-aaaa", "Relay deploy")
-        self.bind("[CLAUDE] Relay deploy gateway")
-        self.chat("session-bbbb", "Relay deploy gateway")
-        self.assertEqual(self.bind("[CLAUDE] Relay deploy gateway")["session"], first["sid"])
+    def test_titles_with_no_words_of_their_own_never_match(self):
+        self.chat("session-aaaa", "")
+        self.chat("session-bbbb", "AB.2.S: Claude")
+        for title in ("", "[CLAUDE]", "[CLAUDE] AFC-12", "[CLAUDE] Claude", "[CLAUDE] #12"):
+            self.assertEqual(self.miss(title), "title-no-match", title)
 
     def test_an_unreadable_registry_is_an_outage_not_a_miss(self):
         self.registry.live_chats = mock.Mock(side_effect=OR.RegistryUnavailable("locked"))
@@ -311,48 +332,35 @@ class WordsTests(TitleHarness):
 class CycleTests(TitleHarness):
     def test_each_route_and_its_counts(self):
         letter = self.chat("session-aaaa", "First")
-        words = self.chat("session-bbbb", "Relay deploy gateway")
-        ticket = self.chat("session-cccc", "Second", issues=["AFC-9"])
+        same = self.chat("session-bbbb", "Relay deploy")
         claim = self.chat("session-dddd", "Third")
-        rows = [self.created(n) for n in (1, 2, 3, 5)] + [self.created(4, chat=claim)]
+        rows = [self.created(n) for n in (1, 2, 3)] + [self.created(4, chat=claim)]
         read = Read(
             {
                 1: self.bracket(letter) + " Fix",
                 2: "[CLAUDE] Relay deploy",
-                3: "[CLAUDE] Odd (AFC-9)",
+                3: "[CLAUDE] Relay",
                 4: "x",
-                5: "[CLAUDE] Nothing alike",
             }
         )
         svc = self.service(rows, read)
         counts = svc.cycle()
+        self.assertEqual(counts["binding_kinds"], {"claim": 1, "title-letter": 1, "title-match": 1})
         self.assertEqual(
-            counts["binding_kinds"],
-            {"claim": 1, "title-letter": 1, "title-ticket": 1, "title-words": 1},
+            (counts["fallback_reasons"], counts["title_misses"], counts["mention_fallback"]),
+            ({"no-native-origin": 1}, {"title-no-match": 1}, 1),
         )
         self.assertEqual(
-            (counts["fallback_reasons"], counts["title_misses"]),
-            ({"no-native-origin": 1}, {"title-no-match": 1}),
+            len(svc.router.submitted), 3, "an alert that matched a chat did not wake it"
         )
-        self.assertEqual(counts["mention_fallback"], 1)
+        found = {n: svc.store.get(REPO, n, "review_submitted", "50") for n in (1, 2, 3, 4)}
         self.assertEqual(
-            len(svc.router.submitted), 4, "an alert that matched a chat did not wake it"
-        )
-        rows_by = {
-            r["number"]: r
-            for r in map(
-                lambda n: svc.store.get(REPO, n, "review_submitted", "50"), (1, 2, 3, 4, 5)
-            )
-        }
-        self.assertEqual(
-            [rows_by[n].get("target_session") for n in (1, 2, 3)],
-            [letter["sid"], words["sid"], ticket["sid"]],
+            [found[n].get("target_session") for n in (1, 2)], [letter["sid"], same["sid"]]
         )
         self.assertEqual(
-            [rows_by[n].get("bound_by") for n in (1, 2, 3, 4)],
-            ["title-letter", "title-words", "title-ticket", None],
+            [found[n].get("bound_by") for n in (1, 2, 4)], ["title-letter", "title-match", None]
         )
-        self.assertEqual((rows_by[5]["status"], rows_by[5]["wake_id"]), ("posted", None))
+        self.assertEqual((found[3]["status"], found[3]["wake_id"]), ("posted", None))
         status = svc.status_snapshot()
         self.assertEqual(status["title_bindings"][REPO + "#1"]["bound_by"], "title-letter")
         self.assertEqual(status["binding_kinds"], counts["binding_kinds"])

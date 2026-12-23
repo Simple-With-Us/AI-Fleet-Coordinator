@@ -4169,9 +4169,9 @@ PR_BIND_REPOS = frozenset(
 )
 MAX_BOUND_PRS = 32
 
-#: How a PR binding was made, weakest first (AFC-1078).  A stronger one replaces a weaker one on
-#: another chat, and never the other way round.
-PR_BINDING_KINDS = ("title-words", "title-ticket", "title-letter", "claim")
+#: How a PR binding was made, weakest first (AFC-1078).  On another chat, one made from a title is
+#: replaced by any kind as strong or stronger, and a claim by none.
+PR_BINDING_KINDS = ("title-match", "title-letter", "claim")
 CLAIM = "claim"
 
 
@@ -4360,9 +4360,9 @@ def bind_pr(
 
     Generation is checked inside the same write transaction as the binding.
     Another live row already holding this PR makes a conflict, never a transfer, with one
-    exception (AFC-1078):  a binding made from the PR's title gives way to a stronger kind
-    (PR_BINDING_KINDS), so a claim always replaces a title match, and to a newer
-    `title-letter`, because the title now names another chat.
+    exception (AFC-1078):  a binding made from the PR's title gives way to one as strong or
+    stronger (PR_BINDING_KINDS), so a claim always replaces a title match, and a title that now
+    names another chat moves its own binding.
     A letter re-issue invalidates an old binding without rewriting history.
     """
     if bound_by not in PR_BINDING_KINDS:
@@ -4396,10 +4396,7 @@ def bind_pr(
             ).fetchall()
             for other in conflicts:
                 held_by = _binding_source(conn, other["record_id"], repo, number)
-                held_rank = PR_BINDING_KINDS.index(held_by)
-                if held_by == CLAIM or not (
-                    rank > held_rank or bound_by == held_by == "title-letter"
-                ):
+                if held_by == CLAIM or rank < PR_BINDING_KINDS.index(held_by):
                     raise PrBindingConflict(
                         "PR is bound to another live session; explicit transfer required"
                     )

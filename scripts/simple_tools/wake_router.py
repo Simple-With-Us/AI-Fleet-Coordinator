@@ -3042,7 +3042,8 @@ class Router:
         return self.platform.exclude(targets, host) if self.platform.exclude and targets else set()
 
     def _words(self, text: str) -> set[str]:
-        return match_words(text, self.platform.platform, self.platform.stop_words)
+        stop = STOP_WORDS | self.platform.stop_words | {self.platform.platform}
+        return {w.lower() for w in WORD_RE.findall(text or "") if w.lower() not in stop}
 
     def pick(
         self,
@@ -3303,8 +3304,11 @@ class Router:
             reason = "linear-issue-tie" if len(among) > 1 else "linear-issue"
             return chosen(target, "linear-issue", reason, among if len(among) > 1 else (), issue)
 
-        top = best_titled(self._words(wake.topic), candidates, self._words)
-        if top:
+        topic_words = self._words(wake.topic)
+        scored = [(len(topic_words & self._words(t.title)), t) for t in candidates]
+        best = max(score for score, _ in scored)
+        if best > 0:
+            top = [t for score, t in scored if score == best]
             if len(top) == 1:
                 return chosen(top[0], "topic-match", "topic-match")
             return chosen(_most_recent(top, seen), "topic-match", "topic-tie", top)
@@ -5432,24 +5436,6 @@ def registry_delivery(answer: object, route: str = "") -> Delivery:
     if isinstance(answer, Mapping):
         note = registry_note(answer.get("error"))
     return Delivery("failed", route, code=code, note=note)
-
-
-def match_words(text: str, platform: str, extra: frozenset[str] = frozenset()) -> set[str]:
-    """The words of a topic or a title that can link it to a chat:  lower-cased, without the stop
-    words and the platform's own name.  The Topic Words rule (`Router.pick`) and the review
-    alerts' title rule (review_alerts/title_origin.py) both read titles with this."""
-    stop = STOP_WORDS | extra | {platform}
-    return {w.lower() for w in WORD_RE.findall(text or "") if w.lower() not in stop}
-
-
-def best_titled(
-    words: set[str], targets: Sequence[Target], words_of: Callable[[str], set[str]]
-) -> list[Target]:
-    """The chats whose titles share the most of these words, at least one;  empty when none
-    shares any.  More than one is a tie, which each caller settles for itself."""
-    scored = [(len(words & words_of(t.title)), t) for t in targets]
-    best = max((score for score, _ in scored), default=0)
-    return [t for score, t in scored if score == best] if best > 0 else []
 
 
 def _closed(row: Mapping[str, Any]) -> bool:
