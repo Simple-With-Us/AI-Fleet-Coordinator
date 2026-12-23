@@ -117,6 +117,27 @@ before you start;  the new app's own team is created by Jay in Phase 4.
 
 ## Phase 1 — GitHub + local integration tree
 
+### Seed a mirror without running full onboarding
+
+When a GitHub repository already exists and the only task is to seed its
+keeper-managed mirror, run the reviewed script in the host's approved integration
+provisioning context. Use the host's existing Code root; it must already exist.
+Run `--dry-run` first to check the destination. For example:
+
+```bash
+CODE_ROOT="$HOME/Code" ./scripts/onboard-new-app.sh --provision-only --repo DealDex --dry-run
+```
+
+Omit `--dry-run` to seed the checkout on `main` with `origin/main` as its
+upstream. This mode creates no GitHub repository, makes no protection or registry
+changes, and adds no license, lane, build, or runtime. A matching existing
+integration checkout is left untouched. A different entry at the destination is
+an error. Git still runs through the host's normal guard. A placement denial is a
+stop, not permission to use a different Git binary or turn off the guard. The
+keeper syncs an existing checkout; a registry entry alone will not seed one.
+
+### Full onboarding
+
 GitHub user accounts **cannot** attach org-wide rulesets to future repos
 (there is no org).  `onboard-new-app.sh` therefore upserts
 `default-main-protection` on every new app: no deleting/force-pushing

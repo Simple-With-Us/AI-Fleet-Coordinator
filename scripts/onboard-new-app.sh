@@ -8,6 +8,7 @@
 # Usage:
 #   ./scripts/onboard-new-app.sh --repo DealDex --acronym DD \
 #       --code-dir DealDex --worktree-prefix dealdex
+#   ./scripts/onboard-new-app.sh --provision-only --repo DealDex [--dry-run]
 #
 # No effort log is created:  the effort logs are archived and Linear is the tracker, so a new
 # app gets a Linear team keyed by its acronym (a Jay-only step, printed at the end).
@@ -29,11 +30,12 @@ CODE_ROOT="${CODE_ROOT:-$HOME/Code}"
 APPS_ROOT="${APPS_ROOT:-$HOME/apps}"
 DRY_RUN=0
 CREATE_REPO=0
+PROVISION_ONLY=0
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
 
 usage() {
-  sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
@@ -58,11 +60,63 @@ while [ $# -gt 0 ]; do
     --description) DESCRIPTION="${2:-}"; shift 2 ;;
     --owner) OWNER="${2:-}"; shift 2 ;;
     --create-repo) CREATE_REPO=1; shift ;;
+    --provision-only) PROVISION_ONLY=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h|--help) usage 0 ;;
     *) echo "unknown arg: $1" >&2; usage 1 ;;
   esac
 done
+
+if [ "$PROVISION_ONLY" -eq 1 ]; then
+  # Seed an existing GitHub repo only. Keep Git on PATH so the host guard still
+  # owns authorization for placing an integration tree under Code.
+  if [[ ! "$OWNER" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ || ! "$REPO" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ || "$REPO" == *.git ]]; then
+    echo 'provision-only: expected a GitHub owner and repository name' >&2
+    exit 2
+  fi
+  if [[ "$CREATE_REPO" != 0 || -n "$ACRONYM$CODE_DIR$WORKTREE_PREFIX$DESCRIPTION" || "$VISIBILITY" != private ]]; then
+    echo 'provision-only: repo creation and registration options are not allowed' >&2
+    exit 2
+  fi
+  if ! root="$(cd -- "$CODE_ROOT" && pwd -P)"; then
+    echo 'provision-only: the Code root must already exist' >&2
+    exit 2
+  fi
+  destination="$root/$REPO"
+  origin="https://github.com/$OWNER/$REPO.git"
+  if [[ -L "$destination" ]]; then
+    printf 'provision-only: refusing symbolic link: %s\n' "$destination" >&2
+    exit 2
+  fi
+  occupied=0
+  if [[ -e "$destination" ]]; then
+    if [[ ! -d "$destination" ]]; then
+      occupied=1
+    else
+      contents="$(ls -A -- "$destination")"
+      [[ -z "$contents" ]] || occupied=1
+    fi
+  fi
+  if [ "$occupied" -eq 1 ]; then
+    if [[ -d "$destination/.git" && ! -L "$destination/.git" ]] &&
+       [[ "$(git -C "$destination" rev-parse --show-toplevel)" == "$destination" ]] &&
+       [[ "$(git -C "$destination" config --local --get remote.origin.url)" == "$origin" ]] &&
+       [[ "$(git -C "$destination" symbolic-ref -q HEAD)" == refs/heads/main ]] &&
+       [[ "$(git -C "$destination" config --local --get branch.main.remote)" == origin ]] &&
+       [[ "$(git -C "$destination" config --local --get branch.main.merge)" == refs/heads/main ]]; then
+      printf 'Integration checkout already present; left unchanged: %s\n' "$destination"
+      exit 0
+    fi
+    printf 'provision-only: refusing to touch existing entry: %s\n' "$destination" >&2
+    exit 2
+  fi
+  if [ "$DRY_RUN" -eq 1 ]; then
+    printf 'DRY: seed %s from %s (main)\n' "$destination" "$origin"
+    exit 0
+  fi
+  git clone --origin origin --branch main --single-branch --no-recurse-submodules -- "$origin" "$destination"
+  exit 0
+fi
 
 if [ -z "$REPO" ] || [ -z "$ACRONYM" ]; then
   echo "required: --repo and --acronym" >&2
