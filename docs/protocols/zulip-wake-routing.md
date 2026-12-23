@@ -468,6 +468,14 @@ message.
   from that chat forgets it at once.  An addressed wake goes to the chat it names, and ends `dead`
   with the platform's code.  A pending wake keeps its own exclusions on disk, and replay loads them
   by the code's shape, so a code a platform later drops still loads.
+- Skipped chats (AFC-1071):  `cli-no-model-selected` (a Z Code chat on the Mac, AFC-932) makes later
+  inferred picks skip the chat for a day (`SKIPPED_TARGET_SECONDS`), or until it takes a wake.  No
+  other answer ends the skip early:  not a busy chat, a timeout, an outage or another refusal.  The
+  wake that was refused is never moved:  the code names a cause and does not prove that the prompt
+  never reached the chat, so moving it could run one wake twice.  It ends `dead` with the code, and
+  a platform that declares the code in `TARGET_INELIGIBLE` does not change that.  A wake that names
+  the chat (a letter, a reply, a session) or that was assigned to it still goes to it, and when it
+  is the only chat left the skip is ignored.
 - Rolling back:  a router from before AFC-977 checks a rejected binding's code against
   `session-subagent` alone, so it leaves a pending wake whose exclusions carry `busy-ceiling`,
   `busy-ceiling-head` or a platform's ineligible code in `pending/`, unloaded (`pending-unreadable`
