@@ -203,7 +203,14 @@ class FakeClock:
 
 
 def zulip_shaped() -> str:
-    """A fresh 32-character key with upper, lower and digits (never the bot's)."""
+    """A fresh 32-character key with upper, lower and digits (never the bot's).
+
+    Redrawn while the candidate parses as a strict CamelCase identifier:
+    the scanner exempts that shape (OPS-1144), and this fixture exists to
+    be refused as Zulip-shaped.
+    """
+    from simple_tools.secretscan import _camel_identifier
+
     alphabet = string.ascii_letters + string.digits
     while True:
         key = "".join(secrets.choice(alphabet) for _ in range(32))
@@ -211,6 +218,7 @@ def zulip_shaped() -> str:
             any(c.isupper() for c in key)
             and any(c.islower() for c in key)
             and any(c.isdigit() for c in key)
+            and not _camel_identifier(key)
         ):
             return key
 
