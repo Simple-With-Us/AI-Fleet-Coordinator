@@ -1040,6 +1040,33 @@ class TitleAdvice(Base):
         with mock.patch.object(Z, "_Store", side_effect=AssertionError("the advice read the store")):
             self.assertEqual(Z.zcode_title_advice(dataclasses.replace(request, kept=True)), "")
 
+    def test_a_stored_title_of_the_hook_s_own_is_no_kept_name_on_a_note_without_a_record(
+        self,
+    ) -> None:
+        # The sibling of the kept name (Kody, PR 3260):  the same chat from before the note kept a record, with
+        # the hook's own earlier letter stored, is still asked for the wanted title, and the note then says the
+        # chat carries the hook's title, so the next event reads no store and asks again.
+        sid = sess(172)
+        self.add_session(
+            sid, title="CC.1.M: Fix the wake path", title_source="custom"
+        )  # an earlier letter
+        request = self.request(
+            sid,
+            title="CC.2.M: Fix the wake path",
+            words="Fix the wake path",
+            current="CC.1.M: Fix the wake path",
+        )
+        found: list = []
+        advice = Z.zcode_title_advice(dataclasses.replace(request, record_kept=found.append))
+        self.assertIn("call RenameSession with sessionId", advice)
+        self.assertIn(json.dumps("CC.2.M: Fix the wake path"), advice)
+        self.assertEqual(found, [False])  # not a kept name:  the stored title is the hook's own
+        with mock.patch.object(
+            Z, "_Store", side_effect=AssertionError("the advice read the store")
+        ):
+            again = Z.zcode_title_advice(dataclasses.replace(request, kept=False))
+        self.assertIn("call RenameSession with sessionId", again)
+
     def test_a_written_title_is_recorded_so_a_lagging_list_is_still_asked(self) -> None:
         # A list that shows a name the writer would keep if the store held it (a fork's carried title) is asked
         # to show the hook's title once the writer put that title in the store:  the note says the chat carries it.
