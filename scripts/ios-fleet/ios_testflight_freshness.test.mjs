@@ -1204,6 +1204,13 @@ test("assertRegistryPathsExist rejects a path GitHub does not have on main", asy
   await assert.rejects(() => assertRegistryPathsExist(reg, gh), /gone\/tree.*not found on main/);
 });
 
+test("registry path audit never includes unknown upstream error text", async () => {
+  const reg = registry({ demo: app({ repo: "Demo", paths: ["ios"] }) });
+  const gh = async () => { throw new Error("synthetic provider body that must stay out"); };
+  await assert.rejects(() => assertRegistryPathsExist(reg, gh),
+    (err) => err.message.includes("github-read-failed") && !err.message.includes("synthetic provider body"));
+});
+
 test("registry paths in testflight-apps.json exist on each repo's main branch", async (t) => {
   if (process.env.TESTFLIGHT_SERVICE_LIVE_READS !== "1") {
     t.skip("dedicated TestFlight service live reads not enabled; registry paths remain unverified");

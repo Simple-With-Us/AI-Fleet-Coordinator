@@ -78,7 +78,11 @@ export function makeServiceGitHub({ key = resolveIsolatedTestflightKey, fetchImp
       }
       throw failure;
     }
-    if (revokeFailed) throw refusal('repository-token-revoke-failed');
+    if (revokeFailed) {
+      const cleanupFailure = refusal('repository-token-revoke-failed');
+      failedReadRevocations.add(cleanupFailure);
+      throw cleanupFailure;
+    }
     return result;
   };
 }

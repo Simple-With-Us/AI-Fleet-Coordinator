@@ -960,7 +960,7 @@ async function resolveShippedSource(ctx, key, app, full, branch, build) {
 
 function githubReadRefusals(err) {
   const label = serviceGitHubRefusalLabel(err);
-  return serviceGitHubReadRevocationFailed(err)
+  return serviceGitHubReadRevocationFailed(err) && label !== "repository-token-revoke-failed"
     ? `${label}; repository-token-revoke-failed` : label;
 }
 
@@ -1431,7 +1431,9 @@ export async function assertRegistryPathsExist(registry, gh) {
       try {
         await gh(`repos/${repo}/contents/${enc}?ref=main`);
       } catch (err) {
-        const detail = err.notFound ? "not found on main" : githubReadRefusals(err) || String(err.message || err);
+        const detail = serviceGitHubReadRevocationFailed(err)
+          ? githubReadRefusals(err)
+          : err?.notFound === true ? "not found on main" : githubReadRefusals(err) || "github-read-failed";
         missing.push(`${key}: ${repo}/${p} (${detail})`);
       }
     }

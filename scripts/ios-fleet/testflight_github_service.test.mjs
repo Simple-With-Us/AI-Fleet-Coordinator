@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import {makeServiceGitHub,serviceGitHubRefusalLabel,APP_ID,INSTALLATION_ID} from './testflight_github_service.mjs';
-import {evaluateApp,makeDeps,renderTable} from './ios_testflight_freshness.mjs';
+import {evaluateApp,makeDeps,renderTable,runCheck} from './ios_testflight_freshness.mjs';
 const key=generateKeyPairSync('rsa',{modulusLength:2048}).privateKey;
 function world(change={}) {
  const calls=[];const github=makeServiceGitHub({key:()=>key,fetchImpl:async(url,opts)=>{
@@ -76,6 +76,8 @@ test('deadline before alert spawn is definitely unsent and cleans temporary body
 test('alert child delivery uncertainty remains protective but preflight is unsent',async()=>{for(const code of [2,3,1]){const d=makeDeps({}, {runCmd:async()=>{const e=Error('fixture refusal');e.code=code;throw e;},serviceGitHub:async()=>{}});await assert.rejects(()=>d.post('fixture alert'),e=>e.deliveryUnknown===(code===1));}});
 
 const readRoute = 'repos/Simple-With-Us/Example/commits/main';
+const fixtureOwner = 'fixture-owner';
+const fixtureRead = (adapter) => (route) => adapter(route.replace(/^repos\/fixture-owner\//, 'repos/Simple-With-Us/'));
 for (const [label, change, reads] of [
  ['app-identity-mismatch', {app:{id:1}}, 1],
  ['installation-identity-mismatch', {install:{account:{login:'fixture'},repository_selection:'all'}}, 2],
@@ -91,7 +93,7 @@ for (const [label, change, reads] of [
 test('freshness row reports only finite adapter-owned GitHub labels', async () => {
  const app={repo:'Example',appleId:'1',platform:'IOS'};
  const w=world({install:{repository_selection:'all'},mintFail:403});
- const ctx={registry:{owner:'Simple-With-Us'},asc:async()=>({data:[]}),gh:w.github};
+ const ctx={registry:{owner:fixtureOwner},asc:async()=>({data:[]}),gh:fixtureRead(w.github)};
  const report=await evaluateApp(ctx,'demo',app,new Date());
  assert.equal(report.status,'error');
  assert.equal(report.reason,'dedicated-testflight-service-auth-unavailable (repository-token-request-failed)');
@@ -136,7 +138,7 @@ for (const [label, change, reachesRepository] of [
 ]) test(`freshness report keeps ${label} and the failed revocation (${change.dataFail ?? 'scope'})`, async () => {
  const w = world({...change, revokeFail:true});
  const app = {repo:'Example',appleId:'1',platform:'IOS'};
- const ctx = {registry:{owner:'Simple-With-Us'},asc:async()=>({data:[]}),gh:w.github};
+ const ctx = {registry:{owner:fixtureOwner},asc:async()=>({data:[]}),gh:fixtureRead(w.github)};
  const row = await evaluateApp(ctx,'demo',app,new Date());
  assert.equal(row.status,'error');
  assert.equal(row.githubRefusal,label);
@@ -177,4 +179,20 @@ test('budget exhausted before token issuance does not call or blame GitHub mint'
  }});
  await assert.rejects(()=>github(readRoute),e=>serviceGitHubRefusalLabel(e)==='service-budget-exhausted');
  assert.deepEqual(sent,['/app',`/app/installations/${INSTALLATION_ID}`]);
+});
+
+for (const [name, dataFail, diagnostic] of [
+ ['cleanup alone', undefined, 'repository-token-revoke-failed'],
+ ['request and cleanup', 403, 'repository-request-failed; repository-token-revoke-failed'],
+]) test(`narrowed run reports other-app ${name}`, async () => {
+ const w = world({dataFail,revokeFail:true});
+ const registry = {owner:fixtureOwner,apps:{demo:{skip:true},other:{repo:'Example',ship:{workflow:'ship.yml'}}}};
+ const report = await runCheck({apps:['demo'],shipBehind:true,dryRun:true},{
+  now:()=>new Date(),readState:()=>({apps:{}}),gh:fixtureRead(w.github),
+  ghDispatch:async()=>assert.fail('no dispatch allowed'),
+ },registry);
+ assert.deepEqual(report.errors,[`other: ${diagnostic}`]);
+ assert.equal(report.exitCode,2);
+ assert.match(w.calls.at(-2).route,/actions\/workflows\/ship\.yml\/runs$/);
+ assert.equal(w.calls.at(-1).method,'DELETE');
 });
