@@ -67,6 +67,16 @@ const BAD_REQUEST_REASONS = new Map([
   ["thread not in bounded repository PR membership page", "bad_request_thread_not_in_pr"],
 ]);
 
+/** The relay's two parameterised code-search refusals (wf_code_search,
+ * OPS-1139):  the qualifier name is the caller's own input echoed back, so
+ * the shape is matched anchored and bounded and the name itself is never
+ * reflected - only the fixed reason id and the fixed text below, which
+ * names the allowed and refused qualifier families from the relay source. */
+const BAD_REQUEST_PATTERNS = [
+  [/^search qualifier [A-Za-z0-9_.-]{1,32}: is not allowed$/, "bad_request_search_qualifier_not_allowed"],
+  [/^invalid value for search qualifier [A-Za-z0-9_.-]{1,32}:$/, "bad_request_search_qualifier_value"],
+];
+
 /** The relay's fixed head, ref and identity fences:  the caller's expected
  * state no longer matches what the relay read just before the write. */
 const FENCE_MISMATCH_ERRORS = new Set([
@@ -167,7 +177,7 @@ export function repositoryMovedText({ moved_to: movedTo, repository_id: reposito
 /** Every reason this module can produce, in a stable order. */
 export const REFUSAL_REASONS = Object.freeze([
   ...REFUSAL_BASE_REASONS,
-  ...[...new Set(BAD_REQUEST_REASONS.values())].sort(),
+  ...[...new Set([...BAD_REQUEST_REASONS.values(), ...BAD_REQUEST_PATTERNS.map(([, id]) => id)])].sort(),
 ]);
 
 const REASON_SET = new Set(REFUSAL_REASONS);
@@ -257,7 +267,11 @@ export function classifyRelayRefusal(error, githubStatus) {
   if (SEAT_POLICY_ERRORS.has(error) || SEAT_POLICY_PATTERNS.some((re) => re.test(error))) return { reason: "seat_policy" };
   if (FENCE_MISMATCH_ERRORS.has(error)) return { reason: "fence_mismatch" };
   const badRequest = BAD_REQUEST_REASONS.get(error);
-  return badRequest ? { reason: badRequest } : null;
+  if (badRequest) return { reason: badRequest };
+  for (const [pattern, id] of BAD_REQUEST_PATTERNS) {
+    if (pattern.test(error)) return { reason: id };
+  }
+  return null;
 }
 
 /** The fixed sentence a caller sees for a reason:  ours, never the relay's. */
@@ -302,6 +316,8 @@ const REASON_TEXT = Object.freeze({
   bad_request_auto_merge_ready: "GitHub refused the enable because the pull request can be merged now, so there is nothing for auto-merge to wait for.  Merge it with the guarded merge instead of arming it.",
   bad_request_merge_unresolved_threads: "GitHub refused the merge, and the pull request has unresolved review threads.  Resolve the open ones (read every page of gr_wf_review_threads).  If none are open, the refusal has another cause: read the pull request and its checks.",
   bad_request_auto_merge_method_mismatch: "A follow-up read shows auto-merge is on with a different merge method.  Read the pull request before enabling again.",
+  bad_request_search_qualifier_not_allowed: "git-relay refused the code search:  that search qualifier is not allowed.  Only the narrowing qualifiers path:, filename:, extension: and language: may be used;  widening qualifiers (repo:, org:, user:) are refused, because the search is already scoped to the repository in the call.",
+  bad_request_search_qualifier_value: "git-relay refused the code search:  the value after a search qualifier is not an allowed shape.  Use plain path, file name, extension or language text (letters, digits, _ . / - and *), with no .. sequence.",
   bad_request_base_unverifiable: "The base the call pins (file, blob or commit) could not be verified:  the head moved, the blob id does not match, or the base is unreadable at that pin.  Read the current state, then send the call again with the fresh value.  Nothing was written.",
 });
 
