@@ -3569,6 +3569,28 @@ class Retries(Base):
         self.drain(router)
         self.assertEqual(self.done()["status"], "delivered")
 
+    def test_a_delivery_that_reads_the_registry_never_waits_on_its_own_slot(self) -> None:
+        """AFC-1071:  a slot is held for one call and nothing else, so with a single slot the pick,
+        the check before the delivery and a platform's own last look still follow each other."""
+        from simple_tools import codex_wake, muse_wake
+
+        looks = []
+
+        def deliver(target, wake, host=""):
+            looks.append(codex_wake.resolve_registry_target(self.router_env(), target.letter))
+            looks.append(muse_wake._resolve(self.router_env(), target.letter))
+            return WR.Delivery("completed", "fake", ack="confirmed")
+
+        self.registry.rows = [row(SID_A, "AA", "One")]
+        router = self.router(deliver=deliver)
+        router.accept(self.wake(letter="AA"))
+        with mock.patch.object(WR, "_REGISTRY_GATE", threading.BoundedSemaphore(1)):
+            started = time.monotonic()
+            self.drain(router)
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertEqual([look.get("found") for look in looks], [True, True])
+        self.assertEqual(self.done()["status"], "delivered")
+
     def test_the_outage_wait_starts_over_once_the_registry_has_answered(self) -> None:
         """AFC-1071:  the wait grows with the outages in a row.  A wake that met some long ago does
         not wait fifteen minutes for one dropped read today."""
