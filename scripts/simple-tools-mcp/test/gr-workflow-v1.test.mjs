@@ -736,7 +736,9 @@ test('commit status own report namespace strict receipts and own bearer',async()
  const args={repo,sha:'a'.repeat(40),context:'swu-wise/report',state:'pending',description:'queued'};
  const status={id:2,state:'pending',context:'swu-wise/report',description:'queued',created_at:null};
  assert.equal(validWfV1Args('wf_commit_status_create',args),true);
- for(const context of ['test','gitleaks'])assert.equal(validWfV1Args('wf_commit_status_create',{...args,context}),false);
+ // Another context is no longer refused locally:  the relay refuses it with check_name_not_own_app and the expected name.
+ for(const context of ['test','gitleaks'])assert.equal(validWfV1Args('wf_commit_status_create',{...args,context}),true);
+ for(const context of ['','x'.repeat(256)])assert.equal(validWfV1Args('wf_commit_status_create',{...args,context}),false);
  for(const bad of [{...status,id:true},{...status,context:' '},{...status,description:3},{...status,created_at:false},{...status,secret:1}])assert.equal(validWfV1Response('wf_commit_status_create',{status:bad}),false);
  const t=harness(async(u,i)=>{assert.ok(u.endsWith('/v1/wf_commit_status_create'));assert.equal(i.headers.Authorization,'Bearer '+'caller-own-bearer');return new Response(JSON.stringify({status}));});assert.ok(!(await t.call('gr_wf_commit_status_create',args)).isError);
 });

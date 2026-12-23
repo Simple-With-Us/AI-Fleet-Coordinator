@@ -89,7 +89,7 @@ import {
   GR_UNAVAILABLE_REASON,
   grNotConfiguredMessage,
 } from "./gr-tools.js";
-import { REFUSAL_REASONS, allowlistedGithubDiagnostics, classifyRelayRefusal, expectedReportName, githubRefusalStatus, isScanCategory, movedRepository, refusalReasonText, reportNameText, repositoryMovedText, scanCategoryFromError } from "./gr-refusal.js";
+import { REFUSAL_REASONS, REPORT_NAME_FIELD_MAX, allowlistedGithubDiagnostics, classifyRelayRefusal, expectedReportName, githubRefusalStatus, isScanCategory, movedRepository, refusalReasonText, reportNameText, repositoryMovedText, scanCategoryFromError } from "./gr-refusal.js";
 import { TYPED_V1_ACTIONS, TYPED_V1_TOOLS } from "./gr-typed-v1.js";
 import { WF_V1_ACTIONS, WF_V1_TOOLS, parseWfV1Args, boundedWorkflowInput, WF_V1_READ_ACTIONS, workflowInputLimit } from "./gr-workflow-v1.js";
 import {
@@ -1702,7 +1702,7 @@ export class HostedTools {
         // The seat's own App report name on a refused check name or status
         // context:  read as a bounded string here, trusted only when
         // expectedReportName accepts its exact shape below.
-        expected_report_name: z.string().max(60).optional(),
+        expected_report_name: z.string().max(110).optional(),
       }).safeParse(body);
       if (!refusalShape.success) throw new ToolError("relay_refused", "refused");
       const refusalError = refusalShape.data.error;
@@ -1769,7 +1769,7 @@ export class HostedTools {
       if (classified?.reason === "check_name_not_own_app") {
         const named = expectedReportName(refusalShape.data);
         throw new ToolError("relay_refused", reportNameText(named), {
-          extra: { reason: "check_name_not_own_app", ...(named.expected_report_name ? { expected_name: named.expected_report_name } : {}), ...(diagnostics ? { github_diagnostics: diagnostics } : {}) },
+          extra: { reason: "check_name_not_own_app", ...(named.expected_report_name && named.expected_report_name.length <= REPORT_NAME_FIELD_MAX ? { expected_name: named.expected_report_name } : {}), ...(diagnostics ? { github_diagnostics: diagnostics } : {}) },
         });
       }
       const extra = {
