@@ -390,10 +390,11 @@ seat's own per-seat file is `~/.local/state/wake-router/zc/config.json`.
 
 What is still open is the seat's model credential for the headless leg on the server.  The headless run asks the Z.AI project-access token for the `zai` family, and the answer is
 `project_token_login_failed` (stage `resolve`), so the headless turn fails before any model
-response and the child exits 1.  The wake is delivered all the same when the prompt reaches the chat's transcript: an open
-chat runs it from there, and the receipt records the hand-over (`sent`, note
-`zcode-prompt-persisted:model-auth-login-failed`).  A closed chat has nothing to run the prompt; what it does with the prompt when it is opened
-has not been checked.
+response and the child exits 1.  When the prompt reaches the chat's transcript the receipt
+records the hand-over (`sent`, note `zcode-prompt-persisted:model-auth-login-failed`), and that
+is all it records:  read on Dec 23, 2026, the open chat does not run the prompt from there.
+Each such prompt is the child's own turn in the store, closed as an error within a second, and
+nothing starts it later, whether the chat is open or closed.
 
 A fresh sign-in is not the fix.  The owner signed in on the server on Nov 18, 2026, twice, and the mint failed the same way
 after each one, on releases 3.17.2 and 3.19.0 alike, while interactive chats kept working on
@@ -424,6 +425,21 @@ mint in three.
 So the mint is broken for days at a time, not for good, and the note above still holds: a fresh
 sign-in is not asked for.  The CLI has no command that reports the sign-in's state (`doctor`
 reports packaging only), so which answer the exchange gives is the vendor's to read.
+
+What the installed runtime does at that mint, read on Dec 23, 2026 (release 3.19.0,
+`createCodingPlanApiKeyResolver`):  for the `zai` family it posts the stored access token
+(`oauth:zai:access_token`) to `https://api.z.ai/api/auth/z/login` again on every resolve, uses
+the token that call returns as the login token, and reports every failure of that call under the
+one code:  an answer whose code is not 0 or 200, no access token in it, one already expired,
+or an exchange that could not be reached.  The refresh token stored beside it
+(`oauth:zai:refresh_token`) is not read on that path.  So the code by itself does not say the
+stored token expired.  A reading of the 4.2.0 source by Claude HH.3.S's worker (Dec 23, 2026)
+finds no second exchange there, and 4.0.0 still has it, which fits the report on the vendor's
+issue that 4.0.0 still fails.  That makes the old CLI, which exchanges the token a second
+time, the likely cause, in place of an expired token.  It is not proven:  nothing has been
+run on a newer release, and the two windows in which the headless leg ran are not explained by
+it.  Claude HH.3.S asked the owner that day to update the app and to reinstall its remote
+service on the server;  that is the test.
 
 The retired bridge's own switch was a different file on a different path:
 `~/.local/state/zc-wake/config.json` carried `delivery_enabled` for the bridge only, and the
