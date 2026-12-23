@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-23 09:01 CST · timezone America/Chicago_
+_Generated 2026-12-23 17:46 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-23
 
-*32 PRs merged · 5 issues opened · 24 issues closed*
+*37 PRs merged · 5 issues opened · 24 issues closed*
 
 ### Merged PRs
 
@@ -36,6 +36,10 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Instinct` [#3276](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3276): Add provisioning-only mode for Code mirrors _(by jaywedgeworth22)_
 - **AFC** `Z Code` [#3277](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3277): Limit The Idle-Chat Reading To An Open Chat (AFC-932) _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#3278](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3278): Refresh repository creation help from the live Worker catalog _(by jaywedgeworth22)_
+- **AFC** [#3279](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3279): [ROB] Relay: name the actor on issue-history events _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3282](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3282): Fence the dedicated handbook publisher in Git Relay _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3283](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3283): Honor the configured TestFlight App installation scope _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3284](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3284): Stage exact Relay generations and rehearse same-service restore _(by jaywedgeworth22)_
 - **BF** [#2560](https://github.com/Simple-With-Us/BotFleet/pull/2560): [ROB] Pin the auto-merge reusable to the Kody-receipt release (OPS-1194) _(by jaywedgeworth22)_
 - **CT** `Grok Bot` [#3327](https://github.com/Simple-With-Us/Congress.Trade/pull/3327): Read 20-rule checkbox House PTRs and filter garbled title, Yes label, and example rows _(by jaywedgeworth22)_
 - **CT** `Grok Bot` [#3333](https://github.com/Simple-With-Us/Congress.Trade/pull/3333): Support verified_empty admin close, SEDOL exemption, and sourceText NTR detection _(by jaywedgeworth22)_
@@ -45,6 +49,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **PS** `Claude` [#341](https://github.com/Simple-With-Us/Personal-Site/pull/341): Show likely live pines, pine survival and 1970s dates on the farm map _(by jaywedgeworth22)_
 - **PS** `Claude` [#342](https://github.com/Simple-With-Us/Personal-Site/pull/342): Add two old topographic maps and Tract 3's edge rows to the farm map _(by jaywedgeworth22)_
 - **PS** `Claude` [#343](https://github.com/Simple-With-Us/Personal-Site/pull/343): Add the flight date and short topography labels to the farm map _(by jaywedgeworth22)_
+- **PS** `Claude` [#344](https://github.com/Simple-With-Us/Personal-Site/pull/344): Put the farm map's layers and sliders in one list _(by jaywedgeworth22)_
 - **ST** `Grok Bot` [#5620](https://github.com/Simple-With-Us/Socratic-Trade/pull/5620): Return HTTP 409 for stale peer price series so Cloudflare preserves JSON body _(by jaywedgeworth22)_
 - **ST** [#5621](https://github.com/Simple-With-Us/Socratic-Trade/pull/5621): [ROB] ST-4715: Keep post-run Red re-review failures out of a run's first error _(by jaywedgeworth22)_
 
