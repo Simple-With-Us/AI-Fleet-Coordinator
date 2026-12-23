@@ -413,7 +413,7 @@ export const GR_TOOLS = Object.freeze([
   {
     name: "gr_open_pr",
     title: "Open Pull Request",
-    description: "Open a pull request through git-relay.  Runs under the owner's scoped PR-only token (the only action that token performs);  the title and body are scanned for credential-shaped text before anything is sent.",
+    description: "Open a pull request through git-relay.  Runs under the owner's scoped PR-only token (the only action that token performs);  the title and body are scanned for credential-shaped text before anything is sent.  After creating the pull request, the relay reads it back from the provider and confirms number, repository, base, head, draft state and url before answering;  a successful answer carries verified: true.  When the create appeared to succeed but the read-back fails or does not match, this hosted tool answers an outcome_unknown error (no number or url is reported, and no readback_status or other relay detail reaches the caller), and the idempotency key is held as unknown, so a retry does not create a duplicate pull request.",
     inputSchema: obj(["repo", "base", "head", "title", "body"], { repo: REPO, base: { type: "string" }, head: { type: "string" }, title: { type: "string" }, body: { type: "string" }, draft: { type: "boolean" },
       // Seat self-attestation from a native proxy, not per-chat authentication.
       // The relay fixes these in its protected first-confirmed receipt; only
