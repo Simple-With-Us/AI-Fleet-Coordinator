@@ -3585,9 +3585,13 @@ def _remote_write_args(
             f"`{cmd}` is a write:  set SIMPLE_CHAT_REMOTE_WRITES=1 as well as SIMPLE_CHAT_REMOTE=1 "
             "to send it to the hosted server (it is not sent directly instead)"
         )
-    # --no-tag is not refused (OPS-1152):  the remote path never prepends a local tag, and the
-    # hosted composer preserves a complete own-intro header as written, so the flag's meaning -
-    # the text goes out exactly as the seat wrote it - is what a hosted write already does.
+    # --no-tag is forwarded for post and edit (OPS-1152):  the hosted zulip_post and
+    # zulip_edit_message tools take a no_tag argument and compose without the seat tag, so
+    # the flag keeps its local meaning in remote mode.  For dm the tag names the recipients
+    # rather than the sender, so the flag stays refused there.
+    no_tag = bool(getattr(args, "no_tag", False))
+    if no_tag and cmd not in ("post", "edit"):
+        raise RemoteError(f"--no-tag has no hosted equivalent for `{cmd}` in remote mode")
     for flag, bad in (
         ("--fleet", "fleet"),
         ("--to-owner", "to_owner"),
@@ -3616,6 +3620,8 @@ def _remote_write_args(
         raise RemoteError(f"`{cmd}` needs message text (an argument, or - for stdin)")
     if cmd == "post":
         targs: dict[str, Any] = {"channel": args.channel, "topic": args.topic, "text": text}
+        if no_tag:
+            targs["no_tag"] = True
         if args.to:
             targs["to"] = list(args.to)
         return "zulip_post", targs
@@ -3626,6 +3632,8 @@ def _remote_write_args(
         return "zulip_reply", targs
     if cmd == "edit":
         targs = {"message_id": args.id, "text": text}
+        if no_tag:
+            targs["no_tag"] = True
         if getattr(args, "to", None):
             targs["to"] = list(args.to)
         return "zulip_edit_message", targs
