@@ -200,6 +200,9 @@ class CamelCaseIdentifierTests(unittest.TestCase):
         self.assertEqual(scan("key " + token + " end"), "a Zulip-shaped API key")
         pairs = "Ab12" + "Cd34" + "Ef56" + "Gh78" + "Ij90" + "Kl12" + "Mn34" + "Op56"
         self.assertEqual(scan("see " + pairs + " end"), "a Zulip-shaped API key")
+        # One long repeated-letter run is one word, not an identifier (the whatsapp
+        # redaction fixtures in the Worker suite carry this shape as a key).
+        self.assertEqual(scan("before " + "Aa1" + "b" * 29 + " after"), "a Zulip-shaped API key")
 
 
 class RoutineCheckerParityTests(unittest.TestCase):
