@@ -125,9 +125,7 @@ def drive(script, args, actions=(), auth="token", authenticated=True):
         AuditLog(path),
         app_minter=minter,
     )
-    status, body = relay.handle(
-        bearer if authenticated else "invalid", "create_repo", args
-    )
+    status, body = relay.handle(bearer if authenticated else "invalid", "create_repo", args)
     audit = Path(path).read_text() if os.path.exists(path) else ""
     return status, body, script, minter, audit
 
