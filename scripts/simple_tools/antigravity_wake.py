@@ -321,9 +321,10 @@ def conversation_app_only(session_id: str, root: Path | None) -> bool:
 
     It answers True only when the summary row came from the app's store (`root`) and the CLI's store
     beside it holds no conversation file for the id.  A chat brought over with the CLI's own import
-    has one and is delivered.  An annotation is a title and not a conversation, so it does not
-    count.  A store that cannot be read says nothing, and the launch and the CLI's own error line
-    decide."""
+    has one and is delivered.  An annotation is a title, and a `brain/<id>` folder is what a chat
+    wrote, so neither counts:  asked for an id that has only its folder left, `agy` 1.6.2 answers
+    `conversation "<id>" not found`, and it gets past that lookup while the database is there.  A
+    store that cannot be read says nothing, and the launch and the CLI's own error line decide."""
     if root is None or root.name != APP_PRODUCT:
         return False
     cli = root.parent / CLI_PRODUCT
