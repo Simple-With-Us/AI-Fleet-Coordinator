@@ -129,7 +129,7 @@ function scenario(pulls, { issueComments = {}, tally = null, activeRuns = [], ex
   return { routes: { ...routes, ...extra } };
 }
 
-function run(scenarioValue, flags = [], { json = true } = {}) {
+function run(scenarioValue, flags = [], { json = true, repos = REPO } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'fake-gh-'));
   const gh = join(dir, 'gh');
   writeFileSync(gh, FAKE_GH);
@@ -137,7 +137,8 @@ function run(scenarioValue, flags = [], { json = true } = {}) {
   const files = { scenario: join(dir, 'scenario.json'), log: join(dir, 'log.jsonl'), put: join(dir, 'put.json') };
   writeFileSync(files.scenario, JSON.stringify(scenarioValue));
   writeFileSync(files.log, '');
-  const child = spawnSync(process.execPath, [DISPATCHER, ...(json ? ['--json'] : []), '--repos', REPO, ...flags], {
+  const repoFlags = repos === null ? [] : ['--repos', repos];
+  const child = spawnSync(process.execPath, [DISPATCHER, ...(json ? ['--json'] : []), ...repoFlags, ...flags], {
     encoding: 'utf8',
     env: {
       ...process.env,
@@ -284,4 +285,53 @@ check('a dry run picks without posting, saving or reporting a tally total', () =
   assert.equal('tally_total_usd' in out.result, false);
   assert.equal(out.posts.length, 0);
   assert.equal(out.saved, null);
+});
+
+
+check('an explicit Kodus-Config run posts nothing but recovers an existing tag', () => {
+  const kodus = 'kOdUs-CoNfIg';
+  const name = `${OWNER}/${kodus}`;
+  const path = `repos/${name}`;
+  const rows = [1, 2].map((number) => pr(number, { fullName: name, baseName: name }));
+  const out = run(scenario([], { extra: {
+    [`GET ${path}/actions/runs?status=in_progress&per_page=100`]: { workflow_runs: [] },
+    [`GET ${path}/actions/runs?status=queued&per_page=100`]: { workflow_runs: [] },
+    [`GET ${path}/pulls?state=open&per_page=100`]: rows,
+    [`GET ${path}/issues/1/comments?per_page=100`]: [],
+    [`GET ${path}/issues/2/comments?per_page=100`]: [dispatchComment(2)],
+  } }), [], { repos: kodus });
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(out.result.candidate_count, 0);
+  assert.deepEqual(out.result.paused, [kodus]);
+  assert.equal(out.posts.length, 0);
+  assert.deepEqual(out.saved.map((entry) => [entry.repo, entry.number]), [[kodus, 2]]);
+});
+
+check('the default scan still checks Kodus-Config but only selects non-paused candidates', () => {
+  const kodus = 'Kodus-Config';
+  const name = `${OWNER}/${kodus}`;
+  const defaults = [
+    'AI-Fleet-Coordinator', 'BotFleet', 'Clutch', 'CodeCaps', 'Congress.Trade',
+    'ContactLogo', 'DealDex', 'HogHunter', kodus, 'Personal-Site', 'Simple-With-Us',
+    'Socratic-Trade', 'Usage-Monitor',
+  ];
+  const extra = {};
+  for (const repo of defaults) {
+    if (repo === REPO) continue;
+    const path = `repos/${OWNER}/${repo}`;
+    extra[`GET ${path}/actions/runs?status=in_progress&per_page=100`] = { workflow_runs: [] };
+    extra[`GET ${path}/actions/runs?status=queued&per_page=100`] = { workflow_runs: [] };
+    extra[`GET ${path}/pulls?state=open&per_page=100`] = repo === kodus
+      ? [pr(1, { fullName: name, baseName: name })]
+      : [];
+  }
+  extra[`GET repos/${name}/issues/1/comments?per_page=100`] = [];
+  const out = run(scenario([pr(2)], { extra, withState: false }), ['--dry-run'], { repos: null });
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(out.result.paused, [kodus]);
+  assert.equal(out.result.candidate_count, 1);
+  assert.equal(out.result.pick.repo, REPO);
+  assert.equal(out.posts.length, 0);
+  assert.ok(out.calls.some((argv) => argv.includes(`repos/${name}/actions/runs?status=in_progress&per_page=100`)));
+  assert.ok(out.calls.some((argv) => argv.includes(`repos/${name}/issues/1/comments?per_page=100`)));
 });

@@ -65,8 +65,8 @@ const DEFAULT_SCAN_REPOS = [
   'Usage-Monitor',
 ];
 // Keep paused targets in the scan set for busy detection and tally recovery.
-// Restore new Kodus-Config picks after the Actions minutes reset.
-const PAUSED_DISPATCH_REPOS = new Set(['kodus-config']);
+// Changing this list is explicit: a minutes reset does not change it automatically.
+const PAUSED_DISPATCH_REPOS = new Set(['Kodus-Config'].map((repo) => repo.toLowerCase()));
 
 const { values: args } = parseArgs({
   options: {
@@ -249,6 +249,9 @@ function print(result, asJson) {
   }
   process.stdout.write(`busy: ${result.busy.length} active autofix run(s)\n`);
   for (const run of result.busy) process.stdout.write(`  ${run.repo} run ${run.run_id} ${run.status}\n`);
+  for (const repo of result.paused) {
+    process.stdout.write(`  ${repo}: excluded from new dispatch picks (paused)\n`);
+  }
   process.stdout.write(`candidates: ${result.candidate_count}\n`);
   process.stdout.write(`pick: ${result.pick ? `${result.pick.repo}#${result.pick.number} (${result.pick.created_at})` : 'none'}\n`);
   process.stdout.write(`dispatched: ${result.dispatched}\n`);
@@ -274,7 +277,8 @@ function main() {
   const repos = args.repos
     ? args.repos.split(',').map((name) => name.trim()).filter(Boolean)
     : DEFAULT_SCAN_REPOS;
-  const result = { busy: [], candidate_count: 0, pick: null, dispatched: false };
+  const paused = repos.filter((repo) => PAUSED_DISPATCH_REPOS.has(repo.toLowerCase()));
+  const result = { busy: [], paused, candidate_count: 0, pick: null, dispatched: false };
   // A dry run neither reads nor writes the tally, so it reports no totals: an empty
   // stand-in would print a false $0.0000 over a state branch that holds real spend.
   const tally = args['dry-run'] ? { entries: [], sha: null, ok: false } : loadTally();
