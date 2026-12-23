@@ -86,22 +86,23 @@ if [ "$PROVISION_ONLY" -eq 1 ]; then
 import re
 import sys
 sys.path.insert(0, sys.argv[1])
-from fleet_lanes.layout import load_registry
+from fleet_lanes.layout import _loose, default_registry_path, load_registry
 
 requested = sys.argv[2].casefold()
+registry_path = default_registry_path().absolute()
 try:
-    registry = load_registry(include_extras=False)
+    registry = load_registry(registry_path, include_extras=False)
 except (OSError, ValueError) as exc:
-    sys.exit(f"provision-only: could not read fleet app registry: {exc}")
+    sys.exit(f"provision-only: could not read fleet app registry {registry_path}: {exc}")
 matches = [app for app in registry.apps if app.owner_repo.casefold() == requested]
 if len(matches) != 1:
-    sys.exit("provision-only: expected one registered fleet app for the requested repository")
+    sys.exit(f"provision-only: expected one registered fleet app for the requested repository in {registry_path}")
 app = matches[0]
 code_dir = app.integration_dir_name
 if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", code_dir):
     sys.exit("provision-only: registered Code directory must be a safe single folder name")
-if sum(other.integration_dir_name.casefold() == code_dir.casefold() for other in registry.apps) != 1:
-    sys.exit("provision-only: registered Code directory is shared by multiple apps")
+if sum(_loose(other.integration_dir_name) == _loose(code_dir) for other in registry.apps) != 1:
+    sys.exit(f"provision-only: registered Code directory is shared by multiple apps in {registry_path}")
 print(app.owner_repo, code_dir, sep="\t")
 PYREG
   )"; then

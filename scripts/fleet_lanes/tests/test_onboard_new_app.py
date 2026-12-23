@@ -140,12 +140,19 @@ class ProvisionOnlyTests(unittest.TestCase):
 
     def test_unregistered_duplicate_and_colliding_apps_do_not_reach_git(self):
         good = {"repo": "Example-App", "codeDir": self.dest.name}
-        conflict = {"repo": "Other-App", "codeDir": self.dest.name.lower()}
-        for apps in ([], [good, good], [good, conflict], [{**good, "codeDir": "../outside"}]):
+        conflicts = [{"repo": "Other-App", "codeDir": name} for name in (
+            self.dest.name.lower(), "Example.Integration", "ExampleIntegration",
+        )]
+        cases = ([], [good, good], *([good, conflict] for conflict in conflicts),
+                 [{**good, "codeDir": "../outside"}])
+        for apps in cases:
             with self.subTest(apps=apps):
                 self.write_registry(apps)
                 before = self.registry.read_bytes()
-                self.assertEqual(self.provision().returncode, 2)
+                result = self.provision()
+                self.assertEqual(result.returncode, 2)
+                if not apps or len(apps) > 1:
+                    self.assertIn(str(self.registry), result.stderr)
                 self.assertEqual(self.registry.read_bytes(), before)
         self.assertFalse(self.log.exists())
         self.assertFalse(self.dest.exists())

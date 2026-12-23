@@ -122,8 +122,11 @@ before you start;  the new app's own team is created by Jay in Phase 4.
 When the GitHub repository already exists and its app is registered in the host's
 fleet app registry, run the reviewed script in the host's approved integration
 provisioning context. The script reads the registry without changing it and uses
-the app's registered `codeDir`, which can differ from the repo name. It refuses
-unregistered repos and ambiguous rows. Use the host's existing `FLEET_CODE_ROOT`;
+the app's registered `codeDir`, which can differ from the repo name. It reads the
+reviewed checkout's `fleet-apps.json` by default. If the host's approved registry
+is at a different path, set `FLEET_APPS_JSON` to that file and use the same registry
+the host guard uses. The script refuses unregistered repos and ambiguous rows.
+Use the host's existing `FLEET_CODE_ROOT`;
 the directory must already exist. Run `--dry-run` first to check the destination.
 On a Mac with Code in the home directory, for example:
 
