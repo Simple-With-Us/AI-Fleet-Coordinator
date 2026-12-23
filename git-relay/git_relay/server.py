@@ -70,9 +70,11 @@ _REFUSAL_GITHUB_CODES = frozenset(
 )
 
 # The one name a refused check or status may carry back:  an own-App slug
-# (policy requires the swu- prefix) plus /report, within the 60 characters the
-# hosted front allows a refusal field.
-_REPORT_NAME = re.compile(r"swu-[a-z0-9-]{1,49}/report")
+# (policy requires the swu- prefix) plus /report, no longer than the 100
+# characters the check and status verbs accept for a name, so no name we tell a
+# seat to use is one the verb then refuses.  A name too long for a front refusal
+# field still travels in the message text.
+_REPORT_NAME = re.compile(r"swu-[a-z0-9-]{1,89}/report")
 
 
 def _with_report_name(payload, exc, seat):
