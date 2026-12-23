@@ -26,7 +26,7 @@ WORKTREE_PREFIX=""
 VISIBILITY="private"
 DESCRIPTION=""
 OWNER="${FLEET_OWNER:-Simple-With-Us}"
-CODE_ROOT="${CODE_ROOT:-$HOME/Code}"
+CODE_ROOT="${FLEET_CODE_ROOT:-${CODE_ROOT:-$HOME/Code}}"
 APPS_ROOT="${APPS_ROOT:-$HOME/apps}"
 DRY_RUN=0
 CREATE_REPO=0
@@ -78,7 +78,7 @@ if [ "$PROVISION_ONLY" -eq 1 ]; then
     echo 'provision-only: repo creation and registration options are not allowed' >&2
     exit 2
   fi
-  if ! root="$(cd -- "${FLEET_CODE_ROOT:-$CODE_ROOT}" && pwd -P)"; then
+  if ! root="$(cd -- "$CODE_ROOT" && pwd -P)"; then
     echo 'provision-only: the Code root must already exist' >&2
     exit 2
   fi
