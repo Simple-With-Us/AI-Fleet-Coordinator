@@ -1922,5 +1922,106 @@ class StoredTitleTests(HookBase):
         self.assertEqual(self.title(path), "Review the Parser")
 
 
+class RemoteControlChatTests(HookBase):
+    """A Remote Control chat (`claude remote-control`, on the server) says CLAUDE_CODE_ENTRYPOINT `sdk-cli`, as a
+    `claude -p` run does;  its own session record says a person drives it (AFC-1086)."""
+
+    def session_record(self, sid: str, *, pid: int | None = None, kind: str = "interactive",
+                       bridge: str | None = "session_01TestBridge", **extra) -> None:
+        """Claude Code's record of a live process, `~/.claude/sessions/<pid>.json`, for this test's process."""
+        pid = os.getpid() if pid is None else pid
+        body = {"pid": pid, "sessionId": sid, "kind": kind, "entrypoint": "sdk-cli", **extra}
+        if bridge is not None:
+            body["bridgeSessionId"] = bridge
+        folder = os.path.join(self.home, ".claude", "sessions")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "%d.json" % pid), "w", encoding="utf-8") as fh:
+            json.dump(body, fh)
+
+    def remote_env(self, **extra: str) -> dict[str, str]:
+        return self.env(CLAUDE_CODE_ENTRYPOINT="sdk-cli", SESSION_LETTER_LOCATION="server", **extra)
+
+    def kind(self, sid: str, **extra: str) -> str:
+        return PC.claude_kind({"session_id": sid}, self.remote_env(**extra))
+
+    def test_a_remote_control_chat_takes_a_letter_and_a_title(self) -> None:
+        self.session_record("r-0001")
+        start = self.begin("r-0001", env=self.remote_env())
+        row = self.row("r-0001", "server")
+        self.assertEqual((row["state"], row["seat"]), ("active", "CLAUDE"))
+        self.assertEqual(start["sessionTitle"], "%sNew Chat" % lead(row["label"], location="server"))
+
+    def test_a_record_written_after_the_start_gets_its_letter_at_the_first_prompt(self) -> None:
+        self.begin("r-0001", env=self.remote_env())
+        self.assertIsNone(self.row("r-0001", "server"))
+        self.session_record("r-0001")
+        self.ask("r-0001", "fix the relay", env=self.remote_env())
+        self.assertEqual(self.row("r-0001", "server")["state"], "active")
+
+    def test_only_a_live_interactive_bridge_record_of_this_chat_counts(self) -> None:
+        self.assertEqual(self.kind("r-0001"), "headless")  # no record:  a `claude -p` or SDK run
+        self.session_record("r-0001", bridge=None)
+        self.assertEqual(self.kind("r-0001"), "headless")  # nobody drives it from the app
+        self.session_record("r-0001", bridge="")
+        self.assertEqual(self.kind("r-0001"), "headless")
+        self.session_record("r-0001", kind="print")
+        self.assertEqual(self.kind("r-0001"), "headless")
+        self.session_record("r-0001")
+        self.assertEqual(self.kind("r-0001"), "chat")
+        # A run started inside that chat inherits its environment and has an id of its own.
+        self.assertEqual(self.kind("n-0001"), "headless")
+        # The attach switch (a wake's resume sets it) and Grok's imported hooks still come first.
+        self.assertEqual(self.kind("r-0001", SIMPLE_TOOLS_ATTACH="0"), "headless")
+        self.assertEqual(self.kind("r-0001", GROK_SESSION_ID="g-0001"), "headless")
+
+    def test_a_headless_resume_sharing_the_chats_id_is_not_taken_for_the_chat(self) -> None:
+        other = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE)
+        self.addCleanup(other.communicate)
+        self.session_record("r-0001")
+        self.assertEqual(self.kind("r-0001"), "chat")
+        self.session_record("r-0001", pid=other.pid, kind="print", bridge=None)
+        self.assertEqual(self.kind("r-0001"), "headless")
+
+    def test_a_stale_retired_location_is_ignored_when_asking_by_hand(self) -> None:
+        env = self.env(CLAUDE_LETTER_LOCATION="laptop")
+        self.assertEqual(PL._asked_location(PC.SPEC, env, "darwin"), "mac")
+        self.assertIsNone(PL._asked_location(PC.SPEC, env, "linux"))
+
+    def test_a_record_left_by_a_process_that_ended_is_no_chat(self) -> None:
+        done = subprocess.Popen([sys.executable, "-c", ""])
+        done.wait()
+        self.session_record("r-0001", pid=done.pid)
+        self.assertEqual(self.kind("r-0001"), "headless")
+
+    def test_a_record_that_cannot_be_read_registers_nothing(self) -> None:
+        self.session_record("r-0001")
+        with mock.patch("simple_tools.claude_wake.session_files", side_effect=RuntimeError("changed")):
+            self.assertEqual(self.kind("r-0001"), "headless")
+
+    def test_a_remote_control_parent_asked_about_is_a_chat_only_with_its_record(self) -> None:
+        payload = PC.SPEC.chat_payload("r-0001")
+        self.assertEqual(PC.claude_kind(payload, self.remote_env()), "headless")
+        self.session_record("r-0001")
+        self.assertEqual(PC.claude_kind(payload, self.remote_env()), "chat")
+
+    def test_the_chats_own_shell_can_ask_with_only_the_retired_location_setting(self) -> None:
+        self.session_record("r-0001")
+        env = self.env(CLAUDE_CODE_ENTRYPOINT="sdk-cli", CLAUDE_CODE_SESSION_ID="r-0001")
+
+        def request(**extra: str) -> tuple[int, str]:
+            out = io.StringIO()
+            code = PL.request_main(["--platform", "claude"], dict(env, **extra), out, platform="linux")
+            return code, out.getvalue()
+
+        code, line = request()
+        self.assertEqual(code, 1)
+        self.assertIn("location is not stated", line)
+        code, line = request(CLAUDE_LETTER_LOCATION="server")
+        row = self.row("r-0001", "server")
+        self.assertEqual((code, line), (0, "letter %s: Claude chat r-0001\n" % row["label"]))
+        # The chat holds a note now, and asking again reads the location from it.
+        self.assertEqual(request(), (0, line))
+
+
 if __name__ == "__main__":
     unittest.main()
