@@ -18,18 +18,19 @@ nothing, and one batch of work is asked for its close-out once.
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
 import re
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 DEDUPE_SECONDS = 20
 LETTER_ASK_SECONDS = 600
 RULES_MARKER = "<!-- fleet-cloud:begin -->"
+SAFE_KEY = re.compile(r"[A-Za-z0-9_-]{1,128}")
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 # Relay writes:  the hosted connector's gr_* names and GR-MCP's plain stdio names.
@@ -86,9 +87,10 @@ def read_state(path: Path) -> dict:
 
 def write_state(path: Path, data: dict) -> None:
     """Replace the state file durably:  flush the new file, rename it, flush the directory."""
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
+    # A new name each time, opened exclusively (0600):  nothing planted there is written through.
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    tmp = Path(name)
     try:
-        fd = os.open(tmp, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(json.dumps(data))
             handle.flush()
@@ -112,20 +114,29 @@ def session_id(env) -> str:
 
 
 def state_key(env, payload: dict) -> str:
-    """A file-safe name for this session;  the hook's own id serves when there is no other."""
-    raw = session_id(env) or str(payload.get("session_id") or "")
-    return re.sub(r"[^A-Za-z0-9_-]", "", raw)[:80] or "session"
+    """A file-safe name for this session;  the hook's own id serves when there is no other.
+
+    A malformed id is refused, never cleaned up into a name another session could also get.
+    """
+    raw = session_id(env) or payload.get("session_id")
+    if raw is None:
+        return "session"
+    if not isinstance(raw, str) or not SAFE_KEY.fullmatch(raw):
+        raise ValueError("session_id is not a file-safe string")
+    return raw
 
 
 @contextlib.contextmanager
 def session_state(env, key: str):
     """This session's state.  The lock holds a second registration until the first has written."""
+    import fcntl  # POSIX only:  imported here so a host without it stays silent, not broken
+
     root = state_dir(env)
     if root.is_symlink():
         raise PermissionError(f"refusing symlinked state directory: {root}")
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = root / f"session-{key}.json"
-    lock = os.open(path.with_suffix(".lock"), os.O_CREAT | os.O_RDWR, 0o600)
+    lock = os.open(path.with_suffix(".lock"), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
         state = read_state(path)
@@ -153,7 +164,7 @@ def context(event: str, text: str) -> dict:
 def rules_installed(env) -> bool:
     try:
         return RULES_MARKER in (claude_dir(env) / "CLAUDE.md").read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, ValueError):
         return False
 
 

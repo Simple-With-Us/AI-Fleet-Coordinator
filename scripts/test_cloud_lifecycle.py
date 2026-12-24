@@ -6,6 +6,8 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
+import sys
 import tempfile
 import threading
 import unittest
@@ -119,6 +121,47 @@ class HookTests(Base):
         root.symlink_to(elsewhere)
         self.assertIsNone(self.run_hook("prompt", {"prompt": "a"}))
         self.assertEqual(list(elsewhere.iterdir()), [])
+
+    def test_a_link_planted_at_a_temp_name_is_not_written_through(self):
+        root = hook.state_dir(self.env)
+        root.mkdir(parents=True)
+        victim = self.home / "victim"
+        victim.write_text("keep", encoding="utf-8")
+        (root / f"session-session_abc123.{os.getpid()}.tmp").symlink_to(victim)
+        self.assertIsNotNone(self.run_hook("prompt", {"prompt": "a"}))
+        self.assertEqual(victim.read_text(encoding="utf-8"), "keep")
+
+    def test_a_symlinked_lock_file_is_not_followed(self):
+        root = hook.state_dir(self.env)
+        root.mkdir(parents=True)
+        (root / "session-session_abc123.lock").symlink_to(self.home / "absent")
+        self.assertIsNone(self.run_hook("prompt", {"prompt": "a"}))
+        self.assertFalse((self.home / "absent").exists())
+
+    def test_a_malformed_session_id_never_shares_another_sessions_state(self):
+        env = {"HOME": str(self.home), "CLAUDE_CODE_REMOTE": "true"}
+        for bad in ("", 7, ["a"], "a.b", "../x", "x" * 129):
+            self.assertIsNone(self.run_hook("prompt", {"session_id": bad}, env=env), bad)
+        self.assertFalse(hook.state_dir(env).exists())
+        for payload in ({}, {"session_id": "1f2e3d4c-uuid"}):
+            self.assertIsNotNone(self.run_hook("prompt", payload, env=env))
+
+    def test_a_host_without_file_locking_loads_the_hook_and_stays_silent(self):
+        with mock.patch.dict(sys.modules, {"fcntl": None}):
+            bare = load("fleet_cloud_session_bare", PLUGIN / "hooks" / "cloud_session.py")
+            out = io.StringIO()
+            self.assertEqual(bare.main(["prompt"], io.StringIO("{}"), out, self.env), 0)
+        self.assertEqual(out.getvalue(), "")
+
+    def test_unreadable_rules_are_given_again_and_reported_as_missing(self):
+        installer.install(self.home)
+        (self.home / ".claude" / "CLAUDE.md").write_bytes(b"\xff\xfe")
+        text = self.run_hook("session-start", {})["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("## Fleet cloud session", text)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertFalse(installer.check(self.home))
+        self.assertIn("CLAUDE.md rules block: present=false", out.getvalue())
 
     def test_an_id_send_message_cannot_take_is_not_announced(self):
         env = {"HOME": str(self.home), "CLAUDE_CODE_REMOTE": "true"}
@@ -291,7 +334,7 @@ class InstallerTests(Base):
 
     def test_only_a_cloud_vm_qualifies(self):
         root = str(self.home)
-        clone = self.home / "AI-Fleet-Coordinator"
+        clone = self.home / "Fixture-Repo"
         remote = {"CLAUDE_CODE_REMOTE": "true"}
         server = {"FLEET_SERVER_VOLUME": "/v"}
         self.assertTrue(installer.looks_like_cloud(remote, "darwin", "/no", clone))

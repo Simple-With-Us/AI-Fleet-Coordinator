@@ -156,7 +156,11 @@ def check(home: Path) -> bool:
     claude = home / ".claude"
     found = {f"{name}: present": (claude / "fleet" / name).is_file() for name in FILES}
     memory = claude / "CLAUDE.md"
-    text = memory.read_text(encoding="utf-8") if memory.exists() else ""
+    try:
+        text = memory.read_text(encoding="utf-8") if memory.exists() else ""
+    except (OSError, ValueError) as exc:
+        print(f"    CLAUDE.md could not be read:  {exc}")
+        text = ""
     start = text.find(BEGIN)
     found["CLAUDE.md rules block: present"] = start >= 0 and text.find(END, start) >= 0
     try:
