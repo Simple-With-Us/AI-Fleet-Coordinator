@@ -211,7 +211,8 @@ class CodexDelivery:
         local_host: str = "server",
         hostname: Callable[[], str] = socket.gethostname,
         registry_env: Mapping[str, str] | None = None,
-        registry_lookup: Callable[[Mapping[str, str], str, int | None], Mapping[str, Any] | None] | None = None,
+        registry_lookup: Callable[[Mapping[str, str], str, int | None], Mapping[str, Any] | None]
+        | None = None,
         pins: Callable[[Mapping[str, str]], tuple[str, str, str]] | None = None,
         route: str = ROUTE_DESKTOP,
     ):
