@@ -3242,6 +3242,8 @@ _REMOTE_CODES = frozenset(
         "invalid_secret",
         "sheets_auth_failed",
         "sheets_write_failed",
+        # letter_request (AFC-1084):  a seat whose cloud sessions cannot ask is refused with this code.
+        "unsupported_seat",
     )
 )
 _REMOTE_CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
