@@ -52,7 +52,6 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -193,11 +192,7 @@ class _CurlOpener:
     """
 
     def open(self, req, timeout=None):
-        headers = [
-            (key, value)
-            for key, value in req.header_items()
-            if key.lower() != "user-agent"
-        ]
+        headers = [(key, value) for key, value in req.header_items() if key.lower() != "user-agent"]
         headers.append(("User-Agent", "Fleet-OPS/infisical-env/1.0"))
         for _key, value in headers:
             if any(char in value for char in ('"', "\\", "\n", "\r")):
@@ -258,7 +253,7 @@ class _CurlOpener:
             if split < 0:
                 raise urllib.error.URLError("the curl transport returned no status")
             try:
-                status = int(proc.stdout[split + len(marker):].decode("ascii").strip())
+                status = int(proc.stdout[split + len(marker) :].decode("ascii").strip())
             except ValueError:
                 raise urllib.error.URLError("the curl transport returned no status") from None
             if not 200 <= status < 300:

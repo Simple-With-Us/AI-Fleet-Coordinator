@@ -42,6 +42,9 @@ from .storage_guard import StorageGuard, StorageGuardError
 # Infisical) and their own credentials file without editing this module.  See infisical_api(),
 # infisical_project(), infisical_env() and handoff_file() below for the override names.
 INFISICAL_API = "https://app.infisical.com/api"
+# Infisical's edge answers 403 (error 1010) to Python's default client name, before it looks
+# at the token.  So every request names our own client (AFC-1082).
+USER_AGENT = "fleet-rag/1"
 SHARED_PROJECT = "18f563a3-9c88-454c-96eb-28fc9678f3ba"
 SHARED_ENV = "prod"
 NAMESPACE = uuid.UUID("00000000-0000-0000-0000-00000000fee7")
@@ -168,7 +171,11 @@ def http_json(
             url,
             data=data,
             method=method,
-            headers={"Content-Type": "application/json", **(headers or {})},
+            headers={
+                "Content-Type": "application/json",
+                "User-Agent": USER_AGENT,
+                **(headers or {}),
+            },
         )
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:

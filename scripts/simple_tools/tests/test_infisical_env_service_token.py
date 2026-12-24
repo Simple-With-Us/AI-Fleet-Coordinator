@@ -524,8 +524,8 @@ class CurlOpenerTests(unittest.TestCase):
     def test_no_temp_file_carries_the_config_or_the_body(self):
         hits = []
         base = self.serve({"/echo": (200, b"", {})}, hits)
-        with patch.object(
-            MODULE.tempfile, "NamedTemporaryFile", side_effect=AssertionError("a temp file was used")
+        with patch(
+            "tempfile.NamedTemporaryFile", side_effect=AssertionError("a temp file was used")
         ):
             self.assertEqual(self.open_url(base + "/echo", data=b"hello").read(), b"5")
 

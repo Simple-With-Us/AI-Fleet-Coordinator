@@ -130,6 +130,7 @@ class ContractTests(unittest.TestCase):
             (request.get_method(), request.full_url, request.data), ("GET", AUDIT.ENDPOINT, None)
         )
         self.assertEqual(request.get_header("Authorization"), "Bearer " + SYNTHETIC_TOKEN)
+        self.assertEqual(request.get_header("User-agent"), AUDIT.USER_AGENT)
         self.assertEqual(timeout, 10)
         self.assertEqual(opener.response.reads, [AUDIT.MAX_BYTES + 1])
 

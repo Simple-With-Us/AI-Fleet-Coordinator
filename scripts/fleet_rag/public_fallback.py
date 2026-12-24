@@ -39,7 +39,7 @@ This module gives those two surfaces a fast, actionable alternative:
      read from Infisical through the shared Infisical client (RECALL_API_TOKEN, and the Access pair under
      its AGENTS_JAYS_SERVICES_ACCESS_SERVICE_TOKEN_ prefix) so this works from the stock
      `python3 fleet-recall-mcp.py` MCP registration with no shell wrapper.  The request also
-     carries a real `User-Agent` (core.http_json sends none, and urllib's default trips
+     carries a real `User-Agent` of this module's own (urllib's default trips
      Cloudflare's bot management -- 403, "error code: 1010").  A missing name, or a failure on
      the public path too (a rejected bearer, Access rejecting the service token, the box itself
      down), produces one plain-English, actionable line -- never a second opaque exception.
@@ -113,7 +113,7 @@ PUBLIC_RETRIES = 1
 # `urllib.request`'s default User-Agent ("Python-urllib/3.x") trips Cloudflare's bot management
 # in front of recall.jays.services (403, "error code: 1010" -- documented in
 # docs/RECALL-ACCESS-CHECK.md's troubleshooting table).  curl and browsers are unaffected
-# because they send their own real UA; core.http_json sends none, so this module must.
+# because they send their own real UA, and this module sends its own too.
 USER_AGENT = (
     f"fleet-recall-fallback/{__version__} (+https://github.com/Simple-With-Us/AI-Fleet-Coordinator)"
 )
