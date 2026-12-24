@@ -152,7 +152,13 @@ class Builder:
 #: Every platform, keyed by seat:  the only platform table, on both hosts.
 BUILDERS: dict[str, Builder] = {
     "AG": Builder("antigravity", "simple_tools.antigravity_wake"),
-    "CLAUDE": Builder("claude", "simple_tools.claude_wake", "make_platform", "_deliver_claude"),
+    "CLAUDE": Builder(
+        "claude",
+        "simple_tools.claude_wake",
+        "make_platform",
+        "_deliver_claude",
+        session_re=r"^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?:cse|session)_[A-Za-z0-9]{16,64})$",
+    ),
     "CODEX": Builder("codex", "simple_tools.codex_wake"),
     "MC": Builder("muse", "simple_tools.muse_wake"),
     "MM": Builder("minimax", "simple_tools.minimax_wake", session_re=r"^mvs_[0-9a-f]{32}$"),

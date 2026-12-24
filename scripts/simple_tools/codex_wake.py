@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import socket
 import sqlite3
 import subprocess
@@ -44,6 +45,8 @@ DEFAULTS: Mapping[str, Any] = {
 NEVER_RAN = frozenset(
     {
         "archived",
+        "bad-session-id",
+        "codex-not-found",
         "invalid-binding",
         "invalid-generation",
         "invalid-message-id",
@@ -84,6 +87,7 @@ HOST_CODES = frozenset(
 #: and every other host's live chats live in the app-server daemon.
 ROUTE_DESKTOP = "codex-desktop"
 ROUTE_DAEMON = "codex-daemon"
+ROUTE_CLOUD = "codex-cloud"
 SESSION_RE = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 MAX_REQUEST_BYTES = 64 * 1024
 MAX_REQUEST_DEPTH = 16
@@ -526,6 +530,66 @@ def make_platform(
     )
 
 
+def _cloud_child_env(env: Mapping[str, str]) -> dict[str, str]:
+    """Minimal environment for `codex exec resume --cloud`: no router keys."""
+    home = str(env.get("HOME") or os.path.expanduser("~"))
+    path = str(env.get("PATH") or "/usr/local/bin:/usr/bin:/bin")
+    child = {
+        "HOME": home,
+        "PATH": os.path.join(home, ".local", "bin") + os.pathsep + path,
+        "AGENT_LAUNCHER": "simple-tools-wake",
+        "AGENT_LAUNCH_SEAT": SEAT,
+        "SIMPLE_TOOLS_ATTACH": "0",
+    }
+    codex_home = str(env.get("CODEX_HOME") or "").strip()
+    if codex_home:
+        child["CODEX_HOME"] = codex_home
+    return child
+
+
+def deliver_cloud(
+    env: Mapping[str, str],
+    config: Mapping[str, Any],
+    target: WR.Target,
+    wake: WR.Wake,
+    *,
+    runner: Runner = subprocess.run,
+) -> WR.Delivery:
+    """Send a metadata-only wake to an existing Codex Cloud thread via `codex exec resume --cloud`."""
+    if not SESSION_RE.fullmatch(target.session_id):
+        return WR.Delivery("refused", ROUTE_CLOUD, code="bad-session-id")
+    child_env = _cloud_child_env(env)
+    binary = shutil.which("codex", path=child_env.get("PATH"))
+    if not binary:
+        return WR.Delivery("failed", ROUTE_CLOUD, code="codex-not-found")
+    argv = [binary, "exec", "resume", "--cloud", target.session_id, wake_text(target, wake)]
+    timeout_seconds = int(config.get("resume_timeout_seconds") or 900)
+    try:
+        proc = runner(
+            argv,
+            env=child_env,
+            input=b"",
+            capture_output=True,
+            timeout=timeout_seconds,
+            check=False,
+            start_new_session=True,
+        )
+    except subprocess.TimeoutExpired:
+        return WR.Delivery("unknown", ROUTE_CLOUD, code="cloud-timeout")
+    except OSError as exc:
+        return WR.Delivery("failed", ROUTE_CLOUD, code=f"cloud-{type(exc).__name__}")
+    except Exception as exc:  # noqa: BLE001 - command may have sent
+        return WR.Delivery("unknown", ROUTE_CLOUD, code=f"cloud-error-{type(exc).__name__}")
+    if proc.returncode == 0:
+        return WR.Delivery("sent", ROUTE_CLOUD, ack="unknown", note="codex-cloud-exit-0")
+    stderr = proc.stderr
+    if isinstance(stderr, bytes):
+        stderr = stderr.decode("utf-8", "replace")
+    if isinstance(stderr, str) and "remote resume requires a thread UUID" in stderr:
+        return WR.Delivery("refused", ROUTE_CLOUD, code="bad-session-id")
+    return WR.Delivery("refused", ROUTE_CLOUD, code=f"cloud-exit-{proc.returncode}")
+
+
 def router_platform(
     env: Mapping[str, str],
     settings: object = None,
@@ -571,6 +635,8 @@ def router_platform(
             from . import claude_wake as CW
 
             return CW.deliver_remote(here, config, target, wake, platform=PLATFORM, runner=runner)
+        if target.host == "cloud":
+            return deliver_cloud(here, config, target, wake, runner=runner)
         if target.host != local_host:
             return WR.Delivery("refused", code="unknown-host")
         native = native_for(local_host)

@@ -143,7 +143,11 @@ if TYPE_CHECKING:  # imported where it is used, so the ssh gate never depends on
 SEAT = "CLAUDE"
 PLATFORM = "claude"
 MENTION = "Claude"
-SESSION_RE = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+UUID_SESSION_RE = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+CLOUD_SESSION_RE = re.compile(r"^(?:cse|session)_[A-Za-z0-9]{16,64}$")
+SESSION_RE = re.compile(
+    r"^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?:cse|session)_[A-Za-z0-9]{16,64})$"
+)
 SESSION_FILE_RE = re.compile(r"^[0-9]+\.json$")
 SESSION_FILE_BYTES = 64 * 1024
 TAIL_BYTES = 256 * 1024
@@ -218,6 +222,8 @@ TABLE_UNAVAILABLE = "platform-table-unavailable"
 NEVER_RAN = frozenset(
     {
         "bad-session-id",
+        "invalid-cloud-session-id",
+        "claude-not-found",
         "no-ssh-destination",
         "no-transcript",
         "session-cwd-gone",
@@ -778,7 +784,7 @@ def deliver_local(
     when that prompt's first reply was an API error and the chat has not replied since without
     one, the retry line goes in its place, and otherwise nothing is sent and the answer says the
     chat has it (`WR.reply_evidence`)."""
-    if not isinstance(session_id, str) or not SESSION_RE.fullmatch(session_id):
+    if not isinstance(session_id, str) or not UUID_SESSION_RE.fullmatch(session_id):
         return WR.Delivery("refused", code="bad-session-id")
     earlier = WR.reply_evidence(transcript_path(env, session_id), wake.wake_id, classify_record)
     if earlier.prompts and not earlier.failed:
@@ -1078,6 +1084,49 @@ def _last_json(text: str) -> dict[str, Any] | None:
     return None
 
 
+def deliver_cloud(
+    env: Mapping[str, str],
+    config: Mapping[str, Any],
+    target: WR.Target,
+    wake: WR.Wake,
+    *,
+    runner: Runner = subprocess.run,
+) -> WR.Delivery:
+    """Send a metadata-only wake to an existing Claude Cloud session via `claude -p --cloud`."""
+    if not CLOUD_SESSION_RE.fullmatch(target.session_id):
+        return WR.Delivery("refused", "cloud", code="bad-session-id")
+    child_env = _child_env(env)
+    binary = shutil.which("claude", path=child_env.get("PATH"))
+    if not binary:
+        return WR.Delivery("failed", "cloud", code="claude-not-found")
+    argv = [binary, "-p", "--cloud", target.session_id, wake_text(wake)]
+    timeout_seconds = int(config.get("resume_timeout_seconds") or 900)
+    try:
+        proc = runner(
+            argv,
+            env=child_env,
+            input=b"",
+            capture_output=True,
+            timeout=timeout_seconds,
+            check=False,
+            start_new_session=True,
+        )
+    except subprocess.TimeoutExpired:
+        return WR.Delivery("unknown", "cloud", code="cloud-timeout")
+    except OSError as exc:
+        return WR.Delivery("failed", "cloud", code=f"cloud-{type(exc).__name__}")
+    except Exception as exc:  # noqa: BLE001 - command may have sent
+        return WR.Delivery("unknown", "cloud", code=f"cloud-error-{type(exc).__name__}")
+    if proc.returncode == 0:
+        return WR.Delivery("sent", "cloud", ack="unknown", note="claude-cloud-exit-0")
+    stderr = proc.stderr
+    if isinstance(stderr, bytes):
+        stderr = stderr.decode("utf-8", "replace")
+    if isinstance(stderr, str) and "invalid session ID" in stderr:
+        return WR.Delivery("refused", "cloud", code="invalid-cloud-session-id")
+    return WR.Delivery("refused", "cloud", code=f"cloud-exit-{proc.returncode}")
+
+
 def make_deliver(
     env: Mapping[str, str],
     config: Mapping[str, Any],
@@ -1085,13 +1134,15 @@ def make_deliver(
     runner: Runner = subprocess.run,
     sleep: Callable[[float], None] = time.sleep,
 ) -> Callable[[WR.Target, WR.Wake, str], WR.Delivery]:
-    """Claude's `deliver`:  this host's chats directly, the Mac's over ssh, any other host refused."""
+    """Claude's `deliver`:  this host's chats directly, cloud via `--cloud`, the Mac's over ssh, any other host refused."""
     local_host = str(config["local_host"])
 
     def deliver(target: WR.Target, wake: WR.Wake, host: str = "") -> WR.Delivery:
         local = host or local_host
         if target.host == local:
             return deliver_local(env, config, target.session_id, wake, runner=runner, sleep=sleep)
+        if target.host == "cloud":
+            return deliver_cloud(env, config, target, wake, runner=runner)
         if target.host == "mac":
             return deliver_remote(env, config, target, wake, runner=runner)
         return WR.Delivery("refused", code="unknown-host")
