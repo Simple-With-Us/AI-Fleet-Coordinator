@@ -2181,6 +2181,7 @@ DOCTOR_TOKEN_ACCOUNTS = {
     ("fleet-ops", "/zulip"): "fleet-doctor-zulip-ro",
     ("fleet-ops", "/linear"): "fleet-doctor-linear-ro",
     ("ai-fleet-coordinator", "/fleetlink"): "fleet-doctor-fleetlink-ro",
+    ("ai-fleet-coordinator", "/fleet-doctor-sentry"): "fleet-doctor-sentry-ro",
 }
 
 
@@ -4636,6 +4637,79 @@ def check_listener(
     )
 
 
+# --- AFC-1083:  Sentry monitor alerts ------------------------------------------------------------
+
+SENTRY_ALERTS_CHECK = "sentry:monitor-alerts"
+SENTRY_READ_FOLDER = "/fleet-doctor-sentry"
+SENTRY_READ_NAME = "SENTRY_MONITOR_READ_TOKEN"
+
+
+class SentryReadUnavailable(Exception):
+    """Why Sentry could not be asked, in words that never carry a value."""
+
+
+def sentry_monitor_coverage(env: dict[str, str]):
+    """Which live monitors have no alert route to Zulip, read with the doctor's own read-only token."""
+    client = shared_client()
+    if client is None:
+        raise SentryReadUnavailable("the shared Infisical client is not importable")
+    audit = str(Path(__file__).resolve().parent / "cron-monitor-audit")
+    if audit not in sys.path:
+        sys.path.insert(0, audit)
+    from cron_monitor_audit import coverage
+
+    scoped = dict(env)
+    scoped[client.ENV_READ_PATHS] = SENTRY_READ_FOLDER
+    account = DOCTOR_TOKEN_ACCOUNTS[("ai-fleet-coordinator", SENTRY_READ_FOLDER)]
+    token, status = client.token_from_store(account, scoped, HOME)
+    if not token:
+        raise SentryReadUnavailable(f"the {account} service-token store is unavailable ({status})")
+    project = client.infisical_project_id(scoped, HOME, "ai-fleet-coordinator")
+    values = client.fetch_project(
+        project,
+        SENTRY_READ_FOLDER,
+        scoped,
+        token=token,
+        names=(SENTRY_READ_NAME,),
+        timeout=30,
+    )
+    return coverage.read(values.get(SENTRY_READ_NAME, "").strip())
+
+
+def check_sentry_alerts(
+    report: Report,
+    host: str,
+    env: dict[str, str],
+    *,
+    network: bool = True,
+    read: Callable = sentry_monitor_coverage,
+) -> None:
+    """One server row:  every live Sentry monitor, the listener's above all, has a route to Zulip."""
+    if host != "server" or not network:
+        return
+    row = {"category": "service", "tool": "sentry"}
+    try:
+        found = read(env)
+    except Exception as exc:  # noqa: BLE001
+        # Unread is unknown, never covered.  Only this file's own words or a class name:  another
+        # error's message can carry a response body.
+        cause = str(exc) if isinstance(exc, SentryReadUnavailable) else type(exc).__name__
+        why = f"Sentry alert routes could not be read:  {cause}"
+        report.add(SENTRY_ALERTS_CHECK, "WARN", why, state="unknown", reason=why, **row)
+        return
+    problems = [found.listener] if found.listener else []
+    if found.uncovered:
+        more = len(found.uncovered) - 4
+        named = ", ".join(found.uncovered[:4]) + (f" and {more} more" if more > 0 else "")
+        problems.append(f"no alert route to Zulip for {named}")
+    if problems:
+        why = ";  ".join(problems) + " (docs/protocols/simple-tools-listener.md, Sentry Heartbeat)"
+        report.add(SENTRY_ALERTS_CHECK, "FAIL", why, state="missing", reason=why, **row)
+        return
+    words = f"all {found.monitors} live Sentry monitors have an alert route to Zulip"
+    report.add(SENTRY_ALERTS_CHECK, "OK", words, state="current", **row)
+
+
 # --- AFC-461:  the document, the server route and the report file -------------------------------
 
 
@@ -5545,6 +5619,7 @@ def run(
         {seat: fleetlink_tokens[seat] for seat in ("CODEX", "CLAUDE")},
     )
     check_listener(report, host, runner, confirm=args.post)
+    check_sentry_alerts(report, host, env, network=network)
     check_notes(report, host, env, runner, network=network)
     check_agent_config(report)
     if args.credential_lifecycle and host in LIFECYCLE_PATHS:
