@@ -175,6 +175,14 @@ REQUEST_HOST = "cloud"
 #: The most of a requested title's words the registry keeps.  A request's title is a convenience for the registry's
 #: own listing (the chat's real title stays with the vendor's app), so a long one is cut, never refused.
 REQUEST_TITLE_LIMIT = 120
+#: The platforms a seat may ask a cloud letter for (AFC-1084):  Claude Code only.  Duet is not served
+#: yet (the owner's decision), and the registry is the layer that issues, so the restriction lives
+#: here as well as in the hosted tool's LETTER_PLATFORMS.
+REQUEST_PLATFORMS = ("claude",)
+#: The one profile scope a seat's own request is filed under:  the hosted tool sends it (letters.js
+#: LETTER_SCOPE), and a request never chooses another, since the scope is part of a session's
+#: identity and a second scope would file one session as two rows with two letters.
+REQUEST_SCOPE = "default"
 
 
 def body_hash(body: bytes) -> str:
@@ -324,7 +332,9 @@ class RegistryService:
         name = _header(headers, PRINCIPAL_HEADER).strip().upper()
         key = self.keys.get(name)
         if key is None:
-            return _error(404, "not_found", "not found")
+            # Its own code, distinct from the unknown-route 404:  a client maps only the route
+            # answer to `not_configured`, so a principal with no key keeps its real cause (AFC-1084).
+            return _error(404, "principal_unknown", "not found")
         timestamp = _header(headers, TIMESTAMP_HEADER).strip()
         if not _STAMP_RE.fullmatch(timestamp) or abs(self.clock() - int(timestamp)) > MAX_SKEW_S:
             self.log("registry-api-refused", principal=name, reason="timestamp")
@@ -678,6 +688,8 @@ class RegistryService:
             return _error(503, "unavailable", "the platform's seats cannot be read")
         if owners is None:
             return _error(400, "platform_unknown", "a seat may ask only for a platform fleet-apps.json names")
+        if identity["platform"] not in REQUEST_PLATFORMS:
+            return _error(400, "request_platform_not_allowed", "a seat may ask only for a platform approved for cloud letters")
         if not owners.allows(principal):
             return 400, OR.SeatPlatformMismatch(identity["platform"], principal, owners.expected).answer()
         # Title words, or nothing:  a present title that is not a string is refused before it is folded, so
@@ -689,7 +701,7 @@ class RegistryService:
         fields = {
             "platform": identity["platform"],
             "verified_host": REQUEST_HOST,
-            "profile_scope": identity["profile_scope"],
+            "profile_scope": REQUEST_SCOPE,
             # One cloud session has two spellings of its id;  the registry keeps one, so it keeps one row.
             "native_session_id": OR.cloud_session_id(identity["platform"], identity["native_session_id"]),
         }

@@ -115,7 +115,7 @@ export const REGISTRY_PREFIX = "/registry/v1/";
 // has its own fields, and the caller's schema checks the ones it uses.  A refusal is a stable code
 // (the ToolError it becomes) and a sentence.
 const RegistryRecord = z.looseObject({});
-const RegistryRefusal = z.looseObject({ error: z.string().regex(/^[a-z_]{1,48}$/), message: z.unknown().optional() });
+const RegistryRefusal = z.looseObject({ error: z.string(), code: z.string().regex(/^[a-z_]{1,48}$/).optional(), message: z.unknown().optional() });
 
 /** A write whose outcome this client cannot know.  Retrying is the caller's decision, never a replay here. */
 function lostWrite(what, status = null) {
@@ -236,15 +236,21 @@ export class ListenerClient {
       // A 2xx whose body cannot be read as a record:  the registry answered, so the write was applied.
       throw write ? lostWrite("its answer could not be read") : new ToolError("upstream_error", "the registry's answer was not a record");
     }
-    // A 5xx cannot say whether a write landed:  the registry applies one before it answers.
-    if (write && status >= 500) throw lostWrite(`the registry answered HTTP ${status}`, status);
-    // The registry's own refusal:  a stable code and a sentence, never echoed raw.
+    // A 5xx or a 408 cannot say whether a write landed:  the registry applies one before it answers.
+    if (write && (status === 408 || status >= 500)) throw lostWrite(`the registry answered HTTP ${status}`, status);
+    // The registry's own refusal:  a stable code and a sentence, never echoed raw.  Most refusals carry
+    // the code in `error`;  a SeatPlatformMismatch carries its prose there and the machine code in the
+    // top-level `code`, so the code is read from `code` first and the prose becomes the message.
     const refusal = RegistryRefusal.safeParse(parsed);
+    const refusalCode = refusal.success ? (refusal.data.code ?? (/^[a-z_]{1,48}$/.test(refusal.data.error) ? refusal.data.error : null)) : null;
+    const refusalMessage = refusal.success ? (typeof refusal.data.message === "string" ? refusal.data.message : refusal.data.code ? refusal.data.error : "") : "";
     if (status >= 300 && status < 400) throw new ToolError("not_authorized", "the registry answered with a redirect, which this client never follows");
     if (status === 401) throw new ToolError("not_authorized", "the registry refused this seat's signature (the key differs, or the clocks are more than five minutes apart)");
-    // 404 is the one codeless answer that matters:  a registry from before the op was served there.
-    if (status === 404) throw new ToolError("not_configured", "the registry on this host does not serve this call yet");
-    if (refusal.success) throw new ToolError(refusal.data.error, clean(typeof refusal.data.message === "string" ? refusal.data.message : "", 300)[0] || "the registry refused the call", { extra: { status } });
+    // 404 is `not_configured` only for the codeless route answer (`not_found`, or no usable body):  a
+    // registry from before the op was served there.  A 404 carrying any other code (a principal with
+    // no key, an unknown session) keeps that code, so its real cause is not hidden behind a redeploy.
+    if (status === 404 && (refusalCode === null || refusalCode === "not_found")) throw new ToolError("not_configured", "the registry on this host does not serve this call yet");
+    if (refusalCode !== null) throw new ToolError(refusalCode, clean(refusalMessage, 300)[0] || "the registry refused the call", { extra: { status } });
     if (status === 403) throw new ToolError("not_authorized", "the registry refused this seat");
     if (status >= 500) throw new ToolError("unavailable", `the registry answered HTTP ${status}`, { retryable: true, extra: { status } });
     throw new ToolError("upstream_error", `the registry answered HTTP ${status}`, { extra: { status } });

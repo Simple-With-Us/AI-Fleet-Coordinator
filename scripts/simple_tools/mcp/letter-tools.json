@@ -18,7 +18,7 @@
           },
           "title": {
             "type": "string",
-            "maxLength": 200,
+            "maxLength": 120,
             "description": "Optional words for the session, kept to 120 characters.  Omit them and a session that already has words keeps them."
           }
         }

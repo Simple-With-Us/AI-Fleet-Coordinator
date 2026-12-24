@@ -118,6 +118,11 @@ export function letterAnswer(out, session, title) {
   };
 }
 
+/** The tool's arguments, parsed whole before any field is read:  MCP arguments are untrusted
+ *  boundary data, so the complete shape is validated first and only the parsed fields reach the
+ *  per-field helpers. */
+const LetterRequestArgs = z.object({ session: z.string(), title: z.string().nullable().optional() }).strict();
+
 export const LETTERS_METHODS = {
   async tool_letter_request(args, audit) {
     if (!Object.hasOwn(LETTER_PLATFORMS, this.seat)) {
@@ -127,8 +132,10 @@ export const LETTERS_METHODS = {
     if (!client) {
       throw new ToolError("not_configured", "The Operator's registry is not reachable from this server for this seat.  Nothing was requested:  tell the owner, and write no letters of your own.");
     }
-    const session = letterSessionId(args.session);
-    const title = letterTitle(args.title, Array.isArray(this.known) ? this.known : []);
+    const parsedArgs = LetterRequestArgs.safeParse(args);
+    if (!parsedArgs.success) throw new ToolError("invalid_argument", "letter_request takes only a session id and an optional title");
+    const session = letterSessionId(parsedArgs.data.session);
+    const title = letterTitle(parsedArgs.data.title, Array.isArray(this.known) ? this.known : []);
     await this.reserve("write");
     // The registry refuses (409 request_lettered_elsewhere) a session that already holds a letter
     // on the Mac or the server, so a session lettered there keeps that letter.
