@@ -179,7 +179,9 @@ class ActualRuntime(unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory(prefix="fleet-cli-actual-runtime-")
         cls.addClassCleanup(cls.temp.cleanup)
         cls.home = Path(cls.temp.name).resolve() / "home"
-        cls.home.mkdir()
+        # 0o755 whatever the umask:  a group-writable home fails the notes reader's custody check
+        # (reader-custody-unsafe), which a host with umask 002 otherwise turns into a false failure here.
+        cls.home.mkdir(mode=0o755)
         baseline_started = time.monotonic()
         try:
             baseline = RUN(
