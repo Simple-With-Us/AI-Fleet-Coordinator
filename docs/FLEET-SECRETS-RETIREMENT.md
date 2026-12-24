@@ -87,7 +87,7 @@ reader, used by many consumers, each of which should instead hold its own narrow
 
 ## The tokens, one per consumer
 
-Every account below is a read-only service token, 90-day expiry, scoped to one project, `prod`, and one folder.
+Every account below is a read-only service token, 90-day expiry unless its row says otherwise, scoped to one project, `prod`, and one folder.
 The Mac copy lives in the owner's login keychain; the server copy is a 0600 file in `~/.config/infisical/tokens`.
 The project ids are infrastructure identifiers and stay out of this public repository.
 
@@ -102,7 +102,7 @@ The project ids are infrastructure identifiers and stay out of this public repos
 | `fleet-doctor-zulip-ro` | Fleet-OPS | `/zulip` | the fleet doctor's Zulip check | both |
 | `fleet-doctor-linear-ro` | Fleet-OPS | `/linear` | the fleet doctor's Linear check | both |
 | `fleet-doctor-fleetlink-ro` | AI Fleet Coordinator | `/fleetlink` | the fleet doctor's FleetLink check | both |
-| `fleet-doctor-sentry-ro` | AI Fleet Coordinator | `/fleet-doctor-sentry` | the fleet doctor's Sentry monitor alert check | server |
+| `fleet-doctor-sentry-ro` | AI Fleet Coordinator | `/fleet-doctor-sentry` | the fleet doctor's Sentry monitor alert check.  No expiry (`expiresAt` is null), issued Dec 24, 2026, so the check does not stop on a date | server |
 | `fleet-config-check-ro` | Fleet-OPS | `/zulip` | the compliance checker's Zulip key | Mac |
 | `fleet-config-check-wake-ro` | Fleet-OPS | `/wake` | the compliance checker's operator read-key check (signing copy) | Mac |
 | `fleet-config-check-afc-ro` | AI Fleet Coordinator | `/zulip` | the compliance checker's operator read-key check (listener copy) | Mac |

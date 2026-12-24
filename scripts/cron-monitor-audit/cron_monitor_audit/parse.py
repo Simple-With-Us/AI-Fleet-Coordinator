@@ -93,11 +93,9 @@ def _parse_workflow(text: str) -> Reporter | None:
     if "sentry-ci-report" not in text and "cron_schedules:" not in text:
         return None
     # A caller of the shared workflow passes inputs;  a local-job listener (#3052) sets the env names.
-    schedules = _json_schedules(
-        _yaml_value(text, "cron_schedules") or _yaml_value(text, "SENTRY_CRON_SCHEDULES")
-    )
-    app = _yaml_value(text, "app") or _yaml_value(text, "SENTRY_APP")
-    identity_raw = _yaml_value(text, "app_identity") or _yaml_value(text, "SENTRY_APP_IDENTITY")
+    schedules = _json_schedules(_literal_value(text, "cron_schedules", "SENTRY_CRON_SCHEDULES"))
+    app = _literal_value(text, "app", "SENTRY_APP")
+    identity_raw = _literal_value(text, "app_identity", "SENTRY_APP_IDENTITY")
     identity = ""
     if identity_raw and identity_raw not in {'""', "''"}:
         identity = slugify(identity_raw)
@@ -178,6 +176,15 @@ def _brace_block(text: str, start: int) -> str | None:
             depth -= 1
             if depth == 0:
                 return text[start : index + 1]
+    return None
+
+
+def _literal_value(text: str, *keys: str) -> str | None:
+    """The first of these keys that holds a literal.  A `${{ ... }}` expression is not one."""
+    for key in keys:
+        value = _yaml_value(text, key)
+        if value and "${{" not in value:
+            return value
     return None
 
 

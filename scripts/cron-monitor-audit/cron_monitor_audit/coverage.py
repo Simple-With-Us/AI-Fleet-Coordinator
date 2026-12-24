@@ -172,10 +172,10 @@ def _check_action(action: dict) -> None:
     _require(isinstance(action.get("status"), str | None), "workflow.actions.status")
     config = action.get("config") or {}
     _require(isinstance(config, dict), "workflow.actions.config")
-    _require(
-        isinstance(config.get("targetIdentifier"), str | int | None),
-        "workflow.actions.config.targetIdentifier",
-    )
+    target = config.get("targetIdentifier")
+    # A webhook action names its integration here.  Email and paging actions may hold a number or nothing.
+    wanted = str if action.get("type") == "webhook" else str | int | None
+    _require(isinstance(target, wanted), "workflow.actions.config.targetIdentifier")
 
 
 def _check_workflows(rows: list[dict]) -> None:

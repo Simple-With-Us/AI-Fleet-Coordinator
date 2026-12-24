@@ -107,6 +107,14 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(prefix, "operator-")
         self.assertEqual(pinned, {"operator-mac"})
 
+    def test_an_expression_is_never_read_as_an_identity(self):
+        text = (REPO / ".github/workflows/sentry-ci-report-reusable.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIsNone(parse_reporter(".github/workflows/sentry-ci-report-reusable.yml", text))
+        caller = "name: x\n# sentry-ci-report\n  SENTRY_APP: real-app\n  app_identity: ${{ inputs.app_identity }}\n"
+        self.assertEqual(parse_reporter("caller.yml", caller).identity, "real-app")
+
     def test_real_coordinator_reporter_uses_the_workflow_map(self):
         text = (REPO / ".github/workflows/sentry-ci-report.yml").read_text(encoding="utf-8")
         reporter = parse_reporter(".github/workflows/sentry-ci-report.yml", text)

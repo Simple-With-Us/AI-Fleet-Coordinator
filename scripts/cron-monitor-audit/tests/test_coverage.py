@@ -70,7 +70,7 @@ ANY_MONITOR = [
     of_type("uptime_domain_failure"),
     of_type("metric_issue"),
 ]
-LISTENER = monitor("1", "operator-server")
+LISTENER = monitor("1", coverage.LISTENER_MONITOR)
 DETECTORS = [LISTENER, stream("90", None), stream("91", INFRA)]
 LISTENER_RULE = rule(
     ["91"], ALERTS, [of_type("monitor_check_in_failure"), slug_starts("operator-")]
@@ -94,11 +94,11 @@ class CoverageTests(unittest.TestCase):
 
     def test_a_rule_that_lists_old_ids_leaves_a_renamed_monitor_uncovered(self):
         found = self.judge([rule(["555"], ALERTS)])
-        self.assertEqual(found.uncovered, ("operator-server",))
+        self.assertEqual(found.uncovered, (coverage.LISTENER_MONITOR,))
         self.assertIn("no rule sends", found.listener)
 
     def test_the_zulip_sentry_integration_does_not_count(self):
-        self.assertEqual(self.judge([rule(["1"], NATIVE)]).uncovered, ("operator-server",))
+        self.assertEqual(self.judge([rule(["1"], NATIVE)]).uncovered, (coverage.LISTENER_MONITOR,))
 
     def test_the_listener_must_reach_the_alerts_channel(self):
         found = self.judge([CATCH_ALL])
@@ -108,7 +108,7 @@ class CoverageTests(unittest.TestCase):
     def test_a_missing_disabled_or_muted_listener_monitor_is_said(self):
         for detectors in (
             DETECTORS[1:],
-            [monitor("1", "operator-server", enabled=False), *DETECTORS[1:]],
+            [monitor("1", coverage.LISTENER_MONITOR, enabled=False), *DETECTORS[1:]],
         ):
             self.assertIn("missing or disabled", self.judge([LISTENER_RULE], detectors).listener)
         self.assertIn("muted", self.judge([LISTENER_RULE, CATCH_ALL], muted=True).listener)
@@ -122,12 +122,12 @@ class CoverageTests(unittest.TestCase):
             rule(["1"], ALERTS, [of_type("uptime_domain_failure")]),
             rule(["1"], ALERTS, [of_type("monitor_check_in_failure", include=False)]),
         ):
-            self.assertEqual(self.judge([broken]).uncovered, ("operator-server",), broken)
+            self.assertEqual(self.judge([broken]).uncovered, (coverage.LISTENER_MONITOR,), broken)
 
     def test_a_switched_off_action_does_not_count(self):
         off = rule(["1"], ALERTS)
         off["actionFilters"][0]["actions"][0]["status"] = "disabled"
-        self.assertEqual(self.judge([off]).uncovered, ("operator-server",))
+        self.assertEqual(self.judge([off]).uncovered, (coverage.LISTENER_MONITOR,))
 
 
 class Answer(io.BytesIO):
@@ -156,7 +156,7 @@ class ReadTests(unittest.TestCase):
             {
                 "/detectors/": DETECTORS,
                 "/workflows/": [LISTENER_RULE, CATCH_ALL],
-                "/monitors/operator-server/": {
+                f"/monitors/{coverage.LISTENER_MONITOR}/": {
                     "isMuted": False,
                     "environments": [{"isMuted": True}],
                 },
@@ -180,6 +180,7 @@ class ReadTests(unittest.TestCase):
             ),
             (DETECTORS, [rule(["1"], ALERTS, [of_type(7)])], "comparison.value"),
             (DETECTORS, [rule(["1"], {"slug": ALERTS})], "targetIdentifier"),
+            (DETECTORS, [rule(["1"], None)], "targetIdentifier"),
         ):
             opener = FakeOpener({"/detectors/": detectors, "/workflows/": rules})
             with self.assertRaisesRegex(AuditError, field):
