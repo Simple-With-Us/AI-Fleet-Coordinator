@@ -115,13 +115,23 @@ def unnamed_requests(source: str) -> list[str]:
 
 
 def unnamed_readers(root: pathlib.Path) -> list[str]:
-    """`file:function` for every unnamed request in a file that reads Infisical."""
-    return [
-        name + ":" + function
-        for name, source in _python_files(root)
-        if READER.search(source)
-        for function in unnamed_requests(source)
-    ]
+    """`file:function` for every unnamed request in a file that reads Infisical.
+
+    A reader that cannot be parsed is reported as a violation (`file:<unparseable>`)
+    instead of raising out of the sweep, so one malformed file cannot stop the
+    remaining readers from being checked.
+    """
+    out = []
+    for name, source in _python_files(root):
+        if not READER.search(source):
+            continue
+        try:
+            functions = unnamed_requests(source)
+        except (SyntaxError, ValueError):
+            out.append(name + ":<unparseable>")
+            continue
+        out.extend(name + ":" + function for function in functions)
+    return out
 
 
 class ClientNameTests(unittest.TestCase):
@@ -175,6 +185,21 @@ class ClientNameTests(unittest.TestCase):
             "    return urllib.request.Request(BASE + '/api/v2/service-token')\n"
         )
         self.assertEqual(unnamed_requests(source), ["read"])
+
+    def test_an_unparseable_reader_is_reported_not_raised(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            (root / "broken.py").write_text(
+                "BASE = 'https://app.infisical.com'\ndef broken(:\n",
+                encoding="utf-8",
+            )
+            (root / "good.py").write_text(
+                "def read():\n    return Request('https://app.infisical.com/api/v3/secrets/raw')\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                unnamed_readers(root), ["broken.py:<unparseable>", "good.py:read"]
+            )
 
     def test_a_reader_with_a_configured_address_is_still_a_reader(self):
         with tempfile.TemporaryDirectory() as folder:
