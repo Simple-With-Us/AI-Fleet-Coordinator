@@ -242,6 +242,8 @@ Jay owns these incoming-webhook bots.  Each key builds a vendor's webhook URL (
 | `ZULIP_BETTERSTACK_EMAIL` / `ZULIP_BETTERSTACK_API_KEY` | env config / secret | BetterStack outgoing webhook to #Alerts (`slack_incoming`) |
 | `ZULIP_DATADOG_EMAIL` / `ZULIP_DATADOG_API_KEY` | env config / secret | Datadog `zulip-alerts` webhook to #Alerts (`slack_incoming`) |
 
+Sentry monitor alerts (AFC-1083) post through the `[Sentry]` incoming-webhook bot to Zulip's JSON webhook;  the bot's key is part of the webhook address held by the two `zulip-monitor-` integrations in Sentry, so a rotation of that key updates them too.  The fleet tools check reads `SENTRY_MONITOR_READ_TOKEN` in AI Fleet Coordinator prod `/fleet-doctor-sentry`, a read-scope copy of usage-monitor prod `SENTRY_READ_TOKEN`.  See `docs/protocols/simple-tools-listener.md`, Sentry Alerts To Zulip.
+
 ## pr-conflict-watch (Retired)
 
 The `pr-conflict-watch` Cloudflare Worker was retired on 2026-11-06 at the owner's request, and its source was removed from this repository.  It had posted no conflict alert since Oct 21, because every GitHub call returned 401, yet it still took 2,000 to 18,000 webhook requests a day.  Nothing in this repository reads the names below any more.

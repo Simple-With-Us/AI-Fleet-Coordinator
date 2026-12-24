@@ -115,7 +115,11 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(reporter.identity, "ai-fleet-coordinator")
         self.assertEqual(
             set(reporter.schedules or {}),
-            {"Backup fleet GitHub repositories", "Fleet daily digest + calendars"},
+            {
+                "Backup fleet GitHub repositories",
+                "Fleet daily digest + calendars",
+                "Auto-merge PRs",
+            },
         )
 
 

@@ -92,9 +92,12 @@ def workflow_display_name(text: str) -> str:
 def _parse_workflow(text: str) -> Reporter | None:
     if "sentry-ci-report" not in text and "cron_schedules:" not in text:
         return None
-    schedules = _json_schedules(_yaml_value(text, "cron_schedules"))
-    app = _yaml_value(text, "app")
-    identity_raw = _yaml_value(text, "app_identity")
+    # A caller of the shared workflow passes inputs;  a local-job listener (#3052) sets the env names.
+    schedules = _json_schedules(
+        _yaml_value(text, "cron_schedules") or _yaml_value(text, "SENTRY_CRON_SCHEDULES")
+    )
+    app = _yaml_value(text, "app") or _yaml_value(text, "SENTRY_APP")
+    identity_raw = _yaml_value(text, "app_identity") or _yaml_value(text, "SENTRY_APP_IDENTITY")
     identity = ""
     if identity_raw and identity_raw not in {'""', "''"}:
         identity = slugify(identity_raw)

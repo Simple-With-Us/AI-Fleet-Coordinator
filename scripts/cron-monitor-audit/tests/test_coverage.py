@@ -1,0 +1,180 @@
+"""AFC-1083:  every live Sentry monitor has an alert route that reaches Zulip."""
+
+from __future__ import annotations
+
+import io
+import json
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from cron_monitor_audit import coverage
+from cron_monitor_audit.errors import AuditError
+
+INFRA, OTHER = "100", "200"
+ALERTS, LOG, NATIVE = (
+    "zulip-monitor-alerts-aaaaaa",
+    "zulip-monitor-log-bbbbbb",
+    "zulip-alerts-cccccc",
+)
+
+
+def monitor(ident, name, kind="monitor_check_in_failure", project=INFRA, enabled=True):
+    return {"id": ident, "name": name, "type": kind, "projectId": project, "enabled": enabled}
+
+
+def stream(ident, project):
+    return {
+        "id": ident,
+        "name": "Issue Stream",
+        "type": "issue_stream",
+        "projectId": project,
+        "enabled": True,
+    }
+
+
+def rule(watched, slug, conditions=(), logic="all", **extra):
+    return {
+        "enabled": True,
+        "environment": None,
+        "detectorIds": list(watched),
+        "triggers": {"conditions": [{"type": "first_seen_event"}, {"type": "regression_event"}]},
+        "actionFilters": [
+            {
+                "logicType": logic,
+                "conditions": list(conditions),
+                "actions": [
+                    {"type": "webhook", "status": "active", "config": {"targetIdentifier": slug}}
+                ],
+            }
+        ],
+        **extra,
+    }
+
+
+def of_type(name, include=True):
+    return {"type": "issue_type", "comparison": {"value": name, "include": include}}
+
+
+def slug_starts(prefix):
+    return {
+        "type": "tagged_event",
+        "comparison": {"key": "monitor.slug", "match": "sw", "value": prefix},
+    }
+
+
+ANY_MONITOR = [
+    of_type("monitor_check_in_failure"),
+    of_type("uptime_domain_failure"),
+    of_type("metric_issue"),
+]
+LISTENER = monitor("1", "operator-server")
+DETECTORS = [LISTENER, stream("90", None), stream("91", INFRA)]
+LISTENER_RULE = rule(
+    ["91"], ALERTS, [of_type("monitor_check_in_failure"), slug_starts("operator-")]
+)
+CATCH_ALL = rule(["90"], LOG, ANY_MONITOR, logic="any-short")
+
+
+class CoverageTests(unittest.TestCase):
+    def judge(self, rules, detectors=DETECTORS, muted=False):
+        return coverage.evaluate(detectors, rules, muted)
+
+    def test_the_live_shape_covers_every_monitor_and_the_listener(self):
+        extra = [
+            monitor("2", "ci-new-or-renamed", project=OTHER),
+            monitor("3", "site", "uptime_domain_failure", OTHER),
+            monitor("4", "errors", "metric_issue", OTHER),
+            monitor("5", "off", enabled=False),
+        ]
+        found = self.judge([LISTENER_RULE, CATCH_ALL], DETECTORS + extra)
+        self.assertEqual((found.monitors, found.uncovered, found.listener), (4, (), ""))
+
+    def test_a_rule_that_lists_old_ids_leaves_a_renamed_monitor_uncovered(self):
+        found = self.judge([rule(["555"], ALERTS)])
+        self.assertEqual(found.uncovered, ("operator-server",))
+        self.assertIn("no rule sends", found.listener)
+
+    def test_the_zulip_sentry_integration_does_not_count(self):
+        self.assertEqual(self.judge([rule(["1"], NATIVE)]).uncovered, ("operator-server",))
+
+    def test_the_listener_must_reach_the_alerts_channel(self):
+        found = self.judge([CATCH_ALL])
+        self.assertEqual(found.uncovered, ())
+        self.assertIn("#Alerts", found.listener)
+
+    def test_a_missing_disabled_or_muted_listener_monitor_is_said(self):
+        for detectors in (
+            DETECTORS[1:],
+            [monitor("1", "operator-server", enabled=False), *DETECTORS[1:]],
+        ):
+            self.assertIn("missing or disabled", self.judge([LISTENER_RULE], detectors).listener)
+        self.assertIn("muted", self.judge([LISTENER_RULE, CATCH_ALL], muted=True).listener)
+
+    def test_a_rule_that_cannot_fire_or_cannot_be_judged_does_not_count(self):
+        for broken in (
+            rule(["1"], ALERTS, enabled=False),
+            rule(["1"], ALERTS, environment="production"),
+            rule(["1"], ALERTS, triggers={"conditions": [{"type": "regression_event"}]}),
+            rule(["1"], ALERTS, [{"type": "issue_priority_greater_or_equal", "comparison": 75}]),
+            rule(["1"], ALERTS, [of_type("uptime_domain_failure")]),
+            rule(["1"], ALERTS, [of_type("monitor_check_in_failure", include=False)]),
+        ):
+            self.assertEqual(self.judge([broken]).uncovered, ("operator-server",), broken)
+
+    def test_a_switched_off_action_does_not_count(self):
+        off = rule(["1"], ALERTS)
+        off["actionFilters"][0]["actions"][0]["status"] = "disabled"
+        self.assertEqual(self.judge([off]).uncovered, ("operator-server",))
+
+
+class Answer(io.BytesIO):
+    status = 200
+    headers = {}  # noqa: RUF012
+
+    def __enter__(self):
+        return self
+
+
+class FakeOpener:
+    def __init__(self, pages):
+        self.pages, self.asked = pages, []
+
+    def open(self, request, timeout=None):
+        self.asked.append((request.get_method(), request.full_url))
+        for part, body in self.pages.items():
+            if part in request.full_url:
+                return Answer(json.dumps(body).encode())
+        raise AssertionError(request.full_url)
+
+
+class ReadTests(unittest.TestCase):
+    def test_read_asks_only_with_get_and_reads_the_listener_mute(self):
+        opener = FakeOpener(
+            {
+                "/detectors/": DETECTORS,
+                "/workflows/": [LISTENER_RULE, CATCH_ALL],
+                "/monitors/operator-server/": {
+                    "isMuted": False,
+                    "environments": [{"isMuted": True}],
+                },
+            }
+        )
+        found = coverage.read("synthetic-read-token", opener=opener)
+        self.assertIn("muted", found.listener)
+        self.assertEqual({method for method, _ in opener.asked}, {"GET"})
+        self.assertEqual(len(opener.asked), 3)
+
+    def test_no_token_and_an_answer_of_another_shape_are_refused(self):
+        with self.assertRaises(AuditError):
+            coverage.read("")
+        with self.assertRaises(AuditError):
+            coverage.read(
+                "synthetic-read-token", opener=FakeOpener({"/detectors/": {"detail": "no"}})
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
