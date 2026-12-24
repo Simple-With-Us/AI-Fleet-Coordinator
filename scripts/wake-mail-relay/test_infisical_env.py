@@ -1,5 +1,10 @@
+import http.server
 import json
+import shutil
+import threading
 import unittest
+import urllib.error
+import urllib.request
 
 import infisical_env as loader
 
@@ -238,6 +243,69 @@ class PassthroughTests(unittest.TestCase):
         calls = []
         loader.main([], env=env, exec_fn=lambda *a: calls.append(a))
         self.assertEqual(calls[0][2], env)
+
+
+class CurlTransportTests(unittest.TestCase):
+    """The real transport against a loopback server (the suites above inject
+    a fake opener).  curl is a stated dependency of this loader;  on a test
+    host without it these skip, naming why."""
+
+    def setUp(self):
+        if shutil.which("curl") is None:
+            self.skipTest("curl is required on the test host:  it is the loader's Infisical transport")
+
+    def serve(self, routes, hits):
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def _go(self):
+                hits.append(self.path)
+                length = int(self.headers.get("Content-Length") or 0)
+                if length:
+                    self.rfile.read(length)
+                status, payload, extra = routes.get(self.path, (404, b"{}", {}))
+                self.send_response(status)
+                for key, value in extra.items():
+                    self.send_header(key, value)
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            do_GET = _go
+            do_POST = _go
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        return "http://127.0.0.1:%d" % server.server_address[1]
+
+    def open_url(self, url):
+        request = urllib.request.Request(url)
+        request.add_header("Authorization", "Bearer fixture")
+        return loader._OPENER.open(request, timeout=10)
+
+    def test_get_200_returns_the_body(self):
+        hits = []
+        base = self.serve({"/ok": (200, b'{"a": 1}', {})}, hits)
+        self.assertEqual(self.open_url(base + "/ok").read(), b'{"a": 1}')
+
+    def test_403_raises_an_http_error_with_its_code(self):
+        hits = []
+        base = self.serve({"/no": (403, b'{"error": "no"}', {})}, hits)
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.open_url(base + "/no")
+        self.assertEqual(caught.exception.code, 403)
+
+    def test_a_redirect_is_raised_not_followed(self):
+        hits = []
+        base = self.serve(
+            {"/redir": (302, b"", {"Location": "/ok"}), "/ok": (200, b'{"a": 1}', {})}, hits
+        )
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.open_url(base + "/redir")
+        self.assertEqual(caught.exception.code, 302)
+        self.assertNotIn("/ok", hits)
 
 
 if __name__ == "__main__":
