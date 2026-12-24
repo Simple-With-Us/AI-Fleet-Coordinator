@@ -4305,6 +4305,51 @@ class CredentialRenewalRowTests(unittest.TestCase):
         self.assertEqual(rows["credential-renewal:registry-token:x:1"][0], "WARN")
         self.assertEqual(rows["credential-renewal:status-file"][0], "FAIL")
         self.assertNotIn("credential-renewal:broken", rows)
+class SentryAlertRowTests(unittest.TestCase):
+    """AFC-1083:  a Sentry monitor with no alert route to Zulip is a failing row."""
+
+    def row(self, found=None, error=None, host="server", network=True):
+        def read(env):
+            if error:
+                raise error
+            return found
+
+        report = doctor.Report()
+        doctor.check_sentry_alerts(report, host, {}, network=network, read=read)
+        return next((r for r in report.rows if r["check"] == doctor.SENTRY_ALERTS_CHECK), None)
+
+    def found(self, uncovered=(), listener=""):
+        return mock.Mock(monitors=7, uncovered=tuple(uncovered), listener=listener)
+
+    def test_full_coverage_is_ok(self):
+        row = self.row(self.found())
+        self.assertEqual((row["status"], row["state"]), ("OK", "current"))
+
+    def test_an_uncovered_or_renamed_monitor_fails_by_name(self):
+        row = self.row(self.found(("a", "b", "c", "d", "e", "f"), "the listener's monitor is gone"))
+        self.assertEqual(row["status"], "FAIL")
+        self.assertIn("the listener's monitor is gone", row["reason"])
+        self.assertIn("a, b, c, d and 2 more", row["reason"])
+
+    def test_an_unread_sentry_is_unknown_and_quotes_no_foreign_message(self):
+        row = self.row(error=ValueError("response body text"))
+        self.assertEqual((row["status"], row["state"]), ("WARN", "unknown"))
+        self.assertNotIn("response body", row["reason"])
+        said = self.row(error=doctor.SentryReadUnavailable("the store is unavailable (no-token)"))
+        self.assertIn("no-token", said["reason"])
+
+    def test_only_a_server_run_with_network_asks(self):
+        self.assertIsNone(self.row(self.found(), host="mac"))
+        self.assertIsNone(self.row(self.found(), network=False))
+
+    def test_the_watched_listener_monitor_is_the_one_the_listener_sends(self):
+        sys.path.insert(0, str(HERE / "cron-monitor-audit"))
+        self.addCleanup(sys.path.remove, str(HERE / "cron-monitor-audit"))
+        from cron_monitor_audit import coverage
+
+        heartbeat = (HERE / "simple_tools/heartbeat.py").read_text(encoding="utf-8")
+        prefix = heartbeat.split('MONITOR_PREFIX = "', 1)[1].split('"', 1)[0]
+        self.assertEqual(coverage.LISTENER_MONITOR, prefix + "server")
 
 
 class ListenerRowTests(unittest.TestCase):
