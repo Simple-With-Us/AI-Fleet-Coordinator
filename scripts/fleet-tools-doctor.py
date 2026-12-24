@@ -4650,6 +4650,14 @@ class SentryReadUnavailable(Exception):
     """Why Sentry could not be asked, in words that never carry a value."""
 
 
+class SentryTokenRejected(Exception):
+    """Sentry refused the read token itself.  It stays refused until a person replaces it."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__(f"HTTP {status}")
+        self.status = status
+
+
 def sentry_monitor_coverage(env: dict[str, str]):
     """Which live monitors have no alert route to Zulip, read with the doctor's own read-only token."""
     client = shared_client()
@@ -4659,6 +4667,7 @@ def sentry_monitor_coverage(env: dict[str, str]):
     if audit not in sys.path:
         sys.path.insert(0, audit)
     from cron_monitor_audit import coverage
+    from cron_monitor_audit.errors import SentryRejected
 
     scoped = dict(env)
     scoped[client.ENV_READ_PATHS] = SENTRY_READ_FOLDER
@@ -4680,7 +4689,10 @@ def sentry_monitor_coverage(env: dict[str, str]):
         raise SentryReadUnavailable(
             f"{SENTRY_READ_NAME} is empty or missing in {SENTRY_READ_FOLDER}"
         )
-    return coverage.read(read_token)
+    try:
+        return coverage.read(read_token)
+    except SentryRejected as exc:
+        raise SentryTokenRejected(exc.status) from None
 
 
 def check_sentry_alerts(
@@ -4697,6 +4709,14 @@ def check_sentry_alerts(
     row = {"category": "service", "tool": "sentry"}
     try:
         found = read(env)
+    except SentryTokenRejected as exc:
+        # A warning is never posted, so a refused token fails:  nobody would learn the watch stopped.
+        why = (
+            f"Sentry refused {SENTRY_READ_NAME} (HTTP {exc.status}), so monitor alert routes are"
+            f" not watched;  replace it in Infisical AI Fleet Coordinator prod {SENTRY_READ_FOLDER}"
+        )
+        report.add(SENTRY_ALERTS_CHECK, "FAIL", why, state="missing", reason=why, **row)
+        return
     except Exception as exc:  # noqa: BLE001
         # Unread is unknown, never covered.  Only this file's own words or a class name:  another
         # error's message can carry a response body.
@@ -5444,13 +5464,16 @@ def post_changes(report: Report, runner: Callable = subprocess.run) -> bool:
     previous = state.get("failing")
     previous = previous if isinstance(previous, list) else []
     previous_checks = state.get("checks")
-    listener_was_down = isinstance(previous_checks, list) and LISTENER_CHECK in previous_checks
+    standing = previous_checks if isinstance(previous_checks, list) else []
+    listener_was_down = LISTENER_CHECK in standing
+    # Only a healthy reading ends these, so one unread run never posts the all-clear and then the
+    # same failure again.
+    held = [check for check in (LISTENER_CHECK, SENTRY_ALERTS_CHECK) if check in standing]
     rows = [
         r
         for r in report.rows
         if (r["status"] == "FAIL" and not is_lifecycle_row(r))
-        # Only a healthy reading ends a listener outage, so a warning never posts the all-clear.
-        or (listener_was_down and r["check"] == LISTENER_CHECK and r["status"] == "WARN")
+        or (r["check"] in held and r["status"] == "WARN")
     ]
     failing = sorted(f"{r['check']}: {r['detail']}" for r in rows)
     checks = sorted(str(r["check"]) for r in rows)
