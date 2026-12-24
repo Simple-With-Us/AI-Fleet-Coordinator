@@ -52,6 +52,8 @@ Two ways to give the Operator a route, neither built:
 - It hands the wake to a Claude session on the server, which calls `send_message`.  Whether a headless `claude -p` has that tool is not checked.
 - It comments on the target's PR through the Git relay.  A cloud session's PR body carries its session URL, which is the lookup.
 
+The other direction is gated.  A cloud chat's `send_message` to a Remote Control chat is refused (`elevated_session_untrusted_device`) unless the owner allows that cloud chat on a trusted device, which then limits it to trusted devices for good.  Use Zulip.
+
 ## Codex cloud
 
 Codex cloud has no API that sends a follow-up into an existing task (openai/codex issue 65691 asks for one).  `@codex` on a PR starts a new task.  Its lifecycle rests on `AGENTS.md` and the environment's setup script;  whether it runs hooks is not verified.
