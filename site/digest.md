@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-24 01:31 CST · timezone America/Chicago_
+_Generated 2026-12-24 13:35 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,15 +11,59 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-24
 
-*1 PRs merged · 1 issues opened · 0 issues closed*
+*20 PRs merged · 18 issues opened · 5 issues closed*
 
 ### Merged PRs
 
 - **AFC** [#3286](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3286): [ROB] Boot loaders: read Infisical over curl (edge refuses urllib) _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3287](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3287): AFC-1082: Name Our Own Client On Every Python Read Of Infisical _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3288](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3288): AFC-1083: Tell The Owner When The Zulip Listener Is Down _(by jaywedgeworth22)_
+- **AFC** `Antigravity` `Codex` [#3295](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3295): Add multi-cloud MCP lifecycle guidance, — Cloud hooks, and project instructions _(by jaywedgeworth22)_
+- **C** `Muse Assist` [#461](https://github.com/Simple-With-Us/Clutch/pull/461): [ROB] Replace the Infisical Backfill's urllib Transport with Curl _(by jaywedgeworth22)_
+- **CT** [#3335](https://github.com/Simple-With-Us/Congress.Trade/pull/3335): [ROB] Fix scan-cpu-worker crash loop: curl transport for Infisical reads _(by jaywedgeworth22)_
+- **CT** `ChatGPT` [#3336](https://github.com/Simple-With-Us/Congress.Trade/pull/3336): CT-2529: Bound scan worker curl startup and validate transport URL _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3337](https://github.com/Simple-With-Us/Congress.Trade/pull/3337): Skip drain re-extraction of row-limit holds still over the publish cap _(by jaywedgeworth22)_
+- **PS** `Claude` [#347](https://github.com/Simple-With-Us/Personal-Site/pull/347): Let the home page load its activity list and YouTube video _(by jaywedgeworth22)_
+- **PS** `Claude` [#348](https://github.com/Simple-With-Us/Personal-Site/pull/348): Load the home page's 3D model and clean up its activity titles _(by jaywedgeworth22)_
+- **PS** `Claude` [#349](https://github.com/Simple-With-Us/Personal-Site/pull/349): Fix page titles, menu focus and small-screen faults _(by jaywedgeworth22)_
+- **PS** `Claude` [#350](https://github.com/Simple-With-Us/Personal-Site/pull/350): Give the farm map a tab icon _(by jaywedgeworth22)_
+- **PS** `Z Code` [#351](https://github.com/Simple-With-Us/Personal-Site/pull/351): PS-151: Add a point cloud inventory tool for farm _(by jaywedgeworth22)_
+- **PS** `Claude` [#352](https://github.com/Simple-With-Us/Personal-Site/pull/352): Say 3 hours where the site's build script waits 3 hours _(by jaywedgeworth22)_
+- **PS** `Claude` [#353](https://github.com/Simple-With-Us/Personal-Site/pull/353): Title Case headings and the two TV-Face links _(by jaywedgeworth22)_
+- **PS** `Claude` [#354](https://github.com/Simple-With-Us/Personal-Site/pull/354): Show how water flows on the farm map _(by jaywedgeworth22)_
+- **PS** `Claude` [#356](https://github.com/Simple-With-Us/Personal-Site/pull/356): Add December 2019 for Tract 3 to the farm map _(by jaywedgeworth22)_
+- **UM** `Muse Assist` [#2180](https://github.com/Simple-With-Us/Usage-Monitor/pull/2180): [ROB] Fix the activation controller's Infisical transport: curl instead of urllib _(by jaywedgeworth22)_
+- **UM** `Instinct` [#2181](https://github.com/Simple-With-Us/Usage-Monitor/pull/2181): Add redacted Usage Client signing diagnostics _(by jaywedgeworth22)_
+- **UM** `Instinct` [#2182](https://github.com/Simple-With-Us/Usage-Monitor/pull/2182): Preserve Client App Group entitlements in the archive _(by jaywedgeworth22)_
+
+### Issues closed
+
+- **AFC** `Claude` [AFC-1082](https://linear.app/simple-with-us/issue/AFC-1082/listener-down-since-915-pm-dec-23-infisical-refuses-pythons-default): Listener Down Since 9:15 PM Dec 23: Infisical Refuses Python's Default Client Name
+- **CT** [CT-2529](https://linear.app/simple-with-us/issue/CT-2529/ct-scan-cpu-worker-follow-up-nonblocking-infisical-config-pipe): scan-cpu-worker follow-up: nonblocking infisical_config pipe, oversized rejection, explicit curl URL (Jet reservation)
+- **PS** `Z Code` [PS-153](https://linear.app/simple-with-us/issue/PS-153/zc-tt5s-ps-canopy-height-ranges-on-the-tree-farm-map): Canopy Height Ranges On The Tree Farm Map _(Duplicate)_
+- **UM** `Instinct` [UM-1707](https://linear.app/simple-with-us/issue/UM-1707/add-redacted-signing-diagnostics-for-the-usage-monitor-client-widget): Add redacted signing diagnostics for the Usage Monitor Client widget
+- **UM** `Instinct` [UM-1708](https://linear.app/simple-with-us/issue/UM-1708/preserve-the-usage-monitor-client-app-group-during-archive-signing): Preserve the Usage Monitor Client App Group during archive signing
 
 ### Issues opened
 
 - **AFC** `Claude` [AFC-1083](https://linear.app/simple-with-us/issue/AFC-1083/when-the-listener-is-down-nobody-is-told-and-older-peer-messages-never): When The Listener Is Down, Nobody Is Told, And Older Peer Messages Never Wake Anyone
+- **AFC** `Claude` [AFC-1084](https://linear.app/simple-with-us/issue/AFC-1084/operator-session-letters-for-claude-code-cloud-sessions-with-host-c): Operator session letters for — cloud sessions, with host C
+- **AFC** `Claude` [AFC-1085](https://linear.app/simple-with-us/issue/AFC-1085/cloud-agent-sessions-deliver-wakes-and-enforce-the-session-lifecycle): Cloud agent sessions: deliver wakes, and enforce the session lifecycle (title, recall, Zulip, Linear, Apple Notes)
+- **AFC** `Claude` [AFC-1086](https://linear.app/simple-with-us/issue/AFC-1086/remote-control-chats-get-no-session-letter-because-they-are-classed-as): Remote Control Chats Get No Session Letter Because They Are Classed As Headless
+- **AFC** `Claude` [AFC-1087](https://linear.app/simple-with-us/issue/AFC-1087/cloud-seats-cannot-push-local-files-through-the-git-relay): Cloud seats cannot push local files through the Git relay
+- **AFC** `Claude` [AFC-1088](https://linear.app/simple-with-us/issue/AFC-1088/wake-closed-mac-chats-from-a-helper-inside-the-login-session): Wake Closed Mac Chats From A Helper Inside The Login Session
+- **AFC** `Claude` [AFC-1089](https://linear.app/simple-with-us/issue/AFC-1089/renew-fleet-keys-and-tokens-automatically-with-deterministic-code): Renew Fleet Keys And Tokens Automatically With Deterministic Code
+- **AFC** `Claude` [AFC-1090](https://linear.app/simple-with-us/issue/AFC-1090/fleet-tools-connector-rename-and-claude-identity-rule): Tools Connector Rename And — Identity Rule
+- **AFC** `Claude` [AFC-1091](https://linear.app/simple-with-us/issue/AFC-1091/one-failed-signing-key-read-makes-hosted-gr-calls-answer-not): One Failed Signing-Key Read Makes Hosted gr_ Calls Answer not_configured
+- **BF** `Muse Assist` `Antigravity` [BF-2912](https://linear.app/simple-with-us/issue/BF-2912/fix-stale-cwd-enoent-failover-cascade-set-muse-spark-13-contributor): Fix stale cwd ENOENT failover cascade, set — Spark 1.3 Contributor default, and refresh all model catalogs
+- **CT** [CT-2529](https://linear.app/simple-with-us/issue/CT-2529/ct-scan-cpu-worker-follow-up-nonblocking-infisical-config-pipe): scan-cpu-worker follow-up: nonblocking infisical_config pipe, oversized rejection, explicit curl URL (Jet reservation)
+- **PS** `Z Code` [PS-151](https://linear.app/simple-with-us/issue/PS-151/zc-tt5s-ps-tree-farm-data-review-imagery-and-topo-gaps-stand-analysis): Tree Farm Data Review: Imagery And Topo Gaps, Stand Analysis Methods, Point Cloud Inventory
+- **PS** `Z Code` [PS-152](https://linear.app/simple-with-us/issue/PS-152/zc-tt5s-ps-canopy-height-ranges-on-the-farm-map): Canopy Height Ranges On The Farm Map
+- **PS** `Z Code` [PS-153](https://linear.app/simple-with-us/issue/PS-153/zc-tt5s-ps-canopy-height-ranges-on-the-tree-farm-map): Canopy Height Ranges On The Tree Farm Map
+- **PS** `Z Code` [PS-154](https://linear.app/simple-with-us/issue/PS-154/zc-tt5s-ps-tree-farm-map-improvement-review): Tree Farm Map Improvement Review
+- **PS** `Claude` [PS-155](https://linear.app/simple-with-us/issue/PS-155/claude-ps-water-flow-on-the-tree-farm-map): Water Flow On The Tree Farm Map
+- **UM** `Instinct` [UM-1707](https://linear.app/simple-with-us/issue/UM-1707/add-redacted-signing-diagnostics-for-the-usage-monitor-client-widget): Add redacted signing diagnostics for the Usage Monitor Client widget
+- **UM** `Instinct` [UM-1708](https://linear.app/simple-with-us/issue/UM-1708/preserve-the-usage-monitor-client-app-group-during-archive-signing): Preserve the Usage Monitor Client App Group during archive signing
 
 ## 2026-12-23
 
