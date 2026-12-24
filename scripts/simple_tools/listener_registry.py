@@ -680,7 +680,12 @@ class RegistryService:
             return _error(400, "platform_unknown", "a seat may ask only for a platform fleet-apps.json names")
         if not owners.allows(principal):
             return 400, OR.SeatPlatformMismatch(identity["platform"], principal, owners.expected).answer()
-        title = " ".join(str(payload.get("title") or "").split())[:REQUEST_TITLE_LIMIT].strip()
+        # Title words, or nothing:  a present title that is not a string is refused before it is folded, so
+        # a list or an object never reaches the registry as words.
+        raw_title = payload.get("title")
+        if raw_title is not None and not isinstance(raw_title, str):
+            return _error(400, "invalid_title", "title, when a request carries one, must be a string")
+        title = " ".join(raw_title.split())[:REQUEST_TITLE_LIMIT].strip() if raw_title else ""
         fields = {
             "platform": identity["platform"],
             "verified_host": REQUEST_HOST,
