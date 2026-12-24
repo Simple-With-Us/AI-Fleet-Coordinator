@@ -55,7 +55,7 @@ export const MINT_SCOPE_PENDING = Object.freeze([]);
 // read and write, plus app:assignable because linear_claim/linear_status set the app as issue delegate
 // (hosted-tools.js delegateId).  No hosted tool needs app:mentionable, so it is left off.
 // DUET: a new app (owner, Nov 25 2026) with no recorded install, so its first mint is a new first grant with the same least scope.
-export const SEAT_MINT_SCOPES = Object.freeze({ "MA": "comments:create,issues:create,read,write", "BF-TRADER": "read,write,app:assignable", "DUET": "read,write,app:assignable" });
+export const SEAT_MINT_SCOPES = Object.freeze({ "MA": "comments:create,issues:create,read,write", "BF-TRADER": "read,write,app:assignable", "DUET": "read,write,app:assignable", "OPERATOR": "read,write" });
 export function mintScopeFor(seat) {
   const tag = seatTagForSeat(seat);
   // A non-canonical spelling of a parked or scoped seat (BF_TRADER for BF-TRADER) refuses.  It is NOT mapped to

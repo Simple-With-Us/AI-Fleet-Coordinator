@@ -138,6 +138,7 @@ SEAT_MINT_SCOPES = {
     "MA": "comments:create,issues:create,read,write",
     "BF-TRADER": "read,write,app:assignable",
     "DUET": "read,write,app:assignable",
+    "OPERATOR": "read,write",
 }
 
 

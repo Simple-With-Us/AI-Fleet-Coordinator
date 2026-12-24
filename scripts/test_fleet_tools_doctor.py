@@ -4277,6 +4277,103 @@ class SentryAlertRowTests(unittest.TestCase):
         self.assertEqual(coverage.LISTENER_MONITOR, prefix + "server")
 
 
+class CredentialRenewalRowTests(unittest.TestCase):
+    """AFC-1089:  the renewal job's failures become FAIL rows with fixed words."""
+
+    def rows(self, doc, now=1_800_000_000, host="server"):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / doctor.RENEWAL_RELATIVE
+            path.parent.mkdir(parents=True)
+            if doc is not None:
+                path.write_text(json.dumps(doc))
+            report = doctor.Report()
+            with mock.patch.object(doctor, "HOME", Path(d)):
+                doctor.check_credential_renewal(report, host, now)
+        return {r["check"]: (r["status"], r["detail"]) for r in report.rows}
+
+    def test_no_status_is_a_warning_and_the_mac_has_no_rows(self):
+        self.assertEqual(self.rows(None)["credential-renewal:job"][0], "WARN")
+        self.assertEqual(self.rows(None, host="mac"), {})
+
+    def test_a_stale_status_fails(self):
+        rows = self.rows({"checked_at": 1_800_000_000 - 40 * 3600, "rows": []})
+        self.assertEqual(rows["credential-renewal:job"][0], "FAIL")
+
+    def test_failures_and_warnings_read_the_same_every_run(self):
+        doc = {
+            "checked_at": 1_800_000_000,
+            "rows": [
+                {"credential": "operator-linear-app-token", "renewable": True, "status": "failed"},
+                {
+                    "credential": "infisical-service-token:a",
+                    "renewable": False,
+                    "status": "failed",
+                    "outcome": "expires in 3 days",
+                },
+                {
+                    "credential": "infisical-service-token:b",
+                    "renewable": False,
+                    "status": "warning",
+                },
+                {"credential": "infisical-service-token:c", "renewable": False, "status": "ok"},
+            ],
+        }
+        rows = self.rows(doc)
+        self.assertEqual(rows["credential-renewal:job"][0], "OK")
+        self.assertEqual(rows["credential-renewal:operator-linear-app-token"][0], "FAIL")
+        self.assertEqual(rows["credential-renewal:infisical-service-token:a"][0], "FAIL")
+        self.assertNotIn("3", rows["credential-renewal:infisical-service-token:a"][1])
+        self.assertEqual(rows["credential-renewal:infisical-service-token:b"][0], "WARN")
+        self.assertNotIn("credential-renewal:infisical-service-token:c", rows)
+
+    def test_reasons_and_malformed_rows(self):
+        doc = {
+            "checked_at": 1_800_000_000,
+            "rows": [
+                {
+                    "credential": "signin:codex",
+                    "renewable": False,
+                    "status": "failed",
+                    "why": "signed_out",
+                },
+                {
+                    "credential": "registry-token:x:1",
+                    "renewable": False,
+                    "status": "warning",
+                    "why": "short_grant",
+                },
+                {
+                    "credential": "signin:claude",
+                    "renewable": False,
+                    "status": "warning",
+                    "why": "check_failed",
+                },
+                {
+                    "credential": "registry-token:y:2",
+                    "renewable": False,
+                    "status": "warning",
+                    "why": "unreadable_expiry",
+                },
+                {"credential": "broken", "status": "failed"},
+                "not a row",
+            ],
+        }
+        rows = self.rows(doc)
+        self.assertEqual(
+            rows["credential-renewal:signin:claude"],
+            ("FAIL", "its sign-in status check did not finish"),
+        )
+        self.assertEqual(
+            rows["credential-renewal:registry-token:y:2"],
+            ("WARN", "the registry calls it live but states no readable expiry"),
+        )
+        self.assertEqual(rows["credential-renewal:signin:codex"][0], "FAIL")
+        self.assertIn("signed out", rows["credential-renewal:signin:codex"][1])
+        self.assertEqual(rows["credential-renewal:registry-token:x:1"][0], "WARN")
+        self.assertEqual(rows["credential-renewal:status-file"][0], "FAIL")
+        self.assertNotIn("credential-renewal:broken", rows)
+
+
 class ListenerRowTests(unittest.TestCase):
     """AFC-1083:  a listener that is down is named, and the owner is tagged once."""
 
