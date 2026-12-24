@@ -52,7 +52,7 @@ from simple_tools.tests import test_wake_router as TWR
 from simple_tools.tests import test_zcode_wake as TZC
 from simple_tools.tests.test_wake_router import NEWER, NEWEST, OLDER, issue, row
 
-SEATS = ("AG", "CLAUDE", "CODEX", "GROK", "MC", "MM", "OPENCODE", "ZC")
+SEATS = ("AG", "CLAUDE", "CODEX", "CURSOR", "GROK", "MC", "MM", "OPENCODE", "ZC")
 HAIR = " "
 SENDER = "XY"
 TARGET = "XX"
@@ -65,6 +65,7 @@ SESSION_SHAPES = (
     "mvs_" + "#" * 32,
     "ses_" + "#" * 26,
     "sess_zc0000bbbb#",
+    "bc-00000000-0000-4000-8000-00000000000#",
 )
 NUMBERS = {TARGET: "5", SENDER: "4", SIBLING: "6"}
 
@@ -300,6 +301,8 @@ class OwnSeatDeliveryTests(TWR.Base):
     def test_the_sender_letter_never_goes_to_the_mac(self) -> None:
         wire_fields = {f.name for f in fields(WR.Wake)} - {"sender_letter"}
         for seat in SVC.BUILDERS:
+            if seat == "CURSOR":
+                continue  # Cursor Cloud has no Mac ssh route.
             with self.subTest(seat=seat):
                 self.assertEqual(wake_for(seat).sender_letter, SENDER)
                 text, delivery, ssh = self.mac_request(seat)
@@ -461,11 +464,31 @@ class OwnSeatDeliveryTests(TWR.Base):
         self.assertEqual(len(case.calls), 1)
         return repr((case.calls[0], case.calls_kwargs[0].get("input")))
 
+    def local_cursor(self) -> str:
+        from simple_tools import cursor_wake as CUR
+
+        seen: list[str] = []
+
+        class FakeCursor:
+            surfaces = type("S", (), {"load_api_key": staticmethod(lambda: "k")})()
+
+            def send(self, _binding: dict[str, str], text: str) -> str:
+                seen.append(text)
+                return "accepted"
+
+        plat = CUR.router_platform({}, {}, transport=FakeCursor())
+        target = WR.Target(session_id("CURSOR", TARGET), letter=TARGET, host="cloud", generation=1)
+        delivery = plat.deliver(target, wake_for("CURSOR"), "server")
+        self.assertEqual(delivery.outcome, "sent")
+        self.assertEqual(len(seen), 1)
+        return seen[0]
+
     def test_the_sender_letter_never_reaches_a_chat_on_the_routers_own_host(self) -> None:
         local = {
             "AG": self.local_ag,
             "CLAUDE": self.local_claude,
             "CODEX": self.local_codex,
+            "CURSOR": self.local_cursor,
             "GROK": self.local_grok,
             "MC": self.local_mc,
             "MM": self.local_mm,
