@@ -4682,14 +4682,33 @@ def check_credential_renewal(report: Report, host: str, now: float | None = None
         state="current",
         category="credential-renewal",
     )
+    malformed = 0
     for row in rows:
-        if not isinstance(row, dict) or not isinstance(row.get("credential"), str):
+        if (
+            not isinstance(row, dict)
+            or not isinstance(row.get("credential"), str)
+            or row.get("status") not in ("ok", "warning", "failed")
+            or not isinstance(row.get("renewable"), bool)
+        ):
+            malformed += 1
             continue
-        status = row.get("status")
+        status = row["status"]
         if status == "ok":
             continue
         renewable = row.get("renewable") is True
-        if status == "failed":
+        if row.get("why") == "signed_out":
+            words, level = "is signed out;  a person has to sign in again", "FAIL"
+        elif row.get("why") == "partial_renewal":
+            words, level = "a new credential was stored but a later renewal step failed", "FAIL"
+        elif row.get("why") == "unreadable_sidecar":
+            words, level = "its Infisical metadata sidecar cannot be read", "FAIL"
+        elif row.get("why") == "unreadable":
+            words, level = "could not be read, so its expiries are not checked", "WARN"
+        elif row.get("why") == "short_grant":
+            words, level = "has under a day left (a short grant, or its last day)", "WARN"
+        elif row.get("why") == "stale_registry":
+            words, level = "the registry calls it live but its grant has expired", "WARN"
+        elif status == "failed":
             words = (
                 "renewal failed;  the last known good credential is kept"
                 if renewable
@@ -4706,6 +4725,16 @@ def check_credential_renewal(report: Report, host: str, now: float | None = None
             state="stale",
             category="credential-renewal",
             reason=words,
+        )
+    if malformed:
+        # A row the doctor cannot read is reported, never dropped, so nothing leaves the watch quietly.
+        report.add(
+            f"{RENEWAL_PREFIX}status-file",
+            "FAIL",
+            "the credential renewal status has rows the doctor cannot read",
+            state="stale",
+            category="credential-renewal",
+            reason="malformed rows",
         )
 
 
