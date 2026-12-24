@@ -484,11 +484,16 @@ def _pid_is_live_zcode(pid: int) -> bool:
         os.kill(pid, 0)
     except OSError:
         return False
-    proc = Path("/proc") / str(pid)
+    proc_root = Path("/proc")
+    if not proc_root.is_dir():
+        # No procfs on this host at all (macOS):  `os.kill(pid, 0)` above
+        # already proved the PID is live, and there is no /proc entry whose
+        # absence could prove it gone, so keep the presence row's PID active.
+        # The busy-turn guard must not go inert on the Mac last mile.
+        return True
+    proc = proc_root / str(pid)
     if not proc.is_dir():
-        # No /proc to verify the process with (macOS, a restricted mount):  an
-        # unverifiable PID is not a live ZCode process, exactly as
-        # `_resume_process_active` treats a missing /proc.
+        # Procfs exists but this PID has no entry:  the process is gone.
         return False
     try:
         stat_text = (proc / "stat").read_text(encoding="utf-8", errors="replace")

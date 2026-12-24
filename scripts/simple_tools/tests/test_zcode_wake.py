@@ -1019,6 +1019,25 @@ class RuntimePresenceBusyTests(Base):
         self.assertEqual(delivery.outcome, "sent")
         self.assertEqual(len(self.calls), 1)
 
+    def test_pid_live_when_proc_root_missing(self):
+        # macOS has no procfs: a PID `os.kill` proved live stays active, so
+        # the busy-turn guard does not go inert on the Mac.
+        class FakePath:
+            def __init__(self, *args: object) -> None:
+                pass
+
+            def is_dir(self) -> bool:
+                return False
+
+            def __truediv__(self, _other: object) -> "FakePath":
+                return self
+
+        with (
+            patch.object(zcode_wake.os, "kill", return_value=None),
+            patch.object(zcode_wake, "Path", FakePath),
+        ):
+            self.assertTrue(zcode_wake._pid_is_live_zcode(424242))
+
     def test_active_resume_process_is_busy(self):
         with (
             patch.object(zcode_wake, "_presence_active", return_value=False),

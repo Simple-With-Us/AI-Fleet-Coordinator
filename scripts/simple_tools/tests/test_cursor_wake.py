@@ -84,7 +84,9 @@ class CursorWakeTests(unittest.TestCase):
         no_key = FakeTransport(api_key="")
         plat2 = CUR.router_platform({}, {}, transport=no_key)
         d = plat2.deliver(self.target(), self.wake(), "server")
-        self.assertEqual((d.outcome, d.code), ("failed", "missing-CURSOR_API_KEY"))
+        self.assertEqual((d.outcome, d.code), ("failed", "missing-cursor-api-key"))
+        self.assertEqual(d.note, "CURSOR_API_KEY")
+        self.assertTrue(SVC.NEVER_RAN_CODE.fullmatch(d.code))
         self.assertEqual(no_key.calls, [])
 
     def test_recheck_sends_generation(self) -> None:
@@ -138,6 +140,25 @@ class CursorWakeTests(unittest.TestCase):
         d = plat.deliver(self.target(), self.wake(), "server")
         self.assertEqual((d.outcome, d.code), ("refused", "agent-unavailable"))
         self.assertEqual(transport.calls, [])
+
+    def test_preflight_readiness_is_reused_by_send(self) -> None:
+        seen: dict[str, object] = {"preflight": 0, "readiness": None}
+
+        class ReusingTransport(FakeTransport):
+            def preflight(self, _binding: dict[str, str]) -> str:
+                seen["preflight"] = int(seen["preflight"]) + 1
+                return "ready"
+
+            def send(self, binding: dict[str, str], text: str, readiness: str | None = None) -> str:  # type: ignore[override]
+                seen["readiness"] = readiness
+                return super().send(binding, text)
+
+        transport = ReusingTransport(outcome="accepted")
+        plat = CUR.router_platform({}, {}, transport=transport)
+        d = plat.deliver(self.target(), self.wake(), "server")
+        self.assertEqual(d.outcome, "sent")
+        self.assertEqual(seen, {"preflight": 1, "readiness": "ready"})
+        self.assertEqual(len(transport.calls), 1)
 
     def test_exclude_drops_non_cloud_targets(self) -> None:
         plat = CUR.router_platform({}, {}, transport=FakeTransport())

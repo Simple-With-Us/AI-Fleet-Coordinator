@@ -9,6 +9,7 @@ Python 3.11+, standard library only.
 
 from __future__ import annotations
 
+import inspect
 import json
 import re
 from collections.abc import Callable, Mapping
@@ -38,12 +39,12 @@ NEVER_RAN: frozenset[str] = frozenset(
         "bad-request",
         "unknown-host",
         "agent-unavailable",
-        "missing-CURSOR_API_KEY",
+        "missing-cursor-api-key",
         WR.RELEASED,
     }
 )
 TARGET_INELIGIBLE: frozenset[str] = frozenset({"agent-unavailable"})
-HOST_CODES: frozenset[str] = frozenset({"missing-CURSOR_API_KEY"})
+HOST_CODES: frozenset[str] = frozenset({"missing-cursor-api-key"})
 OCCUPIED: frozenset[str] = frozenset({"agent-busy"})
 PARKED: frozenset[str] = frozenset()
 
@@ -126,8 +127,9 @@ def _deliver_one(
     if target.host not in CLOUD_HOSTS:
         return WR.Delivery("refused", ROUTE, code="unknown-host")
     if not _api_key_present(transport):
-        return WR.Delivery("failed", ROUTE, code="missing-CURSOR_API_KEY")
+        return WR.Delivery("failed", ROUTE, code="missing-cursor-api-key", note="CURSOR_API_KEY")
     binding = _binding(target.session_id)
+    readiness: str | None = None
     preflight = getattr(transport, "preflight", None)
     if callable(preflight):
         try:
@@ -140,7 +142,14 @@ def _deliver_one(
             return WR.Delivery("busy", ROUTE, code="agent-busy")
     text = wake_text(wake)
     try:
-        outcome = transport.send(binding, text)
+        # Pass the readiness just obtained into a send that accepts it, so the
+        # real transport does not repeat the same agent-detail GET inside
+        # `send()`; a send without that parameter preflights on its own.
+        send = transport.send
+        if readiness is not None and "readiness" in inspect.signature(send).parameters:
+            outcome = send(binding, text, readiness=readiness)
+        else:
+            outcome = send(binding, text)
     except Exception as exc:  # noqa: BLE001 - uncertain once send may have been issued
         return WR.Delivery("unknown", ROUTE, code=f"cursor-error-{type(exc).__name__}")
     if outcome == "accepted":
@@ -149,7 +158,8 @@ def _deliver_one(
         return WR.Delivery("busy", ROUTE, code="agent-busy")
     if outcome == "failed":
         # `send()` returns "failed" for a preflight-unavailable agent and for any
-        # 4xx API refusal alike.  The preflight above already mapped the genuinely
+        # 4xx API refusal alike.  The preflight above (reused by the send, not
+        # repeated inside it) already mapped the genuinely
         # ineligible case to `agent-unavailable`, so a "failed" here is an API
         # refusal:  a retryable failure, never a TARGET_INELIGIBLE skip.
         return WR.Delivery("failed", ROUTE, code="cursor-send-unknown")

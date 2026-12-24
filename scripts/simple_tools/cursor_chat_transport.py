@@ -316,10 +316,20 @@ class CursorCloudTransport:
         return len(matches) == 1
 
     def send(
-        self, binding: dict[str, str], text: str, permit: Callable[[], bool] | None = None
+        self,
+        binding: dict[str, str],
+        text: str,
+        permit: Callable[[], bool] | None = None,
+        readiness: str | None = None,
     ) -> str:
-        """Send one follow-up to an existing idle agent, with at-most-once uncertainty."""
-        readiness = self.preflight(binding)
+        """Send one follow-up to an existing idle agent, with at-most-once uncertainty.
+
+        `readiness`, when supplied, is a `preflight()` result the caller just
+        obtained for this binding and is reused instead of repeating the
+        agent-detail GET.
+        """
+        if readiness is None:
+            readiness = self.preflight(binding)
         if readiness == "busy":
             return "deferred"
         if readiness != "ready":
@@ -416,8 +426,13 @@ def preflight(binding: dict[str, str]) -> str:
     return _default().preflight(binding)
 
 
-def send(binding: dict[str, str], text: str, permit: Callable[[], bool] | None = None) -> str:
-    return _default().send(binding, text, permit)
+def send(
+    binding: dict[str, str],
+    text: str,
+    permit: Callable[[], bool] | None = None,
+    readiness: str | None = None,
+) -> str:
+    return _default().send(binding, text, permit, readiness=readiness)
 
 
 def steer(agent_id: str, text: str) -> str:
