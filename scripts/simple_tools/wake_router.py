@@ -4532,13 +4532,22 @@ class Router:
         """The registry address this wake is read by, kept from its pick to its delivery.
 
         A wake that named a generation is read by that generation alone, so it can never fall
-        through to another chat.  A bare pair is read by the pair:  a pair that moved to a new
-        generation reads as released, and a pair that now names two live chats reads as
-        ambiguous.  The address is the wake's, not the target's:  a generation the registry
-        happens to report for the picked chat is not an address anyone sent."""
-        address = {"platform": self.platform.platform, "letter": target.letter}
+        through to another chat.  An explicit bare pair is read by the pair:  a pair that moved
+        to a new generation reads as released, and a pair that now names two live chats reads as
+        ambiguous.  A letterless wake (or a reply-linked wake after pick) is read by the picked
+        target's generation so a shared pair does not become ambiguous at delivery time."""
+        address: dict[str, Any] = {"platform": self.platform.platform, "letter": target.letter}
         if wake is not None and wake.generation is not None and wake.letter == target.letter:
             address["generation"] = wake.generation
+        elif (
+            wake is not None
+            and wake.letter == target.letter
+            and wake.generation is None
+            and wake.linked_by != "reply"
+        ):
+            pass
+        elif type(target.generation) is int and target.generation > 0:
+            address["generation"] = target.generation
         return address
 
     def _stale(

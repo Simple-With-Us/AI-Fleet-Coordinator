@@ -820,13 +820,16 @@ def _answer(request: object, delivery: WR.Delivery) -> dict[str, Any]:
 
 def _recheck(env: Mapping[str, str], target: WR.Target) -> WR.Delivery | None:
     """Verify registry still holds this session at this generation before running."""
+    params: dict[str, Any] = {"platform": PLATFORM, "letter": target.letter}
+    if type(target.generation) is int and target.generation > 0:
+        params["generation"] = target.generation
     try:
         from . import registry_api as RA
 
         answer = RA.call(
             env,
             "resolve",
-            {"platform": PLATFORM, "letter": target.letter},
+            params,
             timeout=WR.REGISTRY_TIMEOUT,
         )
     except Exception:  # noqa: BLE001 - no delivery without a readable answer

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 import os
 import re
@@ -182,13 +183,36 @@ def wake_text(target: WR.Target, wake: WR.Wake, *, routing: Mapping[str, str] | 
     return WAKE_TEXT.format(fields=json.dumps(fields, ensure_ascii=False, sort_keys=True))
 
 
-def resolve_registry_target(env: Mapping[str, str], letter: str) -> Mapping[str, Any] | None:
-    """Resolve one letter from the shared registry using the adapter's host environment.  A server
-    chat is delivered in the router's process, so this read counts toward its limit."""
+def _accepts_generation(fn: Callable[..., Any]) -> bool:
+    """True when `fn` can take `(env, letter, generation)` positionally (keeps 2-arg test stubs working)."""
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return False
+    params = list(sig.parameters.values())
+    if any(p.kind is inspect.Parameter.VAR_POSITIONAL for p in params):
+        return True
+    positional = [
+        p
+        for p in params
+        if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+    ]
+    return len(positional) >= 3
+
+
+def resolve_registry_target(
+    env: Mapping[str, str], letter: str, generation: int | None = None
+) -> Mapping[str, Any] | None:
+    """Resolve one letter (and optional positive generation) from the shared registry using the
+    adapter's host environment.  A server chat is delivered in the router's process, so this read
+    counts toward its limit."""
+    params: dict[str, Any] = {"platform": PLATFORM, "letter": letter}
+    if type(generation) is int and generation > 0:
+        params["generation"] = generation
     return WR.registry_read(
         env,
         "resolve",
-        {"platform": PLATFORM, "letter": letter},
+        params,
         timeout=WR.REGISTRY_TIMEOUT,
     )
 
@@ -205,7 +229,7 @@ class CodexDelivery:
         local_host: str = "server",
         hostname: Callable[[], str] = socket.gethostname,
         registry_env: Mapping[str, str] | None = None,
-        registry_lookup: Callable[[Mapping[str, str], str], Mapping[str, Any] | None] | None = None,
+        registry_lookup: Callable[..., Mapping[str, Any] | None] | None = None,
         pins: Callable[[Mapping[str, str]], tuple[str, str, str]] | None = None,
         route: str = ROUTE_DESKTOP,
     ):
@@ -405,7 +429,10 @@ class CodexDelivery:
     def _still_registered(self, target: WR.Target) -> WR.Delivery | None:
         """Recheck the picked identity immediately before the native enqueue."""
         try:
-            current = self.registry_lookup(self.registry_env, target.letter)
+            if _accepts_generation(self.registry_lookup):
+                current = self.registry_lookup(self.registry_env, target.letter, target.generation)
+            else:
+                current = self.registry_lookup(self.registry_env, target.letter)
         except Exception:  # noqa: BLE001 - no enqueue without a readable identity check
             # The host's own configuration decides, as it does in every other platform:  a
             # host with no address or key fails closed and names the variable, and a host
@@ -846,7 +873,7 @@ def deliver_request(
     env: Mapping[str, str],
     transport: Any | None = None,
     metadata_lookup: Callable[[Mapping[str, str], str], Mapping[str, Any] | None] = thread_metadata,
-    registry_lookup: Callable[[Mapping[str, str], str], Mapping[str, Any] | None] | None = None,
+    registry_lookup: Callable[..., Mapping[str, Any] | None] | None = None,
     hostname: Callable[[], str] = socket.gethostname,
 ) -> dict[str, Any]:
     """Deliver one already-parsed, fixed-schema CODEX request and return its correlated result."""
@@ -883,7 +910,7 @@ def delivery_entry(
     env: Mapping[str, str],
     transport: Any | None = None,
     metadata_lookup: Callable[[Mapping[str, str], str], Mapping[str, Any] | None] = thread_metadata,
-    registry_lookup: Callable[[Mapping[str, str], str], Mapping[str, Any] | None] | None = None,
+    registry_lookup: Callable[..., Mapping[str, Any] | None] | None = None,
     hostname: Callable[[], str] = socket.gethostname,
 ) -> dict[str, Any]:
     """Read at most MAX_REQUEST_BYTES plus one sentinel byte, then handle one JSON request."""

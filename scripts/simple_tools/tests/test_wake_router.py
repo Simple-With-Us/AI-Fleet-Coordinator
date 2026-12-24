@@ -2808,6 +2808,38 @@ class Generations(Base):
         self.assertEqual((receipt["status"], receipt["code"]), ("dead", WR.AMBIGUOUS_LETTER))
         self.assertIs(receipt["delivered"], False)
 
+    def test_a_letterless_wake_succeeds_when_its_pair_is_shared(self) -> None:
+        """A wake picked without an addressed letter pins its recheck to the picked generation
+        so two live chats sharing the pair do not trigger AMBIGUOUS_LETTER."""
+        self.registry.rows = [
+            row(SID_A, "KK", "Older chat", generation=4, assigned_at="2026-10-01T00:00:00Z"),
+            row(SID_B, "KK", "Newer chat", generation=5, assigned_at="2026-10-02T00:00:00Z"),
+        ]
+        self.registry.ambiguous = True
+        router = self.router()
+        router.accept(self.wake(topic="Newer chat"))
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_B, "w-1")])
+        receipt = self.done()
+        self.assertEqual((receipt["status"], receipt["picked_generation"]), ("delivered", 5))
+        self.assertEqual(
+            self.registry.calls[-1],
+            ("resolve", {"platform": "claude", "letter": "KK", "generation": 5}),
+        )
+
+    def test_a_reply_linked_wake_with_generation_succeeds_when_its_pair_is_shared(self) -> None:
+        self.registry.rows = [
+            row(SID_A, "KK", "Older chat", generation=4, assigned_at="2026-10-01T00:00:00Z"),
+            row(SID_B, "KK", "Newer chat", generation=5, assigned_at="2026-10-02T00:00:00Z"),
+        ]
+        self.registry.ambiguous = True
+        router = self.router()
+        router.accept(self.wake(letter="KK", generation=5, linked_by="reply"))
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_B, "w-1")])
+        receipt = self.done()
+        self.assertEqual((receipt["status"], receipt["picked"], receipt["picked_generation"]), ("delivered", "reply", 5))
+
     def test_an_exact_generation_wake_is_not_delivered_to_another_generation(self) -> None:
         """A wake addressed to a generation waits for that generation:  it never lands on the
         other live holder of the same pair, and it says why it did not go."""
@@ -2906,7 +2938,7 @@ class Generations(Base):
 
     def test_a_letterless_wake_is_not_picked_again_on_a_row_with_no_seat(self) -> None:
         router = self.queued()
-        self.registry.letters = {"AA": seatless(SID_B, "AA", "Elsewhere", generation=4)}
+        self.registry.letters = {("AA", 3): seatless(SID_B, "AA", "Elsewhere", generation=4)}
         self.assert_unreadable_then_delivered(router)
 
     def test_a_row_with_no_seat_is_bounded_and_never_delivered(self) -> None:
@@ -3096,7 +3128,7 @@ class Generations(Base):
         self.assertEqual(receipt["attempts"], 2)  # the busy try and the delivery, and nothing more
 
     def test_two_registry_reads_that_disagree_cannot_spin(self) -> None:
-        self.registry.letters = {"AA": row(SID_A, "AA", "Only chat", generation=9)}
+        self.registry.letters = {("AA", 3): row(SID_A, "AA", "Only chat", generation=9)}
         router = self.router(max_attempts=3)
         router.accept(self.wake())
         self.drain(router)
@@ -5950,7 +5982,10 @@ class Remote(RemoteBase):
 
     def test_the_mac_asks_the_registry_just_before_delivering(self) -> None:
         def deliver(*args, **kwargs):
-            self.assertEqual(self.registry.calls, [("resolve", {"platform": "claude", "letter": "AA"})])
+            self.assertEqual(
+                self.registry.calls,
+                [("resolve", {"platform": "claude", "letter": "AA", "generation": 3})],
+            )
             return WR.Delivery("sent")
 
         with mock.patch.object(CW, "deliver_local", side_effect=deliver) as spy:
@@ -7750,6 +7785,122 @@ class HeldForReview(Base):
         self.assertEqual(router._topics, {})
         again = self.held(router)
         self.assertEqual((again["next_at"], again["holds"]), (waiting["next_at"], waiting["holds"]))
+
+
+class PlatformRecheckGeneration(unittest.TestCase):
+    """AFC-1022: every platform wake adapter passes target.generation to registry resolve."""
+
+    def test_all_eight_adapters_send_generation_and_accept_shared_pair(self) -> None:
+        from simple_tools import (
+            antigravity_wake,
+            claude_wake,
+            codex_wake,
+            grok_wake,
+            minimax_wake,
+            muse_wake,
+            opencode_wake,
+            registry_api,
+            zcode_wake,
+        )
+
+        env = {"OPERATOR_REGISTRY_URL": "https://registry.test", "WAKE_ROUTER_KEY": "k"}
+
+        def fake_call(platform: str, seat: str, sid: str, letter: str = "KK", gen: int = 5):
+            calls: list[tuple[str, dict]] = []
+
+            def call(_env, op, params=None, *, timeout=25):
+                calls.append((op, dict(params or {})))
+                if "generation" not in (params or {}):
+                    return {"label": letter, "found": False, "ambiguous": True}
+                if params["generation"] != gen:
+                    return {"label": letter, "found": False}
+                return {
+                    "found": True,
+                    "label": letter,
+                    "letter": letter,
+                    "generation": gen,
+                    "native_session_id": sid,
+                    "verified_host": "server",
+                    "seat": seat,
+                    "retired_at": None,
+                }
+
+            return calls, call
+
+        # 1. claude_wake._recheck
+        calls, fn = fake_call("claude", "CLAUDE", SID_A)
+        t = WR.Target(SID_A, "KK", "server", generation=5)
+        with mock.patch.object(WR.registry_api, "call", side_effect=fn):
+            self.assertIsNone(claude_wake._recheck(env, t))
+        self.assertEqual(calls, [("resolve", {"platform": "claude", "letter": "KK", "generation": 5})])
+
+        # 2. grok_wake._recheck
+        calls, fn = fake_call("grok-leader", "GROK", SID_A)
+        t = WR.Target(SID_A, "KK", "server", generation=5)
+        with mock.patch.object(WR, "registry_read", side_effect=fn):
+            self.assertIsNone(grok_wake._recheck(env, t))
+        self.assertEqual(calls, [("resolve", {"platform": "grok-leader", "letter": "KK", "generation": 5})])
+
+        # 3. antigravity_wake._recheck
+        calls, fn = fake_call("antigravity", "AG", SID_A)
+        t = WR.Target(SID_A, "KK", "server", generation=5)
+        with mock.patch.object(registry_api, "call", side_effect=fn):
+            self.assertIsNone(antigravity_wake._recheck(env, t))
+        self.assertEqual(calls, [("resolve", {"platform": "antigravity", "letter": "KK", "generation": 5})])
+
+        # 4. minimax_wake._recheck
+        calls, fn = fake_call("minimax", "MM", "mvs_" + "a" * 32)
+        t = WR.Target("mvs_" + "a" * 32, "KK", "server", generation=5)
+        with mock.patch.object(registry_api, "call", side_effect=fn):
+            self.assertIsNone(minimax_wake._recheck(env, t))
+        self.assertEqual(calls, [("resolve", {"platform": "minimax", "letter": "KK", "generation": 5})])
+
+        # 5. opencode_wake._recheck
+        calls, fn = fake_call("opencode", "OPENCODE", "ses_" + "a" * 26)
+        t = WR.Target("ses_" + "a" * 26, "KK", "server", generation=5)
+        with mock.patch.object(registry_api, "call", side_effect=fn):
+            self.assertIsNone(opencode_wake._recheck(env, t))
+        self.assertEqual(calls, [("resolve", {"platform": "opencode", "letter": "KK", "generation": 5})])
+
+        # 6. zcode_wake._recheck
+        calls, fn = fake_call("zcode", "ZC", "sess_" + SID_A)
+        t = WR.Target("sess_" + SID_A, "KK", "server", generation=5)
+        with mock.patch.object(registry_api, "call", side_effect=fn):
+            self.assertIsNone(zcode_wake._recheck(env, t))
+        self.assertEqual(calls, [("resolve", {"platform": "zcode", "letter": "KK", "generation": 5})])
+
+        # 7. codex_wake.resolve_registry_target & CodexDelivery._still_registered
+        calls, fn = fake_call("codex", "CODEX", SID_A)
+        t = WR.Target(SID_A, "KK", "server", generation=5)
+        with mock.patch.object(WR, "registry_read", side_effect=fn):
+            delivery = codex_wake.CodexDelivery(transport=None, env=env, registry_env=env)
+            self.assertIsNone(delivery._still_registered(t))
+        self.assertEqual(calls, [("resolve", {"platform": "codex", "letter": "KK", "generation": 5})])
+
+        # 8. muse_wake._resolve & _recheck (both 3-arg and legacy 2-arg stub)
+        calls, fn = fake_call("muse", "MC", SID_A)
+        t = WR.Target(SID_A, "KK", "server", generation=5)
+        with mock.patch.object(WR, "registry_read", side_effect=fn):
+            self.assertIsNone(muse_wake._recheck(env, t, muse_wake._resolve))
+        self.assertEqual(calls, [("resolve", {"platform": "muse", "letter": "KK", "generation": 5})])
+
+        legacy_seen: list[tuple[str, str]] = []
+
+        def legacy_resolve(_env, letter):
+            legacy_seen.append(("resolve", letter))
+            return {
+                "found": True,
+                "label": letter,
+                "letter": letter,
+                "generation": 5,
+                "native_session_id": SID_A,
+                "verified_host": "server",
+                "seat": "MC",
+                "retired_at": None,
+            }
+
+        self.assertIsNone(muse_wake._recheck(env, t, legacy_resolve))
+        self.assertEqual(legacy_seen, [("resolve", "KK")])
 
 
 if __name__ == "__main__":

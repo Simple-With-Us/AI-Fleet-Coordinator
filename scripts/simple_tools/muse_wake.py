@@ -70,6 +70,7 @@ Python 3.11+, standard library only.
 from __future__ import annotations
 
 import fcntl
+import inspect
 import json
 import os
 import re
@@ -275,14 +276,34 @@ def _registry_env(env: Mapping[str, str]) -> Mapping[str, str]:
     return merged
 
 
-def _resolve(registry_env: Mapping[str, str], letter: str) -> Any:
-    """The registry's answer for one letter, made on the registry environment the caller
-    built.  A server chat is delivered in the router's process, so this read counts toward its
-    limit."""
+def _accepts_generation(fn: Callable[..., Any]) -> bool:
+    """True when `fn` can take `(env, letter, generation)` positionally (keeps 2-arg test stubs working)."""
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return False
+    params = list(sig.parameters.values())
+    if any(p.kind is inspect.Parameter.VAR_POSITIONAL for p in params):
+        return True
+    positional = [
+        p
+        for p in params
+        if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+    ]
+    return len(positional) >= 3
+
+
+def _resolve(registry_env: Mapping[str, str], letter: str, generation: int | None = None) -> Any:
+    """The registry's answer for one letter (and optional positive generation), made on the
+    registry environment the caller built.  A server chat is delivered in the router's process,
+    so this read counts toward its limit."""
+    params: dict[str, Any] = {"platform": PLATFORM, "letter": letter}
+    if type(generation) is int and generation > 0:
+        params["generation"] = generation
     return WR.registry_read(
         registry_env,
         "resolve",
-        {"platform": PLATFORM, "letter": letter},
+        params,
         timeout=WR.REGISTRY_TIMEOUT,
     )
 
@@ -304,7 +325,10 @@ def _recheck(env: Mapping[str, str], target: WR.Target, resolve: Resolve) -> WR.
         # became unreachable is the outage, and it is `busy`.
         return WR.Delivery("failed", code=WR.NOT_CONFIGURED, note=WR.REGISTRY_LOADER_SOURCE)
     try:
-        answer = resolve(registry_env, target.letter)
+        if _accepts_generation(resolve):
+            answer = resolve(registry_env, target.letter, target.generation)
+        else:
+            answer = resolve(registry_env, target.letter)
     except Exception:  # noqa: BLE001 - no delivery without a readable answer
         # The host's own configuration decides:  a host with no address or key fails
         # closed, and a host that is configured answers the outage and spends no attempt.

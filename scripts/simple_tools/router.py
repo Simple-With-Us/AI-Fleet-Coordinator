@@ -185,6 +185,9 @@ def plain_at_seat(visible: str, seat: str) -> bool:
 
 
 _THREAD_LETTER_RE = re.compile(r"\s*:\s*([A-Za-z0-9]+)")
+_THREAD_GEN_RE = re.compile(
+    r"\s*:\s*[A-Za-z0-9]+[.-]([1-9][0-9]*)(?:[.-][A-Za-z])?(?![A-Za-z0-9])"
+)
 MAX_LETTER_LENGTH = 8
 _LEGACY_ARROW_RE = re.compile(r"(?:\u2192|->)([^\]]*)\]")
 #: Seats that never get a reply wake:  the deterministic service seats (the Operator).  A service seat is
@@ -263,6 +266,15 @@ def header_letter(thread: str) -> str:
     return letter if len(letter) <= MAX_LETTER_LENGTH else ""
 
 
+def header_generation(thread: str) -> int | None:
+    """The positive generation of a compact intro's `thread` group (`: AA.5.S` or `: AA-5-S` gives `5`),
+    or None when it has none or its letter is not a valid session letter."""
+    if not header_letter(thread):
+        return None
+    match = _THREAD_GEN_RE.match(thread or "")
+    return int(match.group(1)) if match else None
+
+
 def header_peers(content: str) -> list[str]:
     """The seats a post's leading tag addresses with `→`:  the compact intro's list, else a legacy tag's
     (`[CLAUDE·aa→CODEX]`).  Empty when the post opens with no tag or the tag names nobody."""
@@ -338,9 +350,12 @@ def topic_post(
     content = str(message.get("content") or "")
     names = names or {}
     letter = ""
+    generation: int | None = None
     intro = parse_leading_compact_intro(content)
     if intro and seat and canonical_seat(intro["seat"]) == seat:
         letter = header_letter(intro["thread"])
+        if letter:
+            generation = header_generation(intro["thread"])
     tagged = {names.get(p.casefold()) or canonical_seat(p) for p in header_peers(content)}
     for name in mentioned_names(outside_code(content)):
         if names.get(name.casefold()):
@@ -352,6 +367,7 @@ def topic_post(
         seat,
         letter,
         frozenset(t for t in tagged if t),
+        generation,
     )
 
 
@@ -1102,6 +1118,7 @@ class Decision:
         # be read back.
         self.linked_by: str | None = None
         self.reply_target_letter: str | None = None
+        self.reply_target_generation: int | None = None
 
     def describe(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -1115,6 +1132,8 @@ class Decision:
         if self.linked_by:
             out["linked_by"] = self.linked_by
             out["reply_target_letter"] = self.reply_target_letter or ""
+            if self.reply_target_generation is not None:
+                out["reply_target_generation"] = self.reply_target_generation
         return out
 
 
@@ -1188,6 +1207,7 @@ def route(
     if c.reply_to_chat is not None:
         d.linked_by = "reply"
         d.reply_target_letter = c.reply_to_chat.letter
+        d.reply_target_generation = c.reply_to_chat.generation
     if not c.dm and c.key in ctx.muted and not (c.direct or c.plain_at or c.bracket_recipient):
         d.drop_reason = "muted"
         return c, d
@@ -1352,15 +1372,18 @@ class TopicPost(NamedTuple):
     seat: str
     letter: str
     tagged: frozenset[str]
+    generation: int | None = None
 
 
 class ReplyTarget(NamedTuple):
     """The chat an untagged post is answering:  seat S, the header `letter` of S's post it answers ("" when
-    that post carried none) and that post's message id (for the wake record)."""
+    that post carried none), that post's message id (for the wake record), and its positive generation
+    when the header carried one."""
 
     seat: str
     letter: str
     message_id: int
+    generation: int | None = None
 
 
 class TopicLedger:
@@ -1443,7 +1466,7 @@ class TopicLedger:
                 if sender_seat in post.tagged:
                     pick = post
                     break
-        return ReplyTarget(seat, pick.letter, pick.message_id)
+        return ReplyTarget(seat, pick.letter, pick.message_id, pick.generation)
 
     def rename(self, old_key: str, new_key: str) -> None:
         """A topic was renamed or moved:  its kept posts follow it.  Posts already under the new key are

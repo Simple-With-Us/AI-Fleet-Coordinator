@@ -1266,11 +1266,14 @@ def _recheck(env: Mapping[str, str], target: WR.Target) -> WR.Delivery | None:
         # one with the variable that is missing.  A registry that was configured and later
         # became unreachable is the outage, and it is `busy`.
         return WR.Delivery("failed", code=WR.NOT_CONFIGURED, note=WR.REGISTRY_LOADER_SOURCE)
+    params: dict[str, Any] = {"platform": PLATFORM, "letter": target.letter}
+    if type(target.generation) is int and target.generation > 0:
+        params["generation"] = target.generation
     try:
         answer = WR.registry_api.call(
             registry_env,
             "resolve",
-            {"platform": PLATFORM, "letter": target.letter},
+            params,
             timeout=WR.REGISTRY_TIMEOUT,
         )
     except Exception:  # noqa: BLE001 - no delivery without a readable answer

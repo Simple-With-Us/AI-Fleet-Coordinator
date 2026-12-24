@@ -294,11 +294,14 @@ def _recheck(env: Mapping[str, str], target: WR.Target) -> WR.Delivery | None:
     Nothing has been prompted yet, so a registry that cannot be read is `busy` and is tried
     again without spending an attempt;  a host with no registry address or key is `failed`,
     because a retry does not fix it."""
+    params: dict[str, Any] = {"platform": PLATFORM, "letter": target.letter}
+    if type(target.generation) is int and target.generation > 0:
+        params["generation"] = target.generation
     try:
         answer = WR.registry_read(  # a server chat is delivered in the router's process
             env,
             "resolve",
-            {"platform": PLATFORM, "letter": target.letter},
+            params,
             timeout=WR.REGISTRY_TIMEOUT,
         )
     except Exception:  # noqa: BLE001 - no prompt without a readable answer
