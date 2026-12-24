@@ -11,8 +11,9 @@ Code's own.
 - A chat ends for good on `/clear` and on logout, which frees its letter;  every other end keeps it for a resume.
   Archiving a chat sends no end reason of its own (it arrives as `other`, which an app quit or a dropped ssh
   connection also sends), so an archived chat's letter is freed by the hooks' gone report instead (`claude_gone`).
-- Only interactive chats take part:  CLAUDE_CODE_ENTRYPOINT `cli` or `claude-desktop`, not a `claude -p` or SDK run,
-  and not a session SIMPLE_TOOLS_ATTACH=0 or a launcher started.
+- Only interactive chats take part:  CLAUDE_CODE_ENTRYPOINT `cli` or `claude-desktop`, or a live Remote Control chat
+  (`claude remote-control` says `sdk-cli`, so its session record decides, `_remote_control_chat`), not a `claude -p`
+  or SDK run, and not a session SIMPLE_TOOLS_ATTACH=0 or a launcher started.
 
 The desktop app's record of a chat.  The app keeps one JSON file per chat on the Mac, at
 
@@ -659,19 +660,48 @@ def _runs_here(home: str, sid: str) -> bool:
     return record is not None and not record["remote"]
 
 
+def _remote_control_chat(env: Mapping[str, str], sid: str) -> bool:
+    """A person drives this chat through Remote Control, from the Claude app on a phone or on the web:  a live process
+    on this host holds a session record (`~/.claude/sessions/<pid>.json`) with this session id, `kind` "interactive"
+    and a bridge session.  Such a chat's process says CLAUDE_CODE_ENTRYPOINT `sdk-cli`, as a `claude -p` run does, and
+    a run started inside the chat inherits its environment, so the record is what tells them apart (AFC-1086).  A
+    record that is not written yet is no answer now:  the chat's next prompt asks again.  Any doubt is False."""
+    sid = _session_id(sid)
+    if not sid:
+        return False
+    from . import claude_wake as CW  # here:  only a chat whose entrypoint does not say pays for it
+
+    try:
+        records, _complete = CW.session_files(env)
+        return any(
+            record.get("sessionId") == sid
+            and record.get("kind") == "interactive"
+            and bool(record.get("bridgeSessionId"))
+            and type(record.get("pid")) is int
+            and record["pid"] > 0
+            and CW._alive(record["pid"], record.get("procStart"))
+            for record in records
+        )
+    except Exception:  # noqa: BLE001 - Claude Code's private file;  a surprise registers nothing
+        return False
+
+
 def claude_kind(payload: Mapping[str, Any], env: Mapping[str, str]) -> str:
     """An interactive chat, or a headless run (`claude -p`, the SDK, a session the attach switch turns off).  A Grok
-    run that imports the Claude hooks and inherited CLAUDE_CODE_ENTRYPOINT is Grok's chat, never Claude's.
+    run that imports the Claude hooks and inherited CLAUDE_CODE_ENTRYPOINT is Grok's chat, never Claude's.  A Remote
+    Control chat is interactive whatever its entrypoint says (`_remote_control_chat`).
 
     Asked about a chat this hook did not fire for (`claude_chat_payload`), the answer is "chat" only for one the app
-    runs on this host:  the library would register it under this host's location, and a chat the app runs over ssh,
-    or one this host has no record of, is registered by its own hook where it runs."""
+    runs on this host, or a live Remote Control chat of this host:  the library would register it under this host's
+    location, and a chat the app runs over ssh, or one this host has no record of, is registered by its own hook
+    where it runs."""
     if str(env.get(I.ENV_ATTACH, "")).strip() == "0":
         return "headless"
     if env.get("GROK_HOOK_EVENT") or env.get("GROK_SESSION_ID"):
         return "headless"
     if env.get("CLAUDE_CODE_ENTRYPOINT") not in ENTRYPOINTS:
-        return "headless"
+        sid = PL.from_payload("session_id")(payload, env)
+        return "chat" if _remote_control_chat(env, sid) else "headless"
     if payload.get(ASKED_ABOUT) is True:
         sid = PL.from_payload("session_id")(payload, env)
         return "chat" if _runs_here(_home(env), sid) else "headless"
