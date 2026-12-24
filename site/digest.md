@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-23 17:46 CST · timezone America/Chicago_
+_Generated 2026-12-24 01:31 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -9,9 +9,21 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ICS (daily outline):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/daily-digest.ics
 - **ICS (per-commit activity):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/agent-activity.ics
 
+## 2026-12-24
+
+*1 PRs merged · 1 issues opened · 0 issues closed*
+
+### Merged PRs
+
+- **AFC** [#3286](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3286): [ROB] Boot loaders: read Infisical over curl (edge refuses urllib) _(by jaywedgeworth22)_
+
+### Issues opened
+
+- **AFC** `Claude` [AFC-1083](https://linear.app/simple-with-us/issue/AFC-1083/when-the-listener-is-down-nobody-is-told-and-older-peer-messages-never): When The Listener Is Down, Nobody Is Told, And Older Peer Messages Never Wake Anyone
+
 ## 2026-12-23
 
-*37 PRs merged · 5 issues opened · 24 issues closed*
+*40 PRs merged · 6 issues opened · 24 issues closed*
 
 ### Merged PRs
 
@@ -40,6 +52,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Instinct` [#3282](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3282): Fence the dedicated handbook publisher in Git Relay _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#3283](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3283): Honor the configured TestFlight App installation scope _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#3284](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3284): Stage exact Relay generations and rehearse same-service restore _(by jaywedgeworth22)_
+- **AFC** [#3285](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3285): [ROB] GR front: re-read the Access pair once past a transient Infisical failure _(by jaywedgeworth22)_
 - **BF** [#2560](https://github.com/Simple-With-Us/BotFleet/pull/2560): [ROB] Pin the auto-merge reusable to the Kody-receipt release (OPS-1194) _(by jaywedgeworth22)_
 - **CT** `Grok Bot` [#3327](https://github.com/Simple-With-Us/Congress.Trade/pull/3327): Read 20-rule checkbox House PTRs and filter garbled title, Yes label, and example rows _(by jaywedgeworth22)_
 - **CT** `Grok Bot` [#3333](https://github.com/Simple-With-Us/Congress.Trade/pull/3333): Support verified_empty admin close, SEDOL exemption, and sourceText NTR detection _(by jaywedgeworth22)_
@@ -50,6 +63,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **PS** `Claude` [#342](https://github.com/Simple-With-Us/Personal-Site/pull/342): Add two old topographic maps and Tract 3's edge rows to the farm map _(by jaywedgeworth22)_
 - **PS** `Claude` [#343](https://github.com/Simple-With-Us/Personal-Site/pull/343): Add the flight date and short topography labels to the farm map _(by jaywedgeworth22)_
 - **PS** `Claude` [#344](https://github.com/Simple-With-Us/Personal-Site/pull/344): Put the farm map's layers and sliders in one list _(by jaywedgeworth22)_
+- **PS** `Claude` [#345](https://github.com/Simple-With-Us/Personal-Site/pull/345): Show pines carried back to older photos, and use the better Tract 3 count _(by jaywedgeworth22)_
+- **PS** `Claude` [#346](https://github.com/Simple-With-Us/Personal-Site/pull/346): Let long words in home page activity titles wrap _(by jaywedgeworth22)_
 - **ST** `Grok Bot` [#5620](https://github.com/Simple-With-Us/Socratic-Trade/pull/5620): Return HTTP 409 for stale peer price series so Cloudflare preserves JSON body _(by jaywedgeworth22)_
 - **ST** [#5621](https://github.com/Simple-With-Us/Socratic-Trade/pull/5621): [ROB] ST-4715: Keep post-run Red re-review failures out of a run's first error _(by jaywedgeworth22)_
 
@@ -85,6 +100,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Z Code` [AFC-1079](https://linear.app/simple-with-us/issue/AFC-1079/service-tokens-registrar-refuses-the-sheets-twentieth-column): Service Tokens Registrar Refuses The Sheet's Twentieth Column
 - **AFC** `Z Code` [AFC-1080](https://linear.app/simple-with-us/issue/AFC-1080/lane-retires-receipt-note-names-hog-hunter-for-every-repository): Lane Retire's Receipt Note Names Hog Hunter For Every Repository
 - **AFC** `Instinct` [AFC-1081](https://linear.app/simple-with-us/issue/AFC-1081/echo-register-pip-portal-pp-across-the-fleet): Register PiP-Portal (PP) across the fleet
+- **AFC** `Claude` [AFC-1082](https://linear.app/simple-with-us/issue/AFC-1082/listener-down-since-915-pm-dec-23-infisical-refuses-pythons-default): Listener Down Since 9:15 PM Dec 23: Infisical Refuses Python's Default Client Name
 - **HH** `Instinct` [HH-293](https://linear.app/simple-with-us/issue/HH-293/show-multiple-windows-and-linux-cloud-machines-in-hog-hunter-on-mac): Show multiple Windows and Linux cloud machines in Hog Hunter on Mac and iPhone
 - **HH** `Instinct` [HH-294](https://linear.app/simple-with-us/issue/HH-294/add-single-and-multi-device-cloud-resource-widgets-to-hog-hunter-on): Add single- and multi-device cloud resource widgets to Hog Hunter on iPhone
 
@@ -29503,93 +29519,3 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** [ST-2939](https://linear.app/simple-with-us/issue/ST-2939/st-unstick-309530913109-and-re-pin-xcode-on-cloud-ios-ship): unstick #3095/#3091/#3109 and re-pin Xcode on cloud ios-ship
 - **UM** `Antigravity` [UM-1238](https://linear.app/simple-with-us/issue/UM-1238/2026-08-26-antigravity-completedmerged-1363-5d2c580f-native-ios): 2026-08-26 — COMPLETED/MERGED #1363 5d2c580f — Native iOS Settings-style long-press to copy (branch ag/ios-long-press-copy)
 - **UM** `Antigravity` [UM-1239](https://linear.app/simple-with-us/issue/UM-1239/2026-08-26-antigravity-completed-comprehensive-pr-review-fixes-and): 2026-08-26 — COMPLETED — Comprehensive PR review fixes & thread resolution (branch antigravity/reviewer-feedback-fixes)
-
-## 2026-08-25
-
-*25 PRs merged · 31 issues opened · 21 issues closed*
-
-### Merged PRs
-
-- **AFC** [#119](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/119): fix(ci): make git push non-fatal for branch rules and add all fleet repos _(by jaywedgeworth22)_
-- **AFC** `Antigravity` [#120](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/120): Add thin ACP wrapper so Shellular can list — sessions _(by jaywedgeworth22)_
-- **CT** [#2213](https://github.com/Simple-With-Us/Congress.Trade/pull/2213): Mirror 2026-08-23 full-stack review onto effort log _(by jaywedgeworth22)_
-- **CT** [#2215](https://github.com/Simple-With-Us/Congress.Trade/pull/2215): chore(deps-dev): bump eslint from 10.8.1 to 10.9.0 in /app _(by dependabot[bot])_
-- **CT** [#2216](https://github.com/Simple-With-Us/Congress.Trade/pull/2216): chore(deps): bump @aws-sdk/client-s3 from 3.1115.0 to 3.1116.0 in /app _(by dependabot[bot])_
-- **CT** [#2217](https://github.com/Simple-With-Us/Congress.Trade/pull/2217): fix(ios): open filing alerts that only send camelCase keys _(by jaywedgeworth22)_
-- **CT** [#2218](https://github.com/Simple-With-Us/Congress.Trade/pull/2218): iOS disclaimer, push alerts, watchlist, and theme overhaul _(by jaywedgeworth22)_
-- **CT** [#2219](https://github.com/Simple-With-Us/Congress.Trade/pull/2219): Email-only admin UI + review_queue publisher webhook _(by jaywedgeworth22)_
-- **CT** [#2220](https://github.com/Simple-With-Us/Congress.Trade/pull/2220): docs: prod ADMIN_EMAILS session allowlist investigation (env-only) _(by jaywedgeworth22)_
-- **CT** [#2221](https://github.com/Simple-With-Us/Congress.Trade/pull/2221): Auto-reject provider-missing stubs when official filing is persisted _(by jaywedgeworth22)_
-- **CL** [#19](https://github.com/Simple-With-Us/ContactLogo/pull/19): feat(web): high-res logo sources, crop studio modal, drag-drop uploads & review-first safety _(by jaywedgeworth22)_
-- **CL** [#20](https://github.com/Simple-With-Us/ContactLogo/pull/20): docs(effort-log): mark high-res logos, drag-drop, and crop modal completed _(by jaywedgeworth22)_
-- **CL** [#21](https://github.com/Simple-With-Us/ContactLogo/pull/21): feat(web): delta vCard export, ticker logos, Brandfetch, Logo.dev & low-res filter _(by jaywedgeworth22)_
-- **CL** [#22](https://github.com/Simple-With-Us/ContactLogo/pull/22): fix(web): stop review livelock on tiny favicons _(by jaywedgeworth22)_
-- **DD** [#190](https://github.com/Simple-With-Us/DealDex/pull/190): Configure Google/Apple/X OAuth aliases and overhaul Web Scan UI _(by jaywedgeworth22)_
-- **PS** [#33](https://github.com/Simple-With-Us/Personal-Site/pull/33): feat(work): format project domains, add blue hyperlinks, and GitHub action buttons _(by jaywedgeworth22)_
-- **ST** [#3103](https://github.com/Simple-With-Us/Socratic-Trade/pull/3103): chore(ios): commit generated AppUpdatePromptTests pbxproj _(by jaywedgeworth22)_
-- **ST** [#3104](https://github.com/Simple-With-Us/Socratic-Trade/pull/3104): docs: close out #3103 leftover pbxproj after squash 64a06e78 _(by jaywedgeworth22)_
-- **UM** [#1350](https://github.com/Simple-With-Us/Usage-Monitor/pull/1350): feat(ios): widget topics Mac, Alerts, Providers _(by jaywedgeworth22)_
-- **UM** [#1351](https://github.com/Simple-With-Us/Usage-Monitor/pull/1351): fix(ios): add GlanceWidgets.swift to widget extension compile sources _(by jaywedgeworth22)_
-- **UM** [#1354](https://github.com/Simple-With-Us/Usage-Monitor/pull/1354): fix(replica-probe): ltx -json levels 0-3/9, classify B2 timeouts, stop argv secret leak _(by jaywedgeworth22)_
-- **UM** [#1355](https://github.com/Simple-With-Us/Usage-Monitor/pull/1355): fix(replica-probe): do not skip host fallback on cred-less heartbeat _(by jaywedgeworth22)_
-- **UM** `Grok Bot` [#1357](https://github.com/Simple-With-Us/Usage-Monitor/pull/1357): fix(r2): bill — so a 22 GiB August peak is not hidden as 2% _(by jaywedgeworth22)_
-- **UM** [#1358](https://github.com/Simple-With-Us/Usage-Monitor/pull/1358): Namecheap adapter, app icon favicon, Twilio SMS gateway, Hetzner CX53/CAX41 watcher & compact density _(by jaywedgeworth22)_
-- **UM** [#1359](https://github.com/Simple-With-Us/Usage-Monitor/pull/1359): fix(ios): resolve async autoclosure and double unwrap in swift tests _(by jaywedgeworth22)_
-
-### Issues closed
-
-- **AR** `Cursor` `Grok` [#55](https://github.com/Simple-With-Us/Autorotate/issues/55): Owner: Developer portal App IDs for Autorotate — leftover from . Git
-- **AR** `Cursor` `Grok` [AR-46](https://linear.app/simple-with-us/issue/AR-46/owner-developer-portal-app-ids-for-autorotate-cursor-leftover-from): Owner: Developer portal App IDs for Autorotate — leftover from . Git
-- **AR** `Antigravity` [AR-59](https://linear.app/simple-with-us/issue/AR-59/2026-08-25-ag-added-inline-navigation-bar-title-display-mode-across): 2026-08-25 — added inline navigation bar title display mode across iOS views
-- **AR** `Cursor` [AR-60](https://linear.app/simple-with-us/issue/AR-60/2026-08-25-cursor-reserved-pin-of-fleet-appupdatepromptswift-into-the): 2026-08-25 — reserved pin of fleet AppUpdatePrompt.swift into the iOS target
-- **CT** `Antigravity` [CT-2019](https://linear.app/simple-with-us/issue/CT-2019/2026-08-25-ag-completed-in-pr-2218-ios-ui-disclaimer-and-push-alerts): 2026-08-25 — COMPLETED / IN PR #2218 — iOS UI disclaimer & Push Alerts / Delivery / Account menu overhaul (branch antigravity/ios-ui-disclaimer-alerts-o
-- **CL** `Antigravity` [CL-15](https://linear.app/simple-with-us/issue/CL-15/2026-08-25-ag-completed-set-inline-navigation-bar-title-display-mode): 2026-08-25 — COMPLETED — Set inline navigation bar title display mode in ContactLogo iOS (branch ag/ios-inline-nav-titles)
-- **DD** `Antigravity` [DD-188](https://linear.app/simple-with-us/issue/DD-188/2026-08-25-antigravity-completed-configure-googleapplex-oauth-from): 2026-08-25 — COMPLETED — Configure Google/Apple/X OAuth from secrets & polish Scan UI button layout
-- **DD** `Cursor` [DD-190](https://linear.app/simple-with-us/issue/DD-190/2026-08-23-cursor-completedmerged-163-settings-appearance-3-way): 2026-08-23 — COMPLETED/MERGED #163 — Settings appearance 3-way + Google/Apple/X auth
-- **PS** `Antigravity` [PS-42](https://linear.app/simple-with-us/issue/PS-42/2026-08-25-ag-completed-project-domains-hyperlinks-github-card-buttons): 2026-08-25 — COMPLETED — Project domains, hyperlinks, GitHub card buttons (branch ag/project-cards-and-domain-links)
-- **PS** `Cursor` [PS-44](https://linear.app/simple-with-us/issue/PS-44/2026-08-25-cursor-opened-personal-site-pr-19-datadog-logs-apm-rum): 2026-08-25 — opened Personal-Site PR #19 (Datadog logs + APM + RUM)
-- **PS** `Antigravity` [PS-45](https://linear.app/simple-with-us/issue/PS-45/2026-08-25-ag-completed-project-domains-hyperlinks-and-github-card): 2026-08-25 — completed Project domains, hyperlinks, and GitHub card buttons (PR created)
-- **PS** `Cursor` [PS-46](https://linear.app/simple-with-us/issue/PS-46/2026-08-25-cursor-opened-personal-site-pr-22-visitor-blurbs-clfleet): 2026-08-25 — opened Personal-Site PR #22 (visitor blurbs + CL/Fleet icons)
-- **PS** `Cursor` [PS-47](https://linear.app/simple-with-us/issue/PS-47/2026-08-25-cursor-claimed-designer-leftover-ux-visitor-blurbs-icons): 2026-08-25 — claimed Designer leftover UX (visitor blurbs + icons)
-- **UM** [UM-1229](https://linear.app/simple-with-us/issue/UM-1229/uptime-usage-monitor-production-is-stale-vs-main): [Uptime] Usage Monitor production is stale vs main
-- **UM** `Cursor` [UM-1230](https://linear.app/simple-with-us/issue/UM-1230/2026-08-25-cursor-completedmerged-1341-d563c8b-datadog-logs-apm-gated): 2026-08-25 — COMPLETED/MERGED #1341 d563c8b — Datadog logs + APM + gated RUM (branch cursor/datadog-logs-apm-rum-802c)
-- **UM** `Cursor` [UM-1231](https://linear.app/simple-with-us/issue/UM-1231/2026-08-25-cursor-completedmerged-1347-258e790-pin): 2026-08-25 — COMPLETED/MERGED #1347 258e790 — Pin AppUpdatePrompt.swift for both iOS targets (branch cursor/appupdateprompt-pin-c60e)
-- **UM** `Grok` [UM-1233](https://linear.app/simple-with-us/issue/UM-1233/2026-08-25-grok-completedmerged-1343-hosted-ios-ship-asc-import-branch): 2026-08-25 — COMPLETED/MERGED #1343 — Hosted ios-ship ASC import (branch cursor/ios-hosted-asc-import-1a3f)
-- **UM** `Antigravity` [UM-1234](https://linear.app/simple-with-us/issue/UM-1234/2026-08-25-antigravity-completedmerged-1359-fix-ios-swift-package-test): 2026-08-25 — COMPLETED/MERGED #1359 — Fix iOS Swift package test unwraps (branch fix/ios-swift-test-unwraps)
-- **UM** `Cursor` [UM-1235](https://linear.app/simple-with-us/issue/UM-1235/2026-08-25-cursor-completedmerged-1349-ebcc972-usage-monitor-widget): 2026-08-25 — COMPLETED/MERGED #1349 ebcc972 — Usage Monitor widget topics Budget / LLM Quotas / Servers + Large (branch cursor/widget-topics-737e)
-- **UM** `Antigravity` [UM-1236](https://linear.app/simple-with-us/issue/UM-1236/2026-08-25-antigravity-completedmerged-1358-namecheap-adapter-app-icon): 2026-08-25 — COMPLETED/MERGED #1358 — Namecheap adapter, App icon favicon, Twilio SMS gateway, Hetzner watcher & Global Compact Density (branch
-- **UM** `Antigravity` [UM-1237](https://linear.app/simple-with-us/issue/UM-1237/2026-08-25-antigravity-completedmerged-1357-mac-host-telemetry-parity): 2026-08-25 — COMPLETED/MERGED #1357 — Mac Host telemetry parity & dedicated Agents tab (branch ag/agents-tab-and-mac-parity)
-
-### Issues opened
-
-- **AR** `Antigravity` [AR-59](https://linear.app/simple-with-us/issue/AR-59/2026-08-25-ag-added-inline-navigation-bar-title-display-mode-across): 2026-08-25 — added inline navigation bar title display mode across iOS views
-- **AR** `Cursor` [AR-60](https://linear.app/simple-with-us/issue/AR-60/2026-08-25-cursor-reserved-pin-of-fleet-appupdatepromptswift-into-the): 2026-08-25 — reserved pin of fleet AppUpdatePrompt.swift into the iOS target
-- **CT** `Cursor` [CT-2018](https://linear.app/simple-with-us/issue/CT-2018/2026-08-23-cursor-planned-live-full-stack-review-children-no-product): 2026-08-23 — PLANNED — Live full-stack review children (no product
-- **CT** `Antigravity` [CT-2019](https://linear.app/simple-with-us/issue/CT-2019/2026-08-25-ag-completed-in-pr-2218-ios-ui-disclaimer-and-push-alerts): 2026-08-25 — COMPLETED / IN PR #2218 — iOS UI disclaimer & Push Alerts / Delivery / Account menu overhaul (branch antigravity/ios-ui-disclaimer-alerts-o
-- **CT** `Cursor` [CT-2020](https://linear.app/simple-with-us/issue/CT-2020/2026-08-25-cursor-in-pr-2213-mirror-2026-08-23-review-onto-git-effort): 2026-08-25 — IN PR #2213 — Mirror 2026-08-23 review onto git effort log
-- **CL** `Antigravity` [CL-15](https://linear.app/simple-with-us/issue/CL-15/2026-08-25-ag-completed-set-inline-navigation-bar-title-display-mode): 2026-08-25 — COMPLETED — Set inline navigation bar title display mode in ContactLogo iOS (branch ag/ios-inline-nav-titles)
-- **CL** `Antigravity` [CL-16](https://linear.app/simple-with-us/issue/CL-16/2026-08-25-ag-completed-high-res-logo-sources-google-256px-clearbit): 2026-08-25 — COMPLETED — High-res logo sources (Google 256px, Clearbit 512px), quality baseline filter, 404 error prevention, review-first safety refine
-- **DD** `Antigravity` [DD-186](https://linear.app/simple-with-us/issue/DD-186/2026-08-24-ag-completedmerged-167-b6cad4d-switch-ios-ci-and-actions): 2026-08-24 — COMPLETED/MERGED #167 (b6cad4d) — Switch iOS CI & Actions workflows to GitHub-hosted cloud macOS runners (branch antigravity/cloud-ios-acti
-- **DD** `Antigravity` [DD-187](https://linear.app/simple-with-us/issue/DD-187/2026-08-24-ag-completedmerged-167-b6cad4d-switch-ios-ci-and-actions): 2026-08-24 — COMPLETED/MERGED #167 (b6cad4d) — Switch iOS CI & Actions
-- **DD** `Antigravity` [DD-188](https://linear.app/simple-with-us/issue/DD-188/2026-08-25-antigravity-completed-configure-googleapplex-oauth-from): 2026-08-25 — COMPLETED — Configure Google/Apple/X OAuth from secrets & polish Scan UI button layout
-- **DD** `Antigravity` [DD-189](https://linear.app/simple-with-us/issue/DD-189/2026-08-25-antigravity-completed-configure-googleapplex-oauth-from): 2026-08-25 — COMPLETED — Configure Google/Apple/X OAuth from
-- **DD** `Cursor` [DD-190](https://linear.app/simple-with-us/issue/DD-190/2026-08-23-cursor-completedmerged-163-settings-appearance-3-way): 2026-08-23 — COMPLETED/MERGED #163 — Settings appearance 3-way + Google/Apple/X auth
-- **DD** `Cursor` [DD-191](https://linear.app/simple-with-us/issue/DD-191/2026-08-23-cursor-completedmerged-163-settings-appearance-3-way): 2026-08-23 — COMPLETED/MERGED #163 — Settings appearance 3-way +
-- **DD** `Cursor` [DD-192](https://linear.app/simple-with-us/issue/DD-192/2026-08-23-cursor-completed-og-share-drop-tcgplayer-dealdexnet-enlarge): 2026-08-23 — COMPLETED - OG share: drop TCGPlayer, DealDex.net, enlarge title
-- **DD** `Cursor` [DD-193](https://linear.app/simple-with-us/issue/DD-193/2026-08-23-cursor-completed-og-share-drop-tcgplayer-dealdexnet): 2026-08-23 — COMPLETED - OG share: drop TCGPlayer, DealDex.net
-- **DD** `Cursor` [DD-194](https://linear.app/simple-with-us/issue/DD-194/2026-08-23-cursor-completedmerged-156-og-share-card): 2026-08-23 — COMPLETED/MERGED #156 — OG share card
-- **DD** `Cursor` [DD-195](https://linear.app/simple-with-us/issue/DD-195/2026-08-23-cursor-completedmerged-156-og-share-card-tcgplayer-dropped): 2026-08-23 — COMPLETED/MERGED #156 — OG share card. TCGPlayer dropped
-- **PS** `Antigravity` [PS-42](https://linear.app/simple-with-us/issue/PS-42/2026-08-25-ag-completed-project-domains-hyperlinks-github-card-buttons): 2026-08-25 — COMPLETED — Project domains, hyperlinks, GitHub card buttons (branch ag/project-cards-and-domain-links)
-- **PS** `Antigravity` [PS-43](https://linear.app/simple-with-us/issue/PS-43/2026-08-25-ag-completed-project-domains-hyperlinks-github-card-buttons): 2026-08-25 — COMPLETED — Project domains, hyperlinks, GitHub card buttons
-- **PS** `Cursor` [PS-44](https://linear.app/simple-with-us/issue/PS-44/2026-08-25-cursor-opened-personal-site-pr-19-datadog-logs-apm-rum): 2026-08-25 — opened Personal-Site PR #19 (Datadog logs + APM + RUM)
-- **PS** `Antigravity` [PS-45](https://linear.app/simple-with-us/issue/PS-45/2026-08-25-ag-completed-project-domains-hyperlinks-and-github-card): 2026-08-25 — completed Project domains, hyperlinks, and GitHub card buttons (PR created)
-- **PS** `Cursor` [PS-46](https://linear.app/simple-with-us/issue/PS-46/2026-08-25-cursor-opened-personal-site-pr-22-visitor-blurbs-clfleet): 2026-08-25 — opened Personal-Site PR #22 (visitor blurbs + CL/Fleet icons)
-- **PS** `Cursor` [PS-47](https://linear.app/simple-with-us/issue/PS-47/2026-08-25-cursor-claimed-designer-leftover-ux-visitor-blurbs-icons): 2026-08-25 — claimed Designer leftover UX (visitor blurbs + icons)
-- **UM** `Cursor` [UM-1230](https://linear.app/simple-with-us/issue/UM-1230/2026-08-25-cursor-completedmerged-1341-d563c8b-datadog-logs-apm-gated): 2026-08-25 — COMPLETED/MERGED #1341 d563c8b — Datadog logs + APM + gated RUM (branch cursor/datadog-logs-apm-rum-802c)
-- **UM** `Cursor` [UM-1231](https://linear.app/simple-with-us/issue/UM-1231/2026-08-25-cursor-completedmerged-1347-258e790-pin): 2026-08-25 — COMPLETED/MERGED #1347 258e790 — Pin AppUpdatePrompt.swift for both iOS targets (branch cursor/appupdateprompt-pin-c60e)
-- **UM** `Cursor` [UM-1232](https://linear.app/simple-with-us/issue/UM-1232/2026-08-25-cursor-in-pr-widget-topics-mac-alerts-providers-dedicated): 2026-08-25 — IN PR — Widget topics Mac, Alerts, Providers + dedicated Mac/Alerts tiles (branch cursor/widget-mac-alerts-providers-ef6c)
-- **UM** `Grok` [UM-1233](https://linear.app/simple-with-us/issue/UM-1233/2026-08-25-grok-completedmerged-1343-hosted-ios-ship-asc-import-branch): 2026-08-25 — COMPLETED/MERGED #1343 — Hosted ios-ship ASC import (branch cursor/ios-hosted-asc-import-1a3f)
-- **UM** `Antigravity` [UM-1234](https://linear.app/simple-with-us/issue/UM-1234/2026-08-25-antigravity-completedmerged-1359-fix-ios-swift-package-test): 2026-08-25 — COMPLETED/MERGED #1359 — Fix iOS Swift package test unwraps (branch fix/ios-swift-test-unwraps)
-- **UM** `Cursor` [UM-1235](https://linear.app/simple-with-us/issue/UM-1235/2026-08-25-cursor-completedmerged-1349-ebcc972-usage-monitor-widget): 2026-08-25 — COMPLETED/MERGED #1349 ebcc972 — Usage Monitor widget topics Budget / LLM Quotas / Servers + Large (branch cursor/widget-topics-737e)
-- **UM** `Antigravity` [UM-1236](https://linear.app/simple-with-us/issue/UM-1236/2026-08-25-antigravity-completedmerged-1358-namecheap-adapter-app-icon): 2026-08-25 — COMPLETED/MERGED #1358 — Namecheap adapter, App icon favicon, Twilio SMS gateway, Hetzner watcher & Global Compact Density (branch
-- **UM** `Antigravity` [UM-1237](https://linear.app/simple-with-us/issue/UM-1237/2026-08-25-antigravity-completedmerged-1357-mac-host-telemetry-parity): 2026-08-25 — COMPLETED/MERGED #1357 — Mac Host telemetry parity & dedicated Agents tab (branch ag/agents-tab-and-mac-parity)
