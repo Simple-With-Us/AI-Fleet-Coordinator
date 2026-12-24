@@ -4787,6 +4787,10 @@ def check_credential_renewal(report: Report, host: str, now: float | None = None
         elif row.get("why") == "check_failed":
             # An unknown sign-in is paged like a confirmed sign-out:  only FAIL rows are posted.
             words, level = "its sign-in status check did not finish", "FAIL"
+        elif row.get("why") == "rejected":
+            words, level = "its service rejects it, so it must be replaced", "FAIL"
+        elif row.get("why") == "probe_unknown":
+            words, level = "its check with its service did not finish", "WARN"
         elif row.get("why") == "unreadable_expiry":
             words, level = "the registry calls it live but states no readable expiry", "WARN"
         elif row.get("why") == "unreadable":
