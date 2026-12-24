@@ -4278,9 +4278,20 @@ class ListenerRowTests(unittest.TestCase):
         self.assertEqual(self.row(starting, starting)[0]["status"], "WARN")
 
     def test_docker_that_cannot_be_read_is_never_called_a_dead_listener(self):
-        missing = FileNotFoundError("docker")
-        self.assertEqual(self.row(missing, missing)[0]["status"], "WARN")
-        self.assertEqual(self.row((1, ""), (1, ""))[0]["status"], "WARN")
+        for answer in (FileNotFoundError("docker"), (1, "")):
+            row, waits = self.row(answer)
+            self.assertEqual((row["status"], waits), ("WARN", 0), "a second reading cannot help")
+
+    def test_an_answer_of_another_shape_is_never_called_healthy(self):
+        for out in (
+            "running\n",
+            "running\t\n",
+            "running\tExited (1) 2 seconds ago\n",
+            "asleep\tUp 3 hours\n",
+            "running\tUp 3 hours (healthy)\nrunning\tUp 3 hours (healthy)\n",
+        ):
+            row, waits = self.row((0, out))
+            self.assertEqual((row["status"], waits), ("WARN", 0), out)
 
     def test_a_run_that_does_not_post_never_waits(self):
         row, waits = self.row((0, "restarting\tRestarting (3) 2 seconds ago\n"), confirm=False)
@@ -4309,6 +4320,36 @@ class ListenerRowTests(unittest.TestCase):
         self.assertEqual(len(bodies), 2)
         self.assertTrue(bodies[0].startswith(doctor.OWNER_MENTION))
         self.assertNotIn(doctor.OWNER_MENTION, bodies[1])
+
+    def test_another_check_changing_during_the_outage_does_not_tag_again(self):
+        sent = []
+
+        def runner(argv, **kwargs):
+            sent.append(argv)
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 4101}), "")
+
+        def report(*others):
+            made = doctor.Report()
+            made.add(doctor.LISTENER_CHECK, "FAIL", "the Zulip listener:  its container is exited")
+            for name in others:
+                made.add(name, "FAIL", "behind")
+            return made
+
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(doctor, "STATE", Path(folder) / "state.json"),
+        ):
+            doctor.post_changes(report(), runner)
+            doctor.post_changes(report("tool:gh"), runner)
+            doctor.post_changes(doctor.Report(), runner)
+            doctor.post_changes(report(), runner)
+        bodies = [argv[-1] for argv in sent]
+        self.assertEqual(
+            [doctor.OWNER_MENTION in body for body in bodies], [True, False, False, True]
+        )
+        self.assertEqual(
+            [doctor.LISTENER_DOWN in body for body in bodies], [True, True, False, True]
+        )
 
     def test_another_failure_tags_nobody(self):
         sent = []
