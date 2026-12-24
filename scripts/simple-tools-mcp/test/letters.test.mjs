@@ -95,8 +95,30 @@ test("a registry refusal keeps its own code, and a missing op or a bad signature
   const clientWith = (status, payload) => new ListenerClient({ baseUrl: "https://operator.example", seat: "CLAUDE", key: KEY, fetch: async () => new Response(JSON.stringify(payload), { status }) });
   await refuse(clientWith(409, { error: "request_lettered_elsewhere", message: "that session already holds a letter at mac" }).registryCall({ method: "POST", path: "/registry/v1/request", body: "{}", principal: "CLAUDE" }), "request_lettered_elsewhere");
   await refuse(clientWith(400, { error: "request_cloud_only", message: "cloud only" }).registryCall({ method: "POST", path: "/registry/v1/request", body: "{}", principal: "CLAUDE" }), "request_cloud_only");
-  await refuse(clientWith(404, { error: "no_such_op" }).registryCall({ method: "POST", path: "/registry/v1/request", body: "{}", principal: "CLAUDE" }), "not_configured");
+  // 404:  the registry's own route answer (`not_found`, or no usable code) is what a registry from
+  // before the call answers, so it stays not_configured;  another 404 code names its real cause.
+  await refuse(clientWith(404, { error: "not_found", message: "not found" }).registryCall({ method: "POST", path: "/registry/v1/request", body: "{}", principal: "CLAUDE" }), "not_configured");
+  await refuse(clientWith(404, {}).registryCall({ method: "POST", path: "/registry/v1/request", body: "{}", principal: "CLAUDE" }), "not_configured");
+  const unknown = await clientWith(404, { error: "principal_unknown", message: "not found" }).registryCall({ method: "POST", path: "/registry/v1/request", body: "{}", principal: "CLAUDE" }).then(
+    () => assert.fail("the call answered"),
+    (error) => error,
+  );
+  assert.equal(unknown.code, "principal_unknown");
   await refuse(clientWith(401, {}).registryCall({ method: "POST", path: "/registry/v1/request", body: "{}", principal: "CLAUDE" }), "not_authorized");
+  // A 408 on a write is the same lost write as a 5xx:  the registry may have applied it.
+  const late = await clientWith(408, {}).registryCall({ method: "POST", path: "/registry/v1/request", body: "{}", principal: "CLAUDE" }).then(
+    () => assert.fail("the call answered"),
+    (error) => error,
+  );
+  assert.equal(late.code, "outcome_unknown");
+  // An exception answer carries prose in `error` and the machine code in `code`:  both are read.
+  const mismatch = await clientWith(400, { error: "a chat for platform 'claude' under the seat MM", code: "seat_platform_mismatch", platform: "claude", seat: "MM", expected: ["CLAUDE"] }).registryCall({ method: "POST", path: "/registry/v1/request", body: "{}", principal: "CLAUDE" }).then(
+    () => assert.fail("the call answered"),
+    (error) => error,
+  );
+  assert.equal(mismatch.code, "seat_platform_mismatch");
+  assert.match(mismatch.message, /under the seat MM/);
+  await refuse(clientWith(409, { error: "no free pairs remain in this namespace", code: "labels_exhausted" }).registryCall({ method: "POST", path: "/registry/v1/request", body: "{}", principal: "CLAUDE" }), "labels_exhausted");
   // A codeless 5xx on a read:  nothing changed, so it may be tried again.
   await refuse(clientWith(503, {}).registryCall({ method: "GET", path: "/registry/v1/lookup", principal: "CLAUDE" }), "unavailable");
   // The key belongs to one seat:  another principal is refused before anything is sent.
@@ -232,4 +254,20 @@ test("Duet and a seat with no registry key are refused, and nothing is sent", as
   const lettered = context("CLAUDE", new ToolError("request_lettered_elsewhere", "that session already holds a letter at mac"));
   await refuse(lettered.run({ session: SID }), "request_lettered_elsewhere");
   assert.equal(lettered.calls.length, 1);
+});
+
+test("the whole argument shape is validated before a field is read", async () => {
+  const ok = context("CLAUDE");
+  await ok.run({ session: SID, title: null });
+  assert.equal(ok.calls.length, 1);
+  assert.deepEqual(ok.budget, ["write"]);
+  for (const bad of [{ session: 42 }, { session: SID, surprise: 1 }, {}, [["cse_01CloudSession0000000001"]]]) {
+    const ctx = context("CLAUDE");
+    await refuse(ctx.run(bad), "invalid_argument", JSON.stringify(bad));
+    assert.equal(ctx.calls.length, 0);
+  }
+  // A number for title fails the shape before the words are folded.
+  const numeric = context("CLAUDE");
+  await refuse(numeric.run({ session: SID, title: 7 }), "invalid_argument");
+  assert.equal(numeric.calls.length, 0);
 });
