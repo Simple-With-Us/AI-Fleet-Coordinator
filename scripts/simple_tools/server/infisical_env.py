@@ -59,8 +59,8 @@ logged.
 
 from __future__ import annotations
 
-import ipaddress
 import io
+import ipaddress
 import json
 import os
 import re
@@ -282,7 +282,9 @@ def api_base(env: Mapping[str, str]) -> str:
     raise LoadError("INFISICAL_API_URL must be an https URL")
 
 
-_TRANSPORT_CEILING = 64 * 1024 * 1024  # transport guard only; _request applies the exact per-call cap when reading
+_TRANSPORT_CEILING = (
+    64 * 1024 * 1024
+)  # transport guard only; _request applies the exact per-call cap when reading
 
 
 class _CurlOpener:
@@ -304,9 +306,7 @@ class _CurlOpener:
         for _key, value in headers:
             if any(char in value for char in ('"', "\\", "\n", "\r")):
                 raise urllib.error.URLError("a header value cannot be sent")
-        config = "".join(
-            'header = "%s: %s"\n' % (key, value) for key, value in headers
-        )
+        config = "".join('header = "%s: %s"\n' % (key, value) for key, value in headers)
         limit = timeout if timeout is not None else TIMEOUT_SECONDS
         argv = [
             "curl",
@@ -355,13 +355,9 @@ class _CurlOpener:
             try:
                 status = int(proc.stdout.decode("ascii").strip())
             except ValueError:
-                raise urllib.error.URLError(
-                    "the curl transport returned no status"
-                ) from None
+                raise urllib.error.URLError("the curl transport returned no status") from None
             if not 200 <= status < 300:
-                raise urllib.error.HTTPError(
-                    req.full_url, status, "HTTP %d" % status, None, None
-                )
+                raise urllib.error.HTTPError(req.full_url, status, "HTTP %d" % status, None, None)
             if os.path.getsize(body_path) > _TRANSPORT_CEILING:
                 raise urllib.error.URLError("the response exceeds the size limit")
             with open(body_path, "rb") as fh:
