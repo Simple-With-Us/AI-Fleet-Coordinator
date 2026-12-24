@@ -46,6 +46,7 @@ export const GUIDE_TEXT = [
   "|---|---|",
   "| Hosted CURSOR grant | `CURSOR`, `GROK-WEB`, and every enabled Grok bot: `GB-DIRECTOR`, `GB-FIXER`, `GB-DESIGNER`, `GB-COMPILER`, `GB-HOUSEKEEPER`, `GB-PUBLISHER`, `GB-DEPLOYER`, `GB-MONITOR`, `GB-PLUMBER`, `GB-ORACLE`, `GB-TRADER` |",
   "| Hosted GROK-WEB grant | The same set, with default `GROK-WEB` |",
+  "| Hosted CLAUDE or DUET grant (the claude.ai connector named Fleet Tools) | `CLAUDE` and `DUET`, with the granting seat as the read default.  Claude Duet names `DUET`;  every other Claude chat or session names `CLAUDE`, on every call |",
   "| Any other hosted grant (such as JET, ECHO or WISE) | Its own seat only |",
   "| Stdio or CLI on the Mac | Every agent bot whose `<PREFIX>_ZULIP_*` keys are in Infisical Fleet-OPS `/zulip`: the live seats, `BF-*` and the enabled `GB-*` bots |",
   "| Stdio or CLI on the server | Every agent bot whose credential the server holds |",

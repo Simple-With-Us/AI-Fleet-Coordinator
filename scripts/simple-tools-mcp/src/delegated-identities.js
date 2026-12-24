@@ -242,9 +242,10 @@ export function toolListCacheKey(seat, config = {}) {
 export const SHARED_CLAUDE_IDENTITY_RULE =
   "Name the identity by where you run, never by this connection's default:  in Claude Duet name DUET;  in every " +
   "other Claude chat or session (claude.ai on the web, the Desktop and mobile apps, Cowork, and Claude Code on a Mac, " +
-  "the server or cloud) name CLAUDE, on every call, reads included.  In Claude this connector is named Fleet Tools;  " +
-  "call its tools by their bare names (whoami, zulip_post), whatever prefix the client adds, and a session that still " +
-  "lists an older connector name started before it was replaced, so restart it.  ";
+  "the server or cloud) name CLAUDE, on every call, reads included (only identities takes no arguments).  In Claude " +
+  "this connector is named Fleet Tools;  its tools are the bare names (whoami, zulip_post), which a client lists under " +
+  "its own prefix, so call each by the name your client lists, and a session that still lists an older connector name " +
+  "started before it was replaced, so restart it.  ";
 
 /** The identity rule for the MCP `instructions`. */
 export function identityInstructions(seat, allowed) {

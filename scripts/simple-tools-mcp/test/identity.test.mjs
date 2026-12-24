@@ -326,7 +326,9 @@ test("a connection shared by CLAUDE and DUET says which to name, whichever seat 
     const text = identityInstructions(seat, allowedIdentities(seat));
     assert.ok(text.includes(SHARED_CLAUDE_IDENTITY_RULE), seat);
     assert.match(text, /in Claude Duet name DUET;  in every other Claude chat or session .* name CLAUDE, on every call, reads included/, seat);
+    assert.match(text, /reads included \(only identities takes no arguments\)/, seat);
     assert.match(text, /this connector is named Fleet Tools/, seat);
+    assert.match(text, /call each by the name your client lists/, seat);
   }
   for (const seat of ["GROK-WEB", "JET"]) {
     assert.ok(!identityInstructions(seat, allowedIdentities(seat)).includes(SHARED_CLAUDE_IDENTITY_RULE), seat);

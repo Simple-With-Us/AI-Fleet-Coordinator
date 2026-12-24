@@ -60,14 +60,15 @@ See [the rollout](DEPLOY.md#add-hosted-claude-afc-296) for secure Worker provisi
    **Team and Enterprise:** an authorized Owner or Primary Owner opens
    **Organization settings > Connectors > Add**, then **Custom > Web**.
    **Pro and Max:** open **Customize > Connectors > + Add > Add custom connector**.
-   Name it ST-MCP CLAUDE and enter `https://agents.simplewithus.com/mcp`.
+   Name it Fleet Tools and enter `https://agents.simplewithus.com/mcp`.
    Under Authentication, choose **Sign in when needed** so adding the connector
    does not start OAuth before arming.  Choose **Use your own OAuth client**.
    Enter only the CLAUDE public client ID; leave the client secret and request
    headers empty.  Use `zulip:read zulip:write` if a scope field is offered.
    Finish adding the connector.  This is a public S256 PKCE client; DCR is off.
 3. In Admin, arm **CLAUDE** for the next ten minutes.  For every plan, return to
-   **Customize > Connectors**, find ST-MCP CLAUDE, and select **Connect**.
+   **Customize > Connectors**, find Fleet Tools, and select **Connect**.  (Owner, December 24, 2026:  the connector is named Fleet Tools.  To rename an
+   existing one, delete it and add it again, then restart the sessions that were open.)
    Team and Enterprise members use the connector their owner added in step 2.
    Complete Claude's sign-in from the same browser.  The consent page must name
    CLAUDE and claude.ai.
