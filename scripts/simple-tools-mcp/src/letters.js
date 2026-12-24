@@ -9,6 +9,7 @@
 // Pure module:  no fetch of its own (the ListenerClient signs and sends), so `node --test` loads it.
 
 import LETTERS_JSON from "../../simple_tools/mcp/letter-tools.json" with { type: "json" };
+import { z } from "zod";
 import { ToolError, clean, okResult, scanSecret } from "./contract.js";
 
 export const LETTERS_TOOLS = Object.freeze(LETTERS_JSON.tools);
@@ -74,25 +75,44 @@ function wordsOf(text, form) {
   return typeof text === "string" ? text.replace(form, "").trim() : "";
 }
 
+/** The registry's answer to `request`, parsed before a letter is read from it.  The registry is
+ *  another service, so an answer out of shape is a precise failure and never a half answer:  no
+ *  default for an outcome, no composed stand-in for a malformed identity.  Loose, not strict:  the
+ *  op also sends its own record fields (record_id, created, placed_after), which this tool does
+ *  not read.  `identity` is absent only from a registry that predates it;  one that is sent must
+ *  be the fleet's form of the same letter and generation.  `title` carries the identity in front
+ *  of the words, so it is longer than the word limit alone. */
+const LETTER_FORM = /^[A-Z]{2}$/;
+const IDENTITY_FORM = /^[A-Z]{2}\.\d+\.[A-Z]$/;
+export const LetterAnswer = z.looseObject({
+  label: z.string().regex(LETTER_FORM),
+  generation: z.number().int().positive(),
+  outcome: z.enum(["registered", "resumed", "reopened"]),
+  identity: z.string().regex(IDENTITY_FORM).optional(),
+  title: z.string().max(LETTER_TITLE_LIMIT + 16).optional(),
+  title_display: z.string().max(200).optional(),
+});
+
 /** The registry's own answer, narrowed to what a session needs to write its header and name itself. */
 export function letterAnswer(out, session, title) {
-  if (!out || typeof out !== "object" || !/^[A-Z]{2}$/.test(String(out.label ?? "")) || !Number.isSafeInteger(out.generation) || out.generation < 1) {
-    throw new ToolError("upstream_error", "the registry's answer named no letters");
-  }
+  const parsed = LetterAnswer.safeParse(out);
+  if (!parsed.success) throw new ToolError("upstream_error", "the registry's answer named no letters");
+  const answer = parsed.data;
+  const composed = letterPrefix(answer.label, answer.generation);
+  if (answer.identity !== undefined && answer.identity !== composed) throw new ToolError("upstream_error", "the registry's answer named no letters");
   // The registry composes the fleet's form where it issued the letter (operator_registry.identity_prefix);
   // a registry from before it did is composed here, from the same three parts.
-  const prefix = typeof out.identity === "string" && /^[A-Z]{2}\.\d+\.[A-Z]$/.test(out.identity) ? out.identity : letterPrefix(out.label, out.generation);
-  const outcome = ["registered", "resumed", "reopened"].includes(out.outcome) ? out.outcome : "resumed";
-  let words = title || wordsOf(out.title, /^[A-Z]{2}\.\d+\.[A-Z]: /) || wordsOf(out.title_display, /^[A-Z]{2}: /);
+  const prefix = answer.identity ?? composed;
+  let words = title || wordsOf(answer.title, /^[A-Z]{2}\.\d+\.[A-Z]: /) || wordsOf(answer.title_display, /^[A-Z]{2}: /);
   if (words === UNTITLED) words = "";
   return {
-    outcome,
-    label: out.label,
-    generation: out.generation,
+    outcome: answer.outcome,
+    label: answer.label,
+    generation: answer.generation,
     host: LETTER_HOST,
     prefix,
     session,
-    ...(typeof out.title_display === "string" ? { title_display: clean(out.title_display, 200)[0] } : {}),
+    ...(answer.title_display !== undefined ? { title_display: clean(answer.title_display, 200)[0] } : {}),
     // The one way a claude.ai thread is named:  the owner types it.  A session cannot title itself.
     rename: words ? `/rename ${prefix}: ${words}` : `/rename ${prefix}: `,
   };
@@ -116,9 +136,15 @@ export const LETTERS_METHODS = {
     try {
       out = await client.registryCall({ method: "POST", path: LETTER_REQUEST_PATH, body: letterRequestBody(this.seat, session, title), principal: this.seat });
     } catch (error) {
-      // A 404 is a registry from before the op:  the eavesdropper on that host is not redeployed yet.
       if (error instanceof ToolError && error.code === "not_configured") {
+        // A 404 is a registry from before the op:  the eavesdropper on that host is not redeployed yet.
         throw new ToolError("not_configured", "The Operator's registry on this host does not serve `request` yet (AFC-1084): the eavesdropper there has not been redeployed. Nothing was requested. Tell the owner, and write no letters of your own.");
+      }
+      if (error instanceof ToolError && error.code === "outcome_unknown") {
+        // The client never replays a write it could not see the end of.  This op is idempotent by session
+        // identity:  the registry files one row per session and hands back that row's letter, so asking again
+        // is the reconcile and writes nothing new.
+        throw new ToolError("outcome_unknown", `${error.message}  Ask again with the same session id: the registry resumes the same row and returns the same letters.`, { extra: error.extra });
       }
       throw error;
     }
