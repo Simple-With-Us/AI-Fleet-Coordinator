@@ -185,9 +185,7 @@ def plain_at_seat(visible: str, seat: str) -> bool:
 
 
 _THREAD_LETTER_RE = re.compile(r"\s*:\s*([A-Za-z0-9]+)")
-_THREAD_GEN_RE = re.compile(
-    r"\s*:\s*[A-Za-z0-9]+[.-]([1-9][0-9]*)(?:[.-][A-Za-z])?(?![A-Za-z0-9])"
-)
+_THREAD_GEN_RE = re.compile(r"\s*:\s*[A-Za-z0-9]+[.-]([1-9][0-9]*)(?:[.-][A-Za-z])?(?![A-Za-z0-9])")
 MAX_LETTER_LENGTH = 8
 _LEGACY_ARROW_RE = re.compile(r"(?:\u2192|->)([^\]]*)\]")
 #: Seats that never get a reply wake:  the deterministic service seats (the Operator).  A service seat is
