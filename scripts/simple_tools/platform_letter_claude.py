@@ -662,8 +662,9 @@ def _runs_here(home: str, sid: str) -> bool:
 
 def _remote_control_chat(env: Mapping[str, str], sid: str) -> bool:
     """A person drives this chat through Remote Control, from the Claude app on a phone or on the web:  a live process
-    on this host holds a session record (`~/.claude/sessions/<pid>.json`) with this session id, `kind` "interactive"
-    and a bridge session.  Such a chat's process says CLAUDE_CODE_ENTRYPOINT `sdk-cli`, as a `claude -p` run does, and
+    on this host holds a session record (`~/.claude/sessions/<pid>.json`) with this session id and a bridge session,
+    and every live record of that id has `kind` "interactive", as `claude_wake` asks too:  a headless resume of the
+    chat shares its id, and a hook is told the session, not the process.  Such a chat's process says CLAUDE_CODE_ENTRYPOINT `sdk-cli`, as a `claude -p` run does, and
     a run started inside the chat inherits its environment, so the record is what tells them apart (AFC-1086).  A
     record that is not written yet is no answer now:  the chat's next prompt asks again.  Any doubt is False."""
     sid = _session_id(sid)
@@ -673,14 +674,16 @@ def _remote_control_chat(env: Mapping[str, str], sid: str) -> bool:
 
     try:
         records, _complete = CW.session_files(env)
-        return any(
-            record.get("sessionId") == sid
-            and record.get("kind") == "interactive"
-            and bool(record.get("bridgeSessionId"))
+        live = [
+            record
+            for record in records
+            if record.get("sessionId") == sid
             and type(record.get("pid")) is int
             and record["pid"] > 0
             and CW._alive(record["pid"], record.get("procStart"))
-            for record in records
+        ]
+        return all(record.get("kind") == "interactive" for record in live) and any(
+            record.get("bridgeSessionId") for record in live
         )
     except Exception:  # noqa: BLE001 - Claude Code's private file;  a surprise registers nothing
         return False

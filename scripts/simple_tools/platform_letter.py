@@ -4462,7 +4462,10 @@ def _asked_location(spec: PlatformSpec, env: Mapping[str, str], platform: str) -
     command lines name the location as a flag;  the chat's own shell has no such flag (AFC-1086)."""
     old = ""
     if not _text(env.get(ENV_LOCATION)):
-        old = _text(env.get(spec.retired_env.get("--location", "")))
+        candidate = _text(env.get(spec.retired_env.get("--location", "")))
+        # A stale value is ignored, as the legacy metadata path ignores it.
+        if candidate.lower() in LOCATIONS:
+            old = candidate
     return location(env, platform, old)
 
 

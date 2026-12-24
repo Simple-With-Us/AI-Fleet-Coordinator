@@ -1974,6 +1974,19 @@ class RemoteControlChatTests(HookBase):
         self.assertEqual(self.kind("r-0001", SIMPLE_TOOLS_ATTACH="0"), "headless")
         self.assertEqual(self.kind("r-0001", GROK_SESSION_ID="g-0001"), "headless")
 
+    def test_a_headless_resume_sharing_the_chats_id_is_not_taken_for_the_chat(self) -> None:
+        other = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE)
+        self.addCleanup(other.communicate)
+        self.session_record("r-0001")
+        self.assertEqual(self.kind("r-0001"), "chat")
+        self.session_record("r-0001", pid=other.pid, kind="print", bridge=None)
+        self.assertEqual(self.kind("r-0001"), "headless")
+
+    def test_a_stale_retired_location_is_ignored_when_asking_by_hand(self) -> None:
+        env = self.env(CLAUDE_LETTER_LOCATION="laptop")
+        self.assertEqual(PL._asked_location(PC.SPEC, env, "darwin"), "mac")
+        self.assertIsNone(PL._asked_location(PC.SPEC, env, "linux"))
+
     def test_a_record_left_by_a_process_that_ended_is_no_chat(self) -> None:
         done = subprocess.Popen([sys.executable, "-c", ""])
         done.wait()
