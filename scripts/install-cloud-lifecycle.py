@@ -16,6 +16,7 @@ stops the install before anything is written, naming the bad field.
 from __future__ import annotations
 
 import argparse
+import errno
 import json
 import os
 import sys
@@ -28,6 +29,8 @@ FILES = ("cloud_session.py", "rules.md")
 BEGIN = "<!-- fleet-cloud:begin -->"
 END = "<!-- fleet-cloud:end -->"
 EVENTS = {"SessionStart": "session-start", "UserPromptSubmit": "prompt", "Stop": "stop"}
+# What a file system answers when it cannot fsync a folder at all.
+FOLDER_FSYNC_UNSUPPORTED = frozenset((errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP))
 
 
 def looks_like_cloud(
@@ -126,6 +129,9 @@ def replace_file(path: Path, text: str) -> None:
         directory = os.open(path.parent, os.O_RDONLY)
         try:
             os.fsync(directory)
+        except OSError as error:
+            if error.errno not in FOLDER_FSYNC_UNSUPPORTED:
+                raise
         finally:
             os.close(directory)
     finally:

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import importlib.util
 import io
 import json
 import os
+import stat
 import sys
 import tempfile
 import threading
@@ -130,6 +132,36 @@ class HookTests(Base):
         (root / f"session-session_abc123.{os.getpid()}.tmp").symlink_to(victim)
         self.assertIsNotNone(self.run_hook("prompt", {"prompt": "a"}))
         self.assertEqual(victim.read_text(encoding="utf-8"), "keep")
+
+    def test_a_link_at_the_state_name_is_replaced_not_written_through(self):
+        root = hook.state_dir(self.env)
+        root.mkdir(parents=True)
+        victim = self.home / "victim"
+        victim.write_text("keep", encoding="utf-8")
+        state = root / "session-session_abc123.json"
+        state.symlink_to(victim)
+        self.assertIsNotNone(self.run_hook("prompt", {"prompt": "a"}))
+        self.assertEqual(victim.read_text(encoding="utf-8"), "keep")
+        self.assertFalse(state.is_symlink())
+
+    def test_only_an_unsupported_folder_flush_is_overlooked(self):
+        real = os.fsync
+
+        def failing(code: int):
+            def fsync(fd: int):
+                if stat.S_ISDIR(os.fstat(fd).st_mode):
+                    raise OSError(code, os.strerror(code))
+                real(fd)
+
+            return mock.patch.object(os, "fsync", fsync)
+
+        with failing(errno.EINVAL):
+            self.assertIsNotNone(self.run_hook("prompt", {"prompt": "a"}))
+            installer.install(self.home)
+        with failing(errno.EIO):
+            self.assertIsNone(self.run_hook("prompt", {"prompt": "b"}))
+            with self.assertRaises(OSError):
+                installer.install(self.home)
 
     def test_a_symlinked_lock_file_is_not_followed(self):
         root = hook.state_dir(self.env)

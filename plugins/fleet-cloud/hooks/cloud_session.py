@@ -18,6 +18,7 @@ nothing, and one batch of work is asked for its close-out once.
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -31,6 +32,8 @@ DEDUPE_SECONDS = 20
 LETTER_ASK_SECONDS = 600
 RULES_MARKER = "<!-- fleet-cloud:begin -->"
 SAFE_KEY = re.compile(r"[A-Za-z0-9_-]{1,128}")
+# What a file system answers when it cannot fsync a folder at all.
+FOLDER_FSYNC_UNSUPPORTED = frozenset((errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP))
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 # Relay writes:  the hosted connector's gr_* names and GR-MCP's plain stdio names.
@@ -101,6 +104,9 @@ def write_state(path: Path, data: dict) -> None:
     folder = os.open(path.parent, os.O_RDONLY)
     try:
         os.fsync(folder)
+    except OSError as error:
+        if error.errno not in FOLDER_FSYNC_UNSUPPORTED:
+            raise
     finally:
         os.close(folder)
 
