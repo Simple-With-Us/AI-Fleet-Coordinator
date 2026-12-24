@@ -668,26 +668,41 @@ class RegistryService:
             return _error(403, "issuer_refused", "only a seat asks; the Operator registers")
         identity = _identity(payload)
         if identity["verified_host"] != REQUEST_HOST:
-            return _error(400, "request_cloud_only", "a seat may ask only for a session at %s" % REQUEST_HOST)
+            return _error(400, "request_cloud_only", f"a seat may ask only for a session at {REQUEST_HOST}")
+        # A seat asks only for a platform the fleet's table files under it (AFC-772).  A host's register still
+        # issues while the table cannot be read, and for a platform the table does not name.  A seat's own ask
+        # does not, so no request opens a platform namespace of its own.
+        try:
+            owners = I.platform_seats(identity["platform"])
+        except I.SeatRegistryError:
+            return _error(503, "unavailable", "the platform's seats cannot be read")
+        if owners is None:
+            return _error(400, "platform_unknown", "a seat may ask only for a platform fleet-apps.json names")
+        if not owners.allows(principal):
+            return 400, OR.SeatPlatformMismatch(identity["platform"], principal, owners.expected).answer()
         title = " ".join(str(payload.get("title") or "").split())[:REQUEST_TITLE_LIMIT].strip()
         fields = {
             "platform": identity["platform"],
             "verified_host": REQUEST_HOST,
             "profile_scope": identity["profile_scope"],
-            "native_session_id": identity["native_session_id"],
+            # One cloud session has two spellings of its id;  the registry keeps one, so it keeps one row.
+            "native_session_id": OR.cloud_session_id(identity["platform"], identity["native_session_id"]),
         }
         # A session lettered on the Mac or the server keeps that letter:  a request never moves it to cloud.
-        # Only a live letter counts, as the registry reads it;  register answers a missing store with its own 503.
-        try:
-            live = OR.registrations_for_native_id(self.db_path, identity["platform"], identity["native_session_id"])
-        except OR.RegistryUnavailable:
-            live = []
+        # Both spellings of its id are read, since a host's hook files the one the platform handed it.  Only a
+        # live letter counts, as the registry reads it;  register answers a missing store with its own 503.
+        live: list[dict[str, Any]] = []
+        for spelling in OR.cloud_session_spellings(identity["platform"], identity["native_session_id"]):
+            try:
+                live.extend(OR.registrations_for_native_id(self.db_path, identity["platform"], spelling))
+            except OR.RegistryUnavailable:
+                pass
         other_hosts = sorted({str(row["verified_host"]) for row in live if row.get("verified_host") != REQUEST_HOST})
         if other_hosts:
             return _error(
                 409,
                 "request_lettered_elsewhere",
-                "that session already holds a letter at %s; a request is for cloud only" % ", ".join(other_hosts),
+                f"that session already holds a letter at {', '.join(other_hosts)}; a request is for cloud only",
             )
         out = self.operator_register(
             **fields,
@@ -715,13 +730,23 @@ class RegistryService:
                 "previous": previous,
                 "outcome": "reopened",
             }
-        if out.get("outcome") in ("resumed", "reopened"):
+        outcome = str(out.get("outcome") or "")
+        if outcome not in ("registered", "resumed", "reopened"):
+            # A live row of this identity under another of the platform's seats (an app with several):  the
+            # registry left it where it is, and so does this.
+            return 409, {"error": outcome, "code": "seat_mismatch"}
+        if outcome in ("resumed", "reopened"):
             # register keeps an existing record's old title:  the request's own words are set here, and a
             # request without words answers with the title the session already has.
             # The wake capability is named so the call is a valid update even without words.
             out["title_display"] = OR.update_session(
                 self.db_path, **fields, title=title or None, wake_capability=OR.WAKE_NONE
             ).get("title_display")
+        # The fleet's form of the answer, composed here where the letter was issued:  "PP.2.C" and
+        # "PP.2.C: Words".  `title_display` stays the registry's older "PP: Words" for the callers that read it.
+        shown = str(out.get("title_display") or "")
+        out["identity"] = OR.identity_prefix(out["label"], out.get("generation"), REQUEST_HOST)
+        out["title"] = OR.identity_title(out["label"], out.get("generation"), REQUEST_HOST, re.sub(r"^[A-Z]{2}: ", "", shown, count=1))
         return 200, out
 
     def _op_bind_pr(self, principal: str, payload: Mapping[str, Any]) -> Answer:

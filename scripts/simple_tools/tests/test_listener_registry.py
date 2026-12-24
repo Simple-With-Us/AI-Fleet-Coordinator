@@ -1333,6 +1333,8 @@ class OneWriterGuardTest(unittest.TestCase):
 
 
 SID_CLOUD = "cse_01CloudSession0000000001"
+#: The same cloud session in the form the registry keeps it:  the transcript link's spelling.
+SID_KEPT = "session_01CloudSession0000000001"
 
 
 class RequestOpTest(unittest.TestCase):
@@ -1397,10 +1399,13 @@ class RequestOpTest(unittest.TestCase):
         self.assertEqual((status, answer["label"], answer["generation"]), (200, "AA", 1), answer)
         self.assertEqual((answer["outcome"], answer["created"]), ("registered", True))
         self.assertEqual(answer["title_display"], "AA: Fix the login")
+        # The fleet's form, composed where the letter was issued:  the whole identity, then its words.
+        self.assertEqual((answer["identity"], answer["title"]), ("AA.1.C", "AA.1.C: Fix the login"))
         [row] = self.rows("SELECT * FROM sessions")
+        # The id arrives as cse_... and is kept in the one form the registry files a cloud session under.
         self.assertEqual(
             (row["seat"], row["platform"], row["verified_host"], row["native_session_id"]),
-            ("CLAUDE", "claude", "cloud", SID_CLOUD),
+            ("CLAUDE", "claude", "cloud", SID_KEPT),
         )
         # No router delivers into a vendor's cloud, whatever the platform's own adapter supports.
         self.assertEqual(row["wake_capability"], OR.WAKE_NONE)
@@ -1459,11 +1464,49 @@ class RequestOpTest(unittest.TestCase):
         [seen] = self.rows("SELECT last_seen_at FROM sessions")
         self.assertGreater(seen["last_seen_at"], before["last_seen_at"])
 
+    def test_the_two_spellings_of_one_cloud_id_are_one_row(self) -> None:
+        self.create_store()
+        first = self.ask()[1]
+        # The transcript link's spelling of the same session:  no second letter, the same row resumes.
+        status, again = self.ask(sid=SID_KEPT, title="Second words")
+        self.assertEqual(status, 200, again)
+        self.assertEqual((again["outcome"], again["label"], again["generation"]), ("resumed", first["label"], first["generation"]))
+        self.assertEqual((again["identity"], again["title"]), ("AA.1.C", "AA.1.C: Second words"))
+        [row] = self.rows("SELECT native_session_id FROM sessions")
+        self.assertEqual(row["native_session_id"], SID_KEPT)
+        # A platform the id table does not name keeps the id exactly as it arrived.
+        status, other = self.ask("MM", platform="minimax", sid="cse_01MiniMax000000000001")
+        self.assertEqual(status, 200, other)
+        [row] = self.rows("SELECT native_session_id FROM sessions WHERE platform = 'minimax'")
+        self.assertEqual(row["native_session_id"], "cse_01MiniMax000000000001")
+
+    def test_a_session_with_no_words_yet_is_named_by_its_identity(self) -> None:
+        self.create_store()
+        status, answer = self.ask()
+        self.assertEqual(status, 200, answer)
+        self.assertEqual((answer["identity"], answer["title"]), ("AA.1.C", "AA.1.C: New Chat"))
+
+    def test_a_platform_the_table_does_not_name_is_refused(self) -> None:
+        self.create_store()
+        # A host's register may open a platform namespace;  a seat's own ask may not.
+        status, answer = self.ask(platform="no-such-platform")
+        self.assertEqual((status, answer["error"]), (400, "platform_unknown"))
+        self.assertEqual(self.rows("SELECT * FROM sessions"), [])
+
+    def test_an_unreadable_seat_table_refuses_the_request(self) -> None:
+        self.create_store()
+        with mock.patch.object(RG.I, "load_seat_registry", side_effect=RG.I.SeatRegistryError("fleet-apps.json cannot be read")):
+            status, answer = self.ask()
+        self.assertEqual(status, 503, answer)
+        self.assertEqual(answer["error"], "unavailable")
+        self.assertEqual(self.rows("SELECT * FROM sessions"), [])
+
     def test_a_closed_session_comes_back_with_its_own_pair_and_generation(self) -> None:
         self.create_store()
         first = self.ask()[1]
+        # Another op on the row names it in the form the registry keeps.
         self.assertEqual(
-            self.call("OPERATOR", "close", {"platform": "claude", "location": "cloud", "scope": "default", "session_id": SID_CLOUD})[0],
+            self.call("OPERATOR", "close", {"platform": "claude", "location": "cloud", "scope": "default", "session_id": SID_KEPT})[0],
             200,
         )
         # Another cloud chat has taken every pair since:  the closed one still keeps its own identity (AFC-1018).
@@ -1472,8 +1515,8 @@ class RequestOpTest(unittest.TestCase):
         status, back = self.ask(title="Back again")
         self.assertEqual(status, 200, back)
         self.assertEqual((back["outcome"], back["label"], back["generation"]), ("reopened", first["label"], first["generation"]))
-        self.assertEqual(back["title_display"], "%s: Back again" % first["label"])
-        [row] = self.rows("SELECT state, closed_at, title FROM sessions WHERE native_session_id = ?", SID_CLOUD)
+        self.assertEqual((back["title_display"], back["title"]), ("%s: Back again" % first["label"], "%s.1.C: Back again" % first["label"]))
+        [row] = self.rows("SELECT state, closed_at, title FROM sessions WHERE native_session_id = ?", SID_KEPT)
         self.assertEqual((row["state"], row["closed_at"]), ("active", None))
         events = [row["event"] for row in self.rows("SELECT event FROM events WHERE session_record_id = ? ORDER BY recorded_at", first["record_id"])]
         self.assertIn("reopen", events)
@@ -1503,6 +1546,8 @@ class RequestOpTest(unittest.TestCase):
         self.assertEqual(status, 200, first)
         status, answer = self.ask()
         self.assertEqual((status, answer["error"]), (409, "request_lettered_elsewhere"))
+        # Under either spelling of the same session's id.
+        self.assertEqual(self.ask(sid=SID_KEPT)[1]["error"], "request_lettered_elsewhere")
         self.assertEqual([row["verified_host"] for row in self.rows("SELECT verified_host FROM sessions")], ["mac"])
 
     def test_no_store_is_503_and_no_file_is_made(self) -> None:
