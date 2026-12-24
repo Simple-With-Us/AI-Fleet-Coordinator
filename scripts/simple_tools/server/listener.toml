@@ -210,6 +210,11 @@ creds = "env"                     # ZULIP_AG_EMAIL, ZULIP_AG_API_KEY
 wake = "http"
 routine = { url_env = "AG_ROUTINE_URL", key_env = "WAKE_ROUTER_KEY", method = "POST", auth = "bearer", header = "Authorization", timeout_seconds = 15 }
 
+# CURSOR cutover guard (AFC-1022):  do not apply this block live until
+# CURSOR_ROUTINE_URL is provisioned in Infisical prod:/zulip and an end-to-end
+# wake has been verified;  the loader omits a wake = "http" seat whose routine
+# URL is missing, so applying it earlier would drop the seat's capture and wake
+# route.  The PR body records the same rollout step.
 [seat.CURSOR]
 instance = "server"
 creds = "env"                     # ZULIP_CURSOR_EMAIL, ZULIP_CURSOR_API_KEY
@@ -255,6 +260,11 @@ creds = "env"                     # ZULIP_MC_EMAIL, ZULIP_MC_API_KEY
 wake = "http"
 routine = { url_env = "MC_ROUTINE_URL", key_env = "WAKE_ROUTER_KEY", method = "POST", auth = "bearer", header = "Authorization", timeout_seconds = 15 }
 
+# OPENCODE cutover guard (AFC-1022):  do not apply this block live until
+# OPENCODE_ROUTINE_URL is provisioned in Infisical prod:/zulip and an
+# end-to-end wake has been verified;  the loader omits a wake = "http" seat
+# whose routine URL is missing, so applying it earlier would drop the seat's
+# capture and wake route.  The PR body records the same rollout step.
 [seat.OPENCODE]
 instance = "server"
 creds = "env"                     # ZULIP_OPENCODE_EMAIL, ZULIP_OPENCODE_API_KEY

@@ -38,12 +38,12 @@ NEVER_RAN: frozenset[str] = frozenset(
         "bad-request",
         "unknown-host",
         "agent-unavailable",
-        "missing-api-key",
+        "missing-CURSOR_API_KEY",
         WR.RELEASED,
     }
 )
 TARGET_INELIGIBLE: frozenset[str] = frozenset({"agent-unavailable"})
-HOST_CODES: frozenset[str] = frozenset({"missing-api-key"})
+HOST_CODES: frozenset[str] = frozenset({"missing-CURSOR_API_KEY"})
 OCCUPIED: frozenset[str] = frozenset({"agent-busy"})
 PARKED: frozenset[str] = frozenset()
 
@@ -126,8 +126,18 @@ def _deliver_one(
     if target.host not in CLOUD_HOSTS:
         return WR.Delivery("refused", ROUTE, code="unknown-host")
     if not _api_key_present(transport):
-        return WR.Delivery("failed", ROUTE, code="missing-api-key")
+        return WR.Delivery("failed", ROUTE, code="missing-CURSOR_API_KEY")
     binding = _binding(target.session_id)
+    preflight = getattr(transport, "preflight", None)
+    if callable(preflight):
+        try:
+            readiness = preflight(binding)
+        except Exception:  # noqa: BLE001 - preflight could not say; the send decides
+            readiness = None
+        if readiness == "unsupported":
+            return WR.Delivery("refused", ROUTE, code="agent-unavailable")
+        if readiness == "busy":
+            return WR.Delivery("busy", ROUTE, code="agent-busy")
     text = wake_text(wake)
     try:
         outcome = transport.send(binding, text)
@@ -138,7 +148,11 @@ def _deliver_one(
     if outcome == "deferred":
         return WR.Delivery("busy", ROUTE, code="agent-busy")
     if outcome == "failed":
-        return WR.Delivery("refused", ROUTE, code="agent-unavailable")
+        # `send()` returns "failed" for a preflight-unavailable agent and for any
+        # 4xx API refusal alike.  The preflight above already mapped the genuinely
+        # ineligible case to `agent-unavailable`, so a "failed" here is an API
+        # refusal:  a retryable failure, never a TARGET_INELIGIBLE skip.
+        return WR.Delivery("failed", ROUTE, code="cursor-send-unknown")
     return WR.Delivery("unknown", ROUTE, code="cursor-send-unknown")
 
 
@@ -156,8 +170,12 @@ def router_platform(
         _ = host
         return _deliver_one(target, wake, client)
 
-    def exclude(_targets: list[WR.Target], _host: str = "") -> set[str]:
-        return set()
+    def exclude(targets: list[WR.Target], _host: str = "") -> set[str]:
+        # The `cursor` letter namespace also holds local Cursor chats
+        # (operator_registry folds cursor-cloud and cursor-local into it), and
+        # this transport can only serve cloud hosts:  exclude every other
+        # target so the pick never lands on a chat delivery would refuse.
+        return {t.session_id for t in targets if t.host not in CLOUD_HOSTS}
 
     return WR.Platform(
         seat=SEAT,
@@ -210,21 +228,58 @@ def _target_from(data: object) -> WR.Target:
 
 
 def _wake_from(data: Mapping[str, Any]) -> WR.Wake:
-    if not WR.WAKE_ID_RE.fullmatch(str(data.get("wake_id") or "")):
-        raise ValueError("wake id")
+    if not isinstance(data, Mapping):
+        raise ValueError("wake")
+    wake_id = data.get("wake_id")
+    if not isinstance(wake_id, str) or not WR.WAKE_ID_RE.fullmatch(wake_id):
+        raise ValueError("wake.wake_id")
+    message_id = data.get("message_id", 0)
+    if type(message_id) is not int or message_id < 0:
+        raise ValueError("wake.message_id")
+    dm = data.get("dm", False)
+    if type(dm) is not bool:
+        raise ValueError("wake.dm")
+    limits = {
+        "channel": 500,
+        "topic": 500,
+        "sender": 500,
+        "zulip_link": 500,
+        "letter": 2,
+        "picked": 80,
+        "reason": 80,
+        "link_note": 500,
+    }
+    allowed = (
+        set(limits)
+        | {"wake_id", "message_id", "dm"}
+        | set(getattr(WR.Wake, "__dataclass_fields__", {}))
+    )
+    unknown = set(data) - allowed
+    if unknown:
+        raise ValueError(f"wake.{next(iter(sorted(unknown, key=str)))}")
+    text: dict[str, str] = {}
+    for name, limit in limits.items():
+        value = data.get(name, "")
+        if not isinstance(value, str):
+            raise ValueError(f"wake.{name}")
+        if len(value) > limit:
+            raise ValueError(f"wake.{name}")
+        text[name] = value
+    if text["link_note"] and not WR.link_note_ok(text["link_note"]):
+        raise ValueError("wake.link_note")
     return WR.Wake(
-        wake_id=str(data["wake_id"]),
+        wake_id=wake_id,
         seat=SEAT,
-        message_id=data["message_id"] if type(data.get("message_id")) is int else 0,
-        channel=WR.clean(data.get("channel")),
-        topic=WR.clean(data.get("topic")),
-        zulip_link=WR.clean(data.get("zulip_link"), 500),
-        sender=WR.clean(data.get("sender")),
-        dm=data.get("dm") is True,
-        letter=str(data.get("letter") or ""),
-        picked=_short(data.get("picked")),
-        reason=_short(data.get("reason")),
-        link_note=note if WR.link_note_ok(note := data.get("link_note")) else "",
+        message_id=message_id,
+        channel=WR.clean(text["channel"]),
+        topic=WR.clean(text["topic"]),
+        zulip_link=WR.clean(text["zulip_link"], 500),
+        sender=WR.clean(text["sender"]),
+        dm=dm,
+        letter=text["letter"],
+        picked=_short(text["picked"]),
+        reason=_short(text["reason"]),
+        link_note=text["link_note"],
         **WR.wire_alert_fields(data),
     )
 

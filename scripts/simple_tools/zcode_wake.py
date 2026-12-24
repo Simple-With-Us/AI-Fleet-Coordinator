@@ -486,7 +486,10 @@ def _pid_is_live_zcode(pid: int) -> bool:
         return False
     proc = Path("/proc") / str(pid)
     if not proc.is_dir():
-        return True
+        # No /proc to verify the process with (macOS, a restricted mount):  an
+        # unverifiable PID is not a live ZCode process, exactly as
+        # `_resume_process_active` treats a missing /proc.
+        return False
     try:
         stat_text = (proc / "stat").read_text(encoding="utf-8", errors="replace")
         rparen = stat_text.rfind(")")

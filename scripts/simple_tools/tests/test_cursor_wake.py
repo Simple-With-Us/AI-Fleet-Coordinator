@@ -59,7 +59,7 @@ class CursorWakeTests(unittest.TestCase):
         cases = (
             ("accepted", "sent", "confirmed", ""),
             ("deferred", "busy", "unknown", "agent-busy"),
-            ("failed", "refused", "unknown", "agent-unavailable"),
+            ("failed", "failed", "unknown", "cursor-send-unknown"),
             ("unknown", "unknown", "unknown", "cursor-send-unknown"),
         )
         for raw, outcome, ack, code in cases:
@@ -84,7 +84,7 @@ class CursorWakeTests(unittest.TestCase):
         no_key = FakeTransport(api_key="")
         plat2 = CUR.router_platform({}, {}, transport=no_key)
         d = plat2.deliver(self.target(), self.wake(), "server")
-        self.assertEqual((d.outcome, d.code), ("failed", "missing-api-key"))
+        self.assertEqual((d.outcome, d.code), ("failed", "missing-CURSOR_API_KEY"))
         self.assertEqual(no_key.calls, [])
 
     def test_recheck_sends_generation(self) -> None:
@@ -130,6 +130,32 @@ class CursorWakeTests(unittest.TestCase):
             answer = CUR.deliver_request(req, env={"OPERATOR_REGISTRY_URL": "https://r", "WAKE_ROUTER_KEY": "k"}, transport=transport)
         self.assertEqual((answer["wake_id"], answer["session_id"], answer["generation"]), ("w-cur-2", SID, 2))
         self.assertEqual(answer["delivery"]["outcome"], "sent")
+
+    def test_preflight_unsupported_is_agent_unavailable(self) -> None:
+        transport = FakeTransport(outcome="accepted")
+        transport.preflight = lambda _binding: "unsupported"  # type: ignore[attr-defined]
+        plat = CUR.router_platform({}, {}, transport=transport)
+        d = plat.deliver(self.target(), self.wake(), "server")
+        self.assertEqual((d.outcome, d.code), ("refused", "agent-unavailable"))
+        self.assertEqual(transport.calls, [])
+
+    def test_exclude_drops_non_cloud_targets(self) -> None:
+        plat = CUR.router_platform({}, {}, transport=FakeTransport())
+        targets = [self.target(), self.target(session_id="bc-local1", host="server"), self.target(session_id="bc-cloud1", host="cursor-cloud")]
+        self.assertEqual(plat.exclude(targets, "server"), {"bc-local1"})
+
+    def test_wake_from_rejects_malformed_fields(self) -> None:
+        good = {"wake_id": "w-cur-9", "message_id": 7, "dm": True, "letter": "AA"}
+        self.assertEqual(CUR._wake_from(good).message_id, 7)
+        for bad in (
+            {"wake_id": 9},
+            {"wake_id": "w-cur-9", "message_id": "7"},
+            {"wake_id": "w-cur-9", "dm": "yes"},
+            {"wake_id": "w-cur-9", "letter": 3},
+            {"wake_id": "w-cur-9", "bogus": 1},
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                CUR._wake_from(bad)
 
 
 if __name__ == "__main__":
