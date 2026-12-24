@@ -215,6 +215,10 @@ class ListenerReadApiTests(Harness):
         self.assertEqual(caught.exception.code, 405)
 
     def test_a_ninth_connection_is_told_to_try_again(self) -> None:
+        # A slow runner must not let the idle callers time out and free their slots mid-test.
+        patch = mock.patch.object(API, "REQUEST_TIMEOUT_SECONDS", 60.0)
+        patch.start()
+        self.addCleanup(patch.stop)
         api = API.ListenerReadApi("127.0.0.1", 0, self.root, {"CLAUDE": KEY})
         api.start()
         self.addCleanup(api.close)

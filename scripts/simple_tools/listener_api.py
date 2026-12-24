@@ -238,7 +238,6 @@ class ListenerReadApi:
                 if not self._busy_slots.acquire(blocking=False):
                     request.close()
                     return
-                owner.log("listener-api-busy")
                 # Off the accept thread:  a slow caller must not hold up the next connection.
                 try:
                     threading.Thread(target=self._say_busy, args=(request,), daemon=True).start()
@@ -247,10 +246,14 @@ class ListenerReadApi:
                     request.close()
 
             def _say_busy(self, request):
+                # The log is written here, where a failure to write it cannot keep the slot.
                 try:
-                    answer_busy(request)
+                    owner.log("listener-api-busy")
                 finally:
-                    self._busy_slots.release()
+                    try:
+                        answer_busy(request)
+                    finally:
+                        self._busy_slots.release()
 
             def process_request_thread(self, request, client_address):
                 try:
