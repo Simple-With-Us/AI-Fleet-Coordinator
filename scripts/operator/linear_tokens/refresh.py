@@ -36,6 +36,9 @@ SEAT_SCOPES = {
     "MA": "comments:create,issues:create,read,write",
     "DUET": "read,write,app:assignable",
     "BF-TRADER": "read,write,app:assignable",
+    # The Operator's own app, minted for its Linear comment mirror (credential_renewal.py, AFC-1089).
+    # Its live token was minted read,write on 2026-12-24;  any other string would revoke it.
+    "OPERATOR": "read,write",
 }
 REQUIRED_SCOPES = frozenset({"read", "write"})
 REFRESH_MARGIN_DAYS = 10
