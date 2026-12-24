@@ -268,6 +268,21 @@ class Signins(unittest.TestCase):
         self.assertNotIn("example.test", json.dumps(rows["signin:claude-code"]))
         self.assertEqual(rows["signin:codex"]["why"], "signed_out")
 
+    def test_an_integer_flag_counts_and_a_timeout_is_a_failed_check(self):
+        def one(argv):
+            if argv[0] == "claude":
+                return SimpleNamespace(returncode=0, stdout=json.dumps({"loggedIn": 1}), stderr="")
+            raise FileNotFoundError(argv[0])
+
+        self.assertEqual(C.watch_signins(NOW, one)[0]["status"], "ok")
+
+        def stuck(argv):
+            return SimpleNamespace(returncode=124, stdout="", stderr="TimeoutExpired")
+
+        rows = {r["credential"]: r for r in C.watch_signins(NOW, stuck)}
+        self.assertEqual(rows["signin:claude-code"]["why"], "check_failed")
+        self.assertEqual(rows["signin:codex"]["why"], "check_failed")
+
     def test_missing_commands_add_no_rows(self):
         self.assertEqual(C.watch_signins(NOW, no_signins), [])
 
@@ -289,6 +304,7 @@ class Registry(unittest.TestCase):
             ["old-ro", "dddddddd-4", "2026-12-01T08:00:00Z", "active (two-hour grant)"],
             ["here-ro", "eeeeeeee-5", "2027-01-16T08:00:00Z", "active"],
             ["hour-ro", "ffffffff-6", "2027-01-15T09:00:00Z", "active (one-hour grant)"],
+            ["blank-ro", "99999999-7", "", "active"],
         ]
         out = {r["credential"]: r for r in C.watch_registry(rows, {"here-ro"}, NOW)}
         self.assertEqual(
@@ -297,8 +313,10 @@ class Registry(unittest.TestCase):
                 "registry-token:mac-ro:aaaaaaaa",
                 "registry-token:old-ro:dddddddd",
                 "registry-token:hour-ro:ffffffff",
+                "registry-token:blank-ro:99999999",
             },
         )
+        self.assertEqual(out["registry-token:blank-ro:99999999"]["why"], "unreadable_expiry")
         self.assertEqual(out["registry-token:hour-ro:ffffffff"]["status"], "warning")
         self.assertEqual(out["registry-token:mac-ro:aaaaaaaa"]["status"], "failed")
         self.assertEqual(out["registry-token:old-ro:dddddddd"]["why"], "stale_registry")
@@ -326,6 +344,23 @@ class Main(unittest.TestCase):
             doc = json.loads(status.read_text())
             self.assertEqual(doc["rows"][0]["status"], "failed")
             self.assertEqual(status.stat().st_mode & 0o777, 0o600)
+
+    def test_an_unreadable_sidecar_folder_still_writes_the_status(self):
+        with tempfile.TemporaryDirectory() as d:
+            status = Path(d) / "s.json"
+            blocked = Path(d) / "sidecars"
+            blocked.mkdir(mode=0o000)
+            try:
+                C.main(
+                    ["--status", str(status), "--sidecars", str(blocked), "--no-reload"],
+                    token_reader=lambda: "",
+                    run=no_signins,
+                    registry=list,
+                    now=NOW,
+                )
+            finally:
+                blocked.chmod(0o700)
+            self.assertTrue(status.exists())
 
     def test_ok_run(self):
         with tempfile.TemporaryDirectory() as d:

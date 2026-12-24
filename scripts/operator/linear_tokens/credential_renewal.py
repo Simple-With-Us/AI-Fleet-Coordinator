@@ -82,8 +82,13 @@ def bearer(token):
     return ".".join(parts[:3]) if len(parts) == 4 else token
 
 
+USER_AGENT = "fleet-credential-renewal"
+
+
 def default_http(method, url, body, headers):
     data = json.dumps(body).encode() if body is not None else None
+    # Every Infisical request names this job as its client (AFC-1082), whatever the caller passed.
+    headers = {**headers, "User-Agent": USER_AGENT}
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
@@ -101,7 +106,7 @@ class Vault:
         self._headers = {
             "Authorization": "Bearer " + bearer(token),
             "Content-Type": "application/json",
-            "User-Agent": "fleet-credential-renewal",
+            "User-Agent": USER_AGENT,
         }
         self._http = http
         self._query = {"workspaceId": PROJECT_ID, "environment": ENVIRONMENT, "secretPath": FOLDER}
@@ -238,7 +243,7 @@ def watch_service_tokens(sidecar_dir, now=None):
     except OSError:
         return [
             {
-                "credential": "infisical-sidecars",
+                "credential": "infisical-sidecars:folder",
                 "renewable": False,
                 "checked_at": int(now),
                 "status": "failed",
@@ -306,16 +311,31 @@ def watch_signins(now, run=None):
     A command that is not installed adds no row.  Only the fields named here are read."""
     run = default_run if run is None else run
     rows = []
+
+    def check_failed(credential):
+        return {
+            "credential": credential,
+            "renewable": False,
+            "checked_at": int(now),
+            "status": "warning",
+            "outcome": "the status check did not finish",
+            "why": "check_failed",
+        }
+
     try:
         out = run(["claude", "auth", "status"])
     except (OSError, subprocess.SubprocessError):
         out = None
-    if out is not None and out.returncode != 127:  # 127:  not installed
+    if out is not None and out.returncode == 124:  # timed out or could not run
+        rows.append(check_failed("signin:claude-code"))
+    elif out is not None and out.returncode != 127:  # 127:  not installed
         try:
             doc = json.loads(out.stdout or "")
         except ValueError:
             doc = None
-        if isinstance(doc, dict) and doc.get("loggedIn") is True:
+        logged_in = doc.get("loggedIn") if isinstance(doc, dict) else None
+        # The CLI writes a JSON boolean;  a 1 means the same, and no other value does.
+        if logged_in is True or (type(logged_in) is int and logged_in == 1):
             at = parse_time(doc.get("loginExpiresAt"))
             row = (
                 classify("signin:claude-code", at, now)
@@ -342,7 +362,9 @@ def watch_signins(now, run=None):
         out = run(["codex", "login", "status"])
     except (OSError, subprocess.SubprocessError):
         out = None
-    if out is not None and out.returncode != 127:
+    if out is not None and out.returncode == 124:
+        rows.append(check_failed("signin:codex"))
+    elif out is not None and out.returncode != 127:
         signed_in = out.returncode == 0 and "logged in" in (out.stdout + out.stderr).lower()
         rows.append(
             {
@@ -456,6 +478,17 @@ def watch_registry(rows, watched, now):
             continue
         at = parse_time(expires.strip())
         if at is None:
+            # A live grant whose expiry the registry does not state is named, not dropped.
+            out.append(
+                {
+                    "credential": f"registry-token:{name}:{ident[:8]}",
+                    "renewable": False,
+                    "checked_at": int(now),
+                    "status": "warning",
+                    "outcome": "expiry unreadable",
+                    "why": "unreadable_expiry",
+                }
+            )
             continue
         row = classify(f"registry-token:{name}:{ident[:8]}", at, now)
         if at <= now:
@@ -476,12 +509,15 @@ def watch_registry(rows, watched, now):
 
 
 def default_run(argv):
-    """Run a command;  a missing binary or a timeout is a failed run (exit 127), never an
-    exception, so one stuck `docker` call cannot stop the status from being written."""
+    """Run a command and never raise, so one stuck `docker` call cannot stop the status from being
+    written.  A missing binary is exit 127 (not installed);  a timeout or any other failure to run
+    is exit 124, so callers can tell "absent" from "the check itself failed"."""
     try:
         return subprocess.run(argv, capture_output=True, text=True, timeout=60, check=False)
-    except (OSError, subprocess.SubprocessError) as e:
+    except FileNotFoundError as e:
         return subprocess.CompletedProcess(argv, 127, "", type(e).__name__)
+    except (OSError, subprocess.SubprocessError) as e:
+        return subprocess.CompletedProcess(argv, 124, "", type(e).__name__)
 
 
 def mirror_state(run=default_run):
@@ -585,7 +621,12 @@ def main(
         }
     token = None
     sidecar_rows = watch_service_tokens(args.sidecars, now)
-    watched = {r["credential"].split(":", 1)[1] for r in sidecar_rows}
+    # Names a sidecar already covers;  only token rows count, so a folder-level row never matches.
+    watched = {
+        r["credential"].split(":", 1)[1]
+        for r in sidecar_rows
+        if r["credential"].startswith("infisical-service-token:")
+    }
     rows = [row] + sidecar_rows + watch_signins(now, run)
     if not args.no_registry:
         rows += watch_registry((registry or default_registry)(), watched, now)
