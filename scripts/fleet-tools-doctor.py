@@ -4673,7 +4673,12 @@ def sentry_monitor_coverage(env: dict[str, str]):
         names=(SENTRY_READ_NAME,),
         timeout=30,
     )
-    return coverage.read(values.get(SENTRY_READ_NAME, "").strip())
+    read_token = values.get(SENTRY_READ_NAME, "").strip()
+    if not read_token:
+        raise SentryReadUnavailable(
+            f"{SENTRY_READ_NAME} is empty or missing in {SENTRY_READ_FOLDER}"
+        )
+    return coverage.read(read_token)
 
 
 def check_sentry_alerts(
