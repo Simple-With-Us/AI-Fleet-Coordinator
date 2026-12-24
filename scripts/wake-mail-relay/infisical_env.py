@@ -46,10 +46,13 @@ loads;  an explicit renamed source wins when both are present.
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -163,12 +166,119 @@ def api_base(env: Mapping[str, str]) -> str:
     raise LoadError("INFISICAL_API_URL must be an https URL")
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None  # never re-send the token to another URL
+_TRANSPORT_CEILING = (
+    64 * 1024 * 1024
+)  # transport guard only; _request applies the exact per-call cap when reading
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect)
+class _CurlOpener:
+    """The transport behind _request:  one curl call per request.
+
+    Infisical's edge refuses Python-urllib clients \u2014 on 2026-12-23 it
+    answered them with HTTP 403 and cut their response bodies mid-read,
+    while curl and every other client tested were served \u2014 and this
+    loader's start-up verification failed closed on that refusal, leaving
+    the container unable to start.  curl is the fleet's proven route to
+    this API, and the image installs it for this loader.  The token
+    travels in a curl config the call writes to a pipe curl reads as
+    /dev/fd \u2014 never on disk and never in the process list \u2014 the
+    request body travels over the child's stdin, and curl runs with -q
+    first so no default .curlrc can re-enable redirects, weaken TLS, or
+    reroute the request.  Redirects are not followed:  a 3xx is
+    raised as an HTTP error, exactly as the previous opener's
+    no-redirect policy treated it, so the token is never re-sent
+    to another URL.  The
+    response body returns over the subprocess pipe and is held in memory
+    only, never written to a file.
+    """
+
+    def open(self, req, timeout=None):
+        headers = [
+            (key, value)
+            for key, value in req.header_items()
+            if key.lower() != "user-agent"
+        ]
+        headers.append(("User-Agent", "Fleet-OPS/infisical-env/1.0"))
+        for _key, value in headers:
+            if any(char in value for char in ('"', "\\", "\n", "\r")):
+                raise urllib.error.URLError("a header value cannot be sent")
+        config = "".join('header = "%s: %s"\n' % (key, value) for key, value in headers)
+        limit = timeout if timeout is not None else TIMEOUT_SECONDS
+        config_read = None
+        config_write = None
+        try:
+            config_read, config_write = os.pipe()
+            view = memoryview(config.encode("utf-8"))
+            while view:
+                written = os.write(config_write, view)
+                view = view[written:]
+            os.close(config_write)
+            config_write = None
+            argv = [
+                "curl",
+                "-q",
+                "--silent",
+                "--show-error",
+                "--max-time",
+                "%g" % limit,
+                "--max-filesize",
+                "%d" % _TRANSPORT_CEILING,
+                "--request",
+                req.get_method(),
+                "--write-out",
+                "\n__infisical_status__:%{http_code}",
+                "--config",
+                "/dev/fd/%d" % config_read,
+            ]
+            data = req.data
+            if data is not None:
+                argv += ["--data-binary", "@-"]
+            argv += [req.full_url]
+            try:
+                proc = subprocess.run(
+                    argv,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    timeout=limit + 5,
+                    input=data,
+                    pass_fds=(config_read,),
+                )
+            except subprocess.TimeoutExpired:
+                raise urllib.error.URLError("the curl transport timed out") from None
+            except (FileNotFoundError, PermissionError):
+                raise urllib.error.URLError("curl is not available") from None
+            except OSError:
+                raise urllib.error.URLError("the curl transport failed") from None
+            if proc.returncode == 63:
+                raise urllib.error.URLError("the response exceeds the size limit") from None
+            if proc.returncode != 0:
+                raise urllib.error.URLError("curl exited %d" % proc.returncode)
+            marker = b"\n__infisical_status__:"
+            split = proc.stdout.rfind(marker)
+            if split < 0:
+                raise urllib.error.URLError("the curl transport returned no status")
+            try:
+                status = int(proc.stdout[split + len(marker):].decode("ascii").strip())
+            except ValueError:
+                raise urllib.error.URLError("the curl transport returned no status") from None
+            if not 200 <= status < 300:
+                raise urllib.error.HTTPError(
+                    req.full_url, status, "HTTP %d" % status, {}, io.BytesIO(b"")
+                )
+            body = proc.stdout[:split]
+            if len(body) > _TRANSPORT_CEILING:
+                raise urllib.error.URLError("the response exceeds the size limit")
+            return io.BytesIO(body)
+        finally:
+            for fd in (config_write, config_read):
+                if fd is not None:
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
+
+
+_OPENER = _CurlOpener()
 
 
 def _request(
@@ -184,6 +294,7 @@ def _request(
     for attempt in range(ATTEMPTS):
         req = urllib.request.Request(url, method="GET")
         req.add_header("Accept", "application/json")
+        req.add_header("User-Agent", "Fleet-OPS/infisical-env/1.0")
         req.add_header("Authorization", "Bearer " + token)
         try:
             with opener(req, timeout=TIMEOUT_SECONDS) as resp:
