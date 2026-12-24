@@ -97,13 +97,57 @@ test("a registry refusal keeps its own code, and a missing op or a bad signature
   await refuse(clientWith(400, { error: "request_cloud_only", message: "cloud only" }).registryCall({ method: "POST", path: "/registry/v1/request", body: "{}", principal: "CLAUDE" }), "request_cloud_only");
   await refuse(clientWith(404, { error: "no_such_op" }).registryCall({ method: "POST", path: "/registry/v1/request", body: "{}", principal: "CLAUDE" }), "not_configured");
   await refuse(clientWith(401, {}).registryCall({ method: "POST", path: "/registry/v1/request", body: "{}", principal: "CLAUDE" }), "not_authorized");
-  await refuse(clientWith(503, {}).registryCall({ method: "POST", path: "/registry/v1/request", body: "{}", principal: "CLAUDE" }), "unavailable");
+  // A codeless 5xx on a read:  nothing changed, so it may be tried again.
+  await refuse(clientWith(503, {}).registryCall({ method: "GET", path: "/registry/v1/lookup", principal: "CLAUDE" }), "unavailable");
   // The key belongs to one seat:  another principal is refused before anything is sent.
   let sent = 0;
   const shy = new ListenerClient({ baseUrl: "https://operator.example", seat: "CLAUDE", key: KEY, fetch: async () => { sent += 1; return new Response("{}", { status: 200 }); } });
   await refuse(shy.registryCall({ method: "POST", path: "/registry/v1/request", body: "{}", principal: "DUET" }), "not_authorized");
   await refuse(shy.registryCall({ method: "POST", path: "/listener/v1/CLAUDE/inbox", body: "{}", principal: "CLAUDE" }), "invalid_argument");
   assert.equal(sent, 0);
+});
+
+test("a write this client cannot see the end of is outcome_unknown and never a retry; a read stays retryable", async () => {
+  const clientWith = (fetch) => new ListenerClient({ baseUrl: "https://operator.example", seat: "CLAUDE", key: KEY, fetch });
+  const post = { method: "POST", path: "/registry/v1/request", body: "{}", principal: "CLAUDE" };
+  const get = { method: "GET", path: "/registry/v1/lookup", principal: "CLAUDE" };
+  const cut = () => Object.assign(new Error("fetch failed"), { name: "TypeError" });
+  const answer = (promise) => promise.then(
+    () => assert.fail("the call answered"),
+    (error) => error,
+  );
+  // The send itself fails:  the registry may already have applied the write.
+  const thrown = await answer(clientWith(async () => { throw cut(); }).registryCall(post));
+  assert.ok(thrown instanceof ToolError && thrown.code === "outcome_unknown", thrown.code);
+  assert.equal(thrown.retryable, false);
+  assert.equal(thrown.extra.outcome, "unknown");
+  assert.match(thrown.message, /was not retried/);
+  assert.doesNotMatch(thrown.message, /fetch failed/);
+  const unreachable = await answer(clientWith(async () => { throw cut(); }).registryCall(get));
+  assert.ok(unreachable.code === "unavailable" && unreachable.retryable === true, unreachable.code);
+  // A 5xx cannot say whether a write landed, with or without the registry's own code in the body.
+  const refused = await answer(clientWith(async () => new Response("{}", { status: 503 })).registryCall(post));
+  assert.ok(refused.code === "outcome_unknown" && refused.retryable === false, refused.code);
+  assert.equal(refused.extra.status, 503);
+  const coded = await answer(clientWith(async () => new Response(JSON.stringify({ error: "unavailable", message: "seats cannot be read" }), { status: 503 })).registryCall(post));
+  assert.equal(coded.code, "outcome_unknown");
+  // A 2xx whose body is not a record:  the registry answered, so the write was applied.
+  for (const body of ["", "[]", "null", "{cut"]) {
+    const unreadable = await answer(clientWith(async () => new Response(body, { status: 200 })).registryCall(post));
+    assert.equal(unreadable.code, "outcome_unknown", body);
+  }
+  const truncated = new Response(new ReadableStream({ start: (controller) => controller.error(new Error("cut")) }), { status: 200 });
+  assert.equal((await answer(clientWith(async () => truncated).registryCall(post))).code, "outcome_unknown");
+  // The same answers to a read changed nothing, so the read may be tried again or is plainly refused.
+  for (const [body, status, code, retryable] of [["{}", 503, "unavailable", true], ["", 200, "upstream_error", false], ["{}", 413, "upstream_error", false]]) {
+    const error = await answer(clientWith(async () => new Response(body, { status })).registryCall(get));
+    assert.ok(error.code === code && error.retryable === retryable, `${status} ${body}: ${error.code}`);
+  }
+  // A refusal becomes the error's code only when the code is code-shaped.
+  await refuse(clientWith(async () => new Response(JSON.stringify({ error: "Not A Code", message: "x" }), { status: 400 })).registryCall(post), "upstream_error");
+  await refuse(clientWith(async () => new Response("<html>502</html>", { status: 502 })).registryCall(get), "unavailable");
+  // A record answers as parsed, its own fields included.
+  assert.deepEqual(await clientWith(async () => new Response(JSON.stringify(ISSUED), { status: 200 })).registryCall(post), ISSUED);
 });
 
 test("a Claude Code cloud session asks and is told its letters", async () => {
@@ -125,6 +169,29 @@ test("the letters come from the registry:  a resumed or reopened session keeps i
   assert.equal(back.outcome, "reopened");
   assert.equal(back.rename, "/rename CC.3.C: Back again");
   assert.throws(() => letterAnswer({ outcome: "registered" }, "session_abc123456", ""), (error) => error.code === "upstream_error");
+  // An answer out of shape is a precise failure:  no default outcome, no stand-in for a malformed identity, no
+  // dropped field.
+  const well = { outcome: "registered", label: "AA", generation: 1, identity: "AA.1.C", title: "AA.1.C: Fix the thing", title_display: "AA: Fix the thing" };
+  for (const bad of [
+    { ...well, outcome: "mystery" },
+    { ...well, identity: "AA.1" },
+    { ...well, identity: "AA.1.M" },
+    { ...well, generation: 0 },
+    { ...well, generation: 1.5 },
+    { ...well, label: "A" },
+    { ...well, title_display: 7 },
+    { ...well, title: "x".repeat(200) },
+    null,
+    [],
+    "AA.1.C",
+  ]) {
+    assert.throws(() => letterAnswer(bad, "session_abc123456", ""), (error) => error.code === "upstream_error", JSON.stringify(bad));
+  }
+  // The op's own record fields ride along unread, and an identity the registry did not send is composed.
+  const full = letterAnswer({ ...well, record_id: 7, created: true, placed_after: "" }, "session_abc123456", "");
+  assert.equal(full.prefix, "AA.1.C");
+  assert.equal(full.outcome, "registered");
+  assert.equal(letterAnswer({ outcome: "registered", label: "AA", generation: 1 }, "session_abc123456", "").prefix, "AA.1.C");
 });
 
 test("a registry that predates the op is named in one sentence, and its own form of the letters is used", async () => {
@@ -140,6 +207,18 @@ test("a registry that predates the op is named in one sentence, and its own form
   assert.equal(bare.rename, "/rename CC.1.C: ");
   // The request's own words win over the stored ones.
   assert.equal(letterAnswer({ outcome: "resumed", label: "BB", generation: 2, identity: "BB.2.C", title: "BB.2.C: Old words" }, "session_abc123456", "New words").rename, "/rename BB.2.C: New words");
+});
+
+test("a lost write is not replayed, and the session is told that asking again is safe", async () => {
+  const lost = context("CLAUDE", new ToolError("outcome_unknown", "the request timed out, so it may or may not have been applied.  It was not retried.", { extra: { outcome: "unknown" } }));
+  const error = await lost.run({ session: SID }).catch((error) => error);
+  assert.ok(error instanceof ToolError && error.code === "outcome_unknown");
+  assert.equal(error.retryable, false);
+  assert.equal(error.extra.outcome, "unknown");
+  assert.match(error.message, /Ask again with the same session id/);
+  // One request:  the client sent it once, and the tool added no second.
+  assert.equal(lost.calls.length, 1);
+  assert.deepEqual(lost.budget, ["write"]);
 });
 
 test("Duet and a seat with no registry key are refused, and nothing is sent", async () => {
