@@ -46,10 +46,13 @@ loads;  an explicit renamed source wins when both are present.
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -163,12 +166,95 @@ def api_base(env: Mapping[str, str]) -> str:
     raise LoadError("INFISICAL_API_URL must be an https URL")
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None  # never re-send the token to another URL
+_TRANSPORT_CEILING = 64 * 1024 * 1024  # transport guard only; _request applies the exact per-call cap when reading
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect)
+class _CurlOpener:
+    """The transport behind _request:  one curl call per request.
+
+    Infisical's edge refuses Python-urllib clients \u2014 on 2026-12-23 it
+    answered them with HTTP 403 and cut their response bodies mid-read,
+    while curl and every other client tested were served \u2014 and this
+    loader's start-up verification failed closed on that refusal, leaving
+    the container unable to start.  curl is the fleet's proven route to
+    this API.  The token travels in a config read from a pipe, never in
+    the process list, and redirects are not followed:  a 3xx is raised as
+    an HTTP error, exactly as the previous opener's no-redirect policy
+    treated it, so the token is never re-sent to another URL.
+    """
+
+    def open(self, req, timeout=None):
+        headers = req.header_items()
+        for _key, value in headers:
+            if any(char in value for char in ('"', "\\", "\n", "\r")):
+                raise urllib.error.URLError("a header value cannot be sent")
+        config = "".join(
+            'header = "%s: %s"\n' % (key, value) for key, value in headers
+        )
+        limit = timeout if timeout is not None else TIMEOUT_SECONDS
+        argv = [
+            "curl",
+            "--silent",
+            "--show-error",
+            "--max-time",
+            "%g" % limit,
+            "--request",
+            req.get_method(),
+            "--write-out",
+            "%{http_code}",
+        ]
+        pass_fds = []
+        config_read, config_write = os.pipe()
+        os.write(config_write, config.encode("utf-8"))
+        os.close(config_write)
+        pass_fds.append(config_read)
+        argv += ["--config", "/dev/fd/%d" % config_read]
+        data = req.data
+        if data is not None:
+            data_read, data_write = os.pipe()
+            os.write(data_write, data)
+            os.close(data_write)
+            pass_fds.append(data_read)
+            argv += ["--data-binary", "@/dev/fd/%d" % data_read]
+        body_file = tempfile.NamedTemporaryFile(delete=False)
+        body_path = body_file.name
+        body_file.close()
+        argv += ["--output", body_path, req.full_url]
+        try:
+            proc = subprocess.run(
+                argv,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                pass_fds=tuple(pass_fds),
+                timeout=limit + 5,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            raise urllib.error.URLError("the curl transport failed") from None
+        finally:
+            for fd in pass_fds:
+                os.close(fd)
+        try:
+            if proc.returncode != 0:
+                raise urllib.error.URLError("curl exited %d" % proc.returncode)
+            try:
+                status = int(proc.stdout.decode("ascii").strip())
+            except ValueError:
+                raise urllib.error.URLError(
+                    "the curl transport returned no status"
+                ) from None
+            if not 200 <= status < 300:
+                raise urllib.error.HTTPError(
+                    req.full_url, status, "HTTP %d" % status, None, None
+                )
+            if os.path.getsize(body_path) > _TRANSPORT_CEILING:
+                raise urllib.error.URLError("the response exceeds the size limit")
+            with open(body_path, "rb") as fh:
+                return io.BytesIO(fh.read())
+        finally:
+            os.unlink(body_path)
+
+
+_OPENER = _CurlOpener()
 
 
 def _request(
