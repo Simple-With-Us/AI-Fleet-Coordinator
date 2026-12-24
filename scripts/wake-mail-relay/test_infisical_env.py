@@ -1,8 +1,8 @@
 import http.server
 import json
 import os
-import tempfile
 import shutil
+import tempfile
 import threading
 import unittest
 import urllib.error
@@ -255,7 +255,9 @@ class CurlTransportTests(unittest.TestCase):
 
     def setUp(self):
         if shutil.which("curl") is None:
-            self.skipTest("curl is required on the test host:  it is the loader's Infisical transport")
+            self.skipTest(
+                "curl is required on the test host:  it is the loader's Infisical transport"
+            )
 
     def serve(self, routes, hits):
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -286,7 +288,9 @@ class CurlTransportTests(unittest.TestCase):
         return "http://127.0.0.1:%d" % server.server_address[1]
 
     def open_url(self, url, data=None):
-        request = urllib.request.Request(url, data=data, method="POST" if data is not None else "GET")
+        request = urllib.request.Request(
+            url, data=data, method="POST" if data is not None else "GET"
+        )
         request.add_header("Authorization", "Bearer fixture")
         return loader._OPENER.open(request, timeout=10)
 
@@ -312,7 +316,6 @@ class CurlTransportTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, 302)
         self.assertNotIn("/ok", hits)
 
-
     def test_the_transport_sends_its_explicit_user_agent(self):
         hits = []
         base = self.serve({"/ua": (200, b"", {})}, hits)
@@ -335,8 +338,8 @@ class CurlTransportTests(unittest.TestCase):
     def test_no_temp_file_carries_the_config_or_the_body(self):
         hits = []
         base = self.serve({"/ok": (200, b'{"a": 1}', {})}, hits)
-        with patch.object(
-            loader.tempfile, "NamedTemporaryFile", side_effect=AssertionError("a temp file was used")
+        with patch(
+            "tempfile.NamedTemporaryFile", side_effect=AssertionError("a temp file was used")
         ):
             self.assertEqual(self.open_url(base + "/ok", data=b"hello").read(), b'{"a": 1}')
 
