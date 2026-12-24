@@ -6929,6 +6929,9 @@ class Daemon:
                 else None
             ),
             "operator_settings_snapshot_revision": self.config.operator_settings_snapshot_revision,
+            # The wake window in force (`daemon.stale_after_minutes`), so a change to it, and that a
+            # restart kept it, can be read from the running listener instead of its file.
+            "stale_after_minutes": round(self.config.stale_after / 60, 2),
             # Which partition this listener goes by, so a tool that decides who holds a seat reads
             # this copy and not whichever one its own checkout has.
             "partition_file": self.partition_file,
