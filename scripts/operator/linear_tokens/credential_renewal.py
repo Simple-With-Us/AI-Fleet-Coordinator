@@ -13,7 +13,8 @@ It does two things, once per run:
 
 2. Watches what code cannot renew:  every Infisical service token this host holds, from the
    metadata sidecars beside the token store.  One within WARN_DAYS of its expiry is a warning, one
-   within FAIL_DAYS (or past it) a failure.
+   within FAIL_DAYS (or past it) a failure.  An expiry cannot show a revoked credential, so the
+   job also asks Infisical about its own two service tokens every run:  a rejected one is a failure.
 
 The results go to one status file.  fleet-tools-doctor reads it, and a failure becomes a FAIL row,
 which the doctor's change posting reports to the owner once, when the set of failures changes.
@@ -508,6 +509,45 @@ def watch_registry(rows, watched, now):
 # ---------------------------------------------------------------- the listener bridge
 
 
+# Infisical answers a service token's own metadata here;  a revoked, deleted or unknown token gets a
+# 4xx.  A credential's expiry alone cannot show that it was revoked, so this job asks about its own
+# two tokens every run (it never asks with another consumer's token).
+SERVICE_TOKEN_API = "https://app.infisical.com/api/v2/service-token"
+OWN_TOKENS = (TOKEN_ACCOUNT, REGISTRY_TOKEN_ACCOUNT)
+
+
+def default_probe(account, http=default_http):
+    """The HTTP status Infisical gives this job's own token `account`:  -1 when the token is not in
+    the store, 0 when Infisical could not be reached."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import fleet_infisical
+
+    reader = fleet_infisical.token_from_store(account)[0]
+    if not reader:
+        return -1
+    headers = {"Authorization": "Bearer " + bearer(reader), "User-Agent": USER_AGENT}
+    reader = None
+    return http("GET", SERVICE_TOKEN_API, None, headers)[0]
+
+
+def watch_own_tokens(now, probe=default_probe):
+    """One row per token this job holds:  rejected is a failure, an unfinished check a warning."""
+    rows = []
+    for account in OWN_TOKENS:
+        status = probe(account)
+        row = {"credential": f"own-token:{account}", "renewable": False, "checked_at": int(now)}
+        if status == 200:
+            row.update(status="ok", outcome="accepted")
+        elif status == -1:
+            row.update(status="failed", outcome="not in the token store", why="rejected")
+        elif 400 <= status < 500:
+            row.update(status="failed", outcome=f"rejected (HTTP {status})", why="rejected")
+        else:
+            row.update(status="warning", outcome="check did not finish", why="probe_unknown")
+        rows.append(row)
+    return rows
+
+
 def default_run(argv):
     """Run a command and never raise, so one stuck `docker` call cannot stop the status from being
     written.  A missing binary is exit 127 (not installed);  a timeout or any other failure to run
@@ -590,6 +630,7 @@ def main(
     post=R.default_post,
     run=default_run,
     registry=None,
+    probe=None,
     now=None,
 ):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -627,7 +668,8 @@ def main(
         for r in sidecar_rows
         if r["credential"].startswith("infisical-service-token:")
     }
-    rows = [row] + sidecar_rows + watch_signins(now, run)
+    rows = [row] + watch_own_tokens(now, probe or default_probe) + sidecar_rows
+    rows += watch_signins(now, run)
     if not args.no_registry:
         rows += watch_registry((registry or default_registry)(), watched, now)
     doc = {

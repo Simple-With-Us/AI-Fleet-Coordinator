@@ -19,6 +19,15 @@ Its Infisical access is two scoped service tokens of its own, both registered in
 
 Every minter of an app uses that app's one scope string, because Linear treats a different string as a new grant and revokes the app's other tokens.  `OPERATOR` is now in `SEAT_SCOPES` (`refresh.py`), `SEAT_MINT_SCOPES` (the board CLI) and `SEAT_MINT_SCOPES` (`src/linear.js`), all as `read,write`.
 
+## Rejected Credentials
+
+An expiry date cannot show that a credential was revoked, rotated away or replaced early.  So the job also checks, every run, that the credentials it uses still work:
+
+- the Operator's Linear app token is asked for its viewer every run, and one Linear refuses is renewed whatever its expiry says (Linear revokes an app's tokens early when another minter uses a different scope string);
+- its own two Infisical service tokens are asked about themselves (`GET /api/v2/service-token`, metadata only).  A 4xx answer, or a token missing from the store, is a FAIL row (`its service rejects it, so it must be replaced`);  a check that did not finish is a warning.
+
+It never asks a vendor with another consumer's credential, so another app's vendor token that its vendor rejects is not caught here.  Catching one needs a read grant on that app's folder for this job, one narrow service token per project and folder, which is the owner's call.
+
 ## Inventory
 
 How each credential the fleet's agents and tools depend on expires, and what renews it.  Values are never recorded here.  "Not checked" means nobody has verified it for this document.
@@ -37,6 +46,7 @@ How each credential the fleet's agents and tools depend on expires, and what ren
 | MiniMax, and every sign-in on the Mac | Not on the server, or not reachable from it | No | Not watched |
 | Fleet Tools seat bearers (`~/.secrets/fleet-tools/<seat>`) | Not checked | Not checked | `fleet-tools-doctor` reports whether they work |
 | Cloudflare, Sentry and Coolify API tokens (Fleet-OPS folders such as `/cloudflare`, `/coolify`, `/global-api-keys`) | Not checked | No | Not watched.  Reading their expiry needs each token, and a reader for those folders is more than one narrow grant per project allows. |
+| Sentry read tokens (`SENTRY_READ_TOKEN` in socratic-trade and in usage-monitor, and AI Fleet Coordinator `/fleet-doctor-sentry` `SENTRY_MONITOR_READ_TOKEN`) | No expiry of their own;  they stop working when revoked or rotated | No.  Sentry's API mints only `org:ci` org tokens, and only from a signed-in session or an OAuth app token with `org:tokens`;  a read token is made in Sentry's settings by an org Manager or Admin. | The doctor's `sentry:monitor-alerts` row reads with `SENTRY_MONITOR_READ_TOKEN`, but reports a refused read as a warning, which is not posted.  socratic-trade's token, reported refused by Sentry (HTTP 401) on December 24, 2026, is not watched. |
 | The listener's `OPERATOR_LINKIFIERS_INFISICAL_TOKEN` | Unset in the running listener | No | Nothing:  the Linear project linkifier webhook is off until it is bound |
 | `fleet-secrets` on the server | The binary is gone (`docs/FLEET-SECRETS-RETIREMENT.md`) | Not applicable | Nothing reads the two settings that still name its wrapper |
 

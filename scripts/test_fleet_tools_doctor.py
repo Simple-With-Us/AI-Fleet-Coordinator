@@ -4354,11 +4354,31 @@ class CredentialRenewalRowTests(unittest.TestCase):
                     "status": "warning",
                     "why": "unreadable_expiry",
                 },
+                {
+                    "credential": "own-token:a-ro",
+                    "renewable": False,
+                    "status": "failed",
+                    "why": "rejected",
+                },
+                {
+                    "credential": "own-token:b-ro",
+                    "renewable": False,
+                    "status": "warning",
+                    "why": "probe_unknown",
+                },
                 {"credential": "broken", "status": "failed"},
                 "not a row",
             ],
         }
         rows = self.rows(doc)
+        self.assertEqual(
+            rows["credential-renewal:own-token:a-ro"],
+            ("FAIL", "its service rejects it, so it must be replaced"),
+        )
+        self.assertEqual(
+            rows["credential-renewal:own-token:b-ro"],
+            ("WARN", "its check with its service did not finish"),
+        )
         self.assertEqual(
             rows["credential-renewal:signin:claude"],
             ("FAIL", "its sign-in status check did not finish"),
