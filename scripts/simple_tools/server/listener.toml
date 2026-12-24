@@ -213,7 +213,8 @@ routine = { url_env = "AG_ROUTINE_URL", key_env = "WAKE_ROUTER_KEY", method = "P
 [seat.CURSOR]
 instance = "server"
 creds = "env"                     # ZULIP_CURSOR_EMAIL, ZULIP_CURSOR_API_KEY
-wake = "inbox"
+wake = "http"
+routine = { url_env = "CURSOR_ROUTINE_URL", key_env = "WAKE_ROUTER_KEY", method = "POST", auth = "bearer", header = "Authorization", timeout_seconds = 15 }
 
 # DUET (Claude's hosted-app seat, owner Nov 25 2026):  its @-mentions and DMs are captured under /data/DUET/
 # with wake = "inbox" until it has a wake route (there is no DUET_ROUTINE_URL yet).  The pair is read from
@@ -257,7 +258,8 @@ routine = { url_env = "MC_ROUTINE_URL", key_env = "WAKE_ROUTER_KEY", method = "P
 [seat.OPENCODE]
 instance = "server"
 creds = "env"                     # ZULIP_OPENCODE_EMAIL, ZULIP_OPENCODE_API_KEY
-wake = "inbox"
+wake = "http"
+routine = { url_env = "OPENCODE_ROUTINE_URL", key_env = "WAKE_ROUTER_KEY", method = "POST", auth = "bearer", header = "Authorization", timeout_seconds = 15 }
 
 # ZC has its platform module (simple_tools/zcode_wake.py), so the one wake router serves it like
 # every other seat with a module:  the router owns the capture, the target selection, the durable

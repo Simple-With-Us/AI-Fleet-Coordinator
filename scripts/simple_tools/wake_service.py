@@ -154,6 +154,9 @@ BUILDERS: dict[str, Builder] = {
     "AG": Builder("antigravity", "simple_tools.antigravity_wake"),
     "CLAUDE": Builder("claude", "simple_tools.claude_wake", "make_platform", "_deliver_claude"),
     "CODEX": Builder("codex", "simple_tools.codex_wake"),
+    "CURSOR": Builder(
+        "cursor", "simple_tools.cursor_wake", session_re=r"^bc-[A-Za-z0-9-]{1,120}$"
+    ),
     "MC": Builder("muse", "simple_tools.muse_wake"),
     "MM": Builder("minimax", "simple_tools.minimax_wake", session_re=r"^mvs_[0-9a-f]{32}$"),
     # An OpenCode session id:  "ses_" and 26 letters and digits, the shape the runtime's own

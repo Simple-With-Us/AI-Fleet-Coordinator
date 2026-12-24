@@ -382,17 +382,51 @@ def _excluded_ids(stores: list[Path], sids: list[str]) -> set[str]:
     return excluded
 
 
+def _app_only_ids(stores: list[Path], sids: list[str]) -> set[str]:
+    """Ids whose summary row exists in the app store without a CLI conversation file."""
+    if not sids:
+        return set()
+    excluded: set[str] = set()
+    placeholders = ",".join("?" * len(sids))
+    for store in stores:
+        if store.parent.name != APP_PRODUCT or not store.is_file():
+            continue
+        try:
+            conn = sqlite3.connect(f"file:{store}?mode=ro", uri=True, timeout=2.0)
+            try:
+                cols = {
+                    str(r[1])
+                    for r in conn.execute("PRAGMA table_info(conversation_summaries)").fetchall()
+                }
+                if "conversation_id" not in cols:
+                    continue
+                rows = conn.execute(
+                    "SELECT conversation_id FROM conversation_summaries "
+                    f"WHERE conversation_id IN ({placeholders})",
+                    sids,
+                ).fetchall()
+                for r in rows:
+                    sid = r[0]
+                    if isinstance(sid, str) and conversation_app_only(sid, store.parent):
+                        excluded.add(sid)
+            finally:
+                conn.close()
+        except (sqlite3.Error, OSError):
+            continue
+    return excluded
+
+
 def exclude_non_interactive(
     env: Mapping[str, str], local_host: str
 ) -> Callable[[list[WR.Target], str], set[str]]:
-    """Return session ids of local targets that are sub-agents or killed conversations."""
+    """Return session ids of local targets that are sub-agents, killed, or app-only."""
     stores = store_paths(env)
 
     def exclude(targets: list[WR.Target], host: str = "") -> set[str]:
         local_ids = [t.session_id for t in targets if t.host == (host or local_host)]
         if not local_ids:
             return set()
-        return _excluded_ids(stores, local_ids)
+        return _excluded_ids(stores, local_ids) | _app_only_ids(stores, local_ids)
 
     return exclude
 

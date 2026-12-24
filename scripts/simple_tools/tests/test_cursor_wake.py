@@ -1,0 +1,136 @@
+"""Unit tests for Cursor Cloud's shared wake-router adapter (`cursor_wake.py`)."""
+
+from __future__ import annotations
+
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+from simple_tools import cursor_wake as CUR
+from simple_tools import wake_router as WR
+from simple_tools import wake_service as SVC
+
+SID = "bc-12345678-abcd-ef01-2345-6789abcdef01"
+
+
+class FakeTransport:
+    def __init__(self, outcome: str = "accepted", api_key: str = "test-key") -> None:
+        self.outcome = outcome
+        self.calls: list[tuple[dict[str, str], str]] = []
+        self.surfaces = SimpleNamespace(load_api_key=lambda: api_key)
+
+    def send(self, binding: dict[str, str], text: str) -> str:
+        self.calls.append((dict(binding), text))
+        return self.outcome
+
+
+class CursorWakeTests(unittest.TestCase):
+    def wake(self, **over) -> WR.Wake:
+        data = {
+            "wake_id": "w-cur-1",
+            "seat": "CURSOR",
+            "message_id": 42,
+            "channel": "Work-In-Progress",
+            "topic": "Cursor cloud wake test",
+            "zulip_link": "https://zulip.example/#narrow/near/42",
+            "sender": "Claude",
+            "dm": False,
+            "letter": "AA",
+            "picked": "letter",
+            "reason": "letter",
+            "link_note": WR.LINK_NOTES["letter"],
+        }
+        data.update(over)
+        return WR.Wake(**data)
+
+    def target(self, **over) -> WR.Target:
+        data = {"session_id": SID, "letter": "AA", "host": "cloud", "generation": 2}
+        data.update(over)
+        return WR.Target(**data)
+
+    def test_builder_registration(self) -> None:
+        self.assertIn("CURSOR", SVC.BUILDERS)
+        entry = SVC.BUILDERS["CURSOR"]
+        self.assertEqual(entry.platform, CUR.PLATFORM)
+        self.assertEqual(entry.session_re, CUR.SESSION_RE.pattern)
+        self.assertEqual(WR.MENTION_NAMES["CURSOR"], CUR.MENTION)
+
+    def test_deliver_maps_transport_outcomes(self) -> None:
+        cases = (
+            ("accepted", "sent", "confirmed", ""),
+            ("deferred", "busy", "unknown", "agent-busy"),
+            ("failed", "refused", "unknown", "agent-unavailable"),
+            ("unknown", "unknown", "unknown", "cursor-send-unknown"),
+        )
+        for raw, outcome, ack, code in cases:
+            with self.subTest(raw=raw):
+                transport = FakeTransport(outcome=raw)
+                plat = CUR.router_platform({}, {}, transport=transport)
+                delivery = plat.deliver(self.target(), self.wake(), "server")
+                self.assertEqual((delivery.outcome, delivery.route, delivery.ack, delivery.code), (outcome, "cursor-cloud", ack, code))
+                self.assertEqual(len(transport.calls), 1)
+                binding, text = transport.calls[0]
+                self.assertEqual(binding["session_id"], SID)
+                self.assertEqual(binding["platform"], "cursor-cloud")
+                self.assertIn("w-cur-1", text)
+                self.assertNotIn("sender_letter", text)
+
+    def test_refuses_non_cloud_host_and_missing_key(self) -> None:
+        transport = FakeTransport()
+        plat = CUR.router_platform({}, {}, transport=transport)
+        self.assertEqual(plat.deliver(self.target(host="server"), self.wake(), "server").code, "unknown-host")
+        self.assertEqual(transport.calls, [])
+
+        no_key = FakeTransport(api_key="")
+        plat2 = CUR.router_platform({}, {}, transport=no_key)
+        d = plat2.deliver(self.target(), self.wake(), "server")
+        self.assertEqual((d.outcome, d.code), ("failed", "missing-api-key"))
+        self.assertEqual(no_key.calls, [])
+
+    def test_recheck_sends_generation(self) -> None:
+        seen: list[tuple[str, dict]] = []
+
+        def fake_read(_env, op, params=None, *, timeout=25):
+            seen.append((op, dict(params or {})))
+            if "generation" not in (params or {}):
+                return {"found": False, "ambiguous": True}
+            return {
+                "found": True,
+                "label": "AA",
+                "letter": "AA",
+                "generation": 2,
+                "native_session_id": SID,
+                "verified_host": "cloud",
+                "seat": "CURSOR",
+                "retired_at": None,
+            }
+
+        with mock.patch.object(WR, "registry_read", side_effect=fake_read):
+            self.assertIsNone(CUR._recheck({"OPERATOR_REGISTRY_URL": "https://r", "WAKE_ROUTER_KEY": "k"}, self.target()))
+        self.assertEqual(seen, [("resolve", {"platform": "cursor", "letter": "AA", "generation": 2})])
+
+    def test_deliver_request_round_trip(self) -> None:
+        transport = FakeTransport(outcome="accepted")
+        req = {
+            "platform": "cursor",
+            "target": {"session_id": SID, "letter": "AA", "host": "cloud", "generation": 2},
+            "wake": {"wake_id": "w-cur-2", "message_id": 99, "channel": "Work-In-Progress", "topic": "t"},
+        }
+        row = {
+            "found": True,
+            "label": "AA",
+            "letter": "AA",
+            "generation": 2,
+            "native_session_id": SID,
+            "verified_host": "cloud",
+            "seat": "CURSOR",
+            "retired_at": None,
+        }
+        with mock.patch.object(WR, "registry_read", return_value=row):
+            answer = CUR.deliver_request(req, env={"OPERATOR_REGISTRY_URL": "https://r", "WAKE_ROUTER_KEY": "k"}, transport=transport)
+        self.assertEqual((answer["wake_id"], answer["session_id"], answer["generation"]), ("w-cur-2", SID, 2))
+        self.assertEqual(answer["delivery"]["outcome"], "sent")
+
+
+if __name__ == "__main__":
+    unittest.main()
