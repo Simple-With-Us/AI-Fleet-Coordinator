@@ -4553,9 +4553,10 @@ def check_notes(
 
 LISTENER_CONTAINER = "eavesdropper"
 LISTENER_CHECK = "listener:running"
-LISTENER_RETRY_S = (
-    45  # a deploy replaces the container, which is gone or starting for under a minute
-)
+# A deploy replaces the container, which is then gone or starting for under a minute.
+LISTENER_RETRY_S = 45
+# Three, so a container caught in the seconds between two crashes is read again.
+LISTENER_READINGS = 3
 OWNER_MENTION = "@**Jay Wedgeworth|1211974**"
 LISTENER_DOWN = "**The Zulip listener is down, so Zulip messages are not waking any agent.**"
 # Every state docker gives a container, other than running.
@@ -4606,15 +4607,24 @@ def check_listener(
 ) -> None:
     """One server row for the listener that wakes every agent.
 
-    With `confirm` (a run that posts), a first reading that is not OK is read once more, so an
-    ordinary deploy is not reported.  Docker that cannot be read is not read again.  A run that
-    only prints its rows answers at once."""
+    With `confirm` (a run that posts), a reading that could soon change is taken again, up to
+    LISTENER_READINGS in all, so an ordinary deploy is not reported:  a container that is missing,
+    stopped, unhealthy or starting.  Docker that cannot be read, or an answer of an unknown shape,
+    ends the readings.  A healthy reading clears the ones before it;  nothing else does, so a failure
+    followed by a starting container or an unreadable docker is still a failure.  A run that only
+    prints its rows never waits."""
     if host != "server":
         return
     status, words, may_change = listener_state(runner)
-    if confirm and may_change:
+    failure = words if status == "FAIL" else None
+    readings = 1
+    while confirm and may_change and readings < LISTENER_READINGS:
         sleep(LISTENER_RETRY_S)
-        status, words, _ = listener_state(runner)
+        status, words, may_change = listener_state(runner)
+        failure = words if status == "FAIL" else failure
+        readings += 1
+    if status == "WARN" and failure:
+        status, words = "FAIL", failure
     report.add(
         LISTENER_CHECK,
         status,
@@ -5226,9 +5236,6 @@ def post_changes(report: Report, runner: Callable = subprocess.run) -> bool:
     does not post the same text again, and a later change posts a new message.  A STATE with no
     message id (an older doctor) posts as before."""
     # Lifecycle findings are report-only. They never enter the ordinary alert state.
-    rows = [r for r in report.rows if r["status"] == "FAIL" and not is_lifecycle_row(r)]
-    failing = sorted(f"{r['check']}: {r['detail']}" for r in rows)
-    checks = sorted(str(r["check"]) for r in rows)
     try:
         state = json.loads(STATE.read_text())
     except (OSError, ValueError):
@@ -5238,10 +5245,26 @@ def post_changes(report: Report, runner: Callable = subprocess.run) -> bool:
     previous = state.get("failing")
     previous = previous if isinstance(previous, list) else []
     previous_checks = state.get("checks")
+    listener_was_down = isinstance(previous_checks, list) and LISTENER_CHECK in previous_checks
+    rows = [
+        r
+        for r in report.rows
+        if (r["status"] == "FAIL" and not is_lifecycle_row(r))
+        # Only a healthy reading ends a listener outage, so a warning never posts the all-clear.
+        or (listener_was_down and r["check"] == LISTENER_CHECK and r["status"] == "WARN")
+    ]
+    failing = sorted(f"{r['check']}: {r['detail']}" for r in rows)
+    checks = sorted(str(r["check"]) for r in rows)
+    # The listener is the one failure an agent cannot be woken for, because it carries the wakes.
+    # So the owner is tagged once per outage, and counts as told only when Zulip took the tagged post.
+    # A post that may have been lost is sent again:  a repeat is better than silence here.
+    owner_told = listener_was_down and state.get("owner_told") is True
+    tag_post = LISTENER_CHECK in checks and not owner_told
     message_id = state.get("message_id")
     if not (type(message_id) is int and message_id > 0):
         message_id = None
-    if [stable_failing(f) for f in failing] == [stable_failing(str(p)) for p in previous]:
+    unchanged = [stable_failing(f) for f in failing] == [stable_failing(str(p)) for p in previous]
+    if unchanged and not tag_post:
         return False
     host = os.uname().nodename
     if failing:
@@ -5250,22 +5273,27 @@ def post_changes(report: Report, runner: Callable = subprocess.run) -> bool:
             + "\n".join(f"- {line}" for line in failing)
         )
         if LISTENER_CHECK in checks:
-            # The one failure an agent cannot be woken for:  the listener carries the wakes.  So the
-            # owner is tagged, once, when it goes down.  Later posts of the same outage say it again
-            # without the tag.
-            known = isinstance(previous_checks, list) and LISTENER_CHECK in previous_checks
-            body = f"{'' if known else OWNER_MENTION + ' '}{LISTENER_DOWN}\n{body}"
+            body = f"{LISTENER_DOWN}\n{body}"
     else:
         body = f"fleet-tools-doctor on {host}:  every check passes again."
+    # An edit leaves the kept message tagged or not, as it was.
+    tag_kept = LISTENER_CHECK in checks and state.get("owner_tagged") is True
 
-    def remember(kept_id: int | None) -> None:
+    def tagged(text: str, tag: bool) -> str:
+        return f"{OWNER_MENTION} {text}" if tag else text
+
+    def remember(kept_id: int | None, tag: bool = False, told: bool = owner_told) -> None:
         doc: dict = {"failing": failing, "checks": checks}
+        if told and LISTENER_CHECK in checks:
+            doc["owner_told"] = True
         if kept_id is not None:
             doc["message_id"] = kept_id
+            if tag:
+                doc["owner_tagged"] = True
         STATE.parent.mkdir(parents=True, exist_ok=True)
         STATE.write_text(json.dumps(doc))
 
-    if failing and message_id is not None and previous_checks == checks:
+    if failing and message_id is not None and previous_checks == checks and not tag_post:
         outcome = edit_outcome(
             [
                 sys.executable,
@@ -5275,12 +5303,12 @@ def post_changes(report: Report, runner: Callable = subprocess.run) -> bool:
                 "edit",
                 "--id",
                 str(message_id),
-                body,
+                tagged(body, tag_kept),
             ],
             runner,
         )
         if outcome == "edited":
-            remember(message_id)
+            remember(message_id, tag_kept)
             return True
         if outcome == "unknown":
             # A timeout or network error may have applied the edit, and a new post on top of it
@@ -5295,7 +5323,7 @@ def post_changes(report: Report, runner: Callable = subprocess.run) -> bool:
         "--service",
         "doctor",
         "post",
-        body,
+        tagged(body, tag_post),
     ]
     try:
         result = runner(argv, capture_output=True, text=True, timeout=60, check=False)
@@ -5309,7 +5337,7 @@ def post_changes(report: Report, runner: Callable = subprocess.run) -> bool:
         remember(None)
         return False
     if result.returncode == 0:
-        remember(posted_message_id(result.stdout))
+        remember(posted_message_id(result.stdout), tag_post, owner_told or tag_post)
         return True
     if result.returncode not in EDIT_REFUSED_CODES or GATEWAY_STATUS_RE.search(
         f"{result.stdout or ''}\n{result.stderr or ''}"
