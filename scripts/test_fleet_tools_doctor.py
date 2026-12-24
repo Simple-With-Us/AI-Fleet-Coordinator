@@ -4279,6 +4279,33 @@ class CredentialRenewalRowTests(unittest.TestCase):
         self.assertEqual(rows["credential-renewal:infisical-service-token:b"][0], "WARN")
         self.assertNotIn("credential-renewal:infisical-service-token:c", rows)
 
+    def test_reasons_and_malformed_rows(self):
+        doc = {
+            "checked_at": 1_800_000_000,
+            "rows": [
+                {
+                    "credential": "signin:codex",
+                    "renewable": False,
+                    "status": "failed",
+                    "why": "signed_out",
+                },
+                {
+                    "credential": "registry-token:x:1",
+                    "renewable": False,
+                    "status": "warning",
+                    "why": "short_grant",
+                },
+                {"credential": "broken", "status": "failed"},
+                "not a row",
+            ],
+        }
+        rows = self.rows(doc)
+        self.assertEqual(rows["credential-renewal:signin:codex"][0], "FAIL")
+        self.assertIn("signed out", rows["credential-renewal:signin:codex"][1])
+        self.assertEqual(rows["credential-renewal:registry-token:x:1"][0], "WARN")
+        self.assertEqual(rows["credential-renewal:status-file"][0], "FAIL")
+        self.assertNotIn("credential-renewal:broken", rows)
+
 
 class ListenerRowTests(unittest.TestCase):
     """AFC-1083:  a listener that is down is named, and the owner is tagged once."""

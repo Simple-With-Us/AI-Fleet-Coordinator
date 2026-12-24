@@ -18,9 +18,10 @@ DAY = 86400
 
 
 class FakeVault:
-    def __init__(self, secrets, fail_write=False):
+    def __init__(self, secrets, fail_write=False, fail_names=()):
         self.secrets = dict(secrets)
         self.fail_write = fail_write
+        self.fail_names = set(fail_names)
         self.calls = []
 
     def __call__(self, method, url, body, headers):
@@ -30,8 +31,11 @@ class FakeVault:
             if name not in self.secrets:
                 return 404, {}
             return 200, {"secret": {"secretValue": self.secrets[name]}}
-        if self.fail_write:
+        if self.fail_write or name in self.fail_names:
             return 403, {}
+        # Like Infisical:  creating a name that exists, or updating one that does not, is refused.
+        if (method == "POST") == (name in self.secrets):
+            return 400, {}
         self.secrets[name] = body["secretValue"]
         return 200, {}
 
@@ -95,6 +99,21 @@ class RenewOperator(unittest.TestCase):
         row = C.renew_operator(C.Vault("st.a.b.c", vault), FakeLinear(), NOW)
         self.assertEqual(row["outcome"], "renewed")
 
+    def test_an_unreadable_expiry_that_exists_is_updated_not_created(self):
+        for junk in ("", "0", "January"):
+            vault = FakeVault(base(**{C.EXPIRES_NAME: junk}))
+            row = C.renew_operator(C.Vault("st.a.b.c", vault), FakeLinear(good={"old"}), NOW)
+            self.assertEqual(row["outcome"], "renewed", junk)
+            self.assertEqual(vault.secrets[C.EXPIRES_NAME], str(row["expires_at"]))
+
+    def test_a_failure_after_the_token_is_stored_says_so(self):
+        vault = FakeVault(base(), fail_names={C.EXPIRES_NAME})
+        row = C.renew_operator(C.Vault("st.a.b.c", vault), FakeLinear(), NOW)
+        self.assertEqual(row["status"], "failed")
+        self.assertEqual(row["why"], "partial_renewal")
+        self.assertTrue(row["stored_works"])
+        self.assertEqual(vault.secrets[C.TOKEN_NAME], "tok-1")
+
     def test_wrong_actor_keeps_the_old_token(self):
         vault = FakeVault(base())
         row = C.renew_operator(C.Vault("st.a.b.c", vault), FakeLinear(actor="someone-else"), NOW)
@@ -156,12 +175,32 @@ class WatchServiceTokens(unittest.TestCase):
             side("soon", "2027-01-17T08:00:00.000Z")  # NOW is 2027-01-15 08:00 UTC
             side("month", "2027-02-01T08:00:00.000Z")
             side("later", "2027-06-01T08:00:00.000Z")
+            side("garbled", "not a time")
             (Path(d) / "other.json").write_text(json.dumps({"no": "name"}))
+            (Path(d) / "torn.json").write_text("{")
             rows = {
                 r["credential"].split(":", 1)[1]: r["status"]
                 for r in C.watch_service_tokens(d, NOW)
             }
-        self.assertEqual(rows, {"never": "ok", "soon": "failed", "month": "warning", "later": "ok"})
+        self.assertEqual(
+            rows,
+            {
+                "never": "ok",
+                "soon": "failed",
+                "month": "warning",
+                "later": "ok",
+                "garbled": "failed",
+                "torn": "failed",
+            },
+        )
+
+    def test_parse_time_honours_the_offset(self):
+        self.assertEqual(C.parse_time("2027-01-15T08:00:00Z"), NOW)
+        self.assertEqual(C.parse_time("2027-01-15T08:00:00.000Z"), NOW)
+        self.assertEqual(C.parse_time("2027-01-15T22:00:00+14:00"), NOW)
+        self.assertEqual(C.parse_time("2027-01-15T08:00:00"), NOW)
+        self.assertIsNone(C.parse_time("soon"))
+        self.assertIsNone(C.parse_time(None))
 
 
 class Bridge(unittest.TestCase):
@@ -172,7 +211,10 @@ class Bridge(unittest.TestCase):
             calls.append(argv)
             if argv[:2] == ["docker", "exec"]:
                 return SimpleNamespace(
-                    returncode=0, stdout=json.dumps({"linear_comments": {"state": state}})
+                    returncode=0,
+                    stdout=json.dumps(
+                        {"running": True, "status": {"linear_comments": {"state": state}}}
+                    ),
                 )
             return SimpleNamespace(returncode=0, stdout="")
 
@@ -196,6 +238,70 @@ class Bridge(unittest.TestCase):
         self.assertEqual(calls, [])
 
 
+def no_signins(argv):
+    raise FileNotFoundError(argv[0])
+
+
+class Signins(unittest.TestCase):
+    def test_claude_expiry_and_codex_state(self):
+        def run(argv):
+            if argv[0] == "claude":
+                body = {
+                    "loggedIn": True,
+                    "loginExpiresAt": "2027-01-20T08:00:00.000Z",
+                    "email": "owner@example.test",
+                }
+                return SimpleNamespace(returncode=0, stdout=json.dumps(body), stderr="")
+            return SimpleNamespace(returncode=1, stdout="Not logged in", stderr="")
+
+        rows = {r["credential"]: r for r in C.watch_signins(NOW, run)}
+        self.assertEqual(rows["signin:claude-code"]["status"], "failed")  # 5 days left
+        self.assertNotIn("example.test", json.dumps(rows["signin:claude-code"]))
+        self.assertEqual(rows["signin:codex"]["why"], "signed_out")
+
+    def test_missing_commands_add_no_rows(self):
+        self.assertEqual(C.watch_signins(NOW, no_signins), [])
+
+        def missing(argv):
+            return C.default_run(["/nonexistent/" + argv[0]])
+
+        self.assertEqual(C.watch_signins(NOW, missing), [])
+
+    def test_a_missing_docker_is_an_unknown_mirror_state(self):
+        self.assertIsNone(C.mirror_state(lambda argv: C.default_run(["/nonexistent/docker"])))
+
+
+class Registry(unittest.TestCase):
+    def test_live_rows_only_and_sidecars_win(self):
+        rows = [
+            ["mac-ro", "aaaaaaaa-1", "2027-01-18T08:00:00Z", "active"],
+            ["gone-ro", "bbbbbbbb-2", "2027-01-16T08:00:00Z", "expired"],
+            ["never-ro", "cccccccc-3", "Never", "active"],
+            ["old-ro", "dddddddd-4", "2026-12-01T08:00:00Z", "active (two-hour grant)"],
+            ["here-ro", "eeeeeeee-5", "2027-01-16T08:00:00Z", "active"],
+            ["hour-ro", "ffffffff-6", "2027-01-15T09:00:00Z", "active (one-hour grant)"],
+        ]
+        out = {r["credential"]: r for r in C.watch_registry(rows, {"here-ro"}, NOW)}
+        self.assertEqual(
+            set(out),
+            {
+                "registry-token:mac-ro:aaaaaaaa",
+                "registry-token:old-ro:dddddddd",
+                "registry-token:hour-ro:ffffffff",
+            },
+        )
+        self.assertEqual(out["registry-token:hour-ro:ffffffff"]["status"], "warning")
+        self.assertEqual(out["registry-token:mac-ro:aaaaaaaa"]["status"], "failed")
+        self.assertEqual(out["registry-token:old-ro:dddddddd"]["why"], "stale_registry")
+
+    def test_no_sidecar_means_no_registry_read(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(C.default_registry(d))
+
+    def test_unreadable_registry_is_a_warning(self):
+        self.assertEqual(C.watch_registry(None, set(), NOW)[0]["why"], "unreadable")
+
+
 class Main(unittest.TestCase):
     def test_writes_a_private_status_and_exits_one_on_failure(self):
         with tempfile.TemporaryDirectory() as d:
@@ -203,6 +309,8 @@ class Main(unittest.TestCase):
             code = C.main(
                 ["--status", str(status), "--sidecars", d, "--no-reload"],
                 token_reader=lambda: "",
+                run=no_signins,
+                registry=list,
                 now=NOW,
             )
             self.assertEqual(code, 1)
@@ -219,6 +327,8 @@ class Main(unittest.TestCase):
                 token_reader=lambda: "st.a.b.c",
                 http=vault,
                 post=FakeLinear(),
+                run=no_signins,
+                registry=list,
                 now=NOW,
             )
             self.assertEqual(code, 0)
