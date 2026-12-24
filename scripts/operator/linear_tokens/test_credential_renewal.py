@@ -4,6 +4,7 @@ import json
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import urllib.parse
 from pathlib import Path
 from types import SimpleNamespace
@@ -93,6 +94,15 @@ class RenewOperator(unittest.TestCase):
         self.assertEqual(linear.scopes, ["read,write"])
         self.assertEqual(vault.secrets[C.TOKEN_NAME], "tok-1")
         self.assertEqual(vault.secrets[C.EXPIRES_NAME], str(row["expires_at"]))
+
+    def test_renews_a_refused_token_with_weeks_left(self):
+        # Linear can revoke a token early (a different scope string revokes the app's tokens);
+        # a stored token that no longer works is replaced whatever its expiry says.
+        vault = FakeVault(base(**{C.EXPIRES_NAME: str(int(NOW + 25 * DAY))}))
+        linear = FakeLinear()
+        row = C.renew_operator(C.Vault("st.a.b.c", vault), linear, NOW)
+        self.assertEqual((row["status"], row["outcome"]), ("ok", "renewed"))
+        self.assertEqual(vault.secrets[C.TOKEN_NAME], "tok-1")
 
     def test_renews_a_refused_token_and_an_unknown_expiry(self):
         vault = FakeVault(base())
@@ -329,6 +339,41 @@ class Registry(unittest.TestCase):
         self.assertEqual(C.watch_registry(None, set(), NOW)[0]["why"], "unreadable")
 
 
+def accepted(_account):
+    return 200
+
+
+class OwnTokens(unittest.TestCase):
+    def test_a_rejected_or_missing_token_fails_and_a_blip_warns(self):
+        answers = {C.TOKEN_ACCOUNT: 401, C.REGISTRY_TOKEN_ACCOUNT: 0}
+        rows = {r["credential"]: r for r in C.watch_own_tokens(NOW, answers.get)}
+        own = rows[f"own-token:{C.TOKEN_ACCOUNT}"]
+        self.assertEqual((own["status"], own["why"]), ("failed", "rejected"))
+        self.assertEqual(rows[f"own-token:{C.REGISTRY_TOKEN_ACCOUNT}"]["why"], "probe_unknown")
+        for status in (403, 404, -1):
+            row = C.watch_own_tokens(NOW, lambda _a, s=status: s)[0]
+            self.assertEqual((row["status"], row["why"]), ("failed", "rejected"), status)
+        self.assertEqual({r["status"] for r in C.watch_own_tokens(NOW, accepted)}, {"ok"})
+
+    def test_the_probe_asks_infisical_with_the_bearer_and_names_the_client(self):
+        seen = []
+
+        def http(method, url, body, headers):
+            seen.append((method, url, headers))
+            return 200, {}
+
+        fake = SimpleNamespace(token_from_store=lambda account: ("st.a.b.k", "ok"))
+        with unittest.mock.patch.dict(sys.modules, {"fleet_infisical": fake}):
+            self.assertEqual(C.default_probe(C.TOKEN_ACCOUNT, http), 200)
+            fake.token_from_store = lambda account: ("", "missing")
+            self.assertEqual(C.default_probe(C.TOKEN_ACCOUNT, http), -1)
+        method, url, headers = seen[0]
+        self.assertEqual((method, url), ("GET", C.SERVICE_TOKEN_API))
+        self.assertEqual(headers["Authorization"], "Bearer st.a.b")
+        self.assertEqual(headers["User-Agent"], C.USER_AGENT)
+        self.assertEqual(len(seen), 1)
+
+
 class Main(unittest.TestCase):
     def test_writes_a_private_status_and_exits_one_on_failure(self):
         with tempfile.TemporaryDirectory() as d:
@@ -338,6 +383,7 @@ class Main(unittest.TestCase):
                 token_reader=lambda: "",
                 run=no_signins,
                 registry=list,
+                probe=accepted,
                 now=NOW,
             )
             self.assertEqual(code, 1)
@@ -356,6 +402,7 @@ class Main(unittest.TestCase):
                     token_reader=lambda: "",
                     run=no_signins,
                     registry=list,
+                    probe=accepted,
                     now=NOW,
                 )
             finally:
@@ -373,6 +420,7 @@ class Main(unittest.TestCase):
                 post=FakeLinear(),
                 run=no_signins,
                 registry=list,
+                probe=accepted,
                 now=NOW,
             )
             self.assertEqual(code, 0)

@@ -56,6 +56,7 @@
     "watch": [
       {"unit": "code-main-sync.timer", "scope": "system"},
       {"unit": "fleet-tools-doctor.timer", "scope": "system"},
+      {"unit": "credential-renewal.timer", "scope": "system"},
       {"unit": "fleet-housekeep.timer", "scope": "system"},
       {"unit": "box-disk-hygiene.timer", "scope": "system"},
       {"unit": "docker.service", "scope": "system"},
