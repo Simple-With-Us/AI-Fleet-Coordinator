@@ -4708,7 +4708,10 @@ def check_sentry_alerts(
         named = ", ".join(found.uncovered[:4]) + (f" and {more} more" if more > 0 else "")
         problems.append(f"no alert route to Zulip for {named}")
     if problems:
-        why = ";  ".join(problems) + " (docs/protocols/simple-tools-listener.md, Sentry Heartbeat)"
+        why = (
+            ";  ".join(problems)
+            + " (docs/protocols/simple-tools-listener.md, Sentry Alerts To Zulip)"
+        )
         report.add(SENTRY_ALERTS_CHECK, "FAIL", why, state="missing", reason=why, **row)
         return
     words = f"all {found.monitors} live Sentry monitors have an alert route to Zulip"
