@@ -10,11 +10,15 @@ same plugin is untouched.  FLEET_CLOUD_HOOKS=1 forces it on and 0 turns it off. 
 exits 0 and says nothing:  a hook must never break a session.
 
 The same invocation can be registered twice (the plugin, and the user settings the cloud setup
-script writes), so a repeat of one event within DEDUPE_SECONDS is ignored.
+script writes).  Each session's state is read and written under one lock, so the second copy
+sees what the first did:  a repeated session start or prompt within DEDUPE_SECONDS says
+nothing, and one batch of work is asked for its close-out once.
 """
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -28,16 +32,26 @@ LETTER_ASK_SECONDS = 600
 RULES_MARKER = "<!-- fleet-cloud:begin -->"
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
-RELAY_WRITES = {
-    "gr_open_pr",
-    "gr_merge_pr",
-    "gr_wf_file_put",
-    "gr_wf_files_put",
-    "gr_wf_file_patch",
-    "gr_wf_file_delete",
-    "gr_wf_file_rename",
-    "gr_wf_merge_guarded",
-}
+# Relay writes:  the hosted connector's gr_* names and GR-MCP's plain stdio names.
+RELAY_ACTIONS = (
+    "open_pr",
+    "edit_pr",
+    "comment_pr",
+    "reply_thread",
+    "resolve_thread",
+    "merge_pr",
+    "workflow_dispatch",
+    "create_repo",
+    "wf_issue_comment",
+)
+RELAY_WRITES = {prefix + name for prefix in ("", "gr_") for name in RELAY_ACTIONS}
+# The wf_* verbs are too many to list:  one is a write when a word of its name says so.
+_WRITE_WORDS = (
+    "add approve cancel close create delete dequeue disable dismiss dispatch draft edit enable "
+    "enqueue guarded inline lock patch put ready redeliver remove rename reopen reply request "
+    "rerequest rerun resolve set submit unlock unresolve update upload"
+)
+WRITE_WORDS = frozenset(_WRITE_WORDS.split())
 GIT_WRITE = re.compile(r"\bgit\b[^\n|;&]*?\b(?:commit|push)\b")
 # The close-out steps a transcript can prove, by fleet tool name.
 CLOSEOUT = {
@@ -71,32 +85,50 @@ def read_state(path: Path) -> dict:
 
 
 def write_state(path: Path, data: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(f".{os.getpid()}.tmp")
     tmp.write_text(json.dumps(data), encoding="utf-8")
     os.replace(tmp, path)
 
 
-def is_repeat(env, event: str, raw: str, now: float) -> bool:
-    key = hashlib.sha256(f"{event}\0{raw}".encode()).hexdigest()[:24]
-    marker = state_dir(env) / f"seen-{key}"
-    marker.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        # Exclusive create:  of two copies started together, exactly one wins.
-        os.close(os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
-    except FileExistsError:
-        if now - marker.stat().st_mtime < DEDUPE_SECONDS:
-            return True
-    os.utime(marker, (now, now))
-    return False
-
-
-def session_id(env, payload: dict) -> str:
-    """The claude.ai spelling (session_...) when there is one, else the hook's own id."""
+def session_id(env) -> str:
+    """The claude.ai session_... id that send_message takes, or "" when the VM gives none."""
     remote = env.get("CLAUDE_CODE_REMOTE_SESSION_ID", "")
     if remote.startswith("cse_"):
         return "session_" + remote[len("cse_") :]
-    return remote or str(payload.get("session_id") or "")
+    return remote if remote.startswith("session_") else ""
+
+
+def state_key(env, payload: dict) -> str:
+    """A file-safe name for this session;  the hook's own id serves when there is no other."""
+    raw = session_id(env) or str(payload.get("session_id") or "")
+    return re.sub(r"[^A-Za-z0-9_-]", "", raw)[:80] or "session"
+
+
+@contextlib.contextmanager
+def session_state(env, key: str):
+    """This session's state.  The lock holds a second registration until the first has written."""
+    root = state_dir(env)
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = root / f"session-{key}.json"
+    lock = os.open(path.with_suffix(".lock"), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        state = read_state(path)
+        yield state
+        write_state(path, state)
+    finally:
+        os.close(lock)
+
+
+def is_repeat(state: dict, event: str, raw: str, now: float) -> bool:
+    """True when this very event was handled moments ago, by this copy or the other one."""
+    digest = hashlib.sha256(raw.encode()).hexdigest()[:24]
+    last = state.get(event)
+    same = isinstance(last, dict) and last.get("digest") == digest
+    if same and now - float(last.get("at") or 0) < DEDUPE_SECONDS:
+        return True
+    state[event] = {"digest": digest, "at": now}
+    return False
 
 
 def context(event: str, text: str) -> dict:
@@ -110,23 +142,25 @@ def rules_installed(env) -> bool:
         return False
 
 
-def session_start(env, payload: dict) -> dict:
+def session_start(env) -> dict:
     seat = env.get("AGENT_SEAT") or "CLAUDE"
-    head = (
-        f"[fleet cloud] Host C.\u00a0 Seat {seat}.\u00a0 This session's id is "
-        f"{session_id(env, payload) or 'unknown'}."
+    sid = session_id(env)
+    known = (
+        f"This session's id is {sid}."
+        if sid
+        else "This session's session_... id is not set here:\u00a0 get_session gives it."
     )
+    head = f"[fleet cloud] Host C.\u00a0 Seat {seat}.\u00a0 {known}"
     if rules_installed(env):
         return context("SessionStart", head + "\u00a0 Follow the Fleet cloud session rules now.")
     rules = Path(__file__).with_name("rules.md").read_text(encoding="utf-8")
     return context("SessionStart", f"{head}\n\n{rules}")
 
 
-def prompt(env, payload: dict, now: float) -> dict:
+def prompt(state: dict, now: float) -> dict:
     text = "[fleet cloud] Before acting:\u00a0 recall_search this topic and check zulip_inbox."
-    path = state_dir(env) / "letter-ask.json"
-    if now - float(read_state(path).get("at") or 0) >= LETTER_ASK_SECONDS:
-        write_state(path, {"at": now})
+    if now - float(state.get("letter_asked_at") or 0) >= LETTER_ASK_SECONDS:
+        state["letter_asked_at"] = now
         text += (
             "\u00a0 If the chat title has no letter, ask with letter_request (when that tool "
             "exists) and keep the title `??: Words` until one is issued."
@@ -135,8 +169,11 @@ def prompt(env, payload: dict, now: float) -> dict:
 
 
 def tool_uses(transcript: Path):
-    with transcript.open(encoding="utf-8", errors="replace") as handle:
+    with transcript.open("rb") as handle:
         for line in handle:
+            # Most lines are text or tool results:  parse only those that can hold a call.
+            if b'"tool_use"' not in line:
+                continue
             try:
                 record = json.loads(line)
                 blocks = record["message"]["content"]
@@ -146,7 +183,19 @@ def tool_uses(transcript: Path):
                 continue
             for block in blocks:
                 if isinstance(block, dict) and block.get("type") == "tool_use":
-                    yield str(block.get("name") or ""), block.get("input") or {}
+                    args = block.get("input")
+                    yield (
+                        str(block.get("name") or ""),
+                        args if isinstance(args, dict) else {},
+                        str(block.get("id") or ""),
+                    )
+
+
+def is_relay_write(short: str) -> bool:
+    if short in RELAY_WRITES:
+        return True
+    verb = short.removeprefix("gr_")
+    return verb.startswith("wf_") and not WRITE_WORDS.isdisjoint(verb.split("_"))
 
 
 def is_work(name: str, args: dict) -> bool:
@@ -155,41 +204,42 @@ def is_work(name: str, args: dict) -> bool:
         return not target.startswith("/tmp/")
     if name == "Bash":
         return bool(GIT_WRITE.search(str(args.get("command") or "")))
-    return name.rsplit("__", 1)[-1] in RELAY_WRITES
+    return is_relay_write(name.rsplit("__", 1)[-1])
 
 
-def missing_closeout(transcript: Path) -> list[str] | None:
-    """The close-out steps not seen since the last piece of work;  None when there was no work."""
-    done: set[str] | None = None
-    for name, args in tool_uses(transcript):
+def missing_closeout(transcript: Path) -> tuple[str, list[str]] | None:
+    """(the last piece of work, the close-out steps not seen since it);  None with no work."""
+    last = ""
+    count = 0
+    done: set[str] = set()
+    for name, args, call_id in tool_uses(transcript):
         if is_work(name, args):
+            count += 1
+            last = call_id or str(count)
             done = set()
-        elif done is not None:
+        elif count:
             short = name.rsplit("__", 1)[-1]
             done.update(step for step, tools in CLOSEOUT.items() if short in tools)
-    if done is None:
+    if not count:
         return None
-    return [step for step in CLOSEOUT if step not in done]
+    return last, [step for step in CLOSEOUT if step not in done]
 
 
-def stop(env, payload: dict) -> dict | None:
-    """Ask for the close-out once per unit of work, never twice in a row."""
+def stop(payload: dict, state: dict) -> dict | None:
+    """Ask for the close-out once per batch of work, never twice in a row."""
     if payload.get("stop_hook_active"):
         return None
     transcript = Path(str(payload.get("transcript_path") or ""))
     if not transcript.is_file():
         return None
-    missing = missing_closeout(transcript)
-    if missing is None:
+    seen = missing_closeout(transcript)
+    if seen is None:
         return None
-    sid = re.sub(r"[^A-Za-z0-9_-]", "", session_id(env, payload)) or "session"
-    path = state_dir(env) / f"closeout-{sid}.json"
-    if not missing:
-        write_state(path, {"reminded": False})
+    last, missing = seen
+    # Keyed by the work itself, so new work is asked again even after a "still pending" answer.
+    if not missing or state.get("asked_for") == last:
         return None
-    if read_state(path).get("reminded"):
-        return None
-    write_state(path, {"reminded": True})
+    state["asked_for"] = last
     return {
         "decision": "block",
         "reason": (
@@ -211,14 +261,13 @@ def main(argv: list[str], stdin, stdout, env, now: float | None = None) -> int:
         if not isinstance(payload, dict):
             return 0
         now = time.time() if now is None else now
-        if is_repeat(env, event, raw, now):
-            return 0
-        if event == "session-start":
-            out = session_start(env, payload)
-        elif event == "prompt":
-            out = prompt(env, payload, now)
-        else:
-            out = stop(env, payload)
+        out = None
+        with session_state(env, state_key(env, payload)) as state:
+            # A Stop payload is the same every turn, so it is judged by the work, not its bytes.
+            if event == "stop":
+                out = stop(payload, state)
+            elif not is_repeat(state, event, raw, now):
+                out = session_start(env) if event == "session-start" else prompt(state, now)
         if out:
             stdout.write(json.dumps(out) + "\n")
     except Exception:  # noqa: BLE001 - a hook must never break a session

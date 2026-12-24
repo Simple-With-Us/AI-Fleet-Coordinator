@@ -16,7 +16,7 @@ The source is `plugins/fleet-cloud/hooks/`.  The hooks call no service and read
 
 - `SessionStart` gives the session its `session_...` id and the rules.
 - `UserPromptSubmit` reminds about recall and the inbox, and asks for a letter at most every 10 minutes.
-- `Stop` blocks once per unit of work when edits, commits or relay writes have no later Linear, Zulip and Apple Notes call.
+- `Stop` blocks once per batch of work when edits, commits or relay writes have no later Linear, Zulip and Apple Notes call.  New work is asked again, even after a "still pending" answer.
 
 Verified Dec 24, 2026 in a fresh single-repo cloud session:  the setup script installed all three, and `SessionStart`, `UserPromptSubmit` and `Stop` fired from `~/.claude/settings.json`.
 

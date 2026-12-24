@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import io
 import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -75,6 +77,41 @@ class HookTests(Base):
             asked.append("letter_request" in out["hookSpecificOutput"]["additionalContext"])
         self.assertEqual(asked, [True, False, True])
 
+    def test_two_sessions_sharing_a_home_each_get_the_letter_ask(self):
+        for remote in ("cse_one", "cse_two"):
+            env = {**self.env, "CLAUDE_CODE_REMOTE_SESSION_ID": remote}
+            out = self.run_hook("prompt", {"prompt": "a"}, env=env)
+            self.assertIn("letter_request", out["hookSpecificOutput"]["additionalContext"])
+
+    def test_two_copies_started_together_speak_once(self):
+        outs = []
+
+        def speak(turn: int):
+            outs.append(self.run_hook("prompt", {"prompt": str(turn)}, now=5000.0 + turn))
+
+        for turn in range(20):
+            threads = [threading.Thread(target=speak, args=(turn,)) for _ in range(2)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        self.assertEqual(sum(out is not None for out in outs), 20)
+
+    def test_state_stays_bounded(self):
+        for turn in range(30):
+            self.run_hook("prompt", {"prompt": str(turn)}, now=1000.0 + turn)
+        self.assertEqual(
+            sorted(path.name for path in hook.state_dir(self.env).iterdir()),
+            ["session-session_abc123.json", "session-session_abc123.lock"],
+        )
+
+    def test_an_id_send_message_cannot_take_is_not_announced(self):
+        env = {"HOME": str(self.home), "CLAUDE_CODE_REMOTE": "true"}
+        out = self.run_hook("session-start", {"session_id": "1f2e3d4c-uuid"}, env=env)
+        head = out["hookSpecificOutput"]["additionalContext"].split("##")[0]
+        self.assertNotIn("1f2e3d4c", head)
+        self.assertIn("get_session", head)
+
     def stop(self, lines: list[str], now: float, **extra):
         transcript = self.home / "transcript.jsonl"
         transcript.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -95,11 +132,40 @@ class HookTests(Base):
             tool("Bash", command="cd repo && git commit -m x"),
             tool("Bash", command="git -C repo push -u origin claude/x"),
             tool("mcp__Fleet_Tools__gr_wf_files_put"),
+            tool("mcp__Fleet_Tools__gr_comment_pr"),
+            tool("mcp__Fleet_Tools__gr_reply_thread"),
+            tool("mcp__Fleet_Tools__gr_wf_pr_edit"),
+            tool("mcp__Fleet_Tools__gr_wf_issue_comment"),
+            tool("mcp__git-relay__open_pr"),
+            tool("mcp__git-relay__wf_labels_add"),
         ):
             with self.subTest(line=line):
                 transcript = self.home / "t.jsonl"
                 transcript.write_text(line, encoding="utf-8")
-                self.assertEqual(hook.missing_closeout(transcript), list(hook.CLOSEOUT))
+                self.assertEqual(hook.missing_closeout(transcript)[1], list(hook.CLOSEOUT))
+
+    def test_relay_reads_are_not_work(self):
+        lines = [
+            tool(f"mcp__Fleet_Tools__{name}")
+            for name in (
+                "gr_wf_pr_get",
+                "gr_wf_checks",
+                "gr_wf_pr_requested_reviewers",
+                "gr_wf_merge_queue_entry",
+                "gr_wf_run_pending_deployments",
+                "gr_wf_review_threads",
+                "gr_wf_issue_comments",
+            )
+        ]
+        self.assertIsNone(self.stop(lines, 1000.0))
+
+    def test_new_work_is_asked_again_after_a_still_pending_answer(self):
+        work = tool("Edit", file_path="/home/user/repo/a.py")
+        self.assertEqual(self.stop([work], 1000.0)["decision"], "block")
+        self.assertIsNone(self.stop([work], 1001.0, stop_hook_active=True))
+        self.assertIsNone(self.stop([work], 1002.0))
+        # The same Stop payload seconds later, with more work behind it.
+        self.assertEqual(self.stop([work, work], 1003.0)["decision"], "block")
 
     def test_blocks_once_per_work_unit(self):
         work = tool("Edit", file_path="/home/user/repo/a.py")
@@ -151,21 +217,73 @@ class InstallerTests(Base):
         for name in installer.FILES:
             self.assertTrue((claude / "fleet" / name).is_file())
 
-    def test_unreadable_settings_are_left_alone(self):
+    def test_bad_settings_stop_the_install_and_name_the_field(self):
         claude = self.home / ".claude"
         claude.mkdir()
-        (claude / "settings.json").write_text("{broken", encoding="utf-8")
-        done = installer.install(self.home)
-        self.assertEqual((claude / "settings.json").read_text("utf-8"), "{broken")
-        self.assertIn("settings.json skipped (not the expected shape)", done)
+        for text, field in (
+            ("{broken", "not valid JSON"),
+            ("[]", "JSON object"),
+            ('{"hooks": []}', "`hooks`"),
+            ('{"hooks": {"Stop": {}}}', "`hooks.Stop`"),
+            ('{"hooks": {"Stop": [{"hooks": ["x"]}]}}', "`hooks.Stop[0]`"),
+        ):
+            with self.subTest(text=text):
+                (claude / "settings.json").write_text(text, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, field.replace("[", r"\[")):
+                    installer.install(self.home)
+                self.assertEqual((claude / "settings.json").read_text("utf-8"), text)
+                self.assertEqual([path.name for path in claude.iterdir()], ["settings.json"])
+
+    def test_stray_markers_do_not_make_the_rules_pile_up(self):
+        for start in (
+            f"{installer.END}\nMine.\n{installer.BEGIN}\n",
+            f"{installer.BEGIN}\nMine.\n",
+        ):
+            with self.subTest(start=start):
+                once = installer.merged_block(start, "rules")
+                self.assertEqual(installer.merged_block(once, "rules"), once)
+                self.assertEqual((once.count(installer.BEGIN), once.count(installer.END)), (1, 1))
+                self.assertIn("Mine.", once)
+
+    def test_files_are_private_and_a_symlinked_directory_is_refused(self):
+        installer.install(self.home)
+        claude = self.home / ".claude"
+        self.assertEqual(claude.stat().st_mode & 0o777, 0o700)
+        self.assertEqual((claude / "settings.json").stat().st_mode & 0o777, 0o600)
+        self.assertEqual(list(claude.rglob("*.tmp")), [])
+        (claude / "CLAUDE.md").chmod(0o640)
+        installer.install(self.home)
+        self.assertEqual((claude / "CLAUDE.md").stat().st_mode & 0o777, 0o640)
+        other = self.home / "other"
+        other.mkdir()
+        (other / "elsewhere").mkdir()
+        (other / ".claude").symlink_to(other / "elsewhere")
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            installer.install(other)
+        self.assertEqual(list((other / "elsewhere").iterdir()), [])
+
+    def test_check_needs_the_registrations_and_the_rules_block(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertFalse(installer.check(self.home))
+            installer.install(self.home)
+            self.assertTrue(installer.check(self.home))
+        settings = self.home / ".claude" / "settings.json"
+        settings.write_text("{}", encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertFalse(installer.check(self.home))
+        self.assertIn("Stop hook: registered=false", out.getvalue())
 
     def test_only_a_cloud_vm_qualifies(self):
-        here = str(self.home)
-        self.assertTrue(installer.looks_like_cloud({"CLAUDE_CODE_REMOTE": "true"}, "darwin", "/no"))
-        self.assertTrue(installer.looks_like_cloud({}, "linux", here))
-        self.assertFalse(installer.looks_like_cloud({}, "darwin", here))
-        self.assertFalse(installer.looks_like_cloud({}, "linux", "/no/such/dir"))
-        self.assertFalse(installer.looks_like_cloud({"FLEET_SERVER_VOLUME": "/v"}, "linux", here))
+        root = str(self.home)
+        clone = self.home / "AI-Fleet-Coordinator"
+        remote = {"CLAUDE_CODE_REMOTE": "true"}
+        server = {"FLEET_SERVER_VOLUME": "/v"}
+        self.assertTrue(installer.looks_like_cloud(remote, "darwin", "/no", clone))
+        self.assertTrue(installer.looks_like_cloud({}, "linux", root, clone))
+        self.assertFalse(installer.looks_like_cloud({}, "darwin", root, clone))
+        self.assertFalse(installer.looks_like_cloud({}, "linux", root, Path("/srv/code/repo")))
+        self.assertFalse(installer.looks_like_cloud(server, "linux", root, clone))
 
 
 class PackagingTests(unittest.TestCase):

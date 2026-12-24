@@ -8,7 +8,9 @@ Run by scripts/cloud-setup.sh.  Idempotent.  It writes three things under $HOME/
   settings.json                            the SessionStart, UserPromptSubmit and Stop hooks
 
 It only runs where it looks like a cloud VM, so running cloud-setup.sh by hand on a Mac or the
-fleet server changes nothing.  --force skips that check, --check reports and writes nothing.
+fleet server changes nothing.  --force skips that check.  --check writes nothing and exits 1 when
+a file, the rules block or a hook registration is missing.  A settings.json it cannot read safely
+stops the install before anything is written, naming the bad field.
 """
 
 from __future__ import annotations
@@ -16,80 +18,157 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import sys
+import tempfile
 from pathlib import Path
 
-SOURCE = Path(__file__).resolve().parents[1] / "plugins" / "fleet-cloud" / "hooks"
+CHECKOUT = Path(__file__).resolve().parents[1]
+SOURCE = CHECKOUT / "plugins" / "fleet-cloud" / "hooks"
 FILES = ("cloud_session.py", "rules.md")
 BEGIN = "<!-- fleet-cloud:begin -->"
 END = "<!-- fleet-cloud:end -->"
 EVENTS = {"SessionStart": "session-start", "UserPromptSubmit": "prompt", "Stop": "stop"}
 
 
-def looks_like_cloud(env, platform: str = sys.platform, cloud_root: str = "/home/user") -> bool:
-    """A setup script may run before CLAUDE_CODE_REMOTE is set, so the clone's home counts too."""
+def looks_like_cloud(
+    env, platform: str = sys.platform, cloud_root: str = "/home/user", checkout: Path = CHECKOUT
+) -> bool:
+    """A setup script may run before CLAUDE_CODE_REMOTE is set.  A cloud VM clones its repos
+    directly under cloud_root, so a checkout sitting there counts too.  A home directory of
+    that name alone does not:  other containers have one."""
     if env.get("CLAUDE_CODE_REMOTE") == "true":
         return True
     return (
         platform.startswith("linux")
         and not env.get("FLEET_SERVER_VOLUME")
-        and Path(cloud_root).is_dir()
+        and checkout.parent == Path(cloud_root)
     )
 
 
 def merged_block(current: str, rules: str) -> str:
     block = f"{BEGIN}\n{rules.strip()}\n{END}\n"
-    start, stop = current.find(BEGIN), current.find(END)
-    if 0 <= start < stop:
+    start = current.find(BEGIN)
+    stop = current.find(END, start) if start >= 0 else -1
+    if stop >= 0:
         return current[:start] + block + current[stop + len(END) :].lstrip("\n")
+    # A marker without its partner would make every run append one more copy:  drop it.
+    current = current.replace(BEGIN, "").replace(END, "")
     return f"{current.rstrip()}\n\n{block}" if current.strip() else block
 
 
-def merged_settings(data: dict, script: Path) -> dict:
-    hooks = data.setdefault("hooks", {})
-    for event, word in EVENTS.items():
-        groups = hooks.setdefault(event, [])
-        command = f'python3 "{script}" {word}'
-        present = any(
-            hook.get("command") == command for group in groups for hook in group.get("hooks", [])
-        )
-        if not present:
-            groups.append({"hooks": [{"type": "command", "command": command, "timeout": 10}]})
+def hook_command(home: Path, word: str) -> str:
+    return f'python3 "{home / ".claude" / "fleet" / "cloud_session.py"}" {word}'
+
+
+def invalid(problem: str) -> ValueError:
+    return ValueError(f"settings.json {problem}")
+
+
+def read_settings(path: Path) -> dict:
+    """settings.json with well-formed hook lists, or a ValueError naming the bad field."""
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise invalid(f"is not valid JSON:  {exc}") from exc
+    if not isinstance(data, dict):
+        raise invalid("must be a JSON object")
+    hooks = data.get("hooks", {})
+    if not isinstance(hooks, dict):
+        raise invalid("`hooks` must be an object")
+    for event in EVENTS:
+        groups = hooks.get(event, [])
+        if not isinstance(groups, list):
+            raise invalid(f"`hooks.{event}` must be a list")
+        for index, group in enumerate(groups):
+            inner = group.get("hooks", []) if isinstance(group, dict) else None
+            if not isinstance(inner, list) or not all(isinstance(hook, dict) for hook in inner):
+                raise invalid(f"`hooks.{event}[{index}]` must be an object with a `hooks` list")
     return data
 
 
+def is_registered(data: dict, event: str, command: str) -> bool:
+    groups = data.get("hooks", {}).get(event, [])
+    return any(
+        hook.get("command") == command for group in groups for hook in group.get("hooks", [])
+    )
+
+
+def merged_settings(data: dict, home: Path) -> dict:
+    hooks = data.setdefault("hooks", {})
+    for event, word in EVENTS.items():
+        command = hook_command(home, word)
+        if not is_registered(data, event, command):
+            entry = {"type": "command", "command": command, "timeout": 10}
+            hooks.setdefault(event, []).append({"hooks": [entry]})
+    return data
+
+
+def private_dir(path: Path) -> None:
+    """Create path owner-only.  Refuse a symlink;  leave an existing directory's mode alone."""
+    if path.is_symlink():
+        raise ValueError(f"{path} is a symlink:  not writing through it")
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+
 def replace_file(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    """Atomic and durable;  an existing file keeps its mode, a new one is owner-only."""
+    mode = path.stat().st_mode & 0o777 if path.exists() else 0o600
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fchmod(handle.fileno(), mode)
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+        directory = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
 
 
 def install(home: Path) -> list[str]:
     claude = home / ".claude"
     fleet = claude / "fleet"
-    fleet.mkdir(parents=True, exist_ok=True)
+    private_dir(claude)
+    settings = claude / "settings.json"
+    # Read first:  a settings file we cannot merge safely means nothing gets written.
+    merged = merged_settings(read_settings(settings), home)
+
+    private_dir(fleet)
     for name in FILES:
-        shutil.copyfile(SOURCE / name, fleet / name)
-    done = ["fleet hook files"]
+        replace_file(fleet / name, (SOURCE / name).read_text(encoding="utf-8"))
 
     memory = claude / "CLAUDE.md"
     current = memory.read_text(encoding="utf-8") if memory.exists() else ""
     replace_file(memory, merged_block(current, (SOURCE / "rules.md").read_text(encoding="utf-8")))
-    done.append("CLAUDE.md block")
-
-    settings = claude / "settings.json"
-    try:
-        data = json.loads(settings.read_text(encoding="utf-8")) if settings.exists() else {}
-        merged = merged_settings(data, fleet / "cloud_session.py")
-    except (ValueError, AttributeError, TypeError):
-        # Someone's settings file we cannot read safely stays exactly as it is.
-        done.append("settings.json skipped (not the expected shape)")
-        return done
     replace_file(settings, json.dumps(merged, indent=2) + "\n")
-    done.append("settings.json hooks")
-    return done
+    return ["fleet hook files", "CLAUDE.md block", "settings.json hooks"]
+
+
+def check(home: Path) -> bool:
+    """Print what is in place;  True only when all of it is."""
+    claude = home / ".claude"
+    found = {f"{name}: present": (claude / "fleet" / name).is_file() for name in FILES}
+    memory = claude / "CLAUDE.md"
+    text = memory.read_text(encoding="utf-8") if memory.exists() else ""
+    start = text.find(BEGIN)
+    found["CLAUDE.md rules block: present"] = start >= 0 and text.find(END, start) >= 0
+    try:
+        data = read_settings(claude / "settings.json")
+    except (OSError, ValueError) as exc:
+        print(f"    {exc}")
+        data, found["settings.json: readable"] = {}, False
+    for event, word in EVENTS.items():
+        found[f"{event} hook: registered"] = is_registered(data, event, hook_command(home, word))
+    for label, value in found.items():
+        print(f"    {label}={str(value).lower()}")
+    return all(found.values())
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -99,14 +178,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     home = Path.home()
     if args.check:
-        fleet = home / ".claude" / "fleet"
-        for name in FILES:
-            print(f"    {name}: present={str((fleet / name).is_file()).lower()}")
-        return 0
+        return 0 if check(home) else 1
     if not (args.force or looks_like_cloud(os.environ)):
         print("    not a cloud VM:  nothing installed")
         return 0
-    print("    installed: " + ", ".join(install(home)))
+    try:
+        done = install(home)
+    except (OSError, ValueError) as exc:
+        print(f"    not installed:  {exc}", file=sys.stderr)
+        return 1
+    print("    installed: " + ", ".join(done))
     return 0
 
 
