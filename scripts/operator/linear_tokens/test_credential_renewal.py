@@ -106,6 +106,15 @@ class RenewOperator(unittest.TestCase):
             self.assertEqual(row["outcome"], "renewed", junk)
             self.assertEqual(vault.secrets[C.EXPIRES_NAME], str(row["expires_at"]))
 
+    def test_a_malformed_infisical_answer_is_a_failure_not_a_crash(self):
+        for out in ([1], {"secret": "x"}, {"secret": {"secretValue": 5}}, None):
+
+            def http(method, url, body, headers, out=out):
+                return 200, out
+
+            row = C.renew_operator(C.Vault("st.a.b.c", http), FakeLinear(), NOW)
+            self.assertEqual((row["status"], row["outcome"]), ("failed", "kept last known good"))
+
     def test_a_failure_after_the_token_is_stored_says_so(self):
         vault = FakeVault(base(), fail_names={C.EXPIRES_NAME})
         row = C.renew_operator(C.Vault("st.a.b.c", vault), FakeLinear(), NOW)

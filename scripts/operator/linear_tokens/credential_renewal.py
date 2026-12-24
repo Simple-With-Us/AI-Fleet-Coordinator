@@ -113,8 +113,13 @@ class Vault:
             return None
         if status != 200:
             raise RenewalError(f"Infisical read of {name} failed (HTTP {status})")
-        value = ((out or {}).get("secret") or {}).get("secretValue")
-        return value if isinstance(value, str) else None
+        # A 200 must carry {"secret": {"secretValue": "<string>"}};  anything else is refused here,
+        # so a malformed answer never reads as "missing" and never escapes as an AttributeError.
+        secret = out.get("secret") if isinstance(out, dict) else None
+        value = secret.get("secretValue") if isinstance(secret, dict) else None
+        if not isinstance(value, str):
+            raise RenewalError(f"Infisical read of {name} returned a malformed answer")
+        return value
 
     def put(self, name, value, exists):
         body = dict(self._query, type="shared", secretValue=value)
