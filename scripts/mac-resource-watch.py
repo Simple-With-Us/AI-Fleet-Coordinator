@@ -66,6 +66,9 @@ SECURITY_BIN = "/usr/bin/security"
 SECURITY_ITEM_NOT_FOUND = 44
 SECURITY_INTERACTION_NOT_ALLOWED = 36
 INFISICAL_API = "https://app.infisical.com/api"
+# Infisical's edge answers 403 (error 1010) to Python's default client name, before it looks
+# at the token.  So every request names our own client (AFC-1082).
+INFISICAL_USER_AGENT = "mac-resource-watch/1"
 ENV_FLEET_OPS_PROJECT = "INFISICAL_FLEET_OPS_PROJECT_ID"
 FLEET_OPS_PROJECT_FILE = ".simple-tools/fleet-ops-project-id"
 INFISICAL_ENVIRONMENT = "prod"
@@ -383,7 +386,11 @@ def _infisical_get_status(name: str, folder: str, token: str) -> tuple[str, str]
     url = f"{INFISICAL_API}/v3/secrets/raw/{urllib.parse.quote(name)}?{query}"
     request = urllib.request.Request(
         url,
-        headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/json",
+            "User-Agent": INFISICAL_USER_AGENT,
+        },
     )
     for attempt in range(2):
         try:
