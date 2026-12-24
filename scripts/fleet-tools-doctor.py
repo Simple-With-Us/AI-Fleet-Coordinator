@@ -5234,7 +5234,11 @@ def post_changes(report: Report, runner: Callable = subprocess.run) -> bool:
     applied, so nothing is posted and the next run tries the edit again.  A new post that timed out or
     hit a network error may have landed too, so its set is remembered without an id:  the next run
     does not post the same text again, and a later change posts a new message.  A STATE with no
-    message id (an older doctor) posts as before."""
+    message id (an older doctor) posts as before.  Two exceptions post a new tagged message even
+    when the set of failing checks is unchanged:  a listener outage tags the owner once per
+    outage, because the listener carries the wakes, and that tagged post is sent again on the
+    next run when the previous tagged post may have been lost — the owner counts as told only
+    when Zulip accepted the tagged post."""
     # Lifecycle findings are report-only. They never enter the ordinary alert state.
     try:
         state = json.loads(STATE.read_text())
