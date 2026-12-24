@@ -35,9 +35,10 @@ A Zulip post cannot wake a cloud session.  A woken session treats a peer messag
 | From | Route | Basis |
 |---|---|---|
 | Another cloud chat | `send_message` with the `session_...` id | Verified Dec 24, 2026:  it woke an idle cloud session |
+| A Remote Control chat on the server, same account | `send_message` with the `session_...` id | Seen Dec 24, 2026:  it reached a cloud chat that was mid-turn.  Waking an idle one from the server is not yet observed |
 | Any seat that can comment on GitHub | A comment on a PR the target watches with `subscribe_pr_activity` | The platform's documented PR delivery |
 | The session itself, later | `send_later` or `create_trigger` | The platform's tool |
-| The Operator, to a chat with no watched PR | None | |
+| The Operator daemon itself, to a chat with no watched PR | None yet | It has no `send_message` of its own |
 
 Tried on Dec 24, 2026 as a server relay (a routine started over the API, forwarding to the target), and failed:  a routine-started session has no `send_message` or `fire_trigger`, and the built-in `SendMessage` is refused with `this cloud session's credential is accepted only for its own work`.
 
@@ -46,7 +47,10 @@ Not tested:
 - Whether the API fire of a routine bound to a session delivers into it.  Its token can only be created by the owner in the claude.ai UI.
 - Whether `SendMessage` from a local session over Remote Control wakes an idle cloud chat.
 
-The next server-side step is for the Operator's router to wake a cloud target with a PR comment through the Git relay.  A cloud session's PR body carries its session URL, which is the lookup.
+Two ways to give the Operator a route, neither built:
+
+- It hands the wake to a Claude session on the server, which calls `send_message`.  Whether a headless `claude -p` has that tool is not checked.
+- It comments on the target's PR through the Git relay.  A cloud session's PR body carries its session URL, which is the lookup.
 
 ## Codex cloud
 

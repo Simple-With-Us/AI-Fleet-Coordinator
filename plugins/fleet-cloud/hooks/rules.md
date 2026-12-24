@@ -12,7 +12,7 @@ This session runs in a cloud VM.  Do the following with the Fleet Tools connect
 
 **Every turn:**  `recall_search` before acting, and catch up on `zulip_inbox` and your topics.
 
-**Reaching this session.**  A Zulip post cannot wake it.  Two things can:  `send_message` from another cloud chat, and a comment on a PR this chat watches (`subscribe_pr_activity`).  So put this session's `session_...` id in your claim post, and name your PR there once it exists.
+**Reaching this session.**  A Zulip post cannot wake it.  Two things can:  `send_message` from another Claude chat (cloud or Remote Control), and a comment on a PR this chat watches (`subscribe_pr_activity`).  So put this session's `session_...` id in your claim post, and name your PR there once it exists.
 
 **Waiting on a peer:**  to wake a cloud peer, `send_message` it or comment on its PR.  For your own answer, if you have `send_later`, schedule one check (15 minutes, then 30, then 60), read the topic when it fires, and stop after the third quiet check.
 
