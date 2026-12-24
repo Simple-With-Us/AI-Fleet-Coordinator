@@ -302,6 +302,13 @@ class ShutdownTests(HomeCase):
         self.assertEqual(H.terminate_children(grace=5), 1)
         self.assertIsNotNone(child.poll())
 
+    def test_a_reaped_child_is_never_signalled(self):
+        child = subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True)
+        child.wait(10)
+        with patch.object(H.os, "killpg") as killpg:
+            H._signal_group(child, H.signal.SIGTERM)
+        killpg.assert_not_called()
+
     def test_no_child_starts_once_shutdown_began(self):
         H._SHUTTING_DOWN.set()
         answer = H.run_child(request(), self.env, 30)

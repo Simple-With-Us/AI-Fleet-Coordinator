@@ -266,20 +266,25 @@ def terminate_children(grace: float = 5.0) -> int:
     with _CHILDREN_LOCK:
         children = list(_CHILDREN)
     for child in children:
-        try:
-            os.killpg(child.pid, signal.SIGTERM)
-        except OSError:
-            pass
+        _signal_group(child, signal.SIGTERM)
     deadline = time.monotonic() + grace
     for child in children:
         try:
             child.wait(timeout=max(0.0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
-            try:
-                os.killpg(child.pid, signal.SIGKILL)
-            except OSError:
-                pass
+            _signal_group(child, signal.SIGKILL)
     return len(children)
+
+
+def _signal_group(child: subprocess.Popen[str], number: int) -> None:
+    """Signal a child's process group only while the child is unreaped:  until it is reaped its
+    pid, which is also its group id, cannot be given to another process."""
+    if child.poll() is not None:
+        return
+    try:
+        os.killpg(child.pid, number)
+    except OSError:
+        pass
 
 
 def run_child(request: dict[str, Any], env: Mapping[str, str], wait: float) -> dict[str, Any]:
@@ -617,11 +622,12 @@ def serve(env: Mapping[str, str], stdout: TextIO) -> int:
     helper = Helper(env)
     # launchd stops the job with a TERM (logout, bootout):  the loop ends, and every delivery
     # child still running is stopped with its whole process group.
-    signal.signal(signal.SIGTERM, lambda *_: helper.stop.set())
+    previous = signal.signal(signal.SIGTERM, lambda *_: helper.stop.set())
     try:
         return helper.serve()
     finally:
         terminate_children()
+        signal.signal(signal.SIGTERM, previous)
 
 
 def main(argv: list[str], stdout: TextIO | None = None) -> int:
