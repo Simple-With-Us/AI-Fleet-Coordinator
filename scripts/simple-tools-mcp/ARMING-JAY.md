@@ -68,11 +68,12 @@ See [the rollout](DEPLOY.md#add-hosted-claude-afc-296) for secure Worker provisi
    headers empty.  Use `zulip:read zulip:write` if a scope field is offered.
    Finish adding the connector.  This is a public S256 PKCE client; DCR is off.
 3. In Admin, arm **CLAUDE** for the next ten minutes.  For every plan, return to
-   **Customize > Connectors**, find Fleet Tools, and select **Connect**.  If you replaced an older connector in step 2,
-   restart the sessions that were open before the swap once this connects.
+   **Customize > Connectors**, find Fleet Tools, and select **Connect**.
    Team and Enterprise members use the connector their owner added in step 2.
    Complete Claude's sign-in from the same browser.  The consent page must name
-   CLAUDE and claude.ai.
+   CLAUDE and claude.ai.  If you replaced an older connector in step 2, wait
+   until this sign-in has finished and the connector shows as connected, then
+   restart the sessions that were open before the swap.
 4. In a new Claude chat, enable this connector and ask it to call `whoami`.
    Accept only `seat: CLAUDE`, `email: claude-bot@simplewithus.zulipchat.com`,
    `role: 400`, `transport: hosted`, and a CLAUDE tag prefix.  Record that result
