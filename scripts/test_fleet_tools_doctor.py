@@ -4230,6 +4230,231 @@ class ServerStatusTests(HomeCase):
         self.assertEqual((row["state"], row["status"]), ("stale", "FAIL"))
 
 
+class ListenerRowTests(unittest.TestCase):
+    """AFC-1083:  a listener that is down is named, and the owner is tagged once."""
+
+    def row(self, *answers, host="server", confirm=True):
+        """The row for these docker answers, one per reading, and how many times it waited."""
+        left, waits = list(answers), []
+
+        def runner(argv, **kwargs):
+            self.assertEqual(argv[:3], ["docker", "ps", "--all"])
+            answer = left.pop(0)
+            if isinstance(answer, BaseException):
+                raise answer
+            code, out = answer
+            return subprocess.CompletedProcess(argv, code, out, "")
+
+        report = doctor.Report()
+        doctor.check_listener(report, host, runner, confirm=confirm, sleep=waits.append)
+        self.assertEqual(left, [], "every answer was read")
+        return report.row(doctor.LISTENER_CHECK), len(waits)
+
+    def test_a_healthy_listener_is_read_once(self):
+        row, waits = self.row((0, "running\tUp 3 hours (healthy)\n"))
+        self.assertEqual((row["status"], row["state"], waits), ("OK", "current", 0))
+
+    def test_a_crash_loop_fails_and_its_text_does_not_change(self):
+        first, waits = self.row(
+            (0, "restarting\tRestarting (3) 2 seconds ago\n"),
+            (0, "restarting\tRestarting (3) 47 seconds ago\n"),
+            (0, "restarting\tRestarting (3) 30 seconds ago\n"),
+        )
+        later, _ = self.row(
+            (0, "restarting\tRestarting (3) 9 seconds ago\n"),
+            (0, "restarting\tRestarting (3) 54 seconds ago\n"),
+            (0, "restarting\tRestarting (3) 41 seconds ago\n"),
+        )
+        self.assertEqual((first["status"], waits), ("FAIL", 2))
+        self.assertEqual(first["detail"], later["detail"])
+
+    def test_a_missing_or_unhealthy_container_fails(self):
+        self.assertEqual(self.row((0, ""), (0, ""), (0, ""))[0]["status"], "FAIL")
+        sick = (0, "running\tUp 2 minutes (unhealthy)\n")
+        self.assertEqual(self.row(sick, sick, sick)[0]["status"], "FAIL")
+
+    def test_only_a_healthy_reading_clears_a_failure(self):
+        down = (0, "exited\tExited (1) 4 seconds ago\n")
+        starting = (0, "running\tUp 2 seconds (health: starting)\n")
+        for later in ([(1, "")], [subprocess.TimeoutExpired("docker", 30)], [starting, starting]):
+            row, _ = self.row(down, *later)
+            self.assertEqual(
+                (row["status"], row["reason"]), ("FAIL", "its container is exited"), later
+            )
+        healthy = (0, "running\tUp 40 seconds (healthy)\n")
+        self.assertEqual(self.row(down, starting, healthy)[0]["status"], "OK")
+
+    def test_a_deploy_is_not_a_failure(self):
+        row, waits = self.row((0, ""), (0, "running\tUp 20 seconds (healthy)\n"))
+        self.assertEqual((row["status"], waits), ("OK", 1))
+        starting = (0, "running\tUp 5 seconds (health: starting)\n")
+        self.assertEqual(self.row(starting, starting, starting)[0]["status"], "WARN")
+
+    def test_docker_that_cannot_be_read_is_never_called_a_dead_listener(self):
+        for answer in (FileNotFoundError("docker"), (1, "")):
+            row, waits = self.row(answer)
+            self.assertEqual((row["status"], waits), ("WARN", 0), "a second reading cannot help")
+
+    def test_an_answer_of_another_shape_is_never_called_healthy(self):
+        for out in (
+            "running\n",
+            "running\t\n",
+            "running\tExited (1) 2 seconds ago\n",
+            "asleep\tUp 3 hours\n",
+            "running\tUp 3 hours (healthy)\nrunning\tUp 3 hours (healthy)\n",
+        ):
+            row, waits = self.row((0, out))
+            self.assertEqual((row["status"], waits), ("WARN", 0), out)
+
+    def test_a_run_that_does_not_post_never_waits(self):
+        row, waits = self.row((0, "restarting\tRestarting (3) 2 seconds ago\n"), confirm=False)
+        self.assertEqual((row["status"], waits), ("FAIL", 0))
+
+    def test_only_the_server_has_the_row(self):
+        self.assertEqual(self.row(host="mac"), (None, 0))
+
+    def test_the_owner_is_tagged_when_it_goes_down_and_not_again(self):
+        sent = []
+
+        def runner(argv, **kwargs):
+            sent.append(argv)
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 4101}), "")
+
+        down = doctor.Report()
+        down.add(doctor.LISTENER_CHECK, "FAIL", "the Zulip listener:  its container is restarting")
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(doctor, "STATE", Path(folder) / "state.json"),
+        ):
+            self.assertTrue(doctor.post_changes(down, runner))
+            self.assertFalse(doctor.post_changes(down, runner))
+            self.assertTrue(doctor.post_changes(doctor.Report(), runner))
+        bodies = [argv[-1] for argv in sent]
+        self.assertEqual(len(bodies), 2)
+        self.assertTrue(bodies[0].startswith(doctor.OWNER_MENTION))
+        self.assertNotIn(doctor.OWNER_MENTION, bodies[1])
+
+    def test_another_check_changing_during_the_outage_does_not_tag_again(self):
+        sent = []
+
+        def runner(argv, **kwargs):
+            sent.append(argv)
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 4101}), "")
+
+        def report(*others):
+            made = doctor.Report()
+            made.add(doctor.LISTENER_CHECK, "FAIL", "the Zulip listener:  its container is exited")
+            for name in others:
+                made.add(name, "FAIL", "behind")
+            return made
+
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(doctor, "STATE", Path(folder) / "state.json"),
+        ):
+            doctor.post_changes(report(), runner)
+            doctor.post_changes(report("tool:gh"), runner)
+            doctor.post_changes(doctor.Report(), runner)
+            doctor.post_changes(report(), runner)
+        bodies = [argv[-1] for argv in sent]
+        self.assertEqual(
+            [doctor.OWNER_MENTION in body for body in bodies], [True, False, False, True]
+        )
+        self.assertEqual(
+            [doctor.LISTENER_DOWN in body for body in bodies], [True, True, False, True]
+        )
+
+    def test_a_tagged_post_that_may_be_lost_is_sent_again(self):
+        down = doctor.Report()
+        down.add(doctor.LISTENER_CHECK, "FAIL", "the Zulip listener:  its container is exited")
+        sent = []
+
+        def runner(argv, **kwargs):
+            sent.append(argv[-1])
+            if len(sent) == 1:
+                raise subprocess.TimeoutExpired(argv, 60)
+            if len(sent) == 2:
+                return subprocess.CompletedProcess(argv, 6, "", "outcome unknown")
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 4101}), "")
+
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(doctor, "STATE", Path(folder) / "state.json"),
+        ):
+            told = [doctor.post_changes(down, runner) for _ in range(4)]
+        self.assertEqual(told, [False, False, True, False])
+        self.assertEqual([doctor.OWNER_MENTION in body for body in sent], [True, True, True])
+
+    def test_an_unreadable_docker_does_not_end_an_outage(self):
+        sent = []
+
+        def runner(argv, **kwargs):
+            sent.append(argv[-1])
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 4101}), "")
+
+        def report(status):
+            made = doctor.Report()
+            made.add(doctor.LISTENER_CHECK, status, f"the Zulip listener:  {status}")
+            return made
+
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(doctor, "STATE", Path(folder) / "state.json"),
+        ):
+            self.assertFalse(doctor.post_changes(report("WARN"), runner), "no outage yet")
+            for status in ("FAIL", "WARN", "OK", "WARN"):
+                doctor.post_changes(report(status), runner)
+        self.assertEqual(
+            ["every check passes again" in body for body in sent], [False, False, True]
+        )
+
+    def test_an_edit_leaves_the_tag_as_it_was(self):
+        sent = []
+
+        def runner(argv, **kwargs):
+            sent.append((next(word for word in argv if word in ("post", "edit")), argv[-1]))
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 4101}), "")
+
+        def report(words, *others):
+            made = doctor.Report()
+            made.add(
+                doctor.LISTENER_CHECK, "FAIL", f"the Zulip listener:  its container is {words}"
+            )
+            for name in others:
+                made.add(name, "FAIL", "behind")
+            return made
+
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(doctor, "STATE", Path(folder) / "state.json"),
+        ):
+            doctor.post_changes(report("restarting"), runner)
+            doctor.post_changes(report("exited"), runner)
+            doctor.post_changes(report("missing"), runner)
+            doctor.post_changes(report("missing", "tool:gh"), runner)
+            doctor.post_changes(report("exited", "tool:gh"), runner)
+        self.assertEqual(
+            [(verb, doctor.OWNER_MENTION in body) for verb, body in sent],
+            [("post", True), ("edit", True), ("edit", True), ("post", False), ("edit", False)],
+        )
+
+    def test_another_failure_tags_nobody(self):
+        sent = []
+
+        def runner(argv, **kwargs):
+            sent.append(argv)
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 4101}), "")
+
+        other = doctor.Report()
+        other.add("tool:gh", "FAIL", "behind")
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(doctor, "STATE", Path(folder) / "state.json"),
+        ):
+            doctor.post_changes(other, runner)
+        self.assertNotIn(doctor.OWNER_MENTION, sent[0][-1])
+
+
 class NotesServiceTests(unittest.TestCase):
     """AFC-486:  the Notes rows Muster shows (category `service`)."""
 
