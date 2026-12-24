@@ -443,10 +443,13 @@ export async function resolveWakeKeys(env, names) {
 //   - a 404 is remembered for the TTL, so an absent key costs one subrequest a
 //     minute, not one per Git call (AFC-617).  Only a success and a 404 are held:
 //     an outage is retried on the next call, as a mint needs.
+//   - `throwOnFailure` hands a fallback-mode caller the failed read instead of
+//     "" (after the same log line), so it can tell an outage from an absent key
+//     (AFC-1091).  It changes nothing about what is read, or from where.
 
 const isolatedCache = new Map();
 
-export async function resolveSecretIsolated(env, { name, path, tokenBinding }) {
+export async function resolveSecretIsolated(env, { name, path, tokenBinding, throwOnFailure = false }) {
   const m = mode(env);
   if (m === "off") return "";
   const token = typeof env[tokenBinding] === "string" ? env[tokenBinding].trim() : "";
@@ -470,8 +473,10 @@ export async function resolveSecretIsolated(env, { name, path, tokenBinding }) {
       isolatedCache.set(cacheKey, { value: "", at: Date.now() });
       return "";
     }
-    if (m === "required") throw error instanceof InfisicalError ? error : new InfisicalError(String(error));
+    const failure = error instanceof InfisicalError ? error : new InfisicalError(String(error));
+    if (m === "required") throw failure;
     logOnce(`isolated\u0001${cacheKey}\u0001${errorCode(error)}`, "infisical_isolated_failed", { path, name, binding: tokenBinding, code: errorCode(error), status: error?.status ?? null });
+    if (throwOnFailure) throw failure;
     return "";
   }
 }
