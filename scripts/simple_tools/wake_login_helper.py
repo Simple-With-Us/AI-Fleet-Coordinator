@@ -63,6 +63,7 @@ from __future__ import annotations
 import json
 import os
 import plistlib
+import signal
 import socket
 import stat
 import struct
@@ -91,6 +92,9 @@ PING = {"helper": "ping"}
 HELPER_LOST = "helper-lost"
 NOT_FOR_PLATFORM = "helper-not-for-platform"
 ROUTE_PREFIX = "login:"
+# The helper's child gets this much less than the ssh side waits, so the child's own timeout
+# answer reaches the ssh side before its read gives up.
+CHILD_SLACK_SECONDS = 10
 #: Set in the delivery child's environment:  it delivers itself and never asks the helper again.
 CHILD_FLAG = "SIMPLE_TOOLS_WAKE_HELPER_CHILD"
 LOGIN_SESSION = "Aqua"
@@ -218,7 +222,7 @@ def forward(request: Mapping[str, Any], env: Mapping[str, str]) -> dict[str, Any
 
     with conn:
         try:
-            conn.settimeout(_wait_seconds(env, request))
+            conn.settimeout(_wait_seconds(env, request) + CHILD_SLACK_SECONDS)
             conn.sendall(text)
             conn.shutdown(socket.SHUT_WR)
             raw = _read_all(conn)
@@ -231,39 +235,104 @@ def forward(request: Mapping[str, Any], env: Mapping[str, str]) -> dict[str, Any
     delivery = answer.get("delivery") if isinstance(answer, dict) else None
     if not isinstance(delivery, dict) or delivery.get("outcome") not in WR.OUTCOMES:
         return lost()
+    if delivery.get("outcome") == "refused" and delivery.get("code") == CW.BAD_REQUEST:
+        # The helper could not read the request, so it has no ids to repeat and nothing ran.
+        return CW._answer(request, WR.Delivery("refused", "login", code=CW.BAD_REQUEST))
     if not CW._same_ids(answer, CW._correlation(request)):
         return lost()
-    route = str(delivery.get("route") or "")
-    delivery["route"] = ROUTE_PREFIX + route if route else ROUTE_PREFIX.rstrip(":")
+    delivery["route"] = _login_route(str(delivery.get("route") or ""))
     return answer
+
+
+def _login_route(route: str) -> str:
+    """`login:<route>` for a route the child chose;  the helper's own answers already say
+    `login`, and keep it."""
+    bare = ROUTE_PREFIX.rstrip(":")
+    if not route or route == bare or route.startswith(ROUTE_PREFIX):
+        return route or bare
+    return ROUTE_PREFIX + route
+
+
+_CHILDREN: set[subprocess.Popen[str]] = set()
+_CHILDREN_LOCK = threading.Lock()
+_SHUTTING_DOWN = threading.Event()
+
+
+def terminate_children(grace: float = 5.0) -> int:
+    """Stop every delivery child this process started, each in its own process group:  a TERM,
+    then a KILL for any group still there after `grace` seconds.  No new child starts after this
+    begins.  Returns how many were signalled."""
+    _SHUTTING_DOWN.set()
+    with _CHILDREN_LOCK:
+        children = list(_CHILDREN)
+    for child in children:
+        try:
+            os.killpg(child.pid, signal.SIGTERM)
+        except OSError:
+            pass
+    deadline = time.monotonic() + grace
+    for child in children:
+        try:
+            child.wait(timeout=max(0.0, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except OSError:
+                pass
+    return len(children)
 
 
 def run_child(request: dict[str, Any], env: Mapping[str, str], wait: float) -> dict[str, Any]:
     """The fixed delivery, `simple-chat wake-deliver` of this checkout, as a child that inherits
-    the helper's login session.  Every unclear end is final, because the turn may have started."""
+    the helper's login session, in its own process group and tracked until it ends, so a helper
+    that stops takes its children with it.  Every unclear end is final, because the turn may have
+    started."""
     from . import claude_wake as CW
 
+    def final(code: str) -> dict[str, Any]:
+        return CW._answer(request, WR.Delivery("refused", "login", code=code))
+
     child_env = {**env, CHILD_FLAG: "1"}
+    with _CHILDREN_LOCK:
+        if _SHUTTING_DOWN.is_set():
+            # Nothing has started:  the ssh side gets an answer that it may read as final, and
+            # the router's own retry rules apply.
+            return CW._answer(request, WR.Delivery("busy", "login", code="helper-stopping"))
+        try:
+            child = subprocess.Popen(
+                [sys.executable, CW.gate_script(), "wake-deliver"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                env=child_env,
+                cwd=str(env.get("HOME") or os.path.expanduser("~")),
+                start_new_session=True,
+            )
+        except Exception as exc:  # noqa: BLE001 - the binary or the fork failed:  nothing ran
+            return CW._answer(
+                request,
+                WR.Delivery("failed", "login", code="helper-child-spawn-%s" % type(exc).__name__),
+            )
+        _CHILDREN.add(child)
     try:
-        proc = subprocess.run(
-            [sys.executable, CW.gate_script(), "wake-deliver"],
-            input=json.dumps(request, ensure_ascii=False),
-            capture_output=True,
-            text=True,
-            timeout=wait,
-            env=child_env,
-            cwd=str(env.get("HOME") or os.path.expanduser("~")),
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        return CW._answer(request, WR.Delivery("refused", "login", code="helper-child-timeout"))
-    except Exception as exc:  # noqa: BLE001 - it may have started, so it is final
-        code = "helper-child-error-%s" % type(exc).__name__
-        return CW._answer(request, WR.Delivery("refused", "login", code=code))
-    answer = CW._last_json(str(proc.stdout or ""))
+        try:
+            stdout, _ = child.communicate(json.dumps(request, ensure_ascii=False), timeout=wait)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except OSError:
+                pass
+            child.wait()
+            return final("helper-child-timeout")
+        except Exception as exc:  # noqa: BLE001 - it may have started, so it is final
+            return final("helper-child-error-%s" % type(exc).__name__)
+    finally:
+        with _CHILDREN_LOCK:
+            _CHILDREN.discard(child)
+    answer = CW._last_json(str(stdout or ""))
     if answer is None:
-        code = "helper-child-exit-%d" % proc.returncode
-        return CW._answer(request, WR.Delivery("refused", "login", code=code))
+        return final("helper-child-exit-%d" % child.returncode)
     return answer
 
 
@@ -365,7 +434,9 @@ class Helper:
         if entry is None or not getattr(entry, "login_session", False):
             return CW._answer(request, WR.Delivery("refused", "login", code=NOT_FOR_PLATFORM))
         try:
-            reply = self.run(request, self.env, _wait_seconds(self.env, request))
+            reply = self.run(
+                request, self.env, _wait_seconds(self.env, request) - CHILD_SLACK_SECONDS
+            )
         except Exception as exc:  # noqa: BLE001 - it may have started, so it is final
             code = "helper-error-%s" % type(exc).__name__
             reply = CW._answer(request, WR.Delivery("refused", "login", code=code))
@@ -409,6 +480,8 @@ class Helper:
     def _run(self, conn: socket.socket) -> None:
         try:
             self.answer(conn)
+        except Exception as exc:  # noqa: BLE001 - one connection's failure never ends the helper
+            self.say("connection failed: %s" % type(exc).__name__)
         finally:
             with self.lock:
                 self.active -= 1
@@ -485,9 +558,21 @@ def install(env: Mapping[str, str], stdout: TextIO) -> int:
     changed = not path.is_file() or path.read_bytes() != data
     if changed:
         tmp = path.with_suffix(".plist.tmp")
-        tmp.write_bytes(data)
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, path)
+        try:
+            with open(tmp, "wb") as handle:
+                handle.write(data)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.chmod(tmp, 0o644)
+            os.replace(tmp, path)
+            place = os.open(str(path.parent), os.O_RDONLY)
+            try:
+                os.fsync(place)
+            finally:
+                os.close(place)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
     domain = "gui/%d" % os.getuid()
     stdout.write("wake-helper: plist %s\n" % ("written" if changed else "unchanged"))
     stdout.write("load it (a changed plist needs the bootout first):\n")
@@ -529,7 +614,14 @@ def serve(env: Mapping[str, str], stdout: TextIO) -> int:
     if ping(env) is not None:
         stdout.write("wake-helper: another helper is answering;  not serving\n")
         return 0
-    return Helper(env).serve()
+    helper = Helper(env)
+    # launchd stops the job with a TERM (logout, bootout):  the loop ends, and every delivery
+    # child still running is stopped with its whole process group.
+    signal.signal(signal.SIGTERM, lambda *_: helper.stop.set())
+    try:
+        return helper.serve()
+    finally:
+        terminate_children()
 
 
 def main(argv: list[str], stdout: TextIO | None = None) -> int:

@@ -71,7 +71,7 @@ class HomeCase(unittest.TestCase):
 
     def fake_listener(self, behave):
         """A listener on the helper's socket that does what `behave(conn)` does, once."""
-        H.folder(self.env).mkdir(parents=True, mode=0o700, exist_ok=True)
+        WR.private_dir(H.folder(self.env))  # refuses a symlinked folder
         server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         server.bind(str(H.socket_path(self.env)))
         server.listen(1)
@@ -110,7 +110,7 @@ class FallbackTests(HomeCase):
 
     def test_a_stale_socket_nobody_answers_falls_back(self):
         place = H.folder(self.env)
-        place.mkdir(parents=True, mode=0o700)
+        WR.private_dir(place)
         stale = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         stale.bind(str(H.socket_path(self.env)))
         stale.close()  # the file stays, nobody listens:  a session that ended
@@ -120,7 +120,7 @@ class FallbackTests(HomeCase):
 
     def test_a_plain_file_in_the_socket_place_is_not_a_helper(self):
         place = H.folder(self.env)
-        place.mkdir(parents=True, mode=0o700)
+        WR.private_dir(place)
         H.socket_path(self.env).write_text("x")
         self.assertIsNone(H.forward(request(), self.env))
 
@@ -208,6 +208,31 @@ class HandoverTests(HomeCase):
         answer = H.forward(request(), self.env)
         self.assertEqual(answer["delivery"]["outcome"], "refused")
         self.assertEqual(answer["delivery"]["code"], "helper-error-RuntimeError")
+        self.assertEqual(answer["delivery"]["route"], "login", "the helper's own route is not prefixed twice")
+
+    def test_a_refusal_the_helper_could_not_read_is_never_ran_not_lost(self):
+        self.reply = lambda req: CW._answer(None, WR.Delivery("refused", code=CW.BAD_REQUEST))
+        self.start()
+        answer = H.forward(request(), self.env)
+        self.assertEqual(answer["delivery"]["code"], CW.BAD_REQUEST)
+        self.assertEqual(answer["wake_id"], "w1-abcdef")
+
+    def test_the_child_gets_less_time_than_the_ssh_side_waits(self):
+        waits = []
+
+        def note(req, env, wait):
+            waits.append(wait)
+            return answered(req)
+
+        self.start(run=note)
+        H.forward(request(), self.env)
+        self.assertEqual(waits, [H._wait_seconds(self.env, request()) - H.CHILD_SLACK_SECONDS])
+
+    def test_login_routes(self):
+        self.assertEqual(H._login_route(""), "login")
+        self.assertEqual(H._login_route("login"), "login")
+        self.assertEqual(H._login_route("login:socket"), "login:socket")
+        self.assertEqual(H._login_route("resume"), "login:resume")
 
     def test_ping_answers_without_running_anything(self):
         self.start()
@@ -258,6 +283,40 @@ class RealChildTests(HomeCase):
         route = answer["delivery"]["route"]
         self.assertTrue(route == "login" or route.startswith(H.ROUTE_PREFIX), answer)
         self.assertFalse(answer["delivery"]["code"].startswith("helper-"), answer)
+        self.assertEqual(H._CHILDREN, set(), "a finished child is no longer tracked")
+
+
+class ShutdownTests(HomeCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.addCleanup(H._SHUTTING_DOWN.clear)
+
+    def test_shutdown_stops_every_tracked_child_group(self):
+        child = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True
+        )
+        self.addCleanup(child.wait, 5)
+        with H._CHILDREN_LOCK:
+            H._CHILDREN.add(child)
+        self.addCleanup(H._CHILDREN.discard, child)
+        self.assertEqual(H.terminate_children(grace=5), 1)
+        self.assertIsNotNone(child.poll())
+
+    def test_no_child_starts_once_shutdown_began(self):
+        H._SHUTTING_DOWN.set()
+        answer = H.run_child(request(), self.env, 30)
+        self.assertEqual(answer["delivery"]["outcome"], "busy")
+        self.assertEqual(answer["delivery"]["code"], "helper-stopping")
+
+    def test_one_connection_that_fails_does_not_end_the_helper(self):
+        helper = self.start()
+        with patch.object(helper, "answer", side_effect=RuntimeError("x")):
+            conn = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            conn.connect(str(H.socket_path(self.env)))
+            conn.close()
+            time.sleep(1.5)
+        self.assertEqual(H.ping(self.env)["helper"], "pong")
+        self.assertEqual(helper.active, 0)
 
 
 class PlistTests(HomeCase):
