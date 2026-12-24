@@ -6333,6 +6333,7 @@ _REMOTE_CODES = frozenset(
         "invalid_secret",
         "sheets_auth_failed",
         "sheets_write_failed",
+        "unsupported_seat",
     )
 )
 _REMOTE_HINTS = {
