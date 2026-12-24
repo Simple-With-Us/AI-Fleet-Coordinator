@@ -127,6 +127,55 @@ def evaluate(detectors: list[dict], workflows: list[dict], listener_muted: bool)
     return Coverage(len(live), tuple(uncovered), listener)
 
 
+def _require(ok: bool, field: str) -> None:
+    """Refuse an answer of another shape, naming the field and never its value."""
+    if not ok:
+        raise AuditError(f"Sentry answered a field of the wrong shape:  {field}")
+
+
+def _objects(value: object, field: str) -> list[dict]:
+    _require(isinstance(value, list) and all(isinstance(item, dict) for item in value), field)
+    return value
+
+
+def _check_detectors(rows: list[dict]) -> None:
+    for row in rows:
+        _require(isinstance(row.get("id"), str | int), "detector.id")
+        _require(isinstance(row.get("type"), str), "detector.type")
+        _require(isinstance(row.get("name"), str), "detector.name")
+        _require(isinstance(row.get("enabled"), bool), "detector.enabled")
+        _require(isinstance(row.get("projectId"), str | int | None), "detector.projectId")
+
+
+def _check_workflows(rows: list[dict]) -> None:
+    for row in rows:
+        _require(isinstance(row.get("enabled"), bool), "workflow.enabled")
+        _require(isinstance(row.get("environment"), str | None), "workflow.environment")
+        watched = row.get("detectorIds") or []
+        _require(
+            isinstance(watched, list) and all(isinstance(i, str | int) for i in watched),
+            "workflow.detectorIds",
+        )
+        triggers = row.get("triggers") or {}
+        _require(isinstance(triggers, dict), "workflow.triggers")
+        for condition in _objects(triggers.get("conditions") or [], "workflow.triggers.conditions"):
+            _require(isinstance(condition.get("type"), str), "workflow.triggers.conditions.type")
+        for group in _objects(row.get("actionFilters") or [], "workflow.actionFilters"):
+            _require(isinstance(group.get("logicType"), str), "workflow.actionFilters.logicType")
+            for condition in _objects(group.get("conditions") or [], "workflow.conditions"):
+                _require(isinstance(condition.get("type"), str), "workflow.conditions.type")
+            for action in _objects(group.get("actions") or [], "workflow.actions"):
+                _require(isinstance(action.get("config") or {}, dict), "workflow.actions.config")
+
+
+def _listener_muted(monitor: object) -> bool:
+    _require(isinstance(monitor, dict), "monitor")
+    environments = _objects(monitor.get("environments") or [], "monitor.environments")
+    flags = [monitor.get("isMuted"), *(env.get("isMuted") for env in environments)]
+    _require(all(isinstance(flag, bool | None) for flag in flags), "monitor.isMuted")
+    return any(flags)
+
+
 def _pages(opener, url: str, token: str, deadline: float) -> list:
     collection = url.split("?", 1)[0]
     rows: list = []
@@ -146,23 +195,23 @@ def _pages(opener, url: str, token: str, deadline: float) -> list:
 
 def read(token: str, base: str = sentry.DEFAULT_BASE, opener=None) -> Coverage:
     """Read monitors and rules with a read-only token (org:read, alerts:read) and judge the coverage."""
-    if not token or any(char.isspace() for char in token):
-        raise AuditError("the Sentry read token is not set")
+    if not isinstance(token, str):
+        raise AuditError("the Sentry read token is not text")
+    if not token:
+        raise AuditError("the Sentry read token is empty")
+    if any(char.isspace() for char in token):
+        raise AuditError("the Sentry read token holds whitespace")
     opener = opener or build_opener(sentry._NoRedirect)
     org = f"{base}/api/0/organizations/{ORG}"
     deadline = time.monotonic() + _BUDGET_SECONDS
     detectors = _pages(opener, f"{org}/detectors/?project=-1&per_page=100", token, deadline)
     workflows = _pages(opener, f"{org}/workflows/?per_page=100", token, deadline)
+    _check_detectors(detectors)
+    _check_workflows(workflows)
     muted = False
-    if any(d.get("name") == LISTENER_MONITOR and d.get("enabled") for d in detectors):
+    if any(d["name"] == LISTENER_MONITOR and d["enabled"] for d in detectors):
         monitor, _ = sentry._get_json(
             opener, f"{org}/monitors/{LISTENER_MONITOR}/", token, timeout=15
         )
-        if not isinstance(monitor, dict):
-            raise AuditError("Sentry monitor read was not an object")
-        muted = bool(monitor.get("isMuted")) or any(
-            bool(env.get("isMuted"))
-            for env in monitor.get("environments") or []
-            if isinstance(env, dict)
-        )
+        muted = _listener_muted(monitor)
     return evaluate(detectors, workflows, muted)

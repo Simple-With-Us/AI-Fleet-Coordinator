@@ -167,9 +167,21 @@ class ReadTests(unittest.TestCase):
         self.assertEqual({method for method, _ in opener.asked}, {"GET"})
         self.assertEqual(len(opener.asked), 3)
 
+    def test_a_nested_field_of_the_wrong_shape_is_named_and_refused(self):
+        for detectors, rules, field in (
+            ([{**LISTENER, "enabled": "yes"}], [], "detector.enabled"),
+            (DETECTORS, [{**CATCH_ALL, "detectorIds": "90"}], "workflow.detectorIds"),
+            (DETECTORS, [{**CATCH_ALL, "actionFilters": [{"logicType": 1}]}], "logicType"),
+            (DETECTORS, [{**CATCH_ALL, "triggers": {"conditions": ["x"]}}], "triggers.conditions"),
+        ):
+            opener = FakeOpener({"/detectors/": detectors, "/workflows/": rules})
+            with self.assertRaisesRegex(AuditError, field):
+                coverage.read("synthetic-read-token", opener=opener)
+
     def test_no_token_and_an_answer_of_another_shape_are_refused(self):
-        with self.assertRaises(AuditError):
-            coverage.read("")
+        for bad in ("", None, "two words"):
+            with self.assertRaises(AuditError):
+                coverage.read(bad)
         with self.assertRaises(AuditError):
             coverage.read(
                 "synthetic-read-token", opener=FakeOpener({"/detectors/": {"detail": "no"}})
