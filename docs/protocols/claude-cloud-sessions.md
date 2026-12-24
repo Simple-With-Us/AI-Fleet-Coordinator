@@ -10,7 +10,7 @@ A cloud session is a Claude Code thread on Anthropic's VM (claude.ai/code and th
 | Hooks, in `~/.claude/settings.json` | The same installer |
 | `fleet-cloud` plugin (marketplace `afc`, this repo) | Added by the owner at claude.ai/customize/plugins, for environments that do not run this repo's setup.  Not verified. |
 
-Repo `.claude/settings.json` hooks are not enough:  per Claude Code's documentation, project threads and multi-repo sessions do not run them.
+Repo `.claude/settings.json` hooks are not enough:  per Claude Code's documentation, project threads and multi-repo sessions do not run them.  Project threads do load each repository's `CLAUDE.md`, and plugins enabled at claude.ai/customize/plugins load in the threads Claude starts.  The documentation does not say whether a project thread loads what a setup script writes under `~/.claude/`.  Neither that nor the plugin route is tested.
 
 The source is `plugins/fleet-cloud/hooks/`.  The hooks call no service and read no credential:
 
@@ -35,7 +35,7 @@ A Zulip post cannot wake a cloud session.  A woken session treats a peer messag
 | From | Route | Basis |
 |---|---|---|
 | Another cloud chat | `send_message` with the `session_...` id | Verified Dec 24, 2026:  it woke an idle cloud session |
-| A Remote Control chat on the server, same account | `send_message` with the `session_...` id | Seen Dec 24, 2026:  it reached a cloud chat that was mid-turn.  Waking an idle one from the server is not yet observed |
+| A Remote Control chat on the server, same account | `send_message` with the `session_...` id | Verified Dec 24, 2026:  it woke a cloud chat about 3.5 minutes after its last reply, and reached one mid-turn.  A chat idle for hours is not tested |
 | Any seat that can comment on GitHub | A comment on a PR the target watches with `subscribe_pr_activity` | The platform's documented PR delivery |
 | The session itself, later | `send_later` or `create_trigger` | The platform's tool |
 | The Operator daemon itself, to a chat with no watched PR | None yet | It has no `send_message` of its own |
@@ -45,7 +45,7 @@ Tried on Dec 24, 2026 as a server relay (a routine started over the API, forward
 Not tested:
 
 - Whether the API fire of a routine bound to a session delivers into it.  Its token can only be created by the owner in the claude.ai UI.
-- Whether `SendMessage` from a local session over Remote Control wakes an idle cloud chat.
+- Whether a `send_message` wakes a cloud chat that has been idle for hours.
 
 Two ways to give the Operator a route, neither built:
 
