@@ -1474,11 +1474,10 @@ class RequestOpTest(unittest.TestCase):
         self.assertEqual((again["identity"], again["title"]), ("AA.1.C", "AA.1.C: Second words"))
         [row] = self.rows("SELECT native_session_id FROM sessions")
         self.assertEqual(row["native_session_id"], SID_KEPT)
-        # A platform the id table does not name keeps the id exactly as it arrived.
+        # A platform a request may not name is refused before anything is filed (REQUEST_PLATFORMS).
         status, other = self.ask("MM", platform="minimax", sid="cse_01MiniMax000000000001")
-        self.assertEqual(status, 200, other)
-        [row] = self.rows("SELECT native_session_id FROM sessions WHERE platform = 'minimax'")
-        self.assertEqual(row["native_session_id"], "cse_01MiniMax000000000001")
+        self.assertEqual((status, other["error"]), (400, "request_platform_not_allowed"), other)
+        self.assertEqual(self.rows("SELECT * FROM sessions WHERE platform = 'minimax'"), [])
 
     def test_a_session_with_no_words_yet_is_named_by_its_identity(self) -> None:
         self.create_store()
@@ -1569,10 +1568,13 @@ class RequestOpTest(unittest.TestCase):
     def test_the_call_must_be_signed_by_that_seat(self) -> None:
         self.create_store()
         self.assertEqual(self.ask(key=CODEX_KEY)[0], 401)
-        self.assertEqual(self.ask("SOMETHING-NEW")[0], 404)
+        status, answer = self.ask("SOMETHING-NEW")
+        # A principal with no key is its own code, never the route 404 a client reads as
+        # "this host does not serve this call".
+        self.assertEqual((status, answer["error"]), (404, "principal_unknown"), answer)
+        # A platform a request may not name is refused with its own code, whatever seat owns it.
         status, answer = self.ask("MM", platform="minimax")
-        self.assertEqual((status, answer.get("label")), (200, "AA"), answer)
-        self.assertEqual(self.rows("SELECT seat FROM sessions")[0]["seat"], "MM")
+        self.assertEqual((status, answer["error"]), (400, "request_platform_not_allowed"), answer)
 
 
 if __name__ == "__main__":
