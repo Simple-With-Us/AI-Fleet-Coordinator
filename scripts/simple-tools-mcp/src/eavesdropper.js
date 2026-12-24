@@ -111,6 +111,17 @@ export function listenerSigningString(path, query, timestamp) {
 export const REGISTRY_CONTRACT_NAME = "simple-tools-registry/1";
 export const REGISTRY_PREFIX = "/registry/v1/";
 
+// The registry's two answers, parsed before anything reads one.  A 2xx body is a record:  each op
+// has its own fields, and the caller's schema checks the ones it uses.  A refusal is a stable code
+// (the ToolError it becomes) and a sentence.
+const RegistryRecord = z.looseObject({});
+const RegistryRefusal = z.looseObject({ error: z.string().regex(/^[a-z_]{1,48}$/), message: z.unknown().optional() });
+
+/** A write whose outcome this client cannot know.  Retrying is the caller's decision, never a replay here. */
+function lostWrite(what, status = null) {
+  return new ToolError("outcome_unknown", `${what}, so the request may or may not have been applied.  It was not retried.`, { extra: { outcome: "unknown", status } });
+}
+
 /** The string the Operator's registry verifies (listener_registry.signing_string). */
 export function registrySigningString(method, path, query, timestamp, principal, bodyHash) {
   return `${REGISTRY_CONTRACT_NAME}\n${method.toUpperCase()}\n${path}\n${query}\n${timestamp}\n${principal}\n${bodyHash}`;
@@ -175,10 +186,14 @@ export class ListenerClient {
    *  seat's routine key, so no second secret exists (AFC-1084).  The signature names `principal`,
    *  which must be the seat this key belongs to.  Answers the parsed body of a 2xx reply;  any
    *  other status is a ToolError, one that carries the registry's own error code when it sent one.
-   *  Throws ToolError;  never echoes a response body. */
+   *  A write that fails with no usable answer (the send throws, the body is cut off, a 5xx) is
+   *  `outcome_unknown` and is never retried here:  the registry applies a write before it answers,
+   *  so only the caller can decide to ask again.  A read that fails the same way is `unavailable`
+   *  and retryable, because it changed nothing.  Throws ToolError;  never echoes a response body. */
   async registryCall({ method, path, body = null, principal }) {
     if (principal !== this.seat) throw new ToolError("not_authorized", "this seat's key signs only its own registry calls");
     if (typeof path !== "string" || !path.startsWith(REGISTRY_PREFIX)) throw new ToolError("invalid_argument", "not a registry path");
+    const write = String(method).toUpperCase() !== "GET";
     const timestamp = String(Math.floor(this.now() / 1000));
     const signature = await hmacHex(this.#key, registrySigningString(method, path, "", timestamp, principal, await sha256Hex(body ?? "")));
     let response;
@@ -199,27 +214,40 @@ export class ListenerClient {
       });
     } catch (error) {
       const timeout = error?.name === "TimeoutError" || error?.name === "AbortError";
+      if (write) throw lostWrite(`the request ${timeout ? "timed out" : "could not be sent"}`);
       throw new ToolError("unavailable", `could not reach the Operator's registry${timeout ? " (timed out)" : ""}`, { retryable: true });
     }
-    let parsed = null;
+    let text = null;
     try {
-      parsed = await response.json();
+      text = await response.text();
     } catch {
-      parsed = null;
+      text = null;
     }
-    const code = parsed && typeof parsed === "object" && /^[a-z_]{1,48}$/.test(String(parsed.error ?? "")) ? parsed.error : null;
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      parsed = undefined;
+    }
+    const status = response.status;
     if (response.ok) {
-      if (!parsed || typeof parsed !== "object") throw new ToolError("upstream_error", "the registry's answer was not a record");
-      return parsed;
+      const record = RegistryRecord.safeParse(parsed);
+      if (record.success) return record.data;
+      // A 2xx whose body cannot be read as a record:  the registry answered, so the write was applied.
+      throw write ? lostWrite("its answer could not be read") : new ToolError("upstream_error", "the registry's answer was not a record");
     }
-    if (response.status >= 300 && response.status < 400) throw new ToolError("not_authorized", "the registry answered with a redirect, which this client never follows");
-    if (response.status === 401) throw new ToolError("not_authorized", "the registry refused this seat's signature (the key differs, or the clocks are more than five minutes apart)");
+    // A 5xx cannot say whether a write landed:  the registry applies one before it answers.
+    if (write && status >= 500) throw lostWrite(`the registry answered HTTP ${status}`, status);
+    // The registry's own refusal:  a stable code and a sentence, never echoed raw.
+    const refusal = RegistryRefusal.safeParse(parsed);
+    if (status >= 300 && status < 400) throw new ToolError("not_authorized", "the registry answered with a redirect, which this client never follows");
+    if (status === 401) throw new ToolError("not_authorized", "the registry refused this seat's signature (the key differs, or the clocks are more than five minutes apart)");
     // 404 is the one codeless answer that matters:  a registry from before the op was served there.
-    if (response.status === 404) throw new ToolError("not_configured", "the registry on this host does not serve this call yet");
-    if (code) throw new ToolError(code, clean(String(parsed.message ?? ""), 300)[0] || "the registry refused the call", { extra: { status: response.status } });
-    if (response.status === 403) throw new ToolError("not_authorized", "the registry refused this seat");
-    if (response.status >= 500) throw new ToolError("unavailable", `the registry answered HTTP ${response.status}`, { retryable: true, extra: { status: response.status } });
-    throw new ToolError("upstream_error", `the registry answered HTTP ${response.status}`, { extra: { status: response.status } });
+    if (status === 404) throw new ToolError("not_configured", "the registry on this host does not serve this call yet");
+    if (refusal.success) throw new ToolError(refusal.data.error, clean(typeof refusal.data.message === "string" ? refusal.data.message : "", 300)[0] || "the registry refused the call", { extra: { status } });
+    if (status === 403) throw new ToolError("not_authorized", "the registry refused this seat");
+    if (status >= 500) throw new ToolError("unavailable", `the registry answered HTTP ${status}`, { retryable: true, extra: { status } });
+    throw new ToolError("upstream_error", `the registry answered HTTP ${status}`, { extra: { status } });
   }
 }
 
