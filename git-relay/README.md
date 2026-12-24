@@ -309,7 +309,7 @@ gap this attestation exists to close:
 | `scripts/simple_tools/tests/test_mcp_extras.py` | `eaf0c913742de23ef19e5c655a01dc3e5ef071c7` | `d31c6f0a7f84f17dd0d480714a5d0be9f05fad97d3a3ef5d519da68b304bc95a` |
 | `scripts/fleet_lanes/tests/test_install_mcp.py` | `6b2392ff3238806f7ad251b347e424b8bb99b57d` | `a0b944f012a3fa8c27dfe52cab1c53ef8893ec4f945e6b62eb6c297f42e8853b` |
 
-The `gr-front.test.mjs` row was refreshed after merging main (with AFC-734, PR #1826) into AFC-727.  The bytes combine the `gr_create_repo` pinned name list (AFC-632), the AFC-734 not_configured reasons, and the intent-only `gr_workflow_dispatch` assertions from this branch.  Source blob `3a7c6b485d91a7f2dfee5922b3d026450d087fb1` supersedes the earlier attestations.
+The `gr-front.test.mjs` row was refreshed on December 23, 2026 for PR #3285.  The bytes combine the `gr_create_repo` pinned name list (AFC-632), the AFC-734 not_configured reasons, the intent-only `gr_workflow_dispatch` assertions, and the `resolveGrSecrets` transient re-read tests added by that PR.  Source blob `9acd9e1e32c58f2e9e6ba0e286d88813e98363c0` supersedes the earlier attestations.
 
 The table records the thirteen AFC entries, not an installed-state claim.
 The additional CT entry is documented below.
