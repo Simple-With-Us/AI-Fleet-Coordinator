@@ -4557,13 +4557,13 @@ LISTENER_RETRY_S = (
     45  # a deploy replaces the container, which is gone or starting for under a minute
 )
 OWNER_MENTION = "@**Jay Wedgeworth|1211974**"
-LISTENER_DOWN = (
-    f"{OWNER_MENTION} **The Zulip listener is down, so Zulip messages are not waking any agent.**"
-)
+LISTENER_DOWN = "**The Zulip listener is down, so Zulip messages are not waking any agent.**"
+# Every state docker gives a container, other than running.
+STOPPED_STATES = frozenset({"created", "paused", "restarting", "removing", "exited", "dead"})
 
 
-def listener_state(runner: Callable = subprocess.run) -> tuple[str, str]:
-    """(status, words) for the listener's container on this server, from docker's own record.
+def listener_state(runner: Callable = subprocess.run) -> tuple[str, str, bool]:
+    """(status, words, whether a second reading soon could differ) for the listener's container.
 
     Docker is read, not the listener's address, so a proxy or network fault is never called a dead
     listener.  The words carry no counter or age, so a standing failure reads the same every run."""
@@ -4577,20 +4577,23 @@ def listener_state(runner: Callable = subprocess.run) -> tuple[str, str]:
             check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        return "WARN", f"docker could not be read ({type(exc).__name__})"
+        return "WARN", f"docker could not be read ({type(exc).__name__})", False
     if result.returncode != 0:
-        return "WARN", f"docker could not be read (exit {result.returncode})"
-    line = (result.stdout or "").strip().splitlines()
-    if not line:
-        return "FAIL", "its container is missing"
-    state, _, status = line[0].partition("\t")
-    if state != "running":
-        return "FAIL", f"its container is {safe_line(state, 40)}"
+        return "WARN", f"docker could not be read (exit {result.returncode})", False
+    records = (result.stdout or "").strip().splitlines()
+    if not records:
+        return "FAIL", "its container is missing", True
+    # One record, `state<TAB>status`.  Anything else is not evidence that the listener is up.
+    state, _, status = records[0].partition("\t")
+    if len(records) == 1 and status and state in STOPPED_STATES:
+        return "FAIL", f"its container is {state}", True
+    if len(records) != 1 or state != "running" or not status.startswith("Up "):
+        return "WARN", "docker's answer has a shape this check does not know", False
     if "(unhealthy)" in status:
-        return "FAIL", "its container runs but fails its health check"
+        return "FAIL", "its container runs but fails its health check", True
     if "(health: starting)" in status:
-        return "WARN", "its container is starting"
-    return "OK", "its container is running"
+        return "WARN", "its container is starting", True
+    return "OK", "its container is running", False
 
 
 def check_listener(
@@ -4604,13 +4607,14 @@ def check_listener(
     """One server row for the listener that wakes every agent.
 
     With `confirm` (a run that posts), a first reading that is not OK is read once more, so an
-    ordinary deploy is not reported.  A run that only prints its rows answers at once."""
+    ordinary deploy is not reported.  Docker that cannot be read is not read again.  A run that
+    only prints its rows answers at once."""
     if host != "server":
         return
-    status, words = listener_state(runner)
-    if confirm and status != "OK":
+    status, words, may_change = listener_state(runner)
+    if confirm and may_change:
         sleep(LISTENER_RETRY_S)
-        status, words = listener_state(runner)
+        status, words, _ = listener_state(runner)
     report.add(
         LISTENER_CHECK,
         status,
@@ -5247,8 +5251,10 @@ def post_changes(report: Report, runner: Callable = subprocess.run) -> bool:
         )
         if LISTENER_CHECK in checks:
             # The one failure an agent cannot be woken for:  the listener carries the wakes.  So the
-            # owner is tagged.  A standing failure keeps its one message, and an edit tags nobody again.
-            body = f"{LISTENER_DOWN}\n{body}"
+            # owner is tagged, once, when it goes down.  Later posts of the same outage say it again
+            # without the tag.
+            known = isinstance(previous_checks, list) and LISTENER_CHECK in previous_checks
+            body = f"{'' if known else OWNER_MENTION + ' '}{LISTENER_DOWN}\n{body}"
     else:
         body = f"fleet-tools-doctor on {host}:  every check passes again."
 
