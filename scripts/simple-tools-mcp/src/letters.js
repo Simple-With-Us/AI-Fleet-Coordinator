@@ -66,14 +66,25 @@ export function letterPrefix(label, generation) {
   return `${label}.${generation}.${LETTER_HOST_CODE}`;
 }
 
+/** The registry's placeholder for a session with no words yet (operator_registry.UNTITLED). */
+const UNTITLED = "New Chat";
+
+/** A session's words with its letters' form taken off the front;  none when it sent none. */
+function wordsOf(text, form) {
+  return typeof text === "string" ? text.replace(form, "").trim() : "";
+}
+
 /** The registry's own answer, narrowed to what a session needs to write its header and name itself. */
 export function letterAnswer(out, session, title) {
   if (!out || typeof out !== "object" || !/^[A-Z]{2}$/.test(String(out.label ?? "")) || !Number.isSafeInteger(out.generation) || out.generation < 1) {
     throw new ToolError("upstream_error", "the registry's answer named no letters");
   }
-  const prefix = letterPrefix(out.label, out.generation);
+  // The registry composes the fleet's form where it issued the letter (operator_registry.identity_prefix);
+  // a registry from before it did is composed here, from the same three parts.
+  const prefix = typeof out.identity === "string" && /^[A-Z]{2}\.\d+\.[A-Z]$/.test(out.identity) ? out.identity : letterPrefix(out.label, out.generation);
   const outcome = ["registered", "resumed", "reopened"].includes(out.outcome) ? out.outcome : "resumed";
-  const words = title || (typeof out.title_display === "string" ? out.title_display.replace(/^[A-Z]{2}: /, "").trim() : "");
+  let words = title || wordsOf(out.title, /^[A-Z]{2}\.\d+\.[A-Z]: /) || wordsOf(out.title_display, /^[A-Z]{2}: /);
+  if (words === UNTITLED) words = "";
   return {
     outcome,
     label: out.label,
@@ -101,7 +112,16 @@ export const LETTERS_METHODS = {
     await this.reserve("write");
     // The registry refuses (409 request_lettered_elsewhere) a session that already holds a letter
     // on the Mac or the server, so a session lettered there keeps that letter.
-    const out = await client.registryCall({ method: "POST", path: LETTER_REQUEST_PATH, body: letterRequestBody(this.seat, session, title), principal: this.seat });
+    let out;
+    try {
+      out = await client.registryCall({ method: "POST", path: LETTER_REQUEST_PATH, body: letterRequestBody(this.seat, session, title), principal: this.seat });
+    } catch (error) {
+      // A 404 is a registry from before the op:  the eavesdropper on that host is not redeployed yet.
+      if (error instanceof ToolError && error.code === "not_configured") {
+        throw new ToolError("not_configured", "The Operator's registry on this host does not serve `request` yet (AFC-1084): the eavesdropper there has not been redeployed. Nothing was requested. Tell the owner, and write no letters of your own.");
+      }
+      throw error;
+    }
     const structured = letterAnswer(out, session, title);
     audit.letter = structured.prefix;
     const text = {

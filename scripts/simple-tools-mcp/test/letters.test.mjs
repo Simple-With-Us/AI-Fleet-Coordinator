@@ -127,6 +127,21 @@ test("the letters come from the registry:  a resumed or reopened session keeps i
   assert.throws(() => letterAnswer({ outcome: "registered" }, "session_abc123456", ""), (error) => error.code === "upstream_error");
 });
 
+test("a registry that predates the op is named in one sentence, and its own form of the letters is used", async () => {
+  const old = context("CLAUDE", new ToolError("not_configured", "the registry on this host does not serve this call yet"));
+  await assert.rejects(old.run({ session: SID }), (error) => error instanceof ToolError && error.code === "not_configured" && /has not been redeployed/.test(error.message));
+  // Another refusal keeps its own message.
+  const down = context("CLAUDE", new ToolError("unavailable", "the registry answered HTTP 503"));
+  await refuse(down.run({ session: SID }), "unavailable");
+  const composed = letterAnswer({ outcome: "resumed", label: "BB", generation: 2, identity: "BB.2.C", title: "BB.2.C: Registry words" }, "session_abc123456", "");
+  assert.equal(composed.prefix, "BB.2.C");
+  assert.equal(composed.rename, "/rename BB.2.C: Registry words");
+  const bare = letterAnswer({ outcome: "registered", label: "CC", generation: 1, identity: "CC.1.C", title: "CC.1.C: New Chat" }, "session_abc123456", "");
+  assert.equal(bare.rename, "/rename CC.1.C: ");
+  // The request's own words win over the stored ones.
+  assert.equal(letterAnswer({ outcome: "resumed", label: "BB", generation: 2, identity: "BB.2.C", title: "BB.2.C: Old words" }, "session_abc123456", "New words").rename, "/rename BB.2.C: New words");
+});
+
 test("Duet and a seat with no registry key are refused, and nothing is sent", async () => {
   const duet = context("DUET");
   await refuse(duet.run({ session: SID }), "unsupported_seat");

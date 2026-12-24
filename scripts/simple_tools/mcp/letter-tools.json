@@ -14,7 +14,7 @@
             "type": "string",
             "minLength": 8,
             "maxLength": 140,
-            "description": "The cloud session's own id, from CLAUDE_CODE_REMOTE_SESSION_ID.  The cse_ and session_ forms name one session."
+            "description": "The cloud session's own id, from CLAUDE_CODE_REMOTE_SESSION_ID (print it with `echo $CLAUDE_CODE_REMOTE_SESSION_ID`).  The cse_ and session_ forms name one session.  Never invent an id:  a session with none of its own asks the owner for the one its session menu copies."
           },
           "title": {
             "type": "string",
