@@ -4636,6 +4636,79 @@ def check_listener(
     )
 
 
+# --- AFC-1089:  the credential renewal job --------------------------------------------------------
+
+RENEWAL_RELATIVE = ".local/state/fleet-tools/credential-renewal.json"  # under HOME, server only
+RENEWAL_PREFIX = "credential-renewal:"
+# The job runs daily;  a status older than this means the job itself stopped.
+RENEWAL_MAX_AGE = 36 * 3600
+
+
+def check_credential_renewal(report: Report, host: str, now: float | None = None) -> None:
+    """Rows from the renewal job's status file (scripts/operator/linear_tokens/credential_renewal.py).
+
+    A renewal that failed, a credential code cannot renew that expires within a week, and a job that
+    stopped reporting are FAIL rows, so the doctor's change posting tells the owner once.  The words
+    are fixed (no day counts), so a standing failure reads the same every run and is not posted again."""
+    if host != "server":
+        return
+    now = time.time() if now is None else now
+    doc = read_json_file(HOME / RENEWAL_RELATIVE)
+    rows = doc.get("rows") if isinstance(doc, dict) else None
+    checked = doc.get("checked_at") if isinstance(doc, dict) else None
+    if not isinstance(rows, list) or not isinstance(checked, (int, float)):
+        report.add(
+            f"{RENEWAL_PREFIX}job",
+            "WARN",
+            "the credential renewal job has not reported yet",
+            state="unknown",
+            category="credential-renewal",
+        )
+        return
+    if now - checked > RENEWAL_MAX_AGE:
+        report.add(
+            f"{RENEWAL_PREFIX}job",
+            "FAIL",
+            "the credential renewal job stopped reporting",
+            state="stale",
+            category="credential-renewal",
+            reason="no run in 36 hours",
+        )
+        return
+    report.add(
+        f"{RENEWAL_PREFIX}job",
+        "OK",
+        "the credential renewal job reported",
+        state="current",
+        category="credential-renewal",
+    )
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("credential"), str):
+            continue
+        status = row.get("status")
+        if status == "ok":
+            continue
+        renewable = row.get("renewable") is True
+        if status == "failed":
+            words = (
+                "renewal failed;  the last known good credential is kept"
+                if renewable
+                else "expires within 7 days and code cannot renew it"
+            )
+            level = "FAIL"
+        else:
+            words = "expires within 30 days and code cannot renew it"
+            level = "WARN"
+        report.add(
+            f"{RENEWAL_PREFIX}{row['credential']}",
+            level,
+            words,
+            state="stale",
+            category="credential-renewal",
+            reason=words,
+        )
+
+
 # --- AFC-461:  the document, the server route and the report file -------------------------------
 
 
@@ -5545,6 +5618,7 @@ def run(
         {seat: fleetlink_tokens[seat] for seat in ("CODEX", "CLAUDE")},
     )
     check_listener(report, host, runner, confirm=args.post)
+    check_credential_renewal(report, host)
     check_notes(report, host, env, runner, network=network)
     check_agent_config(report)
     if args.credential_lifecycle and host in LIFECYCLE_PATHS:
