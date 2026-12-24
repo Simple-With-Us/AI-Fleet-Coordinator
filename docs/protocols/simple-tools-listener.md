@@ -321,6 +321,24 @@ Added Sat, Oct 10 (CLAUDE, AFC #441).  Owner ask:  the listener should report t
 - **Usage Monitor.**  The Mac needs nothing more:  `com.jays.mac-server-watchdog` already posts the Mac's launchd job list (every `com.jay.*` label, including `com.jay.operator`) to Usage Monitor's `POST /api/ingest/mac-heartbeat` every 120 seconds, and the Mac health card shows it under Launchd Background Daemons.  That endpoint accepts only the `mac-host` producer's Mac host payload, so the Coolify instance has no ingest endpoint there.  Reporting the server to Usage Monitor would need a new producer and route in the Usage-Monitor repo;  the Sentry monitor covers it.  `admin.jays.services` (`scripts/admin-panel`) has no ingest endpoint either.
 - **Tests.**  `scripts/simple_tools/tests/test_heartbeat.py` runs the heartbeat against a fake Sentry ingest server on loopback:  payload, interval, degraded to `error`, the DSN never logged, backoff and its log rate limit, no DSN, a slow send.
 
+### Sentry Alerts To Zulip
+
+Added Thu, Dec 24, 2026 (CLAUDE, AFC-1083).  The listener's monitor failed for hours on Dec 23 and nobody was told:  the rule listed two retired monitor names, and Zulip's Sentry integration drops monitor failures (it accepts an event only with an `exception` or a `logentry`, and answers 200 either way).
+
+Monitor alerts therefore go to Zulip's JSON webhook, which accepts any payload.  The message is the raw Sentry JSON;  the topic says what it is.
+
+| Sentry rule | Watches | Integration | Lands in |
+|---|---|---|---|
+| `Zulip Listener Down → #Alerts` | `fleet-infra` issue stream, filtered to check-in failures whose `monitor.slug` starts with `operator-` | `zulip-monitor-alerts-*` | `#Alerts`, topic `Sentry: listener or site down` |
+| `Uptime → Zulip #alerts` | the uptime monitors it lists | `zulip-monitor-alerts-*` | `#Alerts`, same topic |
+| `Monitor Failures → Zulip #Alerts-Raw` | every project's issue stream, filtered to cron, uptime and metric monitor issues | `zulip-monitor-log-*` | `#Alerts-Raw`, topic `Sentry monitor failures` |
+
+- **No monitor list to go stale.**  The listener rule and the catch-all watch issue streams with filters, so a new or renamed monitor is covered without an edit.
+- **Guard.**  The server's hourly fleet tools check reads Sentry and fails the row `sentry:monitor-alerts` when a live monitor has no route through a `zulip-monitor-` integration, or when `operator-server` is missing, disabled, muted or not sent to `#Alerts`.  It reads with `SENTRY_MONITOR_READ_TOKEN` (Infisical AI Fleet Coordinator prod `/fleet-doctor-sentry`, a copy of usage-monitor prod `SENTRY_READ_TOKEN`;  rotate both) through the service token `fleet-doctor-sentry-ro`.  The judging code is `scripts/cron-monitor-audit/cron_monitor_audit/coverage.py`.
+- **Fixing a failing row.**  In Sentry, open Alerts and check that the three rules above are enabled, keep their filters, and still name their `zulip-monitor-` integration as the action.  The integrations are under Settings, Custom Integrations;  each webhook address is `/api/v1/external/json` with the Sentry bot's `api_key`, `stream` and `topic`.
+- **Recovery is not announced.**  Sentry sends these rules first failures and regressions only.
+- **Proven.**  A disposable monitor `operator-afc1083-test` sent one failing check-in on Dec 24;  both rules delivered, and the messages reached `#Alerts` and `#Alerts-Raw` within a minute.  The monitor was then deleted.
+
 ## 5. Config and CLI
 
 `~/.simple-tools/listener.toml` is read with `tomllib` and reloaded on SIGHUP or `daemon reload`.  It is local because it is machine-specific, holds no secrets and must work offline (decision 3).  `daemon install` writes this sample when none exists, with every other seat whose credential file is present listed commented out.
