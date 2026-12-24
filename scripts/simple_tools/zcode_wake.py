@@ -546,12 +546,7 @@ def _resume_process_active(session_id: str) -> bool:
             rparen = stat_text.rfind(")")
             if rparen != -1 and stat_text[rparen + 2 : rparen + 3] in ("Z", "X", "x"):
                 continue
-            parts = (
-                (entry / "cmdline")
-                .read_bytes()
-                .decode("utf-8", "replace")
-                .split("\x00")
-            )
+            parts = (entry / "cmdline").read_bytes().decode("utf-8", "replace").split("\x00")
         except OSError:
             continue
         if not any("server-cli" in part for part in parts):
