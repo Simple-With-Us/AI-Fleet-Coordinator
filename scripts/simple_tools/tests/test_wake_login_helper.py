@@ -1,0 +1,324 @@
+"""The Mac wake helper (AFC-1088):  the ssh side hands a login-session platform's request to the
+helper, falls back when no helper takes it, and treats every unclear end after the handover as
+final;  the helper runs only the fixed delivery, only for its own account, only for a platform
+whose table entry needs the login session.  Real Unix sockets in a private temporary home."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import plistlib
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from simple_tools import claude_wake as CW
+from simple_tools import wake_login_helper as H
+from simple_tools import wake_router as WR
+from simple_tools import wake_service as SVC
+from simple_tools import zcode_wake as ZC
+from simple_tools.tests.test_zcode_wake import SID as ZC_SID
+from simple_tools.tests.test_zcode_wake import Base as ZCBase
+
+CLAUDE_SID = "0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b"
+MM_SID = "mvs_" + "ab" * 16
+
+
+def request(platform="claude", session=CLAUDE_SID, wake_id="w1-abcdef"):
+    body = {
+        "target": {"session_id": session, "letter": "II", "host": "mac", "generation": 2},
+        "wake": {"wake_id": wake_id, "message_id": 7, "channel": "c", "topic": "t"},
+    }
+    if platform != "claude":
+        body["platform"] = platform
+    return body
+
+
+def answered(req, outcome="completed", route="resume", code=""):
+    return CW._answer(req, WR.Delivery(outcome, route, ack="confirmed", code=code))
+
+
+class HomeCase(unittest.TestCase):
+    def setUp(self) -> None:
+        # A short private home:  a Unix socket path has a length limit.
+        tmp = tempfile.TemporaryDirectory(prefix="wh", dir="/tmp")
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        os.chmod(self.home, 0o700)
+        self.env = {"HOME": str(self.home), "PATH": "/usr/bin:/bin"}
+        self.ran: list[tuple[dict, dict]] = []
+        self.reply = None
+
+    def run_stub(self, req, env, wait):
+        self.ran.append((req, dict(env)))
+        return self.reply(req) if self.reply else answered(req)
+
+    def start(self, run=None, uid=None) -> H.Helper:
+        helper = H.Helper(self.env, run or self.run_stub, uid=uid, log=io.StringIO())
+        helper.bind()
+        thread = threading.Thread(target=helper.serve, kwargs={"reload_check": 3600}, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 5)
+        self.addCleanup(helper.stop.set)
+        return helper
+
+    def fake_listener(self, behave):
+        """A listener on the helper's socket that does what `behave(conn)` does, once."""
+        H.folder(self.env).mkdir(parents=True, mode=0o700, exist_ok=True)
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        server.bind(str(H.socket_path(self.env)))
+        server.listen(1)
+        self.addCleanup(server.close)
+
+        def once():
+            conn, _ = server.accept()
+            with conn:
+                behave(conn)
+
+        threading.Thread(target=once, daemon=True).start()
+
+
+class TableTests(unittest.TestCase):
+    def test_only_claude_needs_the_login_session(self):
+        flagged = {seat for seat, entry in SVC.BUILDERS.items() if entry.login_session}
+        self.assertEqual(flagged, {"CLAUDE"})
+
+    def test_minimax_and_zcode_never_ask_the_helper(self):
+        for platform, sid in (("minimax", MM_SID), ("zcode", ZC_SID)):
+            with (
+                patch.object(H, "forward") as fwd,
+                patch.object(CW, "_dispatch", return_value={"ok": 1}),
+            ):
+                self.assertEqual(
+                    CW._handle(request(platform, sid), {"HOME": "/nonexistent"}), {"ok": 1}
+                )
+            fwd.assert_not_called()
+
+
+class FallbackTests(HomeCase):
+    def test_no_socket_runs_the_delivery_here(self):
+        with patch.object(CW, "_dispatch", return_value={"here": True}) as dispatch:
+            self.assertEqual(CW._handle(request(), self.env), {"here": True})
+        dispatch.assert_called_once()
+
+    def test_a_stale_socket_nobody_answers_falls_back(self):
+        place = H.folder(self.env)
+        place.mkdir(parents=True, mode=0o700)
+        stale = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        stale.bind(str(H.socket_path(self.env)))
+        stale.close()  # the file stays, nobody listens:  a session that ended
+        self.assertIsNone(H.forward(request(), self.env))
+        with patch.object(CW, "_dispatch", return_value={"here": True}):
+            self.assertEqual(CW._handle(request(), self.env), {"here": True})
+
+    def test_a_plain_file_in_the_socket_place_is_not_a_helper(self):
+        place = H.folder(self.env)
+        place.mkdir(parents=True, mode=0o700)
+        H.socket_path(self.env).write_text("x")
+        self.assertIsNone(H.forward(request(), self.env))
+
+    def test_a_listener_that_never_says_ready_gets_nothing_and_falls_back(self):
+        seen: list[bytes] = []
+        self.fake_listener(lambda conn: seen.append(conn.recv(65536)))
+        self.assertIsNone(H.forward(request(), self.env))
+        time.sleep(0.2)
+        self.assertEqual(seen, [b""])
+
+    def test_another_account_is_turned_away_before_anything_is_sent(self):
+        self.start(uid=os.getuid() + 1)
+        self.assertIsNone(H.forward(request(), self.env))
+        self.assertEqual(self.ran, [])
+
+    def test_the_helpers_own_child_delivers_itself(self):
+        self.start()
+        env = {**self.env, H.CHILD_FLAG: "1"}
+        with patch.object(CW, "_dispatch", return_value={"here": True}) as dispatch:
+            self.assertEqual(CW._handle(request(), env), {"here": True})
+        dispatch.assert_called_once()
+        self.assertEqual(self.ran, [])
+
+
+class HandoverTests(HomeCase):
+    def test_a_listening_helper_runs_it_once_and_the_route_says_login(self):
+        self.start()
+        with patch.object(CW, "_dispatch") as dispatch:
+            answer = CW._handle(request(), self.env)
+        dispatch.assert_not_called()
+        self.assertEqual(len(self.ran), 1)
+        self.assertEqual(answer["delivery"]["outcome"], "completed")
+        self.assertEqual(answer["delivery"]["route"], "login:resume")
+        self.assertEqual(answer["wake_id"], "w1-abcdef")
+
+    def test_the_request_reaches_the_helper_unchanged(self):
+        self.start()
+        sent = request()
+        sent["turn"] = {"contract": "x", "id": "t", "riders": []}
+        H.forward(sent, self.env)
+        self.assertEqual(self.ran[0][0], sent)
+
+    def test_a_drop_after_the_handover_is_final(self):
+        def take_and_drop(conn):
+            conn.sendall(H.READY)
+            conn.recv(65536)
+
+        self.fake_listener(take_and_drop)
+        with patch.object(CW, "_dispatch") as dispatch:
+            answer = CW._handle(request(), self.env)
+        dispatch.assert_not_called()
+        self.assertEqual(answer["delivery"]["outcome"], "refused")
+        self.assertEqual(answer["delivery"]["code"], H.HELPER_LOST)
+
+    def test_an_answer_about_another_wake_is_final(self):
+        self.reply = lambda req: answered(request(wake_id="w9-zzzzzz"))
+        self.start()
+        answer = H.forward(request(), self.env)
+        self.assertEqual(answer["delivery"]["code"], H.HELPER_LOST)
+
+    def test_the_helper_refuses_a_platform_that_does_not_need_it(self):
+        self.start()
+        answer = H.forward(request("minimax", MM_SID), self.env)
+        self.assertEqual(answer["delivery"]["outcome"], "refused")
+        self.assertEqual(answer["delivery"]["code"], H.NOT_FOR_PLATFORM)
+        self.assertEqual(self.ran, [])
+
+    def test_a_bad_request_runs_nothing(self):
+        self.start()
+        conn = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        conn.connect(str(H.socket_path(self.env)))
+        self.assertTrue(H._read_ready(conn))
+        conn.sendall(b'{"a": 1, "a": 2}')
+        conn.shutdown(socket.SHUT_WR)
+        reply = json.loads(H._read_all(conn))
+        conn.close()
+        self.assertEqual(reply["delivery"]["code"], CW.BAD_REQUEST)
+        self.assertEqual(self.ran, [])
+
+    def test_a_runner_that_raises_is_final(self):
+        def boom(req, env, wait):
+            raise RuntimeError("x")
+
+        self.start(run=boom)
+        answer = H.forward(request(), self.env)
+        self.assertEqual(answer["delivery"]["outcome"], "refused")
+        self.assertEqual(answer["delivery"]["code"], "helper-error-RuntimeError")
+
+    def test_ping_answers_without_running_anything(self):
+        self.start()
+        answer = H.ping(self.env)
+        self.assertEqual(answer["helper"], "pong")
+        self.assertEqual(self.ran, [])
+
+    def test_the_socket_and_its_folder_are_private(self):
+        self.start()
+        self.assertEqual(os.stat(H.folder(self.env)).st_mode & 0o777, 0o700)
+        self.assertEqual(os.stat(H.socket_path(self.env)).st_mode & 0o777, 0o600)
+
+    def test_it_exits_when_the_checkout_moves_and_it_is_idle(self):
+        helper = H.Helper(self.env, self.run_stub, log=io.StringIO())
+        helper.bind()
+        stamps = iter([(1.0,), (2.0,)])
+        with patch.object(H, "_source_stamp", side_effect=lambda: next(stamps)):
+            started = time.monotonic()
+            self.assertEqual(helper.serve(reload_check=0), 0)
+        self.assertLess(time.monotonic() - started, 10)
+
+    def test_serve_refuses_outside_the_login_session(self):
+        out = io.StringIO()
+        with patch.object(H, "launch_session", return_value="Background"):
+            self.assertEqual(H.serve(self.env, out), 2)
+        self.assertFalse(H.socket_path(self.env).exists())
+
+    def test_serve_leaves_a_live_helper_alone(self):
+        self.start()
+        out = io.StringIO()
+        with patch.object(H, "launch_session", return_value=H.LOGIN_SESSION):
+            self.assertEqual(H.serve(self.env, out), 0)
+        self.assertEqual(H.ping(self.env)["helper"], "pong")
+
+
+class RealChildTests(HomeCase):
+    """The real child:  `simple-chat wake-deliver` of this checkout, started by the helper, with
+    nothing faked.  With no registry here the Claude delivery stops at its recheck, so no turn
+    runs, and the answer still comes back through the helper, labelled `login:`."""
+
+    def test_the_fixed_delivery_runs_as_the_helpers_child(self):
+        self.start(run=H.run_child)
+        answer = H.forward(request(), self.env)
+        self.assertIsNotNone(answer)
+        self.assertEqual(answer["wake_id"], "w1-abcdef")
+        self.assertEqual(answer["session_id"], CLAUDE_SID)
+        self.assertIn(answer["delivery"]["outcome"], WR.OUTCOMES)
+        route = answer["delivery"]["route"]
+        self.assertTrue(route == "login" or route.startswith(H.ROUTE_PREFIX), answer)
+        self.assertFalse(answer["delivery"]["code"].startswith("helper-"), answer)
+
+
+class PlistTests(HomeCase):
+    def test_the_agent_runs_only_the_helper_in_the_login_session(self):
+        data = plistlib.loads(H.plist(self.env, "/x/simple-chat"))
+        self.assertEqual(data["Label"], H.LABEL)
+        self.assertEqual(data["ProgramArguments"], ["/x/simple-chat", "wake-helper", "serve"])
+        self.assertEqual(data["LimitLoadToSessionType"], "Aqua")
+        self.assertTrue(data["RunAtLoad"])
+        self.assertTrue(data["KeepAlive"])
+        self.assertNotIn("Sockets", data)
+
+    def test_install_writes_the_plist_and_only_prints_launchctl(self):
+        out = io.StringIO()
+        self.assertEqual(H.install(self.env, out), 0)
+        written = plistlib.loads(H.plist_path(self.env).read_bytes())
+        self.assertEqual(written["Label"], H.LABEL)
+        self.assertIn("launchctl bootstrap gui/%d " % os.getuid(), out.getvalue())
+        out = io.StringIO()
+        self.assertEqual(H.uninstall(self.env, out), 0)
+        self.assertFalse(H.plist_path(self.env).exists())
+        self.assertIn("launchctl bootout gui/%d/%s" % (os.getuid(), H.LABEL), out.getvalue())
+
+    def test_only_the_launch_agent_itself_is_the_login_session(self):
+        self.assertEqual(H.launch_session({"XPC_SERVICE_NAME": H.LABEL}), H.LOGIN_SESSION)
+        self.assertEqual(H.launch_session({"XPC_SERVICE_NAME": "0"}), "unknown")
+        self.assertEqual(H.launch_session({}), "unknown")
+
+    def test_simple_chat_dispatches_the_helper_verb(self):
+        done = subprocess.run(
+            [sys.executable, CW.gate_script(), "wake-helper", "no-such-verb"],
+            env=self.env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn("usage: simple-chat wake-helper", done.stdout)
+
+
+class ZCodeDataDirTests(ZCBase):
+    def test_the_data_folder_reaches_the_child(self):
+        data = self.tmp / "external"
+        (data / ".zcode").mkdir(parents=True)
+        delivery = self._deliver_local(config={"zcode_data_dir": str(data)})
+        self.assertEqual(delivery.outcome, "sent")
+        self.assertEqual(self.calls_kwargs[0]["env"]["ZCODE_DATA_BASE_DIR"], str(data))
+
+    def test_without_the_fact_the_child_has_no_data_folder(self):
+        self._deliver_local()
+        self.assertNotIn("ZCODE_DATA_BASE_DIR", self.calls_kwargs[0]["env"])
+
+    def test_a_disk_not_mounted_yet_runs_nothing_and_may_retry(self):
+        delivery = self._deliver_local(config={"zcode_data_dir": str(self.tmp / "not-mounted")})
+        self.assertEqual(delivery.outcome, "failed")
+        self.assertEqual(delivery.code, "zcode-data-dir-missing")
+        self.assertEqual(self.calls, [])
+        self.assertIn("zcode-data-dir-missing", ZC.NEVER_RAN)
+
+
+if __name__ == "__main__":
+    unittest.main()

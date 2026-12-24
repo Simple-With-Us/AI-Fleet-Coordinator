@@ -1402,6 +1402,10 @@ def _dispatch(
 
 
 def _handle(request: Mapping[str, Any], env: Mapping[str, str]) -> dict[str, Any]:
+    # A platform whose table entry needs the owner's login session (`Builder.login_session`,
+    # AFC-1088) is handed to the Mac wake helper first (`wake_login_helper.forward`), whole and
+    # unchanged.  With no helper taking it nothing was sent, and the delivery runs here as it
+    # always has.  The helper's own delivery child carries the helper's flag and runs here.
     # Every request is the envelope (module docstring, The wire).  The flat shape a router from
     # before it sent, `{"session_id", "wake"}`, names no generation, so it was delivered without
     # the Mac's recheck;  it is gone (AFC-836), and such a request now falls through to the checks
@@ -1421,6 +1425,12 @@ def _handle(request: Mapping[str, Any], env: Mapping[str, str]) -> dict[str, Any
     session_id = target.get("session_id") if isinstance(target, Mapping) else None
     if not isinstance(session_id, str) or not entry.session_pattern.fullmatch(session_id):
         return _answer(body, WR.Delivery("refused", code=BAD_REQUEST))  # nothing has run
+    if getattr(entry, "login_session", False):
+        from . import wake_login_helper as HELPER
+
+        answered = None if env.get(HELPER.CHILD_FLAG) == "1" else HELPER.forward(request, env)
+        if answered is not None:
+            return answered
     return _dispatch(entry, body, env, turn)
 
 

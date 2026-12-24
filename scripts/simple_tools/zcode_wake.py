@@ -100,6 +100,8 @@ SESSION_RE = re.compile(r"^sess_[A-Za-z0-9._-]{1,123}$")
 LETTER_RE = re.compile(r"^[A-Z]{1,2}$")
 BAD_REQUEST = "bad-request"
 SECRET_FIELD = "secret-field"
+# AFC-1088:  the configured data folder is not there (a data disk not mounted yet).  Nothing ran.
+DATA_DIR_MISSING = "zcode-data-dir-missing"
 TARGET_FIELDS = frozenset({"session_id", "letter", "host", "generation", "title", "thread_link"})
 #: The fields a wake request carries:  the router's own Wake, and nothing else.
 WAKE_FIELDS = frozenset(WR.Wake.__dataclass_fields__)
@@ -178,6 +180,11 @@ DEFAULTS: Mapping[str, Any] = {
     # ZC_WAKE_TASKS_INDEX override cannot reach it.  Empty keeps the existing order:  the
     # env override, then the default under HOME.
     "tasks_index": "",
+    # AFC-1088:  the folder that holds the app's live `.zcode` data (its credential store and
+    # provider registry), given to the child as ZCODE_DATA_BASE_DIR.  Without it a headless
+    # child reads the copy under HOME, finds no account provider and refuses with
+    # `cli-no-model-selected` (measured on the Mac, Dec 24, 2026).  Empty keeps HOME.
+    "zcode_data_dir": "",
 }
 
 NEVER_RAN: frozenset[str] = frozenset(
@@ -194,6 +201,7 @@ NEVER_RAN: frozenset[str] = frozenset(
         "session-cwd-gone",
         "workspace-mismatch",
         "zcode-not-found",
+        DATA_DIR_MISSING,
         "invalid-workspace",
         SECRET_FIELD,
         "unknown-host",
@@ -224,6 +232,7 @@ NEVER_RAN: frozenset[str] = frozenset(
 HOST_CODES: frozenset[str] = frozenset(
     {
         "zcode-not-found",
+        DATA_DIR_MISSING,
         "request-too-large",
         "request-too-complex",
         "secret-field",
@@ -811,6 +820,12 @@ def _deliver_prompt(
         # Hold and retry:  the deployment has not named a workspace, and delivering into an
         # unknown directory is the wrong-chat delivery this platform exists to refuse.
         return WR.Delivery("busy", "resume", code="missing-workspace")
+    data_dir = str(config.get("zcode_data_dir") or "").strip()
+    if data_dir and not os.path.isdir(os.path.join(data_dir, ".zcode")):
+        # The app's data folder is on a disk that is not there yet:  the tasks index and the
+        # credential store are both in it, so nothing is looked up or started, and a retry may
+        # find it mounted.  Never the stale copy under HOME, which cannot run a turn.
+        return WR.Delivery("failed", "resume", code=DATA_DIR_MISSING)
 
     folder = state_dir(env) / "locks"
     _private_dir(folder)
@@ -896,6 +911,8 @@ def _deliver_prompt(
             child_env = _child_env(env)
             if config.get("zcode_bin"):
                 child_env["ZCODE_BIN"] = str(config["zcode_bin"])
+            if data_dir:
+                child_env["ZCODE_DATA_BASE_DIR"] = data_dir
             binary = _find_zcode_binary(child_env)
             if not binary:
                 return WR.Delivery("failed", "resume", code="zcode-not-found")
