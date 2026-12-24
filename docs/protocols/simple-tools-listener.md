@@ -301,7 +301,7 @@ A wake a cap refuses is held back instead of dropped, so a message is never lost
 | Health | Every queue sees a heartbeat about every 50 seconds.  No event for 180 seconds means a dead queue:  re-register and backfill.  Down for 30 minutes:  one notify-owner and red in status.  The Slack relay's `/health` said 200 while delivery was dead for weeks |
 | Sentry heartbeat | The daemon checks in to a Sentry cron monitor about every 5 minutes, from its own tick, and silence opens an issue.  See [Sentry Heartbeat](#sentry-heartbeat) |
 | Probe | `simple-chat status --probe --seat S` posts in #Sandbox › `listener probe` and passes when the daemon routes that message id within 30 seconds.  The seat's bot must be subscribed to #Sandbox.  On demand only |
-| Network and sleep | Back off 5, 30, 60, then 120 seconds.  A wall-clock jump over 120 seconds beyond monotonic time forces re-register and backfill.  Backfilled messages older than `stale_after` (120 minutes) wake only the owner, once per topic |
+| Network and sleep | Back off 5, 30, 60, then 120 seconds.  A wall-clock jump over 120 seconds beyond monotonic time forces re-register and backfill.  Backfilled messages older than `stale_after` (`stale_after_minutes`:  720 on the server since Dec 24, 2026, owner ruling;  120 where the file does not set it) wake only the owner, once per topic |
 | Logging | `logs/listener.log` holds JSON lines with ids, seats, topics, senders, decisions and costs, never bodies or keys.  A routine's response is logged only as length and SHA-256.  `sys.excepthook` and `threading.excepthook` scrub every loaded key and its base64 form.  Rotates at 5 MB, 3 files |
 
 ### Legacy Unattended Responder Policy
