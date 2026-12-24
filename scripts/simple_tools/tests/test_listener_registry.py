@@ -1486,6 +1486,17 @@ class RequestOpTest(unittest.TestCase):
         self.assertEqual(status, 200, answer)
         self.assertEqual((answer["identity"], answer["title"]), ("AA.1.C", "AA.1.C: New Chat"))
 
+    def test_a_title_that_is_not_a_string_is_refused_with_nothing_written(self) -> None:
+        self.create_store()
+        for bad in (["Fix", "the thing"], {"words": "Fix the thing"}, 7, 0, True):
+            status, answer = self.ask(title=bad)
+            self.assertEqual((status, answer["error"]), (400, "invalid_title"), bad)
+        self.assertEqual(self.rows("SELECT * FROM sessions"), [])
+        # No words, in either form a client leaves them out, still asks for the session.
+        for payload in ({}, {"title": None}):
+            status, answer = self.ask(**payload)
+            self.assertEqual((status, answer["title"]), (200, "AA.1.C: New Chat"), payload)
+
     def test_a_platform_the_table_does_not_name_is_refused(self) -> None:
         self.create_store()
         # A host's register may open a platform namespace;  a seat's own ask may not.
