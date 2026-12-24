@@ -246,10 +246,11 @@ export class ListenerClient {
     const refusalMessage = refusal.success ? (typeof refusal.data.message === "string" ? refusal.data.message : refusal.data.code ? refusal.data.error : "") : "";
     if (status >= 300 && status < 400) throw new ToolError("not_authorized", "the registry answered with a redirect, which this client never follows");
     if (status === 401) throw new ToolError("not_authorized", "the registry refused this seat's signature (the key differs, or the clocks are more than five minutes apart)");
-    // 404 is `not_configured` only for the codeless route answer (`not_found`, or no usable body):  a
-    // registry from before the op was served there.  A 404 carrying any other code (a principal with
-    // no key, an unknown session) keeps that code, so its real cause is not hidden behind a redeploy.
-    if (status === 404 && (refusalCode === null || refusalCode === "not_found")) throw new ToolError("not_configured", "the registry on this host does not serve this call yet");
+    // 404 is `not_configured` for the route answer:  a registry from before the op was served there.
+    // A 404 carrying a specific actionable code keeps it instead — a principal with no key
+    // (`principal_unknown`), an unknown session (`session_unknown`), or a top-level `code` such as
+    // `not_registered` — so its real cause is not hidden behind a redeploy instruction.
+    if (status === 404 && refusal.data?.code === undefined && refusalCode !== "principal_unknown" && refusalCode !== "session_unknown") throw new ToolError("not_configured", "the registry on this host does not serve this call yet");
     if (refusalCode !== null) throw new ToolError(refusalCode, clean(refusalMessage, 300)[0] || "the registry refused the call", { extra: { status } });
     if (status === 403) throw new ToolError("not_authorized", "the registry refused this seat");
     if (status >= 500) throw new ToolError("unavailable", `the registry answered HTTP ${status}`, { retryable: true, extra: { status } });
