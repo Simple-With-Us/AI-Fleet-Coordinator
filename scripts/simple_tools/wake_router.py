@@ -2310,7 +2310,11 @@ def has_route(chat_host: object, router_host: str) -> bool:
     one whose row names none) `unknown-host` before anything runs.  This is that rule as a
     question, for what must know before it assigns a wake (`Router.take_held`):  the
     delivery itself still answers for itself."""
-    return isinstance(chat_host, str) and bool(chat_host) and chat_host in (router_host, "mac", "cloud")
+    return (
+        isinstance(chat_host, str)
+        and bool(chat_host)
+        and chat_host in (router_host, "mac", "cloud")
+    )
 
 
 def _listed(value: object, limit: int = NAME_CHARS) -> str:
