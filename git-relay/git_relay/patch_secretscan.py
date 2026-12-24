@@ -651,6 +651,10 @@ _REVIEWED_GENERIC_FIXTURES: frozenset[tuple[str, str, str]] = frozenset(
 # PR #1826) into AFC-727 (source blob 3a7c6b485d91a7f2dfee5922b3d026450d087fb1).  The bytes combine the
 # gr_create_repo name list (AFC-632), AFC-734 not_configured reasons and intent-only
 # gr_workflow_dispatch checks.  Added lines introduce no new dedicated secret pattern.
+# The gr-front.test.mjs row was refreshed 2026-12-23 for PR #3285 (source blob
+# 9acd9e1e32c58f2e9e6ba0e286d88813e98363c0).  The added resolveGrSecrets one-shot
+# re-read tests use only placeholder values;  the complete file was re-reviewed
+# and no new dedicated secret pattern was introduced.
 # The two BotFleet rows for the BF-2709 replay families were removed 2026-12-02.
 # The replay harness on main now carries a plainly fake placeholder instead of a
 # token-shaped one, and the engine runner test marks its synthetic header-shape
@@ -686,7 +690,7 @@ _REVIEWED_FIXTURES = frozenset(
             "Simple-With-Us/AI-Fleet-Coordinator",
             "scripts/simple-tools-mcp/test/gr-front.test.mjs",
             # AFC-727 intent-only dispatch + AFC-734 reasons + gr_create_repo names (AFC-632).
-            "2e239b1be679263cd6418d7e4d897d98d6c4b0ecfe48812dd0c0b939e950e394",
+            "0cd30728e4237b60ee67e563021e98c95fecc92a723c476d37d275296174ecf8",
         ),
         (
             "Simple-With-Us/AI-Fleet-Coordinator",

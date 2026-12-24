@@ -20,7 +20,7 @@ import { resolveGrSecrets } from "../src/gr-tools.js";
 import { MESSAGE_LIMIT } from "../src/contract.js";
 import { resolveGrVerifyKey, GR_VERIFY_KEY_VAR } from "../src/gr-verify.js";
 import { INFISICAL_EXPECT_DEFAULT } from "../src/infisical-manifest.js";
-import { _resetInfisicalForTests } from "../src/infisical.js";
+import { _resetInfisicalForTests, prefetchFolder } from "../src/infisical.js";
 import * as S from "../src/seat-state.js";
 import { loadConfig } from "../src/config.js";
 import { testEnv } from "./helpers.mjs";
@@ -434,6 +434,77 @@ test("the Access pair hydrates from /gr-front, never /tools; the verify key stay
   assert.ok(calls.length > 0);
   for (const url of calls) assert.ok(url.includes("secretPath=%2Ftools"), `verify key reads stay at /tools: ${url}`);
   _resetInfisicalForTests();
+});
+
+test("resolveGrSecrets re-reads once past a failed /gr-front listing and heals", async () => {
+  // Production shape (INFISICAL_MODE fallback):  the wiring's /gr-front
+  // listing fails once - a transient Infisical error - and the failed
+  // listing would serve the pair as absent for a minute on this isolate.
+  // The one bypass re-read must still find the pair.
+  _resetInfisicalForTests();
+  const realFetch = globalThis.fetch;
+  let listingFails = true;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (!u.includes("/api/v3/secrets/raw/")) {
+      if (listingFails) return new Response("boom", { status: 500 });
+      return new Response(JSON.stringify({ secrets: [], totalCount: 0 }), { status: 200 });
+    }
+    const name = decodeURIComponent(u.split("/raw/")[1].split("?")[0]);
+    return new Response(JSON.stringify({ secret: { secretValue: name === GR_SECRETS.accessId ? "id-value" : "secret-value" } }), { status: 200 });
+  };
+  try {
+    const env = { INFISICAL_SERVICE_TOKEN: "st-test", INFISICAL_WORKSPACE_ID: "ws-test", INFISICAL_MODE: "fallback" };
+    await prefetchFolder(env, "/gr-front");
+    listingFails = false;
+    const pair = await resolveGrSecrets(env, { retryDelayMs: 0 });
+    assert.deepEqual(pair, { accessId: "id-value", accessSecret: "secret-value" });
+  } finally {
+    globalThis.fetch = realFetch;
+    _resetInfisicalForTests();
+  }
+});
+
+test("resolveGrSecrets re-reads once past a transient per-name failure", async () => {
+  _resetInfisicalForTests();
+  const realFetch = globalThis.fetch;
+  let failuresLeft = 2;
+  globalThis.fetch = async (url) => {
+    if (failuresLeft > 0) {
+      failuresLeft--;
+      return new Response("boom", { status: 500 });
+    }
+    const name = decodeURIComponent(String(url).split("/raw/")[1].split("?")[0]);
+    return new Response(JSON.stringify({ secret: { secretValue: name === GR_SECRETS.accessId ? "id-value" : "secret-value" } }), { status: 200 });
+  };
+  try {
+    const env = { INFISICAL_SERVICE_TOKEN: "st-test", INFISICAL_WORKSPACE_ID: "ws-test", INFISICAL_MODE: "fallback" };
+    const pair = await resolveGrSecrets(env, { retryDelayMs: 0 });
+    assert.deepEqual(pair, { accessId: "id-value", accessSecret: "secret-value" });
+    assert.equal(failuresLeft, 0, "both first reads failed and the re-read went back to Infisical");
+  } finally {
+    globalThis.fetch = realFetch;
+    _resetInfisicalForTests();
+  }
+});
+
+test("resolveGrSecrets leaves a genuinely absent pair absent after exactly one re-read", async () => {
+  _resetInfisicalForTests();
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response("nope", { status: 404 });
+  };
+  try {
+    const env = { INFISICAL_SERVICE_TOKEN: "st-test", INFISICAL_WORKSPACE_ID: "ws-test", INFISICAL_MODE: "fallback" };
+    const pair = await resolveGrSecrets(env, { retryDelayMs: 0 });
+    assert.deepEqual(pair, { accessId: "", accessSecret: "" });
+    assert.equal(calls, 4, "two reads plus one bypass re-read of each name, never a loop");
+  } finally {
+    globalThis.fetch = realFetch;
+    _resetInfisicalForTests();
+  }
 });
 
 test("the Infisical manifest carries no Access-pair entries before provisioning", () => {
