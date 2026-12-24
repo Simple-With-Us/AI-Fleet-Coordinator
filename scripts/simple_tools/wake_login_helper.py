@@ -263,35 +263,45 @@ def terminate_children(grace: float = 5.0) -> int:
     TERM to each group, up to `grace` seconds for the leaders to exit, then a KILL to each group
     for any descendant still there, and only then reap the leaders.  Nothing is reaped before
     the KILL, so each group id still belongs to its own unreaped leader when it is signalled.
-    No new child starts after this begins.  Returns how many were signalled."""
+    No new child starts after this begins.  One child's failure never stops the others:  every
+    group is handled first, and then a RuntimeError names what failed.  Returns how many were
+    signalled."""
     _SHUTTING_DOWN.set()
     with _CHILDREN_LOCK:
         children = list(_CHILDREN)
-    for child in children:
-        _signal_group(child, signal.SIGTERM)
+    failures: list[str] = []
+
+    def each(step: Callable[[subprocess.Popen[str]], None]) -> None:
+        for child in children:
+            try:
+                step(child)
+            except (OSError, subprocess.SubprocessError) as exc:
+                failures.append("%d:%s" % (child.pid, type(exc).__name__))
+
+    each(lambda child: _signal_group(child, signal.SIGTERM))
     deadline = time.monotonic() + grace
     while time.monotonic() < deadline and not all(_exited(child) for child in children):
         time.sleep(0.1)
-    for child in children:
-        _signal_group(child, signal.SIGKILL)
-    for child in children:
-        try:
-            child.wait(timeout=grace)
-        except subprocess.TimeoutExpired:
-            pass
+    each(lambda child: _signal_group(child, signal.SIGKILL))
+    each(lambda child: child.wait(timeout=grace) and None)
+    if failures:
+        raise RuntimeError("delivery children not all stopped: %s" % ", ".join(failures))
     return len(children)
 
 
-def _exited(child: subprocess.Popen[str]) -> bool:
-    """Whether a child has exited, without reaping it (WNOWAIT), so its pid stays its own."""
+def _exited(child: subprocess.Popen[str]) -> bool | None:
+    """Whether a child has exited, asked without reaping it (WNOWAIT) so its pid stays its own.
+    None when this platform cannot answer that without reaping."""
     if child.returncode is not None:
         return True
-    if not hasattr(os, "waitid"):  # older Pythons on macOS:  wait out the grace instead
-        return False
+    if not (hasattr(os, "waitid") and hasattr(os, "WNOWAIT")):
+        return None
     try:
         info = os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
     except ChildProcessError:
         return True
+    except OSError:
+        return None
     return info is not None
 
 
@@ -308,8 +318,8 @@ def _signal_group(child: subprocess.Popen[str], number: int) -> None:
         pass
     except PermissionError:
         # macOS answers EPERM for a group whose only member left is the exited, unreaped
-        # leader:  nothing is left to stop.  Any other refusal is real and is raised.
-        if not _exited(child):
+        # leader:  nothing is left to stop.  It is raised only when the leader is known to run.
+        if _exited(child) is False:
             raise
 
 
@@ -652,8 +662,10 @@ def serve(env: Mapping[str, str], stdout: TextIO) -> int:
     try:
         return helper.serve()
     finally:
-        terminate_children()
-        signal.signal(signal.SIGTERM, previous)
+        try:
+            terminate_children()
+        finally:
+            signal.signal(signal.SIGTERM, previous)
 
 
 def main(argv: list[str], stdout: TextIO | None = None) -> int:

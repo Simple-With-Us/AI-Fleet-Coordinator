@@ -294,14 +294,40 @@ def _gone(pid: int, seconds: float = 5.0) -> bool:
             os.kill(pid, 0)
         except ProcessLookupError:
             return True
-        try:
-            with open("/proc/%d/stat" % pid, encoding="utf-8") as handle:
-                if handle.read().rsplit(")", 1)[1].split()[0] == "Z":
-                    return True
-        except (OSError, IndexError):
-            pass
+        if _state(pid).startswith("Z"):
+            return True
         time.sleep(0.1)
     return False
+
+
+def _state(pid: int) -> str:
+    """A process's state letter:  /proc on Linux, ps where there is no /proc (macOS)."""
+    try:
+        with open("/proc/%d/stat" % pid, encoding="utf-8") as handle:
+            return handle.read().rsplit(")", 1)[1].split()[0]
+    except (OSError, IndexError):
+        pass
+    try:
+        done = subprocess.run(
+            ["ps", "-o", "state=", "-p", str(pid)],
+            capture_output=True, text=True, timeout=5, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return done.stdout.strip()
+
+
+def _stop_group(child: subprocess.Popen) -> None:
+    """Test cleanup:  kill the child's whole group, even after an interrupted run, then reap it."""
+    if child.returncode is None:
+        try:
+            os.killpg(child.pid, 9)
+        except OSError:
+            pass
+    try:
+        child.wait(5)
+    except subprocess.TimeoutExpired:
+        pass
 
 
 class ShutdownTests(HomeCase):
@@ -313,12 +339,35 @@ class ShutdownTests(HomeCase):
         child = subprocess.Popen(
             [sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True
         )
-        self.addCleanup(child.wait, 5)
+        self.addCleanup(_stop_group, child)
         with H._CHILDREN_LOCK:
             H._CHILDREN.add(child)
         self.addCleanup(H._CHILDREN.discard, child)
         self.assertEqual(H.terminate_children(grace=5), 1)
         self.assertIsNotNone(child.poll())
+
+    def test_one_childs_failure_does_not_spare_the_others(self):
+        children = []
+        for _ in range(2):
+            child = subprocess.Popen(
+                [sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True
+            )
+            self.addCleanup(_stop_group, child)
+            self.addCleanup(H._CHILDREN.discard, child)
+            children.append(child)
+        with H._CHILDREN_LOCK:
+            H._CHILDREN.update(children)
+        real = H._signal_group
+
+        def refuse_first(child, number):
+            if child is children[0]:
+                raise PermissionError("refused")
+            real(child, number)
+
+        with patch.object(H, "_signal_group", refuse_first):
+            with self.assertRaises(RuntimeError):
+                H.terminate_children(grace=2)
+        self.assertIsNotNone(children[1].poll(), "the second child was still stopped")
 
     def test_shutdown_kills_a_descendant_that_outlives_its_leader(self):
         # The leader exits on TERM;  its grandchild ignores TERM and must still be killed.
@@ -334,7 +383,7 @@ class ShutdownTests(HomeCase):
         child = subprocess.Popen(
             [sys.executable, "-c", script], stdout=subprocess.PIPE, text=True, start_new_session=True
         )
-        self.addCleanup(child.wait, 5)
+        self.addCleanup(_stop_group, child)
         grandchild = int(child.stdout.readline())
         child.stdout.close()
         with H._CHILDREN_LOCK:
