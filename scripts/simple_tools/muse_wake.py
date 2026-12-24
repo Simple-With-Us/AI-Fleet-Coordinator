@@ -70,7 +70,6 @@ Python 3.11+, standard library only.
 from __future__ import annotations
 
 import fcntl
-import inspect
 import json
 import os
 import re
@@ -125,7 +124,7 @@ WAKE_TEXT = PREFIX + WR.COMMAND_TEXT
 TURNS = WR.TURN_CONTRACT
 
 Runner = Callable[..., Any]
-Resolve = Callable[[Mapping[str, str], str], Any]
+Resolve = Callable[[Mapping[str, str], str, int | None], Any]
 
 
 def state_dir(env: Mapping[str, str]) -> Path:
@@ -276,23 +275,6 @@ def _registry_env(env: Mapping[str, str]) -> Mapping[str, str]:
     return merged
 
 
-def _accepts_generation(fn: Callable[..., Any]) -> bool:
-    """True when `fn` can take `(env, letter, generation)` positionally (keeps 2-arg test stubs working)."""
-    try:
-        sig = inspect.signature(fn)
-    except (TypeError, ValueError):
-        return False
-    params = list(sig.parameters.values())
-    if any(p.kind is inspect.Parameter.VAR_POSITIONAL for p in params):
-        return True
-    positional = [
-        p
-        for p in params
-        if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
-    ]
-    return len(positional) >= 3
-
-
 def _resolve(registry_env: Mapping[str, str], letter: str, generation: int | None = None) -> Any:
     """The registry's answer for one letter (and optional positive generation), made on the
     registry environment the caller built.  A server chat is delivered in the router's process,
@@ -325,10 +307,7 @@ def _recheck(env: Mapping[str, str], target: WR.Target, resolve: Resolve) -> WR.
         # became unreachable is the outage, and it is `busy`.
         return WR.Delivery("failed", code=WR.NOT_CONFIGURED, note=WR.REGISTRY_LOADER_SOURCE)
     try:
-        if _accepts_generation(resolve):
-            answer = resolve(registry_env, target.letter, target.generation)
-        else:
-            answer = resolve(registry_env, target.letter)
+        answer = resolve(registry_env, target.letter, target.generation)
     except Exception:  # noqa: BLE001 - no delivery without a readable answer
         # The host's own configuration decides:  a host with no address or key fails
         # closed, and a host that is configured answers the outage and spends no attempt.

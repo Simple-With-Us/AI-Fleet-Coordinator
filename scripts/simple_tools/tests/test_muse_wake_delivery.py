@@ -116,7 +116,7 @@ class MuseWakeDeliveryTest(unittest.TestCase):
         resolve = (
             resolve_row
             if callable(resolve_row)
-            else lambda _env, _letter: resolve_row
+            else lambda _env, _letter, _generation=None: resolve_row
         )
         return MW.deliver_request(
             request if request is not None else _request(),

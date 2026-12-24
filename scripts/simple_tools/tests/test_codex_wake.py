@@ -149,7 +149,8 @@ class CodexWakeTests(unittest.TestCase):
             self.metadata_calls.append((env, sid))
             return self.meta
 
-        def registry(env, letter):
+        def registry(env, letter, generation=None):
+            _ = generation
             self.registry_calls.append((env, letter))
             self.transport.events.append("registry")
             return self.registry_result
@@ -571,7 +572,7 @@ class CodexWakeTests(unittest.TestCase):
             lambda env, sid: self.meta,
             local_host="mac",
             hostname=lambda: "example.test",
-            registry_lookup=lambda env, letter: self.registry_result,
+            registry_lookup=lambda env, letter, generation=None: self.registry_result,
             pins=pins,
         )
 
@@ -643,7 +644,7 @@ class CodexWakeTests(unittest.TestCase):
             lambda env, sid: self.meta,
             local_host="mac",
             hostname=lambda: "example.test",
-            registry_lookup=lambda env, letter: self.registry_result,
+            registry_lookup=lambda env, letter, generation=None: self.registry_result,
         )
         with self.with_chat():
             result = adapter(self.target, self.wake)
@@ -951,7 +952,7 @@ class CodexWakeTests(unittest.TestCase):
                 env={"HOME": self.tmp.name},
                 transport=self.transport,
                 metadata_lookup=lambda env, sid: self.meta,
-                registry_lookup=lambda env, letter: self.registry_result,
+                registry_lookup=lambda env, letter, generation=None: self.registry_result,
                 hostname=lambda: "example.test",
             )
         self.assertEqual(
@@ -981,7 +982,7 @@ class CodexWakeTests(unittest.TestCase):
                 env={"HOME": self.tmp.name},
                 transport=self.transport,
                 metadata_lookup=lambda env, sid: self.meta,
-                registry_lookup=lambda env, letter: self.registry_result,
+                registry_lookup=lambda env, letter, generation=None: self.registry_result,
                 hostname=lambda: "example.test",
             )
         self.assertEqual(result["delivery"]["code"], "queued")
@@ -1036,7 +1037,7 @@ class CodexWakeTests(unittest.TestCase):
                 env={"HOME": self.tmp.name},
                 transport=self.transport,
                 metadata_lookup=lambda env, sid: self.meta,
-                registry_lookup=lambda env, letter: self.registry_result,
+                registry_lookup=lambda env, letter, generation=None: self.registry_result,
                 hostname=lambda: "example.test",
             )
         self.assertEqual(result["delivery"]["code"], "queued")
@@ -1050,7 +1051,7 @@ class CodexWakeTests(unittest.TestCase):
                 env={"HOME": self.tmp.name},
                 transport=self.transport,
                 metadata_lookup=lambda env, sid: self.meta,
-                registry_lookup=lambda env, letter: self.registry_result,
+                registry_lookup=lambda env, letter, generation=None: self.registry_result,
                 hostname=lambda: "example.test",
             )
         self.assertEqual(result["delivery"]["code"], "queued")
@@ -1065,7 +1066,7 @@ class CodexWakeTests(unittest.TestCase):
                 env={"HOME": self.tmp.name},
                 transport=self.transport,
                 metadata_lookup=lambda env, sid: self.meta,
-                registry_lookup=lambda env, letter: self.registry_result,
+                registry_lookup=lambda env, letter, generation=None: self.registry_result,
                 hostname=lambda: "example.test",
             )
         self.assertEqual(result["delivery"]["code"], "queued")
@@ -1090,7 +1091,7 @@ class CodexWakeTests(unittest.TestCase):
                     env={"HOME": self.tmp.name},
                     transport=self.transport,
                     metadata_lookup=lambda env, sid: self.meta,
-                    registry_lookup=lambda env, letter: self.registry_result,
+                    registry_lookup=lambda env, letter, generation=None: self.registry_result,
                     hostname=lambda: "example.test",
                 )
                 self.assertEqual(result["delivery"]["outcome"], "refused")

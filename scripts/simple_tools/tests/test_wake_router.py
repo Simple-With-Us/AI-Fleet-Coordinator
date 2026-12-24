@@ -7877,30 +7877,20 @@ class PlatformRecheckGeneration(unittest.TestCase):
             self.assertIsNone(delivery._still_registered(t))
         self.assertEqual(calls, [("resolve", {"platform": "codex", "letter": "KK", "generation": 5})])
 
-        # 8. muse_wake._resolve & _recheck (both 3-arg and legacy 2-arg stub)
+        # 8. muse_wake._resolve & _recheck always forwards target.generation
         calls, fn = fake_call("muse", "MC", SID_A)
         t = WR.Target(SID_A, "KK", "server", generation=5)
         with mock.patch.object(WR, "registry_read", side_effect=fn):
             self.assertIsNone(muse_wake._recheck(env, t, muse_wake._resolve))
         self.assertEqual(calls, [("resolve", {"platform": "muse", "letter": "KK", "generation": 5})])
 
-        legacy_seen: list[tuple[str, str]] = []
-
+        # A two-argument resolver must fail closed (cannot silently drop generation).
         def legacy_resolve(_env, letter):
-            legacy_seen.append(("resolve", letter))
-            return {
-                "found": True,
-                "label": letter,
-                "letter": letter,
-                "generation": 5,
-                "native_session_id": SID_A,
-                "verified_host": "server",
-                "seat": "MC",
-                "retired_at": None,
-            }
+            return {"found": True, "label": letter}
 
-        self.assertIsNone(muse_wake._recheck(env, t, legacy_resolve))
-        self.assertEqual(legacy_seen, [("resolve", "KK")])
+        refused = muse_wake._recheck(env, t, legacy_resolve)
+        self.assertIsNotNone(refused)
+        self.assertEqual(refused.outcome, "failed")
 
 
 if __name__ == "__main__":
