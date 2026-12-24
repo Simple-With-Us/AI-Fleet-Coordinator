@@ -301,6 +301,8 @@ State on Thu, Oct 29, 2026, 3:00 AM (AFC-566):
 | PagerDuty | **ingress** | The generic bot `pagerduty-status-bot` posts the standing block;  its pair is `ZULIP_PAGERDUTY_BOT_EMAIL` / `ZULIP_PAGERDUTY_BOT_API_KEY` in AFC prod `/zulip`.  v3 subscription PZU1X4I, filtered to the `jays.services` service, posts eight incident events to `/webhook/pagerduty` with `X-PagerDuty-Token` set to the generated `PAGERDUTY_WEBHOOK_SECRET`.  The `Zulip #Incident-Response` subscription (PJCDNVU) was deleted.  PagerDuty's BotFleet subscription is unchanged. |
 | Sentry | through PagerDuty | Sentry's alerts reach Zulip only through PagerDuty's `jays.services` service, so they move with PagerDuty.  A direct route needs an internal integration whose client secret is stored as `SENTRY_WEBHOOK_SECRET`. |
 
+Since Dec 24, 2026 (AFC-1083), Sentry monitor alerts also post straight to Zulip's JSON webhook, not through this ingress:  see `docs/protocols/simple-tools-listener.md`, Sentry Alerts To Zulip.
+
 Every change was made through the vendor's API from the server, with the vendor key and the header secret read from Infisical into the process's memory, so no secret passed through a transcript or a URL.  The vendor keys are Fleet-OPS `DD_API_KEY` / `DD_APP_KEY` / `DD_SITE` and `BETTERSTACK_API_KEY` in `/global-api-keys`, and `PAGERDUTY_API_KEY` in `/pagerduty-api-key`.  The previous configurations were saved for rollback first.
 
 The Datadog payload template, which is what `fromDatadog()` reads, plus `event_msg` (`$EVENT_MSG`, the full Markdown body with the runbook) for the raw copy.  That one field may run to 32 KiB;  every other text field stays under 4 KiB:

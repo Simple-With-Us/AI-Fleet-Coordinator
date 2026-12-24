@@ -24,6 +24,10 @@ Tests use fixtures and do not call Sentry or GitHub:
 python3 -m unittest discover -s tests -t . -v
 ```
 
+## Alert coverage
+
+`cron_monitor_audit/coverage.py` answers one more question, also with `GET` only:  does every live cron, uptime and metric monitor have an alert rule that reaches Zulip?  The server's fleet tools check runs it hourly with its own read-only token and reports it as `sentry:monitor-alerts`.  The rules and the fix for a failing row are in `docs/protocols/simple-tools-listener.md`, Sentry Alerts To Zulip.
+
 ## Workflow
 
 `.github/workflows/cron-monitor-audit.yml` runs weekly on Monday at 15:17 UTC and on `workflow_dispatch`.  Pull requests that touch this directory run the unit tests only.  The audit step does not run on a pull request, so pull-request code never sees the Sentry token.  If `SENTRY_AUTH_TOKEN_FULLSCOPE` is not a repository secret, the scheduled job exits 0 and posts a notice naming that secret.  The scheduled job writes the markdown report to the GitHub Actions step summary.

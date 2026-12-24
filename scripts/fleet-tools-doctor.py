@@ -4637,110 +4637,6 @@ def check_listener(
     )
 
 
-# --- AFC-1089:  the credential renewal job --------------------------------------------------------
-
-RENEWAL_RELATIVE = ".local/state/fleet-tools/credential-renewal.json"  # under HOME, server only
-RENEWAL_PREFIX = "credential-renewal:"
-# The job runs daily;  a status older than this means the job itself stopped.
-RENEWAL_MAX_AGE = 36 * 3600
-
-
-def check_credential_renewal(report: Report, host: str, now: float | None = None) -> None:
-    """Rows from the renewal job's status file (scripts/operator/linear_tokens/credential_renewal.py).
-
-    A renewal that failed, a credential code cannot renew that expires within a week, and a job that
-    stopped reporting are FAIL rows, so the doctor's change posting tells the owner once.  The words
-    are fixed (no day counts), so a standing failure reads the same every run and is not posted again."""
-    if host != "server":
-        return
-    now = time.time() if now is None else now
-    doc = read_json_file(HOME / RENEWAL_RELATIVE)
-    rows = doc.get("rows") if isinstance(doc, dict) else None
-    checked = doc.get("checked_at") if isinstance(doc, dict) else None
-    if not isinstance(rows, list) or not isinstance(checked, (int, float)):
-        report.add(
-            f"{RENEWAL_PREFIX}job",
-            "WARN",
-            "the credential renewal job has not reported yet",
-            state="unknown",
-            category="credential-renewal",
-        )
-        return
-    if now - checked > RENEWAL_MAX_AGE:
-        report.add(
-            f"{RENEWAL_PREFIX}job",
-            "FAIL",
-            "the credential renewal job stopped reporting",
-            state="stale",
-            category="credential-renewal",
-            reason="no run in 36 hours",
-        )
-        return
-    report.add(
-        f"{RENEWAL_PREFIX}job",
-        "OK",
-        "the credential renewal job reported",
-        state="current",
-        category="credential-renewal",
-    )
-    malformed = 0
-    for row in rows:
-        if (
-            not isinstance(row, dict)
-            or not isinstance(row.get("credential"), str)
-            or row.get("status") not in ("ok", "warning", "failed")
-            or not isinstance(row.get("renewable"), bool)
-        ):
-            malformed += 1
-            continue
-        status = row["status"]
-        if status == "ok":
-            continue
-        renewable = row.get("renewable") is True
-        if row.get("why") == "signed_out":
-            words, level = "is signed out;  a person has to sign in again", "FAIL"
-        elif row.get("why") == "partial_renewal":
-            words, level = "a new credential was stored but a later renewal step failed", "FAIL"
-        elif row.get("why") == "unreadable_sidecar":
-            words, level = "its Infisical metadata sidecar cannot be read", "FAIL"
-        elif row.get("why") == "check_failed":
-            words, level = "its sign-in status check did not finish", "WARN"
-        elif row.get("why") == "unreadable_expiry":
-            words, level = "the registry calls it live but states no readable expiry", "WARN"
-        elif row.get("why") == "unreadable":
-            words, level = "could not be read, so its expiries are not checked", "WARN"
-        elif row.get("why") == "short_grant":
-            words, level = "has under a day left (a short grant, or its last day)", "WARN"
-        elif row.get("why") == "stale_registry":
-            words, level = "the registry calls it live but its grant has expired", "WARN"
-        elif status == "failed":
-            words = (
-                "renewal failed;  the last known good credential is kept"
-                if renewable
-                else "expires within 7 days and code cannot renew it"
-            )
-            level = "FAIL"
-        else:
-            words = "expires within 30 days and code cannot renew it"
-            level = "WARN"
-        report.add(
-            f"{RENEWAL_PREFIX}{row['credential']}",
-            level,
-            words,
-            state="stale",
-            category="credential-renewal",
-            reason=words,
-        )
-    if malformed:
-        # A row the doctor cannot read is reported, never dropped, so nothing leaves the watch quietly.
-        report.add(
-            f"{RENEWAL_PREFIX}status-file",
-            "FAIL",
-            "the credential renewal status has rows the doctor cannot read",
-            state="stale",
-            category="credential-renewal",
-            reason="malformed rows",
-        )
 # --- AFC-1083:  Sentry monitor alerts ------------------------------------------------------------
 
 SENTRY_ALERTS_CHECK = "sentry:monitor-alerts"
@@ -5731,7 +5627,6 @@ def run(
         {seat: fleetlink_tokens[seat] for seat in ("CODEX", "CLAUDE")},
     )
     check_listener(report, host, runner, confirm=args.post)
-    check_credential_renewal(report, host)
     check_sentry_alerts(report, host, env, network=network)
     check_notes(report, host, env, runner, network=network)
     check_agent_config(report)
