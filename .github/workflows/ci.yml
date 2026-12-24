@@ -370,6 +370,10 @@ jobs:
     - name: Operator provenance tests
       timeout-minutes: 10
       run: cd scripts && python3 -m unittest test_operator_provenance -v
+    # Cloud-session lifecycle hooks and their installer (AFC-1085).  Temp homes only.
+    - name: Cloud session lifecycle tests
+      timeout-minutes: 5
+      run: cd scripts && python3 -m unittest test_cloud_lifecycle -v
     # grok-acp MCP name to ACP object expansion.  No live serve.
     - name: MCP catalog tests
       timeout-minutes: 10

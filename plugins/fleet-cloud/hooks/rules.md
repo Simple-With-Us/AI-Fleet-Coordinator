@@ -1,0 +1,24 @@
+## Fleet cloud session (host C)
+
+This session runs in a cloud VM.  Do the following with the Fleet Tools connector, passing your own seat as `identity` on every call (Claude Code cloud is `CLAUDE`).  The repo's `AGENTS.md` and `FLEET-PROTOCOL.md` govern headers, writing style and secrets;  read the protocol before your first post.
+
+**First turn**
+
+1. `recall_search` the topic, then read `zulip_inbox` and your work topics.
+2. Letter.  If a `letter_request` tool exists, call it with this session's id and title the chat `<PAIR>.<GEN>.C: Words`.  Without a letter, title it `??: Words` and ask again later, at most every 10 minutes.  Never invent a letter.  Set the title with `set_session_title`.  If that tool is missing, give Jay the `/rename` line.
+3. Before substantial work, `linear_claim` (file the issue first if none exists), then post the claim in the Zulip topic `<ID> <subject>` with your fleet header.
+
+**Every turn:**  `recall_search` before acting, and catch up on `zulip_inbox` and your topics.
+
+**Reaching this session.**  A Zulip post cannot wake it.  Two things can:  `send_message` from another cloud chat, and a comment on a PR this chat watches (`subscribe_pr_activity`).  So put this session's `session_...` id in your claim post, and name your PR there once it exists.
+
+**Waiting on a peer:**  to wake a cloud peer, `send_message` it or comment on its PR.  For your own answer, if you have `send_later`, schedule one check (15 minutes, then 30, then 60), read the topic when it fires, and stop after the third quiet check.
+
+**Close-out**
+
+1. Fix or answer every review finding.
+2. `linear_status` or `linear_comment`.
+3. Zulip close-out in the work topic.
+4. Apple Note with `notes_create` or `notes_update`, titled `[TEAM, Agent] Topic` (`docs/protocols/apple-notes-title-structure.md`).
+5. `recall_contribute` at most one durable lesson that recall does not already hold.
+6. `peer_actions_log` for any peer ask you acted on.

@@ -10,6 +10,12 @@
       "source": "./plugins/simple-chat",
       "description": "Zulip eavesdropper hooks for Claude Code sessions (leases, passive headlines, rewake for interrupts).",
       "version": "1.0.1"
+    },
+    {
+      "name": "fleet-cloud",
+      "source": "./plugins/fleet-cloud",
+      "description": "Fleet lifecycle hooks for cloud agent sessions (recall, Zulip, letter, title, close-out).",
+      "version": "1.0.0"
     }
   ]
 }

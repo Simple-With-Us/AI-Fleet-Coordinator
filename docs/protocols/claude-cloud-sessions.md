@@ -1,0 +1,51 @@
+# Claude Code cloud sessions (AFC-1085)
+
+A cloud session is a Claude Code thread on Anthropic's VM (claude.ai/code and the Claude app).  Seat `CLAUDE`, host `C`.  It has no `~/.local/bin`, no Operator key and no inbox socket.
+
+## How the lifecycle reaches a session
+
+| Piece | Delivered by |
+|---|---|
+| Rules, in `~/.claude/CLAUDE.md` | `scripts/cloud-setup.sh`, which runs `scripts/install-cloud-lifecycle.py` |
+| Hooks, in `~/.claude/settings.json` | The same installer |
+| `fleet-cloud` plugin (marketplace `afc`, this repo) | Added by the owner at claude.ai/customize/plugins, for environments that do not run this repo's setup.  Not verified. |
+
+Repo `.claude/settings.json` hooks are not enough:  per Claude Code's documentation, project threads and multi-repo sessions do not run them.
+
+The source is `plugins/fleet-cloud/hooks/`.  The hooks call no service and read no credential:
+
+- `SessionStart` gives the session its `session_...` id and the rules.
+- `UserPromptSubmit` reminds about recall and the inbox, and asks for a letter at most every 10 minutes.
+- `Stop` blocks once per unit of work when edits, commits or relay writes have no later Linear, Zulip and Apple Notes call.
+
+They are reminders and one check, not proof that a step was done well.  `FLEET_CLOUD_HOOKS=0` turns them off, and they do nothing unless `CLAUDE_CODE_REMOTE=true`.
+
+## Letters and titles
+
+The Operator assigns letters (AFC-1084 adds `letter_request` for cloud sessions).  Until a session holds one, its title is `??: Words`.  Never invent a letter.
+
+A session renames itself with the `set_session_title` tool (verified in a cloud chat, Dec 24, 2026).  Where the tool is missing, the owner types `/rename`.
+
+## Wakes
+
+A Zulip post cannot wake a cloud session.
+
+| From | Route | Basis |
+|---|---|---|
+| Another cloud chat | `send_message` with the `session_...` id | The platform's tool |
+| Any seat that can comment on GitHub | A comment on a PR the target watches with `subscribe_pr_activity` | The platform's documented PR delivery |
+| The session itself, later | `send_later` or `create_trigger` | The platform's tool |
+| The Operator, to a chat with no watched PR | None | |
+
+Tried on Dec 24, 2026 as a server relay (a routine started over the API, forwarding to the target), and failed:  a routine-started session has no `send_message` or `fire_trigger`, and the built-in `SendMessage` is refused with `this cloud session's credential is accepted only for its own work`.
+
+Not tested:
+
+- Whether the API fire of a routine bound to a session delivers into it.  Its token can only be created by the owner in the claude.ai UI.
+- Whether `SendMessage` from a local session over Remote Control wakes an idle cloud chat.
+
+The next server-side step is for the Operator's router to wake a cloud target with a PR comment through the Git relay.  A cloud session's PR body carries its session URL, which is the lookup.
+
+## Codex cloud
+
+Codex cloud has no API that sends a follow-up into an existing task (openai/codex issue 65691 asks for one).  `@codex` on a PR starts a new task.  Its lifecycle rests on `AGENTS.md` and the environment's setup script;  whether it runs hooks is not verified.
