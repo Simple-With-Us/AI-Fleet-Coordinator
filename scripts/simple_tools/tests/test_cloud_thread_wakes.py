@@ -103,7 +103,7 @@ class CloudWakeTests(unittest.TestCase):
         plat = CXW.router_platform(env, {**CXW.DEFAULTS, "local_host": "server"}, runner=fake_runner)
         with mock.patch("shutil.which", return_value="/usr/local/bin/codex"):
             delivery = plat.deliver(target, self.wake("CODEX"), "server")
-        self.assertEqual((delivery.outcome, delivery.route, delivery.note), ("sent", "codex-cloud", "codex-cloud-exit-0"))
+        self.assertEqual((delivery.outcome, delivery.route, delivery.ack), ("completed", "codex-cloud", "confirmed"))
         argv, kwargs = seen[0]
         self.assertEqual(argv[:5], ["/usr/local/bin/codex", "exec", "resume", "--cloud", UUID_SID])
         self.assertEqual(kwargs["input"], b"")
@@ -125,6 +125,79 @@ class CloudWakeTests(unittest.TestCase):
         with mock.patch("shutil.which", return_value="/usr/local/bin/codex"):
             d_to = CXW.deliver_cloud(env, {}, target, self.wake("CODEX"), runner=timeout)
         self.assertEqual((d_to.outcome, d_to.code), ("unknown", "cloud-timeout"))
+
+    def test_cloud_nonstring_ids_refused_and_unexplained_exits_unknown(self) -> None:
+        env = {"HOME": "/tmp/h", "PATH": "/usr/bin:/bin"}
+        # A non-string session id is refused, never a TypeError from the regex.
+        d = CW.deliver_cloud(env, {}, WR.Target(7, "AA", "cloud", 1), self.wake("CLAUDE"))  # type: ignore[arg-type]
+        self.assertEqual((d.outcome, d.code), ("refused", "bad-session-id"))
+        d = CXW.deliver_cloud(env, {}, WR.Target(7, "AA", "cloud", 1), self.wake("CODEX"))  # type: ignore[arg-type]
+        self.assertEqual((d.outcome, d.code), ("refused", "bad-session-id"))
+
+        # An unexplained non-zero exit may have sent the wake:  unknown, not refused.
+        def boom(argv, **_kw):
+            return subprocess.CompletedProcess(argv, 3, stdout=b"", stderr=b"boom")
+
+        with mock.patch("shutil.which", return_value="/usr/local/bin/claude"):
+            d = CW.deliver_cloud(env, {}, WR.Target(CLAUDE_CSE, "AA", "cloud", 1), self.wake("CLAUDE"), runner=boom)
+        self.assertEqual((d.outcome, d.code), ("unknown", "cloud-exit-3"))
+        with mock.patch("shutil.which", return_value="/usr/local/bin/codex"):
+            d = CXW.deliver_cloud(env, {}, WR.Target(UUID_SID, "AA", "cloud", 1), self.wake("CODEX"), runner=boom)
+        self.assertEqual((d.outcome, d.code), ("unknown", "cloud-exit-3"))
+
+    def test_claude_cloud_honours_claude_bin_and_session_lock(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as home:
+            env = {"HOME": home, "PATH": "/usr/bin:/bin"}
+            cfg = {**CW.DEFAULTS, "claude_bin": "claude-custom"}
+            seen: list[str] = []
+
+            def fake_runner(argv, **_kw):
+                seen.append(argv[0])
+                return subprocess.CompletedProcess(argv, 0, stdout=b"", stderr=b"")
+
+            def which(name, path=None):
+                return "/opt/bin/" + name
+
+            with mock.patch("shutil.which", side_effect=which):
+                d = CW.deliver_cloud(env, cfg, WR.Target(CLAUDE_CSE, "AA", "cloud", 1), self.wake("CLAUDE"), runner=fake_runner)
+            self.assertEqual(d.outcome, "sent")
+            self.assertEqual(seen, ["/opt/bin/claude-custom"])
+
+            # While another holder holds the session lock, delivery answers busy.
+            import fcntl
+            import os
+
+            folder = CW.state_dir(env) / "locks"
+            fd = os.open(folder / ("session-%s.lock" % CLAUDE_CSE), os.O_CREAT | os.O_RDWR, 0o600)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                with mock.patch("shutil.which", side_effect=which):
+                    d = CW.deliver_cloud(env, cfg, WR.Target(CLAUDE_CSE, "AA", "cloud", 1), self.wake("CLAUDE"), runner=fake_runner)
+                self.assertEqual((d.outcome, d.code), ("busy", "session-locked"))
+            finally:
+                os.close(fd)
+
+    def test_codex_cloud_honours_letter_bin(self) -> None:
+        import os
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as home:
+            binary = os.path.join(home, "my-codex")
+            with open(binary, "w", encoding="utf-8") as fh:
+                fh.write("#!/bin/sh\n")
+            os.chmod(binary, 0o755)
+            env = {"HOME": home, "PATH": "/usr/bin:/bin", "CODEX_LETTER_BIN": binary}
+            seen: list[str] = []
+
+            def fake_runner(argv, **_kw):
+                seen.append(argv[0])
+                return subprocess.CompletedProcess(argv, 0, stdout=b"", stderr=b"")
+
+            d = CXW.deliver_cloud(env, {}, WR.Target(UUID_SID, "AA", "cloud", 1), self.wake("CODEX"), runner=fake_runner)
+            self.assertEqual(d.outcome, "completed")
+            self.assertEqual(seen, [binary])
 
 
 if __name__ == "__main__":

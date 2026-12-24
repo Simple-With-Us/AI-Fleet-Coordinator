@@ -1093,38 +1093,50 @@ def deliver_cloud(
     runner: Runner = subprocess.run,
 ) -> WR.Delivery:
     """Send a metadata-only wake to an existing Claude Cloud session via `claude -p --cloud`."""
-    if not CLOUD_SESSION_RE.fullmatch(target.session_id):
+    if not isinstance(target.session_id, str) or not CLOUD_SESSION_RE.fullmatch(target.session_id):
         return WR.Delivery("refused", "cloud", code="bad-session-id")
     child_env = _child_env(env)
-    binary = shutil.which("claude", path=child_env.get("PATH"))
+    binary = shutil.which(str(config.get("claude_bin") or "claude"), path=child_env.get("PATH"))
     if not binary:
         return WR.Delivery("failed", "cloud", code="claude-not-found")
-    argv = [binary, "-p", "--cloud", target.session_id, wake_text(wake)]
-    timeout_seconds = int(config.get("resume_timeout_seconds") or 900)
-    try:
-        proc = runner(
-            argv,
-            env=child_env,
-            input=b"",
-            capture_output=True,
-            timeout=timeout_seconds,
-            check=False,
-            start_new_session=True,
-        )
-    except subprocess.TimeoutExpired:
-        return WR.Delivery("unknown", "cloud", code="cloud-timeout")
-    except OSError as exc:
-        return WR.Delivery("failed", "cloud", code=f"cloud-{type(exc).__name__}")
-    except Exception as exc:  # noqa: BLE001 - command may have sent
-        return WR.Delivery("unknown", "cloud", code=f"cloud-error-{type(exc).__name__}")
-    if proc.returncode == 0:
-        return WR.Delivery("sent", "cloud", ack="unknown", note="claude-cloud-exit-0")
-    stderr = proc.stderr
-    if isinstance(stderr, bytes):
-        stderr = stderr.decode("utf-8", "replace")
-    if isinstance(stderr, str) and "invalid session ID" in stderr:
-        return WR.Delivery("refused", "cloud", code="invalid-cloud-session-id")
-    return WR.Delivery("refused", "cloud", code=f"cloud-exit-{proc.returncode}")
+    # The per-session lock `deliver_local` takes, so two router workers never run a turn of
+    # the same cloud chat at once:  a held lock answers `busy`, which the router retries.
+    folder = state_dir(env) / "locks"
+    WR.private_dir(folder)
+    fd = os.open(folder / ("session-%s.lock" % target.session_id), os.O_CREAT | os.O_RDWR, 0o600)
+    with os.fdopen(fd, "w") as lock:
+        try:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return WR.Delivery("busy", "cloud", code="session-locked")
+        argv = [binary, "-p", "--cloud", target.session_id, wake_text(wake)]
+        timeout_seconds = int(config.get("resume_timeout_seconds") or 900)
+        try:
+            proc = runner(
+                argv,
+                env=child_env,
+                input=b"",
+                capture_output=True,
+                timeout=timeout_seconds,
+                check=False,
+                start_new_session=True,
+            )
+        except subprocess.TimeoutExpired:
+            return WR.Delivery("unknown", "cloud", code="cloud-timeout")
+        except OSError as exc:
+            return WR.Delivery("failed", "cloud", code=f"cloud-{type(exc).__name__}")
+        except Exception as exc:  # noqa: BLE001 - command may have sent
+            return WR.Delivery("unknown", "cloud", code=f"cloud-error-{type(exc).__name__}")
+        if proc.returncode == 0:
+            return WR.Delivery("sent", "cloud", ack="unknown", note="claude-cloud-exit-0")
+        stderr = proc.stderr
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode("utf-8", "replace")
+        if isinstance(stderr, str) and "invalid session ID" in stderr:
+            return WR.Delivery("refused", "cloud", code="invalid-cloud-session-id")
+        # The command ran, so the wake may have reached the cloud chat:  an unexplained
+        # non-zero exit leaves the outcome unknown, not a terminal refusal.
+        return WR.Delivery("unknown", "cloud", code=f"cloud-exit-{proc.returncode}")
 
 
 def make_deliver(

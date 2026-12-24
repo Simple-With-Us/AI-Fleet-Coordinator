@@ -2304,12 +2304,13 @@ def _claimed(entries: list[dict[str, Any]], session_id: str) -> str:
 def has_route(chat_host: object, router_host: str) -> bool:
     """Whether a last mile has a way to a chat on `chat_host` from a router on `router_host`.
 
-    Every platform's `deliver` has the same two ways out:  to a chat on the router's own host,
-    and to one on the Mac (a registry row's `mac`) over ssh.  It refuses a chat on any other
-    host (a cloud one, an AWS one, one whose row names none) `unknown-host` before anything
-    runs.  This is that rule as a question, for what must know before it assigns a wake
-    (`Router.take_held`):  the delivery itself still answers for itself."""
-    return isinstance(chat_host, str) and bool(chat_host) and chat_host in (router_host, "mac")
+    Every platform's `deliver` has the same ways out:  to a chat on the router's own host,
+    to one on the Mac (a registry row's `mac`) over ssh, and to a cloud chat headlessly
+    (the Claude and Codex cloud routes).  It refuses a chat on any other host (an AWS one,
+    one whose row names none) `unknown-host` before anything runs.  This is that rule as a
+    question, for what must know before it assigns a wake (`Router.take_held`):  the
+    delivery itself still answers for itself."""
+    return isinstance(chat_host, str) and bool(chat_host) and chat_host in (router_host, "mac", "cloud")
 
 
 def _listed(value: object, limit: int = NAME_CHARS) -> str:
@@ -3782,7 +3783,7 @@ class Router:
         answer never says whose chat that is.
 
         The pick does not ask where a chat is, so the take does (`has_route`):  a chat on a host
-        no last mile has a way to (in the cloud, on AWS) is refused like a chat that is not
+        no last mile has a way to (on AWS) is refused like a chat that is not
         live.  Its delivery would be refused `unknown-host`, which is final, and a wake that
         waits for someone who can take it would end there with its topic claimed for that chat.
         A platform that names no host for its router is asked nothing;  every seat's names one.

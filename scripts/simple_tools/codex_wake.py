@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
@@ -544,6 +545,9 @@ def _cloud_child_env(env: Mapping[str, str]) -> dict[str, str]:
     codex_home = str(env.get("CODEX_HOME") or "").strip()
     if codex_home:
         child["CODEX_HOME"] = codex_home
+    letter_bin = str(env.get(PLC.ENV_BIN) or "").strip()
+    if letter_bin:
+        child[PLC.ENV_BIN] = letter_bin
     return child
 
 
@@ -556,38 +560,50 @@ def deliver_cloud(
     runner: Runner = subprocess.run,
 ) -> WR.Delivery:
     """Send a metadata-only wake to an existing Codex Cloud thread via `codex exec resume --cloud`."""
-    if not SESSION_RE.fullmatch(target.session_id):
+    if not isinstance(target.session_id, str) or not SESSION_RE.fullmatch(target.session_id):
         return WR.Delivery("refused", ROUTE_CLOUD, code="bad-session-id")
     child_env = _cloud_child_env(env)
-    binary = shutil.which("codex", path=child_env.get("PATH"))
+    binary = PLC.codex_binary(child_env)
     if not binary:
         return WR.Delivery("failed", ROUTE_CLOUD, code="codex-not-found")
-    argv = [binary, "exec", "resume", "--cloud", target.session_id, wake_text(target, wake)]
-    timeout_seconds = int(config.get("resume_timeout_seconds") or 900)
-    try:
-        proc = runner(
-            argv,
-            env=child_env,
-            input=b"",
-            capture_output=True,
-            timeout=timeout_seconds,
-            check=False,
-            start_new_session=True,
-        )
-    except subprocess.TimeoutExpired:
-        return WR.Delivery("unknown", ROUTE_CLOUD, code="cloud-timeout")
-    except OSError as exc:
-        return WR.Delivery("failed", ROUTE_CLOUD, code=f"cloud-{type(exc).__name__}")
-    except Exception as exc:  # noqa: BLE001 - command may have sent
-        return WR.Delivery("unknown", ROUTE_CLOUD, code=f"cloud-error-{type(exc).__name__}")
-    if proc.returncode == 0:
-        return WR.Delivery("sent", ROUTE_CLOUD, ack="unknown", note="codex-cloud-exit-0")
-    stderr = proc.stderr
-    if isinstance(stderr, bytes):
-        stderr = stderr.decode("utf-8", "replace")
-    if isinstance(stderr, str) and "remote resume requires a thread UUID" in stderr:
-        return WR.Delivery("refused", ROUTE_CLOUD, code="bad-session-id")
-    return WR.Delivery("refused", ROUTE_CLOUD, code=f"cloud-exit-{proc.returncode}")
+    # The per-session lock the Claude cloud route takes, so two router workers never run
+    # a turn of the same cloud thread at once:  a held lock answers `busy`.
+    folder = state_dir(env) / "locks"
+    WR.private_dir(folder)
+    fd = os.open(folder / ("session-%s.lock" % target.session_id), os.O_CREAT | os.O_RDWR, 0o600)
+    with os.fdopen(fd, "w") as lock:
+        try:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return WR.Delivery("busy", ROUTE_CLOUD, code="session-locked")
+        argv = [binary, "exec", "resume", "--cloud", target.session_id, wake_text(target, wake)]
+        timeout_seconds = int(config.get("resume_timeout_seconds") or 900)
+        try:
+            proc = runner(
+                argv,
+                env=child_env,
+                input=b"",
+                capture_output=True,
+                timeout=timeout_seconds,
+                check=False,
+                start_new_session=True,
+            )
+        except subprocess.TimeoutExpired:
+            return WR.Delivery("unknown", ROUTE_CLOUD, code="cloud-timeout")
+        except OSError as exc:
+            return WR.Delivery("failed", ROUTE_CLOUD, code=f"cloud-{type(exc).__name__}")
+        except Exception as exc:  # noqa: BLE001 - command may have sent
+            return WR.Delivery("unknown", ROUTE_CLOUD, code=f"cloud-error-{type(exc).__name__}")
+        if proc.returncode == 0:
+            return WR.Delivery("completed", ROUTE_CLOUD, ack="confirmed")
+        stderr = proc.stderr
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode("utf-8", "replace")
+        if isinstance(stderr, str) and "remote resume requires a thread UUID" in stderr:
+            return WR.Delivery("refused", ROUTE_CLOUD, code="bad-session-id")
+        # The command already ran, so the wake may have reached the cloud thread:  an
+        # unexplained non-zero exit leaves the outcome unknown, not a refusal.
+        return WR.Delivery("unknown", ROUTE_CLOUD, code=f"cloud-exit-{proc.returncode}")
 
 
 def router_platform(

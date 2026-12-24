@@ -1333,7 +1333,7 @@ class ServerWakeBehindARealPreflight(_TwoHosts):
 
 
 class NoWayToAnAwsChat(_TwoHosts):
-    """A chat on AWS is one Claude's last mile has no way to, from the Mac or from the server.
+    """A chat on AWS is one Claude's last mile has no way to, from the Mac or from the server.  (A cloud chat is no longer one of these:  the cloud route reaches it headlessly.)
 
     Its refusal is `unknown-host` before anything runs, and a plain `refused` is final:  the
     router never tries it again, whatever time passes."""
@@ -1345,7 +1345,7 @@ class NoWayToAnAwsChat(_TwoHosts):
         for local in ("mac", "server"):
             self.cfg["local_host"] = local
             last_mile = CW.make_deliver(self.env, self.cfg, runner=self.child, sleep=lambda s: None)
-            for far in ("aws", "cloud", ""):
+            for far in ("aws", ""):
                 for host in ("", local):  # as the router hands its own host over, and without it
                     with self.subTest(local=local, far=far, host=host):
                         answered = last_mile(WR.Target(SID_A, host=far), self.w, host)

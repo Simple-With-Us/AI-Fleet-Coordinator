@@ -262,8 +262,8 @@ the seat's own state on the router's host.
   true exactly when a take by another chat would be refused for one of these two reasons, and
   it never names the chat.
 - Only where a last mile has a way: the pick does not ask where a chat is, so the take does
-  (`has_route`).  Every seat's last mile has two ways out, to a chat on the router's own host and
-  to one on the Mac over ssh, and it refuses a chat on any other host (in the cloud, on AWS)
+  (`has_route`).  Every seat's last mile has three ways out, to a chat on the router's own host,
+  to one on the Mac over ssh, and to a cloud chat headlessly, and it refuses a chat on any other host (on AWS)
   `unknown-host`, which is final.  A take that names such a chat is refused
   `session-not-eligible` and the wake stays held, because an accepted one would end the topic's
   held wakes `unknown-host` and claim the topic for a chat no wake reaches.
