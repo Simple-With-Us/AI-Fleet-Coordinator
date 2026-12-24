@@ -248,14 +248,20 @@ class CursorCloudTransport:
             "updated_at": agent.get("updatedAt"),
         }
 
-    def preflight(self, binding: dict[str, str]) -> str:
+    def _binding_supported(self, binding: dict[str, str]) -> bool:
+        """Local binding validation, with no network:  the platform and host
+        match this transport, the session id is a well-formed `bc-*` agent
+        id, and the cwd is the one that id implies."""
         if (
             binding.get("platform") != self.platform
             or binding.get("host") != self.host
-            or not isinstance(binding.get("session_id"), str)
+            or _agent_id(binding.get("session_id")) is None
         ):
-            return "unsupported"
-        if binding.get("cwd") != _binding_cwd(binding["session_id"]):
+            return False
+        return binding.get("cwd") == _binding_cwd(binding["session_id"])
+
+    def preflight(self, binding: dict[str, str]) -> str:
+        if not self._binding_supported(binding):
             return "unsupported"
         try:
             agent = self._detail(binding["session_id"])
@@ -326,8 +332,12 @@ class CursorCloudTransport:
 
         `readiness`, when supplied, is a `preflight()` result the caller just
         obtained for this binding and is reused instead of repeating the
-        agent-detail GET.
+        agent-detail GET.  It skips only that network round trip:  the local
+        binding validation always runs first, so an unchecked binding is
+        never posted to.
         """
+        if not self._binding_supported(binding):
+            return "failed"
         if readiness is None:
             readiness = self.preflight(binding)
         if readiness == "busy":

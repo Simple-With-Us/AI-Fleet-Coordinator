@@ -141,12 +141,22 @@ def _deliver_one(
         if readiness == "busy":
             return WR.Delivery("busy", ROUTE, code="agent-busy")
     text = wake_text(wake)
+    # Pass the readiness just obtained into a send that accepts it, so the
+    # real transport does not repeat the same agent-detail GET inside
+    # `send()`; a send without that parameter preflights on its own.  The
+    # signature is read here, outside the send guard below:  an
+    # introspection error must not be recorded as an `unknown` delivery for
+    # a send that never ran, so an unintrospectable send falls back to the
+    # plain call.
+    send = transport.send
+    use_readiness = False
+    if readiness is not None:
+        try:
+            use_readiness = "readiness" in inspect.signature(send).parameters
+        except (TypeError, ValueError):
+            use_readiness = False
     try:
-        # Pass the readiness just obtained into a send that accepts it, so the
-        # real transport does not repeat the same agent-detail GET inside
-        # `send()`; a send without that parameter preflights on its own.
-        send = transport.send
-        if readiness is not None and "readiness" in inspect.signature(send).parameters:
+        if use_readiness:
             outcome = send(binding, text, readiness=readiness)
         else:
             outcome = send(binding, text)

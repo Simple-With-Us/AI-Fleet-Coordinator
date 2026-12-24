@@ -6,6 +6,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+from simple_tools import cursor_chat_transport as CCT
 from simple_tools import cursor_wake as CUR
 from simple_tools import wake_router as WR
 from simple_tools import wake_service as SVC
@@ -22,6 +23,22 @@ class FakeTransport:
     def send(self, binding: dict[str, str], text: str) -> str:
         self.calls.append((dict(binding), text))
         return self.outcome
+
+
+class StubSurfaces:
+    """In-memory stand-in for the Cursor Cloud API helper surface."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str]] = []
+
+    def load_api_key(self) -> str:
+        return "test-key"
+
+    def api_request(self, method: str, path: str, _api_key: str, _body=None, timeout=None):  # noqa: ANN001, ANN202
+        self.calls.append((method, path))
+        if method == "POST":
+            return {"run": {"id": "run-1", "agentId": SID}}
+        return {"id": SID, "status": "IDLE"}
 
 
 class CursorWakeTests(unittest.TestCase):
@@ -159,6 +176,46 @@ class CursorWakeTests(unittest.TestCase):
         self.assertEqual(d.outcome, "sent")
         self.assertEqual(seen, {"preflight": 1, "readiness": "ready"})
         self.assertEqual(len(transport.calls), 1)
+
+    def test_unintrospectable_send_falls_back_to_plain_call(self) -> None:
+        class UnintrospectableSend:
+            def __init__(self) -> None:
+                self.calls: list[tuple[dict[str, str], str]] = []
+
+            def __call__(self, binding: dict[str, str], text: str) -> str:
+                self.calls.append((dict(binding), text))
+                return "accepted"
+
+            @property
+            def __signature__(self):  # noqa: ANN202 - raising is the point of the fake
+                raise ValueError("no signature available")
+
+        transport = FakeTransport(outcome="accepted")
+        transport.preflight = lambda _binding: "ready"  # type: ignore[attr-defined]
+        plain_send = UnintrospectableSend()
+        transport.send = plain_send  # type: ignore[method-assign]
+        plat = CUR.router_platform({}, {}, transport=transport)
+        d = plat.deliver(self.target(), self.wake(), "server")
+        self.assertEqual(d.outcome, "sent")
+        self.assertEqual(len(plain_send.calls), 1)
+
+    def test_send_with_readiness_still_validates_binding(self) -> None:
+        good = {"platform": "cursor-cloud", "host": "cursor-cloud", "session_id": SID, "cwd": f"cursor-cloud://{SID}"}
+        for bad in (
+            {**good, "cwd": "cursor-cloud://bc-other"},
+            {**good, "session_id": "not-a-bc-id", "cwd": "cursor-cloud://not-a-bc-id"},
+            {**good, "platform": "cursor-local"},
+            {**good, "host": "server"},
+        ):
+            with self.subTest(bad=bad):
+                surfaces = StubSurfaces()
+                transport = CCT.CursorCloudTransport(surfaces=surfaces)
+                self.assertEqual(transport.send(bad, "wake text", readiness="ready"), "failed")
+                self.assertEqual(surfaces.calls, [])
+        surfaces = StubSurfaces()
+        transport = CCT.CursorCloudTransport(surfaces=surfaces)
+        self.assertEqual(transport.send(good, "wake text", readiness="ready"), "accepted")
+        self.assertEqual(surfaces.calls, [("POST", f"/v1/agents/{SID}/runs")])
 
     def test_exclude_drops_non_cloud_targets(self) -> None:
         plat = CUR.router_platform({}, {}, transport=FakeTransport())
