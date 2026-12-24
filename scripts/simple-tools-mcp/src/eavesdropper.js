@@ -115,7 +115,8 @@ export const REGISTRY_PREFIX = "/registry/v1/";
 // has its own fields, and the caller's schema checks the ones it uses.  A refusal is a stable code
 // (the ToolError it becomes) and a sentence.
 const RegistryRecord = z.looseObject({});
-const RegistryRefusal = z.looseObject({ error: z.string(), code: z.string().regex(/^[a-z_]{1,48}$/).optional(), message: z.unknown().optional() });
+const RegistryRefusal = z.looseObject({ error: z.string(), code: z.string().optional(), message: z.unknown().optional() });
+const REFUSAL_CODE_FORM = /^[a-z_]{1,48}$/;
 
 /** A write whose outcome this client cannot know.  Retrying is the caller's decision, never a replay here. */
 function lostWrite(what, status = null) {
@@ -242,7 +243,11 @@ export class ListenerClient {
     // the code in `error`;  a SeatPlatformMismatch carries its prose there and the machine code in the
     // top-level `code`, so the code is read from `code` first and the prose becomes the message.
     const refusal = RegistryRefusal.safeParse(parsed);
-    const refusalCode = refusal.success ? (refusal.data.code ?? (/^[a-z_]{1,48}$/.test(refusal.data.error) ? refusal.data.error : null)) : null;
+    // The code's shape is checked here, where it is chosen, not in the schema:  a malformed `code`
+    // must not void the whole refusal, so it falls back to a code-shaped `error` and then to none.
+    // Every code reachable through refusalCode must also be named in the shipped hosted code lists
+    // (scripts/simple_tools/cli.py and its recall, board and git copies).
+    const refusalCode = refusal.success ? (refusal.data.code !== undefined && REFUSAL_CODE_FORM.test(refusal.data.code) ? refusal.data.code : REFUSAL_CODE_FORM.test(refusal.data.error) ? refusal.data.error : null) : null;
     const refusalMessage = refusal.success ? (typeof refusal.data.message === "string" ? refusal.data.message : refusal.data.code ? refusal.data.error : "") : "";
     if (status >= 300 && status < 400) throw new ToolError("not_authorized", "the registry answered with a redirect, which this client never follows");
     if (status === 401) throw new ToolError("not_authorized", "the registry refused this seat's signature (the key differs, or the clocks are more than five minutes apart)");
@@ -250,7 +255,7 @@ export class ListenerClient {
     // A 404 carrying a specific actionable code keeps it instead — a principal with no key
     // (`principal_unknown`), an unknown session (`session_unknown`), or a top-level `code` such as
     // `not_registered` — so its real cause is not hidden behind a redeploy instruction.
-    if (status === 404 && refusal.data?.code === undefined && refusalCode !== "principal_unknown" && refusalCode !== "session_unknown") throw new ToolError("not_configured", "the registry on this host does not serve this call yet");
+    if (status === 404 && !(refusal.success && refusal.data.code !== undefined && REFUSAL_CODE_FORM.test(refusal.data.code)) && refusalCode !== "principal_unknown" && refusalCode !== "session_unknown") throw new ToolError("not_configured", "the registry on this host does not serve this call yet");
     if (refusalCode !== null) throw new ToolError(refusalCode, clean(refusalMessage, 300)[0] || "the registry refused the call", { extra: { status } });
     if (status === 403) throw new ToolError("not_authorized", "the registry refused this seat");
     if (status >= 500) throw new ToolError("unavailable", `the registry answered HTTP ${status}`, { retryable: true, extra: { status } });

@@ -271,3 +271,15 @@ test("the whole argument shape is validated before a field is read", async () =>
   await refuse(numeric.run({ session: SID, title: 7 }), "invalid_argument");
   assert.equal(numeric.calls.length, 0);
 });
+
+test("a malformed refusal code falls back to the error code, and a keyless principal keeps the tell-the-owner guidance", async () => {
+  const clientWith = (status, payload) => new ListenerClient({ baseUrl: "https://operator.example", seat: "CLAUDE", key: KEY, fetch: async () => new Response(JSON.stringify(payload), { status }) });
+  const body = "{}";
+  await refuse(clientWith(400, { error: "request_cloud_only", code: "Not A Code", message: "cloud only" }).registryCall({ method: "POST", path: "/registry/v1/request", body, principal: "CLAUDE" }), "request_cloud_only");
+  await refuse(clientWith(400, { error: "Not A Code", code: "Also Not A Code", message: "x" }).registryCall({ method: "POST", path: "/registry/v1/request", body, principal: "CLAUDE" }), "upstream_error");
+  const keyless = context("CLAUDE", new ToolError("principal_unknown", "not found"));
+  const error = await keyless.run({ session: SID }).catch((error) => error);
+  assert.ok(error instanceof ToolError && error.code === "principal_unknown", error.code);
+  assert.match(error.message, /Nothing was requested/);
+  assert.match(error.message, /Tell the owner/);
+});

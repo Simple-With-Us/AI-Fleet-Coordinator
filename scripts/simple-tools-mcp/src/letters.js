@@ -147,6 +147,11 @@ export const LETTERS_METHODS = {
         // A 404 is a registry from before the op:  the eavesdropper on that host is not redeployed yet.
         throw new ToolError("not_configured", "The Operator's registry on this host does not serve `request` yet (AFC-1084): the eavesdropper there has not been redeployed. Nothing was requested. Tell the owner, and write no letters of your own.");
       }
+      if (error instanceof ToolError && error.code === "principal_unknown") {
+        // A registry that does not know this seat's key:  the cause stays, and so does the guidance
+        // the keyless case carried before this code existed.
+        throw new ToolError("principal_unknown", `${error.message}  Nothing was requested:  the registry does not know this seat's key.  Tell the owner, and write no letters of your own.`, { extra: error.extra });
+      }
       if (error instanceof ToolError && error.code === "outcome_unknown") {
         // The client never replays a write it could not see the end of.  This op is idempotent by session
         // identity:  the registry files one row per session and hands back that row's letter, so asking again
