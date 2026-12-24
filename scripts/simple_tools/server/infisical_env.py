@@ -300,7 +300,9 @@ class _CurlOpener:
     permissions and deletes on every exit path, never in the process
     list, and redirects are not followed:  a 3xx is raised as an HTTP
     error, exactly as the previous opener's no-redirect policy treated
-    it, so the token is never re-sent to another URL.
+    it, so the token is never re-sent to another URL.  The
+    response body returns over the subprocess pipe and is held in memory
+    only, never written to a file.
     """
 
     def open(self, req, timeout=None):
@@ -322,10 +324,12 @@ class _CurlOpener:
                 "--show-error",
                 "--max-time",
                 "%g" % limit,
+                "--max-filesize",
+                "%d" % _TRANSPORT_CEILING,
                 "--request",
                 req.get_method(),
                 "--write-out",
-                "%{http_code}",
+                "\n__infisical_status__:%{http_code}",
                 "--config",
                 config_file.name,
             ]
@@ -336,10 +340,7 @@ class _CurlOpener:
                 data_file.write(data)
                 data_file.close()
                 argv += ["--data-binary", "@" + data_file.name]
-            body_file = tempfile.NamedTemporaryFile(delete=False)
-            paths.append(body_file.name)
-            body_file.close()
-            argv += ["--output", body_file.name, req.full_url]
+            argv += [req.full_url]
             try:
                 proc = subprocess.run(
                     argv,
@@ -353,18 +354,26 @@ class _CurlOpener:
                 raise urllib.error.URLError("curl is not available") from None
             except OSError:
                 raise urllib.error.URLError("the curl transport failed") from None
+            if proc.returncode == 63:
+                raise urllib.error.URLError("the response exceeds the size limit") from None
             if proc.returncode != 0:
                 raise urllib.error.URLError("curl exited %d" % proc.returncode)
+            marker = b"\n__infisical_status__:"
+            split = proc.stdout.rfind(marker)
+            if split < 0:
+                raise urllib.error.URLError("the curl transport returned no status")
             try:
-                status = int(proc.stdout.decode("ascii").strip())
+                status = int(proc.stdout[split + len(marker):].decode("ascii").strip())
             except ValueError:
                 raise urllib.error.URLError("the curl transport returned no status") from None
             if not 200 <= status < 300:
-                raise urllib.error.HTTPError(req.full_url, status, "HTTP %d" % status, None, None)
-            if os.path.getsize(body_file.name) > _TRANSPORT_CEILING:
+                raise urllib.error.HTTPError(
+                    req.full_url, status, "HTTP %d" % status, {}, io.BytesIO(b"")
+                )
+            body = proc.stdout[:split]
+            if len(body) > _TRANSPORT_CEILING:
                 raise urllib.error.URLError("the response exceeds the size limit")
-            with open(body_file.name, "rb") as fh:
-                return io.BytesIO(fh.read())
+            return io.BytesIO(body)
         finally:
             for path in paths:
                 try:
@@ -391,6 +400,7 @@ def _request(
     for attempt in range(ATTEMPTS):
         req = urllib.request.Request(url, data=data, method="POST" if data is not None else "GET")
         req.add_header("Accept", "application/json")
+        req.add_header("User-Agent", "simple-tools-infisical/1.0 (+ops)")
         if data is not None:
             req.add_header("Content-Type", "application/json")
         if token:
