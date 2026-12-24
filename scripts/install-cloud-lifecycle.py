@@ -10,6 +10,7 @@ Run by scripts/cloud-setup.sh.  Idempotent.  It writes three things under $HOME/
 It only runs where it looks like a cloud VM, so running cloud-setup.sh by hand on a Mac or the
 fleet server changes nothing.  --force skips that check, --check reports and writes nothing.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -41,7 +42,7 @@ def merged_block(current: str, rules: str) -> str:
     block = f"{BEGIN}\n{rules.strip()}\n{END}\n"
     start, stop = current.find(BEGIN), current.find(END)
     if 0 <= start < stop:
-        return current[:start] + block + current[stop + len(END):].lstrip("\n")
+        return current[:start] + block + current[stop + len(END) :].lstrip("\n")
     return f"{current.rstrip()}\n\n{block}" if current.strip() else block
 
 
@@ -51,9 +52,7 @@ def merged_settings(data: dict, script: Path) -> dict:
         groups = hooks.setdefault(event, [])
         command = f'python3 "{script}" {word}'
         present = any(
-            hook.get("command") == command
-            for group in groups
-            for hook in group.get("hooks", [])
+            hook.get("command") == command for group in groups for hook in group.get("hooks", [])
         )
         if not present:
             groups.append({"hooks": [{"type": "command", "command": command, "timeout": 10}]})

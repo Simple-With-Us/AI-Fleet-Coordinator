@@ -1,4 +1,5 @@
 """Cloud-session lifecycle hooks and installer (AFC-1085).  Temp homes only."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -41,9 +42,7 @@ class Base(unittest.TestCase):
 
     def run_hook(self, event: str, payload: dict, now: float = 1000.0, env=None):
         out = io.StringIO()
-        code = hook.main(
-            [event], io.StringIO(json.dumps(payload)), out, env or self.env, now=now
-        )
+        code = hook.main([event], io.StringIO(json.dumps(payload)), out, env or self.env, now=now)
         self.assertEqual(code, 0)
         return json.loads(out.getvalue()) if out.getvalue() else None
 
@@ -148,9 +147,7 @@ class InstallerTests(Base):
         settings = json.loads(first[1])
         self.assertEqual(settings["model"], "x")
         self.assertEqual(settings["hooks"]["Stop"][0], mine)
-        self.assertEqual(
-            sorted(settings["hooks"]), ["SessionStart", "Stop", "UserPromptSubmit"]
-        )
+        self.assertEqual(sorted(settings["hooks"]), ["SessionStart", "Stop", "UserPromptSubmit"])
         for name in installer.FILES:
             self.assertTrue((claude / "fleet" / name).is_file())
 
@@ -168,9 +165,7 @@ class InstallerTests(Base):
         self.assertTrue(installer.looks_like_cloud({}, "linux", here))
         self.assertFalse(installer.looks_like_cloud({}, "darwin", here))
         self.assertFalse(installer.looks_like_cloud({}, "linux", "/no/such/dir"))
-        self.assertFalse(
-            installer.looks_like_cloud({"FLEET_SERVER_VOLUME": "/v"}, "linux", here)
-        )
+        self.assertFalse(installer.looks_like_cloud({"FLEET_SERVER_VOLUME": "/v"}, "linux", here))
 
 
 class PackagingTests(unittest.TestCase):

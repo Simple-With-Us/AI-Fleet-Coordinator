@@ -12,6 +12,7 @@ exits 0 and says nothing:  a hook must never break a session.
 The same invocation can be registered twice (the plugin, and the user settings the cloud setup
 script writes), so a repeat of one event within DEDUPE_SECONDS is ignored.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -28,8 +29,14 @@ RULES_MARKER = "<!-- fleet-cloud:begin -->"
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 RELAY_WRITES = {
-    "gr_open_pr", "gr_merge_pr", "gr_wf_file_put", "gr_wf_files_put", "gr_wf_file_patch",
-    "gr_wf_file_delete", "gr_wf_file_rename", "gr_wf_merge_guarded",
+    "gr_open_pr",
+    "gr_merge_pr",
+    "gr_wf_file_put",
+    "gr_wf_files_put",
+    "gr_wf_file_patch",
+    "gr_wf_file_delete",
+    "gr_wf_file_rename",
+    "gr_wf_merge_guarded",
 }
 GIT_WRITE = re.compile(r"\bgit\b[^\n|;&]*?\b(?:commit|push)\b")
 # The close-out steps a transcript can prove, by fleet tool name.
@@ -88,7 +95,7 @@ def session_id(env, payload: dict) -> str:
     """The claude.ai spelling (session_...) when there is one, else the hook's own id."""
     remote = env.get("CLAUDE_CODE_REMOTE_SESSION_ID", "")
     if remote.startswith("cse_"):
-        return "session_" + remote[len("cse_"):]
+        return "session_" + remote[len("cse_") :]
     return remote or str(payload.get("session_id") or "")
 
 
@@ -116,9 +123,7 @@ def session_start(env, payload: dict) -> dict:
 
 
 def prompt(env, payload: dict, now: float) -> dict:
-    text = (
-        "[fleet cloud] Before acting:\u00a0 recall_search this topic and check zulip_inbox."
-    )
+    text = "[fleet cloud] Before acting:\u00a0 recall_search this topic and check zulip_inbox."
     path = state_dir(env) / "letter-ask.json"
     if now - float(read_state(path).get("at") or 0) >= LETTER_ASK_SECONDS:
         write_state(path, {"at": now})
