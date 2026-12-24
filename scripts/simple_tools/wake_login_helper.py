@@ -259,32 +259,58 @@ _SHUTTING_DOWN = threading.Event()
 
 
 def terminate_children(grace: float = 5.0) -> int:
-    """Stop every delivery child this process started, each in its own process group:  a TERM,
-    then a KILL for any group still there after `grace` seconds.  No new child starts after this
-    begins.  Returns how many were signalled."""
+    """Stop every delivery child this process started, each with its whole process group:  a
+    TERM to each group, up to `grace` seconds for the leaders to exit, then a KILL to each group
+    for any descendant still there, and only then reap the leaders.  Nothing is reaped before
+    the KILL, so each group id still belongs to its own unreaped leader when it is signalled.
+    No new child starts after this begins.  Returns how many were signalled."""
     _SHUTTING_DOWN.set()
     with _CHILDREN_LOCK:
         children = list(_CHILDREN)
     for child in children:
         _signal_group(child, signal.SIGTERM)
     deadline = time.monotonic() + grace
+    while time.monotonic() < deadline and not all(_exited(child) for child in children):
+        time.sleep(0.1)
+    for child in children:
+        _signal_group(child, signal.SIGKILL)
     for child in children:
         try:
-            child.wait(timeout=max(0.0, deadline - time.monotonic()))
+            child.wait(timeout=grace)
         except subprocess.TimeoutExpired:
-            _signal_group(child, signal.SIGKILL)
+            pass
     return len(children)
 
 
+def _exited(child: subprocess.Popen[str]) -> bool:
+    """Whether a child has exited, without reaping it (WNOWAIT), so its pid stays its own."""
+    if child.returncode is not None:
+        return True
+    if not hasattr(os, "waitid"):  # older Pythons on macOS:  wait out the grace instead
+        return False
+    try:
+        info = os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+    except ChildProcessError:
+        return True
+    return info is not None
+
+
 def _signal_group(child: subprocess.Popen[str], number: int) -> None:
-    """Signal a child's process group only while the child is unreaped:  until it is reaped its
-    pid, which is also its group id, cannot be given to another process."""
-    if child.poll() is not None:
+    """Signal a child's whole process group, descendants included, while the child is unreaped.
+    This reads `returncode` and never calls poll() or wait(), so it reaps nothing itself:  an
+    unreaped leader, even one that has exited, holds its pid, which is also the group id, so the
+    id cannot belong to anyone else.  A group with no member left is not an error."""
+    if child.returncode is not None:
         return
     try:
         os.killpg(child.pid, number)
-    except OSError:
+    except ProcessLookupError:
         pass
+    except PermissionError:
+        # macOS answers EPERM for a group whose only member left is the exited, unreaped
+        # leader:  nothing is left to stop.  Any other refusal is real and is raised.
+        if not _exited(child):
+            raise
 
 
 def run_child(request: dict[str, Any], env: Mapping[str, str], wait: float) -> dict[str, Any]:

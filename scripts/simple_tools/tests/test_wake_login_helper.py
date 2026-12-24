@@ -286,6 +286,24 @@ class RealChildTests(HomeCase):
         self.assertEqual(H._CHILDREN, set(), "a finished child is no longer tracked")
 
 
+def _gone(pid: int, seconds: float = 5.0) -> bool:
+    """Whether a process has ended:  gone, or a zombie waiting for its new parent to reap it."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        try:
+            with open("/proc/%d/stat" % pid, encoding="utf-8") as handle:
+                if handle.read().rsplit(")", 1)[1].split()[0] == "Z":
+                    return True
+        except (OSError, IndexError):
+            pass
+        time.sleep(0.1)
+    return False
+
+
 class ShutdownTests(HomeCase):
     def setUp(self) -> None:
         super().setUp()
@@ -301,6 +319,43 @@ class ShutdownTests(HomeCase):
         self.addCleanup(H._CHILDREN.discard, child)
         self.assertEqual(H.terminate_children(grace=5), 1)
         self.assertIsNotNone(child.poll())
+
+    def test_shutdown_kills_a_descendant_that_outlives_its_leader(self):
+        # The leader exits on TERM;  its grandchild ignores TERM and must still be killed.
+        script = (
+            "import os, signal, subprocess, sys, time\n"
+            "kid = subprocess.Popen([sys.executable, '-c', "
+            "'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+            "print(flush=True); time.sleep(60)'], stdout=subprocess.PIPE)\n"
+            "kid.stdout.readline()\n"
+            "print(kid.pid, flush=True)\n"
+            "time.sleep(60)\n"
+        )
+        child = subprocess.Popen(
+            [sys.executable, "-c", script], stdout=subprocess.PIPE, text=True, start_new_session=True
+        )
+        self.addCleanup(child.wait, 5)
+        grandchild = int(child.stdout.readline())
+        child.stdout.close()
+        with H._CHILDREN_LOCK:
+            H._CHILDREN.add(child)
+        self.addCleanup(H._CHILDREN.discard, child)
+        H.terminate_children(grace=2)
+        self.assertTrue(_gone(grandchild), "the grandchild outlived the shutdown")
+
+    def test_serve_restores_the_callers_sigterm_handler(self):
+        def mine(*_):
+            return None
+
+        before = H.signal.signal(H.signal.SIGTERM, mine)
+        self.addCleanup(H.signal.signal, H.signal.SIGTERM, before)
+        with (
+            patch.object(H, "launch_session", return_value=H.LOGIN_SESSION),
+            patch.object(H, "ping", return_value=None),
+            patch.object(H.Helper, "serve", lambda self, **_: 0),
+        ):
+            self.assertEqual(H.serve(self.env, io.StringIO()), 0)
+        self.assertIs(H.signal.getsignal(H.signal.SIGTERM), mine)
 
     def test_a_reaped_child_is_never_signalled(self):
         child = subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True)
@@ -323,6 +378,10 @@ class ShutdownTests(HomeCase):
             conn.close()
             time.sleep(1.5)
         self.assertEqual(H.ping(self.env)["helper"], "pong")
+        # The ping's own worker may still be in its finally block:  give it a moment.
+        deadline = time.monotonic() + 5
+        while helper.active and time.monotonic() < deadline:
+            time.sleep(0.05)
         self.assertEqual(helper.active, 0)
 
 
