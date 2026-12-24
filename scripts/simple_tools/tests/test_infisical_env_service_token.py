@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import shutil
+import tempfile
 import threading
 import unittest
 import urllib.error
@@ -448,6 +449,8 @@ class CurlOpenerTests(unittest.TestCase):
                 status, payload, extra = routes.get(self.path, (404, b"{}", {}))
                 if self.path == "/echo":
                     payload = str(len(body)).encode("ascii")
+                if self.path == "/ua":
+                    payload = (self.headers.get("User-Agent") or "").encode("ascii")
                 self.send_response(status)
                 for key, value in extra.items():
                     self.send_header(key, value)
@@ -499,6 +502,32 @@ class CurlOpenerTests(unittest.TestCase):
         base = self.serve({"/echo": (200, b"", {})}, hits)
         body = b"x" * (200 * 1024)
         self.assertEqual(self.open_url(base + "/echo", data=body).read(), b"204800")
+
+    def test_the_transport_sends_its_explicit_user_agent(self):
+        hits = []
+        base = self.serve({"/ua": (200, b"", {})}, hits)
+        self.assertEqual(self.open_url(base + "/ua").read(), b"Fleet-OPS/infisical-env/1.0")
+
+    def test_a_default_curlrc_cannot_reenable_redirects(self):
+        hits = []
+        base = self.serve(
+            {"/redir": (302, b"", {"Location": "/ok"}), "/ok": (200, b'{"a": 1}', {})}, hits
+        )
+        with tempfile.TemporaryDirectory() as home:
+            Path(home, ".curlrc").write_text("location\n")
+            with patch.dict(os.environ, {"HOME": home, "CURL_HOME": home}):
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    self.open_url(base + "/redir")
+        self.assertEqual(caught.exception.code, 302)
+        self.assertNotIn("/ok", hits)
+
+    def test_no_temp_file_carries_the_config_or_the_body(self):
+        hits = []
+        base = self.serve({"/echo": (200, b"", {})}, hits)
+        with patch.object(
+            MODULE.tempfile, "NamedTemporaryFile", side_effect=AssertionError("a temp file was used")
+        ):
+            self.assertEqual(self.open_url(base + "/echo", data=b"hello").read(), b"5")
 
     def test_a_missing_curl_is_named_as_such(self):
         hits = []

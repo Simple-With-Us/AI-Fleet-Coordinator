@@ -1,10 +1,13 @@
 import http.server
 import json
+import os
+import tempfile
 import shutil
 import threading
 import unittest
 import urllib.error
 import urllib.request
+from unittest.mock import patch
 
 import infisical_env as loader
 
@@ -262,6 +265,8 @@ class CurlTransportTests(unittest.TestCase):
                 if length:
                     self.rfile.read(length)
                 status, payload, extra = routes.get(self.path, (404, b"{}", {}))
+                if self.path == "/ua":
+                    payload = (self.headers.get("User-Agent") or "").encode("ascii")
                 self.send_response(status)
                 for key, value in extra.items():
                     self.send_header(key, value)
@@ -280,8 +285,8 @@ class CurlTransportTests(unittest.TestCase):
         self.addCleanup(server.shutdown)
         return "http://127.0.0.1:%d" % server.server_address[1]
 
-    def open_url(self, url):
-        request = urllib.request.Request(url)
+    def open_url(self, url, data=None):
+        request = urllib.request.Request(url, data=data, method="POST" if data is not None else "GET")
         request.add_header("Authorization", "Bearer fixture")
         return loader._OPENER.open(request, timeout=10)
 
@@ -306,6 +311,34 @@ class CurlTransportTests(unittest.TestCase):
             self.open_url(base + "/redir")
         self.assertEqual(caught.exception.code, 302)
         self.assertNotIn("/ok", hits)
+
+
+    def test_the_transport_sends_its_explicit_user_agent(self):
+        hits = []
+        base = self.serve({"/ua": (200, b"", {})}, hits)
+        self.assertEqual(self.open_url(base + "/ua").read(), b"Fleet-OPS/infisical-env/1.0")
+
+    def test_a_default_curlrc_cannot_reenable_redirects(self):
+        hits = []
+        base = self.serve(
+            {"/redir": (302, b"", {"Location": "/ok"}), "/ok": (200, b'{"a": 1}', {})}, hits
+        )
+        with tempfile.TemporaryDirectory() as home:
+            with open(os.path.join(home, ".curlrc"), "w") as fh:
+                fh.write("location\n")
+            with patch.dict(os.environ, {"HOME": home, "CURL_HOME": home}):
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    self.open_url(base + "/redir")
+        self.assertEqual(caught.exception.code, 302)
+        self.assertNotIn("/ok", hits)
+
+    def test_no_temp_file_carries_the_config_or_the_body(self):
+        hits = []
+        base = self.serve({"/ok": (200, b'{"a": 1}', {})}, hits)
+        with patch.object(
+            loader.tempfile, "NamedTemporaryFile", side_effect=AssertionError("a temp file was used")
+        ):
+            self.assertEqual(self.open_url(base + "/ok", data=b"hello").read(), b'{"a": 1}')
 
 
 if __name__ == "__main__":
