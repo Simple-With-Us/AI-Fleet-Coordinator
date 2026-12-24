@@ -18,7 +18,7 @@
 
 import EAVESDROPPER_CONTRACT from "../../simple_tools/mcp/eavesdropper-tools.json" with { type: "json" };
 import { z } from "zod";
-import { ToolError, clean, envelope, okResult, BODY_LIMIT, NAME_LIMIT } from "./contract.js";
+import { ToolError, clean, envelope, okResult, sha256Hex, BODY_LIMIT, NAME_LIMIT } from "./contract.js";
 import { LISTENER_READ_SECRETS, WAKE_SECRETS } from "./config.js";
 
 /** The seat whose listener records a seat reads:  itself, unless it runs on another seat's bot
@@ -108,6 +108,14 @@ export function listenerSigningString(path, query, timestamp) {
   return `${LISTENER_CONTRACT_NAME}\nGET\n${path}\n${query}\n${timestamp}`;
 }
 
+export const REGISTRY_CONTRACT_NAME = "simple-tools-registry/1";
+export const REGISTRY_PREFIX = "/registry/v1/";
+
+/** The string the Operator's registry verifies (listener_registry.signing_string). */
+export function registrySigningString(method, path, query, timestamp, principal, bodyHash) {
+  return `${REGISTRY_CONTRACT_NAME}\n${method.toUpperCase()}\n${path}\n${query}\n${timestamp}\n${principal}\n${bodyHash}`;
+}
+
 export class ListenerClient {
   constructor({ baseUrl, seat, key, fetch: fetchImpl, now = Date.now, timeoutMs = LISTENER_TIMEOUT_MS }) {
     this.baseUrl = baseUrl;
@@ -160,6 +168,58 @@ export class ListenerClient {
       throw new ToolError("upstream_error", "the eavesdropper's answer was not a read-API view");
     }
     return ListenerView.parse(parsed.data.view);
+  }
+
+  /** One call to the Operator's registry API (scripts/simple_tools/registry_api.py), on the
+   *  eavesdropper's own origin and with this seat's own key:  the registry knows that key as the
+   *  seat's routine key, so no second secret exists (AFC-1084).  The signature names `principal`,
+   *  which must be the seat this key belongs to.  Answers the parsed body of a 2xx reply;  any
+   *  other status is a ToolError, one that carries the registry's own error code when it sent one.
+   *  Throws ToolError;  never echoes a response body. */
+  async registryCall({ method, path, body = null, principal }) {
+    if (principal !== this.seat) throw new ToolError("not_authorized", "this seat's key signs only its own registry calls");
+    if (typeof path !== "string" || !path.startsWith(REGISTRY_PREFIX)) throw new ToolError("invalid_argument", "not a registry path");
+    const timestamp = String(Math.floor(this.now() / 1000));
+    const signature = await hmacHex(this.#key, registrySigningString(method, path, "", timestamp, principal, await sha256Hex(body ?? "")));
+    let response;
+    try {
+      response = await this.fetch(`${this.baseUrl}${path}`, {
+        method,
+        redirect: "manual",
+        signal: AbortSignal.timeout(this.timeoutMs),
+        headers: {
+          "X-Simple-Tools-Principal": principal,
+          "X-Simple-Tools-Timestamp": timestamp,
+          "X-Simple-Tools-Signature": signature,
+          ...(body === null ? {} : { "Content-Type": "application/json" }),
+          "User-Agent": LISTENER_USER_AGENT,
+          Accept: "application/json",
+        },
+        ...(body === null ? {} : { body }),
+      });
+    } catch (error) {
+      const timeout = error?.name === "TimeoutError" || error?.name === "AbortError";
+      throw new ToolError("unavailable", `could not reach the Operator's registry${timeout ? " (timed out)" : ""}`, { retryable: true });
+    }
+    let parsed = null;
+    try {
+      parsed = await response.json();
+    } catch {
+      parsed = null;
+    }
+    const code = parsed && typeof parsed === "object" && /^[a-z_]{1,48}$/.test(String(parsed.error ?? "")) ? parsed.error : null;
+    if (response.ok) {
+      if (!parsed || typeof parsed !== "object") throw new ToolError("upstream_error", "the registry's answer was not a record");
+      return parsed;
+    }
+    if (response.status >= 300 && response.status < 400) throw new ToolError("not_authorized", "the registry answered with a redirect, which this client never follows");
+    if (response.status === 401) throw new ToolError("not_authorized", "the registry refused this seat's signature (the key differs, or the clocks are more than five minutes apart)");
+    // 404 is the one codeless answer that matters:  a registry from before the op was served there.
+    if (response.status === 404) throw new ToolError("not_configured", "the registry on this host does not serve this call yet");
+    if (code) throw new ToolError(code, clean(String(parsed.message ?? ""), 300)[0] || "the registry refused the call", { extra: { status: response.status } });
+    if (response.status === 403) throw new ToolError("not_authorized", "the registry refused this seat");
+    if (response.status >= 500) throw new ToolError("unavailable", `the registry answered HTTP ${response.status}`, { retryable: true, extra: { status: response.status } });
+    throw new ToolError("upstream_error", `the registry answered HTTP ${response.status}`, { extra: { status: response.status } });
   }
 }
 

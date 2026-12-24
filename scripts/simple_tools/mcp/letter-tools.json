@@ -1,0 +1,46 @@
+{
+  "//": "AFC-1084:  letter_request, the one lettering route for a chat that runs no hook on a fleet host and reaches only the hosted fleet tools (a Claude Code cloud session).  Hosted Worker only:  it signs the Operator registry's `request` op with the seat's own key.  Its shape sits in its own file so it is reviewed beside the registry op it calls.",
+  "tools": [
+    {
+      "name": "letter_request",
+      "title": "Letter Request",
+      "description": "Ask the Operator for this seat's session letter for a cloud session (AFC-1084).  A Claude Code cloud session runs no fleet hook, so it calls this once in its first turn and then starts every post, PR title and comment with the letters it answers, for example AA.1.C.  The Operator still issues:  nothing here chooses a letter, a generation or another seat.  Pass this session's own id from CLAUDE_CODE_REMOTE_SESSION_ID.  A session that comes back keeps the letters it had.  Claude Code only:  Duet is refused.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["session"],
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 140,
+            "description": "The cloud session's own id, from CLAUDE_CODE_REMOTE_SESSION_ID.  The cse_ and session_ forms name one session."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Optional words for the session, kept to 120 characters.  Omit them and a session that already has words keeps them."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["outcome", "label", "generation", "host", "prefix", "session", "rename"],
+        "properties": {
+          "outcome": { "type": "string", "enum": ["registered", "resumed", "reopened"] },
+          "label": { "type": "string" },
+          "generation": { "type": "integer" },
+          "host": { "type": "string" },
+          "prefix": { "type": "string" },
+          "session": { "type": "string" },
+          "title_display": { "type": "string" },
+          "rename": { "type": "string" }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

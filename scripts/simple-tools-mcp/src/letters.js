@@ -1,0 +1,113 @@
+// Operator session letters for a chat that runs no fleet hook (AFC-1084):  letter_request.
+// A Claude Code cloud session reaches only the hosted fleet tools, so it asks the Operator's
+// registry for its own letter here, once, in its first turn.  The registry's `request` op
+// (scripts/simple_tools/listener_registry.py) takes the seat from the signature, files the session
+// under that seat whatever the body says, and issues through the same register path every issued
+// letter takes:  the Operator still issues.  The call is signed with the seat's own wake key, which
+// the registry already knows as that seat's routine key, so no new secret exists.
+//
+// Pure module:  no fetch of its own (the ListenerClient signs and sends), so `node --test` loads it.
+
+import LETTERS_JSON from "../../simple_tools/mcp/letter-tools.json" with { type: "json" };
+import { ToolError, clean, okResult, scanSecret } from "./contract.js";
+
+export const LETTERS_TOOLS = Object.freeze(LETTERS_JSON.tools);
+export const LETTERS_WRITE_TOOLS = Object.freeze(new Set(["letter_request"]));
+
+/** The registry's op this tool calls, and the one host a seat may ask a letter for. */
+export const LETTER_REQUEST_PATH = "/registry/v1/request";
+export const LETTER_HOST = "cloud";
+export const LETTER_HOST_CODE = "C";
+/** Every registry session is filed under one profile scope;  a cloud session has no other. */
+export const LETTER_SCOPE = "default";
+/** The most title words the registry keeps (listener_registry.REQUEST_TITLE_LIMIT). */
+export const LETTER_TITLE_LIMIT = 120;
+
+/** The seats whose cloud sessions ask by request, and the registry platform each is filed under.
+ * Duet is not here yet:  whether its cloud sessions are lettered this way is the owner's decision
+ * (AFC-1084), and a Duet call is refused with a plain code rather than filed under Claude's name. */
+export const LETTER_PLATFORMS = Object.freeze({ CLAUDE: "claude" });
+
+// A cloud session's id as the vendor hands it out:  cse_<id> in CLAUDE_CODE_REMOTE_SESSION_ID, and
+// session_<id> in the transcript URL.  The two are one session with two prefixes, so both are
+// filed under the session_ form and a session never holds two rows.
+const SESSION_RE = /^(?:cse|session)_[A-Za-z0-9][A-Za-z0-9_-]{5,120}$/;
+
+/** This session's own id, in the one form the registry keeps. */
+export function letterSessionId(value) {
+  if (typeof value !== "string" || !SESSION_RE.test(value.trim())) {
+    throw new ToolError("invalid_argument", "session must be this cloud session's own id:  cse_ or session_ followed by its characters, as CLAUDE_CODE_REMOTE_SESSION_ID holds it");
+  }
+  return value.trim().replace(/^cse_/, "session_");
+}
+
+/** The request's title words:  whitespace folded, cut to the registry's limit, never secret-shaped. */
+export function letterTitle(value, known = []) {
+  if (value === undefined || value === null) return "";
+  if (typeof value !== "string") throw new ToolError("invalid_argument", "title must be a string");
+  const words = value.replace(/\s+/g, " ").trim().slice(0, LETTER_TITLE_LIMIT).trim();
+  if (scanSecret(words, known)) throw new ToolError("refused_secret", "title contains credential-shaped text");
+  return words;
+}
+
+/** The body the registry's `request` op takes for `seat`:  no field in it reaches the letter picker. */
+export function letterRequestBody(seat, session, title) {
+  return JSON.stringify({
+    platform: LETTER_PLATFORMS[seat],
+    location: LETTER_HOST,
+    scope: LETTER_SCOPE,
+    session_id: session,
+    ...(title ? { title } : {}),
+  });
+}
+
+/** The letters a session writes:  <PAIR>.<GEN>.<HOST>, the form every fleet header starts with. */
+export function letterPrefix(label, generation) {
+  return `${label}.${generation}.${LETTER_HOST_CODE}`;
+}
+
+/** The registry's own answer, narrowed to what a session needs to write its header and name itself. */
+export function letterAnswer(out, session, title) {
+  if (!out || typeof out !== "object" || !/^[A-Z]{2}$/.test(String(out.label ?? "")) || !Number.isSafeInteger(out.generation) || out.generation < 1) {
+    throw new ToolError("upstream_error", "the registry's answer named no letters");
+  }
+  const prefix = letterPrefix(out.label, out.generation);
+  const outcome = ["registered", "resumed", "reopened"].includes(out.outcome) ? out.outcome : "resumed";
+  const words = title || (typeof out.title_display === "string" ? out.title_display.replace(/^[A-Z]{2}: /, "").trim() : "");
+  return {
+    outcome,
+    label: out.label,
+    generation: out.generation,
+    host: LETTER_HOST,
+    prefix,
+    session,
+    ...(typeof out.title_display === "string" ? { title_display: clean(out.title_display, 200)[0] } : {}),
+    // The one way a claude.ai thread is named:  the owner types it.  A session cannot title itself.
+    rename: words ? `/rename ${prefix}: ${words}` : `/rename ${prefix}: `,
+  };
+}
+
+export const LETTERS_METHODS = {
+  async tool_letter_request(args, audit) {
+    if (!Object.hasOwn(LETTER_PLATFORMS, this.seat)) {
+      throw new ToolError("unsupported_seat", `letters by request are for ${Object.keys(LETTER_PLATFORMS).join(", ")} cloud sessions only; ${this.seat} is lettered another way`);
+    }
+    const client = this.listener;
+    if (!client) {
+      throw new ToolError("not_configured", "The Operator's registry is not reachable from this server for this seat.  Nothing was requested:  tell the owner, and write no letters of your own.");
+    }
+    const session = letterSessionId(args.session);
+    const title = letterTitle(args.title, Array.isArray(this.known) ? this.known : []);
+    await this.reserve("write");
+    // The registry refuses (409 request_lettered_elsewhere) a session that already holds a letter
+    // on the Mac or the server, so a session lettered there keeps that letter.
+    const out = await client.registryCall({ method: "POST", path: LETTER_REQUEST_PATH, body: letterRequestBody(this.seat, session, title), principal: this.seat });
+    const structured = letterAnswer(out, session, title);
+    audit.letter = structured.prefix;
+    const text = {
+      ...structured,
+      how_to_use: `Start every post, PR title and comment with these letters:  [${this.seat}:\u200a\u200a\u200a${structured.prefix}] in a PR title or comment, and the full header in a post.  Ask again after a resume and the same letters come back.`,
+    };
+    return okResult(JSON.stringify(text), structured);
+  },
+};
