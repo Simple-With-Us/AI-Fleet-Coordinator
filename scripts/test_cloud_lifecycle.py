@@ -10,6 +10,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugins" / "fleet-cloud"
@@ -104,6 +105,20 @@ class HookTests(Base):
             sorted(path.name for path in hook.state_dir(self.env).iterdir()),
             ["session-session_abc123.json", "session-session_abc123.lock"],
         )
+
+    def test_state_is_flushed_to_disk_file_and_directory(self):
+        with mock.patch.object(hook.os, "fsync", wraps=hook.os.fsync) as fsync:
+            self.run_hook("prompt", {"prompt": "a"})
+        self.assertEqual(fsync.call_count, 2)
+
+    def test_a_symlinked_state_directory_is_not_written_through(self):
+        elsewhere = self.home / "elsewhere"
+        elsewhere.mkdir()
+        root = hook.state_dir(self.env)
+        root.parent.mkdir(parents=True)
+        root.symlink_to(elsewhere)
+        self.assertIsNone(self.run_hook("prompt", {"prompt": "a"}))
+        self.assertEqual(list(elsewhere.iterdir()), [])
 
     def test_an_id_send_message_cannot_take_is_not_announced(self):
         env = {"HOME": str(self.home), "CLAUDE_CODE_REMOTE": "true"}

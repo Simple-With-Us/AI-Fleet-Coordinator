@@ -85,9 +85,22 @@ def read_state(path: Path) -> dict:
 
 
 def write_state(path: Path, data: dict) -> None:
+    """Replace the state file durably:  flush the new file, rename it, flush the directory."""
     tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(data), encoding="utf-8")
-    os.replace(tmp, path)
+    try:
+        fd = os.open(tmp, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(data))
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    folder = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(folder)
+    finally:
+        os.close(folder)
 
 
 def session_id(env) -> str:
@@ -108,6 +121,8 @@ def state_key(env, payload: dict) -> str:
 def session_state(env, key: str):
     """This session's state.  The lock holds a second registration until the first has written."""
     root = state_dir(env)
+    if root.is_symlink():
+        raise PermissionError(f"refusing symlinked state directory: {root}")
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = root / f"session-{key}.json"
     lock = os.open(path.with_suffix(".lock"), os.O_CREAT | os.O_RDWR, 0o600)
