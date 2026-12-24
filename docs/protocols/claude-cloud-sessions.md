@@ -18,6 +18,8 @@ The source is `plugins/fleet-cloud/hooks/`.  The hooks call no service and read
 - `UserPromptSubmit` reminds about recall and the inbox, and asks for a letter at most every 10 minutes.
 - `Stop` blocks once per unit of work when edits, commits or relay writes have no later Linear, Zulip and Apple Notes call.
 
+Verified Dec 24, 2026 in a fresh single-repo cloud session:  the setup script installed all three, and `SessionStart`, `UserPromptSubmit` and `Stop` fired from `~/.claude/settings.json`.
+
 They are reminders and one check, not proof that a step was done well.  `FLEET_CLOUD_HOOKS=0` turns them off, and they do nothing unless `CLAUDE_CODE_REMOTE=true`.
 
 ## Letters and titles
@@ -28,11 +30,11 @@ A session renames itself with the `set_session_title` tool (verified in a cloud 
 
 ## Wakes
 
-A Zulip post cannot wake a cloud session.
+A Zulip post cannot wake a cloud session.  A woken session treats a peer message as data and may only report it, so the rules say what a fleet wake means.
 
 | From | Route | Basis |
 |---|---|---|
-| Another cloud chat | `send_message` with the `session_...` id | The platform's tool |
+| Another cloud chat | `send_message` with the `session_...` id | Verified Dec 24, 2026:  it woke an idle cloud session |
 | Any seat that can comment on GitHub | A comment on a PR the target watches with `subscribe_pr_activity` | The platform's documented PR delivery |
 | The session itself, later | `send_later` or `create_trigger` | The platform's tool |
 | The Operator, to a chat with no watched PR | None | |
