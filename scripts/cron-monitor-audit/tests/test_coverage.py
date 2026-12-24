@@ -173,6 +173,13 @@ class ReadTests(unittest.TestCase):
             (DETECTORS, [{**CATCH_ALL, "detectorIds": "90"}], "workflow.detectorIds"),
             (DETECTORS, [{**CATCH_ALL, "actionFilters": [{"logicType": 1}]}], "logicType"),
             (DETECTORS, [{**CATCH_ALL, "triggers": {"conditions": ["x"]}}], "triggers.conditions"),
+            (
+                DETECTORS,
+                [rule(["1"], ALERTS, [{"type": "issue_type", "comparison": 4}])],
+                "comparison",
+            ),
+            (DETECTORS, [rule(["1"], ALERTS, [of_type(7)])], "comparison.value"),
+            (DETECTORS, [rule(["1"], {"slug": ALERTS})], "targetIdentifier"),
         ):
             opener = FakeOpener({"/detectors/": detectors, "/workflows/": rules})
             with self.assertRaisesRegex(AuditError, field):

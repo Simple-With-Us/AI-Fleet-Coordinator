@@ -147,6 +147,37 @@ def _check_detectors(rows: list[dict]) -> None:
         _require(isinstance(row.get("projectId"), str | int | None), "detector.projectId")
 
 
+def _check_filter(condition: dict) -> None:
+    """The fields `_condition_passes` reads.  Other filter kinds carry other shapes and never pass."""
+    kind = condition.get("type")
+    _require(isinstance(kind, str), "workflow.conditions.type")
+    if kind not in ("issue_type", "tagged_event"):
+        return
+    comparison = condition.get("comparison")
+    _require(isinstance(comparison, dict), "workflow.conditions.comparison")
+    _require(
+        isinstance(comparison.get("value"), str | None), "workflow.conditions.comparison.value"
+    )
+    if kind == "issue_type":
+        _require(
+            isinstance(comparison.get("include"), bool | None),
+            "workflow.conditions.comparison.include",
+        )
+    else:
+        for key in ("key", "match"):
+            _require(isinstance(comparison.get(key), str), f"workflow.conditions.comparison.{key}")
+
+
+def _check_action(action: dict) -> None:
+    _require(isinstance(action.get("status"), str | None), "workflow.actions.status")
+    config = action.get("config") or {}
+    _require(isinstance(config, dict), "workflow.actions.config")
+    _require(
+        isinstance(config.get("targetIdentifier"), str | int | None),
+        "workflow.actions.config.targetIdentifier",
+    )
+
+
 def _check_workflows(rows: list[dict]) -> None:
     for row in rows:
         _require(isinstance(row.get("enabled"), bool), "workflow.enabled")
@@ -163,9 +194,9 @@ def _check_workflows(rows: list[dict]) -> None:
         for group in _objects(row.get("actionFilters") or [], "workflow.actionFilters"):
             _require(isinstance(group.get("logicType"), str), "workflow.actionFilters.logicType")
             for condition in _objects(group.get("conditions") or [], "workflow.conditions"):
-                _require(isinstance(condition.get("type"), str), "workflow.conditions.type")
+                _check_filter(condition)
             for action in _objects(group.get("actions") or [], "workflow.actions"):
-                _require(isinstance(action.get("config") or {}, dict), "workflow.actions.config")
+                _check_action(action)
 
 
 def _listener_muted(monitor: object) -> bool:
