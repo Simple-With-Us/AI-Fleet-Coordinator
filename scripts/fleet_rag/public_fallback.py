@@ -67,8 +67,8 @@ import os
 import re
 import socket
 import subprocess
-import threading
 import sys
+import threading
 import urllib.parse
 from collections.abc import Callable
 from typing import Any
