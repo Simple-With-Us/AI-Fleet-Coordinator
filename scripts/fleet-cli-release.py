@@ -175,6 +175,9 @@ EXACT = frozenset(
         "scripts/simple_tools/opencode_letter_plugin/wake.js",
         # AFC-665:  the AG seat's wake bridge (delivering Operator wakes via the local agy CLI daemon API).
         "scripts/ag-wake-bridge",
+        # AFC-1084:  the letter_request contract, read by the hosted Worker's src/letters.js.  The stdio server does
+        # not serve it:  a cloud session reaches only the hosted tools.
+        "scripts/simple_tools/mcp/letter-tools.json",
     }
 )
 # Paths that match the allowlist pattern (or were previously named in EXACT) but that nothing runs, on any
