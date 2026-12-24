@@ -171,7 +171,7 @@ HOSTS = tuple(I.HOST_CODES)
 #: The source a seat's own request writes into its register and reopen events (the `request` op, AFC-1084).
 REQUEST_SOURCE = "seat-request"
 #: The one host a seat may ask a letter for:  every other host is lettered by the Operator's own client there.
-REQUEST_HOST = "cloud"
+REQUEST_LOCATION = "cloud"
 #: The most of a requested title's words the registry keeps.  A request's title is a convenience for the registry's
 #: own listing (the chat's real title stays with the vendor's app), so a long one is cut, never refused.
 REQUEST_TITLE_LIMIT = 120
@@ -677,8 +677,8 @@ class RegistryService:
         if principal == OPERATOR:
             return _error(403, "issuer_refused", "only a seat asks; the Operator registers")
         identity = _identity(payload)
-        if identity["verified_host"] != REQUEST_HOST:
-            return _error(400, "request_cloud_only", f"a seat may ask only for a session at {REQUEST_HOST}")
+        if identity["verified_host"] != REQUEST_LOCATION:
+            return _error(400, "request_cloud_only", f"a seat may ask only for a session at {REQUEST_LOCATION}")
         # A seat asks only for a platform the fleet's table files under it (AFC-772).  A host's register still
         # issues while the table cannot be read, and for a platform the table does not name.  A seat's own ask
         # does not, so no request opens a platform namespace of its own.
@@ -700,7 +700,7 @@ class RegistryService:
         title = " ".join(raw_title.split())[:REQUEST_TITLE_LIMIT].strip() if raw_title else ""
         fields = {
             "platform": identity["platform"],
-            "verified_host": REQUEST_HOST,
+            "verified_host": REQUEST_LOCATION,
             "profile_scope": REQUEST_SCOPE,
             # One cloud session has two spellings of its id;  the registry keeps one, so it keeps one row.
             "native_session_id": OR.cloud_session_id(identity["platform"], identity["native_session_id"]),
@@ -714,7 +714,7 @@ class RegistryService:
                 live.extend(OR.registrations_for_native_id(self.db_path, identity["platform"], spelling))
             except OR.RegistryUnavailable:
                 pass
-        other_hosts = sorted({str(row["verified_host"]) for row in live if row.get("verified_host") != REQUEST_HOST})
+        other_hosts = sorted({str(row["verified_host"]) for row in live if row.get("verified_host") != REQUEST_LOCATION})
         if other_hosts:
             return _error(
                 409,
@@ -762,8 +762,8 @@ class RegistryService:
         # The fleet's form of the answer, composed here where the letter was issued:  "PP.2.C" and
         # "PP.2.C: Words".  `title_display` stays the registry's older "PP: Words" for the callers that read it.
         shown = str(out.get("title_display") or "")
-        out["identity"] = OR.identity_prefix(out["label"], out.get("generation"), REQUEST_HOST)
-        out["title"] = OR.identity_title(out["label"], out.get("generation"), REQUEST_HOST, re.sub(r"^[A-Z]{2}: ", "", shown, count=1))
+        out["identity"] = OR.identity_prefix(out["label"], out.get("generation"), REQUEST_LOCATION)
+        out["title"] = OR.identity_title(out["label"], out.get("generation"), REQUEST_LOCATION, re.sub(r"^[A-Z]{2}: ", "", shown, count=1))
         return 200, out
 
     def _op_bind_pr(self, principal: str, payload: Mapping[str, Any]) -> Answer:
