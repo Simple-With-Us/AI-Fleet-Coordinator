@@ -4702,6 +4702,10 @@ def check_credential_renewal(report: Report, host: str, now: float | None = None
             words, level = "a new credential was stored but a later renewal step failed", "FAIL"
         elif row.get("why") == "unreadable_sidecar":
             words, level = "its Infisical metadata sidecar cannot be read", "FAIL"
+        elif row.get("why") == "check_failed":
+            words, level = "its sign-in status check did not finish", "WARN"
+        elif row.get("why") == "unreadable_expiry":
+            words, level = "the registry calls it live but states no readable expiry", "WARN"
         elif row.get("why") == "unreadable":
             words, level = "could not be read, so its expiries are not checked", "WARN"
         elif row.get("why") == "short_grant":
