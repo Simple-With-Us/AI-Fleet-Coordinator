@@ -4549,6 +4549,79 @@ def check_notes(
         )
 
 
+# --- AFC-1083:  the Zulip listener ---------------------------------------------------------------
+
+LISTENER_CONTAINER = "eavesdropper"
+LISTENER_CHECK = "listener:running"
+LISTENER_RETRY_S = (
+    45  # a deploy replaces the container, which is gone or starting for under a minute
+)
+OWNER_MENTION = "@**Jay Wedgeworth|1211974**"
+LISTENER_DOWN = (
+    f"{OWNER_MENTION} **The Zulip listener is down, so Zulip messages are not waking any agent.**"
+)
+
+
+def listener_state(runner: Callable = subprocess.run) -> tuple[str, str]:
+    """(status, words) for the listener's container on this server, from docker's own record.
+
+    Docker is read, not the listener's address, so a proxy or network fault is never called a dead
+    listener.  The words carry no counter or age, so a standing failure reads the same every run."""
+    argv = ["docker", "ps", "--all", "--filter", f"name=^/?{LISTENER_CONTAINER}$"]
+    try:
+        result = runner(
+            [*argv, "--format", "{{.State}}\t{{.Status}}"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return "WARN", f"docker could not be read ({type(exc).__name__})"
+    if result.returncode != 0:
+        return "WARN", f"docker could not be read (exit {result.returncode})"
+    line = (result.stdout or "").strip().splitlines()
+    if not line:
+        return "FAIL", "its container is missing"
+    state, _, status = line[0].partition("\t")
+    if state != "running":
+        return "FAIL", f"its container is {safe_line(state, 40)}"
+    if "(unhealthy)" in status:
+        return "FAIL", "its container runs but fails its health check"
+    if "(health: starting)" in status:
+        return "WARN", "its container is starting"
+    return "OK", "its container is running"
+
+
+def check_listener(
+    report: Report,
+    host: str,
+    runner: Callable = subprocess.run,
+    *,
+    confirm: bool = False,
+    sleep: Callable[[float], None] = time.sleep,
+) -> None:
+    """One server row for the listener that wakes every agent.
+
+    With `confirm` (a run that posts), a first reading that is not OK is read once more, so an
+    ordinary deploy is not reported.  A run that only prints its rows answers at once."""
+    if host != "server":
+        return
+    status, words = listener_state(runner)
+    if confirm and status != "OK":
+        sleep(LISTENER_RETRY_S)
+        status, words = listener_state(runner)
+    report.add(
+        LISTENER_CHECK,
+        status,
+        f"the Zulip listener:  {words}",
+        state={"OK": "current", "WARN": "unknown", "FAIL": "missing"}[status],
+        category="service",
+        tool="listener",
+        **({} if status == "OK" else {"reason": words}),
+    )
+
+
 # --- AFC-461:  the document, the server route and the report file -------------------------------
 
 
@@ -5172,6 +5245,10 @@ def post_changes(report: Report, runner: Callable = subprocess.run) -> bool:
             f"fleet-tools-doctor on {host}:  {len(failing)} failing check{'s' if len(failing) != 1 else ''}.\n"
             + "\n".join(f"- {line}" for line in failing)
         )
+        if LISTENER_CHECK in checks:
+            # The one failure an agent cannot be woken for:  the listener carries the wakes.  So the
+            # owner is tagged.  A standing failure keeps its one message, and an edit tags nobody again.
+            body = f"{LISTENER_DOWN}\n{body}"
     else:
         body = f"fleet-tools-doctor on {host}:  every check passes again."
 
@@ -5429,6 +5506,7 @@ def run(
         report,
         {seat: fleetlink_tokens[seat] for seat in ("CODEX", "CLAUDE")},
     )
+    check_listener(report, host, runner, confirm=args.post)
     check_notes(report, host, env, runner, network=network)
     check_agent_config(report)
     if args.credential_lifecycle and host in LIFECYCLE_PATHS:
