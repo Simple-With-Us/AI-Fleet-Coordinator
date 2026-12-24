@@ -17,8 +17,8 @@ session and readable from a job in the login session (Aqua).  ZCode's headless t
 either session once it is given the app's data folder (`zcode_wake`, `zcode_data_dir`), so it
 does not need this helper.
 
-What it may run.  Nothing but the fixed `simple-chat wake-deliver`, the same delivery the router's
-ssh key runs, started as a child of the helper so it inherits the login session, for a platform
+What it may run.  Nothing but the fixed `simple-chat wake-deliver`, the same delivery the
+router's ssh key runs, started as a child of the helper so it inherits the login session, for a platform
 whose table entry says it needs that session (`wake_service.Builder.login_session`).  The socket
 carries one JSON delivery request, the same envelope the router sends, and never a command:  the
 child looks the platform up in the one platform table and runs that platform's own handler, with
