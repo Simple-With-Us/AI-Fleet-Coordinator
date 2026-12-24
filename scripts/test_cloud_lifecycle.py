@@ -1,0 +1,395 @@
+"""Cloud-session lifecycle hooks and installer (AFC-1085).  Temp homes only."""
+
+from __future__ import annotations
+
+import contextlib
+import errno
+import importlib.util
+import io
+import json
+import os
+import stat
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+PLUGIN = ROOT / "plugins" / "fleet-cloud"
+
+
+def load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+hook = load("fleet_cloud_session", PLUGIN / "hooks" / "cloud_session.py")
+installer = load("install_cloud_lifecycle", ROOT / "scripts" / "install-cloud-lifecycle.py")
+
+
+def tool(name: str, **args) -> str:
+    block = {"type": "tool_use", "name": name, "input": args}
+    return json.dumps({"type": "assistant", "message": {"content": [block]}})
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        self.env = {
+            "HOME": tmp.name,
+            "CLAUDE_CODE_REMOTE": "true",
+            "CLAUDE_CODE_REMOTE_SESSION_ID": "cse_abc123",
+        }
+
+    def run_hook(self, event: str, payload: dict, now: float = 1000.0, env=None):
+        out = io.StringIO()
+        code = hook.main([event], io.StringIO(json.dumps(payload)), out, env or self.env, now=now)
+        self.assertEqual(code, 0)
+        return json.loads(out.getvalue()) if out.getvalue() else None
+
+
+class HookTests(Base):
+    def test_silent_outside_a_cloud_session_and_when_switched_off(self):
+        for env in ({"HOME": str(self.home)}, {**self.env, "FLEET_CLOUD_HOOKS": "0"}):
+            self.assertIsNone(self.run_hook("session-start", {}, env=env))
+        self.assertFalse((self.home / ".claude").exists())
+
+    def test_session_start_gives_the_claude_ai_id_and_the_rules(self):
+        text = self.run_hook("session-start", {})["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("session_abc123", text)
+        self.assertIn("## Fleet cloud session", text)
+
+    def test_session_start_does_not_repeat_rules_already_in_claude_md(self):
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude" / "CLAUDE.md").write_text(hook.RULES_MARKER, encoding="utf-8")
+        text = self.run_hook("session-start", {})["hookSpecificOutput"]["additionalContext"]
+        self.assertNotIn("## Fleet cloud session", text)
+
+    def test_the_same_event_registered_twice_speaks_once(self):
+        self.assertIsNotNone(self.run_hook("prompt", {"prompt": "a"}, now=1000.0))
+        self.assertIsNone(self.run_hook("prompt", {"prompt": "a"}, now=1001.0))
+
+    def test_letter_is_asked_at_most_every_ten_minutes(self):
+        asked = []
+        for index, now in enumerate((1000.0, 1100.0, 1601.0)):
+            out = self.run_hook("prompt", {"prompt": str(index)}, now=now)
+            asked.append("letter_request" in out["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual(asked, [True, False, True])
+
+    def test_two_sessions_sharing_a_home_each_get_the_letter_ask(self):
+        for remote in ("cse_one", "cse_two"):
+            env = {**self.env, "CLAUDE_CODE_REMOTE_SESSION_ID": remote}
+            out = self.run_hook("prompt", {"prompt": "a"}, env=env)
+            self.assertIn("letter_request", out["hookSpecificOutput"]["additionalContext"])
+
+    def test_two_copies_started_together_speak_once(self):
+        outs = []
+
+        def speak(turn: int):
+            outs.append(self.run_hook("prompt", {"prompt": str(turn)}, now=5000.0 + turn))
+
+        for turn in range(20):
+            threads = [threading.Thread(target=speak, args=(turn,)) for _ in range(2)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        self.assertEqual(sum(out is not None for out in outs), 20)
+
+    def test_state_stays_bounded(self):
+        for turn in range(30):
+            self.run_hook("prompt", {"prompt": str(turn)}, now=1000.0 + turn)
+        self.assertEqual(
+            sorted(path.name for path in hook.state_dir(self.env).iterdir()),
+            ["session-session_abc123.json", "session-session_abc123.lock"],
+        )
+
+    def test_state_is_flushed_to_disk_file_and_directory(self):
+        with mock.patch.object(hook.os, "fsync", wraps=hook.os.fsync) as fsync:
+            self.run_hook("prompt", {"prompt": "a"})
+        self.assertEqual(fsync.call_count, 2)
+
+    def test_a_symlinked_state_directory_is_not_written_through(self):
+        elsewhere = self.home / "elsewhere"
+        elsewhere.mkdir()
+        root = hook.state_dir(self.env)
+        root.parent.mkdir(parents=True)
+        root.symlink_to(elsewhere)
+        self.assertIsNone(self.run_hook("prompt", {"prompt": "a"}))
+        self.assertEqual(list(elsewhere.iterdir()), [])
+
+    def test_a_link_planted_at_a_temp_name_is_not_written_through(self):
+        root = hook.state_dir(self.env)
+        root.mkdir(parents=True)
+        victim = self.home / "victim"
+        victim.write_text("keep", encoding="utf-8")
+        (root / f"session-session_abc123.{os.getpid()}.tmp").symlink_to(victim)
+        self.assertIsNotNone(self.run_hook("prompt", {"prompt": "a"}))
+        self.assertEqual(victim.read_text(encoding="utf-8"), "keep")
+
+    def test_a_link_at_the_state_name_is_replaced_not_written_through(self):
+        root = hook.state_dir(self.env)
+        root.mkdir(parents=True)
+        victim = self.home / "victim"
+        victim.write_text("keep", encoding="utf-8")
+        state = root / "session-session_abc123.json"
+        state.symlink_to(victim)
+        self.assertIsNotNone(self.run_hook("prompt", {"prompt": "a"}))
+        self.assertEqual(victim.read_text(encoding="utf-8"), "keep")
+        self.assertFalse(state.is_symlink())
+
+    def test_only_an_unsupported_folder_flush_is_overlooked(self):
+        real = os.fsync
+
+        def failing(code: int):
+            def fsync(fd: int):
+                if stat.S_ISDIR(os.fstat(fd).st_mode):
+                    raise OSError(code, os.strerror(code))
+                real(fd)
+
+            return mock.patch.object(os, "fsync", fsync)
+
+        with failing(errno.EINVAL):
+            self.assertIsNotNone(self.run_hook("prompt", {"prompt": "a"}))
+            installer.install(self.home)
+        with failing(errno.EIO):
+            self.assertIsNone(self.run_hook("prompt", {"prompt": "b"}))
+            with self.assertRaises(OSError):
+                installer.install(self.home)
+
+    def test_a_symlinked_lock_file_is_not_followed(self):
+        root = hook.state_dir(self.env)
+        root.mkdir(parents=True)
+        (root / "session-session_abc123.lock").symlink_to(self.home / "absent")
+        self.assertIsNone(self.run_hook("prompt", {"prompt": "a"}))
+        self.assertFalse((self.home / "absent").exists())
+
+    def test_a_malformed_session_id_never_shares_another_sessions_state(self):
+        env = {"HOME": str(self.home), "CLAUDE_CODE_REMOTE": "true"}
+        for bad in ("", 7, ["a"], "a.b", "../x", "x" * 129):
+            self.assertIsNone(self.run_hook("prompt", {"session_id": bad}, env=env), bad)
+        self.assertFalse(hook.state_dir(env).exists())
+        for payload in ({}, {"session_id": "1f2e3d4c-uuid"}):
+            self.assertIsNotNone(self.run_hook("prompt", payload, env=env))
+
+    def test_a_host_without_file_locking_loads_the_hook_and_stays_silent(self):
+        with mock.patch.dict(sys.modules, {"fcntl": None}):
+            bare = load("fleet_cloud_session_bare", PLUGIN / "hooks" / "cloud_session.py")
+            out = io.StringIO()
+            self.assertEqual(bare.main(["prompt"], io.StringIO("{}"), out, self.env), 0)
+        self.assertEqual(out.getvalue(), "")
+
+    def test_unreadable_rules_are_given_again_and_reported_as_missing(self):
+        installer.install(self.home)
+        (self.home / ".claude" / "CLAUDE.md").write_bytes(b"\xff\xfe")
+        text = self.run_hook("session-start", {})["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("## Fleet cloud session", text)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertFalse(installer.check(self.home))
+        self.assertIn("CLAUDE.md rules block: present=false", out.getvalue())
+
+    def test_an_id_send_message_cannot_take_is_not_announced(self):
+        env = {"HOME": str(self.home), "CLAUDE_CODE_REMOTE": "true"}
+        out = self.run_hook("session-start", {"session_id": "1f2e3d4c-uuid"}, env=env)
+        head = out["hookSpecificOutput"]["additionalContext"].split("##")[0]
+        self.assertNotIn("1f2e3d4c", head)
+        self.assertIn("get_session", head)
+
+    def stop(self, lines: list[str], now: float, **extra):
+        transcript = self.home / "transcript.jsonl"
+        transcript.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return self.run_hook("stop", {"transcript_path": str(transcript), **extra}, now=now)
+
+    def test_no_work_no_close_out(self):
+        lines = [
+            tool("Read", file_path="/home/user/a.py"),
+            tool("Write", file_path="/tmp/scratch.py"),
+            tool("Bash", command="git status && git log"),
+            "not json",
+        ]
+        self.assertIsNone(self.stop(lines, 1000.0))
+
+    def test_work_is_recognised(self):
+        for line in (
+            tool("Edit", file_path="/home/user/repo/a.py"),
+            tool("Bash", command="cd repo && git commit -m x"),
+            tool("Bash", command="git -C repo push -u origin claude/x"),
+            tool("mcp__Fleet_Tools__gr_wf_files_put"),
+            tool("mcp__Fleet_Tools__gr_comment_pr"),
+            tool("mcp__Fleet_Tools__gr_reply_thread"),
+            tool("mcp__Fleet_Tools__gr_wf_pr_edit"),
+            tool("mcp__Fleet_Tools__gr_wf_issue_comment"),
+            tool("mcp__git-relay__open_pr"),
+            tool("mcp__git-relay__wf_labels_add"),
+        ):
+            with self.subTest(line=line):
+                transcript = self.home / "t.jsonl"
+                transcript.write_text(line, encoding="utf-8")
+                self.assertEqual(hook.missing_closeout(transcript)[1], list(hook.CLOSEOUT))
+
+    def test_relay_reads_are_not_work(self):
+        lines = [
+            tool(f"mcp__Fleet_Tools__{name}")
+            for name in (
+                "gr_wf_pr_get",
+                "gr_wf_checks",
+                "gr_wf_pr_requested_reviewers",
+                "gr_wf_merge_queue_entry",
+                "gr_wf_run_pending_deployments",
+                "gr_wf_review_threads",
+                "gr_wf_issue_comments",
+            )
+        ]
+        self.assertIsNone(self.stop(lines, 1000.0))
+
+    def test_new_work_is_asked_again_after_a_still_pending_answer(self):
+        work = tool("Edit", file_path="/home/user/repo/a.py")
+        self.assertEqual(self.stop([work], 1000.0)["decision"], "block")
+        self.assertIsNone(self.stop([work], 1001.0, stop_hook_active=True))
+        self.assertIsNone(self.stop([work], 1002.0))
+        # The same Stop payload seconds later, with more work behind it.
+        self.assertEqual(self.stop([work, work], 1003.0)["decision"], "block")
+
+    def test_blocks_once_per_work_unit(self):
+        work = tool("Edit", file_path="/home/user/repo/a.py")
+        first = self.stop([work], 1000.0)
+        self.assertEqual(first["decision"], "block")
+        self.assertIn("Apple Note", first["reason"])
+        self.assertIsNone(self.stop([work, tool("Read", file_path="/x")], 1100.0))
+
+        closed = [
+            work,
+            tool("mcp__Fleet__linear_status"),
+            tool("mcp__Fleet__zulip_post"),
+            tool("mcp__Fleet__notes_create"),
+        ]
+        self.assertIsNone(self.stop(closed, 1200.0))
+        self.assertEqual(self.stop(closed + [work], 1300.0)["decision"], "block")
+
+    def test_never_blocks_twice_in_a_row(self):
+        work = tool("Edit", file_path="/home/user/repo/a.py")
+        self.assertIsNone(self.stop([work], 1000.0, stop_hook_active=True))
+
+    def test_bad_input_is_ignored(self):
+        out = io.StringIO()
+        self.assertEqual(hook.main(["stop"], io.StringIO("{not json"), out, self.env), 0)
+        self.assertEqual(out.getvalue(), "")
+
+
+class InstallerTests(Base):
+    def test_install_is_idempotent_and_keeps_what_was_there(self):
+        claude = self.home / ".claude"
+        claude.mkdir()
+        (claude / "CLAUDE.md").write_text("Mine.\n", encoding="utf-8")
+        mine = {"hooks": [{"type": "command", "command": "mine"}]}
+        (claude / "settings.json").write_text(
+            json.dumps({"model": "x", "hooks": {"Stop": [mine]}}), encoding="utf-8"
+        )
+        installer.install(self.home)
+        first = [(claude / name).read_text("utf-8") for name in ("CLAUDE.md", "settings.json")]
+        installer.install(self.home)
+        second = [(claude / name).read_text("utf-8") for name in ("CLAUDE.md", "settings.json")]
+
+        self.assertEqual(first, second)
+        self.assertTrue(first[0].startswith("Mine.\n"))
+        self.assertEqual(first[0].count(installer.BEGIN), 1)
+        settings = json.loads(first[1])
+        self.assertEqual(settings["model"], "x")
+        self.assertEqual(settings["hooks"]["Stop"][0], mine)
+        self.assertEqual(sorted(settings["hooks"]), ["SessionStart", "Stop", "UserPromptSubmit"])
+        for name in installer.FILES:
+            self.assertTrue((claude / "fleet" / name).is_file())
+
+    def test_bad_settings_stop_the_install_and_name_the_field(self):
+        claude = self.home / ".claude"
+        claude.mkdir()
+        for text, field in (
+            ("{broken", "not valid JSON"),
+            ("[]", "JSON object"),
+            ('{"hooks": []}', "`hooks`"),
+            ('{"hooks": {"Stop": {}}}', "`hooks.Stop`"),
+            ('{"hooks": {"Stop": [{"hooks": ["x"]}]}}', "`hooks.Stop[0]`"),
+        ):
+            with self.subTest(text=text):
+                (claude / "settings.json").write_text(text, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, field.replace("[", r"\[")):
+                    installer.install(self.home)
+                self.assertEqual((claude / "settings.json").read_text("utf-8"), text)
+                self.assertEqual([path.name for path in claude.iterdir()], ["settings.json"])
+
+    def test_stray_markers_do_not_make_the_rules_pile_up(self):
+        for start in (
+            f"{installer.END}\nMine.\n{installer.BEGIN}\n",
+            f"{installer.BEGIN}\nMine.\n",
+        ):
+            with self.subTest(start=start):
+                once = installer.merged_block(start, "rules")
+                self.assertEqual(installer.merged_block(once, "rules"), once)
+                self.assertEqual((once.count(installer.BEGIN), once.count(installer.END)), (1, 1))
+                self.assertIn("Mine.", once)
+
+    def test_files_are_private_and_a_symlinked_directory_is_refused(self):
+        installer.install(self.home)
+        claude = self.home / ".claude"
+        self.assertEqual(claude.stat().st_mode & 0o777, 0o700)
+        self.assertEqual((claude / "settings.json").stat().st_mode & 0o777, 0o600)
+        self.assertEqual(list(claude.rglob("*.tmp")), [])
+        (claude / "CLAUDE.md").chmod(0o640)
+        installer.install(self.home)
+        self.assertEqual((claude / "CLAUDE.md").stat().st_mode & 0o777, 0o640)
+        other = self.home / "other"
+        other.mkdir()
+        (other / "elsewhere").mkdir()
+        (other / ".claude").symlink_to(other / "elsewhere")
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            installer.install(other)
+        self.assertEqual(list((other / "elsewhere").iterdir()), [])
+
+    def test_check_needs_the_registrations_and_the_rules_block(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertFalse(installer.check(self.home))
+            installer.install(self.home)
+            self.assertTrue(installer.check(self.home))
+        settings = self.home / ".claude" / "settings.json"
+        settings.write_text("{}", encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertFalse(installer.check(self.home))
+        self.assertIn("Stop hook: registered=false", out.getvalue())
+
+    def test_only_a_cloud_vm_qualifies(self):
+        root = str(self.home)
+        clone = self.home / "Fixture-Repo"
+        remote = {"CLAUDE_CODE_REMOTE": "true"}
+        server = {"FLEET_SERVER_VOLUME": "/v"}
+        self.assertTrue(installer.looks_like_cloud(remote, "darwin", "/no", clone))
+        self.assertTrue(installer.looks_like_cloud({}, "linux", root, clone))
+        self.assertFalse(installer.looks_like_cloud({}, "darwin", root, clone))
+        self.assertFalse(installer.looks_like_cloud({}, "linux", root, Path("/srv/code/repo")))
+        self.assertFalse(installer.looks_like_cloud(server, "linux", root, clone))
+
+
+class PackagingTests(unittest.TestCase):
+    def test_the_marketplace_lists_the_plugin_at_its_version(self):
+        market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text("utf-8"))
+        entry = next(p for p in market["plugins"] if p["name"] == "fleet-cloud")
+        manifest = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text("utf-8"))
+        self.assertEqual(entry["source"], "./plugins/fleet-cloud")
+        self.assertEqual(entry["version"], manifest["version"])
+
+    def test_the_plugin_and_the_installer_wire_the_same_events(self):
+        hooks = json.loads((PLUGIN / "hooks" / "hooks.json").read_text("utf-8"))["hooks"]
+        self.assertEqual(sorted(hooks), sorted(installer.EVENTS))
+        for event, word in installer.EVENTS.items():
+            self.assertTrue(hooks[event][0]["hooks"][0]["command"].endswith(f" {word}"))
+
+
+if __name__ == "__main__":
+    unittest.main()

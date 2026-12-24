@@ -1,0 +1,311 @@
+"""Fleet lifecycle hooks for cloud agent sessions (AFC-1085).
+
+    cloud_session.py session-start | prompt | stop
+
+Each reads the hook JSON on stdin and may write hook JSON on stdout.  It calls no service and
+reads no credential:  it only tells the model what to do with the fleet tools it already has.
+
+It does nothing unless CLAUDE_CODE_REMOTE is "true", so a Mac or server session that loads the
+same plugin is untouched.  FLEET_CLOUD_HOOKS=1 forces it on and 0 turns it off.  Every failure
+exits 0 and says nothing:  a hook must never break a session.
+
+The same invocation can be registered twice (the plugin, and the user settings the cloud setup
+script writes).  Each session's state is read and written under one lock, so the second copy
+sees what the first did:  a repeated session start or prompt within DEDUPE_SECONDS says
+nothing, and one batch of work is asked for its close-out once.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import errno
+import hashlib
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+DEDUPE_SECONDS = 20
+LETTER_ASK_SECONDS = 600
+RULES_MARKER = "<!-- fleet-cloud:begin -->"
+SAFE_KEY = re.compile(r"[A-Za-z0-9_-]{1,128}")
+# What a file system answers when it cannot fsync a folder at all.
+FOLDER_FSYNC_UNSUPPORTED = frozenset((errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP))
+
+EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+# Relay writes:  the hosted connector's gr_* names and GR-MCP's plain stdio names.
+RELAY_ACTIONS = (
+    "open_pr",
+    "edit_pr",
+    "comment_pr",
+    "reply_thread",
+    "resolve_thread",
+    "merge_pr",
+    "workflow_dispatch",
+    "create_repo",
+    "wf_issue_comment",
+)
+RELAY_WRITES = {prefix + name for prefix in ("", "gr_") for name in RELAY_ACTIONS}
+# The wf_* verbs are too many to list:  one is a write when a word of its name says so.
+_WRITE_WORDS = (
+    "add approve cancel close create delete dequeue disable dismiss dispatch draft edit enable "
+    "enqueue guarded inline lock patch put ready redeliver remove rename reopen reply request "
+    "rerequest rerun resolve set submit unlock unresolve update upload"
+)
+WRITE_WORDS = frozenset(_WRITE_WORDS.split())
+GIT_WRITE = re.compile(r"\bgit\b[^\n|;&]*?\b(?:commit|push)\b")
+# The close-out steps a transcript can prove, by fleet tool name.
+CLOSEOUT = {
+    "Linear status or comment": {"linear_status", "linear_comment", "linear_save_comment"},
+    "Zulip close-out": {"zulip_post", "zulip_reply"},
+    "Apple Note": {"notes_create", "notes_update", "notes_log"},
+}
+
+
+def enabled(env) -> bool:
+    flag = env.get("FLEET_CLOUD_HOOKS")
+    if flag in ("0", "1"):
+        return flag == "1"
+    return env.get("CLAUDE_CODE_REMOTE") == "true"
+
+
+def claude_dir(env) -> Path:
+    return (Path(env["HOME"]) if env.get("HOME") else Path.home()) / ".claude"
+
+
+def state_dir(env) -> Path:
+    return claude_dir(env) / "fleet" / "state"
+
+
+def read_state(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def write_state(path: Path, data: dict) -> None:
+    """Replace the state file durably:  flush the new file, rename it, flush the directory."""
+    # A new name each time, opened exclusively (0600):  nothing planted there is written through.
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    tmp = Path(name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(data))
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    folder = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(folder)
+    except OSError as error:
+        if error.errno not in FOLDER_FSYNC_UNSUPPORTED:
+            raise
+    finally:
+        os.close(folder)
+
+
+def session_id(env) -> str:
+    """The claude.ai session_... id that send_message takes, or "" when the VM gives none."""
+    remote = env.get("CLAUDE_CODE_REMOTE_SESSION_ID", "")
+    if remote.startswith("cse_"):
+        return "session_" + remote[len("cse_") :]
+    return remote if remote.startswith("session_") else ""
+
+
+def state_key(env, payload: dict) -> str:
+    """A file-safe name for this session;  the hook's own id serves when there is no other.
+
+    A malformed id is refused, never cleaned up into a name another session could also get.
+    """
+    raw = session_id(env) or payload.get("session_id")
+    if raw is None:
+        return "session"
+    if not isinstance(raw, str) or not SAFE_KEY.fullmatch(raw):
+        raise ValueError("session_id is not a file-safe string")
+    return raw
+
+
+@contextlib.contextmanager
+def session_state(env, key: str):
+    """This session's state.  The lock holds a second registration until the first has written."""
+    import fcntl  # POSIX only:  imported here so a host without it stays silent, not broken
+
+    root = state_dir(env)
+    if root.is_symlink():
+        raise PermissionError(f"refusing symlinked state directory: {root}")
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = root / f"session-{key}.json"
+    lock = os.open(path.with_suffix(".lock"), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        state = read_state(path)
+        yield state
+        write_state(path, state)
+    finally:
+        os.close(lock)
+
+
+def is_repeat(state: dict, event: str, raw: str, now: float) -> bool:
+    """True when this very event was handled moments ago, by this copy or the other one."""
+    digest = hashlib.sha256(raw.encode()).hexdigest()[:24]
+    last = state.get(event)
+    same = isinstance(last, dict) and last.get("digest") == digest
+    if same and now - float(last.get("at") or 0) < DEDUPE_SECONDS:
+        return True
+    state[event] = {"digest": digest, "at": now}
+    return False
+
+
+def context(event: str, text: str) -> dict:
+    return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}
+
+
+def rules_installed(env) -> bool:
+    try:
+        return RULES_MARKER in (claude_dir(env) / "CLAUDE.md").read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return False
+
+
+def session_start(env) -> dict:
+    seat = env.get("AGENT_SEAT") or "CLAUDE"
+    sid = session_id(env)
+    known = (
+        f"This session's id is {sid}."
+        if sid
+        else "This session's session_... id is not set here:\u00a0 get_session gives it."
+    )
+    head = f"[fleet cloud] Host C.\u00a0 Seat {seat}.\u00a0 {known}"
+    if rules_installed(env):
+        return context("SessionStart", head + "\u00a0 Follow the Fleet cloud session rules now.")
+    rules = Path(__file__).with_name("rules.md").read_text(encoding="utf-8")
+    return context("SessionStart", f"{head}\n\n{rules}")
+
+
+def prompt(state: dict, now: float) -> dict:
+    text = "[fleet cloud] Before acting:\u00a0 recall_search this topic and check zulip_inbox."
+    if now - float(state.get("letter_asked_at") or 0) >= LETTER_ASK_SECONDS:
+        state["letter_asked_at"] = now
+        text += (
+            "\u00a0 If the chat title has no letter, ask with letter_request (when that tool "
+            "exists) and keep the title `??: Words` until one is issued."
+        )
+    return context("UserPromptSubmit", text)
+
+
+def tool_uses(transcript: Path):
+    with transcript.open("rb") as handle:
+        for line in handle:
+            # Most lines are text or tool results:  parse only those that can hold a call.
+            if b'"tool_use"' not in line:
+                continue
+            try:
+                record = json.loads(line)
+                blocks = record["message"]["content"]
+            except (ValueError, KeyError, TypeError):
+                continue
+            if record.get("type") != "assistant" or not isinstance(blocks, list):
+                continue
+            for block in blocks:
+                if isinstance(block, dict) and block.get("type") == "tool_use":
+                    args = block.get("input")
+                    yield (
+                        str(block.get("name") or ""),
+                        args if isinstance(args, dict) else {},
+                        str(block.get("id") or ""),
+                    )
+
+
+def is_relay_write(short: str) -> bool:
+    if short in RELAY_WRITES:
+        return True
+    verb = short.removeprefix("gr_")
+    return verb.startswith("wf_") and not WRITE_WORDS.isdisjoint(verb.split("_"))
+
+
+def is_work(name: str, args: dict) -> bool:
+    if name in EDIT_TOOLS:
+        target = str(args.get("file_path") or args.get("notebook_path") or "")
+        return not target.startswith("/tmp/")
+    if name == "Bash":
+        return bool(GIT_WRITE.search(str(args.get("command") or "")))
+    return is_relay_write(name.rsplit("__", 1)[-1])
+
+
+def missing_closeout(transcript: Path) -> tuple[str, list[str]] | None:
+    """(the last piece of work, the close-out steps not seen since it);  None with no work."""
+    last = ""
+    count = 0
+    done: set[str] = set()
+    for name, args, call_id in tool_uses(transcript):
+        if is_work(name, args):
+            count += 1
+            last = call_id or str(count)
+            done = set()
+        elif count:
+            short = name.rsplit("__", 1)[-1]
+            done.update(step for step, tools in CLOSEOUT.items() if short in tools)
+    if not count:
+        return None
+    return last, [step for step in CLOSEOUT if step not in done]
+
+
+def stop(payload: dict, state: dict) -> dict | None:
+    """Ask for the close-out once per batch of work, never twice in a row."""
+    if payload.get("stop_hook_active"):
+        return None
+    transcript = Path(str(payload.get("transcript_path") or ""))
+    if not transcript.is_file():
+        return None
+    seen = missing_closeout(transcript)
+    if seen is None:
+        return None
+    last, missing = seen
+    # Keyed by the work itself, so new work is asked again even after a "still pending" answer.
+    if not missing or state.get("asked_for") == last:
+        return None
+    state["asked_for"] = last
+    return {
+        "decision": "block",
+        "reason": (
+            "[fleet cloud close-out] Not seen since your last change:\u00a0 "
+            f"{', '.join(missing)}.\u00a0 If this work unit is finished, do those now (and "
+            "recall_contribute a durable lesson if there is one).\u00a0 If it is not finished, "
+            "say what is pending in one line and stop."
+        ),
+    }
+
+
+def main(argv: list[str], stdin, stdout, env, now: float | None = None) -> int:
+    try:
+        event = argv[0] if argv else ""
+        if event not in ("session-start", "prompt", "stop") or not enabled(env):
+            return 0
+        raw = stdin.read()
+        payload = json.loads(raw) if raw.strip() else {}
+        if not isinstance(payload, dict):
+            return 0
+        now = time.time() if now is None else now
+        out = None
+        with session_state(env, state_key(env, payload)) as state:
+            # A Stop payload is the same every turn, so it is judged by the work, not its bytes.
+            if event == "stop":
+                out = stop(payload, state)
+            elif not is_repeat(state, event, raw, now):
+                out = session_start(env) if event == "session-start" else prompt(state, now)
+        if out:
+            stdout.write(json.dumps(out) + "\n")
+    except Exception:  # noqa: BLE001 - a hook must never break a session
+        return 0
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:], sys.stdin, sys.stdout, os.environ))

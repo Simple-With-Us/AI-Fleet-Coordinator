@@ -1,0 +1,26 @@
+{
+  "description": "Fleet lifecycle for cloud agent sessions:  start and turn reminders (recall, Zulip, letter, title) and a one-time close-out check.  Does nothing outside a cloud session.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/cloud_session.py\" session-start", "timeout": 5}
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/cloud_session.py\" prompt", "timeout": 5}
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/cloud_session.py\" stop", "timeout": 10}
+        ]
+      }
+    ]
+  }
+}
