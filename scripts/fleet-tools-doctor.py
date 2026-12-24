@@ -214,6 +214,8 @@ SHIPPED_EXACT = frozenset(
         "scripts/simple_tools/mcp/recall-tools.json",
         "scripts/linear-board/catalog/core-tools.json",
         "scripts/simple_tools/mcp/fleetlink-tools.json",
+        # AFC-1084:  mirrors the release EXACT entry for the letter_request contract.
+        "scripts/simple_tools/mcp/letter-tools.json",
         "scripts/simple-peer-actions",
         "scripts/simple_tools/mcp/peer-actions-tools.json",
         # AFC-412 PR2:  mirrors the release EXACT entry for the operator registry outbox exporter.

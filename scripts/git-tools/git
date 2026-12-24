@@ -188,6 +188,21 @@ _REMOTE_CODES = frozenset(
         "sheets_auth_failed",
         "invalid_response",
         "invalid_secret",
+        # letter_request (AFC-1084):  a seat whose cloud sessions cannot ask is refused with this code.
+        "unsupported_seat",
+        # The registry codes a letter_request refusal can carry (listener_registry request op).
+        "request_lettered_elsewhere",
+        "request_cloud_only",
+        "request_platform_not_allowed",
+        "platform_unknown",
+        "invalid_title",
+        "seat_platform_mismatch",
+        "seat_mismatch",
+        "labels_exhausted",
+        "principal_unknown",
+        "not_registered",
+        "closed_session",
+        "session_unknown",
     )
 )
 _REMOTE_CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
