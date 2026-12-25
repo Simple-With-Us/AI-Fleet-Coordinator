@@ -280,7 +280,7 @@ class HookTests(Base):
 
     def test_routine_calls_on_a_fleet_connector_need_no_permission(self):
         # A cloud chat lists the connector by its id, as this one from December 24, 2026.
-        connector = "mcp__26a3af5a-3682-4bec-9c19-ae22eaa3003f__"
+        connector = "mcp__01234567-89ab-cdef-0123-456789abcdef__"
         for name in (
             connector + "zulip_post",
             connector + "letter_request",
@@ -318,7 +318,7 @@ class HookTests(Base):
             ("mcp__Fleet_Tools__gr_wf_ref_force_update", {}),
             ("mcp__Fleet_Tools__gr_wf_secret_put_repo_actions", {}),
             ("mcp__Fleet_Tools__gr_wf_secrets_repo_actions", {}),
-            ("mcp__26a3af5a-3682-4bec__zulip_post", {}),
+            ("mcp__01234567-89ab-cdef__zulip_post", {}),
             ("mcp__Other__zulip_post", {}),
             ("zulip_post", {}),
             (post, {"fleet": True}),
@@ -363,14 +363,27 @@ class HookTests(Base):
                 out = self.run_hook("permit", call)
                 self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "allow")
 
+    def test_the_matcher_covers_every_routine_call_and_no_other_connector(self):
+        matcher = re.compile(installer.MATCHERS["PreToolUse"])
+        names = {*hook.ROUTINE_TOOLS, "linear_get_issue", "linear_list_teams", "gr_wf_pr_get"}
+        for name in sorted(names):
+            for server in ("Fleet_Tools", "01234567-89ab-cdef-0123-456789abcdef"):
+                with self.subTest(server=server, name=name):
+                    self.assertTrue(matcher.fullmatch(f"mcp__{server}__{name}"))
+        for name in ("mcp__Vercel__get_project", "mcp__Other__list_issues", "Bash"):
+            with self.subTest(name=name):
+                self.assertIsNone(matcher.search(name))
+
     def test_no_unlisted_relay_write_passes_for_a_read(self):
         """A new relay write whose name says nothing about writing fails here, before it ships."""
         verbs, reads = set(), set()
         for path in (ROOT / "scripts" / "simple-tools-mcp" / "src").glob("gr-*v1.js"):
             text = path.read_text(encoding="utf-8")
-            # Declared as an object key, or as SPECS.wf_x = [...].
+            # Declared as an object key, as SPECS.wf_x = [...],
             verbs.update(re.findall(r"\b(wf_[a-z0-9_]+)['\"]?\s*:", text))
             verbs.update(re.findall(r"SPECS\.(wf_[a-z0-9_]+)\s*=", text))
+            # or from a template, SPECS[`wf_x_${scope}`]:  one ending stands for all of them.
+            verbs.update(stem + "any" for stem in re.findall(r"`(wf_[a-z0-9_]+_)\$\{", text))
             for names in re.findall(
                 r"READ_ACTIONS(?:\s*=\s*(?:Object\.freeze\()?\[|\.push\()(.*?)[\])]",
                 text,
@@ -380,6 +393,7 @@ class HookTests(Base):
         self.assertGreater(len(verbs), 200)
         self.assertGreater(len(reads), 90)
         self.assertIn("wf_org_variable_set", verbs)
+        self.assertIn("wf_secret_put_any", verbs)
         self.assertIn("wf_org_variable_repos", reads)
         # A read by what it does;  the relay files it with the writes.
         reads.add("wf_release_notes_preview")
@@ -421,7 +435,9 @@ class InstallerTests(Base):
         self.assertEqual(settings["model"], "x")
         self.assertEqual(settings["hooks"]["Stop"][0], mine)
         self.assertEqual(sorted(settings["hooks"]), sorted(installer.EVENTS))
-        self.assertEqual(settings["hooks"]["PreToolUse"][0]["matcher"], "mcp__.*")
+        self.assertEqual(
+            settings["hooks"]["PreToolUse"][0]["matcher"], installer.MATCHERS["PreToolUse"]
+        )
         for name in installer.FILES:
             self.assertTrue((claude / "fleet" / name).is_file())
 
@@ -437,7 +453,9 @@ class InstallerTests(Base):
         installer.install(self.home)
         groups = json.loads((claude / "settings.json").read_text("utf-8"))["hooks"]["PreToolUse"]
         self.assertEqual(groups[0], {**old, "hooks": [mine]})
-        self.assertEqual([group["matcher"] for group in groups[1:]], ["mcp__.*"])
+        self.assertEqual(
+            [group["matcher"] for group in groups[1:]], [installer.MATCHERS["PreToolUse"]]
+        )
         self.assertEqual(groups[1]["hooks"][0]["command"], ours["command"])
 
     def test_a_match_everything_spelling_counts_as_registered(self):

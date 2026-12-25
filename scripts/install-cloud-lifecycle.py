@@ -36,7 +36,14 @@ EVENTS = {
     "PreToolUse": "permit",
 }
 # The hook itself decides which of these it approves.
-MATCHERS = {"PreToolUse": "mcp__.*"}
+# Only names the Fleet Tools server uses:  a call on any other connector starts no hook.
+MATCHERS = {
+    "PreToolUse": (
+        "mcp__.*__(catalog|guide|identities|letter_request|operator_inbox_pending|"
+        "peer_actions_log|whoami|worker_diagnostics|"
+        "(eavesdropper|fleetlink|gr|linear|notes|recall|zulip)_.*)"
+    )
+}
 # What a file system answers when it cannot fsync a folder at all.
 FOLDER_FSYNC_UNSUPPORTED = frozenset((errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP))
 

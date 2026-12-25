@@ -6,7 +6,8 @@ Each reads the hook JSON on stdin and may write hook JSON on stdout.  It calls n
 reads no credential:  it tells the model what to do with the fleet tools it already has, and
 `permit` approves the Fleet Tools connector's routine calls, so an unattended chat does not stop
 to ask for them (owner, December 24, 2026):  reads, and the writes it lists.  A delete, a
-secret, a repo setting, a deploy or a wake of everyone keeps the normal permission flow.
+secret, a change to a repo setting, a deploy or a wake of everyone keeps the normal
+permission flow.
 
 It does nothing unless CLAUDE_CODE_REMOTE is "true", so a Mac or server session that loads the
 same plugin is untouched.  FLEET_CLOUD_HOOKS=1 forces it on and 0 turns it off.  Every failure
