@@ -434,7 +434,15 @@ class CodexDelivery:
         if type(found) is not bool:
             # The registry answered, but its row is not a row:  a data fault, not an outage.
             return WR.Delivery("failed", route=self.route, code=WR.UNREADABLE_ROW)
-        if not found or WR._closed(current):
+        if not found:
+            # AFC-1097:  a chat the stale sweep closed rides beside the miss, and the router has
+            # already refused it for a wake that did not name its letter.
+            if WR.dormant_unread(current):
+                return WR.registry_outage(route=self.route)
+            current = WR.dormant_row(current)
+            if current is None:
+                return WR.Delivery("refused", route=self.route, code="target-released")
+        elif WR._closed(current):
             return WR.Delivery("refused", route=self.route, code="target-released")
 
         session_id = current.get("native_session_id")

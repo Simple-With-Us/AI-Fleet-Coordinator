@@ -540,7 +540,8 @@ class RegistryService:
             # only the router's letter step and `holds` look at it.  Another seat's chat is never
             # shown to a seat principal, and is left out rather than refused, so the miss stays
             # the answer it always was.  The lookup is extra:  when it fails (a lock, an I/O
-            # error), the clean miss already read is the answer, never an outage.
+            # error), the answer is still that miss, never an outage, and it says the dormant
+            # chat was not read, so a wake naming a swept chat is tried again and not released.
             try:
                 dormant = OR.resolve_dormant_label(
                     self.db_path,
@@ -548,7 +549,10 @@ class RegistryService:
                     str(payload.get("letter") or ""),
                     int(generation) if generation not in (None, "") else None,
                 )
-            except (OR.RegistryUnavailable, ValueError):
+            except OR.RegistryUnavailable:
+                dormant = None
+                missed[OR.DORMANT_UNREAD_KEY] = True
+            except ValueError:
                 dormant = None
             if dormant is not None and (
                 principal == OPERATOR or str(dormant.get("seat") or "").strip().upper() == principal

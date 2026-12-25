@@ -3076,6 +3076,9 @@ STALE_SWEEP_SOURCE = "stale_sweep"
 #: The key a `resolve` miss carries a dormant chat under (AFC-1097).  The wake router reads the
 #: same name (wake_router.DORMANT_KEY);  a test keeps the two equal.
 DORMANT_KEY = "dormant_chat"
+#: The key a `resolve` miss carries, True, when the dormant lookup itself failed, so the router does
+#: not read "could not look" as "no such chat".  Same name as wake_router.DORMANT_UNREAD_KEY.
+DORMANT_UNREAD_KEY = "dormant_unread"
 
 
 def resolve_dormant_label(
