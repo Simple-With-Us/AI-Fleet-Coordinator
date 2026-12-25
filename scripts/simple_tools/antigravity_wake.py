@@ -757,7 +757,13 @@ def exclude_non_interactive(
         local_ids = [t.session_id for t in targets if t.host == (host or local_host)]
         if not local_ids:
             return set()
-        return _excluded_ids(stores, local_ids) | _app_only_ids(stores, local_ids)
+        # An app-only chat is named as one (AFC-1115), so a wake that has no other chat is held
+        # for a person rather than ended as no live chat.
+        app_only = _app_only_ids(stores, local_ids)
+        return WR.Excluded(
+            _excluded_ids(stores, local_ids) | app_only,
+            why={sid: WR.HELD_APP_ONLY for sid in app_only},
+        )
 
     return exclude
 

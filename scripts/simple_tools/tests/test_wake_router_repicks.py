@@ -141,17 +141,21 @@ class IneligibleRepicks(_RouterBase):
                          ("dead", "session-subagent", 2))
         self.assertEqual(receipt["rejected_targets"][0]["session_id"], SID_A)
 
-    def test_a_only_candidate_refusal_retries_no_live_session_then_ends_at_cap(self) -> None:
+    def test_a_only_candidate_refusal_is_held_for_review_not_ended(self) -> None:
+        # AFC-1115:  when the only live chat proved it can never take a wake, the wake is held
+        # for a person with that reason, instead of retrying no-live-session to a dead end.
         self.registry.rows = [row(SID_A, "AA", "Only chat")]
         self.results = [self.refusal()]
-        router = self.router(consult=self.decider_a, max_attempts=2)
+        router = self.router(consult=self.decider_a, max_attempts=2, retry_backoff=[30])
         router.accept(self.wake())
-        self.drain(router)
-        receipt = self.done()
+        for _ in range(4):
+            router.run_once()
+        self.assertFalse((self.state / "done" / "w-1.json").exists())
+        saved = json.loads(self.pending().read_text(encoding="utf-8"))
         self.assertEqual(self.delivered, [(SID_A, "w-1")])
-        self.assertEqual((receipt["status"], receipt["code"], receipt["delivered"]),
-                         ("dead", "no-live-session", False))
-        self.assertEqual(receipt["rejected_targets"][0]["session_id"], SID_A)
+        self.assertEqual((saved["waiting_code"], saved["held_reason"]),
+                         (WR.HELD_FOR_REVIEW, WR.HELD_INELIGIBLE))
+        self.assertEqual(saved["rejected_targets"][0]["session_id"], SID_A)
 
     def test_repick_keeps_same_chat_serialization_for_two_wakes(self) -> None:
         started_a = threading.Event()

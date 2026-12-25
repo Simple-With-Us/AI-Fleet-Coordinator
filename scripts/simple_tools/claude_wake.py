@@ -527,6 +527,25 @@ def classify_record(record: Mapping[str, Any], wake_id: str) -> str:
     return WR.TURN_PROMPT if "(wake id %s)" % wake_id in text[at:] else ""
 
 
+def limit_resets_at(record: Mapping[str, Any]) -> float | None:
+    """When the limit a rate-limit reply hit resets (epoch seconds), from Claude Code's own record
+    of it, or None (AFC-1115, `WR.reply_evidence`'s `reset_of`).
+
+    Claude Code writes the API's rate-limit answer beside its error reply:  `apiErrorParams`
+    `rate_limit_info.resetsAt` and `quotaLimits.resetsAt`, both whole epoch seconds (measured on
+    this server's records, Dec 2026, for five-hour and weekly limits).  Numbers only:  the reply's
+    words never leave the record.  Anything else is no reset time, and the router backs off."""
+    if record.get("error") != "rate_limit":
+        return None
+    params = record.get("apiErrorParams")
+    info = params.get("rate_limit_info") if isinstance(params, Mapping) else None
+    for source in (info, record.get("quotaLimits")):
+        value = source.get("resetsAt") if isinstance(source, Mapping) else None
+        if type(value) in (int, float):
+            return float(value)
+    return None
+
+
 def post_to_socket(path: str, text: str, *, sleep: Callable[[float], None] = time.sleep) -> None:
     """One user-message line to a chat's inbox socket, then a second's hold before closing:  the
     form the live canary proved (Nov 10, 2026), both during a running turn and into an idle chat.
@@ -682,6 +701,7 @@ def _via_socket(
             int(config.get("reply_seconds", 0)),
             offset=offset,
             sleep=sleep,
+            reset_of=limit_resets_at,
         )
         return WR.delivery_after_reply(WR.Delivery("sent", "socket", ack="confirmed"), reply)
     may_hold = receiver_mode(transcript) == "bypassPermissions" and inbound_setting(env) != "accept"
@@ -781,7 +801,9 @@ def _via_resume(
             code="resume-exit-%d" % proc.returncode,
             note=word or (CHILD_ERROR_UNMAPPED if unmapped else ""),
         )
-    reply = WR.reply_evidence(transcript, wake.wake_id, classify_record, offset=offset)
+    reply = WR.reply_evidence(
+        transcript, wake.wake_id, classify_record, offset=offset, reset_of=limit_resets_at
+    )
     return WR.delivery_after_reply(ended, reply)
 
 

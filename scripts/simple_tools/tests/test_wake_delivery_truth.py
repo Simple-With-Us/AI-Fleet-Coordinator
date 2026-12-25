@@ -677,7 +677,8 @@ class RouterRetry(_RouterBase):
         self.registry.letters = {"AA": row(SID_A, "AA", "One")}
         return self.wake("w-1", letter="AA")
 
-    def failed(self, code: str = WR.REPLY_RATE_LIMITED) -> WR.Delivery:
+    def failed(self, code: str = WR.REPLY_API_ERROR) -> WR.Delivery:
+        # A counted failure:  a rate limit waits for its reset instead (AFC-1115).
         return WR.Delivery("failed", "socket", code=code)
 
     def test_a_reply_failure_is_retried_to_the_same_chat_after_the_backoff(self) -> None:
@@ -761,7 +762,8 @@ class RouterThroughTheRealLastMile(_Chat):
 
     def test_a_reply_that_failed_is_tried_again_and_the_turn_runs_once(self) -> None:
         router = self.router(deliver=self.through)
-        first = self.chat(api_error("rate_limit"))
+        # A counted failure:  a rate limit waits for its reset instead (AFC-1115).
+        first = self.chat(api_error("authentication_failed"))
         router.accept(self.w)
         self.drain(router)
         self.assertTrue(first.done.wait(timeout=5))
@@ -786,7 +788,7 @@ class RouterThroughTheRealLastMile(_Chat):
 
     def test_a_chat_that_carried_on_before_the_retry_ends_delivered_with_nothing_sent(self) -> None:
         router = self.router(deliver=self.through)
-        first = self.chat(api_error("rate_limit"))
+        first = self.chat(api_error("authentication_failed"))
         router.accept(self.w)
         self.drain(router)
         self.assertTrue(first.done.wait(timeout=5))
