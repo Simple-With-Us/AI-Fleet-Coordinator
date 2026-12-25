@@ -443,6 +443,20 @@ class CodexWakeTests(unittest.TestCase):
         self.assertEqual((result.outcome, result.code), ("failed", WR.LOOKUP_CONTRACT))
         self.assertEqual(self.transport.queue_add_calls, 0)
 
+    def test_a_type_error_inside_the_lookup_is_an_outage_and_not_a_contract_fault(self):
+        self.adapter.registry_env = {
+            WR.registry_api.URL_ENV: "https://registry.example/api",
+            WR.registry_api.KEY_VAR: "registry-" + "0" * 16,
+        }
+
+        def faulty(env, letter, generation=None):
+            raise TypeError("a fault inside the lookup")
+
+        self.adapter.registry_lookup = faulty
+        result = self.deliver()
+        self.assertEqual((result.outcome, result.code), ("busy", "registry-unavailable"))
+        self.assertEqual(self.transport.queue_add_calls, 0)
+
     def test_stale_closed_or_generation_changed_registry_target_refuses_before_send(self):
         variants = (
             {"found": False},

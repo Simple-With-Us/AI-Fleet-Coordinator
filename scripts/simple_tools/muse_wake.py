@@ -306,10 +306,10 @@ def _recheck(env: Mapping[str, str], target: WR.Target, resolve: Resolve) -> WR.
         # one with the variable that is missing.  A registry that was configured and later
         # became unreachable is the outage, and it is `busy`.
         return WR.Delivery("failed", code=WR.NOT_CONFIGURED, note=WR.REGISTRY_LOADER_SOURCE)
+    if not WR.lookup_takes_generation(resolve):
+        return WR.Delivery("failed", code=WR.LOOKUP_CONTRACT)
     try:
         answer = resolve(registry_env, target.letter, target.generation)
-    except TypeError:
-        return WR.Delivery("failed", code=WR.LOOKUP_CONTRACT)
     except Exception:  # noqa: BLE001 - no delivery without a readable answer
         # The host's own configuration decides:  a host with no address or key fails
         # closed, and a host that is configured answers the outage and spends no attempt.

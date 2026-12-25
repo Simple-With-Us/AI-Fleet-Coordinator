@@ -350,6 +350,7 @@ from __future__ import annotations
 
 import errno
 import hmac
+import inspect
 import json
 import math
 import os
@@ -535,9 +536,9 @@ OWN_SEAT_LETTER_UNBOUND = "own-seat-letter-unbound"
 # It is answered `failed`, so the retry is counted and the wake ends with the code that says so,
 # and the note names the variable that is missing.
 NOT_CONFIGURED = "registry-not-configured"
-# A registry lookup that raised TypeError:  it cannot take the (env, letter, generation) call, or
-# its own code is at fault.  Neither is an outage, so no retry is free:  it is answered `failed`,
-# and the code names the lookup.
+# A registry lookup that cannot take the (env, letter, generation) call.  It is not an outage, so
+# no retry is free:  it is answered `failed`, and the code names the lookup.  An error raised
+# inside a lookup that does take the call is an ordinary registry failure.
 LOOKUP_CONTRACT = "registry-lookup-contract"
 # The registry could not be read at all:  an outage, and not a deployment fault.  Every platform
 # answers it the same way, and the router retries it without spending one of the wake's five
@@ -5615,6 +5616,21 @@ def registry_outage(route: str = "") -> Delivery:
     A host that is not configured to reach the registry is not an outage:  `registry_failure`
     answers that one, and it fails closed."""
     return Delivery("busy", route, code=REGISTRY_UNAVAILABLE)
+
+
+def lookup_takes_generation(lookup: Callable[..., Any]) -> bool:
+    """Whether a registry lookup can be called with (env, letter, generation).
+
+    Asked before the call, by binding to the signature, so that a TypeError raised inside the
+    lookup is never read as a lookup of the wrong shape.  A callable with no signature to read
+    is let through, and its call decides."""
+    try:
+        inspect.signature(lookup).bind({}, "", None)
+    except TypeError:
+        return False
+    except ValueError:
+        return True
+    return True
 
 
 def registry_failure(env: Mapping[str, str] | None = None, route: str = "") -> Delivery:

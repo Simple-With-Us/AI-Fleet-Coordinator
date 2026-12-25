@@ -413,10 +413,10 @@ class CodexDelivery:
 
     def _still_registered(self, target: WR.Target) -> WR.Delivery | None:
         """Recheck the picked identity immediately before the native enqueue."""
+        if not WR.lookup_takes_generation(self.registry_lookup):
+            return WR.Delivery("failed", route=self.route, code=WR.LOOKUP_CONTRACT)
         try:
             current = self.registry_lookup(self.registry_env, target.letter, target.generation)
-        except TypeError:
-            return WR.Delivery("failed", route=self.route, code=WR.LOOKUP_CONTRACT)
         except Exception:  # noqa: BLE001 - no enqueue without a readable identity check
             # The host's own configuration decides, as it does in every other platform:  a
             # host with no address or key fails closed and names the variable, and a host

@@ -161,6 +161,26 @@ class MuseWakeDeliveryTest(unittest.TestCase):
         self.assertEqual(answer["delivery"]["code"], "registry-unavailable")
         self.assertEqual(self.calls, [])
 
+    def test_only_a_lookup_of_the_wrong_shape_is_a_contract_fault(self) -> None:
+        def two_arguments(_env, _letter):
+            return None
+
+        def faulty(_env, _letter, _generation=None):
+            raise TypeError("a fault inside the lookup")
+
+        self.env = {
+            **self.env,
+            WR.registry_api.URL_ENV: "https://registry.example/api",
+            WR.registry_api.KEY_VAR: "registry-" + "0" * 16,
+        }
+        answer = self._deliver(resolve_row=two_arguments)
+        self.assertEqual(answer["delivery"]["outcome"], "failed")
+        self.assertEqual(answer["delivery"]["code"], WR.LOOKUP_CONTRACT)
+        answer = self._deliver(resolve_row=faulty)
+        self.assertEqual(answer["delivery"]["outcome"], "busy")
+        self.assertEqual(answer["delivery"]["code"], "registry-unavailable")
+        self.assertEqual(self.calls, [])
+
     def test_an_unreadable_registry_on_an_unconfigured_host_fails_closed(self) -> None:
         """A host with no registry address or key cannot be retried into working:  it is a
         deployment fault, and nothing runs."""
