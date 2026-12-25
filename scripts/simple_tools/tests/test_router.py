@@ -1099,6 +1099,33 @@ class OwnCrossChatTests(unittest.TestCase):
         self.assertTrue(c.own_cross_chat)
         self.assertEqual(d.wake, "peer")
 
+    def test_a_header_with_only_the_sending_chat_wakes_the_tagged_sibling(self) -> None:
+        # AFC-1085:  a Zulip header needs no folder list, and such a post was dropped as `own`.
+        for header in ("[CLAUDE:" + HAIR * 3 + "XY.1.S]", "[CLAUDE: XY.1.S]", "[CLAUDE: XY-1-S ]"):
+            content = header + "\n@**Claude** XX please look"
+            with self.subTest(header=header):
+                c, d = R.route(own(content), ME, router_ctx(own_cross_chat_text=routed(content)), [])
+                self.assertTrue(c.own_cross_chat)
+                self.assertEqual(d.wake, "peer")
+                self.assertEqual(R.own_cross_chat_sender(routed(content), content, ME), "XY")
+
+    def test_a_header_with_only_the_sending_chat_still_honors_the_quiet_marker(self) -> None:
+        content = "\U0001F440 [CLAUDE: XY.1.S]\n@**Claude** XX no wake please"
+        c, d = R.route(own(content), ME, router_ctx(own_cross_chat_text=routed(content)), [])
+        self.assertFalse(c.own_cross_chat)
+        self.assertEqual((d.wake, d.drop_reason), (None, "own"))
+
+    def test_only_a_full_letter_token_makes_a_header_name_a_chat(self) -> None:
+        for header in ("[CLAUDE]", "[CLAUDE: XY]", "[CLAUDE: XY.1]", "[CLAUDE: abc.1.S]", "[CLAUDE: XY.1.S see]"):
+            with self.subTest(header=header):
+                self.assertIsNone(R.leading_chat_header(header + " @**Claude** XX hi"))
+        # The compact-intro parser is unchanged:  the CLI rebuilds headers from it.
+        self.assertIsNone(R.parse_leading_compact_intro("[CLAUDE: XY.1.S] hi"))
+
+    def test_the_topic_ledger_records_the_chat_behind_a_letter_only_header(self) -> None:
+        post = R.topic_post(msg(10, "[CLAUDE: XY.3.S] claiming this"), seat="CLAUDE")
+        self.assertEqual((post.letter, post.generation), ("XY", 3))
+
     def test_the_id_form_of_the_mention_and_a_body_mention_count_too(self) -> None:
         for content in (
             "[CLAUDE: XY.1.S \U0001F4C1ST] @**Claude|10** XX please look",

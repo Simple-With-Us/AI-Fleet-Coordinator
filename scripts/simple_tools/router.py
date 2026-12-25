@@ -157,6 +157,13 @@ _COMPACT_INTRO_RE = re.compile(
     r"(?P<thread>\s*:\s*[A-Za-z0-9]+(?:[.-]\d+[.-][MSCA]))?"
     r"(?:\s+[📁📂]|\s*(?=\u2192|->))(?P<after>[^\]]*)\]"
 )
+# A header that names one chat and nothing else (`[CLAUDE: XY.3.S]`).  A Zulip header needs no folder
+# list, so this names its chat as surely as a compact intro does.  The full token is required.
+_LETTER_ONLY_HEADER_RE = re.compile(
+    r"^(?P<marker>(?:👀|:eyes:)\s*)?"
+    r"\[(?P<seat>[A-Z0-9][A-Z0-9_-]*)"
+    r"(?P<thread>\s*:\s*[A-Z]{2}[.-]\d+[.-][MSCA])\s*\]"
+)
 _FOLDER_TOKEN_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 _SESSION_TAG_ENDS = ("]", "\u2192", "->", " ", ":", "\t", "\u200a")
 
@@ -264,6 +271,23 @@ def header_letter(thread: str) -> str:
     return letter if len(letter) <= MAX_LETTER_LENGTH else ""
 
 
+def leading_chat_header(content: str) -> dict[str, Any] | None:
+    """`marker`, `seat` and `thread` of the header `content` opens with when it can name a chat:  a
+    compact intro, or a letter-only header.  Only the reads that ask which chat wrote a post use this;
+    `parse_leading_compact_intro` keeps its own meaning, because the CLI rebuilds an intro from it."""
+    intro = parse_leading_compact_intro(content)
+    if intro:
+        return intro
+    match = _LETTER_ONLY_HEADER_RE.match(str(content or "").lstrip())
+    if not match:
+        return None
+    return {
+        "marker": match.group("marker") or "",
+        "seat": match.group("seat"),
+        "thread": match.group("thread"),
+    }
+
+
 def header_generation(thread: str) -> int | None:
     """The positive generation of a compact intro's `thread` group (`: AA.5.S` or `: AA-5-S` gives `5`),
     or None when it has none or its letter is not a valid session letter."""
@@ -349,7 +373,7 @@ def topic_post(
     names = names or {}
     letter = ""
     generation: int | None = None
-    intro = parse_leading_compact_intro(content)
+    intro = leading_chat_header(content)
     if intro and seat and canonical_seat(intro["seat"]) == seat:
         letter = header_letter(intro["thread"])
         if letter:
@@ -1008,8 +1032,8 @@ def own_cross_chat_tag(
     reads:
 
     - the sender:  `split_excerpt`'s header, through `header_sender_letter`, is this seat's and names
-      a pair, and the compact intro the fleet posts with agrees (`[CLAUDE: XY.1.S`, no wake-quiet
-      marker);
+      a pair, and the header the fleet posts with agrees (`leading_chat_header`:  `[CLAUDE: XY.1.S`
+      with or without a folder list, no wake-quiet marker);
     - the address:  `letter_address_of`, the router's address read, with the mention name the
       router reads it with (`WR.MENTION_NAMES`, its platform's `Platform.mention`, which is not
       always the bot's Zulip full name;  the same function also reads a real mention of the full
@@ -1028,7 +1052,7 @@ def own_cross_chat_tag(
     sender = WR.header_sender_letter(sender_part, me.seat)
     if not sender:
         return None
-    intro = parse_leading_compact_intro(text)
+    intro = leading_chat_header(text)
     if intro is None or intro["seat"] != me.seat or intro["marker"]:
         return None
     thread = _PAIR_THREAD_RE.fullmatch(intro["thread"])
