@@ -170,6 +170,13 @@ def say(message):
     print("%s: %s" % (NAME, message))
 
 
+def refusal_words(exc):
+    """An UpgradeRefused says why in fixed words and seat tags;  any other error may quote a value,
+    so only its type is said."""
+    name = type(exc).__name__
+    return "%s (%s)" % (name, exc) if name == "UpgradeRefused" else name
+
+
 class Plan:
     """Every refusal is collected first, so a dry run lists them all and a real run changes
     nothing unless there are none."""
@@ -783,12 +790,7 @@ def install(args, plan, host, home, etc, uid, here, interpreter, proc_root, *, t
                 if any(upgrade.units[name] != text.encode() for name, text in expected_units.items()):
                     raise ValueError("installed units differ from immutable rendered old release")
             except Exception as exc:
-                # An UpgradeRefused says why in fixed words and seat tags;  any other error may
-                # quote a value, so only its type is said.
-                why = type(exc).__name__
-                if why == "UpgradeRefused":
-                    why = "%s (%s)" % (why, exc)
-                plan.refuse("controlled upgrade preflight refused: %s" % why)
+                plan.refuse("controlled upgrade preflight refused: %s" % refusal_words(exc))
         if plan.refusals:
             say("%d problem(s);  nothing was changed" % len(plan.refusals))
             return 3 if plan.dry else 1
@@ -807,7 +809,7 @@ def install(args, plan, host, home, etc, uid, here, interpreter, proc_root, *, t
                     raise ValueError("existing release differs from fetched archive")
                 upgrade.quiesce()
             except Exception as exc:
-                raise RuntimeError("controlled upgrade quiesce failed: %s" % type(exc).__name__) from exc
+                raise RuntimeError("controlled upgrade quiesce failed: %s" % refusal_words(exc)) from exc
         # --- every check passed:  write ---------------------------------------------------------
         releases = base / "releases"
         releases.mkdir(parents=True, exist_ok=True)

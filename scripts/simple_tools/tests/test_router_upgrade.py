@@ -526,6 +526,20 @@ class AddedSeats(unittest.TestCase):
         with self.assertRaises(UpgradeRefused):
             census(roots, new_seats={"NEWSEAT"})
 
+    def test_a_started_router_has_a_state_folder_the_next_upgrade_can_count(self):
+        import re
+
+        from simple_tools import wake_router as WR
+
+        folder = self.root / "cursor"
+        platform = WR.Platform("CURSOR", "cursor", "Cursor", re.compile(".*"), lambda *a: None)
+        router = WR.Router(platform, {}, {"workers": 0}, folder, lambda: ("x" * 48, ""))
+        router.start()
+        self.addCleanup(router.stop, 0.0)
+        self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+        # To the next upgrade it is a seat the running release already serves.
+        census({**self.running, "CURSOR": str(folder)})
+
     def test_census_still_refuses_a_missing_or_redirected_seat(self):
         roots = {**self.running, "NEWSEAT": str(self.root / "cursor")}
         with self.assertRaisesRegex(UpgradeRefused, "missing or redirected"):
@@ -1136,6 +1150,13 @@ class PreflightReason(unittest.TestCase):
                 os.getuid(),
             )
         return output.getvalue()
+
+    def test_the_words_a_refusal_prints(self):
+        from simple_tools.tests.test_wake_router_install import INSTALL, program
+
+        words = program(INSTALL)["refusal_words"]
+        self.assertEqual(words(UpgradeRefused("fixed words")), "UpgradeRefused (fixed words)")
+        self.assertEqual(words(OSError("quoted value")), "OSError")
 
     def test_a_refusal_names_its_reason(self):
         text = self.output_for(UpgradeRefused("fixed refusal words"))
