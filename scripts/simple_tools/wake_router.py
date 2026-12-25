@@ -3959,7 +3959,11 @@ class Router:
                     # takes it (`take_held`) moves it, and then it is picked again.
                     if by_person or _session_of(entry) == session_id:
                         continue
+                    # Another chat takes it:  it no longer waits for that host, so the hold and
+                    # its count go with the old pick.
                     entry["pick"] = None
+                    for mark in ("held_reason", "sign_in_host", "sign_in_refusals"):
+                        entry.pop(mark, None)
                 if by_person:
                     entry.pop("taken_by", None)
                 entry["assigned_session"] = session_id
@@ -4743,13 +4747,14 @@ class Router:
                 entry["running"] = False
                 self._cond.notify_all()
                 return
-            if head is None:
-                self._active.add(session)
-        if head is not None:
-            # An earlier wake for this chat waits for its host's sign-in (AFC-1115):  this one
-            # waits behind it the same way, named, with its age paused, so it cannot expire there.
-            self._hold_behind_sign_in(entry, pick, head)
-            return
+            if head is not None:
+                # An earlier wake for this chat waits for its host's sign-in (AFC-1115):  this one
+                # waits behind it the same way, named, with its age paused, so it cannot expire
+                # there.  Under the same lock as the look-up (the lock is re-entrant), so the head
+                # cannot change between them.
+                self._hold_behind_sign_in(entry, pick, head)
+                return
+            self._active.add(session)
         # The chat stays held until the outcome is settled, so a later wake cannot start between
         # this delivery ending and its result being recorded.
         try:
