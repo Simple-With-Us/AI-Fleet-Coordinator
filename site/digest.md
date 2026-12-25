@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-25 01:45 CST · timezone America/Chicago_
+_Generated 2026-12-25 12:35 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,18 +11,61 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-25
 
-*3 PRs merged · 4 issues opened · 2 issues closed*
+*37 PRs merged · 16 issues opened · 11 issues closed*
 
 ### Merged PRs
 
+- **AFC** `Codex` [#3230](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3230): Ship Muster for iPhone and iPad With Verified Signing and Read-Only Sync _(by jaywedgeworth22)_
+- **AFC** `Codex` [#3231](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3231): Connect Muster Devices to Read-Only Mac and Server Reports _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3303](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3303): AFC-1096: Let The Wake Router Upgrade Add A Seat _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3311](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3311): AFC-1103: Hold Credential And Listener Alerts Until Fixed _(by jaywedgeworth22)_
+- **AFC** `Claude` `Codex` [#3314](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3314): AFC-1085: One Fleet Hook For — And — Cloud _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3315](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3315): AFC-1085: Label Every Fleet Tools Tool As Read, Write Or Destructive _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3316](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3316): AFC-1105: Answer A Job-Log Read At The End With An Empty Page _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3317](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3317): AFC-1085: Fix Two Gaps The Cloud Wake Test Found _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3318](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3318): AFC-1085: Record That An Idle Cloud Chat Wakes _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3319](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3319): AFC-1103: Put Unit Conditions In The Unit Section _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3320](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3320): AFC-1097: Wake A Swept Chat By Its Own Letter _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3321](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3321): AFC-1111: Renew The Wake Router TLS Certificate Automatically _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3322](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3322): AFC-1085: Peer Zulip Messages Are Tasks For — Seats _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3323](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3323): AFC-1097: Retry A Failed Dormant Lookup Instead Of Dropping The Wake _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3324](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3324): AFC-1088: Say The Mac Wake Helper Does Not Fix Z.AI Account Wakes _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3325](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3325): AFC-1112: Zulip Channel And Peer Action Rules _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3326](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3326): AFC-1085: Tell Cloud Chats That A Zulip Tag Wakes Them _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3327](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3327): AFC-1114: Stop Holding Merged Lanes Over Leftover Tracking Refs _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3328](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3328): AFC-1111: Stage Both TLS Files Before Renaming Either _(by jaywedgeworth22)_
+- **AFC** [#3330](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3330): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **BF** `Antigravity` [#2403](https://github.com/Simple-With-Us/BotFleet/pull/2403): feat(bf-2444): unified context engine with hybrid compaction and reversible Compact Now _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2563](https://github.com/Simple-With-Us/BotFleet/pull/2563): Repair the working-folder move and the spawn cwd diagnosis _(by jaywedgeworth22)_
+- **CL** `Codex` [#386](https://github.com/Simple-With-Us/ContactLogo/pull/386): Limit App Store Connect Destinations and Response Size _(by jaywedgeworth22)_
+- **DD** `Claude` [#669](https://github.com/Simple-With-Us/DealDex/pull/669): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
+- **HH** `Claude` [#494](https://github.com/Simple-With-Us/HogHunter/pull/494): HH-295: Clean Every Idle Lane When the Fleet Volume Fills _(by jaywedgeworth22)_
+- **HH** `Z Code` [#495](https://github.com/Simple-With-Us/HogHunter/pull/495): HH-285: the Xcode step reports the setting's folder instead of clearing it _(by jaywedgeworth22)_
+- **HH** `Claude` [#496](https://github.com/Simple-With-Us/HogHunter/pull/496): HH-298: Hold a Lane Whose PR Was Closed Without Merging _(by jaywedgeworth22)_
+- **HH** `Claude` [#497](https://github.com/Simple-With-Us/HogHunter/pull/497): HH-298: Name the Lanes Held for the Owner in Every Run _(by jaywedgeworth22)_
+- **PS** `Codex` [#367](https://github.com/Simple-With-Us/Personal-Site/pull/367): PS-157 Keep the Selected Cluster in View and Bring Tract Details Forward _(by jaywedgeworth22)_
+- **PS** `Codex` [#368](https://github.com/Simple-With-Us/Personal-Site/pull/368): PS-157 Give the Farm Map More Room and Keep Location and Statistics Clear _(by jaywedgeworth22)_
+- **PS** `Codex` [#369](https://github.com/Simple-With-Us/Personal-Site/pull/369): PS-157 Add January Close-Ups and Make Photo Comparisons Clearer _(by jaywedgeworth22)_
+- **PS** `Codex` [#370](https://github.com/Simple-With-Us/Personal-Site/pull/370): PS-157 Keep the Farm Map Steady While Measuring and Loading Photos _(by jaywedgeworth22)_
+- **PS** `Claude` [#371](https://github.com/Simple-With-Us/Personal-Site/pull/371): PS-157 Keep Farm Measurements, Date Controls and Photo Recovery Within Reach _(by jaywedgeworth22)_
+- **PS** `Claude` [#372](https://github.com/Simple-With-Us/Personal-Site/pull/372): PS-157 Compare Two Farm Photos Side by Side _(by jaywedgeworth22)_
+- **PS** `Claude` [#373](https://github.com/Simple-With-Us/Personal-Site/pull/373): PS-157 Read Flight Dates and Units Correctly in the Point Cloud Inventory _(by jaywedgeworth22)_
+- **PS** `Claude` [#374](https://github.com/Simple-With-Us/Personal-Site/pull/374): PS-157 Keep the Photo Divider on Its Handle _(by jaywedgeworth22)_
+- **PS** `Claude` [#375](https://github.com/Simple-With-Us/Personal-Site/pull/375): PS-154 Save the Farm Tables and See Where a Tract's Figures Come From _(by jaywedgeworth22)_
 
 ### Issues closed
 
 - **AFC** `Claude` [AFC-1096](https://linear.app/simple-with-us/issue/AFC-1096/wake-router-controlled-upgrade-refuses-a-release-that-adds-a-seat): Wake Router Controlled Upgrade Refuses A Release That Adds A Seat
+- **AFC** `Claude` [AFC-1097](https://linear.app/simple-with-us/issue/AFC-1097/a-chat-the-stale-sweep-closed-cannot-be-woken-by-its-letter): A Chat The Stale Sweep Closed Cannot Be Woken By Its Letter
+- **AFC** `Claude` [AFC-1102](https://linear.app/simple-with-us/issue/AFC-1102/github-backup-fails-daily-stuck-cron-monitors-alert-once-better-stack): GitHub Backup Fails Daily, Stuck Cron Monitors Alert Once, Better Stack Never Reaches Zulip, Env-Sync Heartbeat Down
+- **AFC** `Claude` [AFC-1103](https://linear.app/simple-with-us/issue/AFC-1103/credential-and-listener-alerts-must-hold-until-fixed): Credential And Listener Alerts Must Hold Until Fixed
 - **AFC** `Claude` [AFC-1105](https://linear.app/simple-with-us/issue/AFC-1105/unreleased-relay-change-would-refuse-the-last-page-of-every-finished): Unreleased Relay Change Would Refuse The Last Page Of Every Finished Job Log With 416
+- **AFC** `Claude` [AFC-1110](https://linear.app/simple-with-us/issue/AFC-1110/wake-router-upgrade-leaves-the-router-stopped-after-one-failed): Wake router upgrade leaves the router stopped after one failed Infisical read, with no restore command _(Duplicate)_
+- **AFC** `Claude` [AFC-1112](https://linear.app/simple-with-us/issue/AFC-1112/correct-the-zulip-channel-rules-work-in-work-in-progress-side-chats): Correct The Zulip Channel Rules: Work In #Work-In-Progress, #Side-Chats Instead Of DMs, #Sandbox Only For Zulip Features
+- **AFC** `Claude` [AFC-1114](https://linear.app/simple-with-us/issue/AFC-1114/lane-doctor-holds-merged-lanes-because-of-leftover-remote-tracking): Lane Doctor Holds Merged Lanes Because Of Leftover Remote Tracking Refs
+- **BF** `Codex` [BF-2790](https://linear.app/simple-with-us/issue/BF-2790/local-vm-guest-a-harness-or-adapter-missing-from-the-guest-path-must): Local VM guest: a harness or adapter missing from the guest PATH must fail visibly, not fall back
+- **HH** `Z Code` [HH-285](https://linear.app/simple-with-us/issue/HH-285/aggressive-reclaim-on-the-mac-and-the-server-both-drives-each-merged): Aggressive reclaim on the Mac and the server (both drives each); merged server lanes never retire and Z Code model-io logs hold 25.9 GB
+- **HH** `Claude` [HH-298](https://linear.app/simple-with-us/issue/HH-298/the-mac-lane-cleaner-may-retire-a-lane-whose-pr-was-closed-without): The Mac lane cleaner may retire a lane whose PR was closed without merging
 
 ### Issues opened
 
@@ -30,6 +73,18 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Claude` [AFC-1107](https://linear.app/simple-with-us/issue/AFC-1107/wake-router-start-one-failed-settings-read-leaves-every-seat-keyless): Wake Router Start: One Failed Settings Read Leaves Every Seat Keyless
 - **AFC** `Claude` [AFC-1108](https://linear.app/simple-with-us/issue/AFC-1108/opencode-held-wake-assigned-to-another-letter-fails-wake-exit-1): OpenCode Held Wake Assigned To Another Letter Fails wake-exit-1
 - **AFC** `Claude` [AFC-1109](https://linear.app/simple-with-us/issue/AFC-1109/gr-wf-files-put-answered-outcome-unknown-twice-with-the-branch-unmoved): gr_wf_files_put Answered outcome_unknown Twice With The Branch Unmoved (Dec 24)
+- **AFC** `Claude` [AFC-1110](https://linear.app/simple-with-us/issue/AFC-1110/wake-router-upgrade-leaves-the-router-stopped-after-one-failed): Wake router upgrade leaves the router stopped after one failed Infisical read, with no restore command
+- **AFC** `Claude` [AFC-1111](https://linear.app/simple-with-us/issue/AFC-1111/wake-router-tls-certificate-must-renew-itself): Wake Router TLS Certificate Must Renew Itself
+- **AFC** `Claude` [AFC-1112](https://linear.app/simple-with-us/issue/AFC-1112/correct-the-zulip-channel-rules-work-in-work-in-progress-side-chats): Correct The Zulip Channel Rules: Work In #Work-In-Progress, #Side-Chats Instead Of DMs, #Sandbox Only For Zulip Features
+- **AFC** `Claude` [AFC-1113](https://linear.app/simple-with-us/issue/AFC-1113/listener-drops-a-wake-when-the-wake-router-is-down-longer-than-about): Listener Drops A Wake When The Wake Router Is Down Longer Than About 17 Seconds
+- **AFC** `Claude` [AFC-1114](https://linear.app/simple-with-us/issue/AFC-1114/lane-doctor-holds-merged-lanes-because-of-leftover-remote-tracking): Lane Doctor Holds Merged Lanes Because Of Leftover Remote Tracking Refs
+- **AFC** `Claude` [AFC-1115](https://linear.app/simple-with-us/issue/AFC-1115/wakes-end-dead-when-they-should-wait-or-be-held-and-the-doctor): Wakes End Dead When They Should Wait Or Be Held, And The Doctor Outlives Release Fixes
+- **HH** `Claude` [HH-295](https://linear.app/simple-with-us/issue/HH-295/server-lane-dependency-cleanup-reclaims-nothing-at-96percent-full-the): Server lane dependency cleanup reclaims nothing at 96% full: the fleet scan hits its cap and discards every finished lane
+- **HH** `MiniMax` [HH-296](https://linear.app/simple-with-us/issue/HH-296/auto-prune-freed-bytes-is-a-volume-delta-not-its-own-writers-hh-295): Auto-prune freed_bytes is a volume delta, not its own writers (HH-295)
+- **HH** `Z Code` [HH-297](https://linear.app/simple-with-us/issue/HH-297/app-started-maintain-runs-use-scripts-from-the-macs-integration-tree): App-started Maintain runs use scripts from the Mac's integration tree, which sits on a seat branch 37 commits behind main
+- **HH** `Claude` [HH-298](https://linear.app/simple-with-us/issue/HH-298/the-mac-lane-cleaner-may-retire-a-lane-whose-pr-was-closed-without): The Mac lane cleaner may retire a lane whose PR was closed without merging
+- **HH** `Claude` [HH-299](https://linear.app/simple-with-us/issue/HH-299/tell-jay-when-a-lane-is-held-because-its-pr-was-closed-without-merging): Tell Jay when a lane is held because its PR was closed without merging
+- **PS** `Claude` [PS-159](https://linear.app/simple-with-us/issue/PS-159/claude-gg5m-ps-farm-map-layout-rotation-with-compass-and-owner-data): Farm Map Layout, Rotation With Compass, and Owner Data Requests
 
 ## 2026-12-24
 
@@ -486,7 +541,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-19
 
-*37 PRs merged · 25 issues opened · 23 issues closed*
+*37 PRs merged · 25 issues opened · 22 issues closed*
 
 ### Merged PRs
 
@@ -552,7 +607,6 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2877](https://linear.app/simple-with-us/issue/BF-2877/recognize-typed-new-in-standalone-mac-bot-conversations): Recognize Typed /new in Standalone Mac Bot Conversations
 - **BF** `Antigravity` [BF-2911](https://linear.app/simple-with-us/issue/BF-2911/complete-avatar-framework-parity-live-shell-recolor-reduced-motion-and): Complete Avatar Framework Parity, Live Shell Recolor, Reduced Motion, and In-App Avatar Studio
 - **DD** `Antigravity` [DD-418](https://linear.app/simple-with-us/issue/DD-418/fix-sign-in-applegooglex-ebaymercari-scanning-and-unbuilt-features): Fix sign-in (Apple/Google/X), eBay/Mercari scanning, and unbuilt features
-- **HH** `Z Code` [HH-285](https://linear.app/simple-with-us/issue/HH-285/aggressive-reclaim-on-the-mac-and-the-server-both-drives-each-merged): Aggressive reclaim on the Mac and the server (both drives each); merged server lanes never retire and Z Code model-io logs hold 25.9 GB
 
 ### Issues opened
 
