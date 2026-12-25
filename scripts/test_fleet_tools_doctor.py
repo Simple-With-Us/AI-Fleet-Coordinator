@@ -5290,6 +5290,30 @@ class HoldUntilFixedTests(unittest.TestCase):
         self.assertEqual({r["status"] for r in rows.values()}, {"WARN"})
         self.assertEqual(report.notices, set(rows))
 
+    def test_a_host_whose_sign_in_was_refused_is_named_at_once(self):
+        # AFC-1115:  wakes held for a host's model sign-in name that host, whatever their age.
+        state = self.dir / "cl"
+        (state / "pending").mkdir(parents=True)
+        (state / "wakes.jsonl").write_text("")
+        now = 1_800_000_000
+        service = mock.Mock(BUILDERS={"CLAUDE": None})
+        service.seat_state = lambda seat, env: state
+        held = [
+            {"age_seconds": 60, "reason": "host-sign-in-needed", "host": "mac"},
+            # Over a day old, and still only the sign-in row:  a person does not route it.
+            {"age_seconds": 2 * 86400, "reason": "host-sign-in-needed", "host": "mac"},
+            {"age_seconds": 60, "reason": "host-sign-in-needed", "host": "Not A Host"},
+            {"age_seconds": 60, "reason": "chat-only-in-app"},
+        ]
+        router = mock.Mock(HELD_SIGN_IN="host-sign-in-needed", read_held=lambda path, at: held)
+        report = doctor.Report()
+        with mock.patch.object(doctor, "_wake_tools", return_value=(service, router)):
+            doctor.check_wake_router(report, "server", now)
+        rows = {r["check"]: r for r in report.rows}
+        self.assertEqual(set(rows), {"wakes:CLAUDE:sign-in:mac", "wakes:CLAUDE:sign-in:unknown"})
+        self.assertIn("refused on the mac host", rows["wakes:CLAUDE:sign-in:mac"]["detail"])
+        self.assertEqual(report.notices, set(rows))
+
     def test_receipts_are_read_back_to_the_window_start_past_one_block(self):
         log = self.dir / "wakes.jsonl"
         now = 1_800_000_000
