@@ -489,7 +489,9 @@ def _pid_owns_hub_port(pid: int, port: int) -> bool:
                 timeout=3,
                 check=False,
             )
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, subprocess.TimeoutExpired, RuntimeError):
+            # A probe that cannot run proves nothing.  This one runs inside a chat pick, and the
+            # controlled upgrade's canary lets nothing spawn there:  its guard raises RuntimeError.
             return False
         return result.returncode == 0 and result.stdout.splitlines() == [str(pid).encode()]
     return False
