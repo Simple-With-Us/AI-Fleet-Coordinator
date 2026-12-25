@@ -4149,7 +4149,10 @@ class Router:
     # ---- the workers ------------------------------------------------------------------------
 
     def start(self) -> None:
-        """Replay what a restart left pending, then start the workers."""
+        """Make this seat's state folder, replay what a restart left pending, then start the
+        workers.  The folder is made here, not at the first write:  the guarded upgrade counts a
+        served seat's folder, so a seat that has had no wake yet must still have one (AFC-1096)."""
+        private_dir(self.state)
         self.replay()
         with self._cond:
             if self._stopping:
