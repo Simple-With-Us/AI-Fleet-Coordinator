@@ -12,6 +12,7 @@ Offline by design:  nothing here installs a job or deploys.  The Mac launchd job
 com.jay.operator-linear-token-refresh runs it; the old linear-cache-refresh job is retired.
 """
 
+import http.client
 import json
 import os
 import re
@@ -76,7 +77,8 @@ def default_post(url, data, headers):
             return json.loads(r.read())
     except urllib.error.HTTPError as e:
         raise LinearTokenError("linear refused the request", status=e.code) from None
-    except (urllib.error.URLError, TimeoutError, ValueError):
+    except (OSError, http.client.HTTPException, ValueError):
+        # URLError, a timeout, a reset connection or a server that hung up (RemoteDisconnected).
         raise LinearTokenError("linear request failed") from None
 
 

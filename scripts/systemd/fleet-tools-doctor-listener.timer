@@ -1,0 +1,11 @@
+[Unit]
+Description=Read the Zulip listener every 10 minutes (fleet-tools-doctor-listener.service)
+
+[Timer]
+# AFC-1083 asked for an alarm within about 10 minutes of the listener going down.  A reading that
+# could change soon is taken again (up to three, 45 seconds apart), so a deploy is not posted.
+OnCalendar=*-*-* *:00/10:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

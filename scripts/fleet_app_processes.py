@@ -131,6 +131,7 @@ EXPLICIT_RULES = (
     ("AFC", "systemd", "fleet-rag-nightly.service", True),
     ("AFC", "systemd", "fleet-server-status.service", True),
     ("AFC", "systemd", "fleet-tools-doctor.service", True),
+    ("AFC", "systemd", "fleet-tools-doctor-listener.service", True),
     ("AFC", "systemd", "fleet-vm-status.service", True),
     ("AFC", "systemd", "lane-placement-watch.service", True),
     ("AFC", "systemd", "operator-sheets-drain.service", True),
