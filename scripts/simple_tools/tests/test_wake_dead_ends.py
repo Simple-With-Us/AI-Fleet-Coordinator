@@ -509,20 +509,25 @@ class SignInRefused(Base):
         self.assertEqual([w for _, w in self.delivered], ["w-1"] * 5 + ["w-2"])
 
     def test_a_take_by_another_chat_drops_the_hold_and_goes_there(self) -> None:
+        # Unaddressed, so the assignment rule is the one that picks once a chat takes it:  its
+        # topic names only BB's title, and BB's host refuses the sign-in.
         self.results = [self.refused()]
-        router = self.router()
-        router.accept(self.wake(letter="AA"))
+        router = self.router(held_take_enabled=True)
+        router.accept(self.wake(topic="Live work"))
         self.drain(router)
-        topic = WR._topic_key(self.saved()["wake"]["topic"])
-        router._assign_held(topic, SID_A)  # a person's post:  no change
-        self.assertEqual(self.saved()["held_reason"], WR.HELD_SIGN_IN)
-        router._assign_held(topic, SID_C, by_person=False)  # what `take_held` assigns through
         saved = self.saved()
-        self.assertIsNone(saved["pick"])
+        self.assertEqual((saved["held_reason"], WR._session_of(saved)), (WR.HELD_SIGN_IN, SID_B))
+        topic = WR._topic_key("Live work")
+        router._assign_held(topic, SID_A)  # a person's post in the topic:  the hold stays
+        self.assertEqual(self.saved()["held_reason"], WR.HELD_SIGN_IN)
+        self.assertEqual(router.take_held("w-1", SID_C), {"taken": True, "also": 0})
+        saved = self.saved()
         self.assertEqual(saved["assigned_session"], SID_C)
         for mark in ("held_reason", "sign_in_host", "sign_in_refusals"):
             self.assertNotIn(mark, saved)
-        self.assertEqual(WR.read_held(self.state, self.clock.now)[0].get("reason"), None)
+        self.drain(router)
+        self.assertEqual(self.delivered[-1], (SID_C, "w-1"))
+        self.assertEqual(self.done()["status"], "delivered")
 
     def test_once_signed_in_the_probe_delivers_and_the_chats_later_tags_follow(self) -> None:
         self.results = [self.refused()]
