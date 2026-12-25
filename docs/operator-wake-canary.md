@@ -24,6 +24,26 @@ Before it writes anything, it checks:  that lingering is on for `jay`;  that no 
 
 Every `systemctl --user` call carries `XDG_RUNTIME_DIR` (the caller's, else `/run/user/<uid>`), so it reaches the user manager.  `--start` is refused while delivery is armed, or while the installer cannot confirm it is off.  It starts a stopped unit and restarts one running stale code (a new release, a changed unit or a pending daemon reload).  Before it does, it reads the running process.  A process that is not this installer's own release entry point, another seat's qualification launcher or a release this installer did not create for instance, is named and refused, because a restart would replace that program and the armed work it holds;  `--replace-running-program` is the only way to go ahead, and the controlled upgrade checks the same custody itself.
 
+## Controlled Upgrade And Recovery
+
+`bash scripts/simple_tools/server/install-wake-router.sh --controlled-upgrade --start` replaces the running router.  It runs the new release through a canary that delivers nothing, stops the front and then the router, checks the wake custody on disk, installs the release, starts it quiesced and activates it only when its health matches the canary's.  A failed upgrade exits nonzero and says what became of the old service (AFC-1107):
+
+| Where it failed | What happens |
+|---|---|
+| Before any stop | Nothing is changed, and both units keep running. |
+| After a stop, but before the stopped custody was verified | Nothing is started.  A person recovers. |
+| After the verified stop, before activation was requested, with custody unchanged | The installer puts the old units and the `current` link back, starts the old router and then the front, and reports `old service: running again and healthy`. |
+| After the verified stop, before activation, but custody changed or a unit would not stop | Nothing is started.  A person recovers. |
+| After activation was requested | Never rolled back.  A person decides from the preserved custody. |
+
+A restore that cannot finish says why, after `old service: not started again` or, once the old router was started, `old service: started, but not verified healthy`, which also says whether the TLS front was started.  An old router that started but does not answer healthy within two minutes is left running.  While it answers unhealthy it is reloaded every 15 seconds, so it reads its settings again even when the new release's failed read left the marker that skips a read.  The front starts only behind a router proven to be the old release:  as soon as that router answers with no seat missing its routine key, and otherwise when the wait ends, however it ends (two minutes, Ctrl-C or an error).  It is not left stopped, because nothing but a person would start it again.
+
+The failure is reported before the restore begins.  From the moment a failure after a stop is being handled, the installer ignores SIGHUP and SIGTERM until it has said the outcome, so a dropped ssh session does not cut the restore short.  An installer that is killed before that, or with SIGKILL, restores nothing.
+
+To recover by hand, first read `stopped-census.json` and `recovery-census.json`, where they exist, in the newest `~/.local/share/afc-wake-router/upgrade-custody-*/`, and settle any delivery they leave in doubt.  Then point `current` back at the `release` named in that folder's `custody.json`, copy its two unit files into `~/.config/systemd/user/`, run `systemctl --user daemon-reload`, and start the router and then the front.
+
+The router itself tries a failed startup read of `/wake-router` again before it serves without its routine key:  it waits 1, 3 and 6 seconds before further reads and starts none that would pass 14 seconds.  A grant refused when the token is verified, or an expired token, is not retried at startup.  While no read has worked, it then reads again every 30 seconds instead of at its refresh interval.  The installer's own check of the staged token ignores the marker a failing router leaves, so a replacement token can be installed while the old one is still failing.  A failed read's reason carries the HTTP status where there is one, such as `scoped-read-failed-http-429`;  `-http-0` means no usable HTTP answer came back.
+
 ## The Tailnet Certificate And Its Renewal
 
 The front serves the server's tailnet certificate (the current one expires **Jan 21, 2027 at 9:05pm**).  It caps itself at 32 connections at once and refuses TLS older than 1.2.  `tailscale cert` refuses the `jay` account ("Access denied: cert access denied", December 24, 2026), and `tailscale set --operator=jay` would give `jay` the whole tailnet client, so one narrow **root** timer renews it (AFC-1111).  This is the one deliberate exception to "everything runs as `jay`":

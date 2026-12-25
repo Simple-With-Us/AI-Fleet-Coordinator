@@ -19,6 +19,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -88,6 +89,10 @@ def resolve(name):
 
 def folder_status(path):
     return {"fetch": _STATUS.get("fetch", "not-attempted")}
+
+
+def refresh():
+    _STATUS.clear()
 '''
 REGISTRY_STUB = '''
 class Spec:
@@ -716,6 +721,43 @@ class InstallerTest(unittest.TestCase):
             self.assertIn("Run it on the server" if script == INSTALL else "--seat SEAT", out)
             self.assertNotIn("set -euo", out)
             self.assertNotIn("import ", out)
+
+
+class KnobCheckMarker(unittest.TestCase):
+    """AFC-1107:  a router whose reads fail rewrites the /wake-router failure marker every 30 s, and it lasts a
+    minute.  The installer's check of the staged token is a deliberate read, so it must not be skipped for it."""
+
+    def test_the_check_reads_past_the_marker_a_failing_router_keeps_fresh(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        # The installer's own child program over the real fleet_knobs, in a temporary home, with the one
+        # network read faked and the marker already there.
+        values = {"WAKE_ROUTER_DELIVERY_ENABLED": "false", "WAKE_ROUTER_KEY": FAKE_KEY,
+                  "WAKE_ROUTER_MAC_SSH": "mac-wake"}
+        prelude = (
+            "import sys\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "from fleet_knobs import lkg, source\n"
+            "source._load_helper = lambda: None  # no real read can be made\n"
+            "source.fetch_named = lambda names, **kwargs: %r\n"
+            "lkg.record_failure('scoped-read-failed-refused-http-401', folder='/wake-router')\n" % values
+        )
+
+        class Host:
+            def run(self, argv, stdin=None):
+                argv = [*argv[:3], prelude + argv[3], *argv[4:]]
+                done = subprocess.run(
+                    argv, input=stdin, capture_output=True, text=True, timeout=60,
+                    env={"HOME": temporary.name, "PATH": os.environ.get("PATH", "/usr/bin:/bin")},
+                )
+                return done.returncode, done.stdout, done.stderr
+
+        ns = program(INSTALL)
+        plan = ns["Plan"](False)
+        with contextlib.redirect_stdout(io.StringIO()):
+            report = ns["check_knobs"](Host(), sys.executable, SERVER.parents[1], FAKE_TOKEN, plan, True)
+        self.assertEqual(plan.refusals, [])
+        self.assertEqual((report["fetch"], report["armed"]), ("ok", False))
 
 
 class InstallerRulesTest(unittest.TestCase):
