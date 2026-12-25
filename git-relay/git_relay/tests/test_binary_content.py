@@ -91,20 +91,21 @@ class DownloadClient(unittest.TestCase):
             self.assertEqual(len(seen), 1, loc)
 
     def test_an_unsatisfiable_range_has_its_own_error(self):
-        seen = []
+        for headers, total in ((hdrs(Content_Range="bytes */10"), 10), (hdrs(), None)):
+            seen = []
 
-        def opener(req, timeout):
-            seen.append(req)
-            if len(seen) == 1:
-                loc = "https://objects.githubusercontent.com/x"
-                raise urllib.error.HTTPError(req.full_url, 302, "Found", hdrs(Location=loc), None)
-            raise urllib.error.HTTPError(req.full_url, 416, "Range Not Satisfiable", hdrs(), None)
+            def opener(req, timeout, seen=seen, headers=headers):
+                seen.append(req)
+                if len(seen) == 1:
+                    loc = hdrs(Location="https://objects.githubusercontent.com/x")
+                    raise urllib.error.HTTPError(req.full_url, 302, "Found", loc, None)
+                raise urllib.error.HTTPError(req.full_url, 416, "Range", headers, None)
 
-        with self.assertRaises(RangeNotSatisfiable) as cm:
-            GitHubClient("t", opener=opener).download_chunk(
-                "/repos/o/r/actions/jobs/1/logs", "own", 10, 5
-            )
-        self.assertEqual(cm.exception.status, 416)
+            with self.assertRaises(RangeNotSatisfiable) as cm:
+                GitHubClient("t", opener=opener).download_chunk(
+                    "/repos/o/r/actions/jobs/1/logs", "own", 10, 5
+                )
+            self.assertEqual((cm.exception.status, cm.exception.total), (416, total))
 
     def test_non_redirect_and_errors(self):
         c = GitHubClient("t", opener=lambda req, timeout: Resp(200, b"{}"))
@@ -293,14 +294,20 @@ class VerbTests(unittest.TestCase):
 
     def test_job_log_reads_that_start_at_the_end_are_empty_pages(self):
         # The download host answers 416 for a range that starts at the end (AFC-1105).
-        end = RangeNotSatisfiable(416, "download refused")
+        end = RangeNotSatisfiable("bytes */2")
         done = {"status": "completed", "conclusion": "success"}
         # The confirming read of a finished job starts exactly there.
         c = SeqDL(done, chunks=[(b"ab", 2), end])
         out = handle("wf_job_log", c).run("wf_job_log", {"repo": REPO, "job_id": 4})
         self.assertEqual(
-            (out["content"], out["next_offset"], out["complete"], out["job_conclusion"]),
-            ("ab", 2, True, "success"),
+            (
+                out["content"],
+                out["next_offset"],
+                out["total"],
+                out["complete"],
+                out["job_conclusion"],
+            ),
+            ("ab", 2, 2, True, "success"),
         )
         # So does a poll of a running job with nothing new.
         running = {"status": "in_progress", "conclusion": None}
@@ -308,13 +315,18 @@ class VerbTests(unittest.TestCase):
             "wf_job_log", {"repo": REPO, "job_id": 4, "offset": 2}
         )
         self.assertEqual(
-            (out["content"], out["next_offset"], out["complete"], out["job_status"]),
-            ("", 2, False, "in_progress"),
+            (out["content"], out["next_offset"], out["total"], out["complete"], out["job_status"]),
+            ("", 2, 2, False, "in_progress"),
         )
-        # At offset zero nothing was read, so the refusal stands.
-        with self.assertRaises(RelayGitHubError):
-            handle("wf_job_log", SeqDL(done, chunks=[end])).run(
+        # An empty log refuses even the first read, and is an empty page, sized or not.
+        for stated, total in (("bytes */0", 0), (None, None)):
+            empty = RangeNotSatisfiable(stated)
+            out = handle("wf_job_log", SeqDL(done, chunks=[empty, empty])).run(
                 "wf_job_log", {"repo": REPO, "job_id": 4}
+            )
+            self.assertEqual(
+                (out["content"], out["next_offset"], out["total"], out["complete"]),
+                ("", 0, total, True),
             )
 
     def test_job_log_short_page_costs_no_job_read(self):
