@@ -157,12 +157,13 @@ _COMPACT_INTRO_RE = re.compile(
     r"(?P<thread>\s*:\s*[A-Za-z0-9]+(?:[.-]\d+[.-][MSCA]))?"
     r"(?:\s+[📁📂]|\s*(?=\u2192|->))(?P<after>[^\]]*)\]"
 )
-# A header that names one chat and nothing else (`[CLAUDE: XY.3.S]`).  A Zulip header needs no folder
+# A header that names one chat and lists no usable folder (`[CLAUDE: XY.3.S]`, or a folder list the compact
+# intro refuses, such as an empty one).  A Zulip header needs no folder
 # list, so this names its chat as surely as a compact intro does.  The full token is required.
 _LETTER_ONLY_HEADER_RE = re.compile(
     r"^(?P<marker>(?:👀|:eyes:)\s*)?"
     r"\[(?P<seat>[A-Z0-9][A-Z0-9_-]*)"
-    r"(?P<thread>\s*:\s*[A-Z]{2}[.-]\d+[.-][MSCA])\s*\]"
+    r"(?P<thread>\s*:\s*[A-Z]{2}[.-]\d+[.-][MSCA])(?:\s*[📁📂][^\]]*)?\s*\]"
 )
 _FOLDER_TOKEN_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 _SESSION_TAG_ENDS = ("]", "\u2192", "->", " ", ":", "\t", "\u200a")
@@ -273,7 +274,7 @@ def header_letter(thread: str) -> str:
 
 def leading_chat_header(content: str) -> dict[str, Any] | None:
     """`marker`, `seat` and `thread` of the header `content` opens with when it can name a chat:  a
-    compact intro, or a letter-only header.  Only the reads that ask which chat wrote a post use this;
+    compact intro, or a header naming a full letter token.  Only the reads that ask which chat wrote a post use this;
     `parse_leading_compact_intro` keeps its own meaning, because the CLI rebuilds an intro from it."""
     intro = parse_leading_compact_intro(content)
     if intro:

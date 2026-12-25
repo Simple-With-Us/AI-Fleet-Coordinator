@@ -245,6 +245,9 @@ NEVER_RAN = frozenset(
         WR.HANDLER_MISSING,
     }
 )
+# Of those, the refusals that say the picked chat can never take a wake (wake_service, TARGET_INELIGIBLE):  an
+# unaddressed wake picks another chat, and a wake addressed to this one stays final.
+TARGET_INELIGIBLE = frozenset({"cloud-session-archived"})
 # All that a `wake-deliver` from before the envelope can say to one, before it has done anything.
 OLD_MAC_REFUSAL = asdict(WR.Delivery("refused", code=BAD_REQUEST))
 LETTER_RE = re.compile(r"[A-Z]{1,2}")

@@ -1122,6 +1122,12 @@ class OwnCrossChatTests(unittest.TestCase):
         # The compact-intro parser is unchanged:  the CLI rebuilds headers from it.
         self.assertIsNone(R.parse_leading_compact_intro("[CLAUDE: XY.1.S] hi"))
 
+    def test_a_folder_list_no_intro_accepts_does_not_hide_the_chat(self) -> None:
+        for header in ("[CLAUDE: XY.1.S \U0001F4C1]", "[CLAUDE: XY.1.S \U0001F4C2 FLEET]"):
+            with self.subTest(header=header):
+                self.assertIsNone(R.parse_leading_compact_intro(header + " hi"))
+                self.assertEqual(R.leading_chat_header(header + " hi")["thread"], ": XY.1.S")
+
     def test_the_topic_ledger_records_the_chat_behind_a_letter_only_header(self) -> None:
         post = R.topic_post(msg(10, "[CLAUDE: XY.3.S] claiming this"), seat="CLAUDE")
         self.assertEqual((post.letter, post.generation), ("XY", 3))
