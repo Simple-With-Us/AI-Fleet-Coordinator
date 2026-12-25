@@ -496,21 +496,14 @@ class AddedSeats(unittest.TestCase):
         candidate = {**self.running, "MC": spool}
         self.assertEqual(added_seats(self.running, candidate, self.env), {"MC"})
 
-    def test_a_new_folder_and_its_missing_parents_are_private(self):
-        from simple_tools.router_upgrade import make_private_folder
-
-        folder = self.state / "fresh" / "cursor"
-        make_private_folder(folder, "CURSOR")
-        make_private_folder(folder, "CURSOR")  # one that is already there is left alone
-        for path in (folder, folder.parent):
-            self.assertEqual(path.stat().st_mode & 0o777, 0o700)
-
-    def test_a_link_planted_after_the_preflight_is_not_followed(self):
-        from simple_tools.router_upgrade import make_private_folder
-
-        (self.state / "planted").symlink_to(self.root / "zc", target_is_directory=True)
-        with self.assertRaisesRegex(UpgradeRefused, "not a plain folder"):
-            make_private_folder(self.state / "planted", "CURSOR")
+    def test_a_file_or_broken_link_above_a_new_folder_is_refused(self):
+        (self.root / "afile").write_text("x")
+        (self.root / "broken").symlink_to(self.root / "nowhere", target_is_directory=True)
+        for parent in ("afile", "broken"):
+            with self.subTest(parent=parent), self.assertRaisesRegex(
+                UpgradeRefused, "not a plain folder"
+            ):
+                self.added(self.root / parent / "cursor")
 
     def test_two_new_seats_may_not_share_a_folder(self):
         shared = self.root / "shared"
@@ -546,7 +539,7 @@ class AddedSeats(unittest.TestCase):
 
 
 class Orchestration(unittest.TestCase):
-    def run_flow(self, failure=None, *, add_seat=False, move_seat=False):
+    def run_flow(self, failure=None, *, add_seat=False, move_seat=False, swap_parent=None):
         from unittest import mock
 
         from simple_tools import router_upgrade as U
@@ -686,7 +679,17 @@ class Orchestration(unittest.TestCase):
                     any(isinstance(x, tuple) and x[0] == "stop" for x in events)
                 )
                 self.assertEqual(upgrade.new_seats, {"CURSOR"} if add_seat else set())
-                self.assertFalse(new_state.exists())  # the preflight changes nothing
+                if swap_parent in ("before-stop", "before-start"):
+                    elsewhere = root / "elsewhere"
+                    elsewhere.mkdir()
+                if swap_parent == "before-stop":
+                    new_state.parent.symlink_to(elsewhere, target_is_directory=True)
+                    with self.assertRaisesRegex(UpgradeRefused, "new seat state location"):
+                        upgrade.quiesce()
+                    self.assertFalse(
+                        any(isinstance(x, tuple) and x[0] == "stop" for x in events)
+                    )
+                    return
                 upgrade.quiesce()
                 custody = json.loads((upgrade.snapshot / "custody.json").read_text())
                 self.assertEqual(custody["states"], candidate_seats)
@@ -703,6 +706,13 @@ class Orchestration(unittest.TestCase):
                     + " wake-router serve --port 8794\n"
                 )
                 host.promotion = True
+                if swap_parent == "before-start":
+                    new_state.parent.symlink_to(elsewhere, target_is_directory=True)
+                    with self.assertRaisesRegex(UpgradeRefused, "new seat state location"):
+                        upgrade.promote()
+                    self.assertNotIn(("start", routerunit), events)
+                    self.assertFalse((elsewhere / "cursor").exists())
+                    return
                 if failure:
                     with self.assertRaises(UpgradeRefused):
                         upgrade.promote()
@@ -725,8 +735,7 @@ class Orchestration(unittest.TestCase):
                     return
                 upgrade.promote()
                 if add_seat:
-                    self.assertTrue(new_state.is_dir())
-                    self.assertEqual(new_state.stat().st_mode & 0o777, 0o700)
+                    self.assertFalse(new_state.exists())  # the router makes it when it writes
                 self.assertNotIn("--start-quiesced", (units / routerunit).read_text())
                 self.assertLess(
                     events.index(("stop", frontunit)),
@@ -760,8 +769,14 @@ class Orchestration(unittest.TestCase):
     ):
         self.run_flow()
 
-    def test_an_added_seat_passes_preflight_and_gets_a_private_folder(self):
+    def test_an_added_seat_passes_preflight_and_promotes(self):
         self.run_flow(add_seat=True)
+
+    def test_a_parent_swapped_after_the_preflight_is_refused_before_any_stop(self):
+        self.run_flow(add_seat=True, swap_parent="before-stop")
+
+    def test_a_parent_swapped_during_the_outage_is_refused_before_the_start(self):
+        self.run_flow(add_seat=True, swap_parent="before-start")
 
     def test_an_added_seat_survives_a_recovered_start_failure(self):
         self.run_flow("router-start", add_seat=True)

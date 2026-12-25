@@ -954,98 +954,32 @@ class ReviewAlertTests(Base):
         self.assertIn("review-bridge-removed", zcode_wake.NEVER_RAN)
 
 
-class RuntimePresenceBusyTests(Base):
-    """ZCode 4.2.1 keeps `task_status = 'completed'` while a turn runs; check live presence/process."""
+class OpenChatIsNotBusyTests(Base):
+    """Only the tasks index says a chat is busy.  Whether a wake should wait for a running turn or run beside
+    it is an open owner ruling (AFC-1096), and a presence row says only that the app holds the chat open."""
 
-    def _deliver_one(self):
-        wake = WR.Wake(
-            wake_id="w-pres-1",
-            seat="ZC",
-            message_id=42,
-            channel="Work-In-Progress",
-            topic="t",
-            zulip_link="https://zulip.example/#narrow/near/42",
-            sender="Claude",
-            dm=False,
-            letter="BB",
-            picked="letter",
-            reason="letter",
-            link_note=WR.LINK_NOTES["letter"],
+    def test_a_chat_the_app_holds_open_is_woken(self):
+        con = sqlite3.connect(zcode_wake.cli_db_path(self.env))
+        con.execute(
+            "CREATE TABLE session_runtime_presence "
+            "(session_id TEXT NOT NULL, owner_id TEXT NOT NULL, process_id INTEGER NOT NULL)"
         )
-        return zcode_wake.deliver_local(
+        con.execute(
+            "INSERT INTO session_runtime_presence VALUES (?, ?, ?)",
+            (SID, "open:owner", 1),
+        )
+        con.commit()
+        con.close()
+        wake = WR.Wake(wake_id="w-open-1", seat="ZC", message_id=42, letter="BB")
+        delivery = zcode_wake.deliver_local(
             self.env,
             {"workspace": str(self.workspace), "local_host": "server"},
             SID,
             wake,
             runner=self._runner(),
         )
-
-    def test_completed_task_with_live_presence_pid_is_busy(self):
-        con = sqlite3.connect(zcode_wake.cli_db_path(self.env))
-        con.execute(
-            "CREATE TABLE IF NOT EXISTS session_runtime_presence "
-            "(session_id TEXT NOT NULL, owner_id TEXT NOT NULL, process_id INTEGER NOT NULL, "
-            "PRIMARY KEY(session_id, owner_id))"
-        )
-        con.execute(
-            "INSERT INTO session_runtime_presence (session_id, owner_id, process_id) VALUES (?, ?, ?)",
-            (SID, "999999:owner", 999999),
-        )
-        con.commit()
-        con.close()
-        with patch.object(zcode_wake, "_pid_is_live_zcode", side_effect=lambda pid: pid == 999999):
-            delivery = self._deliver_one()
-        self.assertEqual((delivery.outcome, delivery.code), ("busy", "session-busy"))
-        self.assertEqual(self.calls, [])
-
-    def test_completed_task_with_stale_presence_pid_delivers(self):
-        con = sqlite3.connect(zcode_wake.cli_db_path(self.env))
-        con.execute(
-            "CREATE TABLE IF NOT EXISTS session_runtime_presence "
-            "(session_id TEXT NOT NULL, owner_id TEXT NOT NULL, process_id INTEGER NOT NULL, "
-            "PRIMARY KEY(session_id, owner_id))"
-        )
-        con.execute(
-            "INSERT INTO session_runtime_presence (session_id, owner_id, process_id) VALUES (?, ?, ?)",
-            (SID, "888888:owner", 888888),
-        )
-        con.commit()
-        con.close()
-        with (
-            patch.object(zcode_wake, "_pid_is_live_zcode", return_value=False),
-            patch.object(zcode_wake, "_resume_process_active", return_value=False),
-        ):
-            delivery = self._deliver_one()
         self.assertEqual(delivery.outcome, "sent")
         self.assertEqual(len(self.calls), 1)
-
-    def test_pid_live_when_proc_root_missing(self):
-        # macOS has no procfs: a PID `os.kill` proved live stays active, so
-        # the busy-turn guard does not go inert on the Mac.
-        class FakePath:
-            def __init__(self, *args: object) -> None:
-                pass
-
-            def is_dir(self) -> bool:
-                return False
-
-            def __truediv__(self, _other: object) -> "FakePath":
-                return self
-
-        with (
-            patch.object(zcode_wake.os, "kill", return_value=None),
-            patch.object(zcode_wake, "Path", FakePath),
-        ):
-            self.assertTrue(zcode_wake._pid_is_live_zcode(424242))
-
-    def test_active_resume_process_is_busy(self):
-        with (
-            patch.object(zcode_wake, "_presence_active", return_value=False),
-            patch.object(zcode_wake, "_resume_process_active", return_value=True),
-        ):
-            delivery = self._deliver_one()
-        self.assertEqual((delivery.outcome, delivery.code), ("busy", "session-busy"))
-        self.assertEqual(self.calls, [])
 
 
 if __name__ == "__main__":

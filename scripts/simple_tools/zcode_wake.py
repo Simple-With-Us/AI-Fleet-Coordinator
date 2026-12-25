@@ -485,100 +485,6 @@ def _tasks_row(
     return "ok", {"task_id": row[0], "task_status": row[1]}
 
 
-def _pid_is_live_zcode(pid: int) -> bool:
-    """True when `pid` is a live (non-zombie) ZCode process on this host."""
-    if type(pid) is not int or pid <= 0 or pid == os.getpid():
-        return False
-    try:
-        os.kill(pid, 0)
-    except OSError:
-        return False
-    proc_root = Path("/proc")
-    if not proc_root.is_dir():
-        # No procfs on this host at all (macOS):  `os.kill(pid, 0)` above
-        # already proved the PID is live, and there is no /proc entry whose
-        # absence could prove it gone, so keep the presence row's PID active.
-        # The busy-turn guard must not go inert on the Mac last mile.
-        return True
-    proc = proc_root / str(pid)
-    if not proc.is_dir():
-        # Procfs exists but this PID has no entry:  the process is gone.
-        return False
-    try:
-        stat_text = (proc / "stat").read_text(encoding="utf-8", errors="replace")
-        rparen = stat_text.rfind(")")
-        if rparen != -1 and stat_text[rparen + 2 : rparen + 3] in ("Z", "X", "x"):
-            return False
-    except OSError:
-        return False
-    try:
-        cmdline = (proc / "cmdline").read_bytes().replace(b"\x00", b" ").decode("utf-8", "replace")
-    except OSError:
-        return False
-    low = cmdline.lower()
-    return "zcode" in low or "server-cli" in low
-
-
-def _presence_active(env: Mapping[str, str], session_id: str) -> bool:
-    """True when ZCode 4.2.1's `session_runtime_presence` records a live process for `session_id`."""
-    db = cli_db_path(env)
-    if not db.is_file():
-        return False
-    try:
-        conn = sqlite3.connect(
-            "file:" + urllib.parse.quote(str(db)) + "?mode=ro", uri=True, timeout=2.0
-        )
-    except (OSError, sqlite3.Error):
-        return False
-    try:
-        rows = conn.execute(
-            "SELECT process_id FROM session_runtime_presence WHERE session_id = ?",
-            (session_id,),
-        ).fetchall()
-    except sqlite3.Error:
-        return False
-    finally:
-        conn.close()
-    return any(_pid_is_live_zcode(r[0]) for r in rows if r and type(r[0]) is int)
-
-
-def _resume_process_active(session_id: str) -> bool:
-    """True when another live `server-cli.js --resume <session_id>` process is running."""
-    proc_root = Path("/proc")
-    if not proc_root.is_dir():
-        return False
-    me = os.getpid()
-    try:
-        entries = list(proc_root.iterdir())
-    except OSError:
-        return False
-    for entry in entries:
-        if not entry.name.isdigit():
-            continue
-        pid = int(entry.name)
-        if pid == me:
-            continue
-        try:
-            stat_text = (entry / "stat").read_text(encoding="utf-8", errors="replace")
-            rparen = stat_text.rfind(")")
-            if rparen != -1 and stat_text[rparen + 2 : rparen + 3] in ("Z", "X", "x"):
-                continue
-            parts = (entry / "cmdline").read_bytes().decode("utf-8", "replace").split("\x00")
-        except OSError:
-            continue
-        if not any("server-cli" in part for part in parts):
-            continue
-        for i, part in enumerate(parts[:-1]):
-            if part == "--resume" and parts[i + 1] == session_id:
-                return True
-    return False
-
-
-def _session_process_active(env: Mapping[str, str], session_id: str) -> bool:
-    """ZCode 4.2.1 keeps `task_status = 'completed'` while a turn runs; check live presence/process."""
-    return _presence_active(env, session_id) or _resume_process_active(session_id)
-
-
 def _session_binding(env: Mapping[str, str], session_id: str) -> tuple[str, dict[str, Any] | None]:
     """(`ok`|`missing`|`error`, row) for one session from zcode's own session store.
 
@@ -967,9 +873,7 @@ def _deliver_prompt(
                 return WR.Delivery("failed", "resume", code="store-tasks-index")
             if status == "missing":
                 return WR.Delivery("refused", "resume", code="session-not-found")
-            if (row.get("task_status") or "") == "running" or _session_process_active(
-                env, session_id
-            ):
+            if (row.get("task_status") or "") == "running":
                 return WR.Delivery("busy", "resume", code="session-busy")
             # The binding comes from the session's own store row:  the exact session id and
             # the directory that session reports, compared with the requested session and the

@@ -378,10 +378,13 @@ def added_seats(running, candidate, env):
 
     Every seat the running release serves keeps its exact state folder:  a moved or removed one
     would strand or replay the wakes it holds.  A seat the candidate adds must name a folder that
-    is absolute and written plainly, is not a link or a file, sits inside the service's home, and
-    is clear of every other folder the router writes:  each other seat's queue, the state root
-    itself, the held takes folder and Muse Code's native spool.  Clear means not the same folder,
-    not inside it and not around it, judged after links resolve.
+    is absolute and written plainly, is not a link or a file, has no file or broken link above it,
+    sits inside the service's home, and is clear of every other folder the router writes:  each
+    other seat's queue, the state root itself, the held takes folder and Muse Code's native spool.
+    Clear means not the same folder, not inside it and not around it, judged after links resolve.
+
+    Nothing is created here or later by the upgrade:  the router makes its own private folders when
+    it first writes (`wake_router.private_dir`).
     """
     from simple_tools import wake_pending
     from simple_tools.wake_router import HELD_TAKES_FOLDER
@@ -412,7 +415,9 @@ def added_seats(running, candidate, env):
         if (
             os.path.normpath(raw) != raw
             or folder.is_symlink()
-            or (folder.exists() and not folder.is_dir())
+            or any(
+                os.path.lexists(path) and not path.is_dir() for path in (folder, *folder.parents)
+            )
         ):
             raise UpgradeRefused(f"new seat state location is not a plain folder ({seat})")
         real = Path(os.path.realpath(raw))
@@ -431,16 +436,6 @@ def added_seats(running, candidate, env):
         ):
             raise UpgradeRefused(f"new seat state location overlaps another router folder ({seat})")
     return added
-
-
-def make_private_folder(folder, seat):
-    """Create a new seat's folder, and any missing parent, for the owner alone.  A link in its
-    place, planted since the preflight judged it, is refused rather than followed."""
-    missing = [path for path in (folder, *folder.parents) if not os.path.lexists(path)]
-    for path in reversed(missing):
-        path.mkdir(mode=0o700, exist_ok=True)
-    if folder.is_symlink() or not folder.is_dir():
-        raise UpgradeRefused(f"new seat state location is not a plain folder ({seat})")
 
 
 def health(port):
@@ -547,7 +542,8 @@ class ControlledUpgrade:
                 raise UpgradeRefused("seat state locator failed")
             mappings.append(json.loads(output))
         self.new_seats = added_seats(mappings[0], mappings[1], env)
-        self.roots = mappings[1]
+        self.running_roots, self.roots = mappings
+        self.places = self._new_seat_places()
         if "MC" in self.roots:
             from simple_tools import wake_pending
 
@@ -619,6 +615,7 @@ class ControlledUpgrade:
             0o600,
         )
         self.verify_old()
+        self.verify_new_seats()
         compare(self.before, self._census())
         self.stop_attempted = True
         stopped(self.host, self.front, self.proc_root)
@@ -642,6 +639,18 @@ class ControlledUpgrade:
             raise UpgradeRefused("installed release changed")
         if any((self.unit_dir / name).read_bytes() != data for name, data in self.units.items()):
             raise UpgradeRefused("installed unit changed")
+
+    def _new_seat_places(self):
+        return {seat: os.path.realpath(self.roots[seat]) for seat in self.new_seats}
+
+    def verify_new_seats(self):
+        """Each seat the candidate adds still names the folder the preflight judged, judged again:
+        a parent swapped for a link since then moves where the router would write."""
+        if not self.new_seats:
+            return
+        added_seats(self.running_roots, self.roots, self.env)
+        if self._new_seat_places() != self.places:
+            raise UpgradeRefused("new seat state location changed since the preflight")
 
     def recover_stopped(self):
         # No automatic replay or rollback once delivery custody is in doubt.
@@ -687,10 +696,7 @@ class ControlledUpgrade:
         current_scripts = self.base / os.readlink(self.base / "current") / "scripts"
         if tree_manifest(current_scripts) != self.candidate_manifest:
             raise UpgradeRefused("installed candidate differs from qualified bytes")
-        # A seat the candidate adds gets its folder now, private like the folders the router makes
-        # inside it.  An empty folder reads the same to the census as an absent one.
-        for seat in sorted(self.new_seats):
-            make_private_folder(Path(self.roots[seat]), seat)
+        self.verify_new_seats()
         unit = self.unit_dir / self.router
         text = unit.read_text()
         if text.count(" wake-router serve ") != 1:
