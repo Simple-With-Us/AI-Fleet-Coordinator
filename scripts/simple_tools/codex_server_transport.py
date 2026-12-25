@@ -27,6 +27,8 @@ STATUS_TTL = 5.0
 STATUS_MAX_ENTRIES = 512
 #: The whole daemon conversation, connect and answer together.
 DEADLINE = 5.0
+#: Loading a closed thread reads its rollout from disk, so it gets longer than a status read.
+RESUME_DEADLINE = 30.0
 #: The status the daemon reports for a thread no live owner holds.
 NOT_LOADED = "notLoaded"
 
@@ -208,4 +210,47 @@ class CodexServerChatTransport(CT.CodexChatTransport):
         thread_id = thread.get("id") if isinstance(thread, Mapping) else None
         if not isinstance(thread_id, str) or not thread_id:
             return False
-        return self.status.loaded(thread_id, fresh=fresh)
+        if self.status.loaded(thread_id, fresh=fresh):
+            return True
+        # Only the daemon's own word that no one holds the thread lets the router load it;  no
+        # answer at all ("") proves nothing, so it never starts a resume.
+        if self.status.status(thread_id) != NOT_LOADED:
+            return False
+        return self._resume(thread)
+
+    def _resume(self, thread: Mapping[str, Any]) -> bool:
+        """Load a thread no one holds into the daemon, so a wake that names it can reach it.
+
+        A chat the owner closed is `notLoaded` in the daemon, and a queued wake for it waited
+        until he opened it again, so naming an idle chat's letter did not wake it (AFC-1115;
+        owner, December 24, 2026:  "Naming an idle chat that was marked closed should wake that
+        chat").  `thread/resume` loads it from its own rollout with its own saved settings, as
+        the owner's client does when he opens it, and starts no turn;  a loaded thread stays
+        loaded after this conversation closes, and the daemon runs the wake it is then queued
+        by itself.  The daemon's live record must still be the same thread (id, cwd, rollout)
+        and writable, or nothing is loaded.
+        """
+        sid = thread["id"]
+        try:
+            opener = self.status.opener or PLC.open_rpc
+            with opener(self.env, time.monotonic() + RESUME_DEADLINE, daemon=True) as rpc:
+                live = rpc.call("thread/read", {"threadId": sid, "includeTurns": False}).get(
+                    "thread"
+                )
+                if not isinstance(live, Mapping) or any(
+                    live.get(key) != thread.get(key) for key in ("id", "cwd", "path")
+                ):
+                    return False
+                if live.get("archived") or live.get("readOnly"):
+                    return False
+                status = live.get("status")
+                if not isinstance(status, Mapping) or status.get("type") != NOT_LOADED:
+                    # Someone else loaded it meanwhile:  the fresh probe below says so.
+                    return self.status.loaded(sid, fresh=True)
+                resumed = rpc.call("thread/resume", {"threadId": sid, "excludeTurns": True})
+                again = resumed.get("thread") if isinstance(resumed, Mapping) else None
+                if not isinstance(again, Mapping) or again.get("id") != sid:
+                    return False
+        except (PLC.RpcError, OSError, ValueError):
+            return False
+        return self.status.loaded(sid, fresh=True)

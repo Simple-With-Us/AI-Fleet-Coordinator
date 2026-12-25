@@ -178,6 +178,81 @@ class ServerTransportTests(unittest.TestCase):
         self.assertFalse(transport._prerequisites())
 
 
+class ResumeTheClosedThreadTests(unittest.TestCase):
+    """A chat the owner closed is `notLoaded`;  a wake that reaches it loads it first (AFC-1115)."""
+
+    def setUp(self):
+        self.thread = {"id": "thread-1", "cwd": "/work", "path": "/home/test/.codex/sessions/a.jsonl"}
+        self.state = {"status": "notLoaded"}
+        self.calls = []
+        self.live = dict(self.thread)
+        self.resume_reply = {"thread": {"id": "thread-1"}}
+
+        def call(method, params):
+            self.calls.append(method)
+            if method == "thread/read":
+                return {"thread": {**self.live, "status": {"type": self.state["status"]}}}
+            if method == "thread/resume":
+                self.assertEqual(params, {"threadId": "thread-1", "excludeTurns": True})
+                if isinstance(self.resume_reply, Exception):
+                    raise self.resume_reply
+                self.state["status"] = "idle"
+                return self.resume_reply
+            self.fail(method)
+
+        daemon = Mock()
+        daemon.call.side_effect = call
+        probe = CST.DaemonStatus({}, opener=lambda *args, **kwargs: nullcontext(daemon))
+        with patch.object(PLC, "codex_binary", return_value="/bin/true"):
+            self.transport = CST.CodexServerChatTransport(env={"HOME": "/home/test"}, status=probe)
+        socket_patch = patch.object(PLC, "daemon_socket", return_value="/unused.sock")
+        socket_patch.start()
+        self.addCleanup(socket_patch.stop)
+
+    def test_a_closed_thread_is_loaded_and_then_counts_as_loaded(self):
+        self.assertTrue(self.transport._is_loaded(self.thread))
+        self.assertEqual(self.calls.count("thread/resume"), 1)
+        # Loaded now:  the next check asks the daemon and resumes nothing.
+        self.assertTrue(self.transport._is_loaded(self.thread, fresh=True))
+        self.assertEqual(self.calls.count("thread/resume"), 1)
+
+    def test_a_loaded_thread_is_never_resumed(self):
+        self.state["status"] = "idle"
+        self.assertTrue(self.transport._is_loaded(self.thread))
+        self.assertNotIn("thread/resume", self.calls)
+
+    def test_no_answer_from_the_daemon_never_starts_a_resume(self):
+        self.transport.status.status = lambda thread_id, fresh=False: ""
+        self.assertFalse(self.transport._is_loaded(self.thread))
+        self.assertNotIn("thread/resume", self.calls)
+
+    def test_another_thread_or_rollout_in_the_daemon_is_not_loaded(self):
+        for key, value in (("cwd", "/elsewhere"), ("path", "/other.jsonl"), ("id", "thread-2")):
+            with self.subTest(key=key):
+                self.calls.clear()
+                self.live = {**self.thread, key: value}
+                self.transport.status._cache.clear()
+                self.assertFalse(self.transport._is_loaded(self.thread))
+                self.assertNotIn("thread/resume", self.calls)
+
+    def test_an_archived_or_read_only_thread_is_not_loaded(self):
+        for key in ("archived", "readOnly"):
+            with self.subTest(key=key):
+                self.calls.clear()
+                self.live = {**self.thread, key: True}
+                self.transport.status._cache.clear()
+                self.assertFalse(self.transport._is_loaded(self.thread))
+                self.assertNotIn("thread/resume", self.calls)
+
+    def test_a_refused_or_mismatched_resume_leaves_it_unloaded(self):
+        for reply in (PLC.RpcRejected("thread/resume", -32600), {"thread": {"id": "thread-2"}}, {}):
+            with self.subTest(reply=reply):
+                self.state["status"] = "notLoaded"
+                self.transport.status._cache.clear()
+                self.resume_reply = reply
+                self.assertFalse(self.transport._is_loaded(self.thread))
+
+
 class ActiveDeliveryTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
