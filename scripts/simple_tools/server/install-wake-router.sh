@@ -30,8 +30,9 @@
 #      comments and blank lines;  an "export " prefix or any other name is refused;
 #   4. runs `systemctl --user daemon-reload` and enables both units.
 # The front serves the certificate and key the root timer afc-wake-tls-renew (AFC-1111) keeps in
-# /etc/afc-wake-router/tls;  this script never writes them.  It refuses until that folder is
-# root-owned, not writable by this user, and holds a certificate and key this user can read.
+# /etc/afc-wake-router/tls;  this script never writes them.  It refuses until that folder is a
+# real folder owned by root, group this user's primary group, mode 0750, holding a certificate
+# 0644 and a key 0640, both of them regular files this user can read.
 # It checks that lingering is on for the user, that no root unit named *wake-router* is left in
 # /etc/systemd/system, and that /wake-router holds WAKE_ROUTER_DELIVERY_ENABLED, WAKE_ROUTER_KEY
 # and WAKE_ROUTER_MAC_SSH (which must be mac-wake), by name through fleet_knobs:  presence only, no

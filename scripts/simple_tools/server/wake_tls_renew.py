@@ -97,14 +97,19 @@ class Refused(Exception):
 def run_command(argv, stdin=b""):
     """Run a system binary with a fixed environment;  (exit code, stdout bytes).  The serve check's
     commands get a short limit, so the whole run stays well inside the unit's TimeoutStartSec and
-    always ends with its own message."""
+    always ends with its own message.  A hang returns 124 and a missing or unexecutable binary
+    127, so the two are never confused in the journal."""
     limit = QUICK_TIMEOUT if argv[1:2] in (["s_client"], ["ip"]) else COMMAND_TIMEOUT
     try:
         done = subprocess.run(
             argv, input=stdin, capture_output=True, env=CHILD_ENV, timeout=limit, check=False
         )
-    except (OSError, subprocess.SubprocessError):
+    except subprocess.TimeoutExpired:
+        return 124, b""
+    except OSError:
         return 127, b""
+    except subprocess.SubprocessError:
+        return 1, b""
     return done.returncode, done.stdout
 
 
@@ -303,7 +308,10 @@ class Renewer:
         code, out = self.run([TAILSCALE, "ip", "-4"], b"")
         address = out.decode("ascii", "replace").split()[0] if code == 0 and out.split() else ""
         if not re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", address):
-            raise Refused("tailscale reports no IPv4 address")
+            # A slow or failed address lookup is one failed serve attempt, like an s_client
+            # failure below:  the caller retries it, and only a front that never serves the
+            # installed certificate fails the run.
+            return None
         code, out = self.run(
             [OPENSSL, "s_client", "-connect", "%s:%d" % (address, FRONT_PORT), "-servername", name],
             b"",

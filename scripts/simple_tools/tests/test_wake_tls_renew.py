@@ -16,6 +16,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 SCRIPTS = HERE.parents[1]
@@ -277,6 +278,34 @@ class RenewerTests(unittest.TestCase):
         serve = R.SERVE_ATTEMPTS * (1 + 2 * R.QUICK_TIMEOUT)
         self.assertLess(2 * R.COMMAND_TIMEOUT + serve, budget)
         self.assertEqual(R.run_command.__defaults__, (b"",))
+
+    def test_run_command_reports_a_hang_as_124_and_a_missing_binary_as_127(self):
+        with mock.patch.object(
+            R.subprocess, "run", side_effect=subprocess.TimeoutExpired(["x"], 1)
+        ):
+            self.assertEqual(R.run_command([R.TAILSCALE, "ip", "-4"]), (124, b""))
+        with mock.patch.object(R.subprocess, "run", side_effect=FileNotFoundError("gone")):
+            self.assertEqual(R.run_command([R.TAILSCALE, "ip", "-4"]), (127, b""))
+
+    def test_a_slow_address_lookup_is_retried_not_fatal(self):
+        lookups = []
+        real_fake = self.fake_run
+
+        def flaky(argv, stdin=b""):
+            if argv[0] == R.TAILSCALE and argv[1] == "ip":
+                lookups.append(1)
+                if len(lookups) == 1:
+                    return 124, b""
+            return real_fake(argv, stdin)
+
+        renewer = self.renewer(run=flaky)
+        try:
+            outcome = renewer.renew()
+        except R.Refused as exc:
+            self.said.append("refused:  %s" % exc)
+            outcome = "refused"
+        self.assertEqual(outcome, 0, self.said)
+        self.assertGreaterEqual(len(lookups), 2)
 
     def test_main_refuses_anyone_but_root(self):
         self.assertEqual(R.main([], euid=1000), 2)
