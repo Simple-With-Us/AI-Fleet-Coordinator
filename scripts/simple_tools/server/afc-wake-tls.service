@@ -11,7 +11,7 @@
 #
 # The certificate and key are the ones the root timer afc-wake-tls-renew (AFC-1111,
 # scripts/systemd/afc-wake-tls-renew.{service,timer}) renews in /etc/afc-wake-router/tls:  a
-# root-owned folder (root:jay 0750), certificate 0644 and key 0640, so this unit's user reads both
+# root-owned folder (this user's primary group, 0750), certificate 0644 and key 0640, so this user reads both
 # and cannot replace either.  socat loads them once at startup, so that job restarts this unit
 # (try-restart) only on the day the certificate changes, and then checks the front serves it.
 [Unit]
