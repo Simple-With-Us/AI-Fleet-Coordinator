@@ -1705,6 +1705,48 @@ class RemoteScopeTests(GitCase):
         self.assertEqual(co["unpushed"], 1)
         self.assertTrue(any(r.startswith("remote 'ghost' has no readable url") for r in co["safety_reasons"]))
 
+    def ghost_lane(self, slug: str, state: str) -> tuple[pathlib.Path, FakeGh]:
+        """A lane whose repo has a leftover tracking ref for a remote nobody configured, and its PR."""
+        lane = self.lane(self.parent, f"dealdex-claude-{slug}", f"claude/{slug}")
+        head = self.commit(lane)
+        self.git(self.parent, "update-ref", "refs/remotes/ghost/main", self.git(self.parent, "rev-parse", "HEAD"))
+        return lane, FakeGh({DEALDEX_REPO: [
+            {"number": 44, "state": state, "headRefName": f"claude/{slug}", "headRefOid": head,
+             "mergedAt": "2026-10-06T10:00:00Z" if state == "MERGED" else None}]})
+
+    def test_a_leftover_tracking_ref_does_not_hold_a_merged_lane(self) -> None:
+        # The refs are shared by every lane of the repo, so one stray fetch held them all (AFC-1114).
+        lane, gh = self.ghost_lane("ghostmerged", "MERGED")
+        co = self.one(self.report(gh_prs=gh), lane)
+        self.assertEqual((co["pr_state"], co["safety"]), ("MERGED", "SAFE-TO-REMOVE"), co["safety_reasons"])
+
+    def test_a_leftover_tracking_ref_leaves_every_other_hold_on_a_merged_lane(self) -> None:
+        lane, gh = self.ghost_lane("ghostdirty", "MERGED")
+        (lane / "notes.txt").write_text("not committed\n")
+        co = self.one(self.report(gh_prs=gh), lane)
+        self.assertEqual((co["pr_state"], co["safety"]), ("MERGED", "NEEDS-REVIEW"))
+        self.assertIn("dirty: 0 tracked-modified, 1 untracked", co["safety_reasons"])
+
+    def test_a_leftover_tracking_ref_still_holds_a_lane_that_did_not_merge(self) -> None:
+        # Closed without merging is held and reported, never retired on the closed state (HH-249).
+        for state in ("OPEN", "CLOSED"):
+            with self.subTest(state=state):
+                lane, gh = self.ghost_lane("ghost" + state.lower(), state)
+                co = self.one(self.report(gh_prs=gh), lane)
+                self.assertEqual((co["pr_state"], co["safety"]), (state, "NEEDS-REVIEW"))
+                self.assertTrue(any(r.startswith("remote 'ghost' has no readable url") for r in co["safety_reasons"]))
+
+    def test_a_leftover_tracking_ref_still_holds_a_merged_full_clone(self) -> None:
+        clone = self.make_repo(self.home / "apps" / "dealdex-claude-ghostclone")
+        self.git(clone, "checkout", "-q", "-b", "claude/ghostclone")
+        head = self.commit(clone)
+        self.git(clone, "update-ref", "refs/remotes/ghost/main", head)
+        gh = FakeGh({DEALDEX_REPO: [{"number": 45, "state": "MERGED", "headRefName": "claude/ghostclone",
+                                     "headRefOid": head, "mergedAt": "2026-10-06T10:00:00Z"}]})
+        co = self.one(self.report(gh_prs=gh), clone)
+        self.assertEqual((co["pr_state"], co["safety"]), ("MERGED", "NEEDS-REVIEW"))
+        self.assertTrue(any(r.startswith("remote 'ghost' has no readable url") for r in co["safety_reasons"]))
+
     def test_a_failed_remote_listing_is_unknown(self) -> None:
         lane = self.lane(self.parent, "dealdex-claude-norefs", "claude/norefs")
         run = failing_runner(lambda argv, cwd: argv[1] == "for-each-ref" and "refs/remotes" in argv)

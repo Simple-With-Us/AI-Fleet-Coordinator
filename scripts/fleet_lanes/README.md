@@ -162,7 +162,7 @@ NEEDS-REVIEW reasons:
 - an open PR
 - commits beyond a merged PR
 - no `origin` remote, or an `origin` that is a local path
-- a tracking ref of any other remote whose url is a local path (a peer lane, a scratch bare repo) or unreadable.  Only `origin` and server urls vouch for a push, so commits seen only through such a remote count as unpushed and the remote is named in the reasons
+- a tracking ref of any other remote whose url is a local path (a peer lane, a scratch bare repo) or unreadable.  Only `origin` and server urls vouch for a push, so commits seen only through such a remote count as unpushed and the remote is named in the reasons.  A linked lane whose HEAD a merged PR holds is not kept for this reason, because GitHub already has its commits
 - a parent of registered linked worktrees (removing it breaks them)
 - a locked worktree, or one the parent's worktree list does not know
 - a fresh lane (see the fresh-lane rule below)
