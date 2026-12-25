@@ -157,10 +157,10 @@ class Builder:
 BUILDERS: dict[str, Builder] = {
     "AG": Builder("antigravity", "simple_tools.antigravity_wake"),
     # Claude Code keeps its login in the login Keychain, so a Mac resume runs in the login
-    # session through the Mac wake helper (AFC-1088).  So does Z Code's:  its Z.AI account login
-    # is in the OS credential store (the data folder's `credential-source` says `os`), so a resume
-    # over ssh finds no model (`cli-no-model-selected`) even with the data folder set
-    # (`zcode_data_dir`).  MiniMax's runs over ssh as it is.
+    # session through the Mac wake helper (AFC-1088).  So does Z Code's, whose store is keyed
+    # from the login Keychain;  that alone does not make a Z.AI account chat wakeable, because
+    # the store also needs the account identity only the CLI's own sign-in writes
+    # (docs/protocols/zcode-wakes.md).  MiniMax's runs over ssh as it is.
     "CLAUDE": Builder(
         "claude",
         "simple_tools.claude_wake",
