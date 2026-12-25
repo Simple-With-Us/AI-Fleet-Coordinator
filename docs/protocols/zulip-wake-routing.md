@@ -262,8 +262,12 @@ the seat's own state on the router's host.
   true exactly when a take by another chat would be refused for one of these two reasons, and
   it never names the chat.
 - Only where a last mile has a way: the pick does not ask where a chat is, so the take does
-  (`has_route`).  Every seat's last mile has two ways out, to a chat on the router's own host and
-  to one on the Mac over ssh, and it refuses a chat on any other host (in the cloud, on AWS)
+  (`has_route`).  A seat's last mile has a way to a chat on the router's own host and to one on
+  the Mac over ssh, and to a cloud chat only where its platform names a cloud route
+  (`Platform.cloud_hosts`).  Three do: Claude and Codex wake a cloud chat headlessly through
+  their own command, and Cursor through its cloud API.  Cursor wakes its cloud agents and no
+  others, so its pick passes over every other Cursor chat.  A last mile refuses a chat it has no
+  way to (on AWS for every platform, in the cloud for a platform with no cloud route)
   `unknown-host`, which is final.  A take that names such a chat is refused
   `session-not-eligible` and the wake stays held, because an accepted one would end the topic's
   held wakes `unknown-host` and claim the topic for a chat no wake reaches.
@@ -465,7 +469,7 @@ message.
 - Ineligible targets:  each platform module may declare `TARGET_INELIGIBLE`, the subset of its
   own `NEVER_RAN` that says the picked chat can never take a wake (Codex:  `not-interactive-chat`,
   `archived`;  Muse Code:  `session-cwd-gone`, `subagent-session`;  Antigravity:
-  `conversation-data-missing`, `conversation-subagent`, `conversation-app-only`;  MiniMax:  `session-not-a-chat`,
+  `conversation-data-missing`, `conversation-subagent`, `conversation-app-only`, `session-cwd-gone`;  MiniMax:  `session-not-a-chat`,
   `session-archived`, `session-cwd-gone`), alongside the router's own `session-subagent`.  A
   code a chat that has just started could also give (MiniMax `session-not-found`, Muse Code
   `no-such-session`) is left out.  The service refuses a declaration outside the module's

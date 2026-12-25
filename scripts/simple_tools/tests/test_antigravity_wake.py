@@ -685,6 +685,13 @@ class TestAntigravityDeliverLocal(BaseTest):
         delivery = AGW.deliver_local(self.env, AGW.DEFAULTS, SID_VALID, self.wake())
         self.assertEqual((delivery.outcome, delivery.code), ("refused", "session-cwd-gone"))
 
+    def test_a_gone_folder_lets_the_router_pick_another_chat(self) -> None:
+        # The chat can never be resumed, so an unaddressed wake must not stay on it.
+        self.assertIn("session-cwd-gone", AGW.NEVER_RAN)
+        self.assertIn("session-cwd-gone", AGW.TARGET_INELIGIBLE)
+        self.assertNotIn("session-cwd-gone", AGW.HOST_CODES)
+        self.assertNotIn("session-cwd-gone", WR.HOST_ROUTE_CODES)
+
     def test_session_cwd_missing_refused(self) -> None:
         sid_no_cwd = "66666666-6666-4666-8666-666666666666"
         self._insert(sid_no_cwd, workspace_uris="")

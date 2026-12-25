@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 
+from cron_monitor_audit import stuck
 from cron_monitor_audit.classify import Catalog, Finding, category_heading
 from cron_monitor_audit.sentry import Monitor
 
@@ -14,7 +16,12 @@ _ORDER = ("orphan", "matched_failing", "uncertain", "matched_healthy")
 
 
 def build_report(
-    org: str, monitors: list[Monitor], findings: list[Finding], catalog: Catalog
+    org: str,
+    monitors: list[Monitor],
+    findings: list[Finding],
+    catalog: Catalog,
+    now: datetime | None = None,
+    first_seen: dict[str, str] | None = None,
 ) -> dict:
     rows = [_row(monitor, finding) for monitor, finding in zip(monitors, findings, strict=True)]
     rows.sort(key=lambda row: (row["slug"], row["project"]))
@@ -28,6 +35,16 @@ def build_report(
         "matched_failing": grouped["matched_failing"],
         "uncertain": grouped["uncertain"],
         "matched_healthy": grouped["matched_healthy"],
+        "failing_over_a_day": [
+            {
+                "slug": s.slug,
+                "project": s.project,
+                "check_status": s.state,
+                "since": s.since.isoformat(),
+                "muted": s.muted,
+            }
+            for s in stuck.stuck_monitors(monitors, now or datetime.now(UTC), first_seen)
+        ],
         "code_search": catalog.code_search.state,
         "code_search_detail": catalog.code_search.detail,
         "repos_unread": [{"repo": repo, "reason": reason} for repo, reason in catalog.unreadable],
@@ -61,6 +78,17 @@ def render_markdown(report: dict) -> str:
         for repo in report["repos_unread"]:
             lines.append(f"- `{repo['repo']}`: {repo['reason']}")
         lines.append("")
+    lines.extend(["## Failing Longer Than A Day", ""])
+    for row in report["failing_over_a_day"]:
+        since = stuck.local(datetime.fromisoformat(row["since"]))
+        muted = ", muted" if row["muted"] else ""
+        lines.append(
+            f"- `{row['slug']}` ({row['project'] or 'unknown project'}):{gap}"
+            f"{row['check_status']} at least since {since}{muted}"
+        )
+    if not report["failing_over_a_day"]:
+        lines.append("None.")
+    lines.append("")
     sections = (
         (
             "orphans",
@@ -91,7 +119,8 @@ def summary_line(report: dict) -> str:
         f"orphans={len(report['orphans'])} "
         f"failing={len(report['matched_failing'])} "
         f"uncertain={len(report['uncertain'])} "
-        f"healthy={len(report['matched_healthy'])}"
+        f"healthy={len(report['matched_healthy'])} "
+        f"failing_over_a_day={len(report['failing_over_a_day'])}"
     )
 
 

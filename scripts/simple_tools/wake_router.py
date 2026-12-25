@@ -1579,6 +1579,9 @@ class Platform:
     # The host this router runs on, read when the router asks for it:  once per wake, so the
     # exclusion and the delivery of one wake name the same host (module docstring, One Host).
     resolve_host: Callable[[], str] | None = None
+    # The registry hosts of cloud chats this platform's `deliver` has a way to (`has_route`).
+    # Empty, the default, is a platform with no cloud route:  its last mile refuses them.
+    cloud_hosts: frozenset[str] = frozenset()
 
 
 def route_answer(delivery: Delivery) -> str | None:
@@ -2302,15 +2305,23 @@ def _claimed(entries: list[dict[str, Any]], session_id: str) -> str:
     return ""
 
 
-def has_route(chat_host: object, router_host: str) -> bool:
+def has_route(
+    chat_host: object, router_host: str, cloud_hosts: frozenset[str] = frozenset()
+) -> bool:
     """Whether a last mile has a way to a chat on `chat_host` from a router on `router_host`.
 
-    Every platform's `deliver` has the same two ways out:  to a chat on the router's own host,
-    and to one on the Mac (a registry row's `mac`) over ssh.  It refuses a chat on any other
-    host (a cloud one, an AWS one, one whose row names none) `unknown-host` before anything
-    runs.  This is that rule as a question, for what must know before it assigns a wake
+    A platform's `deliver` has a way to a chat on the router's own host, to one on the Mac
+    (a registry row's `mac`) over ssh, and to a cloud chat only where the platform has a
+    cloud route (`Platform.cloud_hosts`).  It refuses a chat on any other host (an AWS one,
+    one whose row names none) `unknown-host` before anything runs.  Cursor's serves cloud chats
+    alone, and its `exclude` passes over the others, so no pick reaches this question with one.
+    This is that rule as a question, for what must know before it assigns a wake
     (`Router.take_held`):  the delivery itself still answers for itself."""
-    return isinstance(chat_host, str) and bool(chat_host) and chat_host in (router_host, "mac")
+    return (
+        isinstance(chat_host, str)
+        and bool(chat_host)
+        and (chat_host in (router_host, "mac") or chat_host in cloud_hosts)
+    )
 
 
 def _listed(value: object, limit: int = NAME_CHARS) -> str:
@@ -3783,9 +3794,10 @@ class Router:
         answer never says whose chat that is.
 
         The pick does not ask where a chat is, so the take does (`has_route`):  a chat on a host
-        no last mile has a way to (in the cloud, on AWS) is refused like a chat that is not
-        live.  Its delivery would be refused `unknown-host`, which is final, and a wake that
-        waits for someone who can take it would end there with its topic claimed for that chat.
+        this seat's last mile has no way to (on AWS, or in the cloud for a platform with no
+        cloud route) is refused like a chat that is not live.  Its delivery would be refused
+        `unknown-host`, which is final, and a wake that waits for someone who can take it would
+        end there with its topic claimed for that chat.
         A platform that names no host for its router is asked nothing;  every seat's names one.
 
         The session id is the one the request names.  Nothing here proves which chat sent it:
@@ -3838,7 +3850,7 @@ class Router:
             # A rule that comes before an assignment (an address that has since come alive)
             # already says where this wake goes.  Whose chat that is, is not said.
             return refused(TAKE_ROUTED)
-        if host and not has_route(pick.target.host, host):
+        if host and not has_route(pick.target.host, host, self.platform.cloud_hosts):
             # No last mile has a way to this chat's host:  the wake stays held.
             return refused(TAKE_NOT_ELIGIBLE)
         with self._cond:

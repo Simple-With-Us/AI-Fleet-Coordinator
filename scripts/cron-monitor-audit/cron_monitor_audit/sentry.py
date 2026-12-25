@@ -40,6 +40,10 @@ class Monitor:
     last_check_in: str
     check_status: str
     health: str
+    # Over failing environments only:  the earliest open incident, and the earliest last check-in that
+    # itself reported the failure.
+    failing_since: str = ""
+    failed_check_in: str = ""
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -110,6 +114,7 @@ def parse_monitor_page(payload: object) -> list[Monitor]:
             raise AuditError("Sentry monitor list has a monitor without a slug")
         status = row.get("status")
         check_status, last_check_in, health = _environment_health(row.get("environments"))
+        failing_since, failed_check_in = _failure_times(row.get("environments"))
         muted = _muted_flag(row.get("isMuted"))
         if not muted:
             for env in row.get("environments") or []:
@@ -126,6 +131,8 @@ def parse_monitor_page(payload: object) -> list[Monitor]:
                 last_check_in=last_check_in,
                 check_status=check_status,
                 health=health,
+                failing_since=failing_since,
+                failed_check_in=failed_check_in,
             )
         )
     return monitors
@@ -167,6 +174,24 @@ def _environment_health(environments: object) -> tuple[str, str, str]:
     if not statuses:
         return "", last, "unknown"
     return statuses[0], last, "unknown"
+
+
+def _failure_times(environments: object) -> tuple[str, str]:
+    """The earliest open incident and the earliest reported failure, over failing environments only.
+
+    A missed check-in is not a report:  its lastCheckIn may be the last good one."""
+    started: list[str] = []
+    reported: list[str] = []
+    for env in environments or []:
+        status = str(env.get("status") or "").strip().lower()
+        if status not in _FAILING:
+            continue
+        incident = env.get("activeIncident")
+        if isinstance(incident, dict) and isinstance(incident.get("startingTimestamp"), str):
+            started.append(incident["startingTimestamp"])
+        if status == "error" and isinstance(env.get("lastCheckIn"), str):
+            reported.append(env["lastCheckIn"])
+    return min(started, default=""), min(reported, default="")
 
 
 def _project(value: object) -> str:

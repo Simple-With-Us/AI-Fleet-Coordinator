@@ -17,6 +17,7 @@ import {
   grNotConfiguredMessage,
 } from "../src/gr-tools.js";
 import { resolveGrSecrets } from "../src/gr-tools.js";
+import { grAssertionMinter, GR_ASSERT_TOKEN_BINDING } from "../src/gr-assert.js";
 import { MESSAGE_LIMIT } from "../src/contract.js";
 import { resolveGrVerifyKey, GR_VERIFY_KEY_VAR } from "../src/gr-verify.js";
 import { INFISICAL_EXPECT_DEFAULT } from "../src/infisical-manifest.js";
@@ -167,7 +168,7 @@ function memoryGate(clock) {
   return g;
 }
 
-function grHarness(gr, { grUnavailableReason = null, grMissingEnv = null } = {}) {
+function grHarness(gr, { grUnavailableReason = null, grMissingEnv = null, harnessConfig = config } = {}) {
   const clock = { now: Date.parse("2026-10-25T14:00:00Z") };
   const env = { GR_UPSTREAM_URL: "https://git-relay.example.test" };
   const pair = { accessId: "id", accessSecret: "secret" };
@@ -187,7 +188,7 @@ function grHarness(gr, { grUnavailableReason = null, grMissingEnv = null } = {})
     clientId: "sbt-bearer",
     grantRef: "abc123",
     paused: false,
-    config,
+    config: harnessConfig,
     zulip: null,
     key: "",
     gate: memoryGate(clock),
@@ -628,4 +629,129 @@ test("dispatch intent source pair is meaningful and schema bounded", async () =>
   assert.ok(!intentOnly.isError);assert.equal(upstream,1);
   const result=await tools.call("gr_workflow_dispatch",{...base,intent_id:"qualification-two",expected_head_sha:"a".repeat(40)});
   assert.ok(!result.isError);assert.equal(upstream,2);
+});
+
+// AFC-1091:  one failed read of the signing key used to answer not_configured,
+// retryable false.  Prod runs fallback mode, so these cases do too.
+const SIGNER_ENV = { INFISICAL_MODE: "fallback", INFISICAL_WORKSPACE_ID: "ws-test", INFISICAL_SERVICE_TOKEN: "st-broad", [GR_ASSERT_TOKEN_BINDING]: "st-gr-assert-narrow" };
+const SIGNER_PROPS = { seat: "JET-CHAT", scopes: ["zulip:read", "zulip:write"], epoch: 7, approvedAt: 1799999000000, phase: 2, grantRef: "0123456789ab" };
+const answer = (status) => () => new Response("x", { status });
+const signingKey = (value = "k".repeat(48)) => () => new Response(JSON.stringify({ secret: { secretValue: value } }), { status: 200 });
+const unreachable = () => { throw new TypeError("fetch failed"); };
+
+/** A relay client whose signer reads a scripted Infisical (the last step repeats).  Records both sides. */
+async function withSigner(steps, run, { env = SIGNER_ENV } = {}) {
+  const reads = [];
+  const relay = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    reads.push({ url: String(url), authorization: init?.headers?.Authorization });
+    return steps[Math.min(reads.length, steps.length) - 1]();
+  };
+  _resetInfisicalForTests();
+  try {
+    const client = new GrRelayClient({
+      baseUrl: "https://git-relay.example.test",
+      accessId: "test-access-id", accessSecret: "test-access-secret",
+      minter: grAssertionMinter(env, SIGNER_PROPS, { retryDelayMs: 0 }),
+      fetch: async (url, init) => { relay.push({ url, init }); return new Response(JSON.stringify({ number: 1, url: "u" }), { status: 200 }); },
+    });
+    await run({ client, reads, relay });
+    // Retried or not, the key is only ever asked for with its own narrow token, at its own folder.
+    assert.ok(reads.every((r) => r.authorization === "Bearer st-gr-assert-narrow" && r.url.includes("secretPath=%2Fgr-assert-signing")));
+  } finally {
+    globalThis.fetch = realFetch;
+    _resetInfisicalForTests();
+  }
+}
+
+const openPr = { repo: "a/b", base: "main", head: "f", title: "t", body: "b" };
+
+test("a transient signing-key read is retried once and the call goes through", async () => {
+  for (const first of [answer(429), answer(503), unreachable]) {
+    await withSigner([first, signingKey()], async ({ client, reads, relay }) => {
+      const result = await grHarness(client).call("gr_open_pr", openPr);
+      assert.ok(!result.isError, result.content?.[0]?.text);
+      assert.equal(reads.length, 2);
+      assert.equal(relay.length, 1);
+      assert.match(relay[0].init.headers.Authorization, /^Bearer gra2_/);
+    });
+  }
+});
+
+test("a signing-key read that keeps failing answers a retryable unavailable and sends nothing", async () => {
+  const failures = {
+    "rate limit": answer(429),
+    "server error": answer(500),
+    "request timeout": answer(408),
+    "no answer": unreachable,
+    "unreadable answer": () => new Response("<html>edge</html>", { status: 200 }),
+  };
+  for (const [label, step] of Object.entries(failures)) {
+    await withSigner([step], async ({ client, reads, relay }) => {
+      const result = await grHarness(client).call("gr_open_pr", openPr);
+      assert.equal(result.isError, true, label);
+      const err = JSON.parse(result.content[0].text);
+      assert.equal(err.code, "unavailable", label);
+      assert.equal(err.retryable, true, label);
+      assert.equal(err.reason, GR_UNAVAILABLE_REASON.RELAY_SIGNER_UNAVAILABLE, label);
+      assert.match(err.message, /Nothing was sent to git-relay/, label);
+      assert.ok([...err.message].length <= MESSAGE_LIMIT, label);
+      assert.equal(reads.length, 2, label);
+      assert.equal(relay.length, 0, label);
+    });
+  }
+});
+
+test("a signer that is not set up still answers not_configured and sends nothing", async () => {
+  const without = (name) => Object.fromEntries(Object.entries(SIGNER_ENV).filter(([key]) => key !== name));
+  const cases = [
+    { label: "missing binding", steps: [signingKey()], env: without(GR_ASSERT_TOKEN_BINDING), reads: 0 },
+    { label: "missing workspace", steps: [signingKey()], env: without("INFISICAL_WORKSPACE_ID"), reads: 0 },
+    { label: "missing key", steps: [answer(404)], reads: 1 },
+    { label: "empty key", steps: [signingKey("")], reads: 1 },
+    { label: "short key", steps: [signingKey("short")], reads: 1 },
+    { label: "token refused (401)", steps: [answer(401)], reads: 1 },
+    { label: "token refused (403)", steps: [answer(403)], reads: 1 },
+    { label: "rate limit, then refused", steps: [answer(429), answer(403)], reads: 2 },
+    { label: "rate limit, then missing", steps: [answer(429), answer(404)], reads: 2 },
+  ];
+  for (const item of cases) {
+    await withSigner(item.steps, async ({ client, reads, relay }) => {
+      const result = await grHarness(client).call("gr_open_pr", openPr);
+      assert.equal(result.isError, true, item.label);
+      const err = JSON.parse(result.content[0].text);
+      assert.equal(err.code, "not_configured", item.label);
+      assert.equal(err.retryable, false, item.label);
+      assert.equal(err.reason, GR_UNAVAILABLE_REASON.RELAY_SIGNER_UNAVAILABLE, item.label);
+      assert.equal(reads.length, item.reads, item.label);
+      assert.equal(relay.length, 0, item.label);
+    }, { env: item.env });
+  }
+});
+
+test("gr_wf_* tools, the calls that failed, answer the same retryable unavailable", async () => {
+  const workflowConfig = loadConfig(testEnv({ GR_WORKFLOW_TOOLS: "on" }));
+  await withSigner([answer(429)], async ({ client, relay }) => {
+    const result = await grHarness(client, { harnessConfig: workflowConfig }).call("gr_wf_pr_get", { repo: "a/b", number: 1 });
+    assert.equal(result.isError, true);
+    const err = JSON.parse(result.content[0].text);
+    assert.deepEqual([err.code, err.retryable, err.reason], ["unavailable", true, GR_UNAVAILABLE_REASON.RELAY_SIGNER_UNAVAILABLE]);
+    assert.equal(relay.length, 0);
+  });
+});
+
+test("every relay transport reports an unreadable or missing signer without contacting git-relay", async () => {
+  const typed = { repo: "a/b", number: 1, expected_head: "a".repeat(40) };
+  for (const [step, error] of [[answer(429), "signer_unreadable"], [answer(404), "not_configured"]]) {
+    await withSigner([step], async ({ client, relay }) => {
+      const answers = [
+        await client.call("merge_pr", { repo: "a/b", number: 1 }),
+        await client.callWorkflow("wf_pr_get", { repo: "a/b", number: 1 }),
+        await client.callTyped("pr_state", typed, "swu-jet-chat[bot]"),
+      ];
+      for (const got of answers) assert.deepEqual(got, { status: 503, body: { error }, localFailure: true });
+      assert.equal(relay.length, 0);
+    });
+  }
 });

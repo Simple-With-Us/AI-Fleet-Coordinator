@@ -160,7 +160,12 @@ BUILDERS: dict[str, Builder] = {
     # session through the Mac wake helper (AFC-1088).  Z Code's resume needs only the app's data
     # folder (`zcode_wake`, `zcode_data_dir`), and MiniMax's runs over ssh as it is.
     "CLAUDE": Builder(
-        "claude", "simple_tools.claude_wake", "make_platform", "_deliver_claude", login_session=True
+        "claude",
+        "simple_tools.claude_wake",
+        "make_platform",
+        "_deliver_claude",
+        session_re=r"^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?:cse|session)_[A-Za-z0-9]{16,64})$",
+        login_session=True,
     ),
     "CODEX": Builder("codex", "simple_tools.codex_wake"),
     "CURSOR": Builder("cursor", "simple_tools.cursor_wake", session_re=r"^bc-[A-Za-z0-9-]{1,120}$"),

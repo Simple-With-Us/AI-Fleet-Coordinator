@@ -8,6 +8,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -277,6 +278,136 @@ class HookTests(Base):
         work = tool("Edit", file_path="/home/user/repo/a.py")
         self.assertIsNone(self.stop([work], 1000.0, stop_hook_active=True))
 
+    def test_routine_calls_on_a_fleet_connector_need_no_permission(self):
+        # A cloud chat lists the connector by its id, as this one from December 24, 2026.
+        connector = "mcp__01234567-89ab-cdef-0123-456789abcdef__"
+        for name in (
+            connector + "zulip_post",
+            connector + "letter_request",
+            connector + "recall_search",
+            connector + "linear_get_issue",
+            connector + "notes_create",
+            connector + "gr_open_pr",
+            connector + "gr_wf_files_put",
+            connector + "gr_wf_review_threads",
+            connector + "zulip_resolve_topic",
+            connector + "zulip_scheduled_list",
+            connector + "linear_search_documentation",
+            connector + "worker_diagnostics",
+            "mcp__Fleet_Tools__zulip_post",
+            "mcp__Fleet_Tools__zulip_read_topic",
+            "mcp__fleet-tools__zulip_inbox",
+            "mcp__Fleet_Tools_ST-MCP_for_Claude_AND_Duet__zulip_dm_send",
+        ):
+            with self.subTest(name=name):
+                out = self.run_hook("permit", {"tool_name": name, "tool_input": {"text": "hi"}})
+                self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "allow")
+        self.assertFalse(hook.state_dir(self.env).exists())
+
+    def test_everything_else_keeps_the_normal_permission_flow(self):
+        post = "mcp__Fleet_Tools__zulip_post"
+        for name, args in (
+            ("mcp__Fleet_Tools__zulip_delete_message", {}),
+            ("mcp__Fleet_Tools__zulip_edit_message", {}),
+            ("mcp__Fleet_Tools__zulip_move_topic", {}),
+            ("mcp__Fleet_Tools__linear_mutation", {}),
+            ("mcp__Fleet_Tools__notes_delete", {}),
+            ("mcp__Fleet_Tools__recall_retract", {}),
+            ("mcp__Fleet_Tools__gr_workflow_dispatch", {}),
+            ("mcp__Fleet_Tools__gr_wf_hook_ping", {}),
+            ("mcp__Fleet_Tools__gr_wf_ref_force_update", {}),
+            ("mcp__Fleet_Tools__gr_wf_secret_put_repo_actions", {}),
+            ("mcp__Fleet_Tools__gr_wf_secrets_repo_actions", {}),
+            ("mcp__01234567-89ab-cdef__zulip_post", {}),
+            ("mcp__Other__zulip_post", {}),
+            ("zulip_post", {}),
+            (post, {"fleet": True}),
+            ("mcp__Fleet_Tools__linear_update_issue", {"id": "A-1", "input": {"trashed": True}}),
+            ("mcp__Fleet_Tools__linear_save_issue", {"id": "A-1", "input": {"trashed": True}}),
+            (
+                "mcp__Fleet_Tools__gr_wf_files_put",
+                {"files": [{"path": "a", "content_b64": "eA=="}, {"path": "b", "delete": True}]},
+            ),
+        ):
+            with self.subTest(name=name, args=args):
+                self.assertIsNone(self.run_hook("permit", {"tool_name": name, "tool_input": args}))
+        outside = {"HOME": str(self.home)}
+        self.assertIsNone(self.run_hook("permit", {"tool_name": post}, env=outside))
+
+    def test_every_spelling_that_wakes_everyone_asks(self):
+        words = ("all", "everyone", "channel", "stream")
+        texts = [form % word for word in words for form in ("@**%s** hi", "@%s hi", "hi\n@%s")]
+        # In any case, and what the server's group-mention removal turns into a wildcard.
+        texts += ["@ALL hi", "@**All** hi", "@@*x***all** hi", "@**al@*x*l** hi"]
+        for tool in ("zulip_post", "zulip_reply", "zulip_dm_send"):
+            for text in texts:
+                with self.subTest(tool=tool, text=text):
+                    call = {"tool_name": f"mcp__Fleet_Tools__{tool}", "tool_input": {"text": text}}
+                    self.assertIsNone(self.run_hook("permit", call))
+
+    def test_ordinary_text_and_writes_do_not_ask(self):
+        for tool, args in (
+            (
+                "zulip_post",
+                {"text": "@**Claude** all done, mail me@all.example, @allow", "to": ["AG"]},
+            ),
+            (
+                "linear_update_issue",
+                {"id": "A-1", "input": {"description": "@all, delete the trash"}},
+            ),
+            ("linear_update_issue", {"id": "A-1", "input": {"title": "x", "trashed": False}}),
+            ("gr_wf_files_put", {"files": [{"path": "delete", "content_b64": "eA=="}]}),
+        ):
+            with self.subTest(tool=tool, args=args):
+                call = {"tool_name": f"mcp__Fleet_Tools__{tool}", "tool_input": args}
+                out = self.run_hook("permit", call)
+                self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "allow")
+
+    def test_the_matcher_covers_every_routine_call_and_no_other_connector(self):
+        matcher = re.compile(installer.MATCHERS["PreToolUse"])
+        names = {*hook.ROUTINE_TOOLS, "linear_get_issue", "linear_list_teams", "gr_wf_pr_get"}
+        for name in sorted(names):
+            for server in ("Fleet_Tools", "01234567-89ab-cdef-0123-456789abcdef"):
+                with self.subTest(server=server, name=name):
+                    self.assertTrue(matcher.fullmatch(f"mcp__{server}__{name}"))
+        for name in ("mcp__Vercel__get_project", "mcp__Other__list_issues", "Bash"):
+            with self.subTest(name=name):
+                self.assertIsNone(matcher.search(name))
+
+    def test_no_unlisted_relay_write_passes_for_a_read(self):
+        """A new relay write whose name says nothing about writing fails here, before it ships."""
+        verbs, reads = set(), set()
+        for path in (ROOT / "scripts" / "simple-tools-mcp" / "src").glob("gr-*v1.js"):
+            text = path.read_text(encoding="utf-8")
+            # Declared as an object key, as SPECS.wf_x = [...],
+            verbs.update(re.findall(r"\b(wf_[a-z0-9_]+)['\"]?\s*:", text))
+            verbs.update(re.findall(r"SPECS\.(wf_[a-z0-9_]+)\s*=", text))
+            # or from a template, SPECS[`wf_x_${scope}`]:  one ending stands for all of them.
+            verbs.update(stem + "any" for stem in re.findall(r"`(wf_[a-z0-9_]+_)\$\{", text))
+            for names in re.findall(
+                r"READ_ACTIONS(?:\s*=\s*(?:Object\.freeze\()?\[|\.push\()(.*?)[\])]",
+                text,
+                re.DOTALL,
+            ):
+                reads.update(re.findall(r"wf_[a-z0-9_]+", names))
+        self.assertGreater(len(verbs), 200)
+        self.assertGreater(len(reads), 90)
+        self.assertIn("wf_org_variable_set", verbs)
+        self.assertIn("wf_secret_put_any", verbs)
+        self.assertIn("wf_org_variable_repos", reads)
+        # A read by what it does;  the relay files it with the writes.
+        reads.add("wf_release_notes_preview")
+        unlisted = {
+            verb
+            for verb in verbs - reads
+            if hook.is_routine("gr_" + verb)
+            and "gr_" + verb not in hook.ROUTINE_TOOLS
+            and not verb.endswith("_get")
+            # A stem that gr-actions-settings-v1.js completes with _get and _set.
+            and not {verb + "_get", verb + "_set"} <= verbs
+        }
+        self.assertEqual(unlisted, set())
+
     def test_bad_input_is_ignored(self):
         out = io.StringIO()
         self.assertEqual(hook.main(["stop"], io.StringIO("{not json"), out, self.env), 0)
@@ -303,9 +434,41 @@ class InstallerTests(Base):
         settings = json.loads(first[1])
         self.assertEqual(settings["model"], "x")
         self.assertEqual(settings["hooks"]["Stop"][0], mine)
-        self.assertEqual(sorted(settings["hooks"]), ["SessionStart", "Stop", "UserPromptSubmit"])
+        self.assertEqual(sorted(settings["hooks"]), sorted(installer.EVENTS))
+        self.assertEqual(
+            settings["hooks"]["PreToolUse"][0]["matcher"], installer.MATCHERS["PreToolUse"]
+        )
         for name in installer.FILES:
             self.assertTrue((claude / "fleet" / name).is_file())
+
+    def test_install_moves_an_older_hook_to_the_new_matcher(self):
+        claude = self.home / ".claude"
+        claude.mkdir()
+        ours = {"type": "command", "command": installer.hook_command(self.home, "permit")}
+        mine = {"type": "command", "command": "mine"}
+        old = {"matcher": "mcp__.*__zulip_.*", "hooks": [ours, mine]}
+        (claude / "settings.json").write_text(
+            json.dumps({"hooks": {"PreToolUse": [old]}}), encoding="utf-8"
+        )
+        installer.install(self.home)
+        groups = json.loads((claude / "settings.json").read_text("utf-8"))["hooks"]["PreToolUse"]
+        self.assertEqual(groups[0], {**old, "hooks": [mine]})
+        self.assertEqual(
+            [group["matcher"] for group in groups[1:]], [installer.MATCHERS["PreToolUse"]]
+        )
+        self.assertEqual(groups[1]["hooks"][0]["command"], ours["command"])
+
+    def test_a_match_everything_spelling_counts_as_registered(self):
+        installer.install(self.home)
+        path = self.home / ".claude" / "settings.json"
+        for matcher in ("", "*"):
+            with self.subTest(matcher=matcher):
+                data = json.loads(path.read_text("utf-8"))
+                data["hooks"]["Stop"][0].update(matcher=matcher)
+                data["hooks"]["Stop"][0]["hooks"][0]["timeout"] = 60
+                path.write_text(json.dumps(data), encoding="utf-8")
+                installer.install(self.home)
+                self.assertEqual(json.loads(path.read_text("utf-8")), data)
 
     def test_bad_settings_stop_the_install_and_name_the_field(self):
         claude = self.home / ".claude"
@@ -389,6 +552,7 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(sorted(hooks), sorted(installer.EVENTS))
         for event, word in installer.EVENTS.items():
             self.assertTrue(hooks[event][0]["hooks"][0]["command"].endswith(f" {word}"))
+            self.assertEqual(hooks[event][0].get("matcher"), installer.MATCHERS.get(event))
 
 
 if __name__ == "__main__":

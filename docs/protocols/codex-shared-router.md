@@ -78,7 +78,8 @@ The seat's platform has two halves, and the platform table names both.
 - `router_platform` is the server's platform for seat CODEX.  A chat on the Mac goes over the
   one fixed ssh route in `claude_wake.deliver_remote`, exactly as the other Mac-hosted platforms
   do.  A chat on the router's own host is delivered from there, with the transport that host
-  runs, and any other host is refused.
+  runs.  A cloud thread (a registry row's `cloud`) is woken headlessly from there with
+  `codex exec resume --cloud`, and any other host is refused.
 - `deliver_request` is the Mac-side handler that `simple-chat wake-deliver` dispatches to.  It
   re-checks the request, re-reads the store, and hands the wake to the native transport.
 

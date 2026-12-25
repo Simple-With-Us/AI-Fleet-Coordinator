@@ -37,7 +37,7 @@ export const TYPED_V1_TOOLS = Object.freeze(TYPED_V1_ACTIONS.map(action => ({
     expected_head:{type:'string',pattern:HEAD.source}}}
 })));
 
-import { ASSERTION_FAMILY_RE } from "./gr-assert.js";
+import { ASSERTION_FAMILY_RE, grNoCredential } from "./gr-assert.js";
 
 export async function callTypedV1({action,args,baseUrl,bearer,minter=null,accessId,accessSecret,fetchImpl=fetch,expectedPrincipal}) {
   // Service credentials supplied only by Worker-owned resolver, never tool args.
@@ -49,7 +49,7 @@ export async function callTypedV1({action,args,baseUrl,bearer,minter=null,access
   const body = JSON.stringify(args);
   if (!bearer) {
     const minted = await minter({action, body});
-    if (typeof minted !== "string" || !minted) return {status:503,body:{error:'not_configured'},localFailure:true};
+    if (typeof minted !== "string" || !minted) return grNoCredential(minted);
     bearer = minted;
   }
   const unknown = () => ({status:502,body:{error:'typed_upstream_unavailable',outcome:'unknown',retryable:false}});

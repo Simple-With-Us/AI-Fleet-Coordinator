@@ -5785,7 +5785,8 @@ class Remote(RemoteBase):
     def test_routing_by_host(self) -> None:
         deliver = CW.make_deliver(self.env, self.cfg, runner=self.remote)
         self.assertEqual(deliver(self.target, self.w).route, "ssh:socket")
-        self.assertEqual(deliver(WR.Target(SID_A, host="cloud"), self.w).code, "unknown-host")
+        self.assertEqual(deliver(WR.Target(SID_A, host="other"), self.w).code, "unknown-host")
+        self.assertEqual(deliver(WR.Target(SID_A, host="cloud"), self.w).code, "bad-session-id")
 
     def test_the_remote_side_round_trip(self) -> None:
         self.transcript()
