@@ -783,7 +783,12 @@ def install(args, plan, host, home, etc, uid, here, interpreter, proc_root, *, t
                 if any(upgrade.units[name] != text.encode() for name, text in expected_units.items()):
                     raise ValueError("installed units differ from immutable rendered old release")
             except Exception as exc:
-                plan.refuse("controlled upgrade preflight refused: %s" % type(exc).__name__)
+                # An UpgradeRefused says why in fixed words and seat tags;  any other error may
+                # quote a value, so only its type is said.
+                why = type(exc).__name__
+                if why == "UpgradeRefused":
+                    why = "%s (%s)" % (why, exc)
+                plan.refuse("controlled upgrade preflight refused: %s" % why)
         if plan.refusals:
             say("%d problem(s);  nothing was changed" % len(plan.refusals))
             return 3 if plan.dry else 1
