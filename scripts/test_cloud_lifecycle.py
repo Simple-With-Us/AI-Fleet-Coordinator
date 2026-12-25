@@ -714,6 +714,17 @@ class CodexTests(Base):
             with self.subTest(head=head):
                 self.assertFalse(self.stopped(commit, head + said))
 
+    def test_a_regex_after_a_reserved_word_is_not_read_as_code(self):
+        call = '/tools.exec_command({cmd:"git push"})/'
+        for head in ("if (!ok) throw ", "const t = typeof ", "if (ok) {} else "):
+            with self.subTest(head=head):
+                self.assertFalse(self.stopped(f"{head}{call}; text('ok')"))
+        steps = ("linear_status", "zulip_post", "notes_create")
+        said = "; ".join(f"await tools.mcp__codex_apps__fleet_tools_{step}({{}})" for step in steps)
+        commit = 'await tools.exec_command({cmd:"git commit -am x"})'
+        # A property named like a reserved word is divided, and hides no call.
+        self.assertFalse(self.stopped(commit, "const share = stats.new / total; " + said))
+
     def test_a_patch_header_inside_an_added_line_names_no_file(self):
         patch = (
             'await tools.apply_patch("*** Begin Patch\\n*** Update File: {}\\n'

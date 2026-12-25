@@ -141,16 +141,33 @@ CODEX_RULES = (
 # A program holds a patch as a string, so a path also ends at a quote or an escaped newline.  It is
 # empty when the program builds it (a template's `${`), and such a patch still counts as work.
 PATCH_FILE = re.compile(r"\*\*\* (?:Add|Update|Delete) File: ([^\n\\\"'`]*)")
+# The reserved words an expression can follow, so a "/" after one opens a regex.  A property may
+# share the name (`stats.new / total`), and that "/" is a division.
+EXPRESSION_WORDS = (
+    "return",
+    "throw",
+    "typeof",
+    "case",
+    "delete",
+    "void",
+    "new",
+    "in",
+    "instanceof",
+    "else",
+    "do",
+)
+AFTER_WORD = "|".join(rf"(?<=\b{word} /)(?<!\.{word} /)" for word in EXPRESSION_WORDS)
 # Codex code mode runs every tool from one JavaScript `exec` program.  One pass splits it into
 # comments, regex literals, command keys, strings, template openings, `tools.<name>(` calls and
 # punctuation, so nothing inside a comment, a regex or a string is read as code.  A `/` is taken for
-# a regex, not a division, after an opening bracket, an operator or `return`.  After a closing brace
+# a regex, not a division, after an opening bracket, an operator or an expression word.  After a closing brace
 # and at the start of a line it is one unless a space or `=` follows, as it would after a division.  Every closing quote, `]` and `/` is optional:  an unclosed one is read once and
 # never scanned again, which keeps the pass linear.
 CODE_TOKEN = re.compile(
     r"(?P<comment>//[^\n]*|/\*[\s\S]*?(?:\*/|\Z))"
-    r"|(?P<regex>/(?:(?<=[(,=:!&|?;{\[>]/)|(?<=[(,=:!&|?;{\[>] /)|(?<=\breturn /)"
-    r"|(?:(?<=\}/)|(?<=\} /)|(?<=\n/)|(?<=\s\s/))(?![\s=]))"
+    r"|(?P<regex>/(?:(?<=[(,=:!&|?;{\[>]/)|(?<=[(,=:!&|?;{\[>] /)|"
+    + AFTER_WORD
+    + r"|(?:(?<=\}/)|(?<=\} /)|(?<=\n/)|(?<=\s\s/))(?![\s=]))"
     r"[^/\\\[\n]*(?:(?:\\.|\[[^\]\\\n]*(?:\\.[^\]\\\n]*)*\]?)[^/\\\[\n]*)*/?)"
     r"""|(?P<key>(?:\b(?:cmd|command)|"(?:cmd|command)"|'(?:cmd|command)')\s*:)"""
     r"""|(?P<string>"[^"\\\n]*(?:\\[\s\S][^"\\\n]*)*"?|'[^'\\\n]*(?:\\[\s\S][^'\\\n]*)*'?)"""
