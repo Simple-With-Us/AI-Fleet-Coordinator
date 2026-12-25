@@ -40,6 +40,11 @@ before anything runs, and its 1.5.20 changelog says the same of its editor (ACP)
   (`TARGET_INELIGIBLE`).  No last mile here reaches such a chat today, so a seat whose live chats are
   all in the app cannot be woken by the router.  A chat the CLI imported has its own copy in the
   CLI's store and is delivered.
+- A chat whose recorded workspace folder is gone is refused before anything is launched, as
+  `session-cwd-gone`:  its summary row names no working directory that still resolves, so there
+  is nowhere to run the turn.  It says nothing ran, and an unaddressed wake is picked again at
+  once (`TARGET_INELIGIBLE`);  later unaddressed picks skip that chat for the router's ineligible
+  memory time (1 hour).  A wake addressed to that chat ends `dead` with the code.
 - A copy means a conversation file (`conversations/<id>.db` or `.pb`, or `implicit/<id>.pb`).  A
   `brain/<id>` folder alone is not one:  checked on December 22, 2026 with `agy` 1.6.2 in an empty
   home folder, the CLI answers `conversation "<id>" not found` for an id that has only the
