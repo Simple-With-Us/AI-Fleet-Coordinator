@@ -138,7 +138,7 @@ Measured on the fleet server (December 24, 2026):
 
 | Platform | Cloud Wake Route | Verified Behavior | Notes |
 | --- | --- | --- | --- |
-| Claude Cloud (`claude 2.1.353`) | `claude -p --cloud <cse_\|session_> <text>` | Validates real `cse_` / `session_` tagged IDs live | Implemented in `claude_wake.deliver_cloud`; routine-started sessions cannot relay (`send_message` works cloud-to-cloud; watched PR comments also wake). |
+| Claude Cloud (`claude 2.1.353`) | `claude -p --cloud <cse_\|session_> <text>` | Delivered a Zulip wake to an idle cloud chat on December 25, 2026;  validates real `cse_` / `session_` tagged IDs live | Implemented in `claude_wake.deliver_cloud`; routine-started sessions cannot relay (`send_message` works cloud-to-cloud; watched PR comments also wake). |
 | Codex Cloud (`codex 0.179.0`) | `codex exec resume --cloud <uuid> <text>` | Reached Codex Cloud gRPC `thread/resume` (`RpcStatus { code: 3 }`) | Implemented in `codex_wake.deliver_cloud`, with nothing on stdin, stdout discarded, and stderr read only for the refusal line.  A turn started in a live Codex Cloud thread has not been measured yet. |
 | Cursor Cloud | `CursorCloudTransport.send()` (`POST /v1/agents/<id>/runs`) | Existing-agent follow-up for `bc-*` IDs | Wired into shared wake router via `scripts/simple_tools/cursor_wake.py`. |
 

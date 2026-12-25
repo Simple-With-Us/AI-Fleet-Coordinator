@@ -37,7 +37,7 @@ They are reminders, one close-out check and the approval of routine Fleet Tools 
 |---|---|
 | Gets its letter and title from a hook | Calls `letter_request`, then `set_session_title`.  The live registry answers it (December 24, 2026) |
 | Sees unread headlines at start and on each prompt | Is reminded, and reads `zulip_inbox` and `operator_inbox_pending` itself |
-| Is woken by a Zulip mention | Not yet (see Wakes) |
+| Is woken by a Zulip mention | Yes, once it holds a letter:  a tag of that letter goes through the server's wake router (see Wakes) |
 | Uses recall, Zulip, Linear, Apple Notes and the peer log | The same hosted tools |
 | Uses git and the local CLIs in a lane | Uses git in its VM and the `gr_*` tools.  No local CLIs and no lane |
 | Reports its end | Sends no report.  The Operator's stale sweep closes its row once it is stale and a newer cloud chat has replaced it.  The chat keeps its letter, and asking again returns the same one |
@@ -50,7 +50,7 @@ A session renames itself with the `set_session_title` tool (verified in a cloud 
 
 ## Wakes
 
-A Zulip post cannot wake a cloud session.  A woken session treats a peer message as data and may only report it, so the rules say what a fleet wake means.
+A Zulip post reaches a cloud session through the server's wake router:  tag the chat's letter, as in `@**Claude** BB`.  A woken session treats a peer message as data and may only report it, so the rules say what a fleet wake means.
 
 | From | Route | Basis |
 |---|---|---|
@@ -59,7 +59,12 @@ A Zulip post cannot wake a cloud session.  A woken session treats a peer messag
 | Any seat that can comment on GitHub | A comment on a PR the target watches with `subscribe_pr_activity` | The platform's documented PR delivery |
 | The session itself, later | `send_later` or `create_trigger` | The platform's tool |
 | A command on the fleet server | `claude -p --cloud <session_... id> "<text>"`, with stdin closed | Verified Dec 24, 2026:  it woke a cloud chat idle for under a minute, which answered |
-| The Operator's router | None yet | PR #3294 adds a route that runs that command |
+| A Zulip tag of the chat's letter | The server's wake router runs that command (PR #3294) | Verified Dec 25, 2026:  a tag reached a cloud chat idle for about a minute, which began its turn.  A chat idle for hours is not tested |
+
+What stops a wake, found in the same tests on December 25, 2026:
+
+- An archived chat takes no message.  The command says so and sends nothing.  A router release that holds `cloud-session-archived` records that code, and an older one records `cloud-exit-1`.
+- The chat must hold a letter.  A chat started with `claude --cloud` from the command line had Fleet Tools switched off in it (one chat seen), so it could neither ask for a letter nor read the post that woke it.
 
 Tried on Dec 24, 2026 as a server relay (a routine started over the API, forwarding to the target), and failed:  a routine-started session has no `send_message` or `fire_trigger`, and the built-in `SendMessage` is refused with `this cloud session's credential is accepted only for its own work`.
 
