@@ -314,7 +314,14 @@ class RelayGitHubError(Exception):
 
 
 class RangeNotSatisfiable(RelayGitHubError):
-    """The download host answered 416:  the range starts at or past the end of what it serves."""
+    """The download host answered 416:  the range starts at or past the end of what it serves.
+
+    total is the size the host states in `Content-Range: bytes */N`, or None when it states none."""
+
+    def __init__(self, content_range=None):
+        super().__init__(416, "download refused")
+        match = re.fullmatch(r"bytes \*/(\d+)", content_range or "")
+        self.total = int(match.group(1)) if match else None
 
 
 def _retry_after_seconds(headers) -> int | None:
@@ -764,8 +771,10 @@ class GitHubClient:
                 else:
                     raise RelayGitHubError(0, "unexpected download status")
         except urllib.error.HTTPError as exc:
-            error = RangeNotSatisfiable if exc.code == 416 else RelayGitHubError
-            raise error(exc.code, "download refused") from exc
+            if exc.code == 416:
+                stated = exc.headers.get("Content-Range") if exc.headers else None
+                raise RangeNotSatisfiable(stated) from exc
+            raise RelayGitHubError(exc.code, "download refused") from exc
         except urllib.error.URLError as exc:
             raise RelayGitHubError(0, f"connection failed: {exc.reason}") from exc
         except (OSError, http.client.HTTPException) as exc:
