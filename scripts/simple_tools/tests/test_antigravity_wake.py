@@ -1531,5 +1531,349 @@ class TestAntigravityChatNotLoaded(ResumeBase):
                 )
 
 
+class TestAntigravityHubAgentApi(BaseTest):
+    """Live local hub conversations deliver via `agentapi send-message` instead of APP_ONLY."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        del self.env["AG_WAKE_STORE"]
+        self.cli = self.root / ".gemini" / AGW.CLI_PRODUCT
+        self.app = self.root / ".gemini" / AGW.APP_PRODUCT
+        for store in (self.cli, self.app):
+            (store / "conversations").mkdir(parents=True)
+            (store / "annotations").mkdir()
+            self.db_path = store / "conversation_summaries.db"
+            self._init_db()
+        self.env = {
+            **self.env,
+            "WAKE_ROUTER_KEY": "secret-should-never-leak",
+            "ANTIGRAVITY_CONVERSATION_ID": "caller-conversation",
+            "ANTIGRAVITY_SOURCE_METADATA": "caller-metadata",
+        }
+        self.calls: list[dict] = []
+        self.port_owner = mock.patch.object(AGW, "_pid_owns_hub_port", return_value=True)
+        self.port_check = self.port_owner.start()
+        self.addCleanup(self.port_owner.stop)
+
+    def chat(self, store: Path, row: bool = True, data: str = "conversations/%s.db") -> None:
+        if row:
+            self.db_path = store / "conversation_summaries.db"
+            self._insert(SID_VALID)
+        path = store / (data % SID_VALID)
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(b"x")
+
+    def install_agentapi(self) -> Path:
+        bin_dir = self.app / "bin"
+        bin_dir.mkdir(mode=0o700, exist_ok=True)
+        binary = bin_dir / "agentapi"
+        binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        binary.chmod(0o755)
+        return binary
+
+    def write_daemon(
+        self,
+        name: str = "ls_1234.json",
+        *,
+        pid: int | None = None,
+        port: object = 38719,
+        token: object = "fixture-csrf-token",
+        mode: int = 0o600,
+        raw: bytes | None = None,
+        mtime: float | None = None,
+    ) -> Path:
+        daemon_dir = self.app / "daemon"
+        daemon_dir.mkdir(mode=0o700, exist_ok=True)
+        daemon_dir.chmod(0o700)
+        path = daemon_dir / name
+        if raw is None:
+            payload = {"pid": os.getpid() if pid is None else pid, "httpPort": port, "csrfToken": token}
+            raw = json.dumps(payload).encode("utf-8")
+        path.write_bytes(raw)
+        path.chmod(mode)
+        if mtime is not None:
+            os.utime(path, (mtime, mtime))
+        return path
+
+    def fake_runner(
+        self,
+        returncode: int = 0,
+        stdout: bytes | None = None,
+        stderr: bytes = b"",
+        exc: BaseException | None = None,
+        metadata_rc: int = 0,
+        metadata_out: bytes | None = None,
+    ):
+        def run(argv, **kwargs):
+            self.calls.append({"argv": list(argv), **kwargs})
+            if argv[1] == "get-conversation-metadata":
+                out = metadata_out if metadata_out is not None else json.dumps(
+                    {"response": {"conversationMetadata": {"metadata": {"rootConversationId": SID_VALID}}}}
+                ).encode()
+                os.write(kwargs["stdout"], out)
+                return subprocess.CompletedProcess(argv, metadata_rc)
+            if exc is not None:
+                raise exc
+            out = stdout
+            if out is None and returncode == 0:
+                out = json.dumps(
+                    {"response": {"sendMessage": {"recipientId": SID_VALID, "content": "ok"}}}
+                ).encode("utf-8")
+            elif out is None:
+                out = b""
+            for fd, data in ((kwargs["stdout"], out), (kwargs["stderr"], stderr)):
+                pos = 0
+                while pos < len(data):
+                    pos += os.write(fd, data[pos:pos + 65536])
+            return subprocess.CompletedProcess(argv, returncode)
+        return run
+
+    def deliver(self, runner=None, config=None) -> WR.Delivery:
+        return AGW.deliver_local(
+            self.env,
+            config or AGW.DEFAULTS,
+            SID_VALID,
+            self.wake(),
+            runner=runner or self.fake_runner(),
+        )
+
+    def test_hub_chat_delivers_via_agentapi_with_clean_env(self) -> None:
+        self.chat(self.app)
+        binary = self.install_agentapi()
+        self.write_daemon(port=41234, token="fixture-csrf-secret")
+        delivery = self.deliver()
+        self.assertEqual(
+            (delivery.outcome, delivery.route, delivery.ack, delivery.note),
+            ("sent", "agentapi", "unknown", "agentapi-exit-0"),
+        )
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(self.calls[0]["argv"], [str(binary), "get-conversation-metadata", SID_VALID])
+        call = self.calls[1]
+        self.assertEqual(call["argv"][:4], [str(binary), "send-message", "--title=AG wake w-test-1", SID_VALID])
+        self.assertIn("[AG wake]", call["argv"][4])
+        self.assertEqual(call["input"], b"")
+        self.assertTrue(call["start_new_session"])
+        self.assertEqual(call["timeout"], AGW.AGENTAPI_TIMEOUT_SECONDS)
+        child_env = call["env"]
+        self.assertEqual(child_env["ANTIGRAVITY_LS_ADDRESS"], "127.0.0.1:41234")
+        self.assertEqual(child_env["ANTIGRAVITY_CSRF_TOKEN"], "fixture-csrf-secret")
+        self.assertNotIn("WAKE_ROUTER_KEY", child_env)
+        self.assertNotIn("ANTIGRAVITY_CONVERSATION_ID", child_env)
+        self.assertNotIn("ANTIGRAVITY_SOURCE_METADATA", child_env)
+        self.assertNotIn("fixture-csrf-secret", repr(delivery))
+
+    def test_hub_timeout_is_capped_and_respects_smaller_config(self) -> None:
+        self.chat(self.app)
+        self.install_agentapi()
+        self.write_daemon()
+        self.deliver(config={**AGW.DEFAULTS, "resume_timeout_seconds": 15})
+        self.assertEqual(self.calls[0]["timeout"], 15)
+
+    def test_exclude_non_interactive_keeps_hub_chat_when_daemon_live(self) -> None:
+        self.chat(self.app)
+        self.install_agentapi()
+        self.write_daemon()
+        exclude = AGW.exclude_non_interactive(self.env, "server")
+        target = WR.Target(SID_VALID, "OO", "server", generation=3)
+        self.assertNotIn(SID_VALID, exclude([target], "server"))
+
+    def test_invalid_daemon_files_fall_back_to_app_only(self) -> None:
+        self.chat(self.app)
+        self.install_agentapi()
+        cases = (
+            ("mode-0644", {"mode": 0o644}),
+            ("oversized-pid", {"pid": 2**80}),
+            ("bad-port-zero", {"port": 0}),
+            ("bad-port-bool", {"port": True}),
+            ("bad-port-high", {"port": 70000}),
+            ("empty-token", {"token": "  "}),
+            ("newline-token", {"token": "abc\ndef"}),
+            ("bad-json", {"raw": b"{not-json"}),
+            ("oversized", {"raw": b"x" * (AGW.AGENTAPI_DAEMON_MAX_BYTES + 1)}),
+        )
+        for label, kwargs in cases:
+            with self.subTest(case=label):
+                daemon_dir = self.app / "daemon"
+                if daemon_dir.exists():
+                    shutil.rmtree(daemon_dir)
+                self.write_daemon(**kwargs)
+                delivery = self.deliver()
+                self.assertEqual(delivery.code, AGW.APP_ONLY)
+                self.assertEqual(self.calls, [])
+                exclude = AGW.exclude_non_interactive(self.env, "server")
+                self.assertIn(SID_VALID, exclude([WR.Target(SID_VALID, "OO", "server", generation=3)], "server"))
+
+    def test_symlink_daemon_file_and_dead_pid_fall_back_to_app_only(self) -> None:
+        self.chat(self.app)
+        self.install_agentapi()
+        target = self.root / "real_daemon.json"
+        target.write_text(
+            json.dumps({"pid": os.getpid(), "httpPort": 38719, "csrfToken": "fixture-csrf"}),
+            encoding="utf-8",
+        )
+        target.chmod(0o600)
+        daemon_dir = self.app / "daemon"
+        daemon_dir.mkdir(mode=0o700, exist_ok=True)
+        (daemon_dir / "ls_link.json").symlink_to(target)
+        self.assertEqual(self.deliver().code, AGW.APP_ONLY)
+        (daemon_dir / "ls_link.json").unlink()
+        self.write_daemon(pid=os.getpid())
+        with mock.patch.object(AGW.os, "kill", side_effect=ProcessLookupError):
+            self.assertEqual(self.deliver().code, AGW.APP_ONLY)
+
+    def test_picks_newest_live_daemon_file(self) -> None:
+        self.chat(self.app)
+        self.install_agentapi()
+        self.write_daemon("ls_old.json", port=11111, token="old-token", mtime=100.0)
+        self.write_daemon("ls_new.json", port=22222, token="new-token", mtime=200.0)
+        self.write_daemon("ls_dead.json", pid=99999999, port=33333, token="dead-token", mtime=300.0)
+        real_kill = os.kill
+
+        def fake_kill(pid: int, sig: int) -> None:
+            if pid == 99999999:
+                raise ProcessLookupError
+            return real_kill(pid, sig)
+
+        with mock.patch.object(AGW.os, "kill", side_effect=fake_kill):
+            delivery = self.deliver()
+        self.assertEqual(delivery.outcome, "sent")
+        self.assertEqual(self.calls[0]["env"]["ANTIGRAVITY_LS_ADDRESS"], "127.0.0.1:22222")
+
+    def test_agentapi_error_responses(self) -> None:
+        self.chat(self.app)
+        self.install_agentapi()
+        self.write_daemon()
+
+        d_timeout = self.deliver(runner=self.fake_runner(exc=subprocess.TimeoutExpired("agentapi", 60)))
+        self.assertEqual((d_timeout.outcome, d_timeout.route, d_timeout.code), ("unknown", "agentapi", "agentapi-timeout"))
+
+        d_os = self.deliver(runner=self.fake_runner(exc=OSError("boom")))
+        self.assertEqual((d_os.outcome, d_os.route, d_os.code), ("unknown", "agentapi", "agentapi-OSError"))
+
+        d_not_found = self.deliver(
+            runner=self.fake_runner(
+                returncode=1,
+                stdout=json.dumps(
+                    {
+                        "response": {},
+                        "error": f"rpc error: code = NotFound desc = not_found: trajectory not found: {SID_VALID}: not found",
+                    }
+                ).encode("utf-8"),
+            )
+        )
+        self.assertEqual(
+            (d_not_found.outcome, d_not_found.route, d_not_found.code),
+            ("unknown", "agentapi", AGW.CHAT_NOT_LOADED),
+        )
+
+        d_other = self.deliver(
+            runner=self.fake_runner(returncode=2, stdout=b'{"error": "secret-output"}', stderr=b"leak")
+        )
+        self.assertEqual((d_other.outcome, d_other.route, d_other.code), ("unknown", "agentapi", "agentapi-exit-2"))
+        self.assertNotIn("secret-output", repr(d_other))
+        self.assertNotIn("leak", repr(d_other))
+
+        for bad_out in (
+            b"not-json",
+            json.dumps({"error": "failed"}).encode("utf-8"),
+            json.dumps({"response": {"sendMessage": {"recipientId": "other"}}}).encode("utf-8"),
+        ):
+            with self.subTest(bad_out=bad_out):
+                d_bad = self.deliver(runner=self.fake_runner(returncode=0, stdout=bad_out))
+                self.assertEqual(
+                    (d_bad.outcome, d_bad.route, d_bad.code),
+                    ("unknown", "agentapi", "agentapi-bad-response"),
+                )
+
+    def test_recycled_pid_untrusted_bin_and_fifo_refused(self) -> None:
+        self.chat(self.app)
+        binary = self.install_agentapi()
+        daemon = self.write_daemon()
+        self.port_check.return_value = False
+        self.assertEqual(self.deliver().code, AGW.APP_ONLY)
+        self.port_check.return_value = True
+        binary.parent.chmod(0o777)
+        self.assertEqual(self.deliver().code, AGW.APP_ONLY)
+        binary.parent.chmod(0o700)
+        daemon.unlink()
+        os.mkfifo(daemon, 0o600)
+        self.assertIsNone(AGW._read_daemon_file(daemon))
+        self.assertEqual(self.deliver().code, AGW.APP_ONLY)
+        self.assertEqual(self.calls, [])
+
+    def test_exact_metadata_not_found_can_repick_but_send_not_found_cannot(self) -> None:
+        self.chat(self.app)
+        self.install_agentapi()
+        self.write_daemon()
+        error = f"rpc error: code = NotFound desc = not_found: trajectory not found: {SID_VALID}: not found (error ID: abcd)"
+        d = self.deliver(runner=self.fake_runner(metadata_rc=1, metadata_out=json.dumps(
+            {"response": {}, "error": error}).encode()))
+        self.assertEqual((d.outcome, d.code), ("refused", AGW.AGENTAPI_CHAT_NOT_FOUND))
+        self.assertEqual(len(self.calls), 1)
+        self.assertIn(d.code, AGW.TARGET_INELIGIBLE)
+        self.assertIn(d.code, AGW.NEVER_RAN)
+        self.calls.clear()
+        d = self.deliver(runner=self.fake_runner(metadata_rc=1, metadata_out=json.dumps(
+            {"error": error.replace(SID_VALID, "another-chat")}).encode()))
+        self.assertEqual((d.outcome, d.code), ("failed", AGW.AGENTAPI_METADATA_UNAVAILABLE))
+        self.assertEqual(len(self.calls), 1)
+        self.calls.clear()
+        d = self.deliver(runner=self.fake_runner(returncode=1,
+            stdout=json.dumps({"error": {"code": "NotFound", "message": error}}).encode()))
+        self.assertEqual((d.outcome, d.code), ("unknown", AGW.CHAT_NOT_LOADED))
+        self.assertNotIn(d.code, AGW.NEVER_RAN)
+        self.assertNotIn(d.code, AGW.TARGET_INELIGIBLE)
+        self.assertEqual(len(self.calls), 2)
+
+    def test_wrong_metadata_target_prevents_send(self) -> None:
+        self.chat(self.app)
+        self.install_agentapi()
+        self.write_daemon()
+        result = self.deliver(runner=self.fake_runner(metadata_out=json.dumps(
+            {"response": {"conversationMetadata": {"metadata": {"rootConversationId": "other"}}}}
+        ).encode()))
+        self.assertEqual((result.outcome, result.code), ("failed", AGW.AGENTAPI_METADATA_UNAVAILABLE))
+        self.assertEqual(len(self.calls), 1)
+
+    def test_hub_missing_workspace_never_runs_metadata_or_send(self) -> None:
+        self.chat(self.app)
+        self.install_agentapi()
+        self.write_daemon()
+        with mock.patch.object(AGW, "_resolve_cwd", return_value=None):
+            d = self.deliver()
+        self.assertEqual((d.outcome, d.code), ("refused", "session-cwd-gone"))
+        self.assertEqual(self.calls, [])
+
+    def test_hub_metadata_proves_chat_without_cli_artifact(self) -> None:
+        self.chat(self.app)
+        (self.app / "conversations" / (SID_VALID + ".db")).unlink()
+        (self.app / "conversations" / "other.db").write_bytes(b"x")
+        self.install_agentapi()
+        self.write_daemon()
+        self.assertEqual(self.deliver().outcome, "sent")
+        self.assertEqual(len(self.calls), 2)
+
+    def test_complete_large_response_and_bounded_overflow(self) -> None:
+        self.chat(self.app)
+        self.install_agentapi()
+        self.write_daemon()
+        def response(length):
+            return json.dumps({"response": {"sendMessage": {"recipientId": SID_VALID,
+                "content": "x" * length}}}).encode()
+        self.assertEqual(self.deliver(runner=self.fake_runner(stdout=response(AGW.OUTPUT_SCAN_CAP * 2))).outcome, "sent")
+        result = self.deliver(runner=self.fake_runner(stdout=response(AGW.AGENTAPI_OUTPUT_CAP + 1)))
+        self.assertEqual((result.outcome, result.code), ("unknown", AGW.AGENTAPI_BAD_RESPONSE))
+
+    def test_cli_copy_still_uses_agy_resume(self) -> None:
+        self.chat(self.app)
+        self.chat(self.cli, row=False)
+        self.install_agentapi()
+        self.write_daemon()
+        with mock.patch.object(AGW, "_find_agy_binary", return_value="/bin/agy"):
+            delivery = self.deliver(runner=agy(0, calls=[]))
+        self.assertEqual((delivery.outcome, delivery.route), ("sent", "resume"))
+        self.assertEqual(self.calls, [])
+
+
 if __name__ == "__main__":
     unittest.main()

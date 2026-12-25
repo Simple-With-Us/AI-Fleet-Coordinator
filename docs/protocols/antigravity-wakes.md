@@ -35,11 +35,22 @@ row for each chat, so the letter registry knows both kinds, but `agy --conversat
 only a chat of its own store.  Asked for one of the app's, it exits 1 with `trajectory not found`
 before anything runs, and its 1.5.20 changelog says the same of its editor (ACP) mode.
 
-- A chat that is only in the app's store is refused before anything is launched, as
-  `conversation-app-only`.  It says nothing ran, and an unaddressed wake is picked again at once
-  (`TARGET_INELIGIBLE`).  No last mile here reaches such a chat today, so a seat whose live chats are
-  all in the app cannot be woken by the router.  A chat the CLI imported has its own copy in the
-  CLI's store and is delivered.
+- When the app/hub store has a live local `agentapi` wrapper (`<store>/bin/agentapi`) and a
+  private daemon file (`<store>/daemon/ls_*.json`, regular file, mode `0600`, owned by the
+  running user, PID owns the recorded loopback listener; store and bin directories must be
+  owner-controlled), `deliver_local` first reads exact-target conversation metadata and then delivers via
+  `agentapi send-message` (route `agentapi`, clean env with `ANTIGRAVITY_LS_ADDRESS` and
+  `ANTIGRAVITY_CSRF_TOKEN` never logged or returned) and `exclude_non_interactive` keeps those
+  chats eligible.  This matches the server's `hub-2.39.0` deployment, where all live
+  conversations reside under `~/.gemini/antigravity` and `~/.gemini/antigravity-cli/conversations`
+  is empty.  The metadata read proves the target even when its storage does not resemble CLI files.
+  Only an exact structured metadata NotFound is `agentapi-chat-not-found` (unaddressed wakes
+  can repick).  Any ambiguous send result is unknown, not a no-turn receipt, and is never repicked.
+  Complete stdout is parsed only within a 1 MiB cap; oversized or malformed send output is unknown.
+- Without a live local hub daemon, a chat that is only in the app's store is refused before
+  anything is launched, as `conversation-app-only`.  It says nothing ran, and an unaddressed
+  wake is picked again at once (`TARGET_INELIGIBLE`).  A chat the CLI imported has its own copy
+  in the CLI's store and continues to use `agy --conversation` (route `resume`).
 - A chat whose recorded workspace folder is gone is refused before anything is launched, as
   `session-cwd-gone`:  its summary row names no working directory that still resolves, so there
   is nowhere to run the turn.  It says nothing ran, and an unaddressed wake is picked again at
