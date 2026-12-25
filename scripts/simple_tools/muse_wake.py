@@ -316,6 +316,9 @@ def _recheck(env: Mapping[str, str], target: WR.Target, resolve: Resolve) -> WR.
         return WR.registry_failure(registry_env)
     if not isinstance(answer, Mapping) or "error" in answer:
         return WR.registry_delivery(answer)
+    # The swept chat could not be looked up:  an outage, not a bad row.
+    if WR.dormant_unread(answer):
+        return WR.registry_outage()
     held = WR.holds(answer, target, SEAT, SESSION_RE)
     if held is None:  # a live row that is not a well-formed MC chat proves no release
         return WR.Delivery("failed", code=WR.UNREADABLE_ROW)

@@ -511,6 +511,29 @@ class CodexWakeTests(unittest.TestCase):
         self.assertEqual((result.outcome, result.code), ("refused", "target-released"))
         self.assertEqual(self.transport.queue_add_calls, 0)
 
+    def swept(self, **over):
+        """The miss the registry answers for a chat the stale sweep closed (AFC-1097)."""
+        row = {**self.registry_result, "dormant": True, "state": "closed", "closed_at": "then", **over}
+        return {"found": False, WR.DORMANT_KEY: row}
+
+    def test_a_swept_chat_named_by_its_letter_is_delivered_to(self):
+        self.registry_result = self.swept()
+        result = self.deliver()
+        self.assertNotEqual(result.outcome, "refused")
+        self.assertEqual(self.transport.queue_add_calls, 1)
+
+    def test_a_swept_row_for_another_chat_refuses(self):
+        self.registry_result = self.swept(native_session_id="22222222-2222-4222-8222-222222222222")
+        result = self.deliver()
+        self.assertEqual((result.outcome, result.code), ("refused", "target-released"))
+        self.assertEqual(self.transport.queue_add_calls, 0)
+
+    def test_a_failed_dormant_lookup_is_an_outage_and_sends_nothing(self):
+        self.registry_result = {"found": False, WR.DORMANT_UNREAD_KEY: True}
+        result = self.deliver()
+        self.assertEqual((result.outcome, result.code), ("busy", WR.REGISTRY_UNAVAILABLE))
+        self.assertEqual(self.transport.queue_add_calls, 0)
+
     def test_registry_requires_explicit_well_formed_codex_seat(self):
         for seat in (None, "", "  ", 42, ["CODEX"]):
             with self.subTest(seat=seat):

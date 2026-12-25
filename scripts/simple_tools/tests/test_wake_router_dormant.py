@@ -12,8 +12,10 @@ Run:  cd scripts && python3 -m unittest simple_tools.tests.test_wake_router_dorm
 
 from __future__ import annotations
 
+from pathlib import Path
 from unittest import mock
 
+from simple_tools import claude_wake
 from simple_tools import operator_registry as OR
 from simple_tools import wake_router as WR
 from simple_tools.claude_wake import SESSION_RE
@@ -39,10 +41,16 @@ class DormantBase(Base):
     def setUp(self) -> None:
         super().setUp()
         self.dormant: dict[str, dict] = {}
+        self.resolves = 0
+        self.unread_on: set[int] = set()  # which `resolve` calls fail the dormant lookup
         fake = self.registry
 
         def call(env, op, params=None, *, timeout=25):
             answer = fake(env, op, params, timeout=timeout)
+            if op == "resolve":
+                self.resolves += 1
+                if self.resolves in self.unread_on and answer.get("found") is False:
+                    return {**answer, WR.DORMANT_UNREAD_KEY: True}
             if op == "resolve" and answer.get("found") is False and not answer.get("ambiguous"):
                 held = self.dormant.get(params["letter"])
                 if held is not None and (
@@ -119,6 +127,70 @@ class DormantLetterWakes(DormantBase):
         reply_wake = self.wake("w-r", letter="AA", linked_by="reply")
         self.assertEqual(router._stale(target, reply_wake, "letter")[0], WR.RELEASED)
         self.assertEqual(router._stale(target, None)[0], WR.RELEASED)
+
+
+class DormantLookupFailure(DormantBase):
+    """One failed dormant lookup must never kill a wake that names a swept chat."""
+
+    def test_the_key_is_the_registrys_own(self) -> None:
+        self.assertEqual(WR.DORMANT_UNREAD_KEY, OR.DORMANT_UNREAD_KEY)
+
+    def test_a_wake_outlives_a_failed_recheck_and_is_delivered_on_the_next_try(self) -> None:
+        self.dormant = {"AA": dormant(SID_A, "AA", "Idle chat")}
+        self.unread_on = {2}  # the pick reads well, the check before delivery does not
+        router = self.router()
+        router.accept(self.wake("w-blip", letter="AA"))
+        self.drain(router)
+        self.assertEqual(self.delivered, [])
+        self.assertTrue(self.pending("w-blip").exists(), "the wake was released instead of kept")
+        self.clock.now += 3600
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_A, "w-blip")])
+
+    def test_a_failed_lookup_at_the_pick_waits_and_wakes_nobody_else(self) -> None:
+        self.registry.rows = [row(SID_B, "BB", "Idle chat about routing")]
+        self.unread_on = {1}
+        router = self.router()
+        pick = router.pick(
+            self.wake("w-pick", letter="AA", topic="Idle chat about routing"), dry=True
+        )
+        self.assertEqual((pick.target, pick.reason, pick.retry), (None, WR.REGISTRY_UNAVAILABLE, True))
+
+    def test_only_a_wake_that_names_the_letter_waits_for_the_swept_chat(self) -> None:
+        router = self.router()
+        target = WR.Target(session_id=SID_A, letter="AA", host="server", generation=1)
+        self.unread_on = {1, 2}
+        named = self.wake("w-l", letter="AA")
+        self.assertEqual(router._stale(target, named, "letter")[0], WR.REGISTRY_UNAVAILABLE)
+        topic_wake = self.wake("w-t", topic="Idle chat")
+        self.assertEqual(router._stale(target, topic_wake, "title")[0], WR.RELEASED)
+
+    def test_a_last_look_takes_an_unread_miss_as_no_proof(self) -> None:
+        target = WR.Target(session_id=SID_A, letter="AA", host="server", generation=1)
+        answer = {"label": "AA", "found": False, WR.DORMANT_UNREAD_KEY: True}
+        self.assertIsNone(WR.holds(answer, target, "CLAUDE", SESSION_RE))
+
+
+class LastLooks(Base):
+    """Every platform's own last look takes a failed dormant lookup as an outage."""
+
+    def test_every_platform_that_asks_holds_answers_an_unread_miss_as_an_outage_first(self) -> None:
+        folder = Path(WR.__file__).parent
+        looks = [p for p in sorted(folder.glob("*_wake.py")) if "WR.holds(" in p.read_text(encoding="utf-8")]
+        self.assertGreaterEqual(len(looks), 8)
+        for path in looks:
+            with self.subTest(path.name):
+                source = path.read_text(encoding="utf-8")
+                before, _, _ = source.partition("held = WR.holds(")
+                self.assertIn("if WR.dormant_unread(answer):", before[-400:])
+                self.assertIn("return WR.registry_outage(", before[-400:])
+
+    def test_the_claude_last_look_is_busy_and_spends_no_attempt(self) -> None:
+        target = WR.Target(session_id=SID_A, letter="AA", host="server", generation=1)
+        answer = {"label": "AA", "found": False, WR.DORMANT_UNREAD_KEY: True}
+        with mock.patch.object(WR.registry_api, "call", return_value=answer):
+            delivery = claude_wake._recheck(self.router_env(), target)
+        self.assertEqual((delivery.outcome, delivery.code), ("busy", WR.REGISTRY_UNAVAILABLE))
 
 
 class DormantHolds(Base):
