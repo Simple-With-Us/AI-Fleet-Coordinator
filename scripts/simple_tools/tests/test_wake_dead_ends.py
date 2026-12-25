@@ -508,6 +508,22 @@ class SignInRefused(Base):
         self.assertEqual(self.done("w-2")["status"], "delivered")
         self.assertEqual([w for _, w in self.delivered], ["w-1"] * 5 + ["w-2"])
 
+    def test_a_take_by_another_chat_drops_the_hold_and_goes_there(self) -> None:
+        self.results = [self.refused()]
+        router = self.router()
+        router.accept(self.wake(letter="AA"))
+        self.drain(router)
+        topic = WR._topic_key(self.saved()["wake"]["topic"])
+        router._assign_held(topic, SID_A)  # a person's post:  no change
+        self.assertEqual(self.saved()["held_reason"], WR.HELD_SIGN_IN)
+        router._assign_held(topic, SID_C, by_person=False)  # what `take_held` assigns through
+        saved = self.saved()
+        self.assertIsNone(saved["pick"])
+        self.assertEqual(saved["assigned_session"], SID_C)
+        for mark in ("held_reason", "sign_in_host", "sign_in_refusals"):
+            self.assertNotIn(mark, saved)
+        self.assertEqual(WR.read_held(self.state, self.clock.now)[0].get("reason"), None)
+
     def test_once_signed_in_the_probe_delivers_and_the_chats_later_tags_follow(self) -> None:
         self.results = [self.refused()]
         router = self.router()
