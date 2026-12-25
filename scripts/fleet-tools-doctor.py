@@ -4916,9 +4916,9 @@ def recent_receipts(log: Path, since: float) -> list[dict]:
             start = size = fh.tell()
             data = b""
             while start > 0 and size - start < WAKE_LOG_MAX:
-                start = max(0, start - WAKE_LOG_BLOCK)
+                end, start = start, max(0, start - WAKE_LOG_BLOCK)
                 fh.seek(start)
-                data = fh.read(size - start)
+                data = fh.read(end - start) + data  # only the newly reached block is read
                 first = data.split(b"\n", 2)[1 if start else 0] if b"\n" in data else b""
                 try:
                     at = json.loads(first).get("at")
@@ -5040,7 +5040,10 @@ def post_notices(
     new = sorted(set(current) - told)
 
     def keep(names: set[str]) -> None:
-        write_report(path, {"told": sorted(names)})  # atomic, 0600 in a 0700 folder
+        try:
+            write_report(path, {"told": sorted(names)})  # atomic, 0600 in a 0700 folder
+        except (OSError, ValueError):
+            pass  # unrecorded:  the notice may be told again, never lost or crashing the run
 
     if not new:
         if told - set(current):
@@ -5213,7 +5216,8 @@ def main(argv: list[str] | None = None) -> int:
         if "--post" in argv:
             post_crash(exc)
         return CRASHED
-    if "--post" in argv:
+    if "--post" in argv and "--listener-only" not in argv:
+        # Only a full run clears the crash:  the listener run never reaches the checks that crashed.
         CRASH_STATE.unlink(missing_ok=True)
     return code
 
