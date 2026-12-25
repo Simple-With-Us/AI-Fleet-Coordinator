@@ -4,7 +4,7 @@
 //
 //   (f2)  a seat-initiated DM is refused and names Side-Chats
 //   (f3)  a seat-to-seat attempt is refused and no message of any kind is sent
-//   (f4)  a seat's ping to Jay is refused and points at Pending-for-Jay
+//   (f4)  a seat's ping to Jay is refused and points at its chat thread with him
 //         a reply inside a DM Operator opened stays allowed
 //   no clarifying-question allowance:  the Operator asks nobody (owner ruling, Nov 10, 2026)
 //
@@ -96,10 +96,12 @@ test("(f3) a seat-to-seat attempt sends nothing at all", async () => {
   assert.deepEqual(directMessages(fake), [], "no DM was created; the message belongs in a Side-Chats topic");
 });
 
-test("(f4) a seat's ping to Jay is refused and points at Pending-for-Jay", async () => {
+test("(f4) a seat's ping to Jay is refused and points at its chat thread with him", async () => {
   const { tools, fake, jay } = harness();
   const error = errorOf(await tools.call("zulip_dm_send", { user_ids: [jay.user_id], text: "AFC-1 needs you" }), "dm_not_allowed");
-  assert.match(error.message, /Pending-for-Jay/);
+  assert.match(error.message, /chat thread with him/);
+  assert.match(error.message, /#Pending-for-Jay channel/);
+  assert.doesNotMatch(error.message, /Side-Chats/, "the Side-Chats topic of that name is closed");
   assert.deepEqual(directMessages(fake), []);
 });
 

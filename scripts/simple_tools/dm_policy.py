@@ -20,9 +20,10 @@ The rule, in one place so all three surfaces enforce it the same way:
   server instance:  no CLI, stdio MCP or hosted surface takes `status`.
 
 Everything else routes to Side-Chats:  a seat-to-seat message becomes a post in stream 646987 under
-one topic per discussion, mentioning only the participants;  a seat's ping to Jay goes to the
-Pending-for-Jay topic there, never a new DM.  The stream is keyed on the **id** (646987), never the
-name, because the live display name differs from Jay's spelling and has changed before.
+one topic per discussion, mentioning only the participants.  A seat tells Jay in its chat thread with him,
+never in a new DM (owner, Dec 25 2026);  the Side-Chats topic Pending-for-Jay is closed (owner, Nov 11 2026),
+and the channel of that name holds one updated post per bot.  The stream is keyed on the **id** (646987),
+never the name, because the live display name differs from Jay's spelling and has changed before.
 
 The block is behind `SIMPLE_TOOLS_DM_RULE` and defaults **on**.  Set it to `off`,
 `0`, `false` or `no` to restore today's behaviour; nothing else turns it off.
@@ -54,8 +55,8 @@ DEFAULT_TIMEOUT_MINUTES = 30.0  # Jay confirmed 30 minutes, Oct 22 2026 (Q11)
 OFF = frozenset({"off", "0", "false", "no", "none", "disabled"})
 
 GUIDANCE_OWNER = (
-    "Jay is reached through the Pending-for-Jay post in #%s (stream %d) or a topic there, not a new "
-    "direct message." % (SIDE_CHATS_NAME, SIDE_CHATS_STREAM_ID)
+    "Tell Jay in your chat thread with him, not in a new direct message.  A session he has no chat thread with "
+    "updates its own post in the #Pending-for-Jay channel."
 )
 GUIDANCE_SEAT = (
     "Seat-to-seat work happens in a #%s topic (stream %d):  one topic per discussion, mentioning only "

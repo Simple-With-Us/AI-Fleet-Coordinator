@@ -363,7 +363,7 @@ class OperatorOpenedDmTests(unittest.TestCase):
         self.assertIn(DMP.SIDE_CHATS_NAME, str(caught.exception))
 
     def test_the_owner_target_is_refused_by_the_rule_and_not_by_a_missing_id(self) -> None:
-        # The owner's route is the Pending-for-Jay topic, which is the answer an operator needs.
+        # The owner's route is the chat thread with him, which is the answer the seat needs.
         with mock.patch.object(Z, "operator_user_id", return_value=None):
             with self.assertRaises(DMP.DmRefused) as caught:
                 DMP.check_new_dm(
@@ -375,7 +375,8 @@ class OperatorOpenedDmTests(unittest.TestCase):
                 )
         self.assertEqual(caught.exception.reason, "owner")
         self.assertNotIsInstance(caught.exception, DMP.MissingOperatorId)
-        self.assertIn(DMP.PENDING_FOR_JAY_TOPIC, str(caught.exception))
+        self.assertIn("chat thread with him", str(caught.exception))
+        self.assertNotIn(DMP.SIDE_CHATS_NAME, str(caught.exception))
 
     def test_a_bot_target_still_needs_the_id_because_it_may_be_the_operator(self) -> None:
         # A bot in the conversation may be the Operator, so the attribution can change the verdict

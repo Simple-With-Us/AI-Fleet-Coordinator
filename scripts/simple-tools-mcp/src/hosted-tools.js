@@ -1505,7 +1505,7 @@ export class HostedTools {
     const guidance = kind === "seat"
       ? `Seat-to-seat work happens in a #Side-Chats topic (stream ${SIDE_CHATS_STREAM_ID}):  one topic per discussion, mentioning only the participants, never a direct message.`
       : kind === "owner"
-        ? `Jay is reached through the Pending-for-Jay post in #Side-Chats (stream ${SIDE_CHATS_STREAM_ID}) or a topic there, not a new direct message.`
+        ? "Tell Jay in your chat thread with him, not in a new direct message.  A session he has no chat thread with updates its own post in the #Pending-for-Jay channel."
         : `Direct messages are Operator's to open.  Put this in a #Side-Chats topic (stream ${SIDE_CHATS_STREAM_ID}) instead.`;
     if (this.seat === "OPERATOR") {
       throw new ToolError(
