@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct MusterIOSApp: App {
+    @State private var connection = ReadOnlyConnection()
     @State private var store: CompanionStore = {
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("--uitest-fixture"),
@@ -18,6 +19,7 @@ struct MusterIOSApp: App {
     var body: some Scene {
         WindowGroup {
             RootTabs(store: store)
+                .environment(connection)
                 .preferredColorScheme(store.theme.scheme)
         }
     }

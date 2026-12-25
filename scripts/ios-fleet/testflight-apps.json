@@ -186,6 +186,18 @@
       "sourceWorkflows": ["ios-testflight.yml"],
       "compileCheck": "ios-build",
       "autoRemedy": true
+    },
+    "muster": {
+      "displayName": "Muster for AI Fleet",
+      "appleId": "6849623980",
+      "bundleId": "com.simplewithus.muster.ios",
+      "platform": "IOS",
+      "repo": "AI-Fleet-Coordinator",
+      "paths": ["muster-ios"],
+      "ship": { "workflow": "muster-ios-ship.yml", "inputs": {} },
+      "sourceWorkflows": ["muster-ios-ship.yml"],
+      "autoRemedy": false,
+      "manualReason": "Manual dispatch requires the reviewed main commit and defaults to signed export only."
     }
   }
 }
