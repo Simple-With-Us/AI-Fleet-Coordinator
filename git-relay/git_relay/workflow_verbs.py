@@ -4071,13 +4071,12 @@ class WorkflowVerbs(
 
         The download host refuses a range that starts at the end of the bytes on offer (416).
         For a log that only says there is nothing more to read yet, which is where a poll of a
-        running job and the confirming read of a finished one both start (AFC-1105)."""
+        running job and the confirming read of a finished one both start, and where an empty
+        log starts too (AFC-1105)."""
         try:
             return self.client.download_chunk(path, self.bearer, offset, length)
-        except RangeNotSatisfiable:
-            if offset == 0:
-                raise
-            return b"", None
+        except RangeNotSatisfiable as exc:
+            return b"", exc.total
 
     def _text_range(self, job_id, offset, length, data, total):
         """One page of a job log: at most `length` bytes from `offset`, cut on a UTF-8 boundary.
