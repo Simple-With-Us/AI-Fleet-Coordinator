@@ -199,6 +199,15 @@ class CloudWakeTests(_Cloud):
         self.assertEqual((d_bad.outcome, d_bad.code), ("refused", "invalid-cloud-session-id"))
         self.assertIn("invalid-cloud-session-id", CW.NEVER_RAN)
 
+        # An archived chat (the CLI's own line, Dec 25, 2026) is a refusal too, not an unknown outcome.
+        said = (
+            f"Error: failed to send message to cloud session {CLAUDE_SESSION}: cloud session {CLAUDE_SESSION} "
+            "is archived and cannot accept new messages\n"
+        )
+        d_archived = self.deliver(ROUTES[0], self.says(1, said.encode()))
+        self.assertEqual((d_archived.outcome, d_archived.code), ("refused", "cloud-session-archived"))
+        self.assertIn("cloud-session-archived", CW.NEVER_RAN)
+
     def test_codex_deliver_cloud_success_and_refusals(self) -> None:
         seen: list[tuple[list[str], dict]] = []
 

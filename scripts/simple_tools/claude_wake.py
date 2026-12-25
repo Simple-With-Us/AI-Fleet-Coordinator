@@ -150,6 +150,10 @@ CLOUD_SESSION_RE = re.compile(r"^(?:cse|session)_[A-Za-z0-9]{16,64}$")
 CLOUD_REFUSAL_RE = re.compile(
     rb"Error: failed to send message to cloud session \S+: invalid session ID\b"
 )
+# An archived cloud chat takes no more messages (seen Dec 25, 2026).  Also a refusal before anything is sent.
+CLOUD_ARCHIVED_RE = re.compile(
+    rb"Error: failed to send message to cloud session \S+: cloud session \S+ is archived\b"
+)
 SESSION_RE = re.compile(
     r"^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?:cse|session)_[A-Za-z0-9]{16,64})$"
 )
@@ -230,6 +234,7 @@ NEVER_RAN = frozenset(
     {
         "bad-session-id",
         "invalid-cloud-session-id",
+        "cloud-session-archived",
         "claude-not-found",
         "no-ssh-destination",
         "no-transcript",
@@ -240,6 +245,9 @@ NEVER_RAN = frozenset(
         WR.HANDLER_MISSING,
     }
 )
+# Of those, the refusals that say the picked chat can never take a wake (wake_service, TARGET_INELIGIBLE):  an
+# unaddressed wake picks another chat, and a wake addressed to this one stays final.
+TARGET_INELIGIBLE = frozenset({"cloud-session-archived"})
 # All that a `wake-deliver` from before the envelope can say to one, before it has done anything.
 OLD_MAC_REFUSAL = asdict(WR.Delivery("refused", code=BAD_REQUEST))
 LETTER_RE = re.compile(r"[A-Z]{1,2}")
@@ -1094,7 +1102,9 @@ def _last_json(text: str) -> dict[str, Any] | None:
 def _cloud_says(raw: bytes) -> tuple[str, bool]:
     """What one line of the cloud command's stderr names:  the code of a refusal made before
     anything was sent, or "".  The text is matched here and never kept."""
-    return ("invalid-cloud-session-id" if CLOUD_REFUSAL_RE.match(raw) else ""), False
+    if CLOUD_REFUSAL_RE.match(raw):
+        return "invalid-cloud-session-id", False
+    return ("cloud-session-archived" if CLOUD_ARCHIVED_RE.match(raw) else ""), False
 
 
 def deliver_cloud(
