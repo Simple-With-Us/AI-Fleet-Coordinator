@@ -668,7 +668,9 @@ try {
       const inputSchema = { ...served.inputSchema, properties: rest, ...(spec.inputSchema.required ? { required } : {}) };
       if (!spec.inputSchema.required) delete inputSchema.required;
       // A fenced read is served without its outputSchema (AFC-637);  every other key is the shared spec's.
-      const expected = FENCED_READS.has(spec.name) ? (({ outputSchema: _counts, ...rest }) => rest)(spec) : spec;
+      const shared = FENCED_READS.has(spec.name) ? (({ outputSchema: _counts, ...rest }) => rest)(spec) : spec;
+      // The hosted list also states destructiveHint on every tool (src/tool-hints.js).
+      const expected = { ...shared, annotations: { destructiveHint: false, ...shared.annotations } };
       assert.deepEqual(Object.fromEntries(Object.keys(expected).map((key) => [key, key === "inputSchema" ? inputSchema : served[key]])), expected, spec.name);
       if (FENCED_READS.has(spec.name)) assert.equal(served.outputSchema, undefined, spec.name);
     }

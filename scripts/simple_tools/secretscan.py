@@ -655,6 +655,9 @@ _REVIEWED_GENERIC_FIXTURES: frozenset[tuple[str, str, str]] = frozenset(
 # 954a2df1e231877cdc0b74da20f167ff06143966).  The added signing-key re-read tests use only
 # placeholder values;  both complete files were re-reviewed and no new dedicated
 # secret pattern was introduced.
+# The integration.workerd.mjs row was refreshed 2026-12-24 for AFC-1085, tool annotations (source
+# blob b572147518e70c1fdef54c4efeba337f00cd0f50).  The change adds a default destructiveHint to the
+# expected tool list and no value;  the complete file was re-reviewed and holds only synthetic ones.
 # The two BotFleet rows for the BF-2709 replay families were removed 2026-12-02.
 # The replay harness on main now carries a plainly fake placeholder instead of a
 # token-shaped one, and the engine runner test marks its synthetic header-shape
@@ -700,7 +703,7 @@ _REVIEWED_FIXTURES = frozenset(
         (
             "Simple-With-Us/AI-Fleet-Coordinator",
             "scripts/simple-tools-mcp/test/integration.workerd.mjs",
-            "2b76ceeed6f6fdf66f6e04523d05cc9652e00377e82bcb55268ceaf143e10f8c",
+            "0eb49acb267ce1b450d337dc10242ac8d9497079769042816160c5e3a2cc80fd",
         ),
         (
             "Simple-With-Us/AI-Fleet-Coordinator",
