@@ -22,9 +22,9 @@ a derived view and never authorizes a delivery.  A session the index does not kn
 one marked `running` in the index is `busy` and retried;  a sub-agent child in the CLI store
 (`task_type = 'subagent_child'`) is refused (`session-subagent`).  A child stopped at the time
 limit is never retried:  once it is stopped, the session's store is read (`_timeout_delivery`),
-and the prompt there as a user turn books it `sent` (unconfirmed) with the turn's stored status
-in the note, while no such evidence leaves it `unknown` (`resume-timeout`), because nobody can
-tell (AFC-1099:  on December 24, 2026, 24 of 33 server timeouts were real turns the stop cut,
+and the prompt there as a user turn with a turn ZCode stored for it books it `sent`
+(unconfirmed) with that turn's status in the note, while anything less leaves it `unknown`
+(`resume-timeout`), because nobody can tell (AFC-1099:  on December 24, 2026, 24 of 33 server timeouts were real turns the stop cut,
 and 9 were turns that had completed while the child waited on a background job).
 
 What a child's exit means.  A resume into a chat starts the chat's next turn in a headless child
@@ -690,21 +690,22 @@ def _timeout_delivery(
 ) -> WR.Delivery:
     """What a child stopped at the time limit did, from the session's own store (AFC-1099).
 
-    The prompt in the session as a user turn is the same transport evidence a failed exit is
-    booked on:  `sent`, never confirmed and never repeated, with the turn's own stored status in
-    the note (`completed`:  the turn finished and the child outlived it, for example waiting on a
-    background job;  `cancelled`:  the stop cut the turn).  Without that evidence nobody can
-    tell, so the wake stays `unknown` (`resume-timeout`), as before.  Neither answer is ever
-    retried."""
+    The prompt in the session as a user turn, with a turn ZCode stored for it, is booked `sent`,
+    never confirmed and never repeated, with the turn's own stored status in the note
+    (`completed`:  the turn finished and the child outlived it, for example waiting on a
+    background job;  `cancelled`:  the stop cut the turn).  A stored turn means the CLI started
+    one with a model, so the booking may end a chat's skip (`_took_a_wake`).  Anything less (no
+    prompt, or a prompt with no stored turn) leaves it `unknown` (`resume-timeout`), as before,
+    because a timeout alone says nothing about the chat's CLI.  Neither answer is ever retried."""
     message_id = _prompt_message_id(env, session_id, prompt, identities)
-    if not message_id:
+    status = _turn_status(env, session_id, message_id) if message_id else ""
+    if not status:
         return WR.Delivery("unknown", "resume", code="resume-timeout")
-    status = _turn_status(env, session_id, message_id)
     return WR.Delivery(
         "sent",
         "resume",
         ack="unknown",
-        note="zcode-prompt-persisted:resume-timeout" + (":turn-" + status if status else ""),
+        note="zcode-prompt-persisted:resume-timeout:turn-" + status,
     )
 
 

@@ -243,17 +243,19 @@ class Timeout(Base):
         self.assertEqual(d.outcome, "sent")
         self.assertEqual(d.note, "zcode-prompt-persisted:resume-timeout:turn-completed")
 
-    def test_prompt_without_a_turn_row_or_with_an_unknown_status(self):
-        self.assertEqual(self.single().note, "zcode-prompt-persisted:resume-timeout")
+    def unknown(self, d):
+        self.assertEqual((d.outcome, d.code, d.note), ("unknown", "resume-timeout", ""))
+
+    def test_a_prompt_with_no_stored_turn_stays_unknown(self):
+        # A timeout alone says nothing about the chat's CLI, so it may not end a skip (Kody).
+        self.unknown(self.single())
         c = sqlite3.connect(self.db); c.execute("DELETE FROM part"); c.execute("DELETE FROM message")
         c.commit(); c.close()
-        self.assertEqual(self.single(status="secret-ish value").note,
-                         "zcode-prompt-persisted:resume-timeout")
+        self.unknown(self.single(status="secret-ish value"))
 
-    def test_store_without_turn_usage_still_books_the_prompt(self):
+    def test_store_without_turn_usage_stays_unknown(self):
         c = sqlite3.connect(self.db); c.execute("DROP TABLE turn_usage"); c.commit(); c.close()
-        d = self.single()
-        self.assertEqual((d.outcome, d.note), ("sent", "zcode-prompt-persisted:resume-timeout"))
+        self.unknown(self.single())
 
     def test_another_sessions_turn_row_is_not_read(self):
         def run(argv, **kw):
@@ -264,7 +266,7 @@ class Timeout(Base):
             return FakeChild(argv, 0, b"", True)
         with patch.object(ZC.WR.registry_api, "call", side_effect=self._registry([_holding_row(SID)])):
             d = ZC.deliver_local(self.env, self.cfg, SID, self.H, None, runner=run)
-        self.assertEqual(d.note, "zcode-prompt-persisted:resume-timeout")
+        self.unknown(d)
 
     def test_a_turn_closes_its_riders_unconfirmed_never_delivered(self):
         t = ZC.deliver_turn_local(self.env, self.cfg, self.tgt, self.H, (self.R,), TID,

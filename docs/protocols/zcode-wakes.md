@@ -339,9 +339,13 @@ made explicit.
   written leaves the prompt there as a turn of its own that ended in error, and the open chat
   does not run it again (read December 23, 2026, in one server chat:  three such prompts, none
   run across a 36-minute idle window), so no receipt says a turn of the chat ran it.  So once
-  the child is gone the store is asked, by the wake id, whether the prompt is there.  A timeout
-  is `unknown`: the turn may have run, so the wake is neither recorded as delivered nor retried,
-  and the receipt keeps it visible.  A prompt that is in the transcript is `sent` with an
+  the child is gone the store is asked, by the wake id, whether the prompt is there.  A child
+  stopped at the time limit is never retried, and once it is stopped the store is read too (AFC-1099):
+  when the prompt is there and ZCode stored a turn for it (`turn_usage.status`), the wake is `sent`,
+  unconfirmed, with the note `zcode-prompt-persisted:resume-timeout:turn-<status>` (`cancelled`
+  when the stop cut the turn, `completed` when the turn had ended and the child outlived it).  Without
+  a stored turn the timeout stays `unknown` (`resume-timeout`), so a timeout alone never ends a
+  chat's skip, and the receipt keeps it visible.  A prompt that is in the transcript is `sent` with an
   unconfirmed acknowledgement however the child ended (its note says `zcode-prompt-persisted` and
   why the child did not end well), and it is never repeated: a second prompt would be a second
   turn.  A prompt that is in neither table is `refused`, never `failed`: the child started, so
