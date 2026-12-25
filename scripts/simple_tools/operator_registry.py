@@ -3171,7 +3171,10 @@ def resolve_dormant_label(
     except Exception as exc:
         raise RegistryUnavailable(type(exc).__name__) from exc
     finally:
-        registry.close_db()
+        try:
+            registry.close_db()
+        except Exception:
+            pass  # a failed close never hides the answer or the error above
     found = dict(row)
     found["bound_prs"] = []  # a closed chat holds no PR claim (reopen clears them)
     found["bound_issues"] = []
