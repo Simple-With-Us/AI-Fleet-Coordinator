@@ -185,7 +185,7 @@ def say(message):
 
 def say_now(message):
     """`say`, flushed at once, for a failed upgrade:  a report that cannot be written, as after a dropped
-    ssh session, must not stop the restore."""
+    remote session, must not stop the restore."""
     try:
         say(message)
         sys.stdout.flush()
