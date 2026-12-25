@@ -5133,6 +5133,7 @@ class HoldUntilFixedTests(unittest.TestCase):
             ("NOTICE_STATE", self.dir / "notices.json"),
             ("UNKNOWN_STATE", self.dir / "unknown.json"),
             ("CRASH_STATE", self.dir / "crash.json"),
+            ("LISTENER_CRASH_STATE", self.dir / "listener-crash.json"),
         ):
             patcher = mock.patch.object(doctor, name, value)
             patcher.start()
@@ -5330,6 +5331,14 @@ class HoldUntilFixedTests(unittest.TestCase):
         with mock.patch.object(doctor, "run", return_value=(doctor.Report(), 0)):
             doctor.main(["--listener-only", "--post"])
         self.assertTrue(doctor.CRASH_STATE.exists())
+        # A listener-run crash of the same kind is told on its own record, never hidden.
+        with (
+            mock.patch.object(doctor, "run", side_effect=KeyError("a value")),
+            mock.patch.object(doctor.subprocess, "run", side_effect=self.runner),
+        ):
+            self.assertEqual(doctor.main(["--listener-only", "--post"]), doctor.CRASHED)
+        self.assertEqual(len(self.sent), 2)
+        self.assertTrue(doctor.LISTENER_CRASH_STATE.exists())
         with mock.patch.object(doctor, "run", return_value=(doctor.Report(), 0)):
             doctor.main(["--post"])
         self.assertFalse(doctor.CRASH_STATE.exists())
