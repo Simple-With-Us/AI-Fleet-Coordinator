@@ -380,9 +380,10 @@ def added_seats(running, candidate, env):
     would strand or replay the wakes it holds.  A seat the candidate adds must name a folder that
     is absolute and written plainly, is not a link or a file, sits inside the service's home, and
     is clear of every other folder the router writes:  each other seat's queue, the state root
-    itself and the held takes folder.  Clear means not the same folder, not inside it and not
-    around it, judged after links resolve.
+    itself, the held takes folder and Muse Code's native spool.  Clear means not the same folder,
+    not inside it and not around it, judged after links resolve.
     """
+    from simple_tools import wake_pending
     from simple_tools.wake_router import HELD_TAKES_FOLDER
     from simple_tools.wake_settings import state_root
 
@@ -400,9 +401,11 @@ def added_seats(running, candidate, env):
     home = env.get("HOME", "")
     if not Path(home).is_absolute():
         raise UpgradeRefused("new seat needs an absolute service home")
+    # The spool is where Muse Code's prompt hook writes, whatever its seat's queue is set to.
+    spool = Path(os.path.realpath(wake_pending.state_dir(home)))
     home = Path(os.path.realpath(home))
     root = Path(os.path.realpath(state_root(env)))
-    takes = root / HELD_TAKES_FOLDER
+    takes = Path(os.path.realpath(root / HELD_TAKES_FOLDER))
     for seat in sorted(added):
         raw = candidate[seat]
         folder = Path(raw)
@@ -419,6 +422,7 @@ def added_seats(running, candidate, env):
             real == root
             or real in root.parents
             or _overlaps(real, takes)
+            or (seat != "MC" and _overlaps(real, spool))
             or any(
                 _overlaps(real, Path(os.path.realpath(other)))
                 for name, other in candidate.items()
@@ -427,6 +431,16 @@ def added_seats(running, candidate, env):
         ):
             raise UpgradeRefused(f"new seat state location overlaps another router folder ({seat})")
     return added
+
+
+def make_private_folder(folder, seat):
+    """Create a new seat's folder, and any missing parent, for the owner alone.  A link in its
+    place, planted since the preflight judged it, is refused rather than followed."""
+    missing = [path for path in (folder, *folder.parents) if not os.path.lexists(path)]
+    for path in reversed(missing):
+        path.mkdir(mode=0o700, exist_ok=True)
+    if folder.is_symlink() or not folder.is_dir():
+        raise UpgradeRefused(f"new seat state location is not a plain folder ({seat})")
 
 
 def health(port):
@@ -676,7 +690,7 @@ class ControlledUpgrade:
         # A seat the candidate adds gets its folder now, private like the folders the router makes
         # inside it.  An empty folder reads the same to the census as an absent one.
         for seat in sorted(self.new_seats):
-            Path(self.roots[seat]).mkdir(mode=0o700, parents=True, exist_ok=True)
+            make_private_folder(Path(self.roots[seat]), seat)
         unit = self.unit_dir / self.router
         text = unit.read_text()
         if text.count(" wake-router serve ") != 1:

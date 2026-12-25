@@ -476,6 +476,42 @@ class AddedSeats(unittest.TestCase):
             with self.subTest(path=str(path)), self.assertRaisesRegex(UpgradeRefused, "overlaps"):
                 self.added(path)
 
+    def test_the_folders_behind_the_takes_folder_and_the_native_spool_are_refused(self):
+        behind = self.state / "takes-target"
+        behind.mkdir()
+        (self.root / "held-takes").symlink_to(behind, target_is_directory=True)
+        with self.assertRaisesRegex(UpgradeRefused, "overlaps"):
+            self.added(behind / "cursor")
+        # Muse Code's queue may be set elsewhere;  its spool stays where its hook writes.
+        self.running = {**self.running, "MC": str(self.state / "moved-muse")}
+        spool = Path(wake_pending.state_dir(str(self.home)))
+        for path in (spool, spool / "cursor"):
+            with self.assertRaisesRegex(UpgradeRefused, "overlaps"):
+                self.added(path)
+
+    def test_muse_added_as_a_seat_keeps_its_spool_as_its_queue(self):
+        from simple_tools.router_upgrade import added_seats
+
+        spool = wake_pending.state_dir(str(self.home))
+        candidate = {**self.running, "MC": spool}
+        self.assertEqual(added_seats(self.running, candidate, self.env), {"MC"})
+
+    def test_a_new_folder_and_its_missing_parents_are_private(self):
+        from simple_tools.router_upgrade import make_private_folder
+
+        folder = self.state / "fresh" / "cursor"
+        make_private_folder(folder, "CURSOR")
+        make_private_folder(folder, "CURSOR")  # one that is already there is left alone
+        for path in (folder, folder.parent):
+            self.assertEqual(path.stat().st_mode & 0o777, 0o700)
+
+    def test_a_link_planted_after_the_preflight_is_not_followed(self):
+        from simple_tools.router_upgrade import make_private_folder
+
+        (self.state / "planted").symlink_to(self.root / "zc", target_is_directory=True)
+        with self.assertRaisesRegex(UpgradeRefused, "not a plain folder"):
+            make_private_folder(self.state / "planted", "CURSOR")
+
     def test_two_new_seats_may_not_share_a_folder(self):
         shared = self.root / "shared"
         for other in (shared, shared / "inner"):
