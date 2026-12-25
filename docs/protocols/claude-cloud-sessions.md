@@ -22,6 +22,17 @@ Verified Dec 24, 2026 in a fresh single-repo cloud session:  the setup script i
 
 They are reminders and one check, not proof that a step was done well.  `FLEET_CLOUD_HOOKS=0` turns them off, and they do nothing unless `CLAUDE_CODE_REMOTE=true`.
 
+## Parity with a Mac or server chat
+
+| A Mac or server chat | A cloud chat |
+|---|---|
+| Gets its letter and title from a hook | Calls `letter_request`, then `set_session_title`.  Works once the hosted Worker and the Eavesdropper both serve AFC-1084 |
+| Sees unread headlines at start and on each prompt | Is reminded, and reads `zulip_inbox` and `operator_inbox_pending` itself |
+| Is woken by a Zulip mention | Not yet (see Wakes) |
+| Uses recall, Zulip, Linear, Apple Notes and the peer log | The same hosted tools |
+| Uses git and the local CLIs in a lane | Uses git in its VM and the `gr_*` tools.  No local CLIs and no lane |
+| Reports its end, which frees the letter | Sends no report.  The Operator's stale sweep frees the letter, and a chat that comes back asks again |
+
 ## Letters and titles
 
 The Operator assigns letters (AFC-1084 adds `letter_request` for cloud sessions).  Until a session holds one, its title is `??: Words`.  Never invent a letter.
