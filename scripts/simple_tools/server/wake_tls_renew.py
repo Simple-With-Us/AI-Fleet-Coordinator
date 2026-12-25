@@ -242,9 +242,25 @@ class Renewer:
         finally:
             os.close(fd)
 
-    def write_at(self, dir_fd, name, data, mode):
-        """Write a new file under a fresh name, set owner, group and mode on the descriptor,
-        flush it, then rename it over name:  readers see the old file or the new, never half."""
+    def write_pair_at(self, dir_fd, key, cert):
+        """Stage both new files first, then rename both, key then cert:  nothing moves until
+        both are written and flushed, so a failure while writing leaves the old pair whole, and
+        only the gap between two renames can split the pair."""
+        staged = []
+        try:
+            for name, data, mode in ((KEY, key, KEY_MODE), (CERT, cert, CERT_MODE)):
+                staged.append((self.stage_at(dir_fd, name, data, mode), name))
+        except BaseException:
+            for temp, _ in staged:
+                os.unlink(temp, dir_fd=dir_fd)
+            raise
+        for temp, name in staged:
+            os.replace(temp, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+
+    def stage_at(self, dir_fd, name, data, mode):
+        """Write a new file under a fresh name, set owner, group and mode on the descriptor and
+        flush it.  Returns the fresh name;  the caller renames it over name, so readers see the
+        old file or the new, never half."""
         temp = ".%s.new-%s" % (name, os.urandom(4).hex())
         fd = os.open(
             temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=dir_fd
@@ -261,7 +277,7 @@ class Renewer:
             os.unlink(temp, dir_fd=dir_fd)
             raise
         os.close(fd)
-        os.replace(temp, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+        return temp
 
     # ---------------------------------------------------------------- openssl checks
 
@@ -414,8 +430,7 @@ class Renewer:
                 # Owe the restart before the files move, so a run that dies after the swap still
                 # restarts the front next time.
                 self.write_marker(state_fd)
-                self.write_at(tls_fd, KEY, new_key, KEY_MODE)
-                self.write_at(tls_fd, CERT, new_cert, CERT_MODE)
+                self.write_pair_at(tls_fd, new_key, new_cert)
                 os.fsync(tls_fd)
                 self.say("installed a new certificate (sha256 %s...)" % want[:17])
                 pending = True
