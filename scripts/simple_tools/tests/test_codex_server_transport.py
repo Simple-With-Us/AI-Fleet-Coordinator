@@ -407,7 +407,11 @@ class ActiveDeliveryTests(unittest.TestCase):
             return True
 
         self.assertEqual(self.send(permit), "accepted")
-        self.assertNotIn("thread/resume", permits[0], "nothing is loaded before the permit")
+        # The permit is asked twice (the steer check, then `send()` before the add):  nothing is
+        # loaded before either.
+        self.assertEqual(len(permits), 2)
+        for seen in permits:
+            self.assertNotIn("thread/resume", seen, "nothing is loaded before the permit")
         self.assertLess(self.calls.index("thread/resume"), self.calls.index("thread/queue/add"))
         self.assertEqual(self.calls.count("thread/resume"), 1)
         self.assertNotIn("turn/steer", self.calls)

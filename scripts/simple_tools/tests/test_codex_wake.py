@@ -415,6 +415,14 @@ class CodexWakeTests(unittest.TestCase):
         self.assertEqual(result.outcome, "refused")
         self.assertEqual(result.code, "delivery-unknown")
 
+    def test_a_transport_hold_is_named_and_never_ran(self):
+        self.transport.send_result = "held"
+        self.transport.hold_reason = "Thread resume was refused (-32601)"
+        result = self.deliver()
+        self.assertEqual((result.outcome, result.code), ("refused", "held"))
+        self.assertEqual(result.note, "Thread resume was refused (-32601)")
+        self.assertIn("held", CW.NEVER_RAN)
+
     def test_busy_preflight_and_preflight_exception_do_not_send(self):
         self.transport.preflight_result = "busy"
         self.assertEqual(self.deliver().outcome, "busy")
