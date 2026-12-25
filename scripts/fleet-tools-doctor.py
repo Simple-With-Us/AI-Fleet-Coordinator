@@ -4886,8 +4886,11 @@ WAKE_DEAD_MIN = 5
 WAKE_WINDOW_S = 24 * 3600
 # A wake held for review longer than this is named;  only a person routes it (owner, Dec 10, 2026).
 HELD_MAX_AGE_S = 24 * 3600
-# The tail of a seat's receipt log that is read:  a day of receipts fits with room to spare.
-WAKE_LOG_TAIL = 2 * 1024 * 1024
+# A seat's receipt log is read backward in blocks of this size until a receipt older than the
+# window is seen (receipts are appended in time order), so a busy day is never cut short.
+WAKE_LOG_BLOCK = 1024 * 1024
+# A guard against a runaway file only:  far more than any seat writes in a day.
+WAKE_LOG_MAX = 256 * 1024 * 1024
 
 
 def _wake_tools():
@@ -4903,13 +4906,26 @@ def _wake_tools():
 
 
 def recent_receipts(log: Path, since: float) -> list[dict]:
-    """The router receipts in a seat's `wakes.jsonl` from `since` on, from the file's tail only."""
+    """The router receipts in a seat's `wakes.jsonl` from `since` on.
+
+    The file is read backward a block at a time until its first whole line in what was read is
+    older than `since` (or the file starts), so every receipt of the window is counted."""
     try:
         with open(log, "rb") as fh:
             fh.seek(0, os.SEEK_END)
-            size = fh.tell()
-            fh.seek(max(0, size - WAKE_LOG_TAIL))
-            data = fh.read()
+            start = size = fh.tell()
+            data = b""
+            while start > 0 and size - start < WAKE_LOG_MAX:
+                start = max(0, start - WAKE_LOG_BLOCK)
+                fh.seek(start)
+                data = fh.read(size - start)
+                first = data.split(b"\n", 2)[1 if start else 0] if b"\n" in data else b""
+                try:
+                    at = json.loads(first).get("at")
+                except (ValueError, AttributeError):
+                    at = None
+                if isinstance(at, (int, float)) and at < since:
+                    break
     except OSError:
         return []
     out = []
@@ -4955,7 +4971,10 @@ def check_wake_router(
             continue
         receipts = recent_receipts(state / "wakes.jsonl", now - WAKE_WINDOW_S)
         dead = sum(1 for r in receipts if r.get("status") == "dead")
-        delivered = sum(1 for r in receipts if r.get("delivered") is True)
+        # A wake handed over without proof keeps status "delivered" with `delivered: null`.
+        delivered = sum(
+            1 for r in receipts if r.get("delivered") is True or r.get("status") == "delivered"
+        )
         if dead >= WAKE_DEAD_MIN:
             words = (
                 "has had repeated failed wake deliveries in the last day"
@@ -5059,7 +5078,7 @@ def post_notices(
 UNKNOWN_STATE = HOME / ".local/state/fleet-tools-doctor-unknown.json"
 # A check whose source cannot be read is a warning at first, and a failure once it has stayed
 # unread this long (about six hourly runs), so a watch that quietly stopped is posted.
-UNKNOWN_ESCALATE = {SENTRY_ALERTS_CHECK: 5.5 * 3600}
+UNKNOWN_ESCALATE = {SENTRY_ALERTS_CHECK: 5.5 * 3600, f"{WAKES_PREFIX}router": 5.5 * 3600}
 
 
 def escalate_unknown(report: Report, now: float | None = None, path: Path | None = None) -> None:
@@ -5125,7 +5144,11 @@ def standing_report(fresh: Report) -> Report:
     merged = Report()
     for line in lines:
         check = next((c for c in checks if line.startswith(c + ": ")), None)
-        if check is None or check in fresh_checks:
+        if check is None:
+            # A state file without a matching check name (an older one):  keep the line as
+            # posted, never drop it, or the merged set would read as an all-clear.
+            check = line.split(": ", 1)[0] if ": " in line else line
+        if check in fresh_checks:
             continue
         merged.add(check, "FAIL", line[len(check) + 2 :])
     merged.rows.extend(fresh.rows)
