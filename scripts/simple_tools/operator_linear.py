@@ -72,12 +72,8 @@ rulings (2026-10-21 and 2026-10-23), with the keying stated exactly as the owner
 
 What is different from the standalone relay:
 
-  - Identity.  Writes go out under the owner's Linear developer token (a personal API
-    key with Write permission) held in Infisical (below), never a seat's credential and
-    never a baked token.  The comment footer names the
-    Operator; the marker line is deliberately the relay's own (`<!-- zulip-relay -->`), so
-    the hosted worker ADOPTS the comments the standalone relay already created instead of
-    stacking new ones beside them.
+  - Identity. Writes use the Operator's own Linear OAuth app actor, never a personal key or
+    another seat. The marker stays the same so the ownership change cannot stack comments.
   - Ingest.  No second Zulip bot and no second event queue: the daemon feeds the worker
     the stream messages it already routes (route_message) and the update_message events it
     already handles.  The worker deduplicates by message id, so a message routed for
@@ -89,37 +85,14 @@ What is different from the standalone relay:
     history_since.  Each read, every page and retry included, has HISTORY_READ_BUDGET
     seconds, because it runs on the daemon's routing thread.
 
-Credentials (never logged; the developer key lives in memory only):
+Credentials (never logged or persisted outside the consumer's existing custody):
 
-    The writing credential is the owner's Linear developer token — a personal API key
-    with Write permission — in Infisical (project AI Fleet Coordinator, prod, folder
-    /linear) as LINEAR_OPERATOR_DEVELOPER_TOKEN.  The owner ruled this route on
-    2026-11-03:  the lane originally minted tokens from the Operator app's OAuth client
-    pair, but the app's registered scopes are create-only, so comment EDITS fail with
-    "Invalid scope: write required";  a personal API key carries the owner's own write
-    permission and needs no mint.  The daemon reaches the key through ONE scoped
-    read-only Infisical service token (operator-linear-read;  registry:  SWU Fleet
-    References, "Infisical Service Tokens"), never through a machine identity and
-    never through a baked Linear token.  The service token itself arrives from one
-    place, the consumer's own store:
-
-    [linear_comments] infisical_token_file   the path of a file holding the service
-                            token (owner-only permissions, checked before use);
-                            defaults to ~/workspace/.secrets/operator-linear-service-token
-
-    The environment is not a source (owner ruling, November 22, 2026):  the host binds
-    that bootstrap reader in its own protected store, never as an environment variable,
-    so no copy of the grant can travel in the environment.  The store is the only
-    source, and a host without one runs this feature off.
-
-    At engine build (daemon start, and again whenever the service token changes) the
-    key is fetched with the service token — after the token is verified against its
-    own record:  read-only, one scope, exactly prod /linear in this project — and the
-    key itself is what the relay's LinearClient writes with, sent as
-    `Authorization: <key>` with no Bearer prefix (Linear's personal-key form;  there is
-    no OAuth exchange).  A configured credential that is refused stops this feature
-    (CredentialRefused, logged with its stage and status, never a value), never the
-    daemon.
+    A scope-checked, read-only Infisical token in the existing owner-only service store
+    reads only the exact Operator OAuth client pair and pinned app viewer ID in prod /linear.
+    The Operator requests the Linear client_credentials grant with read,write; comment
+    creation alone is not sufficient. Access tokens stay in memory, are verified against
+    the pinned app viewer at mint, and are renewed before the reported expiry or after
+    authentication refusal. Never fall back to a personal key or another app.
 
     OPERATOR_ZULIP_EMAIL    the Operator bot's own Zulip address; its posts are skipped,
                             as the relay skipped its own
@@ -135,6 +108,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
 import threading
 import time
@@ -161,7 +135,13 @@ INFISICAL_API = "https://app.infisical.com/api"
 INFISICAL_PROJECT_ID = "9bf7417a-fbbb-42ca-870c-2b45207233f5"  # AI Fleet Coordinator
 INFISICAL_ENVIRONMENT = "prod"
 INFISICAL_SECRET_PATH = "/linear"
-API_KEY_NAME = "LINEAR_OPERATOR_DEVELOPER_TOKEN"
+CLIENT_ID_NAME = "LINEAR_OPERATOR_CLIENT_ID"
+CLIENT_SECRET_NAME = "LINEAR_OPERATOR_CLIENT_SECRET"
+ACTOR_ID_NAME = "LINEAR_OPERATOR_APP_ACTOR_ID"
+OAUTH_URL = "https://api.linear.app/oauth/token"
+OAUTH_SCOPES = frozenset({"read", "write"})
+OAUTH_TIMEOUT = 8.0
+OAUTH_BACKOFF = 60.0
 DEFAULT_SERVICE_TOKEN_FILE = "~/workspace/.secrets/operator-linear-service-token"
 
 
@@ -183,7 +163,12 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def _default_http(
-    method: str, url: str, headers: dict[str, str] | None = None, body: bytes | None = None
+    method: str,
+    url: str,
+    headers: dict[str, str] | None = None,
+    body: bytes | None = None,
+    *,
+    timeout: float = 30.0,
 ) -> tuple[int, Any]:
     """(status, parsed JSON) for one request; an unparseable body reads as {}.  Mirrors
     linear_project_linkifiers._default_http, plus the no-redirect opener the rest of
@@ -192,7 +177,7 @@ def _default_http(
     req = urllib.request.Request(url, data=body, headers=headers or {}, method=method)
     opener = urllib.request.build_opener(_NoRedirect())
     try:
-        with opener.open(req, timeout=30) as resp:
+        with opener.open(req, timeout=timeout) as resp:
             status = getattr(resp, "status", 200)
             raw = resp.read()
     except urllib.error.HTTPError as exc:
@@ -280,7 +265,7 @@ def _verify_service_token(request: HttpFn, token: str) -> None:
     if not isinstance(permissions, list):
         permissions = []
     lowered = [str(p).lower() for p in permissions]
-    if "write" in lowered or "read" not in lowered:
+    if set(lowered) != {"read"}:
         raise CredentialRefused("token_not_read_only", "the service token is not read-only")
     scopes = record.get("scopes", record.get("scope", []))
     if isinstance(scopes, dict):
@@ -304,61 +289,174 @@ def _verify_service_token(request: HttpFn, token: str) -> None:
         )
 
 
-def fetch_api_key(token: str, *, http: HttpFn | None = None) -> str:
-    """The owner's Linear developer token from Infisical, the ONLY source.  The service
-    token is first verified against its own record — read-only, scoped to exactly
-    prod /linear in the AI Fleet Coordinator project — and anything wider is refused
-    before a single secret is read."""
-    request = http or _default_http
-    _verify_service_token(request, token)
+def _read_app_setting(request: HttpFn, token: str, name: str) -> str:
     query = urllib.parse.urlencode(
         {
             "workspaceId": INFISICAL_PROJECT_ID,
             "environment": INFISICAL_ENVIRONMENT,
             "secretPath": INFISICAL_SECRET_PATH,
+            "include_imports": "false",
+            "recursive": "false",
+            "expandSecretReferences": "false",
         }
     )
     raw = _infisical_get(
         request,
-        INFISICAL_API + "/v3/secrets/raw?" + query,
+        INFISICAL_API + "/v3/secrets/raw/" + name + "?" + query,
         token,
-        "read the Linear developer token",
+        "read " + name,
     )
-    items: Any = raw.get("secrets", raw) if isinstance(raw, dict) else raw
-    if isinstance(items, list):
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-            key = item.get("secretKey", item.get("key", item.get("name")))
-            value = item.get("secretValue", item.get("value"))
-            if key == API_KEY_NAME and isinstance(value, str) and value:
-                return value
-    raise CredentialRefused(
-        "key_missing",
-        "Infisical prod /linear is missing %s" % API_KEY_NAME,
-    )
+    item = raw.get("secret") if isinstance(raw, dict) else None
+    value = item.get("secretValue") if isinstance(item, dict) else None
+    if (
+        not isinstance(item, dict)
+        or item.get("secretKey") != name
+        or item.get("type") != "shared"
+        or item.get("secretValueHidden", False) is not False
+        or any(
+            item.get(field, expected) != expected
+            for field, expected in (
+                ("workspace", INFISICAL_PROJECT_ID),
+                ("environment", INFISICAL_ENVIRONMENT),
+                ("secretPath", INFISICAL_SECRET_PATH),
+            )
+        )
+        or not isinstance(value, str)
+        or not value
+        or any(char.isspace() or ord(char) < 32 for char in value)
+    ):
+        raise CredentialRefused("app_setting_invalid", "missing or invalid " + name)
+    return value
 
 
-def load_api_key(
+def load_app_credentials(
     token_file: str | None = None,
     *,
     http: HttpFn | None = None,
     hide: Callable[[list[str]], None] | None = None,
-) -> str | None:
-    """The Linear developer token for the hosted engine, or None when no service token
-    is configured (the feature is off).  Raises CredentialRefused when a service token
-    IS configured but the key cannot be fetched.  The key is held in memory only —
-    nothing here writes it anywhere;  `hide` (the daemon's log scrubber registry) is
-    told the value the moment it is fetched, so no later log line can carry it."""
-    # The consumer's own store is the only source:  the environment is never a source
-    # (owner ruling, November 22, 2026), and a hand-set value never replaces it.
+) -> tuple[str, str, str] | None:
+    """Only the Operator pair and pinned actor ID, never a list of folder credentials."""
     token = service_token(token_file)
     if not token:
         return None
-    key = fetch_api_key(token, http=http)
+    request = http or _default_http
+    _verify_service_token(request, token)
+    client_id = _read_app_setting(request, token, CLIENT_ID_NAME)
+    secret = _read_app_setting(request, token, CLIENT_SECRET_NAME)
     if hide is not None:
-        hide([key])
-    return key
+        hide([secret])
+    actor = _read_app_setting(request, token, ACTOR_ID_NAME)
+    if not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", actor):
+        raise CredentialRefused("app_actor_pin_invalid")
+    return client_id, secret, actor
+
+
+class OperatorAppClient(lr.LinearClient):
+    """Operator-only in-memory OAuth renewal; called under the engine's one worker lock."""
+
+    def __init__(self, credentials, *, http=None, hide=None, **kwargs):
+        super().__init__("", **kwargs)
+        self._client_id, self._client_secret, self._actor_id = credentials
+        self._http = http
+        self._hide = hide
+        self._renew_at = 0.0
+        self._retry_at = -float("inf")
+
+    def _request(self, url, headers, body, deadline):
+        remaining = deadline - self.monotonic()
+        if remaining <= 0:
+            raise lr.LinearError("Operator app credential: request budget exhausted")
+        try:
+            if self._http is not None:
+                return self._http("POST", url, headers, body)
+            return _default_http("POST", url, headers, body, timeout=min(OAUTH_TIMEOUT, remaining))
+        except OSError:
+            raise lr.LinearError("Operator app credential: network error") from None
+
+    def _ensure_token(self, deadline):
+        now = self.monotonic()
+        if self._token and now < self._renew_at:
+            return
+        if now < self._retry_at:
+            raise lr.LinearError("Operator app credential: renewal waiting to retry")
+        self._token = ""
+        self._retry_at = now + OAUTH_BACKOFF
+        status, answer = self._request(
+            OAUTH_URL,
+            {"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
+            urllib.parse.urlencode(
+                {
+                    "grant_type": "client_credentials",
+                    "client_id": self._client_id,
+                    "client_secret": self._client_secret,
+                    "scope": ",".join(sorted(OAUTH_SCOPES)),
+                }
+            ).encode(),
+            deadline,
+        )
+        if status != 200:
+            raise lr.LinearError("Operator app credential: token endpoint HTTP %s" % status)
+        answer = answer if isinstance(answer, dict) else {}
+        token = answer.get("access_token")
+        expires = answer.get("expires_in")
+        scope = answer.get("scope")
+        if (
+            not isinstance(token, str)
+            or not re.fullmatch(r"[A-Za-z0-9._~+/=-]+", token)
+            or str(answer.get("token_type")).lower() != "bearer"
+            or type(expires) is not int
+            or not 0 < expires <= 30 * 24 * 3600
+            or not isinstance(scope, str)
+            or set(re.split(r"[ ,]+", scope.strip())) != OAUTH_SCOPES
+        ):
+            raise lr.LinearError("Operator app credential: unexpected token scope or format")
+        status, answer = self._request(
+            lr.LINEAR_URL,
+            {"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+            json.dumps({"query": "query{viewer{id app}}"}).encode(),
+            deadline,
+        )
+        data = answer.get("data") if isinstance(answer, dict) and not answer.get("errors") else None
+        viewer = data.get("viewer") if isinstance(data, dict) else None
+        if (
+            status != 200
+            or not isinstance(viewer, dict)
+            or viewer.get("app") is not True
+            or viewer.get("id") != self._actor_id
+        ):
+            raise lr.LinearError("Operator app credential: app viewer did not match the pin")
+        self._renew_at = now + expires - min(300.0, expires / 10)
+        if self.monotonic() >= self._renew_at:
+            raise lr.LinearError("Operator app credential: token expired during verification")
+        if self._hide is not None:
+            self._hide([token])
+        self._token = token
+        self._retry_at = -float("inf")
+
+    def _http_error(self, exc: urllib.error.HTTPError) -> lr.LinearError:
+        if exc.code == 401:
+            exc.close()
+            return lr.LinearAuthError("Operator app credential: HTTP 401")
+        return super()._http_error(exc)
+
+    def _gql(self, query, variables, *, idempotent=True, deadline=None):
+        if deadline is None:
+            deadline = self.monotonic() + lr.CALL_BUDGET
+        for attempt in range(2):
+            self._ensure_token(deadline)
+            try:
+                return super()._gql(query, variables, idempotent=idempotent, deadline=deadline)
+            except lr.LinearAuthError:
+                self._token = ""
+                if not idempotent:
+                    # Never send a create twice across an auth boundary. Keep the ledger
+                    # pending so its marker is checked after credentials recover.
+                    raise lr.LinearUncertain(
+                        "Operator app credential refused during create"
+                    ) from None
+                if attempt:
+                    self._retry_at = self.monotonic() + OAUTH_BACKOFF
+        raise lr.LinearError("Operator app credential refused after renewal")
 
 
 def state_path(root: str | Path, env: Mapping[str, str], dry_run: bool) -> Path:
@@ -505,6 +603,7 @@ class OperatorLinearComments:
             history=self._history,
             history_since=self._history_since,
             byline="the Operator",
+            preserve_refused_edits=True,
         )
 
     # -- plumbing ----------------------------------------------------------------------
@@ -681,18 +780,13 @@ def build(
     http: HttpFn | None = None,
     hide: Callable[[list[str]], None] | None = None,
 ) -> OperatorLinearComments | None:
-    """The hosted engine, or None when no Infisical service token is configured (the
-    feature is off; the daemon logs the reason).  The owner's Linear developer token is
-    fetched here, at build, so a build is the one moment credentials move.  A
-    configured credential that is refused raises CredentialRefused, and a ledger that
-    refuses to open raises SystemExit:  the daemon logs both as this feature failing
-    closed — never as a daemon failure."""
-    token = load_api_key(service_token_file, http=http, hide=hide)
-    if token is None:
+    """Build with the Operator's own app, or return None without scoped custody."""
+    credentials = load_app_credentials(service_token_file, http=http, hide=hide)
+    if credentials is None:
         return None
     dry = env.get(DRY_RUN_ENV) == "1"
     ledger = lr.Ledger(state_path(root, env, dry))
-    linear = lr.LinearClient(token, dry_run=dry, auth_scheme="api_key")
+    linear = OperatorAppClient(credentials, dry_run=dry, http=http, hide=hide, monotonic=monotonic)
     own_email = (env.get(OWN_EMAIL_ENV) or "").strip().lower()
     return OperatorLinearComments(
         realm=realm_url(env),

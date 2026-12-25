@@ -27,6 +27,9 @@ Nothing here touches the network:  the Linear client and the Zulip client are fa
 from __future__ import annotations
 
 import inspect
+import json
+import urllib.error
+import urllib.parse
 import pathlib
 import tempfile
 import threading
@@ -40,6 +43,7 @@ from simple_tools import operator_linear as opl
 
 REALM = "https://z.example"
 OWN = "operator@x"
+ACTOR = "0f0f0f0f-0000-0000-0000-000000000001"
 
 
 class FakeLinear:
@@ -819,10 +823,9 @@ class FakeHttp:
         )
         self.secrets = (
             {
-                "secrets": [
-                    {"secretKey": "LINEAR_OPERATOR_DEVELOPER_TOKEN", "secretValue": "dev-key"},
-                    {"secretKey": "LINEAR_MA_CLIENT_ID", "secretValue": "not-the-operator"},
-                ]
+                opl.CLIENT_ID_NAME: "test-client",
+                opl.CLIENT_SECRET_NAME: "test-client-secret",
+                opl.ACTOR_ID_NAME: ACTOR,
             }
             if secrets is None
             else secrets
@@ -834,8 +837,11 @@ class FakeHttp:
         self.calls.append((method, url, dict(headers or {}), body))
         if url.endswith("/v2/service-token"):
             return self.statuses.get("record", 200), self.record
-        if "/v3/secrets/raw" in url:
-            return self.statuses.get("secrets", 200), self.secrets
+        if "/v3/secrets/raw/" in url:
+            name = urllib.parse.urlsplit(url).path.rsplit("/", 1)[-1]
+            value = self.secrets.get(name)
+            item = {"secretKey": name, "secretValue": value, "type": "shared"}
+            return self.statuses.get("secrets", 200), {"secret": item}
         raise AssertionError("unexpected url %s" % url)
 
 
@@ -892,9 +898,16 @@ class CredentialTests(unittest.TestCase):
     # -- the key fetch ----------------------------------------------------------------------
     def test_key_fetch_verifies_scope_then_reads_the_key(self) -> None:
         http = FakeHttp()
-        key = opl.fetch_api_key("st-test", http=http)
-        self.assertEqual(key, "dev-key")
-        record_call, secrets_call = http.calls
+        path = self.token_file(content="st-test")
+        self.assertEqual(opl.load_app_credentials(str(path), http=http), (
+            "test-client", "test-client-secret", ACTOR,
+        ))
+        record_call, secrets_call, *other = http.calls
+        self.assertEqual(len(other), 2)
+        self.assertEqual(
+            [urllib.parse.urlsplit(c[1]).path.rsplit("/", 1)[-1] for c in [secrets_call, *other]],
+            [opl.CLIENT_ID_NAME, opl.CLIENT_SECRET_NAME, opl.ACTOR_ID_NAME],
+        )
         self.assertEqual(record_call[2]["Authorization"], "Bearer st-test")
         query = secrets_call[1].split("?", 1)[1]
         self.assertIn("workspaceId=" + opl.INFISICAL_PROJECT_ID, query)
@@ -910,7 +923,7 @@ class CredentialTests(unittest.TestCase):
             }
         )
         with self.assertRaises(opl.CredentialRefused) as caught:
-            opl.fetch_api_key("st-test", http=http)
+            opl.load_app_credentials(str(self.token_file(content="st-test")), http=http)
         self.assertEqual(caught.exception.reason, "token_not_read_only")
         self.assertEqual(len(http.calls), 1)  # refused before any secret was read
 
@@ -930,7 +943,7 @@ class CredentialTests(unittest.TestCase):
                 }
             )
             with self.assertRaises(opl.CredentialRefused) as caught:
-                opl.fetch_api_key("st-test", http=http)
+                opl.load_app_credentials(str(self.token_file(content="st-test")), http=http)
             self.assertEqual(caught.exception.reason, "token_scope_mismatch")
 
     def test_key_fetch_refuses_another_projects_token(self) -> None:
@@ -942,58 +955,61 @@ class CredentialTests(unittest.TestCase):
             }
         )
         with self.assertRaises(opl.CredentialRefused) as caught:
-            opl.fetch_api_key("st-test", http=http)
+            opl.load_app_credentials(str(self.token_file(content="st-test")), http=http)
         self.assertEqual(caught.exception.reason, "token_scope_mismatch")
 
     def test_key_fetch_refuses_a_missing_key(self) -> None:
         http = FakeHttp(
-            secrets={"secrets": [{"secretKey": "LINEAR_MA_CLIENT_ID", "secretValue": "x"}]}
+            secrets={"LINEAR_MA_CLIENT_ID": "x"}
         )
         with self.assertRaises(opl.CredentialRefused) as caught:
-            opl.fetch_api_key("st-test", http=http)
-        self.assertEqual(caught.exception.reason, "key_missing")
-        self.assertIn("LINEAR_OPERATOR_DEVELOPER_TOKEN", str(caught.exception))
+            opl.load_app_credentials(str(self.token_file(content="st-test")), http=http)
+        self.assertEqual(caught.exception.reason, "app_setting_invalid")
+        self.assertIn(opl.CLIENT_ID_NAME, str(caught.exception))
         self.assertNotIn("dev-key", str(caught.exception))
 
     def test_key_fetch_refuses_on_an_http_error(self) -> None:
         http = FakeHttp(statuses={"record": 500})
         with self.assertRaises(opl.CredentialRefused) as caught:
-            opl.fetch_api_key("st-test", http=http)
+            opl.load_app_credentials(str(self.token_file(content="st-test")), http=http)
         self.assertEqual(caught.exception.reason, "infisical_error")
         self.assertIn("HTTP 500", str(caught.exception))
 
     # -- the whole load, and build ---------------------------------------------------------
-    def test_load_api_key_runs_the_whole_chain(self) -> None:
+    def test_load_app_credentials_runs_the_whole_chain(self) -> None:
         http = FakeHttp()
         hidden: list[str] = []
         path = self.token_file(content="st-" + "test")
-        self.assertEqual(opl.load_api_key(str(path), http=http, hide=hidden.extend), "dev-key")
-        self.assertEqual(len(http.calls), 2)  # record, then the key — no OAuth exchange
+        self.assertEqual(opl.load_app_credentials(str(path), http=http, hide=hidden.extend), (
+            "test-client", "test-client-secret", ACTOR,
+        ))
+        self.assertEqual(len(http.calls), 4)  # record and three named values, no OAuth exchange
         self.assertTrue(http.calls[0][1].endswith("/v2/service-token"))
         self.assertIn("/v3/secrets/raw", http.calls[1][1])
-        self.assertEqual(hidden, ["dev-key"])  # registered for log scrubbing at fetch
+        self.assertEqual(hidden, ["test-client-secret"])  # registered for log scrubbing at fetch
 
     def test_the_key_fetch_uses_the_store(self) -> None:
         # The store is the only source:  the grant that reaches Infisical is the one
         # the consumer's own store holds.
         path = self.token_file(content="st-" + "from-file")  # never-a-credential: synthetic fixture assembled at runtime
         http = FakeHttp()
-        self.assertEqual(opl.load_api_key(str(path), http=http), "dev-key")
+        self.assertEqual(opl.load_app_credentials(str(path), http=http)[2], ACTOR)
         bearer = http.calls[0][2].get("Authorization", "")
         self.assertIn("st-" + "from-file", bearer)
 
-    def test_load_api_key_unconfigured_is_none(self) -> None:
+    def test_load_app_credentials_unconfigured_is_none(self) -> None:
         http = FakeHttp()
-        self.assertIsNone(opl.load_api_key(str(self.dir / "absent"), http=http))
+        self.assertIsNone(opl.load_app_credentials(str(self.dir / "absent"), http=http))
         self.assertEqual(http.calls, [])
 
-    def test_build_wires_the_developer_token_into_the_engine(self) -> None:
+    def test_build_wires_the_operator_app_into_the_engine(self) -> None:
         http = FakeHttp()
         path = self.token_file(content="st-" + "test")
         engine = opl.build({}, self.dir, log=self.logs.append, service_token_file=str(path), http=http)
         self.assertIsNotNone(engine)
-        self.assertIsInstance(engine.worker.linear, lr.LinearClient)
-        self.assertEqual(engine.worker.linear.auth_scheme, "api_key")
+        self.assertIsInstance(engine.worker.linear, opl.OperatorAppClient)
+        self.assertEqual(engine.worker.linear.auth_scheme, "bearer")
+        self.assertTrue(engine.worker.preserve_refused_edits)
         engine.close()
 
     def test_build_without_a_service_token_is_off(self) -> None:
@@ -1038,6 +1054,107 @@ class _StubOpener:
     def open(self, req, timeout=None):
         self.requests.append(req)
         return _StubResponse({"data": {"ok": True}})
+
+
+class OperatorOAuthTests(unittest.TestCase):
+    def setUp(self):
+        self.now = 0.0
+        self.mints = []
+        self.views = []
+        self.requests = []
+        self.hidden = []
+        self.refused = 0
+        self.refused_http = False
+        self.viewer = {"id": ACTOR, "app": True}
+        self.scope = "read write"
+        self.client = opl.OperatorAppClient(
+            ("test-client", "test-client-secret", ACTOR), http=self.http, opener=self,
+            monotonic=lambda: self.now, hide=self.hidden.extend,
+        )
+
+    def http(self, method, url, headers, body):
+        self.assertEqual(method, "POST")
+        if url == opl.OAUTH_URL:
+            self.mints.append(urllib.parse.parse_qs(body.decode()))
+            return 200, {"token_type": "Bearer", "scope": self.scope,
+                         "access_token": "mock-access-%d" % len(self.mints), "expires_in": 100}
+        self.assertEqual(url, lr.LINEAR_URL)
+        self.assertEqual(json.loads(body), {"query": "query{viewer{id app}}"})
+        self.views.append(headers["Authorization"])
+        return 200, {"data": {"viewer": self.viewer}}
+
+    def open(self, req, timeout=None):
+        json_body = json.loads(req.data)
+        self.requests.append((req.get_header("Authorization"), json_body))
+        if self.refused:
+            self.refused -= 1
+            if self.refused_http:
+                raise urllib.error.HTTPError(req.full_url, 401, "refused", {}, None)
+            return _StubResponse({"errors": [{"extensions": {"code": "AUTHENTICATION_ERROR"}}]})
+        if "commentCreate" in json_body["query"]:
+            return _StubResponse({"data": {"commentCreate": {"success": True, "comment": {"id": "c1"}}}})
+        if "commentUpdate" in json_body["query"]:
+            return _StubResponse({"data": {"commentUpdate": {"success": True}}})
+        return _StubResponse({"data": {"viewer": {"name": "Operator"}}})
+
+    def test_scope_app_pin_create_edit_and_proactive_renewal(self):
+        cid = self.client.create_comment("issue-id", "before")
+        self.now = 89
+        self.client.update_comment(cid, "after")
+        self.assertEqual(len(self.mints), 1)
+        self.assertEqual(self.mints[0], {
+            "grant_type": ["client_credentials"], "client_id": ["test-client"],
+            "client_secret": ["test-client-secret"], "scope": ["read,write"],
+        })
+        self.assertEqual([r[0] for r in self.requests], ["Bearer mock-access-1"] * 2)
+        self.assertEqual(self.requests[1][1]["variables"]["id"], cid)
+        self.now = 90
+        self.assertEqual(self.client.viewer(), "Operator")
+        self.assertEqual(self.views, ["Bearer mock-access-1", "Bearer mock-access-2"])
+        self.assertEqual(self.hidden, ["mock-access-1", "mock-access-2"])
+
+    def test_auth_refusal_renews_once_for_idempotent_query(self):
+        self.refused = 1
+        self.assertEqual(self.client.viewer(), "Operator")
+        self.assertEqual([r[0] for r in self.requests], ["Bearer mock-access-1", "Bearer mock-access-2"])
+
+    def test_http_401_renews_without_needing_the_error_body(self):
+        self.refused = 1
+        self.refused_http = True
+        self.assertEqual(self.client.viewer(), "Operator")
+        self.assertEqual(len(self.mints), 2)
+
+    def test_create_auth_refusal_has_unknown_outcome_and_is_never_resent(self):
+        self.refused = 1
+        with self.assertRaises(lr.LinearUncertain):
+            self.client.create_comment("issue-id", "before")
+        self.assertEqual(len(self.requests), 1)
+        self.assertEqual(self.client.viewer(), "Operator")
+        self.assertEqual(len(self.mints), 2)
+
+    def test_repeated_auth_refusal_backs_off_without_disabling(self):
+        self.refused = 2
+        with self.assertRaisesRegex(lr.LinearError, "refused after renewal"):
+            self.client.viewer()
+        with self.assertRaisesRegex(lr.LinearError, "waiting to retry"):
+            self.client.viewer()
+        self.assertEqual(len(self.requests), 2)
+        self.now = opl.OAUTH_BACKOFF
+        self.assertEqual(self.client.viewer(), "Operator")
+
+    def test_unexpected_actor_or_scope_blocks_all_graphql_operations(self):
+        self.viewer = {"id": ACTOR, "app": False}
+        with self.assertRaisesRegex(lr.LinearError, "viewer did not match"):
+            self.client.viewer()
+        self.now = opl.OAUTH_BACKOFF
+        self.viewer = {"id": ACTOR[:-1] + "2", "app": True}
+        with self.assertRaisesRegex(lr.LinearError, "viewer did not match"):
+            self.client.viewer()
+        self.now += opl.OAUTH_BACKOFF
+        self.scope = "read comments:create"
+        with self.assertRaisesRegex(lr.LinearError, "unexpected token scope"):
+            self.client.viewer()
+        self.assertEqual(self.requests, [])
 
 
 class LinearAuthFormTests(unittest.TestCase):
@@ -1197,10 +1314,10 @@ class DaemonConfigureTests(unittest.TestCase):
             self.assertIn("st-test", stub.hidden)  # the log scrubber knows the value
             # A built engine leaves no "why there is none" word for the status (AFC-833).
             self.assertIsNone(stub._linear_comments_state)
-            self.assertIn("dev-key", stub.hidden)  # and the fetched developer token
+            self.assertIn("test-client-secret", stub.hidden)  # the app secret is scrubbed
             stub.configure()  # a reload with the same token keeps the engine
             self.assertIs(stub.linear_comments, engine)
-            self.assertEqual(len(http.calls), 2)  # no second fetch
+            self.assertEqual(len(http.calls), 4)  # no second fetch
         engine.close()
 
     def test_a_stopped_engine_is_rebuilt_on_reload(self) -> None:
