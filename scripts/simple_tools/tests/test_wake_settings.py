@@ -16,13 +16,14 @@ import time
 from types import SimpleNamespace
 from unittest import mock
 
-from fleet_knobs import knobs, source
+from fleet_knobs import knobs, lkg, source
 from fleet_knobs import values as knob_values
 from fleet_knobs.registry import BY_NAME
 from fleet_knobs.tests._fake import KnobTestCase
 from simple_tools import claude_wake as CW
 from simple_tools import platform_letter as PL
 from simple_tools import registry_api
+from simple_tools import router_upgrade as U
 from simple_tools import wake_router as WR
 from simple_tools import wake_service as SVC
 from simple_tools import wake_settings as WS
@@ -850,6 +851,31 @@ class Service(Settings):
             with self.assertRaises(OSError):
                 os.fstat(descriptor)
 
+    def never_read(self) -> WS.SettingsGroup:
+        self.fake.set(mode="fail")
+        member = WS.WakeSettings(CW.SEAT, CW.DEFAULTS, self.local_path)
+        member.load()
+        return WS.SettingsGroup([member])
+
+    def test_a_group_that_has_never_read_reads_again_soon(self) -> None:
+        group = self.never_read()
+        self.assertEqual(group.interval, WS.UNCONFIRMED_REFRESH_SECONDS)
+        self.fake.set(secrets={"WAKE_ROUTER_SETTINGS_REFRESH_SECONDS": "600"})
+        self.assertTrue(group.refresh())
+        self.assertEqual(group.interval, 600.0)
+        # A later failed refresh keeps what was read, and with it the knob's interval.
+        self.fake.set(mode="fail")
+        self.assertFalse(group.refresh())
+        self.assertEqual(group.interval, 600.0)
+
+    def test_the_groups_thread_waits_the_short_interval_until_a_read_works(self) -> None:
+        group = self.never_read()
+        self.fake.set(secrets=ARMED)
+        with mock.patch.object(WS, "UNCONFIRMED_REFRESH_SECONDS", 0.01):
+            group.start_refresh()
+            self.addCleanup(group.stop_refresh)
+            self.assertTrue(self.wait_for(lambda: group.members[0].confirmed))
+
     def test_the_refresh_thread_runs_on_its_interval(self) -> None:
         settings = self.loaded()
         settings.interval = 0.01
@@ -857,6 +883,143 @@ class Service(Settings):
         self.addCleanup(settings.stop_refresh)
         self.fake.set(secrets={**ARMED, "WAKE_ROUTER_SETTINGS_REFRESH_SECONDS": "30"})
         self.assertTrue(self.wait_for(lambda: settings["delivery_enabled"]))
+
+
+class StartupRead(Settings):
+    """AFC-1107:  a just-started router's first read of its folder can fail when the next one works, so
+    it is tried again before the router serves without its routine key.  The clock here is the sum of
+    the waits, so nothing sleeps."""
+
+    def startup(self) -> list:
+        waited: list = []
+        WS.preflight(sleep=waited.append, clock=lambda: sum(waited))
+        return waited
+
+    def test_the_router_reads_again_before_serving_without_its_key(self) -> None:
+        self.fake.set(secrets={**ARMED, KEY_KNOB: KEY, **REGISTRY})
+        read = self.fake.fetch_project
+        failed = []
+
+        def first_one_fails(*args, **kwargs):
+            if not failed:
+                failed.append(True)
+                raise RuntimeError("fake provider failure")
+            return read(*args, **kwargs)
+
+        seen = {}
+
+        def serve(seats, bind, port, *, start_quiesced):
+            seen["key"] = seats.routers[CW.SEAT].routine_key()
+            seen["status"] = seats.seat_health(CW.SEAT)[0]
+            return 0
+
+        with (
+            mock.patch.object(self.fake, "fetch_project", side_effect=first_one_fails),
+            mock.patch.object(CW, "state_dir", return_value=self.state),
+            mock.patch.object(WR, "serve", side_effect=serve),
+        ):
+            self.assertEqual(SVC.main(["serve"]), 0)
+        self.assertEqual(seen, {"key": (KEY, ""), "status": 200})
+        self.assertIn("settings startup-retry scoped-read-failed\n", self.stderr.getvalue())
+
+    def test_the_http_status_of_a_failed_read_reaches_health(self) -> None:
+        class Refused(RuntimeError):
+            provider_status = 429
+
+        seen = {}
+
+        def serve(seats, bind, port, *, start_quiesced):
+            seen["health"] = seats.seat_health(CW.SEAT)
+            return 0
+
+        with (
+            mock.patch.object(WS, "STARTUP_RETRY_DELAYS", ()),
+            mock.patch.object(self.fake, "fetch_project", side_effect=Refused("fake")),
+            mock.patch.object(CW, "state_dir", return_value=self.state),
+            mock.patch.object(WR, "serve", side_effect=serve),
+        ):
+            SVC.main(["serve"])
+        status, answer = seen["health"]
+        self.assertEqual(status, 503)
+        self.assertEqual(
+            answer["reason"], "routine-key-unavailable:unreachable:scoped-read-failed-http-429"
+        )
+
+    def test_a_first_read_that_works_is_the_only_one(self) -> None:
+        self.fake.set(secrets=ARMED)
+        self.assertEqual(self.startup(), [])
+        self.assertEqual(len(self.fake.calls()), 1)
+
+    def test_the_retries_are_few_and_then_the_router_serves_anyway(self) -> None:
+        self.fake.set(mode="fail")
+        self.assertEqual(self.startup(), list(WS.STARTUP_RETRY_DELAYS))
+        self.assertEqual(len(self.fake.calls()), 1 + len(WS.STARTUP_RETRY_DELAYS))
+        self.assertEqual(knobs.folder_status(WS.FOLDER)["fetch"], "failed")
+
+    def test_a_read_that_another_try_cannot_change_is_not_tried_again(self) -> None:
+        class Refused(Exception):
+            failure_kind = "refused"
+
+        class Expired(Exception):
+            reason = "token-expired-or-invalid"
+
+        for error in (Refused(), Expired()):
+            with self.subTest(error=type(error).__name__):
+                self.new_process()
+                with mock.patch.object(self.fake, "fetch_project", side_effect=error) as read:
+                    self.assertEqual(self.startup(), [])
+                self.assertEqual(read.call_count, 1)
+        self.new_process()
+        del os.environ[source.ENV_KNOBS_TOKEN]
+        self.assertEqual(self.startup(), [])
+
+    def test_a_marker_left_by_a_failed_read_does_not_stop_the_next_start_reading(self) -> None:
+        self.fake.set(mode="fail")
+        knobs.resolve(WS.REFRESH_SECONDS)  # leaves the failure marker
+        self.new_process(keep_failure_marker=True)
+        self.fake.set(secrets=ARMED)
+        self.assertEqual(self.startup(), [WS.STARTUP_RETRY_DELAYS[0]])
+        self.assertEqual(knobs.folder_status(WS.FOLDER)["fetch"], "ok")
+
+    def test_a_401_or_403_after_a_passed_verification_is_tried_again(self) -> None:
+        # A named read carries its status and no failure kind, and it only follows a verification that
+        # passed, so it is not taken as the grant being over.
+        for status in (401, 403):
+            with self.subTest(status=status):
+
+                class Named(Exception):
+                    provider_status = status
+
+                self.new_process()
+                with mock.patch.object(self.fake, "fetch_project", side_effect=Named()) as read:
+                    self.assertEqual(self.startup(), list(WS.STARTUP_RETRY_DELAYS))
+                self.assertEqual(read.call_count, 1 + len(WS.STARTUP_RETRY_DELAYS))
+
+    def test_a_refused_marker_left_by_another_process_does_not_stop_the_read(self) -> None:
+        lkg.record_failure("scoped-read-failed-refused-http-403", folder=WS.FOLDER)
+        self.new_process(keep_failure_marker=True)
+        self.fake.set(secrets=ARMED)
+        self.assertEqual(self.startup(), [WS.STARTUP_RETRY_DELAYS[0]])
+        self.assertEqual(knobs.folder_status(WS.FOLDER)["fetch"], "ok")
+
+    def test_slow_reads_stop_in_time_for_the_upgrades_readiness_wait(self) -> None:
+        now = [0.0]
+
+        def slow(*args, **kwargs):
+            now[0] += source.TIMEOUT_SECONDS
+            raise TimeoutError("fake bounded helper timeout")
+
+        def sleep(seconds):
+            now[0] += seconds
+
+        with mock.patch.object(self.fake, "fetch_project", side_effect=slow) as read:
+            WS.preflight(sleep=sleep, clock=lambda: now[0])
+        self.assertEqual(read.call_count, 2)
+        # The worst case leaves at least five seconds of the upgrade's wait to build and serve.
+        self.assertLessEqual(
+            WS.STARTUP_RETRY_BUDGET_SECONDS + source.TIMEOUT_SECONDS, U.HEALTH_WAIT_SECONDS - 5
+        )
+        self.assertLessEqual(now[0], U.HEALTH_WAIT_SECONDS - 5)
 
 
 class Wiring(Settings):
@@ -959,6 +1122,35 @@ class Wiring(Settings):
         ):
             SVC.main(["serve"])
         self.assertIs(seen["armed"], True)
+
+    def test_sighup_reads_past_a_failed_reads_marker(self) -> None:
+        # AFC-1107:  what restoring an older release counts on.  With no startup retry, as that release has
+        # none, a router that skipped its read for the marker gets its key on the first reload.
+        self.fake.set(mode="fail")
+        knobs.resolve(WS.REFRESH_SECONDS)  # another process's failed read leaves the marker
+        self.new_process(keep_failure_marker=True)
+        self.fake.set(secrets={**ARMED, KEY_KNOB: KEY})
+        seen = {}
+
+        def serve(seats, bind, port, *, start_quiesced):
+            router = seats.routers[CW.SEAT]
+            seen["before"] = router.routine_key()
+            os.kill(os.getpid(), signal.SIGHUP)
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and not router.routine_key()[0]:
+                time.sleep(0.01)
+            seen["after"] = router.routine_key()
+            return 0
+
+        with (
+            mock.patch.object(WS, "STARTUP_RETRY_DELAYS", ()),
+            mock.patch.object(CW, "state_dir", return_value=self.state),
+            mock.patch.object(WR, "serve", side_effect=serve),
+        ):
+            SVC.main(["serve"])
+        self.assertEqual(seen["before"][0], "")
+        self.assertIn("recent-", seen["before"][1])
+        self.assertEqual(seen["after"], (KEY, ""))
 
     def test_every_registered_seat_is_served_whatever_the_delivery_seats_say(self) -> None:
         self.fake.set(secrets={WS.DELIVERY_ENABLED: "true", WS.DELIVERY_SEATS: "ZC"})

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import http.client
 import importlib
 import json
 import math
@@ -23,6 +25,13 @@ from simple_tools.wake_router import (
     TOPIC_BINDINGS_MAX,
 )
 
+# How long a controlled upgrade waits for the new router to answer.  The router's startup retry of its settings
+# read has to fit inside it (wake_settings.preflight).
+HEALTH_WAIT_SECONDS = 30
+# AFC-1107:  how long a restored old router has to answer healthy, and how often an unhealthy one is told to
+# read its settings again.
+RESTORE_WAIT_SECONDS = 120
+RESTORE_RELOAD_SECONDS = 15
 # The live router keeps at most 256 bindings with bounded keys and identities.
 TOPIC_BINDINGS_BYTES = 1024 * 1024
 TOPIC_BINDING_FIELDS = frozenset({"session_id", "letter", "generation", "host", "at"})
@@ -270,12 +279,14 @@ def uncertainty(records):
     A delivered/null/unknown handover is not native confirmation. An identical
     historical receipt is allowed in a later verified baseline; only a new or
     changed uncertain receipt refuses the current attempt. It will not gain a
-    later acknowledgement here. After a pre-activation stopped refusal, preserve
-    custody and explicitly recover the verified old service before another
-    qualification. After activation was requested, candidate effects may exist:
-    preserve final custody and require an explicit verified recovery decision,
-    never an automatic rollback. Never replay, delete, or relabel a receipt as
-    confirmed.
+    later acknowledgement here.  After a pre-activation stopped refusal the old
+    service is started again only by `ControlledUpgrade.restore_old`, whose
+    conditions include a fully verified stop boundary and unchanged custody;
+    otherwise preserve custody and explicitly recover the verified old service
+    before another qualification.  After activation was requested, candidate
+    effects may exist: preserve final custody and require an explicit verified
+    recovery decision, never an automatic rollback.  Never replay, delete, or
+    relabel a receipt as confirmed.
     """
     return {
         key: value
@@ -480,12 +491,13 @@ def same_process(before, after):
     return True
 
 
-def stopped(host, unit, proc_root):
+def stopped(host, unit, proc_root, before_stop=lambda: None):
     code, previous_pid, _ = host.systemctl("show", "--property=MainPID", "--value", unit)
     if code or not previous_pid.strip().isdigit():
         raise UpgradeRefused("cannot establish prior unit process")
     previous = previous_pid.strip()
     identity = proc_identity(proc_root, previous) if previous != "0" else None
+    before_stop()
     if host.systemctl("stop", unit)[0] != 0:
         raise UpgradeRefused("unit stop failed")
     code, pid, _ = host.systemctl("show", "--property=MainPID", "--value", unit)
@@ -506,6 +518,11 @@ def stopped(host, unit, proc_root):
 class ControlledUpgrade:
     muse_spool_root = None
     new_seats = frozenset()
+    quiesced = False  # True only once `quiesce` has verified the whole stop boundary
+    recovered = None  # the census a successful `recover_stopped` took
+    restarted = False  # True once `restore_old` has started the old router, healthy or not
+    front_started = False  # True once `restore_old` has started the TLS front
+    service_home = None  # the service user's home:  the installer sets it
 
     def __init__(self, host, base, unit_dir, proc_root, scripts, interpreter, port):
         self.host, self.base, self.proc_root, self.port = host, base, proc_root, port
@@ -619,8 +636,7 @@ class ControlledUpgrade:
         self.verify_old()
         self.verify_new_seats()
         compare(self.before, self._census())
-        self.stop_attempted = True
-        stopped(self.host, self.front, self.proc_root)
+        stopped(self.host, self.front, self.proc_root, self._stop_begins)
         # The stop boundary: intake is closed, and a delivery still in flight drains here.
         self.pre_stop = self._census(allow_in_flight=True)
         _compare_stable_state(self.before, self.pre_stop)
@@ -632,6 +648,11 @@ class ControlledUpgrade:
         durable_write(
             after_path, json.dumps({"pre_stop": self.pre_stop, "after": self.after}), 0o600
         )
+        self.quiesced = True
+
+    def _stop_begins(self):
+        """A stop command is about to run.  Until then a failure leaves both units running (AFC-1107)."""
+        self.stop_attempted = True
 
     def verify_old(self):
         if (
@@ -691,6 +712,129 @@ class ControlledUpgrade:
             raise UpgradeRefused(
                 "post-activation recovery preserved final custody; effects may have occurred, explicit recovery decision required"
             )
+        self.recovered = final
+
+    def restore_old(self):
+        """Start the old service again after a failed upgrade, when nothing can have happened (AFC-1107).
+
+        Only when the stop boundary was fully verified (`quiesce` returned), activation was never requested, and
+        `recover_stopped` then found both units stopped with custody exactly as it was at the stop.  Anything else
+        raises and leaves the units as they are.  It returns once the old router answers healthy and its TLS front
+        is started;  it raises when that is not so, saying what did not happen.  An old router that will not answer
+        healthy is left running:  stopping it would leave no service at all.
+
+        The front starts only behind a router proven to be the old release:  as soon as that router answers with no
+        seat missing its routine key, and otherwise when the wait ends, however it ends, an interrupt included.  It
+        is not left stopped, because nothing but a person would start it again.
+        """
+        if not self.quiesced:
+            raise UpgradeRefused("the stop boundary was not fully verified")
+        if getattr(self, "activation_requested", False):
+            raise UpgradeRefused("activation was requested")
+        if self.recovered != self.after:
+            raise UpgradeRefused("stop and custody after the failure are not verified unchanged")
+        # Before anything is written:  `current` must not be pointed at bytes that will be refused.
+        if tree_manifest(self.base / self.current / "scripts") != self.old_manifest:
+            raise UpgradeRefused("installed release changed")
+        for name, data in self.units.items():
+            durable_write(self.unit_dir / name, data, 0o644)
+        link = self.base / (".current-restore-" + str(time.time_ns()))
+        os.symlink(self.current, link)
+        os.replace(link, self.base / "current")
+        self.verify_old()
+        if self.host.systemctl("daemon-reload")[0]:
+            raise UpgradeRefused("daemon-reload failed, so nothing was started")
+        self._forget_failed_read()
+        if self.host.systemctl("start", self.router)[0]:
+            raise UpgradeRefused("the old router did not start")
+        self.restarted = True
+        try:
+            down = self._wait_restored()
+        except BaseException:
+            # Say what ended the wait, not what then kept the front from starting.
+            with contextlib.suppress(Exception):
+                self._open_front()
+            raise
+        why = f"its router did not answer healthy ({down})" if down else ""
+        try:
+            self._open_front()
+        except UpgradeRefused as refusal:
+            raise UpgradeRefused(f"{refusal};  {why}" if why else str(refusal)) from None
+        if down:
+            raise UpgradeRefused(f"the old service was started but {why}")
+
+    def _forget_failed_read(self):
+        """Remove the marker the failed candidate's read left, so that the old router's own first read is made.  A
+        marker under a minute old makes another process skip its read (`fleet_knobs.lkg`)."""
+        if self.service_home is None:
+            return
+        from fleet_knobs import lkg
+
+        from simple_tools.wake_settings import FOLDER
+
+        state = Path(self.service_home) / ".local" / "state" / "fleet-knobs"
+        with contextlib.suppress(OSError):
+            (state / os.path.basename(lkg.failure_path(folder=FOLDER))).unlink()
+
+    def _open_front(self):
+        """Start the TLS front, once, and only behind a router proven to be the old release."""
+        if self.front_started:
+            return
+        code, pid, _ = self.host.systemctl("show", "--property=MainPID", "--value", self.router)
+        pid = pid.strip()
+        if not code and pid == "0":
+            raise UpgradeRefused("the old router is not running, so the TLS front was not started")
+        argv = []
+        if not code and re.fullmatch(r"[1-9][0-9]*", pid):
+            with contextlib.suppress(OSError):
+                argv = (self.proc_root / pid / "cmdline").read_bytes().split(b"\0")
+        program = str(self.base / self.current / "scripts" / "simple-chat").encode()
+        if program not in argv or b"--start-quiesced" in argv:
+            raise UpgradeRefused(
+                "the running router is not proven to be the old release, so the TLS front was not started"
+            )
+        if self.host.systemctl("start", self.front)[0]:
+            raise UpgradeRefused("the old router is running but the TLS front did not start")
+        self.front_started = True
+
+    def _wait_restored(self):
+        """Wait for the restored router:  empty once it answers healthy, or else what was still wrong.
+
+        The old release may have no startup retry, and the failed candidate's read may have left the marker that
+        makes another process skip its own read.  So an unhealthy answer is followed by a reload:  SIGHUP reads
+        the settings again and ignores that marker.  It is sent only after an answer, because before the router
+        has installed its handler SIGHUP ends it.
+        """
+        deadline = time.monotonic() + RESTORE_WAIT_SECONDS
+        reload_at = 0.0
+        down = "no health answer"
+        open_early = True
+        reload_failed = ""
+        while True:
+            try:
+                answer = health(self.port)
+                if answer.get("healthy") is True and answer.get("upgrade_quiesced") is not True:
+                    return ""
+                down = "it answered, but not healthy"
+            except urllib.error.HTTPError as exc:
+                seats = _unhealthy_seats(exc)
+                down = seats or "it answered, but not healthy"
+                # A seat down for another reason does not keep every seat's intake closed.
+                if open_early and seats and "routine-key-unavailable" not in seats:
+                    open_early = False
+                    # The end of the wait tries again, and says why if it cannot.
+                    with contextlib.suppress(UpgradeRefused, OSError):
+                        self._open_front()
+                if time.monotonic() >= reload_at:
+                    # Only the latest reload counts:  one that works later did read the settings again.
+                    failed = self.host.systemctl("reload", self.router)[0]
+                    reload_failed = ";  a reload, which reads the settings again, failed" if failed else ""
+                    reload_at = time.monotonic() + RESTORE_RELOAD_SECONDS
+            except (OSError, ValueError, UpgradeRefused, http.client.HTTPException):
+                pass
+            if time.monotonic() >= deadline:
+                return down + reload_failed
+            time.sleep(0.2)
 
     def promote(self):
         if self.after != self._census():
@@ -709,7 +853,7 @@ class ControlledUpgrade:
         if self.host.systemctl("daemon-reload")[0]:
             raise UpgradeRefused("quiesced unit reload failed")
         if self.host.systemctl("start", self.router)[0]:
-            raise UpgradeRefused("candidate start failed; intake remains stopped")
+            raise UpgradeRefused("candidate start failed")
         answer = wait_health(self.port, True)
         if {k: v for k, v in answer.items() if k != "upgrade_quiesced"} != self.qualified["health"]:
             raise UpgradeRefused("running health differs from qualified candidate readiness")
@@ -856,12 +1000,12 @@ def _unhealthy_seats(response):
             for seat, state in sorted(seats.items())
             if not state.get("healthy") and state.get("reason") != NOT_INSTALLED
         )
-    except (ValueError, KeyError, TypeError, AttributeError, OSError):
+    except (ValueError, KeyError, TypeError, AttributeError, OSError, http.client.HTTPException):
         return ""
 
 
 def wait_health(port, quiesced):
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + HEALTH_WAIT_SECONDS
     down = ""
     while True:
         try:

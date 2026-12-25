@@ -50,6 +50,13 @@
 #                      refuses rather than swap the running program silently
 #   --uninstall        stop, disable and remove exactly what this script installed, and move the
 #                      token back to the staging file
+#   --controlled-upgrade   with --start and the installed token and certificate:  replace the running
+#                      router, starting the new release quiesced until its health is checked.  A failure
+#                      after the verified stop and before activation, with custody unchanged, starts
+#                      the old service again and says whether it is healthy;  a failure before any stop
+#                      changes nothing;  any other failure starts nothing and needs a person.  The exit is
+#                      nonzero either way.  Once a failure after a stop is being handled, SIGHUP and
+#                      SIGTERM are ignored until the outcome is said.  See docs/operator-wake-canary.md.
 #   --tailnet-addr A   the server's tailnet IPv4 address (Tailscale's CGNAT /10);  default: `tailscale ip -4`
 #   --tls-cert F, --tls-key F   retired (refused):  the root timer renews the certificate
 #   --staged F         the staged token file (default ~/.config/infisical-staging/afc-wake-router.env)
@@ -84,6 +91,7 @@ import pwd
 import re
 import secrets
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -141,6 +149,7 @@ sys.path.insert(0, sys.argv[1])
 os.environ["FLEET_KNOBS_INFISICAL_TOKEN"] = sys.stdin.readline().strip()
 from fleet_knobs import knobs
 from fleet_knobs.registry import BY_NAME
+knobs.refresh()  # a deliberate read:  a running router's failed reads must not skip it (AFC-1107)
 out = {"names": {}, "armed": None, "mac_ssh": "missing", "folder": "/wake-router"}
 for name in json.loads(sys.argv[2]):
     spec = BY_NAME.get(name)
@@ -172,6 +181,16 @@ print(json.dumps(out))
 
 def say(message):
     print("%s: %s" % (NAME, message))
+
+
+def say_now(message):
+    """`say`, flushed at once, for a failed upgrade:  a report that cannot be written, as after a dropped
+    remote session, must not stop the restore."""
+    try:
+        say(message)
+        sys.stdout.flush()
+    except (OSError, ValueError):
+        pass
 
 
 def refusal_words(exc):
@@ -817,6 +836,7 @@ def install(args, plan, host, home, etc, uid, here, interpreter, proc_root, *, t
                 from simple_tools.router_upgrade import ControlledUpgrade, UpgradeRefused
                 upgrade = ControlledUpgrade(host, base, unit_dir, proc_root, scripts,
                                             interpreter, router_port)
+                upgrade.service_home = home
                 # Verify the running release against its exact git object, not its directory name.
                 old_sha = upgrade.current.split("/")[1]
                 status, archive, _ = local_git(host, repo, "archive", old_sha, "scripts", binary=True)
@@ -931,19 +951,52 @@ def install(args, plan, host, home, etc, uid, here, interpreter, proc_root, *, t
                 if isinstance(original, (KeyboardInterrupt, SystemExit)):
                     raise
                 return 1
+            # AFC-1107:  a dropped ssh session or a wrapper's SIGTERM must not end this half done.  Both are
+            # ignored, which the systemctl children inherit, until the outcome is said;  this run ends then.
+            previous = {number: signal.signal(number, signal.SIG_IGN)
+                        for number in (signal.SIGHUP, signal.SIGTERM)}
+            interrupted = None
             try:
-                upgrade.recover_stopped()
-                recovery = "stop and custody verified; explicit recovery decision required"
-            except BaseException as recovery_error:
-                recovery = "%s: %s" % (type(recovery_error).__name__, recovery_error)
-            say("controlled upgrade failed (%s: %s); recovery outcome: %s; never blind replay; "
-                "before another attempt, pre-activation refusal requires verified old-service recovery; "
-                "after activation was requested, preserve final custody and require an explicit verified "
-                "recovery decision, never automatic rollback; terminal unknown receipts do not gain "
-                "a later acknowledgement" %
-                (type(original).__name__, original, recovery))
+                try:
+                    upgrade.recover_stopped()
+                    recovery = "stop and custody verified"
+                except BaseException as recovery_error:
+                    recovery = "%s: %s" % (type(recovery_error).__name__, recovery_error)
+                say_now("controlled upgrade failed (%s: %s); recovery outcome: %s" %
+                        (type(original).__name__, original, recovery))
+                say_now("starting the old service again where that is safe;  an old router that is not "
+                        "healthy yet is waited for, up to two minutes")
+                # When the old service may be started again is decided by restore_old, which refuses
+                # otherwise.  The fetched release provides it, so an older one has none.
+                try:
+                    restore = getattr(upgrade, "restore_old", None)
+                    if restore is None:
+                        service = "not started again: the fetched release cannot restore it"
+                    else:
+                        restore()
+                        service = ("running again and healthy on release %s" %
+                                   upgrade.current.split("/")[1][:12])
+                except BaseException as restore_error:
+                    if isinstance(restore_error, (KeyboardInterrupt, SystemExit)):
+                        interrupted = restore_error
+                    if getattr(upgrade, "restarted", False):
+                        service = "started, but not verified healthy: %s;  the TLS front %s" % (
+                            refusal_words(restore_error),
+                            "was started" if getattr(upgrade, "front_started", False)
+                            else "is not confirmed started, so wakes from the tailnet may not get in")
+                    else:
+                        service = "not started again: %s" % refusal_words(restore_error)
+                say_now("old service: %s; never blind replay; unless the old service is reported running "
+                        "again, it needs an explicit verified recovery before another attempt; after "
+                        "activation was requested, preserve final custody, never automatic rollback; "
+                        "terminal unknown receipts do not gain a later acknowledgement" % service)
+            finally:
+                for number, handler in previous.items():
+                    signal.signal(number, handler)
             if isinstance(original, (KeyboardInterrupt, SystemExit)):
                 raise
+            if interrupted is not None:
+                raise interrupted
             return 1
         raise
     finally:
