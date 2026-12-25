@@ -3827,22 +3827,24 @@ class Router:
         A write that fails leaves the bindings as the file has them:  the wake's own rejected
         binding and the ineligible memory still keep the chat out of its picks.
 
-        Only bindings of this exact chat go:  the same session at the same host, letter and
-        generation (`_binding_key`), so a session id seen again under another binding keeps its
-        topics."""
+        Only bindings of this chat go:  the same session at the same host and letter, stored at
+        the refusing binding's generation or an earlier one.  A stored binding is the snapshot
+        taken when the topic was bound, and `_bind_topic` keeps that first binding, so the
+        chat's registry row can have advanced a generation since the snapshot was taken:  an
+        older snapshot of this chat is still this chat, and it goes too.  A binding stored at a
+        later generation is a successor binding of the same session, and it keeps its topics."""
         self._load_topic_bindings()
-        refused = _binding_key(target)
         with self._cond:
             keys = [
                 key
                 for key, value in self._topics.items()
-                if (
-                    str(value.get("host") or ""),
-                    str(value.get("session_id") or ""),
-                    str(value.get("letter") or ""),
-                    value.get("generation") if type(value.get("generation")) is int else 0,
+                if str(value.get("host") or "") == target.host
+                and str(value.get("session_id") or "") == target.session_id
+                and str(value.get("letter") or "") == target.letter
+                and (
+                    value.get("generation") if type(value.get("generation")) is int else 0
                 )
-                == refused
+                <= target.generation
             ]
             if not keys:
                 return

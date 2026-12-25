@@ -337,6 +337,17 @@ class IneligibleChatsLeaveThePick(Base):
         bindings = json.loads((self.state / WR.TOPIC_BINDINGS_FILE).read_text(encoding="utf-8"))
         self.assertEqual([b["generation"] for b in bindings.values()], [2])
 
+    def test_a_binding_stored_before_the_chat_advanced_still_loses_its_topic(self) -> None:
+        # The topic was bound when the chat's registry row was at generation 1, and the stored
+        # binding keeps that snapshot (`_bind_topic` keeps the first binding).  The row has
+        # since advanced to generation 2, and the refusal arrives on the generation 2 target:
+        # the stale snapshot is still this chat's, so the topic is released.
+        router = self.router()
+        self.bind(router, "P-BF-6 work", SID_A, "MR")
+        router._unbind_chat(WR.Target(session_id=SID_A, letter="MR", host="server", generation=2))
+        bindings = json.loads((self.state / WR.TOPIC_BINDINGS_FILE).read_text(encoding="utf-8"))
+        self.assertEqual(bindings, {})
+
     def test_a_stray_hash_in_the_post_does_not_pin_the_wake_to_a_chat_that_refused(self) -> None:
         # Two commit hashes in a post read as session fragments that name no chat, so the pick
         # falls through to the topic's bound chat;  when that chat refuses, the wake moves on.
