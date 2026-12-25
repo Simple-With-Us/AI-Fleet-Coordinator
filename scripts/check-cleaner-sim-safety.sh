@@ -9,7 +9,9 @@ BANNED='cleanmymac|CleanMyMac[^"]*\.app|simctl.*[^A-Za-z](delete|erase)([^A-Za-z
 bad=0
 for script in mac-auto-cleanup.sh disk-janitor.sh mac-resource-watch.py; do
   [ -f "$ROOT/$script" ] || { echo "FAIL missing $ROOT/$script" >&2; exit 1; }
-  hits=$(grep -nE "$BANNED" "$ROOT/$script" | grep -vE '^[0-9]+:[[:space:]]*#' || true)
+  # A script grep cannot read must fail, not pass:  only grep's exit 1 means "no match".
+  code=$(grep -nvE '^[[:space:]]*#' "$ROOT/$script") || { echo "FAIL could not read $ROOT/$script" >&2; exit 1; }
+  hits=$(grep -E "$BANNED" <<<"$code") || [ $? -eq 1 ] || { echo "FAIL could not check $ROOT/$script" >&2; exit 1; }
   if [ -n "$hits" ]; then
     printf 'FAIL %s runs CleanMyMac or deletes a simulator (HH-304):\n%s\n' "$script" "$hits" >&2
     bad=1
