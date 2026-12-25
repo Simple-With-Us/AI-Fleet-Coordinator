@@ -89,6 +89,7 @@ from __future__ import annotations
 import argparse
 import calendar
 import concurrent.futures
+import contextlib
 import errno
 import fcntl
 import hashlib
@@ -102,7 +103,7 @@ import subprocess
 import sys
 import time
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -721,6 +722,8 @@ def title_case(seat: str) -> str:
 class Report:
     def __init__(self) -> None:
         self.rows: list[dict] = []
+        # WARN rows the owner is told about once, when they first appear (post_notices, AFC-1103).
+        self.notices: set[str] = set()
 
     def add(self, check: str, status: str, detail: str, **fields) -> None:
         """One row.  `check`, `status` and `detail` are the original contract (fleet_config and the
@@ -4744,8 +4747,10 @@ def check_sentry_alerts(
 
 RENEWAL_RELATIVE = ".local/state/fleet-tools/credential-renewal.json"  # under HOME, server only
 RENEWAL_PREFIX = "credential-renewal:"
-# The job runs hourly;  a status older than this means the job itself stopped.
-RENEWAL_MAX_AGE = 36 * 3600
+# The job runs hourly;  a status older than this (two missed runs) means the job itself stopped.
+RENEWAL_MAX_AGE = 3 * 3600 + 15 * 60
+# The words of a warning the owner is told once, as a notice, not every run (post_notices).
+RENEWAL_NOTICE_WORDS = "expires within 30 days and code cannot renew it"
 
 
 def check_credential_renewal(report: Report, host: str, now: float | None = None) -> None:
@@ -4776,7 +4781,7 @@ def check_credential_renewal(report: Report, host: str, now: float | None = None
             "the credential renewal job stopped reporting",
             state="stale",
             category="credential-renewal",
-            reason="no run in 36 hours",
+            reason="no run in over three hours",
         )
         return
     report.add(
@@ -4800,7 +4805,23 @@ def check_credential_renewal(report: Report, host: str, now: float | None = None
         if status == "ok":
             continue
         renewable = row.get("renewable") is True
-        if row.get("why") == "signed_out":
+        notice = False
+        if row.get("why") == "crashed":
+            words, level = "the credential renewal job crashed;  see its journal", "FAIL"
+        elif row.get("why") == "expired_live":
+            words, level = "has expired, and the registry still calls it live", "FAIL"
+        elif row.get("why") == "mirror_down":
+            words, level = "the Operator's Linear comment mirror is not running", "FAIL"
+        elif row.get("why") == "mirror_reloading":
+            words, level = (
+                "the Linear comment mirror stopped;  the listener was asked to rebuild it",
+                "WARN",
+            )
+        elif row.get("why") == "mirror_unreadable":
+            words, level = "the Linear comment mirror's state could not be read", "WARN"
+        elif row.get("why") == "cert_unreadable":
+            words, level = "its certificate's end date could not be read", "WARN"
+        elif row.get("why") == "signed_out":
             words, level = "is signed out;  a person has to sign in again", "FAIL"
         elif row.get("why") == "partial_renewal":
             words, level = "a new credential was stored but a later renewal step failed", "FAIL"
@@ -4829,8 +4850,11 @@ def check_credential_renewal(report: Report, host: str, now: float | None = None
             )
             level = "FAIL"
         else:
-            words = "expires within 30 days and code cannot renew it"
-            level = "WARN"
+            words, level, notice = RENEWAL_NOTICE_WORDS, "WARN", True
+        if status == "failed" and row.get("repeated") is True:
+            # A check that stayed unfinished for hours (credential_renewal.carry_failures):  the
+            # watch has stopped, which nobody would learn from a warning.
+            words, level, notice = f"{words}, for hours in a row", "FAIL", False
         report.add(
             f"{RENEWAL_PREFIX}{row['credential']}",
             level,
@@ -4839,6 +4863,8 @@ def check_credential_renewal(report: Report, host: str, now: float | None = None
             category="credential-renewal",
             reason=words,
         )
+        if notice:
+            report.notices.add(f"{RENEWAL_PREFIX}{row['credential']}")
     if malformed:
         # A row the doctor cannot read is reported, never dropped, so nothing leaves the watch quietly.
         report.add(
@@ -4849,6 +4875,325 @@ def check_credential_renewal(report: Report, host: str, now: float | None = None
             category="credential-renewal",
             reason="malformed rows",
         )
+
+
+# --- AFC-1103:  wakes that fail or wait, notices, repeated unknowns and the listener cadence ------
+
+WAKES_PREFIX = "wakes:"
+# A seat with at least this many dead deliveries in the window is named.  Report only:  nothing
+# here retries, expires or assigns a wake.
+WAKE_DEAD_MIN = 5
+WAKE_WINDOW_S = 24 * 3600
+# A wake held for review longer than this is named;  only a person routes it (owner, Dec 10, 2026).
+HELD_MAX_AGE_S = 24 * 3600
+# The tail of a seat's receipt log that is read:  a day of receipts fits with room to spare.
+WAKE_LOG_TAIL = 2 * 1024 * 1024
+
+
+def _wake_tools():
+    """The router's own modules (seat table, queue folders, held wakes), or None."""
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    try:
+        from simple_tools import wake_router, wake_service
+    except Exception:  # noqa: BLE001
+        return None
+    return wake_service, wake_router
+
+
+def recent_receipts(log: Path, since: float) -> list[dict]:
+    """The router receipts in a seat's `wakes.jsonl` from `since` on, from the file's tail only."""
+    try:
+        with open(log, "rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            size = fh.tell()
+            fh.seek(max(0, size - WAKE_LOG_TAIL))
+            data = fh.read()
+    except OSError:
+        return []
+    out = []
+    for line in data.decode("utf-8", errors="replace").splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        at = row.get("at") if isinstance(row, dict) else None
+        if isinstance(at, (int, float)) and at >= since and row.get("test") is not True:
+            out.append(row)
+    return out
+
+
+def check_wake_router(
+    report: Report, host: str, now: float | None = None, env: Mapping[str, str] | None = None
+) -> None:
+    """Server rows for each seat whose wakes keep dying, or whose held wakes are old (AFC-1103).
+
+    Seat names and fixed words only:  no topic, sender or message text.  These are warnings the
+    owner is told about once (post_notices), because only a person routes a held wake and a seat's
+    failing last mile is fixed in its own code.  A seat with neither adds no row."""
+    if host != "server":
+        return
+    now = time.time() if now is None else now
+    tools = _wake_tools()
+    if tools is None:
+        report.add(
+            f"{WAKES_PREFIX}router",
+            "WARN",
+            "the wake router's modules could not be loaded, so failed and held wakes are not read",
+            state="unknown",
+            category="service",
+            tool="wake-router",
+        )
+        return
+    wake_service, wake_router = tools
+    env = dict(os.environ if env is None else env)
+    for seat in sorted(wake_service.BUILDERS):
+        try:
+            state = Path(wake_service.seat_state(seat, env))
+        except Exception:  # noqa: BLE001, S112  (a seat this host cannot place has no queue here)
+            continue
+        receipts = recent_receipts(state / "wakes.jsonl", now - WAKE_WINDOW_S)
+        dead = sum(1 for r in receipts if r.get("status") == "dead")
+        delivered = sum(1 for r in receipts if r.get("delivered") is True)
+        if dead >= WAKE_DEAD_MIN:
+            words = (
+                "has had repeated failed wake deliveries in the last day"
+                if delivered
+                else "has had repeated failed wake deliveries and none delivered in the last day"
+            )
+            check = f"{WAKES_PREFIX}{seat}:failing"
+            report.add(
+                check,
+                "WARN",
+                words,
+                state="stale",
+                category="service",
+                tool="wake-router",
+                reason=words,
+            )
+            report.notices.add(check)
+        try:
+            held = wake_router.read_held(state, now)
+        except Exception:  # noqa: BLE001
+            held = []
+        old = [
+            h
+            for h in held
+            if isinstance(h.get("age_seconds"), int) and h["age_seconds"] >= HELD_MAX_AGE_S
+        ]
+        if old:
+            words = (
+                "has wakes held for review for over a day;  a person routes them"
+                " (`simple-chat wake-router held`)"
+            )
+            check = f"{WAKES_PREFIX}{seat}:held"
+            report.add(
+                check,
+                "WARN",
+                words,
+                state="stale",
+                category="service",
+                tool="wake-router",
+                reason=words,
+            )
+            report.notices.add(check)
+
+
+NOTICE_STATE = HOME / ".local/state/fleet-tools-doctor-notices.json"
+
+
+def post_notices(
+    report: Report, runner: Callable = subprocess.run, path: Path | None = None
+) -> bool:
+    """Tell the owner once about each new notice row (a credential within 30 days of its end, a seat
+    whose wakes keep failing, old held wakes), in one post with no tag.  A notice is told again only
+    after it went away and came back.  Its own state file, so the failure posting is untouched."""
+    path = path or NOTICE_STATE
+    try:
+        told = json.loads(path.read_text()).get("told")
+    except (OSError, ValueError, AttributeError):
+        told = None
+    told = set(told) if isinstance(told, list) else set()
+    current = {
+        r["check"]: r for r in report.rows if r["check"] in report.notices and r["status"] == "WARN"
+    }
+    new = sorted(set(current) - told)
+
+    def keep(names: set[str]) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"told": sorted(names)}))
+
+    if not new:
+        if told - set(current):
+            keep(told & set(current))
+        return False
+    body = (
+        f"fleet-tools-doctor on {os.uname().nodename}:  {len(new)} new notice{'s' if len(new) != 1 else ''}"
+        " (told once;  nothing is failing yet).\n"
+        + "\n".join(f"- {name}: {current[name]['detail']}" for name in new)
+    )
+    argv = [
+        sys.executable,
+        str(Path(__file__).with_name("service_zulip.py")),
+        "--service",
+        "doctor",
+        "post",
+        body,
+    ]
+    try:
+        result = runner(argv, capture_output=True, text=True, timeout=60, check=False)
+    except OSError:
+        return False
+    except subprocess.SubprocessError:
+        keep(
+            (told & set(current)) | set(new)
+        )  # it may have landed:  never post the same notice twice
+        return False
+    if result.returncode != 0:
+        return False
+    keep((told & set(current)) | set(new))
+    return True
+
+
+UNKNOWN_STATE = HOME / ".local/state/fleet-tools-doctor-unknown.json"
+# A check whose source cannot be read is a warning at first, and a failure once it has stayed
+# unread this long (about six hourly runs), so a watch that quietly stopped is posted.
+UNKNOWN_ESCALATE = {SENTRY_ALERTS_CHECK: 5.5 * 3600}
+
+
+def escalate_unknown(report: Report, now: float | None = None, path: Path | None = None) -> None:
+    """Turn a WARN row of UNKNOWN_ESCALATE into FAIL once it has been WARN that long.  Only the
+    scheduled run (--post) calls this, so a run by hand never moves the clock."""
+    now = time.time() if now is None else now
+    path = path or UNKNOWN_STATE
+    try:
+        since = json.loads(path.read_text())
+    except (OSError, ValueError):
+        since = {}
+    since = since if isinstance(since, dict) else {}
+    kept = {}
+    for row in report.rows:
+        limit = UNKNOWN_ESCALATE.get(row["check"])
+        if limit is None or row["status"] != "WARN":
+            continue
+        first = since.get(row["check"])
+        first = first if isinstance(first, (int, float)) and first <= now else now
+        kept[row["check"]] = int(first)
+        if now - first >= limit:
+            row["status"] = "FAIL"
+            row["state"] = "missing"
+            row["detail"] = f"{row['detail']} (unread for hours in a row)"
+            row["reason"] = row["detail"]
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(kept))
+    except OSError:
+        pass
+
+
+@contextlib.contextmanager
+def state_lock():
+    """One posting run at a time:  the hourly run and the listener run share STATE."""
+    lock = STATE.with_name(STATE.name + ".lock")
+    with ExitStack() as stack:
+        try:
+            lock.parent.mkdir(parents=True, exist_ok=True)
+            fh = stack.enter_context(open(lock, "a"))
+            fcntl.flock(fh, fcntl.LOCK_EX)
+        except OSError:
+            pass  # no lock file:  post as before, unlocked
+        yield
+
+
+def standing_report(fresh: Report) -> Report:
+    """The last posted failing set, with each check that `fresh` read replaced by its new row.
+
+    The listener run reads one check;  posting its row alone would post the all-clear for every
+    other standing failure.  So the other lines are kept exactly as posted, and only the checks it
+    read move."""
+    try:
+        state = json.loads(STATE.read_text())
+    except (OSError, ValueError):
+        state = {}
+    state = state if isinstance(state, dict) else {}
+    lines = [str(x) for x in state.get("failing") or [] if isinstance(x, str)]
+    checks = sorted(
+        (str(c) for c in state.get("checks") or [] if isinstance(c, str)), key=len, reverse=True
+    )
+    fresh_checks = {r["check"] for r in fresh.rows}
+    merged = Report()
+    for line in lines:
+        check = next((c for c in checks if line.startswith(c + ": ")), None)
+        if check is None or check in fresh_checks:
+            continue
+        merged.add(check, "FAIL", line[len(check) + 2 :])
+    merged.rows.extend(fresh.rows)
+    return merged
+
+
+def run_listener_only(args, runner: Callable = subprocess.run) -> tuple[Report, int]:
+    """`--listener-only`:  the listener check alone, for the 10-minute timer (AFC-1083 asked for a
+    check every few minutes).  With --post it posts through the same change posting as the hourly
+    run, merged with the standing failing set, so the two runs never undo each other."""
+    host = host_kind()
+    report = Report()
+    check_listener(report, host, runner, confirm=args.post)
+    if args.post and host == "server":
+        with state_lock():
+            post_changes(standing_report(report), runner)
+    for row in report.rows:
+        print(f"{row['status']:<4}  {row['check']:<28} {row['detail']}")
+    return report, 1 if report.failed else 0
+
+
+CRASH_STATE = HOME / ".local/state/fleet-tools-doctor-crash.json"
+CRASHED = 70  # EX_SOFTWARE:  outside the unit's SuccessExitStatus, so a crash is a failed unit
+
+
+def post_crash(
+    exc: BaseException, runner: Callable | None = None, path: Path | None = None
+) -> None:
+    """Tell the owner once that the doctor itself crashed.  The class name only:  a message can
+    carry a response body.  The next run that completes with --post clears it."""
+    runner = runner or subprocess.run
+    path = path or CRASH_STATE
+    name = type(exc).__name__
+    try:
+        if json.loads(path.read_text()).get("crash") == name:
+            return
+    except (OSError, ValueError, AttributeError):
+        pass
+    body = f"fleet-tools-doctor on {os.uname().nodename} crashed ({name}), so no check ran;  see its journal."
+    argv = [
+        sys.executable,
+        str(Path(__file__).with_name("service_zulip.py")),
+        "--service",
+        "doctor",
+        "post",
+        body,
+    ]
+    try:
+        result = runner(argv, capture_output=True, text=True, timeout=60, check=False)
+        if result.returncode == 0:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"crash": name}))
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    try:
+        code = run(argv)[1]
+    except Exception as exc:  # noqa: BLE001
+        print(f"fleet-tools-doctor:  crashed ({type(exc).__name__})", file=sys.stderr)
+        if "--post" in argv:
+            post_crash(exc)
+        return CRASHED
+    if "--post" in argv:
+        CRASH_STATE.unlink(missing_ok=True)
+    return code
 
 
 # --- AFC-461:  the document, the server route and the report file -------------------------------
@@ -5674,7 +6019,14 @@ def run(
         action="store_true",
         help="probe only seats enrolled for this doctor in Infisical through assigned hosted adapters",
     )
+    parser.add_argument(
+        "--listener-only",
+        action="store_true",
+        help="read only the Zulip listener (the 10-minute timer);  with --post, post through the same change posting, merged with the standing failing set",
+    )
     args = parser.parse_args(argv)
+    if args.listener_only:
+        return run_listener_only(args, runner)
     if args.probe_families and not args.seats.strip():
         parser.error(
             "--probe-families needs --seats:  name the seats whose routes are to be probed"
@@ -5765,6 +6117,7 @@ def run(
     check_listener(report, host, runner, confirm=args.post)
     check_sentry_alerts(report, host, env, network=network)
     check_credential_renewal(report, host)
+    check_wake_router(report, host)
     check_notes(report, host, env, runner, network=network)
     check_agent_config(report)
     if args.credential_lifecycle and host in LIFECYCLE_PATHS:
@@ -5773,10 +6126,14 @@ def run(
         keep_scheduled_probe_snapshot(report)
     elif host == "server" and args.json and not (args.probe_enrolled or args.probe_families):
         read_scheduled_probe_snapshot(report)
+    if args.post:
+        escalate_unknown(report)
     finalize_rows(report, host)
     doc = host_document(report, host, expected, network, updater)
     if args.post:
-        post_changes(report, runner)
+        with state_lock():
+            post_changes(report, runner)
+        post_notices(report, runner)
     server = None
     if args.remote:
         server = fetch_remote(args.remote, runner)
@@ -5854,4 +6211,4 @@ def run(
 
 
 if __name__ == "__main__":
-    sys.exit(run()[1])
+    sys.exit(main())
