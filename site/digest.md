@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-25 15:30 CST · timezone America/Chicago_
+_Generated 2026-12-25 17:29 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-25
 
-*57 PRs merged · 19 issues opened · 12 issues closed*
+*67 PRs merged · 23 issues opened · 13 issues closed*
 
 ### Merged PRs
 
@@ -43,18 +43,23 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Antigravity` [#2403](https://github.com/Simple-With-Us/BotFleet/pull/2403): feat(bf-2444): unified context engine with hybrid compaction and reversible Compact Now _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2563](https://github.com/Simple-With-Us/BotFleet/pull/2563): Repair the working-folder move and the spawn cwd diagnosis _(by jaywedgeworth22)_
 - **BF** `Claude` [#2564](https://github.com/Simple-With-Us/BotFleet/pull/2564): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
+- **C** `Claude` [#462](https://github.com/Simple-With-Us/Clutch/pull/462): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
 - **CT** `Claude` [#3338](https://github.com/Simple-With-Us/Congress.Trade/pull/3338): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
+- **CT** `Claude` [#3339](https://github.com/Simple-With-Us/Congress.Trade/pull/3339): AFC-1112: Drop A Notice Route Jay Did Not Set _(by jaywedgeworth22)_
 - **CL** `Codex` [#386](https://github.com/Simple-With-Us/ContactLogo/pull/386): Limit App Store Connect Destinations and Response Size _(by jaywedgeworth22)_
 - **CL** `Claude` [#388](https://github.com/Simple-With-Us/ContactLogo/pull/388): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
 - **DD** `Claude` [#669](https://github.com/Simple-With-Us/DealDex/pull/669): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
 - **DD** `Claude` [#670](https://github.com/Simple-With-Us/DealDex/pull/670): AFC-1112: Limit Two Peer Rules To What They Cover _(by jaywedgeworth22)_
 - **FL** `Claude` [#250](https://github.com/Simple-With-Us/FleetLink/pull/250): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
+- **FL** `Claude` [#251](https://github.com/Simple-With-Us/FleetLink/pull/251): AFC-1112: Drop A Notice Route Jay Did Not Set _(by jaywedgeworth22)_
 - **HH** `Claude` [#494](https://github.com/Simple-With-Us/HogHunter/pull/494): HH-295: Clean Every Idle Lane When the Fleet Volume Fills _(by jaywedgeworth22)_
 - **HH** `Z Code` [#495](https://github.com/Simple-With-Us/HogHunter/pull/495): HH-285: the Xcode step reports the setting's folder instead of clearing it _(by jaywedgeworth22)_
 - **HH** `Claude` [#496](https://github.com/Simple-With-Us/HogHunter/pull/496): HH-298: Hold a Lane Whose PR Was Closed Without Merging _(by jaywedgeworth22)_
 - **HH** `Claude` [#497](https://github.com/Simple-With-Us/HogHunter/pull/497): HH-298: Name the Lanes Held for the Owner in Every Run _(by jaywedgeworth22)_
 - **HH** `Claude` [#498](https://github.com/Simple-With-Us/HogHunter/pull/498): HH-298: Mark Held Lanes With a Flag and Keep the Step Reason Short _(by jaywedgeworth22)_
 - **HH** `Claude` [#499](https://github.com/Simple-With-Us/HogHunter/pull/499): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
+- **HH** `Claude` [#500](https://github.com/Simple-With-Us/HogHunter/pull/500): HH-300: Keep a DerivedData Folder That Holds More Than Xcode Output _(by jaywedgeworth22)_
+- **HH** `Claude` [#501](https://github.com/Simple-With-Us/HogHunter/pull/501): AFC-1112: Drop A Notice Route Jay Did Not Set _(by jaywedgeworth22)_
 - **PS** `Codex` [#367](https://github.com/Simple-With-Us/Personal-Site/pull/367): PS-157 Keep the Selected Cluster in View and Bring Tract Details Forward _(by jaywedgeworth22)_
 - **PS** `Codex` [#368](https://github.com/Simple-With-Us/Personal-Site/pull/368): PS-157 Give the Farm Map More Room and Keep Location and Statistics Clear _(by jaywedgeworth22)_
 - **PS** `Codex` [#369](https://github.com/Simple-With-Us/Personal-Site/pull/369): PS-157 Add January Close-Ups and Make Photo Comparisons Clearer _(by jaywedgeworth22)_
@@ -67,11 +72,16 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **PS** `Claude` [#376](https://github.com/Simple-With-Us/Personal-Site/pull/376): PS-157 Show the Land Around the Farm and Each Tree's Canopy Height _(by jaywedgeworth22)_
 - **PS** `Claude` [#377](https://github.com/Simple-With-Us/Personal-Site/pull/377): PS-157 Give the Live Pine Count an Honest Range and Date the January 2022 Photos _(by jaywedgeworth22)_
 - **PS** `Claude` [#378](https://github.com/Simple-With-Us/Personal-Site/pull/378): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
+- **PS** `Claude` [#379](https://github.com/Simple-With-Us/Personal-Site/pull/379): PS-157 Show Ground Changes and Fix the Farm Map on iPhone _(by jaywedgeworth22)_
+- **PS** `Claude` [#380](https://github.com/Simple-With-Us/Personal-Site/pull/380): AFC-1112: Drop A Notice Route Jay Did Not Set _(by jaywedgeworth22)_
 - **SWU** `Claude` [#138](https://github.com/Simple-With-Us/Simple-With-Us/pull/138): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
+- **SWU** `Claude` [#139](https://github.com/Simple-With-Us/Simple-With-Us/pull/139): AFC-1112: Drop A Notice Route Jay Did Not Set _(by jaywedgeworth22)_
 - **ST** `Claude` [#5623](https://github.com/Simple-With-Us/Socratic-Trade/pull/5623): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
+- **ST** `Claude` [#5624](https://github.com/Simple-With-Us/Socratic-Trade/pull/5624): AFC-1112: Drop A Notice Route Jay Did Not Set _(by jaywedgeworth22)_
 - **UM** `Claude` [#2183](https://github.com/Simple-With-Us/Usage-Monitor/pull/2183): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
 - **CC** `Claude` [#625](https://github.com/Simple-With-Us/codecaps/pull/625): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
 - **CTS** `Claude` [#439](https://github.com/Simple-With-Us/congress-trading-shared/pull/439): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
+- **CTS** `Claude` [#440](https://github.com/Simple-With-Us/congress-trading-shared/pull/440): AFC-1112: Drop A Notice Route Jay Did Not Set _(by jaywedgeworth22)_
 
 ### Issues closed
 
@@ -87,6 +97,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **BF** `Codex` [BF-2790](https://linear.app/simple-with-us/issue/BF-2790/local-vm-guest-a-harness-or-adapter-missing-from-the-guest-path-must): Local VM guest: a harness or adapter missing from the guest PATH must fail visibly, not fall back
 - **HH** `Z Code` [HH-285](https://linear.app/simple-with-us/issue/HH-285/aggressive-reclaim-on-the-mac-and-the-server-both-drives-each-merged): Aggressive reclaim on the Mac and the server (both drives each); merged server lanes never retire and Z Code model-io logs hold 25.9 GB
 - **HH** `Claude` [HH-298](https://linear.app/simple-with-us/issue/HH-298/the-mac-lane-cleaner-may-retire-a-lane-whose-pr-was-closed-without): The Mac lane cleaner may retire a lane whose PR was closed without merging
+- **HH** `Claude` [HH-300](https://linear.app/simple-with-us/issue/HH-300/the-mac-cleaner-deletes-a-deriveddata-folder-by-its-name-even-when-it): The Mac cleaner deletes a DerivedData folder by its name, even when it holds other files
 
 ### Issues opened
 
@@ -108,7 +119,11 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **HH** `Claude` [HH-300](https://linear.app/simple-with-us/issue/HH-300/the-mac-cleaner-deletes-a-deriveddata-folder-by-its-name-even-when-it): The Mac cleaner deletes a DerivedData folder by its name, even when it holds other files
 - **HH** `Claude` [HH-301](https://linear.app/simple-with-us/issue/HH-301/keep-xcodes-own-test-result-bundles-when-the-mac-cleaner-clears-a): Keep Xcode's own test result bundles when the Mac cleaner clears a lane's DerivedData
 - **HH** `Claude` [HH-302](https://linear.app/simple-with-us/issue/HH-302/let-hog-hunter-delete-its-own-test-builds-after-a-week-unused): Let Hog Hunter delete its own test builds after a week unused
+- **HH** `Z Code` [HH-303](https://linear.app/simple-with-us/issue/HH-303/hog-hunter-must-stop-deleting-and-shutting-down-ios-simulators): Hog Hunter Must Stop Deleting and Shutting Down iOS Simulators
+- **HH** `Claude` [HH-304](https://linear.app/simple-with-us/issue/HH-304/hog-hunters-cleanmymac-step-deleted-the-ios-simulator-never-delete-a): Hog Hunter's CleanMyMac step deleted the iOS simulator: never delete a simulator again
 - **PS** `Claude` [PS-159](https://linear.app/simple-with-us/issue/PS-159/claude-gg5m-ps-farm-map-layout-rotation-with-compass-and-owner-data): Farm Map Layout, Rotation With Compass, and Owner Data Requests
+- **PS** `Codex` [PS-160](https://linear.app/simple-with-us/issue/PS-160/codex-tt4s-ps-independently-check-numbered-tree-totals-on-synthetic): Independently Check Numbered Tree Totals on Synthetic Farms
+- **PS** `Claude` [PS-161](https://linear.app/simple-with-us/issue/PS-161/claude-gg5m-ps-design-note-one-map-viewer-for-many-farms): Design Note: One Map Viewer for Many Farms
 
 ## 2026-12-24
 
