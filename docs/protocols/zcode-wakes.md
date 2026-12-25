@@ -272,15 +272,22 @@ validation code, and the store files by name, size and cipher class, never a val
 - The ssh session can address the owner's GUI launch domain (`launchctl print gui/<uid>`
   answers), so a job started in the login session, where that keychain is unlocked, is
   reachable from the route that runs today.
+- The live store holds no account identity either (read Dec 25, 2026, by entry name only):  it holds
+  the Z.AI OAuth session (`oauth:active_provider`, `oauth:zai:access_token` and its user record) and
+  no `account-provider:` entry at all.  The CLI entitles the account provider only from
+  `account-provider:<id>:identity` and `account-provider:<id>:auth-source`, and it writes those two
+  only at the end of its own sign-in (`zcode login zai`, or a key it is given), after the OAuth
+  tokens.  The sign-in that made this store left the session but not the identity.
 
-So the Mac refusal is two things, not one:  the data folder the headless child is given, and
-the session it is started in.  Both are outside this module's settings today, and what
-would make a Mac resume run is the owner's decision:  (a) start the resume inside the login
-session and give it the app's data folder, which needs a new job on the Mac and may need one
-keychain approval at the Mac;  (b) give the headless child a login of its own through the two
-variables the runtime names, which the vendor's token defect (next section) then limits as it
-limits the server;  or (c) keep the ZC chats that must be wakeable on the server.  Until
-then an unaddressed wake must not be picked for a Mac chat (AFC-1071).
+So the Mac refusal is three things, not one:  the data folder the headless child is given, the
+session it is started in, and the account identity the live store lacks.  The first two are settings
+of ours and are in place (below);  the third is not ours to write.  What would make a Mac resume run
+is the owner's decision:  (a) run the CLI's own Z.AI sign-in once at the Mac, in the login session
+and against the app's data folder, so the store gains the identity, which the vendor's token defect
+(next section) may then limit as it limits the server;  (b) give the headless child a login of its
+own through the two variables the runtime names, with the same limit;  or (c) keep the ZC chats that
+must be wakeable on the server.  Until then an unaddressed wake must not be picked for a Mac chat
+(AFC-1071).
 
 Measured again on Dec 24, 2026 (AFC-1088):  the data folder is needed but is not enough.  On the Mac, the
 launcher the route runs answered a headless prompt (`--cwd <a scratch folder> -p`) with the
@@ -289,10 +296,16 @@ the ssh session (Background) and from a job in the login session (Aqua), and wit
 call from the ssh session ended on `Select a model before sending a message`.  That probe's chat
 used a provider whose key is in the data folder (MiniMax).  A routed `--resume` of a real chat on
 the Z.AI account provider (LL, GLM-5.4, `account:zai-individual-coding-plan`) still ended on
-`cli-no-model-selected` from the ssh session with the data folder set:  the account login is in
-the OS credential store (the data folder's `v2/credential-source` says `os`), which the ssh
-session cannot read.  So ZCode's Mac deliveries run in the login session too, through the Mac wake
-helper below.  The module carries the folder as the ZC-only host fact
+`cli-no-model-selected` with the data folder set, from the ssh session on Dec 24 and from the login
+session through the Mac wake helper on Dec 25, 2026 (three routed wakes, each `ssh:login:resume`,
+and one direct run of the same command in the login session with its error output kept).  Each run's
+CLI log says why:  `session.model_selection.restore_unbound` with `provider-not-found` for that
+provider, and no credential error.  The Keychain is not the cause:  `node` in the login session
+reads the item `ZCode Credential Encryption` (the one named for the live store) and gets a value
+back.  The cause is the missing account identity above, so neither the helper nor any setting of
+ours makes such a chat wakeable;  ZCode's Mac deliveries still run in the login session through the
+helper below, where that store can be read once it holds the identity.  The module carries the
+folder as the ZC-only host fact
 `zcode_data_dir` in the Mac's wake settings file, beside `tasks_index`, and gives it to the
 child as `ZCODE_DATA_BASE_DIR`;  with the fact empty nothing changes.  When the fact names a
 folder whose `.zcode` is not there (a data disk not mounted yet), the delivery answers `failed`
@@ -303,12 +316,14 @@ under `ZCODE_STORAGE_DIR`, not under the data folder.
 
 The shared Mac wake helper (`scripts/simple_tools/wake_login_helper.py`, LaunchAgent
 `com.jay.wake-helper`) runs deliveries in the login session for the platforms whose table entry
-needs it (`wake_service.Builder.login_session`).  Claude Code's and ZCode's do, because their
-logins are in the OS credential store (the login Keychain), which the ssh session cannot read;
-MiniMax keeps running over the ssh route as before.  The ZCode CLI runs under Homebrew's `node`,
-so the first such delivery may ask, once, on the Mac's screen, for `node` to use the Z.AI item in
-the Keychain;  Jay answers Always Allow.  With no helper listening, a ZCode delivery runs over ssh
-as before and ends on `cli-no-model-selected` for an account-provider chat.
+needs it (`wake_service.Builder.login_session`).  Claude Code's and ZCode's do, because their logins
+are in the OS credential store (the login Keychain), which the ssh session cannot read;  MiniMax
+keeps running over the ssh route as before.  The ZCode CLI runs under Homebrew's `node`, so a
+delivery may ask, once, on the Mac's screen, for `node` to use that Keychain item;  Jay answers
+Always Allow (on Dec 25 the item read back from `node`;  whether a box was shown is not known).  The
+helper does not by itself make an account-provider chat wakeable:  until the store holds the account
+identity (above), such a delivery ends on `cli-no-model-selected` through the helper too, and over
+the ssh route when no helper is listening.
 
 The receipt for such a refusal says the wake never ran, and only beside a store that was read
 and holds no such prompt: `cli-no-model-selected` is one of the module's `NEVER_RAN` codes
