@@ -37,7 +37,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from urllib.parse import quote, urlsplit
 
 from .app_tokens import AppTokenError
-from .github_client import MAX_DOWNLOAD_CHUNK, RelayGitHubError
+from .github_client import MAX_DOWNLOAD_CHUNK, RangeNotSatisfiable, RelayGitHubError
 from .patch_secretscan import provider_token_text
 from .provider_scan import PROVIDER_PATTERN, provider_token_unallowed
 from .reviewed_fixtures import unreviewed_file_secret
@@ -4042,7 +4042,7 @@ class WorkflowVerbs(
         offset, length = self._range(args)
         path = f"/repos/{repo}/actions/jobs/{job_id}/logs"
         span = min(length + 3, MAX_DOWNLOAD_CHUNK)
-        data, total = self.client.download_chunk(path, self.bearer, offset, span)
+        data, total = self._log_chunk(path, offset, span)
         meta = self._text_range(job_id, offset, length, data, total)
         if not meta["complete"]:
             return meta
@@ -4055,7 +4055,7 @@ class WorkflowVerbs(
         # The job has finished.  It may have finished between the download and the job read, so
         # the bytes on offer may have grown since: read once more from where this page stopped
         # before saying the log ended here.
-        more, total_now = self.client.download_chunk(path, self.bearer, meta["next_offset"], span)
+        more, total_now = self._log_chunk(path, meta["next_offset"], span)
         if total_now is not None:
             meta["total"] = total_now
         if not more and (total_now is None or meta["next_offset"] >= total_now):
@@ -4065,6 +4065,18 @@ class WorkflowVerbs(
             meta = self._text_range(job_id, offset, length, more, total_now)
             meta.update(job_status=status, job_conclusion=conclusion, complete=False)
         return meta
+
+    def _log_chunk(self, path, offset, length):
+        """One ranged read of a job log.
+
+        The download host refuses a range that starts at the end of the bytes on offer (416).
+        For a log that only says there is nothing more to read yet, which is where a poll of a
+        running job and the confirming read of a finished one both start, and where an empty
+        log starts too (AFC-1105)."""
+        try:
+            return self.client.download_chunk(path, self.bearer, offset, length)
+        except RangeNotSatisfiable as exc:
+            return b"", exc.total
 
     def _text_range(self, job_id, offset, length, data, total):
         """One page of a job log: at most `length` bytes from `offset`, cut on a UTF-8 boundary.

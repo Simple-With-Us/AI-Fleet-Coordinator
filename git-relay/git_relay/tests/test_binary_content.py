@@ -12,7 +12,7 @@ try:
 except ImportError:
     from .test_workflow_verbs import REPO, Client, Policy
 
-from git_relay.github_client import GitHubClient, RelayGitHubError
+from git_relay.github_client import GitHubClient, RangeNotSatisfiable, RelayGitHubError
 from git_relay.server import MAX_BINARY_REQUEST_BYTES, MAX_REQUEST_BYTES
 from git_relay.workflow_verbs import Refused, WorkflowVerbs
 
@@ -90,6 +90,27 @@ class DownloadClient(unittest.TestCase):
                 c.download_chunk("/repos/o/r/actions/jobs/1/logs", "own", 0, 10)
             self.assertEqual(len(seen), 1, loc)
 
+    def test_an_unsatisfiable_range_has_its_own_error(self):
+        for headers, total in (
+            (hdrs(Content_Range="bytes */10"), 10),
+            (hdrs(), None),
+            (hdrs(Content_Range="bytes */" + "9" * 5000), None),
+        ):
+            seen = []
+
+            def opener(req, timeout, seen=seen, headers=headers):
+                seen.append(req)
+                if len(seen) == 1:
+                    loc = hdrs(Location="https://objects.githubusercontent.com/x")
+                    raise urllib.error.HTTPError(req.full_url, 302, "Found", loc, None)
+                raise urllib.error.HTTPError(req.full_url, 416, "Range", headers, None)
+
+            with self.assertRaises(RangeNotSatisfiable) as cm:
+                GitHubClient("t", opener=opener).download_chunk(
+                    "/repos/o/r/actions/jobs/1/logs", "own", 10, 5
+                )
+            self.assertEqual((cm.exception.status, cm.exception.total), (416, total))
+
     def test_non_redirect_and_errors(self):
         c = GitHubClient("t", opener=lambda req, timeout: Resp(200, b"{}"))
         with self.assertRaises(RelayGitHubError):
@@ -143,7 +164,9 @@ class DL(Client):
 
 
 class SeqDL(DL):
-    """A download that answers each call with the next chunk, so a page and its confirming read differ."""
+    """A download that answers each call with the next chunk, so a page and its confirming read differ.
+
+    A chunk that is an exception is raised."""
 
     def __init__(self, *replies, chunks=()):
         super().__init__(*replies)
@@ -151,7 +174,10 @@ class SeqDL(DL):
 
     def download_chunk(self, path, bearer, offset, length, accept="x"):
         self.dl.append((path, bearer, offset, length, accept))
-        return self.chunks.pop(0)
+        chunk = self.chunks.pop(0)
+        if isinstance(chunk, Exception):
+            raise chunk
+        return chunk
 
 
 def handle(action, client):
@@ -269,6 +295,43 @@ class VerbTests(unittest.TestCase):
             ),
             ("cd", 2, 2, False, "failure"),
         )
+
+    def test_job_log_reads_that_start_at_the_end_are_empty_pages(self):
+        # The download host answers 416 for a range that starts at the end (AFC-1105).
+        end = RangeNotSatisfiable("bytes */2")
+        done = {"status": "completed", "conclusion": "success"}
+        # The confirming read of a finished job starts exactly there.
+        c = SeqDL(done, chunks=[(b"ab", 2), end])
+        out = handle("wf_job_log", c).run("wf_job_log", {"repo": REPO, "job_id": 4})
+        self.assertEqual(
+            (
+                out["content"],
+                out["next_offset"],
+                out["total"],
+                out["complete"],
+                out["job_conclusion"],
+            ),
+            ("ab", 2, 2, True, "success"),
+        )
+        # So does a poll of a running job with nothing new.
+        running = {"status": "in_progress", "conclusion": None}
+        out = handle("wf_job_log", SeqDL(running, chunks=[end])).run(
+            "wf_job_log", {"repo": REPO, "job_id": 4, "offset": 2}
+        )
+        self.assertEqual(
+            (out["content"], out["next_offset"], out["total"], out["complete"], out["job_status"]),
+            ("", 2, 2, False, "in_progress"),
+        )
+        # An empty log refuses even the first read, and is an empty page, sized or not.
+        for stated, total in (("bytes */0", 0), (None, None)):
+            empty = RangeNotSatisfiable(stated)
+            out = handle("wf_job_log", SeqDL(done, chunks=[empty, empty])).run(
+                "wf_job_log", {"repo": REPO, "job_id": 4}
+            )
+            self.assertEqual(
+                (out["content"], out["next_offset"], out["total"], out["complete"]),
+                ("", 0, total, True),
+            )
 
     def test_job_log_short_page_costs_no_job_read(self):
         c = DL(chunk=(b"ab", 100))
