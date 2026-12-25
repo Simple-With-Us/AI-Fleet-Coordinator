@@ -157,8 +157,10 @@ class Builder:
 BUILDERS: dict[str, Builder] = {
     "AG": Builder("antigravity", "simple_tools.antigravity_wake"),
     # Claude Code keeps its login in the login Keychain, so a Mac resume runs in the login
-    # session through the Mac wake helper (AFC-1088).  Z Code's resume needs only the app's data
-    # folder (`zcode_wake`, `zcode_data_dir`), and MiniMax's runs over ssh as it is.
+    # session through the Mac wake helper (AFC-1088).  So does Z Code's:  its Z.AI account login
+    # is in the OS credential store (the data folder's `credential-source` says `os`), so a resume
+    # over ssh finds no model (`cli-no-model-selected`) even with the data folder set
+    # (`zcode_data_dir`).  MiniMax's runs over ssh as it is.
     "CLAUDE": Builder(
         "claude", "simple_tools.claude_wake", "make_platform", "_deliver_claude", login_session=True
     ),
@@ -171,7 +173,12 @@ BUILDERS: dict[str, Builder] = {
     "OPENCODE": Builder(
         "opencode", "simple_tools.opencode_wake", session_re=r"^ses_[0-9A-Za-z]{26}$"
     ),
-    "ZC": Builder("zcode", "simple_tools.zcode_wake", session_re=r"^sess_[A-Za-z0-9._-]{1,123}$"),
+    "ZC": Builder(
+        "zcode",
+        "simple_tools.zcode_wake",
+        session_re=r"^sess_[A-Za-z0-9._-]{1,123}$",
+        login_session=True,
+    ),
     # A live Grok TUI session id is a UUID, so the pattern is UUID_SESSION.
     "GROK": Builder("grok-leader", "simple_tools.grok_wake", session_re=UUID_SESSION),
 }

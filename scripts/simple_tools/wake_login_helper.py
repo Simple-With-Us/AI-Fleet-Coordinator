@@ -13,9 +13,10 @@ Why it exists.  The router reaches the Mac over ssh, and macOS starts every ssh 
 Background launch session, where the login Keychain answers `User interaction is not allowed`
 (`security` exits 36).  A platform whose login lives in that Keychain cannot run a headless turn
 from there.  Measured on Dec 24, 2026:  Claude Code's own login item is unreadable from the ssh
-session and readable from a job in the login session (Aqua).  ZCode's headless turn works from
-either session once it is given the app's data folder (`zcode_wake`, `zcode_data_dir`), so it
-does not need this helper.
+session and readable from a job in the login session (Aqua).  ZCode needs it too:  a
+chat on its Z.AI account provider keeps that login in the same OS store, so its headless resume
+from the ssh session finds no model (`cli-no-model-selected`) even with the app's data folder
+(`zcode_wake`, `zcode_data_dir`).
 
 What it may run.  Nothing but the fixed `simple-chat wake-deliver`, the same delivery the
 router's ssh key runs, started as a child of the helper so it inherits the login session, for a platform

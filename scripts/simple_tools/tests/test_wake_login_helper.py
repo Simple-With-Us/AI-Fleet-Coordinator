@@ -86,20 +86,52 @@ class HomeCase(unittest.TestCase):
 
 
 class TableTests(unittest.TestCase):
-    def test_only_claude_needs_the_login_session(self):
+    def test_claude_and_zcode_need_the_login_session(self):
+        # Both keep their login in the OS credential store, which the ssh session cannot read.
         flagged = {seat for seat, entry in SVC.BUILDERS.items() if entry.login_session}
-        self.assertEqual(flagged, {"CLAUDE"})
+        self.assertEqual(flagged, {"CLAUDE", "ZC"})
 
-    def test_minimax_and_zcode_never_ask_the_helper(self):
-        for platform, sid in (("minimax", MM_SID), ("zcode", ZC_SID)):
-            with (
-                patch.object(H, "forward") as fwd,
-                patch.object(CW, "_dispatch", return_value={"ok": 1}),
-            ):
-                self.assertEqual(
-                    CW._handle(request(platform, sid), {"HOME": "/nonexistent"}), {"ok": 1}
-                )
-            fwd.assert_not_called()
+    def test_minimax_never_asks_the_helper(self):
+        with (
+            patch.object(H, "forward") as fwd,
+            patch.object(CW, "_dispatch", return_value={"ok": 1}),
+        ):
+            self.assertEqual(
+                CW._handle(request("minimax", MM_SID), {"HOME": "/nonexistent"}), {"ok": 1}
+            )
+        fwd.assert_not_called()
+
+    def test_zcode_asks_the_helper_first(self):
+        answer = {"delivery": {"outcome": "delivered", "route": "login:resume"}}
+        with (
+            patch.object(H, "forward", return_value=answer) as fwd,
+            patch.object(CW, "_dispatch") as dispatch,
+        ):
+            self.assertEqual(
+                CW._handle(request("zcode", ZC_SID), {"HOME": "/nonexistent"}), answer
+            )
+        fwd.assert_called_once()
+        dispatch.assert_not_called()
+
+    def test_zcode_runs_over_ssh_when_no_helper_takes_it(self):
+        with (
+            patch.object(H, "forward", return_value=None) as fwd,
+            patch.object(CW, "_dispatch", return_value={"ok": 1}) as dispatch,
+        ):
+            self.assertEqual(
+                CW._handle(request("zcode", ZC_SID), {"HOME": "/nonexistent"}), {"ok": 1}
+            )
+        fwd.assert_called_once()
+        dispatch.assert_called_once()
+
+    def test_the_helper_child_never_asks_the_helper_again(self):
+        with (
+            patch.object(H, "forward") as fwd,
+            patch.object(CW, "_dispatch", return_value={"ok": 1}),
+        ):
+            env = {"HOME": "/nonexistent", H.CHILD_FLAG: "1"}
+            self.assertEqual(CW._handle(request("zcode", ZC_SID), env), {"ok": 1})
+        fwd.assert_not_called()
 
 
 class FallbackTests(HomeCase):
