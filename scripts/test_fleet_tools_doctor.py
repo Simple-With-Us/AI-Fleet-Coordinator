@@ -5279,6 +5279,43 @@ class HoldUntilFixedTests(unittest.TestCase):
         self.assertEqual({r["status"] for r in rows.values()}, {"WARN"})
         self.assertEqual(report.notices, set(rows))
 
+    def test_receipts_are_read_back_to_the_window_start_past_one_block(self):
+        log = self.dir / "wakes.jsonl"
+        now = 1_800_000_000
+        pad = "x" * 200
+        rows = [{"at": now - 2 * 86400, "status": "dead"}]
+        rows += [{"at": now - 3600 + i, "status": "dead", "pad": pad} for i in range(400)]
+        log.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        with mock.patch.object(doctor, "WAKE_LOG_BLOCK", 4096):
+            got = doctor.recent_receipts(log, now - 86400)
+        self.assertEqual(len(got), 400)
+
+    def test_a_handover_without_proof_counts_as_delivered(self):
+        state = self.dir / "cl"
+        state.mkdir()
+        now = 1_800_000_000
+        receipts = [{"at": now - 60 * i, "status": "dead", "delivered": False} for i in range(6)]
+        receipts.append({"at": now - 30, "status": "delivered", "delivered": None})
+        (state / "wakes.jsonl").write_text("".join(json.dumps(r) + "\n" for r in receipts))
+        service = mock.Mock(BUILDERS={"CLAUDE": None})
+        service.seat_state = lambda seat, env: state
+        router = mock.Mock(read_held=lambda path, at: [])
+        report = doctor.Report()
+        with mock.patch.object(doctor, "_wake_tools", return_value=(service, router)):
+            doctor.check_wake_router(report, "server", now)
+        self.assertNotIn("none delivered", report.rows[0]["detail"])
+
+    def test_an_unloadable_wake_router_escalates_like_other_unread_watches(self):
+        self.assertIn("wakes:router", doctor.UNKNOWN_ESCALATE)
+
+    def test_a_standing_line_with_no_known_check_is_kept(self):
+        doctor.STATE.parent.mkdir(parents=True, exist_ok=True)
+        doctor.STATE.write_text(json.dumps({"failing": ["tool:gh: behind: by 2"]}))
+        fresh = doctor.Report()
+        fresh.add(doctor.LISTENER_CHECK, "OK", "fine")
+        merged = doctor.standing_report(fresh)
+        self.assertIn(("tool:gh", "FAIL"), [(r["check"], r["status"]) for r in merged.rows])
+
     def test_a_crash_is_posted_once_and_exits_70(self):
         with (
             mock.patch.object(doctor, "run", side_effect=KeyError("a value")),

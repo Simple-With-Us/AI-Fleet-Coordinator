@@ -300,6 +300,7 @@ def watch_service_tokens(sidecar_dir, now=None):
                 "why": "unreadable_sidecar",
             }
         ]
+    found = []
     for path in paths:
         try:
             meta = json.loads(path.read_text())
@@ -320,13 +321,21 @@ def watch_service_tokens(sidecar_dir, now=None):
             continue
         name, token_id = str(meta["name"]), short_id(meta.get("id"))
         # The registrar's staging copy repeats a token's own sidecar:  same name, same id.  Two
-        # grants that share a name are two tokens, so each keeps its own row.
-        if (name, token_id) in seen:
+        # grants that share a name are two tokens, so each keeps its own row.  A sidecar with no
+        # id is told apart by its file.
+        key = (name, token_id or "file:" + path.stem)
+        if key in seen:
             continue
+        seen.add(key)
+        found.append((path, meta, name, token_id))
+    grants = {}
+    for _, _, name, _ in found:
+        grants[name] = grants.get(name, 0) + 1
+    for path, meta, name, token_id in found:
         credential = "infisical-service-token:" + name
-        if any(n == name for n, _ in seen):
+        if grants[name] > 1:
+            # The row's name depends on the grant, never on which file sorts first.
             credential += ":" + (token_id or path.stem)
-        seen.add((name, token_id))
         row = {"credential": credential, "renewable": False, "checked_at": int(now)}
         if token_id:
             row["token_id"] = token_id
@@ -523,7 +532,8 @@ def watch_registry(rows, watched, now):
     """Rows for every live registered token not already watched through a sidecar here:  the Mac's
     keychain tokens and every other host's included.  `watched` holds (name, id) pairs for sidecars
     with a token id, and plain names for sidecars without one;  a registry row is skipped only for
-    the same grant, so a live grant that shares a name with a sidecar but has another id is watched.
+    the same grant (or, with no readable id, its name), so a live grant that shares a name with a
+    sidecar but has another id is watched.
     A live row first seen past its expiry, or with under a day left, is a warning (a stale registry,
     or a deliberate short grant);  one that was already failing stays failing (`carry_failures`)."""
     pairs = {w for w in watched if isinstance(w, tuple)}
@@ -548,8 +558,10 @@ def watch_registry(rows, watched, now):
         if not name or registry_ended(status):
             continue
         rid = short_id(ident)
-        if name in names and (not rid or (name, rid) in pairs or name in plain):
-            # The same grant as a sidecar here, or a row whose id cannot tell it apart.
+        if name in names and (not rid or (name, rid) in pairs):
+            # The same grant as a sidecar here, or a row whose id cannot tell it apart.  A row
+            # with a readable id is compared by id even against a sidecar that has none, so a
+            # live grant never hides behind a name match (a duplicate row is the lesser harm).
             continue
         if expires.strip().lower() == "never":
             continue
@@ -899,7 +911,8 @@ def main(
     rows = [row] + watch_own_tokens(now, probe or default_probe) + sidecar_rows
     rows += watch_signins(now, run)
     rows += watch_certificates(now, run, certificates)
-    registry_read = False
+    # A sheet skipped on purpose (--no-registry) is not an unread one:  nothing is carried.
+    registry_read = bool(args.no_registry)
     if not args.no_registry:
         found = (registry or default_registry)()
         registry_read = found is not None

@@ -318,7 +318,7 @@ class Registry(unittest.TestCase):
             ["hour-ro", "ffffffff-6", "2027-01-15T09:00:00Z", "active (one-hour grant)"],
             ["blank-ro", "99999999-7", "", "active"],
         ]
-        out = {r["credential"]: r for r in C.watch_registry(rows, {"here-ro"}, NOW)}
+        out = {r["credential"]: r for r in C.watch_registry(rows, {("here-ro", "eeeeeeee")}, NOW)}
         self.assertEqual(
             set(out),
             {
@@ -392,6 +392,23 @@ class Main(unittest.TestCase):
             doc = json.loads(status.read_text())
             self.assertEqual(doc["rows"][0]["status"], "failed")
             self.assertEqual(status.stat().st_mode & 0o777, 0o600)
+
+    def test_a_skipped_registry_carries_no_old_failure(self):
+        with tempfile.TemporaryDirectory() as d:
+            status = Path(d) / "s.json"
+            old = {"credential": "registry-token:x:aaaaaaaa", "status": "failed"}
+            status.write_text(json.dumps({"schema": 1, "rows": [old]}))
+            C.main(
+                ["--status", str(status), "--sidecars", d, "--no-reload", "--no-registry"],
+                token_reader=lambda: "",
+                run=no_signins,
+                registry=list,
+                probe=accepted,
+                now=NOW,
+            )
+            doc = json.loads(status.read_text())
+            names = [r["credential"] for r in doc["rows"]]
+            self.assertNotIn("registry-token:x:aaaaaaaa", names)
 
     def test_an_unreadable_sidecar_folder_still_writes_the_status(self):
         with tempfile.TemporaryDirectory() as d:
@@ -504,7 +521,10 @@ class HoldUntilFixed(unittest.TestCase):
             r["credential"]
             for r in C.watch_registry(rows, {("here-ro", "eeeeeeee"), "bare-ro"}, NOW)
         }
-        self.assertEqual(out, {"registry-token:here-ro:12345678"})
+        # bare-ro's sidecar has no id, so the row with a readable id is still watched.
+        self.assertEqual(
+            out, {"registry-token:here-ro:12345678", "registry-token:bare-ro:abcdef01"}
+        )
 
     def test_sidecars_record_their_id_and_keep_two_grants_of_one_name(self):
         with tempfile.TemporaryDirectory() as d:
@@ -520,9 +540,21 @@ class HoldUntilFixed(unittest.TestCase):
         self.assertEqual(
             [(r["credential"], r["token_id"]) for r in rows],
             [
-                ("infisical-service-token:x-ro", "aaaaaaaa"),
+                ("infisical-service-token:x-ro:aaaaaaaa", "aaaaaaaa"),
                 ("infisical-service-token:x-ro:bbbbbbbb", "bbbbbbbb"),
             ],
+        )
+
+    def test_two_id_less_sidecars_of_one_name_keep_two_rows(self):
+        with tempfile.TemporaryDirectory() as d:
+            for stem in ("p", "q"):
+                (Path(d) / (stem + ".json")).write_text(
+                    json.dumps({"name": "y-ro", "expiresAt": None})
+                )
+            rows = C.watch_service_tokens(d, NOW)
+        self.assertEqual(
+            [r["credential"] for r in rows],
+            ["infisical-service-token:y-ro:p", "infisical-service-token:y-ro:q"],
         )
 
     def test_a_rate_limited_viewer_keeps_the_token_without_minting(self):
