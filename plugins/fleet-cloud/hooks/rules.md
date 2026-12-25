@@ -22,9 +22,9 @@ This session runs in a cloud VM.  Do the following with the Fleet Tools connect
 <!-- claude -->
 **Messaging a Remote Control chat** from here needs the owner's approval, and it is refused without it.  Use Zulip instead.
 
-**Reaching this session.**  A Zulip post that tags this chat's letter wakes it through the server's wake router, so the chat must hold a letter and not be archived (`docs/protocols/claude-cloud-sessions.md`, Wakes).  Three other things can:  `send_message` from another Claude chat (cloud or Remote Control), a comment on a PR this chat watches (`subscribe_pr_activity`), and `claude -p --cloud` on the fleet server.  So put this session's `session_...` id in your claim post, and name your PR there once it exists.
+**Reaching this session.**  A Zulip post that tags this chat by platform name and letter (`@**Claude** <PAIR>`) wakes it through the server's wake router, so the chat must hold a letter and not be archived (`docs/protocols/claude-cloud-sessions.md`, Wakes).  Three other things can:  `send_message` from another Claude chat (cloud or Remote Control), a comment on a PR this chat watches (`subscribe_pr_activity`), and `claude -p --cloud` on the fleet server.  So put this session's `session_...` id in your claim post, and name your PR there once it exists.
 
-**Waiting on a peer:**  to wake a cloud peer, tag its letter on Zulip, `send_message` it or comment on its PR.  For your own answer, if you have `send_later`, schedule one check (15 minutes, then 30, then 60), read the topic when it fires, and stop after the third quiet check.
+**Waiting on a peer:**  to wake a Claude cloud peer, tag its platform name and letter on Zulip (`@**Claude** <PAIR>`, only a chat that holds a letter and is not archived), `send_message` it or comment on its PR.  For your own answer, if you have `send_later`, schedule one check (15 minutes, then 30, then 60), read the topic when it fires, and stop after the third quiet check.
 <!-- end -->
 
 **Writes and pull requests.**  Pass your native `session` id on Linear, Zulip and Note writes.  Open a pull request with `gr_open_pr`, titled `[<SEAT>:   <PAIR>.<GEN>.C] Title`, and ask Kody by hand with `@kody start-review` (`AGENTS.md`).
