@@ -5172,6 +5172,8 @@ def run_listener_only(args, runner: Callable = subprocess.run) -> tuple[Report, 
 
 
 CRASH_STATE = HOME / ".local/state/fleet-tools-doctor-crash.json"
+# The 10-minute listener run keeps its own record, so neither run hides the other's crash.
+LISTENER_CRASH_STATE = HOME / ".local/state/fleet-tools-doctor-listener-crash.json"
 CRASHED = 70  # EX_SOFTWARE:  outside the unit's SuccessExitStatus, so a crash is a failed unit
 
 
@@ -5209,16 +5211,18 @@ def post_crash(
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    # Each run kind has its own crash record:  the listener run never reaches the full run's checks,
+    # so it neither clears nor fills the full run's record.
+    record = LISTENER_CRASH_STATE if "--listener-only" in argv else CRASH_STATE
     try:
         code = run(argv)[1]
     except Exception as exc:  # noqa: BLE001
         print(f"fleet-tools-doctor:  crashed ({type(exc).__name__})", file=sys.stderr)
         if "--post" in argv:
-            post_crash(exc)
+            post_crash(exc, path=record)
         return CRASHED
-    if "--post" in argv and "--listener-only" not in argv:
-        # Only a full run clears the crash:  the listener run never reaches the checks that crashed.
-        CRASH_STATE.unlink(missing_ok=True)
+    if "--post" in argv:
+        record.unlink(missing_ok=True)
     return code
 
 
