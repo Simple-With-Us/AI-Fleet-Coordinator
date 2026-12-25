@@ -36,10 +36,13 @@ An exit 0 that the CLI moved to a new chat answers `resume-new-chat`, wherever i
 in the output.  All of them are final, and none of them changes what happens to a later wake.
 A run past its timeout answers `unknown` (`resume-timeout`), since it may have run its turn.
 
-Whose chat it is (AFC-1071).  The Antigravity app and `agy` keep their chats in separate stores
-(`~/.gemini/antigravity` and `~/.gemini/antigravity-cli`), and `agy` opens only its own.  A chat
-that is only the app's is refused before launch as `conversation-app-only`:  no last mile here
-reaches one.
+Whose chat it is (AFC-1071).  The Antigravity app/hub and `agy` keep their chats in separate stores
+(`~/.gemini/antigravity` and `~/.gemini/antigravity-cli`), and `agy` opens only its own.  When a
+local hub serves the app store (`<store>/bin/agentapi` plus a private, live
+`<store>/daemon/ls_*.json` file owned by the current user with mode `0600`), `deliver_local` sends
+the wake via `agentapi send-message` (route `agentapi`, clean env with `ANTIGRAVITY_LS_ADDRESS` and
+`ANTIGRAVITY_CSRF_TOKEN` never logged or returned).  Otherwise, a chat that is only the app's is
+refused before launch as `conversation-app-only`.
 
 Python 3.11+, standard library only.
 """
@@ -79,6 +82,12 @@ APP_PRODUCT = "antigravity"
 STORE_PRODUCTS = (CLI_PRODUCT, APP_PRODUCT)
 #: The refusal of a chat that only the app can open (AFC-1071).
 APP_ONLY = "conversation-app-only"
+#: The local Antigravity hub's documented CLI wrapper (`<store>/bin/agentapi`) and its route/codes.
+AGENTAPI_ROUTE = "agentapi"
+AGENTAPI_TIMEOUT_SECONDS = 60
+AGENTAPI_DAEMON_MAX_BYTES = 64 * 1024
+AGENTAPI_TIMEOUT = "agentapi-timeout"
+AGENTAPI_BAD_RESPONSE = "agentapi-bad-response"
 
 DEFAULTS: Mapping[str, Any] = {
     **WR.ROUTER_DEFAULTS,
@@ -382,14 +391,202 @@ def _excluded_ids(stores: list[Path], sids: list[str]) -> set[str]:
     return excluded
 
 
+def _read_daemon_file(path: Path) -> tuple[str, str] | None:
+    """Return ("127.0.0.1:<port>", csrf_token) for a live, private hub daemon file, or None."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if (
+            not stat.S_ISREG(st.st_mode)
+            or st.st_uid != os.getuid()
+            or (st.st_mode & 0o077) != 0
+            or st.st_size <= 0
+            or st.st_size > AGENTAPI_DAEMON_MAX_BYTES
+        ):
+            return None
+        chunks: list[bytes] = []
+        total = 0
+        while total <= AGENTAPI_DAEMON_MAX_BYTES:
+            chunk = os.read(fd, AGENTAPI_DAEMON_MAX_BYTES + 1 - total)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+    if total == 0 or total > AGENTAPI_DAEMON_MAX_BYTES:
+        return None
+    try:
+        data = json.loads(b"".join(chunks).decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    pid = data.get("pid")
+    port = data.get("httpPort")
+    token = data.get("csrfToken")
+    if (
+        type(pid) is not int
+        or pid <= 0
+        or type(port) is not int
+        or not (1 <= port <= 65535)
+        or not isinstance(token, str)
+        or not token.strip()
+        or any(ch in token for ch in ("\x00", "\r", "\n"))
+    ):
+        return None
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return None
+    return f"127.0.0.1:{port}", token
+
+
+def _find_hub_agentapi(root: Path | None) -> tuple[str, str, str] | None:
+    """Return (agentapi_path, address, csrf_token) for a live local hub serving `root`, else None."""
+    if root is None or root.name != APP_PRODUCT:
+        return None
+    binary = root / "bin" / "agentapi"
+    try:
+        bst = os.stat(binary)
+    except OSError:
+        return None
+    if (
+        not stat.S_ISREG(bst.st_mode)
+        or bst.st_uid != os.getuid()
+        or (bst.st_mode & 0o022) != 0
+        or not os.access(binary, os.X_OK)
+    ):
+        return None
+    daemon_dir = root / "daemon"
+    try:
+        dst = os.lstat(daemon_dir)
+    except OSError:
+        return None
+    if not stat.S_ISDIR(dst.st_mode) or dst.st_uid != os.getuid() or (dst.st_mode & 0o022) != 0:
+        return None
+    candidates: list[tuple[float, str, Path]] = []
+    try:
+        with os.scandir(daemon_dir) as it:
+            for entry in it:
+                if not (entry.name.startswith("ls_") and entry.name.endswith(".json")):
+                    continue
+                try:
+                    est = entry.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                if not stat.S_ISREG(est.st_mode):
+                    continue
+                candidates.append((est.st_mtime, entry.name, Path(entry.path)))
+    except OSError:
+        return None
+    candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    for _mtime, _name, path in candidates:
+        live = _read_daemon_file(path)
+        if live is not None:
+            return str(binary), live[0], live[1]
+    return None
+
+
+def _bounded_text(raw: Any) -> str:
+    """Decode at most OUTPUT_SCAN_CAP bytes of process output without retaining it."""
+    if isinstance(raw, bytes):
+        return raw[:OUTPUT_SCAN_CAP].decode("utf-8", "replace")
+    if isinstance(raw, str):
+        return raw[:OUTPUT_SCAN_CAP]
+    return ""
+
+
+def _deliver_via_agentapi(
+    env: Mapping[str, str],
+    config: Mapping[str, Any],
+    cwd: str,
+    session_id: str,
+    wake: WR.Wake,
+    hub: tuple[str, str, str],
+    *,
+    runner: Runner = subprocess.run,
+) -> WR.Delivery:
+    """Deliver one wake to a live local Antigravity hub conversation via `agentapi send-message`."""
+    binary, address, token = hub
+    child_env = _child_env(env)
+    child_env["ANTIGRAVITY_LS_ADDRESS"] = address
+    child_env["ANTIGRAVITY_CSRF_TOKEN"] = token
+    wake_id = wake.wake_id if WR.WAKE_ID_RE.fullmatch(wake.wake_id or "") else "wake"
+    argv = [binary, "send-message", f"--title=AG wake {wake_id}", session_id, wake_text(wake)]
+    configured_timeout = int(config.get("resume_timeout_seconds") or 900)
+    timeout_seconds = max(1, min(configured_timeout, AGENTAPI_TIMEOUT_SECONDS))
+    try:
+        proc = runner(
+            argv,
+            cwd=cwd,
+            env=child_env,
+            input=b"",
+            capture_output=True,
+            timeout=timeout_seconds,
+            check=False,
+            start_new_session=True,
+        )
+    except subprocess.TimeoutExpired:
+        return WR.Delivery("unknown", AGENTAPI_ROUTE, code=AGENTAPI_TIMEOUT)
+    except OSError as exc:
+        return WR.Delivery("failed", AGENTAPI_ROUTE, code=f"agentapi-{type(exc).__name__}")
+    except Exception as exc:  # noqa: BLE001 - may have started, so it is final
+        return WR.Delivery("refused", AGENTAPI_ROUTE, code=f"agentapi-error-{type(exc).__name__}")
+
+    text_out = _bounded_text(proc.stdout)
+    text_err = _bounded_text(proc.stderr)
+    if proc.returncode == 0:
+        try:
+            data = json.loads(text_out)
+        except ValueError:
+            return WR.Delivery(
+                "refused", AGENTAPI_ROUTE, code=AGENTAPI_BAD_RESPONSE, note="agentapi-exit-0"
+            )
+        resp = data.get("response") if isinstance(data, dict) else None
+        sent = resp.get("sendMessage") if isinstance(resp, dict) else None
+        if (
+            isinstance(data, dict)
+            and not data.get("error")
+            and isinstance(sent, dict)
+            and sent.get("recipientId") == session_id
+        ):
+            return WR.Delivery("sent", AGENTAPI_ROUTE, ack="unknown", note="agentapi-exit-0")
+        return WR.Delivery(
+            "refused", AGENTAPI_ROUTE, code=AGENTAPI_BAD_RESPONSE, note="agentapi-exit-0"
+        )
+
+    err_text = ""
+    try:
+        parsed = json.loads(text_out)
+        if isinstance(parsed, dict) and isinstance(parsed.get("error"), str):
+            err_text = parsed["error"]
+    except ValueError:
+        err_text = text_out
+    combined = err_text + "\n" + text_err
+    if "code = NotFound" in combined and CHAT_NOT_LOADED_MARK in combined:
+        return WR.Delivery(
+            "refused", AGENTAPI_ROUTE, code=CHAT_NOT_FOUND, note=f"agentapi-exit-{proc.returncode}"
+        )
+    return WR.Delivery("refused", AGENTAPI_ROUTE, code=f"agentapi-exit-{proc.returncode}")
+
+
 def _app_only_ids(stores: list[Path], sids: list[str]) -> set[str]:
-    """Ids whose summary row exists in the app store without a CLI conversation file."""
+    """Ids whose summary row exists in the app store without a CLI file or live hub."""
     if not sids:
         return set()
     excluded: set[str] = set()
     placeholders = ",".join("?" * len(sids))
     for store in stores:
         if store.parent.name != APP_PRODUCT or not store.is_file():
+            continue
+        if _find_hub_agentapi(store.parent) is not None:
             continue
         try:
             conn = sqlite3.connect(f"file:{store}?mode=ro", uri=True, timeout=2.0)
@@ -662,6 +859,11 @@ def deliver_local(
             if conversation_data_missing(env, session_id, store_root):
                 return WR.Delivery("refused", "resume", code="conversation-data-missing")
             if conversation_app_only(session_id, store_root):
+                hub = _find_hub_agentapi(store_root)
+                if hub is not None:
+                    return _deliver_via_agentapi(
+                        env, config, cwd, session_id, wake, hub, runner=runner
+                    )
                 return WR.Delivery("refused", "resume", code=APP_ONLY)
 
             child_env = _child_env(env)
