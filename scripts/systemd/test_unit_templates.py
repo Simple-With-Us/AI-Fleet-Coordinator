@@ -109,11 +109,9 @@ class SystemdUnitTemplates(unittest.TestCase):
             ("credential-renewal.service", "/scripts/operator/linear_tokens/credential_renewal.py"),
         ):
             sections = parse_unit(os.path.join(UNIT_DIR, name))
-            started = [
-                word
-                for word in values(sections, "Service", "ExecStart")[0].split()
-                if word.endswith(script)
-            ]
+            starts = values(sections, "Service", "ExecStart")
+            self.assertEqual(len(starts), 1, name)
+            started = [word for word in starts[0].split() if word.endswith(script)]
             self.assertEqual(len(started), 1, name)
             self.assertEqual(values(sections, "Unit", "AssertPathExists"), started, name)
             self.assertEqual(values(sections, "Unit", "ConditionPathExists"), [], name)
