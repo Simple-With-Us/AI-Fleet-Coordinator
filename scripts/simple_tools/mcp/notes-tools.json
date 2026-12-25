@@ -112,6 +112,10 @@
             "type": "string",
             "description": "Present when the note was written but its pin was skipped;  the note is saved unpinned.  Holds the reason."
           },
+          "tables_warning": {
+            "type": "string",
+            "description": "What happened to tables that were sent, when Apple Notes did not simply keep them."
+          },
           "duplicate": {
             "type": "boolean"
           }
@@ -235,6 +239,10 @@
             "type": "string",
             "description": "Present when the note was written but its pin was skipped;  the note is saved unpinned.  Holds the reason."
           },
+          "tables_warning": {
+            "type": "string",
+            "description": "What happened to tables that were sent, when Apple Notes did not simply keep them."
+          },
           "duplicate": {
             "type": "boolean"
           }
@@ -316,6 +324,10 @@
           "pin_skipped": {
             "type": "string",
             "description": "Present when the note was written but its pin was skipped;  the note is saved unpinned.  Holds the reason."
+          },
+          "tables_warning": {
+            "type": "string",
+            "description": "What happened to tables that were sent, when Apple Notes did not simply keep them."
           },
           "duplicate": {
             "type": "boolean"
@@ -486,6 +498,10 @@
           "pin_skipped": {
             "type": "string",
             "description": "Present when the note was written but its pin was skipped;  the note is saved unpinned.  Holds the reason."
+          },
+          "tables_warning": {
+            "type": "string",
+            "description": "What happened to tables that were sent, when Apple Notes did not simply keep them."
           },
           "duplicate": {
             "type": "boolean"
@@ -765,6 +781,10 @@
           "pin_skipped": {
             "type": "string",
             "description": "Present when the note was written but its pin was skipped;  the note is saved unpinned.  Holds the reason."
+          },
+          "tables_warning": {
+            "type": "string",
+            "description": "What happened to tables that were sent, when Apple Notes did not simply keep them."
           },
           "error": {
             "type": "object",

@@ -2808,8 +2808,11 @@ fi
 
 #  The check both write blocks run after the write, inside their own timeout.  It leaves tableResult "" when the
 #  note holds the tables that were sent (or none were sent), " tables-flattened=N" after writing the rows as text,
-#  and " tables-unverified" when the note could not be read back.  A quoted here-document, so nothing in it is
-#  expanded.  It reads writtenNote, tablesSent and flatBody.
+#  " tables-lost=N" when that second write failed, and " tables-unverified" when the note could not be read back.
+#  A body can be too large for AppleEvents to carry back while the plain text still reads, and the plain text holds
+#  one U+FFFC per table (never the cell text), so those are counted then.  Nothing here may raise:  the note is
+#  already written, and an error would report a written note as an unknown outcome.
+#  A quoted here-document, so nothing in it is expanded.  It reads writtenNote, tablesSent and flatBody.
 IFS= read -r -d '' _NOTES_TABLE_CHECK <<'APPLESCRIPT' || true
   set tableResult to ""
   if tablesSent > 0 then
@@ -2820,26 +2823,43 @@ IFS= read -r -d '' _NOTES_TABLE_CHECK <<'APPLESCRIPT' || true
       set AppleScript's text item delimiters to "<table"
       set keptCount to (count of text items of storedBody) - 1
       set AppleScript's text item delimiters to savedDelimiters
+    on error
+      try
+        set storedText to plaintext of writtenNote
+        set savedDelimiters to AppleScript's text item delimiters
+        set AppleScript's text item delimiters to (character id 65532)
+        set keptCount to (count of text items of storedText) - 1
+        set AppleScript's text item delimiters to savedDelimiters
+      end try
     end try
     if keptCount is -1 then
       set tableResult to " tables-unverified"
     else if keptCount < tablesSent then
-      set body of writtenNote to flatBody
-      set tableResult to " tables-flattened=" & (tablesSent - keptCount)
+      try
+        set body of writtenNote to flatBody
+        set tableResult to " tables-flattened=" & (tablesSent - keptCount)
+      on error
+        set tableResult to " tables-lost=" & (tablesSent - keptCount)
+      end try
     end if
   end if
 APPLESCRIPT
 
-#  The write block's answer is the note id, followed by what the table check found.  The "tables flattened:" line is
-#  read back by simple_tools.notes, so a caller learns that the note holds rows of text and no tables.
+#  The write block's answer is the note id, followed by what the table check found.  The "tables warning:" line is
+#  read back by simple_tools.notes, so a caller learns what happened to the tables it sent.  simple_tools.notes keeps
+#  the first 200 characters of the reason.
 _report_tables() {
   case "$NOTE_ID" in
     *" tables-flattened="*)
-      echo "tables flattened: Notes dropped ${NOTE_ID##* tables-flattened=} of $TABLES_SENT table(s) from this note, so every table row was written as a line of text" >&2
+      echo "tables warning: Notes dropped ${NOTE_ID##* tables-flattened=} of $TABLES_SENT table(s) from this note, so every table row was written as a line of text" >&2
       NOTE_ID="${NOTE_ID%% tables-flattened=*}"
       ;;
+    *" tables-lost="*)
+      echo "tables warning: Notes dropped ${NOTE_ID##* tables-lost=} of $TABLES_SENT table(s) and writing the rows as text failed, so those rows are missing;  send the update again" >&2
+      NOTE_ID="${NOTE_ID%% tables-lost=*}"
+      ;;
     *" tables-unverified")
-      echo "tables unverified: the note could not be read back, so it is unknown whether Notes kept its $TABLES_SENT table(s);  check the note" >&2
+      echo "tables warning: the note could not be read back, so it is unknown whether Notes kept its $TABLES_SENT table(s);  check the note" >&2
       NOTE_ID="${NOTE_ID% tables-unverified}"
       ;;
   esac

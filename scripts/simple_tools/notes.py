@@ -68,7 +68,11 @@ LIST_DEFAULT, LIST_MAX = 100, 500
 #  characters a tool accepts.  It equals READ_MAX, so a note that can be read can be written back:  the pinned
 #  master list is about 750,000 characters with every job in it (AFC-1098).
 MARKDOWN_MAX = 1_500_000
+#  The queue refuses a request over notes_wire.MAX_BODY (4 MiB) with a bare 413, and a character can take up to
+#  six bytes of that once JSON-encoded, so the body is bounded in wire bytes too, on every transport alike.
+BODY_WIRE_MAX = 4 * 1024 * 1024 - 64 * 1024
 BODY_TOO_LONG = "the note body is longer than %d characters;  nothing was written"
+BODY_TOO_BIG = "the note body is larger than %d bytes once encoded;  nothing was written"
 #  UTF-8 bytes of a note a read returns;  past it the body is cut and `truncated` is true.  Counted in bytes, not
 #  characters, so a runner's result (the body as JSON, quotes escaped) always fits the Operator's 4 MiB request body.
 READ_MAX = 1_500_000
@@ -588,6 +592,8 @@ def make_request(
             raise NotesError("invalid_argument", "the note body must be text")
         if len(markdown) > MARKDOWN_MAX:
             raise NotesError("invalid_argument", BODY_TOO_LONG % MARKDOWN_MAX)
+        if len(json.dumps(markdown, ensure_ascii=False).encode("utf-8", "replace")) > BODY_WIRE_MAX:
+            raise NotesError("invalid_argument", BODY_TOO_BIG % BODY_WIRE_MAX)
         if WITHHELD in markdown:
             raise NotesError(
                 "invalid_argument",
@@ -1221,7 +1227,7 @@ def rag_subprocess_env(env: Mapping[str, str]) -> dict[str, str]:
 
 
 PIN_SKIPPED_RE = re.compile(r"^pin skipped:\s*(.+?)\s*$", re.MULTILINE)
-TABLES_FLATTENED_RE = re.compile(r"^tables flattened:\s*(.+?)\s*$", re.MULTILINE)
+TABLES_WARNING_RE = re.compile(r"^tables warning:\s*(.+?)\s*$", re.MULTILINE)
 
 
 def _pin_skipped(raw_stderr: bytes | None) -> str | None:
@@ -1234,12 +1240,12 @@ def _pin_skipped(raw_stderr: bytes | None) -> str | None:
     return " ".join(found.group(1).split())[:200] if found else None
 
 
-def _tables_flattened(raw_stderr: bytes | None) -> str | None:
-    """The reason line of the helper's `tables flattened: ...` warning, or None.
+def _tables_warning(raw_stderr: bytes | None) -> str | None:
+    """The reason line of the helper's `tables warning: ...` line, or None.
 
-    Apple Notes can accept a write and discard its tables.  The helper then writes every row as a line of text and
-    says so on stderr, and the warning is carried out in the result (AFC-1098)."""
-    found = TABLES_FLATTENED_RE.search((raw_stderr or b"").decode("utf-8", "replace"))
+    Apple Notes can accept a write and discard its tables.  The helper then writes every row as a line of text, or
+    cannot tell or cannot repair it, and says which on stderr.  The line is carried out in the result (AFC-1098)."""
+    found = TABLES_WARNING_RE.search((raw_stderr or b"").decode("utf-8", "replace"))
     return " ".join(found.group(1).split())[:200] if found else None
 
 
@@ -1573,9 +1579,9 @@ def run_direct(
         skipped = _pin_skipped(proc.stderr)
         if skipped:
             result["pin_skipped"] = skipped
-        flattened = _tables_flattened(proc.stderr)
-        if flattened:
-            result["tables_flattened"] = flattened
+        tables = _tables_warning(proc.stderr)
+        if tables:
+            result["tables_warning"] = tables
         return result
     if code == EXIT_USAGE:
         raise NotesError(

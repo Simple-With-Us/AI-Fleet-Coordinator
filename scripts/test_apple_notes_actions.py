@@ -1053,7 +1053,7 @@ class TableLossTests(ActionsTestCase):
         ):
             self.assertIn(wanted, flat)
         self.assertIn("<tt>com.jay.alpha</tt>", flat)
-        self.assertNotIn("tables flattened", p.stderr)
+        self.assertNotIn("tables warning", p.stderr)
 
     def test_a_dropped_table_is_reported_and_the_note_id_stays_clean(self):
         p = self.update(TABLE, STUB_TABLES_ANSWER=" tables-flattened=1")
@@ -1062,7 +1062,7 @@ class TableLossTests(ActionsTestCase):
         self.assertIn("updated note id=x-coredata://stub/note/1 in folder Coding", p.stdout)
         self.assertNotIn("tables-flattened", p.stdout)
         self.assertEqual(
-            N._tables_flattened(p.stderr.encode()),
+            N._tables_warning(p.stderr.encode()),
             "Notes dropped 1 of 1 table(s) from this note, so every table row was written as a line of text",
         )
         self.assertEqual(self.only_log_line()["note_id"], "x-coredata://stub/note/1")
@@ -1072,7 +1072,26 @@ class TableLossTests(ActionsTestCase):
 
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("updated note id=x-coredata://stub/note/1 in folder Coding", p.stdout)
-        self.assertIn("tables unverified:", p.stderr)
+        self.assertIn("unknown whether Notes kept", N._tables_warning(p.stderr.encode()))
+
+    def test_a_failed_second_write_is_reported_with_the_note_id(self):
+        p = self.update(TABLE, STUB_TABLES_ANSWER=" tables-lost=1")
+
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("updated note id=x-coredata://stub/note/1 in folder Coding", p.stdout)
+        self.assertIn("those rows are missing", N._tables_warning(p.stderr.encode()))
+
+    def test_the_check_never_raises_and_counts_placeholders_when_the_body_does_not_read(self):
+        check = re.search(
+            r"<<'APPLESCRIPT' \|\| true\n(.*?)\nAPPLESCRIPT\n", SCRIPT.read_text(), re.DOTALL
+        )
+        lines = [line.strip() for line in check.group(1).split("\n")]
+        self.assertIn("set storedText to plaintext of writtenNote", lines)
+        self.assertIn("set AppleScript's text item delimiters to (character id 65532)", lines)
+        #  the second write sits inside its own try, so a failure still answers with the note id
+        write = lines.index("set body of writtenNote to flatBody")
+        self.assertEqual(lines[write - 1], "try")
+        self.assertEqual(lines[write + 2], "on error")
 
     def test_a_new_note_is_checked_too(self):
         p = self.run_script(
@@ -1085,7 +1104,7 @@ class TableLossTests(ActionsTestCase):
 
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("created note id=x-coredata://stub/ICNote/p1 in folder Coding", p.stdout)
-        self.assertIn("tables flattened:", p.stderr)
+        self.assertIn("written as a line of text", N._tables_warning(p.stderr.encode()))
 
     def test_a_table_notes_itself_wrote_flattens_to_one_line_per_row(self):
         #  the shape `body of note` answers, which a read, edit and update sends back
