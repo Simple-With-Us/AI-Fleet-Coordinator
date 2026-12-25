@@ -133,8 +133,11 @@ NEVER_RAN: frozenset[str] = frozenset(
 #: router picks another chat at once for an unaddressed wake (wake_service, TARGET_INELIGIBLE).
 TARGET_INELIGIBLE = frozenset(
     {
-        "conversation-data-missing", "conversation-subagent", APP_ONLY,
-        "session-cwd-gone", AGENTAPI_CHAT_NOT_FOUND,
+        "conversation-data-missing",
+        "conversation-subagent",
+        APP_ONLY,
+        "session-cwd-gone",
+        AGENTAPI_CHAT_NOT_FOUND,
     }
 )
 #: AFC-977:  this platform's own codes about the host, its install or its sign-in, never about
@@ -469,10 +472,22 @@ def _pid_owns_hub_port(pid: int, port: int) -> bool:
             continue
         try:
             result = subprocess.run(
-                [binary, "-nP", "-a", "-p", str(pid), f"-iTCP@127.0.0.1:{port}",
-                 "-sTCP:LISTEN", "-t"],
-                env={"PATH": "/usr/bin:/bin"}, stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=3, check=False,
+                [
+                    binary,
+                    "-nP",
+                    "-a",
+                    "-p",
+                    str(pid),
+                    f"-iTCP@127.0.0.1:{port}",
+                    "-sTCP:LISTEN",
+                    "-t",
+                ],
+                env={"PATH": "/usr/bin:/bin"},
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=3,
+                check=False,
             )
         except (OSError, subprocess.TimeoutExpired):
             return False
@@ -570,8 +585,9 @@ class _BoundedPipe:
         return bytes(self.data)
 
 
-def _agentapi_call(runner: Runner, argv: list[str], cwd: str,
-                   child_env: dict[str, str], timeout: int) -> tuple[int, bytes | None, bytes | None]:
+def _agentapi_call(
+    runner: Runner, argv: list[str], cwd: str, child_env: dict[str, str], timeout: int
+) -> tuple[int, bytes | None, bytes | None]:
     out = _BoundedPipe(AGENTAPI_OUTPUT_CAP)
     try:
         err = _BoundedPipe(OUTPUT_SCAN_CAP)
@@ -579,8 +595,17 @@ def _agentapi_call(runner: Runner, argv: list[str], cwd: str,
         out.finish()
         raise
     try:
-        proc = runner(argv, cwd=cwd, env=child_env, input=b"", stdout=out.write_fd,
-                      stderr=err.write_fd, timeout=timeout, check=False, start_new_session=True)
+        proc = runner(
+            argv,
+            cwd=cwd,
+            env=child_env,
+            input=b"",
+            stdout=out.write_fd,
+            stderr=err.write_fd,
+            timeout=timeout,
+            check=False,
+            start_new_session=True,
+        )
     finally:
         stdout = out.finish()
         stderr = err.finish()
@@ -603,9 +628,14 @@ def _exact_metadata_not_found(data: dict[str, Any] | None, session_id: str) -> b
         return False
     error = data.get("error")
     if isinstance(error, str):
-        return bool(re.fullmatch(
-            r"rpc error: code = NotFound desc = not_found: trajectory not found: "
-            + re.escape(session_id) + r": not found(?: \(error ID: [0-9a-f]+\))?", error))
+        return bool(
+            re.fullmatch(
+                r"rpc error: code = NotFound desc = not_found: trajectory not found: "
+                + re.escape(session_id)
+                + r": not found(?: \(error ID: [0-9a-f]+\))?",
+                error,
+            )
+        )
     if isinstance(error, dict) and error.get("code") == "NotFound":
         return error.get("message") == f"trajectory not found: {session_id}: not found"
     return False
@@ -640,7 +670,8 @@ def _deliver_via_agentapi(
     timeout = max(1, min(configured_timeout, AGENTAPI_TIMEOUT_SECONDS))
     try:
         rc, raw, _err = _agentapi_call(
-            runner, [binary, "get-conversation-metadata", session_id], cwd, child_env, timeout)
+            runner, [binary, "get-conversation-metadata", session_id], cwd, child_env, timeout
+        )
     except Exception:  # noqa: BLE001 - read-only preflight, no message was sent
         return WR.Delivery("failed", AGENTAPI_ROUTE, code=AGENTAPI_METADATA_UNAVAILABLE)
     data = _agentapi_json(raw)
@@ -663,8 +694,11 @@ def _deliver_via_agentapi(
     resp = data.get("response") if data else None
     sent = resp.get("sendMessage") if isinstance(resp, dict) else None
     if (
-        rc == 0 and data and not data.get("error")
-        and isinstance(sent, dict) and sent.get("recipientId") == session_id
+        rc == 0
+        and data
+        and not data.get("error")
+        and isinstance(sent, dict)
+        and sent.get("recipientId") == session_id
     ):
         return WR.Delivery("sent", AGENTAPI_ROUTE, ack="unknown", note="agentapi-exit-0")
     if rc == 0:
