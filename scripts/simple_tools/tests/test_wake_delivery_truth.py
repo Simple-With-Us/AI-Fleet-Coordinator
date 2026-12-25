@@ -1333,7 +1333,8 @@ class ServerWakeBehindARealPreflight(_TwoHosts):
 
 
 class NoWayToAnAwsChat(_TwoHosts):
-    """A chat on AWS is one Claude's last mile has no way to, from the Mac or from the server.  (A cloud chat is no longer one of these:  the cloud route reaches it headlessly.)
+    """A chat on AWS is one Claude's last mile has no way to, from the Mac or from the server.
+    A cloud chat is not one of these:  Claude has a cloud route (`deliver_cloud`).
 
     Its refusal is `unknown-host` before anything runs, and a plain `refused` is final:  the
     router never tries it again, whatever time passes."""
@@ -1356,14 +1357,20 @@ class NoWayToAnAwsChat(_TwoHosts):
 
     def test_what_a_take_asks_is_what_the_last_mile_answers(self) -> None:
         # `has_route` (the take's question) against the delivery itself, for every host a row
-        # can name:  the two may not come apart.
+        # can name:  the two may not come apart.  Here Claude's real last mile answers;  every
+        # platform's rule is held to the same in test_cloud_thread_wakes.EveryPlatformsWaysOut.
         for local in ("server", "mac"):
             self.cfg["local_host"] = local
-            last_mile = CW.make_deliver(self.env, self.cfg, runner=self.child, sleep=lambda s: None)
+            platform = CW.make_platform(
+                self.env, self.cfg, runner=self.child, sleep=lambda s: None
+            )
             for chat in ("server", "mac", "cloud", "aws", ""):
                 with self.subTest(local=local, chat=chat):
-                    answered = last_mile(WR.Target(SID_B, host=chat), self.w, local)
-                    self.assertIs(answered.code != "unknown-host", WR.has_route(chat, local))
+                    answered = platform.deliver(WR.Target(SID_B, host=chat), self.w, local)
+                    self.assertIs(
+                        answered.code != "unknown-host",
+                        WR.has_route(chat, local, platform.cloud_hosts),
+                    )
 
     def test_its_wake_ends_refused_once_and_the_server_chats_wake_still_goes(self) -> None:
         router = self.two_host_router()
