@@ -161,6 +161,26 @@ class RenewerTests(unittest.TestCase):
         self.assertEqual(self.served, self.b[0])
         self.assertEqual(len(self.restarts()), 1)
 
+    def test_a_failure_staging_the_certificate_leaves_the_old_pair_whole(self):
+        # Both new files are staged before either is renamed, so a failure writing the second
+        # never leaves the new key beside the old certificate.
+        self.assertEqual(self.renew(), 0)
+        self.issued = self.b
+        renewer = self.renewer()
+        real_stage = renewer.stage_at
+
+        def stage(dir_fd, name, data, mode):
+            if name == R.CERT:
+                raise OSError("disk full")
+            return real_stage(dir_fd, name, data, mode)
+
+        renewer.stage_at = stage
+        with self.assertRaises(OSError):
+            renewer.renew()
+        self.assertEqual((self.tls / "cert.pem").read_bytes(), self.a[0])
+        self.assertEqual((self.tls / "key.pem").read_bytes(), self.a[1])
+        self.assertEqual(sorted(os.listdir(self.tls)), ["cert.pem", "key.pem"])
+
     def test_a_failed_restart_is_owed_until_it_succeeds(self):
         self.restart_code = 1
         self.assertEqual(self.renew(), 1)
