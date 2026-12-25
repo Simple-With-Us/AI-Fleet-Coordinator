@@ -935,9 +935,8 @@ fi
 # Tier gating lives in the engine, not here: it reads swap/load/disk itself and
 # drops to the safe-only tier when the band is tight.  `--band=full` on a
 # --pressure run lets it take the semi-safe tier (snapshots, device support,
-# simulator runtimes) when -- and only when -- the band is calm.  Nothing in this
-# script stops the engine deleting a simulator runtime;  taking that out of the
-# engine is the Hog Hunter half of HH-304.
+# large idle temp folders) when -- and only when -- the band is calm.  The engine
+# itself never deletes a simulator device or runtime (HogHunter PR 504, HH-304).
 HOGHUNTER_CLEAN="/Users/jay/Code/HogHunter/scripts/hoghunter-clean"
 if [ -x "$HOGHUNTER_CLEAN" ]; then
     HH_BAND="cheap"
