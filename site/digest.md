@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-25 12:35 CST · timezone America/Chicago_
+_Generated 2026-12-25 13:23 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-25
 
-*37 PRs merged · 16 issues opened · 11 issues closed*
+*44 PRs merged · 16 issues opened · 12 issues closed*
 
 ### Merged PRs
 
@@ -19,6 +19,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Codex` [#3231](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3231): Connect Muster Devices to Read-Only Mac and Server Reports _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3303](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3303): AFC-1096: Let The Wake Router Upgrade Add A Seat _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3311](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3311): AFC-1103: Hold Credential And Listener Alerts Until Fixed _(by jaywedgeworth22)_
+- **AFC** `Antigravity` [#3313](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3313): Deliver — hub wakes via agentapi instead of conversation-app-only _(by jaywedgeworth22)_
 - **AFC** `Claude` `Codex` [#3314](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3314): AFC-1085: One Fleet Hook For — And — Cloud _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3315](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3315): AFC-1085: Label Every Fleet Tools Tool As Read, Write Or Destructive _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3316](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3316): AFC-1105: Answer A Job-Log Read At The End With An Empty Page _(by jaywedgeworth22)_
@@ -34,15 +35,20 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Claude` [#3326](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3326): AFC-1085: Tell Cloud Chats That A Zulip Tag Wakes Them _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3327](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3327): AFC-1114: Stop Holding Merged Lanes Over Leftover Tracking Refs _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3328](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3328): AFC-1111: Stage Both TLS Files Before Renaming Either _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3329](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3329): AFC-1107: Restore The Old Router When A Controlled Upgrade Fails _(by jaywedgeworth22)_
 - **AFC** [#3330](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3330): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `Antigravity` [#2403](https://github.com/Simple-With-Us/BotFleet/pull/2403): feat(bf-2444): unified context engine with hybrid compaction and reversible Compact Now _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2563](https://github.com/Simple-With-Us/BotFleet/pull/2563): Repair the working-folder move and the spawn cwd diagnosis _(by jaywedgeworth22)_
+- **BF** `Claude` [#2564](https://github.com/Simple-With-Us/BotFleet/pull/2564): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
 - **CL** `Codex` [#386](https://github.com/Simple-With-Us/ContactLogo/pull/386): Limit App Store Connect Destinations and Response Size _(by jaywedgeworth22)_
+- **CL** `Claude` [#388](https://github.com/Simple-With-Us/ContactLogo/pull/388): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
 - **DD** `Claude` [#669](https://github.com/Simple-With-Us/DealDex/pull/669): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
+- **DD** `Claude` [#670](https://github.com/Simple-With-Us/DealDex/pull/670): AFC-1112: Limit Two Peer Rules To What They Cover _(by jaywedgeworth22)_
 - **HH** `Claude` [#494](https://github.com/Simple-With-Us/HogHunter/pull/494): HH-295: Clean Every Idle Lane When the Fleet Volume Fills _(by jaywedgeworth22)_
 - **HH** `Z Code` [#495](https://github.com/Simple-With-Us/HogHunter/pull/495): HH-285: the Xcode step reports the setting's folder instead of clearing it _(by jaywedgeworth22)_
 - **HH** `Claude` [#496](https://github.com/Simple-With-Us/HogHunter/pull/496): HH-298: Hold a Lane Whose PR Was Closed Without Merging _(by jaywedgeworth22)_
 - **HH** `Claude` [#497](https://github.com/Simple-With-Us/HogHunter/pull/497): HH-298: Name the Lanes Held for the Owner in Every Run _(by jaywedgeworth22)_
+- **HH** `Claude` [#498](https://github.com/Simple-With-Us/HogHunter/pull/498): HH-298: Mark Held Lanes With a Flag and Keep the Step Reason Short _(by jaywedgeworth22)_
 - **PS** `Codex` [#367](https://github.com/Simple-With-Us/Personal-Site/pull/367): PS-157 Keep the Selected Cluster in View and Bring Tract Details Forward _(by jaywedgeworth22)_
 - **PS** `Codex` [#368](https://github.com/Simple-With-Us/Personal-Site/pull/368): PS-157 Give the Farm Map More Room and Keep Location and Statistics Clear _(by jaywedgeworth22)_
 - **PS** `Codex` [#369](https://github.com/Simple-With-Us/Personal-Site/pull/369): PS-157 Add January Close-Ups and Make Photo Comparisons Clearer _(by jaywedgeworth22)_
@@ -52,6 +58,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **PS** `Claude` [#373](https://github.com/Simple-With-Us/Personal-Site/pull/373): PS-157 Read Flight Dates and Units Correctly in the Point Cloud Inventory _(by jaywedgeworth22)_
 - **PS** `Claude` [#374](https://github.com/Simple-With-Us/Personal-Site/pull/374): PS-157 Keep the Photo Divider on Its Handle _(by jaywedgeworth22)_
 - **PS** `Claude` [#375](https://github.com/Simple-With-Us/Personal-Site/pull/375): PS-154 Save the Farm Tables and See Where a Tract's Figures Come From _(by jaywedgeworth22)_
+- **PS** `Claude` [#376](https://github.com/Simple-With-Us/Personal-Site/pull/376): PS-157 Show the Land Around the Farm and Each Tree's Canopy Height _(by jaywedgeworth22)_
 
 ### Issues closed
 
@@ -60,6 +67,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Claude` [AFC-1102](https://linear.app/simple-with-us/issue/AFC-1102/github-backup-fails-daily-stuck-cron-monitors-alert-once-better-stack): GitHub Backup Fails Daily, Stuck Cron Monitors Alert Once, Better Stack Never Reaches Zulip, Env-Sync Heartbeat Down
 - **AFC** `Claude` [AFC-1103](https://linear.app/simple-with-us/issue/AFC-1103/credential-and-listener-alerts-must-hold-until-fixed): Credential And Listener Alerts Must Hold Until Fixed
 - **AFC** `Claude` [AFC-1105](https://linear.app/simple-with-us/issue/AFC-1105/unreleased-relay-change-would-refuse-the-last-page-of-every-finished): Unreleased Relay Change Would Refuse The Last Page Of Every Finished Job Log With 416
+- **AFC** `Claude` [AFC-1107](https://linear.app/simple-with-us/issue/AFC-1107/wake-router-start-one-failed-settings-read-leaves-every-seat-keyless): Wake Router Start: One Failed Settings Read Leaves Every Seat Keyless
 - **AFC** `Claude` [AFC-1110](https://linear.app/simple-with-us/issue/AFC-1110/wake-router-upgrade-leaves-the-router-stopped-after-one-failed): Wake router upgrade leaves the router stopped after one failed Infisical read, with no restore command _(Duplicate)_
 - **AFC** `Claude` [AFC-1112](https://linear.app/simple-with-us/issue/AFC-1112/correct-the-zulip-channel-rules-work-in-work-in-progress-side-chats): Correct The Zulip Channel Rules: Work In #Work-In-Progress, #Side-Chats Instead Of DMs, #Sandbox Only For Zulip Features
 - **AFC** `Claude` [AFC-1114](https://linear.app/simple-with-us/issue/AFC-1114/lane-doctor-holds-merged-lanes-because-of-leftover-remote-tracking): Lane Doctor Holds Merged Lanes Because Of Leftover Remote Tracking Refs
