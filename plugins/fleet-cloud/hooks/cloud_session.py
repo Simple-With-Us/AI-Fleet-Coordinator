@@ -394,22 +394,26 @@ def literal(text: str) -> str:
 
 def command_text(tokens: list) -> str:
     """The literal strings of a shell call's `cmd` or `command` values.  Parts joined by `+` are
-    glued;  list elements and alternatives are spaced, as the function_call path joins a list."""
-    commands, value, depth, glue = [], None, 0, False
+    glued;  list elements and alternatives are spaced, as the function_call path joins a list.
+    Only the value's own strings count:  a string inside a nested object, a nested call, or any
+    other bracketed scope inside the value belongs to that scope, not to the command, so
+    `cmd: {a: "git push"}` and `cmd: build("git push")` both read as no command at all."""
+    commands, value, stack, glue = [], None, [], False
     for kind, text in tokens:
         if value is None:
             if kind == "key":
-                value, depth, glue = "", 0, False
+                value, stack, glue = "", [], False
         elif kind == "string":
-            value += literal(text) if glue or not value else " " + literal(text)
+            if not stack or stack == ["["]:  # The value itself, or an element of its list.
+                value += literal(text) if glue or not value else " " + literal(text)
             glue = False
         elif kind == "punct" and text in "([{":
-            depth += 1
-        elif kind == "punct" and depth and text in ")]}":
-            depth -= 1
-        elif kind == "punct" and text == "+":
+            stack.append(text)
+        elif kind == "punct" and stack and text in ")]}":
+            stack.pop()
+        elif kind == "punct" and text == "+" and (not stack or stack == ["["]):
             glue = True
-        elif kind == "punct" and not depth:  # The value ends at its `,` or closing bracket.
+        elif kind == "punct" and not stack:  # The value ends at its `,` or closing bracket.
             commands.append(value)
             value = None
     if value is not None:

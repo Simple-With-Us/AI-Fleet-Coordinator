@@ -571,6 +571,11 @@ class CodexTests(Base):
             ("await tools.exec_command({cmd:`git push \\\n  origin HEAD`})", True),
             ('await tools.exec_command({"cmd":"git push", workdir:"/repo"})', True),
             ('await tools.exec_command({cmd:script, justification:"then git push"})', False),
+            # A string nested inside the value's own scope is not the command.
+            ('await tools.exec_command({cmd:{a:"git push"}})', False),
+            ('await tools.exec_command({cmd:build("git push")})', False),
+            ('await tools.exec_command({cmd:["git", "status"], other:["git push"]})', False),
+            ('await tools.exec_command({cmd:{a:"x"}, other:"git push"})', False),
         ):
             with self.subTest(program=program[:60]):
                 self.assertEqual(self.stopped(program), asks)
