@@ -383,6 +383,7 @@ _on_exit() {
   if [[ "${_TMP_MADE:-0}" == "1" ]]; then
     rm -f "$TMP" "$TITLE_FILE" 2>/dev/null
   fi
+  [[ -z "${FLAT_FILE:-}" ]] || rm -f "$FLAT_FILE" 2>/dev/null
   [[ -z "${_LOG_CHANGES_FILE:-}" ]] || rm -f "$_LOG_CHANGES_FILE" 2>/dev/null
   [[ -z "${_LOG_LINKS_FILE:-}" ]] || rm -f "$_LOG_LINKS_FILE" 2>/dev/null
   [[ -z "${_NOTES_OUT:-}" ]] || rm -f "$_NOTES_OUT" 2>/dev/null
@@ -2769,17 +2770,127 @@ printf '%s' "$TITLE" >"$TITLE_FILE"
 #  the size and hash of the HTML from $TMP.
 _TMP_MADE=1
 
+#  Notes can accept a write and silently discard every table in it.  It does so for the pinned Background Jobs
+#  Master List (AFC-1098):  each refresh from the Markdown file answered "updated" and left only the section
+#  headings, so every job that lives in a table was gone from the note for weeks.  So a write that carries a table
+#  reads the note back inside the same osascript run, and when a table is missing it writes the note again with
+#  every row as one "| a | b |" line of text, which Notes keeps.
+TABLES_SENT=$(grep -o -i '<table' "$TMP" | wc -l | tr -d ' ') || TABLES_SENT=0
+FLAT_FILE=""
+if [[ "$TABLES_SENT" != "0" ]]; then
+  FLAT_FILE=$(mktemp /tmp/apple-note-flat.XXXXXX)
+  /usr/bin/python3 - "$TMP" "$FLAT_FILE" <<'PY'
+import re
+import sys
+
+
+def lines(table):
+    out = []
+    for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", table.group(0), re.S | re.I):
+        cells = []
+        for cell in re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]>", row, re.S | re.I):
+            #  a cell Notes wrote holds its own div, which would break the row into one line per cell
+            cell = re.sub(r"</?(?:div|p)\b[^>]*>|<br\s*/?>|\n", " ", cell, flags=re.I)
+            cell = re.sub(r"<code\b[^>]*>", "<tt>", cell, flags=re.I)
+            cells.append(re.sub(r"</code>", "</tt>", cell, flags=re.I).strip())
+        #  an escaped pipe in the Markdown arrives as two cells, the first ending in a backslash:  join them again
+        out.append("<div>%s</div>" % ("| " + " | ".join(cells) + " |").replace("\\ | ", "|"))
+    return "".join(out) + "<div><br></div>"
+
+
+with open(sys.argv[1], encoding="utf-8") as fh:
+    text = fh.read()
+flat = re.sub(r"(?:<object\b[^>]*>\s*)?<table\b.*?</table>(?:\s*</object>)?", lines, text, flags=re.S | re.I)
+with open(sys.argv[2], "w", encoding="utf-8") as fh:
+    fh.write(flat)
+PY
+fi
+
+#  The check both write blocks run after the write, inside their own timeout.  It leaves tableResult "" when the
+#  note holds the tables that were sent (or none were sent), " tables-flattened=N" after writing the rows as text,
+#  " tables-lost=N" when that second write failed in a way that proves the rows were not written,
+#  " outcome_unknown" when that write timed out (the rows may have landed), and " tables-unverified" when
+#  the note could not be read back.
+#  A body can be too large for AppleEvents to carry back while the plain text still reads, and the plain text holds
+#  one U+FFFC per table (never the cell text), so those are counted then.  Nothing here may raise:  the note is
+#  already written, and an error would report a written note as an unknown outcome.
+#  A quoted here-document, so nothing in it is expanded.  It reads writtenNote, tablesSent and flatBody.
+IFS= read -r -d '' _NOTES_TABLE_CHECK <<'APPLESCRIPT' || true
+  set tableResult to ""
+  if tablesSent > 0 then
+    set keptCount to -1
+    set savedDelimiters to AppleScript's text item delimiters
+    try
+      set storedBody to body of writtenNote
+      set AppleScript's text item delimiters to "<table"
+      set keptCount to (count of text items of storedBody) - 1
+      set AppleScript's text item delimiters to savedDelimiters
+    on error
+      set AppleScript's text item delimiters to savedDelimiters
+      try
+        set storedText to plaintext of writtenNote
+        set AppleScript's text item delimiters to (character id 65532)
+        set keptCount to (count of text items of storedText) - 1
+        set AppleScript's text item delimiters to savedDelimiters
+      on error
+        set AppleScript's text item delimiters to savedDelimiters
+      end try
+    end try
+    if keptCount is -1 then
+      set tableResult to " tables-unverified"
+    else if keptCount < tablesSent then
+      try
+        set body of writtenNote to flatBody
+        set tableResult to " tables-flattened=" & (tablesSent - keptCount)
+      on error errorMessage number errorNumber
+        if errorNumber is -1712 then
+          set tableResult to " outcome_unknown"
+        else
+          set tableResult to " tables-lost=" & (tablesSent - keptCount)
+        end if
+      end try
+    end if
+  end if
+APPLESCRIPT
+
+#  The write block's answer is the note id, followed by what the table check found.  The "tables warning:" line is
+#  read back by simple_tools.notes, so a caller learns what happened to the tables it sent.  simple_tools.notes keeps
+#  the first 200 characters of the reason.
+_report_tables() {
+  case "$NOTE_ID" in
+    *" tables-flattened="*)
+      echo "tables warning: Notes dropped ${NOTE_ID##* tables-flattened=} of $TABLES_SENT table(s) from this note, so every table row was written as a line of text" >&2
+      NOTE_ID="${NOTE_ID%% tables-flattened=*}"
+      ;;
+    *" tables-lost="*)
+      echo "tables warning: Notes dropped ${NOTE_ID##* tables-lost=} of $TABLES_SENT table(s) and writing the rows as text failed, so those rows are missing;  send the update again" >&2
+      NOTE_ID="${NOTE_ID%% tables-lost=*}"
+      ;;
+    *" tables-unverified")
+      echo "tables warning: the note could not be read back, so it is unknown whether Notes kept its $TABLES_SENT table(s);  check the note" >&2
+      NOTE_ID="${NOTE_ID% tables-unverified}"
+      ;;
+    *" outcome_unknown")
+      echo "tables warning: the write of the rows as text timed out, so it is unknown whether the rows landed;  check the note before sending the update again" >&2
+      NOTE_ID="${NOTE_ID% outcome_unknown}"
+      ;;
+  esac
+}
+
 if [[ "$MODE" == "update" ]]; then
   #  Unquoted so ${NOTES_APPLE_EVENT_TIMEOUT_S} expands:  in a quoted heredoc osascript would
   #  receive the literal text and the "with timeout of" clause would not compile.  The block still
   #  reads its paths through "system attribute",  so nothing else here expands.
   #  --existing-only (AFC-486):  a missing note, or a missing Coding folder, answers the not-found sentinel instead
   #  of being made, inside the same AppleEvent that would have written it, so no other write can land in between.
-  NOTE_ID=$(TITLE_FILE="$TITLE_FILE" TMP="$TMP" WANT_ACTIVATE="$WANT_ACTIVATE" EXISTING_ONLY="$EXISTING_ONLY" osascript <<EOF
+  NOTE_ID=$(TITLE_FILE="$TITLE_FILE" TMP="$TMP" WANT_ACTIVATE="$WANT_ACTIVATE" EXISTING_ONLY="$EXISTING_ONLY" TABLES_SENT="$TABLES_SENT" FLAT_FILE="$FLAT_FILE" osascript <<EOF
 set titlePath to POSIX file (system attribute "TITLE_FILE")
 set noteTitle to read titlePath as «class utf8»
 set htmlPath to POSIX file (system attribute "TMP")
 set htmlBody to read htmlPath as «class utf8»
+set tablesSent to (system attribute "TABLES_SENT") as integer
+set flatBody to ""
+if tablesSent > 0 then set flatBody to read (POSIX file (system attribute "FLAT_FILE")) as «class utf8»
 --- A large body takes longer than the default two-minute AppleEvent timeout:
 --- the master list is a quarter of a megabyte of markdown, and the write timed
 --- out with "AppleEvent timed out. (-1712)" before this.
@@ -2806,12 +2917,14 @@ tell application "Notes"
   else
     set body of targetNote to htmlBody
   end if
+  set writtenNote to targetNote
+${_NOTES_TABLE_CHECK}
   -- Do NOT show/activate by default (steals owner focus). Optional via env.
   if (system attribute "WANT_ACTIVATE") is "1" then
     show targetNote
     activate
   end if
-  return id of targetNote
+  return (id of targetNote) & tableResult
 end tell
 end timeout
 EOF
@@ -2821,11 +2934,15 @@ EOF
     echo "no note with that title in the Coding folder" >&2
     exit 3
   fi
+  _report_tables
   echo "updated note id=$NOTE_ID in folder Coding"
 else
-  NOTE_ID=$(WANT_ACTIVATE="$WANT_ACTIVATE" osascript <<EOF
+  NOTE_ID=$(WANT_ACTIVATE="$WANT_ACTIVATE" TABLES_SENT="$TABLES_SENT" FLAT_FILE="$FLAT_FILE" osascript <<EOF
 set htmlPath to POSIX file "$TMP"
 set htmlBody to read htmlPath as «class utf8»
+set tablesSent to (system attribute "TABLES_SENT") as integer
+set flatBody to ""
+if tablesSent > 0 then set flatBody to read (POSIX file (system attribute "FLAT_FILE")) as «class utf8»
 
 with timeout of ${NOTES_APPLE_EVENT_TIMEOUT_S} seconds
 tell application "Notes"
@@ -2840,15 +2957,18 @@ tell application "Notes"
   end if
 
   set newNote to make new note at codingFolder with properties {body:htmlBody}
+  set writtenNote to newNote
+${_NOTES_TABLE_CHECK}
   if (system attribute "WANT_ACTIVATE") is "1" then
     show newNote
     activate
   end if
-  return id of newNote
+  return (id of newNote) & tableResult
 end tell
 end timeout
 EOF
 )
+  _report_tables
   echo "created note id=$NOTE_ID in folder Coding"
 fi
 fi

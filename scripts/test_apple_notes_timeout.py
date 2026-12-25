@@ -219,6 +219,11 @@ class AppleEventTimeoutTests(unittest.TestCase):
             title = Path(tmp) / "title.txt"
             title.write_text("[AFC, MiniMax] compile probe", encoding="utf-8")
             rendered = block.group(1).replace("$TMP", str(body)).replace("$TITLE_FILE", str(title))
+            check = re.search(
+                r"<<'APPLESCRIPT' \|\| true\n(.*?)\nAPPLESCRIPT\n", self.text, re.DOTALL
+            )
+            self.assertIsNotNone(check, "the table check is gone")
+            rendered = rendered.replace("${_NOTES_TABLE_CHECK}", check.group(1))
             rendered = rendered.replace("${NOTES_APPLE_EVENT_TIMEOUT_S}", str(TIMEOUT_DEFAULT_S))
             proc = subprocess.run(
                 ["osacompile", "-o", os.devnull, "-e", rendered],
@@ -243,6 +248,7 @@ class AppleEventTimeoutTests(unittest.TestCase):
                 source = self._effective_applescript(flags)
                 self.assertIn("with timeout of %d seconds" % TIMEOUT_DEFAULT_S, source)
                 self.assertNotIn("${", source)
+                self.assertIn("set body of writtenNote to flatBody", source)
                 self.assertIn('tell application "Notes"', source)
 
     def _effective_applescript(self, flags: list[str]) -> str:
