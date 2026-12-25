@@ -703,6 +703,17 @@ class CodexTests(Base):
             with self.subTest(head=head):
                 self.assertFalse(self.stopped(commit, head + said))
 
+    def test_a_slash_after_a_closing_brace_hides_no_call(self):
+        steps = ("linear_status", "zulip_post", "notes_create")
+        said = "; ".join(f"await tools.mcp__codex_apps__fleet_tools_{step}({{}})" for step in steps)
+        commit = 'await tools.exec_command({cmd:"git commit -am x"})'
+        for head in (
+            "const half = {n: 1} / 2; ",  # A division.
+            "if (ok) {} /'/.test(s); ",  # A regex that opens a statement after a block.
+        ):
+            with self.subTest(head=head):
+                self.assertFalse(self.stopped(commit, head + said))
+
     def test_a_patch_header_inside_an_added_line_names_no_file(self):
         patch = (
             'await tools.apply_patch("*** Begin Patch\\n*** Update File: {}\\n'

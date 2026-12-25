@@ -144,13 +144,13 @@ PATCH_FILE = re.compile(r"\*\*\* (?:Add|Update|Delete) File: ([^\n\\\"'`]*)")
 # Codex code mode runs every tool from one JavaScript `exec` program.  One pass splits it into
 # comments, regex literals, command keys, strings, template openings, `tools.<name>(` calls and
 # punctuation, so nothing inside a comment, a regex or a string is read as code.  A `/` is taken for
-# a regex, not a division, after an opening bracket, a brace, an operator or `return`, and at the
-# start of a line unless a space or `=` follows.  Every closing quote, `]` and `/` is optional:  an unclosed one is read once and
+# a regex, not a division, after an opening bracket, an operator or `return`.  After a closing brace
+# and at the start of a line it is one unless a space or `=` follows, as it would after a division.  Every closing quote, `]` and `/` is optional:  an unclosed one is read once and
 # never scanned again, which keeps the pass linear.
 CODE_TOKEN = re.compile(
     r"(?P<comment>//[^\n]*|/\*[\s\S]*?(?:\*/|\Z))"
-    r"|(?P<regex>/(?:(?<=[(,=:!&|?;{}\[>]/)|(?<=[(,=:!&|?;{}\[>] /)|(?<=\breturn /)"
-    r"|(?<=\n/)(?![\s=])|(?<=\s\s/)(?![\s=]))"
+    r"|(?P<regex>/(?:(?<=[(,=:!&|?;{\[>]/)|(?<=[(,=:!&|?;{\[>] /)|(?<=\breturn /)"
+    r"|(?:(?<=\}/)|(?<=\} /)|(?<=\n/)|(?<=\s\s/))(?![\s=]))"
     r"[^/\\\[\n]*(?:(?:\\.|\[[^\]\\\n]*(?:\\.[^\]\\\n]*)*\]?)[^/\\\[\n]*)*/?)"
     r"""|(?P<key>(?:\b(?:cmd|command)|"(?:cmd|command)"|'(?:cmd|command)')\s*:)"""
     r"""|(?P<string>"[^"\\\n]*(?:\\[\s\S][^"\\\n]*)*"?|'[^'\\\n]*(?:\\[\s\S][^'\\\n]*)*'?)"""
