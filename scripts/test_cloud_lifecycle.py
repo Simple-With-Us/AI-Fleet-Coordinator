@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import shutil
 import stat
 import sys
 import tempfile
@@ -318,6 +319,13 @@ class HookTests(Base):
             ("mcp__Fleet_Tools__gr_wf_ref_force_update", {}),
             ("mcp__Fleet_Tools__gr_wf_secret_put_repo_actions", {}),
             ("mcp__Fleet_Tools__gr_wf_secrets_repo_actions", {}),
+            # Writing a workflow or an action file runs code with the repository's secrets.
+            ("mcp__Fleet_Tools__gr_wf_file_put", {"path": ".github/workflows/x.yml"}),
+            ("mcp__Fleet_Tools__gr_wf_file_patch", {"path": ".github/actions/a/action.yml"}),
+            (
+                "mcp__Fleet_Tools__gr_wf_files_put",
+                {"files": [{"path": "a"}, {"path": ".GitHub/Workflows/x.yml"}]},
+            ),
             ("mcp__01234567-89ab-cdef__zulip_post", {}),
             ("mcp__Other__zulip_post", {}),
             ("zulip_post", {}),
@@ -412,6 +420,113 @@ class HookTests(Base):
         out = io.StringIO()
         self.assertEqual(hook.main(["stop"], io.StringIO("{not json"), out, self.env), 0)
         self.assertEqual(out.getvalue(), "")
+
+
+class CodexTests(Base):
+    """The same hook, run by .codex/hooks.json.  Codex marks its own rollout lines differently."""
+
+    def codex(self, event: str, payload: dict, env: dict | None = None, now: float = 1000.0):
+        out = io.StringIO()
+        env = {"HOME": str(self.home), "CODEX_CLOUD": "true"} if env is None else env
+        payload = {"session_id": "codex-thread-1", **payload}
+        code = hook.main([event, "codex"], io.StringIO(json.dumps(payload)), out, env, now)
+        self.assertEqual(code, 0)
+        return json.loads(out.getvalue()) if out.getvalue() else None
+
+    def rollout(self, *calls: dict) -> str:
+        path = self.home / "rollout.jsonl"
+        lines = [json.dumps({"type": "response_item", "payload": call}) for call in calls]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return str(path)
+
+    @staticmethod
+    def call(name: str, namespace: str = "", **args) -> dict:
+        return {
+            "type": "function_call",
+            "name": name,
+            "namespace": namespace,
+            "arguments": json.dumps(args),
+            "call_id": f"call-{name}",
+        }
+
+    def test_silent_outside_a_codex_cloud_environment(self):
+        for env in ({}, {"CLAUDE_CODE_REMOTE": "true"}, {"CODEX_CLOUD": "0"}):
+            with self.subTest(env=env):
+                self.assertIsNone(self.codex("session-start", {}, {"HOME": str(self.home), **env}))
+
+    def test_start_names_the_codex_seat_and_carries_the_rules(self):
+        text = self.codex("session-start", {})["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("Seat CODEX.", text)
+        self.assertIn("codex-thread-1", text)
+        self.assertIn("letter_request", text)
+        self.assertFalse((self.home / ".claude").exists())
+
+    def test_stop_asks_for_the_close_out_in_the_form_codex_accepts(self):
+        push = self.call("exec_command", cmd="git push origin work")
+        path = self.rollout(push)
+        out = self.codex("stop", {"transcript_path": path})
+        # Codex refuses hookSpecificOutput on Stop.
+        self.assertEqual(sorted(out), ["decision", "reason"])
+        self.assertEqual(out["decision"], "block")
+
+    def test_stop_sees_the_close_out_in_a_rollout(self):
+        fleet = "mcp__fleet_tools"
+        path = self.rollout(
+            self.call("shell", command=["git", "commit", "-m", "x"]),
+            self.call("linear_status", fleet),
+            self.call("zulip_post", fleet),
+            self.call("notes_create", fleet),
+        )
+        self.assertIsNone(self.codex("stop", {"transcript_path": path}))
+
+    def test_codex_is_not_told_what_only_holds_in_claude_code(self):
+        text = self.codex("session-start", {"session_id": None})["hookSpecificOutput"][
+            "additionalContext"
+        ]
+        for claude_only in (
+            "set_session_title",
+            "send_message",
+            "claude -p",
+            "session_...",
+            "get_session",
+            "<!--",
+        ):
+            self.assertNotIn(claude_only, text)
+        self.assertIn("codex exec resume --cloud", text)
+        self.assertIn("@kody start-review", text)
+
+    def custom(self, name: str, body: str) -> dict:
+        return {"type": "custom_tool_call", "name": name, "input": body, "call_id": f"call-{name}"}
+
+    def test_a_free_form_call_is_read_from_its_input(self):
+        patch = "*** Begin Patch\n*** Update File: {}\n@@\n-a\n+b\n*** End Patch\n"
+        for body, asks in (
+            (self.custom("apply_patch", patch.format("scripts/x.py")), True),
+            (self.custom("apply_patch", patch.format("/tmp/scratch.py")), False),
+            (self.custom("exec", "run('git push origin work')"), True),
+        ):
+            with self.subTest(body=body["input"][:40]):
+                out = self.codex("stop", {"transcript_path": self.rollout(body)}, now=1000.0)
+                self.assertEqual(bool(out), asks)
+                shutil.rmtree(self.home / ".codex", ignore_errors=True)  # Forget this stop.
+
+    def test_a_rollout_line_that_is_not_a_call_is_skipped(self):
+        path = self.rollout({"type": "message", "text": '"function_call"'})
+        self.assertIsNone(self.codex("stop", {"transcript_path": path}))
+
+    def test_the_repo_wires_every_codex_event_to_this_hook(self):
+        wired = json.loads((ROOT / ".codex" / "hooks.json").read_text("utf-8"))["hooks"]
+        self.assertEqual(sorted(wired), ["SessionStart", "Stop", "UserPromptSubmit"])
+        for groups in wired.values():
+            command = groups[0]["hooks"][0]["command"]
+            # From the repository root, so a session started in a subfolder still runs it.
+            self.assertIn("$(git rev-parse --show-toplevel)/", command)
+            script, word, platform = re.search(
+                r'/(plugins/[^"]+\.py)" (\S+) (\S+)', command
+            ).groups()
+            self.assertTrue((ROOT / script).is_file())
+            self.assertIn(word, installer.EVENTS.values())
+            self.assertIn(platform, hook.PLATFORMS)
 
 
 class InstallerTests(Base):

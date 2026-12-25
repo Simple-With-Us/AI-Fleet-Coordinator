@@ -16,7 +16,7 @@ The source is `plugins/fleet-cloud/hooks/`.  The hooks call no service and read
 
 - `SessionStart` gives the session its `session_...` id and the rules.
 - `UserPromptSubmit` reminds about recall and the inbox, and asks for a letter at most every 10 minutes.
-- `PreToolUse` approves the routine Fleet Tools calls listed in `cloud_session.py`, so an unattended cloud chat does not stop to ask for them (owner, December 24, 2026):  reads, the letter, Zulip posts and resolved topics, Linear issue work, Apple Notes, recall, FleetLink shares and ordinary PR work.  Deletes (a delete tool, or a write that carries `delete` or `trashed`), topic moves, secrets, changes to repo settings, workflow dispatch and a wake of everyone keep the normal permission flow.
+- `PreToolUse` approves the routine Fleet Tools calls listed in `cloud_session.py`, so an unattended cloud chat does not stop to ask for them (owner, December 24, 2026):  reads, the letter, Zulip posts and resolved topics, Linear issue work, Apple Notes, recall, FleetLink shares and ordinary PR work.  Deletes (a delete tool, or a write that carries `delete` or `trashed`), topic moves, secrets, changes to repo settings, writes to workflow or action files, workflow dispatch and a wake of everyone keep the normal permission flow.
 - `Stop` blocks once per batch of work when edits, commits or relay writes have no later Linear, Zulip and Apple Notes call.  New work is asked again, even after a "still pending" answer.
 
 Verified Dec 24, 2026 in a fresh single-repo cloud session:  the setup script installed all three, and `SessionStart`, `UserPromptSubmit` and `Stop` fired from `~/.claude/settings.json`.
@@ -74,4 +74,6 @@ The other direction is gated.  A cloud chat's `send_message` to a Remote Contro
 
 ## Codex cloud
 
-Codex cloud has no API that sends a follow-up into an existing task (openai/codex issue 65691 asks for one).  `@codex` on a PR starts a new task.  Its lifecycle rests on `AGENTS.md` and the environment's setup script;  whether it runs hooks is not verified.
+The Codex CLI has a command that sends text into an existing cloud task:  `codex exec resume --cloud <task id> "<text>"`.  It is not yet proven to wake one:  the one call on record (`docs/CLAUDE-CODE-CLOUD-ENVIRONMENTS.md`) reached the service and came back with an error.  `@codex` on a PR starts a new task.  Its lifecycle rests on `AGENTS.md` and the environment's setup script.
+
+`.codex/hooks.json` runs the same `cloud_session.py` with the word `codex`, so there is one hook for both platforms (it replaced `scripts/codex-cloud-hook.py`, whose Stop output Codex rejects).  It speaks only when the environment sets `CODEX_CLOUD=true` or `FLEET_CLOUD_HOOKS=1`, because Codex documents no variable that marks its cloud.  Whether Codex cloud runs a repo's hooks at all is not verified:  its documentation asks for a trust step, and one user report says they did not run (openai/codex issue 66862).

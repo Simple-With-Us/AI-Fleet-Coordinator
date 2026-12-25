@@ -1,16 +1,18 @@
 """Fleet lifecycle hooks for cloud agent sessions (AFC-1085).
 
-    cloud_session.py session-start | prompt | stop | permit
+    cloud_session.py session-start | prompt | stop | permit   [claude | codex]
 
 Each reads the hook JSON on stdin and may write hook JSON on stdout.  It calls no service and
 reads no credential:  it tells the model what to do with the fleet tools it already has, and
 `permit` approves the Fleet Tools connector's routine calls, so an unattended chat does not stop
 to ask for them (owner, December 24, 2026):  reads, and the writes it lists.  A delete, a
-secret, a change to a repo setting, a deploy or a wake of everyone keeps the normal
-permission flow.
+secret, a change to a repo setting, a write to a workflow or action file, a deploy or a
+wake of everyone keeps the normal permission flow.
 
-It does nothing unless CLAUDE_CODE_REMOTE is "true", so a Mac or server session that loads the
-same plugin is untouched.  FLEET_CLOUD_HOOKS=1 forces it on and 0 turns it off.  Every failure
+One hook serves every platform;  PLATFORMS holds what differs, and the second word names the
+platform (Claude Code when it is left out).  It does nothing unless that platform's cloud
+variable is true, so a Mac or server session that loads the same file is untouched.
+FLEET_CLOUD_HOOKS=1 forces it on and 0 turns it off.  Every failure
 exits 0 and says nothing:  a hook must never break a session.
 
 The same invocation can be registered twice (the plugin, and the user settings the cloud setup
@@ -32,6 +34,12 @@ import tempfile
 import time
 from pathlib import Path
 
+# cloud: the variable that is true in that platform's cloud VM.  Claude Code sets its own.
+# Codex documents none, so a Codex environment that wants the hook sets CODEX_CLOUD itself.
+PLATFORMS = {
+    "claude": {"seat": "CLAUDE", "home": ".claude", "cloud": "CLAUDE_CODE_REMOTE"},
+    "codex": {"seat": "CODEX", "home": ".codex", "cloud": "CODEX_CLOUD"},
+}
 DEDUPE_SECONDS = 20
 LETTER_ASK_SECONDS = 600
 RULES_MARKER = "<!-- fleet-cloud:begin -->"
@@ -39,7 +47,8 @@ SAFE_KEY = re.compile(r"[A-Za-z0-9_-]{1,128}")
 # What a file system answers when it cannot fsync a folder at all.
 FOLDER_FSYNC_UNSUPPORTED = frozenset((errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP))
 
-EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch"}
+SHELL_TOOLS = {"Bash", "exec", "exec_command", "shell", "shell_command"}
 # Relay writes:  the hosted connector's gr_* names and GR-MCP's plain stdio names.
 RELAY_ACTIONS = (
     "open_pr",
@@ -112,23 +121,38 @@ CONNECTOR_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 WAKE_EVERYONE = re.compile(
     r"@_?\*(?!\*)|(?<!\w)@_?(?:\*\*)?(?:all|everyone|channel|stream)\b", re.IGNORECASE
 )
+# A workflow or a composite action runs with the repository's secrets, so writing one still asks.
+FILE_WRITES = frozenset(("gr_wf_file_put", "gr_wf_file_patch", "gr_wf_files_put"))
+RUNS_IN_CI = (".github/workflows/", ".github/actions/")
+# Lines of rules.md that only hold in Claude Code.  They are HTML comments where the installer
+# copies the file into CLAUDE.md.
+CLAUDE_ONLY = re.compile(r"<!-- claude -->\n.*?<!-- end -->\n", re.DOTALL)
+MARKERS = re.compile(r"<!-- (?:claude|end) -->\n")
+CODEX_RULES = (
+    "**In Codex cloud.**\u00a0 Title the chat yourself if you can, or give Jay the title line.\u00a0 A Zulip "
+    "post cannot wake this session.\u00a0 The fleet server can send text into it with `codex exec resume "
+    "--cloud` and this session's id (not yet proven), so put that id in your claim post."
+)
+# The files one Codex patch names.
+PATCH_FILE = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$", re.MULTILINE)
 # The arguments that make a routine write a delete:  gr_wf_files_put and linear_update_issue.
 DELETE_ARGS = frozenset(("delete", "trashed"))
 
 
-def enabled(env) -> bool:
+def enabled(env, platform: str = "claude") -> bool:
     flag = env.get("FLEET_CLOUD_HOOKS")
     if flag in ("0", "1"):
         return flag == "1"
-    return env.get("CLAUDE_CODE_REMOTE") == "true"
+    return env.get(PLATFORMS[platform]["cloud"], "").strip().lower() in ("1", "true")
 
 
-def claude_dir(env) -> Path:
-    return (Path(env["HOME"]) if env.get("HOME") else Path.home()) / ".claude"
+def config_dir(env, platform: str = "claude") -> Path:
+    home = Path(env["HOME"]) if env.get("HOME") else Path.home()
+    return home / PLATFORMS[platform]["home"]
 
 
-def state_dir(env) -> Path:
-    return claude_dir(env) / "fleet" / "state"
+def state_dir(env, platform: str = "claude") -> Path:
+    return config_dir(env, platform) / "fleet" / "state"
 
 
 def read_state(path: Path) -> dict:
@@ -184,11 +208,11 @@ def state_key(env, payload: dict) -> str:
 
 
 @contextlib.contextmanager
-def session_state(env, key: str):
+def session_state(env, key: str, platform: str = "claude"):
     """This session's state.  The lock holds a second registration until the first has written."""
     import fcntl  # POSIX only:  imported here so a host without it stays silent, not broken
 
-    root = state_dir(env)
+    root = state_dir(env, platform)
     if root.is_symlink():
         raise PermissionError(f"refusing symlinked state directory: {root}")
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -220,24 +244,34 @@ def context(event: str, text: str) -> dict:
 
 def rules_installed(env) -> bool:
     try:
-        return RULES_MARKER in (claude_dir(env) / "CLAUDE.md").read_text(encoding="utf-8")
+        return RULES_MARKER in (config_dir(env) / "CLAUDE.md").read_text(encoding="utf-8")
     except (OSError, ValueError):
         return False
 
 
-def session_start(env) -> dict:
-    seat = env.get("AGENT_SEAT") or "CLAUDE"
-    sid = session_id(env)
+def rules_for(platform: str) -> str:
+    text = Path(__file__).with_name("rules.md").read_text(encoding="utf-8")
+    if platform == "claude":
+        return MARKERS.sub("", text)
+    return CLAUDE_ONLY.sub("", text) + "\n" + CODEX_RULES + "\n"
+
+
+def session_start(env, platform: str = "claude", payload: dict | None = None) -> dict:
+    seat = env.get("AGENT_SEAT") or PLATFORMS[platform]["seat"]
+    sid = session_id(env) if platform == "claude" else str((payload or {}).get("session_id") or "")
     known = (
         f"This session's id is {sid}."
         if sid
-        else "This session's session_... id is not set here:\u00a0 get_session gives it."
+        else (
+            "This session's session_... id is not set here:\u00a0 get_session gives it."
+            if platform == "claude"
+            else "This task's id was not given to the hook."
+        )
     )
     head = f"[fleet cloud] Host C.\u00a0 Seat {seat}.\u00a0 {known}"
-    if rules_installed(env):
+    if platform == "claude" and rules_installed(env):
         return context("SessionStart", head + "\u00a0 Follow the Fleet cloud session rules now.")
-    rules = Path(__file__).with_name("rules.md").read_text(encoding="utf-8")
-    return context("SessionStart", f"{head}\n\n{rules}")
+    return context("SessionStart", f"{head}\n\n{rules_for(platform)}")
 
 
 def prompt(state: dict, now: float) -> dict:
@@ -268,6 +302,9 @@ def goes_further(tool: str, args) -> bool:
     for key, value in arguments(args):
         if key in DELETE_ARGS and value:
             return True
+        written = value.lower() if key == "path" and isinstance(value, str) else ""
+        if tool in FILE_WRITES and any(part in written for part in RUNS_IN_CI):
+            return True
         if tool.startswith("zulip_"):
             if key == "fleet" and value:
                 return True
@@ -294,10 +331,51 @@ def permit(payload: dict) -> dict | None:
     }
 
 
+def codex_call(record: dict):
+    """(name, arguments, call id) of one Codex rollout line, or None when it holds no call."""
+    call = record.get("payload")
+    if record.get("type") != "response_item" or not isinstance(call, dict):
+        return None
+    if call.get("type") not in ("function_call", "custom_tool_call"):
+        return None
+    space, name = str(call.get("namespace") or ""), str(call.get("name") or "")
+    if call.get("type") == "custom_tool_call":
+        # A free-form tool carries its body in `input`:  a patch, or code that may run a shell.
+        body = call.get("input")
+        body = body if isinstance(body, str) else ""
+        if name == "apply_patch":
+            paths = PATCH_FILE.findall(body)
+            outside = [path for path in paths if not path.startswith("/tmp/")]
+            args = {"file_path": (outside or paths or [""])[0]}
+        else:
+            args = {"command": body}
+    else:
+        try:
+            args = json.loads(call.get("arguments") or "{}")
+        except (TypeError, ValueError):
+            args = {}
+        args = args if isinstance(args, dict) else {}
+        command = args.get("cmd") or args.get("command")
+        if command:
+            args["command"] = (
+                " ".join(map(str, command)) if isinstance(command, list) else str(command)
+            )
+    return f"{space}__{name}" if space else name, args, str(call.get("call_id") or "")
+
+
 def tool_uses(transcript: Path):
+    """Every tool call in a Claude Code transcript or a Codex rollout, oldest first."""
     with transcript.open("rb") as handle:
         for line in handle:
             # Most lines are text or tool results:  parse only those that can hold a call.
+            if b'"function_call"' in line or b'"custom_tool_call"' in line:
+                try:
+                    call = codex_call(json.loads(line))
+                except (ValueError, AttributeError):
+                    call = None
+                if call:
+                    yield call
+                    continue
             if b'"tool_use"' not in line:
                 continue
             try:
@@ -336,7 +414,7 @@ def is_work(name: str, args: dict) -> bool:
     if name in EDIT_TOOLS:
         target = str(args.get("file_path") or args.get("notebook_path") or "")
         return not target.startswith("/tmp/")
-    if name == "Bash":
+    if name in SHELL_TOOLS:
         return bool(GIT_WRITE.search(str(args.get("command") or "")))
     return is_relay_write(name.rsplit("__", 1)[-1])
 
@@ -388,7 +466,10 @@ def stop(payload: dict, state: dict) -> dict | None:
 def main(argv: list[str], stdin, stdout, env, now: float | None = None) -> int:
     try:
         event = argv[0] if argv else ""
-        if event not in ("session-start", "prompt", "stop", "permit") or not enabled(env):
+        platform = argv[1] if len(argv) > 1 else "claude"
+        if event not in ("session-start", "prompt", "stop", "permit") or platform not in PLATFORMS:
+            return 0
+        if not enabled(env, platform):
             return 0
         raw = stdin.read()
         payload = json.loads(raw) if raw.strip() else {}
@@ -401,12 +482,13 @@ def main(argv: list[str], stdin, stdout, env, now: float | None = None) -> int:
             return 0
         now = time.time() if now is None else now
         out = None
-        with session_state(env, state_key(env, payload)) as state:
+        with session_state(env, state_key(env, payload), platform) as state:
             # A Stop payload is the same every turn, so it is judged by the work, not its bytes.
             if event == "stop":
                 out = stop(payload, state)
             elif not is_repeat(state, event, raw, now):
-                out = session_start(env) if event == "session-start" else prompt(state, now)
+                start = event == "session-start"
+                out = session_start(env, platform, payload) if start else prompt(state, now)
         if out:
             stdout.write(json.dumps(out) + "\n")
     except Exception:  # noqa: BLE001 - a hook must never break a session

@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 scripts/codex-cloud-hook.py SessionStart || true",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/plugins/fleet-cloud/hooks/cloud_session.py\" session-start codex || true",
             "timeout": 10
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 scripts/codex-cloud-hook.py UserPromptSubmit || true",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/plugins/fleet-cloud/hooks/cloud_session.py\" prompt codex || true",
             "timeout": 10
           }
         ]
@@ -27,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 scripts/codex-cloud-hook.py Stop || true",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/plugins/fleet-cloud/hooks/cloud_session.py\" stop codex || true",
             "timeout": 10
           }
         ]
