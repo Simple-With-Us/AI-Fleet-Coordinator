@@ -90,6 +90,9 @@ MAX_REQUEST_DEPTH = 16
 MAX_REQUEST_NODES = 1000
 LETTER_RE = re.compile(r"^[A-Z]{1,2}$")
 Runner = Callable[..., subprocess.CompletedProcess[Any]]
+#: The injected registry reader:  (env, letter, generation).  The generation is part of the call,
+#: so a two-argument reader cannot stand in and drop it.
+RegistryLookup = Callable[[Mapping[str, str], str, int | None], Mapping[str, Any] | None]
 WAKE_TEXT = (
     "You were tagged in Zulip.\u00a0 Read the message identified in the data below "
     "before you act, using zulip_get_message.\u00a0 "
@@ -211,8 +214,7 @@ class CodexDelivery:
         local_host: str = "server",
         hostname: Callable[[], str] = socket.gethostname,
         registry_env: Mapping[str, str] | None = None,
-        registry_lookup: Callable[[Mapping[str, str], str, int | None], Mapping[str, Any] | None]
-        | None = None,
+        registry_lookup: RegistryLookup | None = None,
         pins: Callable[[Mapping[str, str]], tuple[str, str, str]] | None = None,
         route: str = ROUTE_DESKTOP,
     ):
@@ -413,6 +415,8 @@ class CodexDelivery:
         """Recheck the picked identity immediately before the native enqueue."""
         try:
             current = self.registry_lookup(self.registry_env, target.letter, target.generation)
+        except TypeError:
+            return WR.Delivery("failed", route=self.route, code=WR.LOOKUP_CONTRACT)
         except Exception:  # noqa: BLE001 - no enqueue without a readable identity check
             # The host's own configuration decides, as it does in every other platform:  a
             # host with no address or key fails closed and names the variable, and a host
@@ -853,7 +857,7 @@ def deliver_request(
     env: Mapping[str, str],
     transport: Any | None = None,
     metadata_lookup: Callable[[Mapping[str, str], str], Mapping[str, Any] | None] = thread_metadata,
-    registry_lookup: Callable[..., Mapping[str, Any] | None] | None = None,
+    registry_lookup: RegistryLookup | None = None,
     hostname: Callable[[], str] = socket.gethostname,
 ) -> dict[str, Any]:
     """Deliver one already-parsed, fixed-schema CODEX request and return its correlated result."""
@@ -890,7 +894,7 @@ def delivery_entry(
     env: Mapping[str, str],
     transport: Any | None = None,
     metadata_lookup: Callable[[Mapping[str, str], str], Mapping[str, Any] | None] = thread_metadata,
-    registry_lookup: Callable[..., Mapping[str, Any] | None] | None = None,
+    registry_lookup: RegistryLookup | None = None,
     hostname: Callable[[], str] = socket.gethostname,
 ) -> dict[str, Any]:
     """Read at most MAX_REQUEST_BYTES plus one sentinel byte, then handle one JSON request."""

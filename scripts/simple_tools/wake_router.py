@@ -535,6 +535,10 @@ OWN_SEAT_LETTER_UNBOUND = "own-seat-letter-unbound"
 # It is answered `failed`, so the retry is counted and the wake ends with the code that says so,
 # and the note names the variable that is missing.
 NOT_CONFIGURED = "registry-not-configured"
+# A registry lookup that raised TypeError:  it cannot take the (env, letter, generation) call, or
+# its own code is at fault.  Neither is an outage, so no retry is free:  it is answered `failed`,
+# and the code names the lookup.
+LOOKUP_CONTRACT = "registry-lookup-contract"
 # The registry could not be read at all:  an outage, and not a deployment fault.  Every platform
 # answers it the same way, and the router retries it without spending one of the wake's five
 # attempts, so an outage cannot kill a wake the registry would have carried.
