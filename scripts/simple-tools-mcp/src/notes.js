@@ -55,7 +55,7 @@ export const FINAL_STATES = Object.freeze(new Set(["done", "refused", "unknown",
 export const FORMATS = Object.freeze(["html", "text", "raw"]);
 export const TITLE_MAX = 200;
 export const SUMMARY_MAX = 280;
-export const MARKDOWN_MAX = 500_000;
+export const MARKDOWN_MAX = 1_500_000;
 export const NOTES_ANSWER_MAX = 4 * 1024 * 1024; // the most of an Operator answer the Worker reads (notes_wire.MAX_BODY)
 // The statuses the queue answers an enqueue with, each a definite outcome (queued, a repeat, or a refusal);  any other
 // may have queued the request (notes_client.answer_error reads them the same way).
@@ -175,7 +175,7 @@ export const NotesRecord = z.looseObject({
   result_expired: z.boolean().nullish(),
 });
 export const RunnerError = z.looseObject({ code: z.string(), message: z.string().optional() });
-export const WriteResult = z.looseObject({ status: z.string().optional(), note_id: z.string().nullish(), pin_skipped: z.string().nullish() });
+export const WriteResult = z.looseObject({ status: z.string().optional(), note_id: z.string().nullish(), pin_skipped: z.string().nullish(), tables_flattened: z.string().nullish() });
 export const DeleteResult = z.looseObject({
   status: z.string().optional(),
   note_id: z.string().nullish(),
@@ -558,7 +558,7 @@ export function readRecord(data, seat, requestId) {
 const stamp = (value) => (typeof value === "string" ? value : typeof value === "number" && Number.isFinite(value) ? String(value) : undefined);
 const text = (value, limit = LOG_TEXT_LIMIT) => (typeof value === "string" && value ? clean(value, limit)[0] : undefined);
 
-/** A runner write result's fields:  note_id and pin_skipped, when present. */
+/** A runner write result's fields:  note_id, pin_skipped and tables_flattened, when present. */
 export function writeFields(result) {
   const del = DeleteResult.safeParse(result);
   if (del.success && (del.data.apple_note_deleted !== undefined || del.data.rag_deleted !== undefined)) {
@@ -579,6 +579,8 @@ export function writeFields(result) {
   if (noteId) out.note_id = noteId;
   const skipped = text(parsed.data.pin_skipped);
   if (skipped) out.pin_skipped = skipped;
+  const flattened = text(parsed.data.tables_flattened);
+  if (flattened) out.tables_flattened = flattened;
   return out;
 }
 

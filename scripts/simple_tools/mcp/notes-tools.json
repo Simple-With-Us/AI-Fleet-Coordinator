@@ -21,7 +21,7 @@
           },
           "markdown": {
             "type": "string",
-            "maxLength": 500000,
+            "maxLength": 1500000,
             "default": "",
             "description": "The note body as Markdown (or HTML when html is true).  Two spaces between sentences.  Do not repeat the title, the date row or the Session row:  the script writes those."
           },
@@ -144,7 +144,7 @@
           },
           "markdown": {
             "type": "string",
-            "maxLength": 500000,
+            "maxLength": 1500000,
             "default": "",
             "description": "The note body as Markdown (or HTML when html is true).  Two spaces between sentences.  Do not repeat the title, the date row or the Session row:  the script writes those."
           },

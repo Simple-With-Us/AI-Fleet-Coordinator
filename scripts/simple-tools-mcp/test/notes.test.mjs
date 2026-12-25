@@ -565,7 +565,7 @@ test("the title checks mirror notes.py:  check_title, the any-title rule and tit
   // A body from a read that withheld a secret-shaped line is never written back over the real line.
   assert.throws(() => makeRequest({ action: "update", requestId: "abcdefgh12", identity: "CLAUDE", title: "t", markdown: `<div>${WITHHELD}</div>` }), /Edit the note on the Mac/);
   assert.throws(() => makeRequest({ action: "read", requestId: "abcdefgh12", identity: "CLAUDE", title: "t", format: "pdf" }), /format/);
-  assert.throws(() => makeRequest({ action: "update", requestId: "abcdefgh12", identity: "CLAUDE", title: "t", markdown: "x".repeat(500_001) }), /longer than 500000/);
+  assert.throws(() => makeRequest({ action: "update", requestId: "abcdefgh12", identity: "CLAUDE", title: "t", markdown: "x".repeat(1_500_001) }), /longer than 1500000/);
   assert.throws(() => makeRequest({ action: "pin", requestId: "abcdefgh12", identity: "not a seat", title: "t" }), /identity/);
 });
 
