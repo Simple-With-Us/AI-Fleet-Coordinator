@@ -1875,5 +1875,24 @@ class TestAntigravityHubAgentApi(BaseTest):
         self.assertEqual(self.calls, [])
 
 
+class TestHubProbeUnderTheUpgradeCanary(unittest.TestCase):
+    """The controlled upgrade's canary picks a chat for every seat while nothing may spawn or write."""
+
+    def test_the_probe_answers_not_owned_under_the_canarys_guard(self) -> None:
+        from simple_tools.router_upgrade import READONLY_BOOTSTRAP
+
+        code = READONLY_BOOTSTRAP + (
+            "\nimport os, sys\nsys.path.insert(0, sys.argv[1])\n"
+            "from simple_tools import antigravity_wake as agw\n"
+            "agw.os.path.isfile = lambda path: True\n"
+            "print(agw._pid_owns_hub_port(os.getpid(), 1))\n"
+        )
+        scripts = str(Path(AGW.__file__).resolve().parents[1])
+        done = subprocess.run(
+            [sys.executable, "-I", "-c", code, scripts], capture_output=True, text=True, timeout=60
+        )
+        self.assertEqual((done.returncode, done.stdout.strip()), (0, "False"), done.stderr[-600:])
+
+
 if __name__ == "__main__":
     unittest.main()
