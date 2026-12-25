@@ -282,14 +282,17 @@ variables the runtime names, which the vendor's token defect (next section) then
 limits the server;  or (c) keep the ZC chats that must be wakeable on the server.  Until
 then an unaddressed wake must not be picked for a Mac chat (AFC-1071).
 
-Measured again on Dec 24, 2026 (AFC-1088):  the data folder alone let a headless prompt
-run.  A routed `--resume` through it is the proof still to come.  On the Mac, the
+Measured again on Dec 24, 2026 (AFC-1088):  the data folder is needed but is not enough.  On the Mac, the
 launcher the route runs answered a headless prompt (`--cwd <a scratch folder> -p`) with the
 model's own reply and exit 0 when `ZCODE_DATA_BASE_DIR` named the app's data folder, both from
-the ssh session (Background) and from a job in the login session (Aqua).  Without it the same
-call from the ssh session ended on `Select a model before sending a message`.  So the
-Background session did not stop that prompt once the child read the live store, and ZCode
-needs no login-session helper.  The module carries the folder as the ZC-only host fact
+the ssh session (Background) and from a job in the login session (Aqua), and without it the same
+call from the ssh session ended on `Select a model before sending a message`.  That probe's chat
+used a provider whose key is in the data folder (MiniMax).  A routed `--resume` of a real chat on
+the Z.AI account provider (LL, GLM-5.4, `account:zai-individual-coding-plan`) still ended on
+`cli-no-model-selected` from the ssh session with the data folder set:  the account login is in
+the OS credential store (the data folder's `v2/credential-source` says `os`), which the ssh
+session cannot read.  So ZCode's Mac deliveries run in the login session too, through the Mac wake
+helper below.  The module carries the folder as the ZC-only host fact
 `zcode_data_dir` in the Mac's wake settings file, beside `tasks_index`, and gives it to the
 child as `ZCODE_DATA_BASE_DIR`;  with the fact empty nothing changes.  When the fact names a
 folder whose `.zcode` is not there (a data disk not mounted yet), the delivery answers `failed`
@@ -300,9 +303,12 @@ under `ZCODE_STORAGE_DIR`, not under the data folder.
 
 The shared Mac wake helper (`scripts/simple_tools/wake_login_helper.py`, LaunchAgent
 `com.jay.wake-helper`) runs deliveries in the login session for the platforms whose table entry
-needs it (`wake_service.Builder.login_session`).  Only Claude Code's does, because its login is
-in the login Keychain, which the ssh session cannot read;  ZCode and MiniMax keep running
-over the ssh route as before.
+needs it (`wake_service.Builder.login_session`).  Claude Code's and ZCode's do, because their
+logins are in the OS credential store (the login Keychain), which the ssh session cannot read;
+MiniMax keeps running over the ssh route as before.  The ZCode CLI runs under Homebrew's `node`,
+so the first such delivery may ask, once, on the Mac's screen, for `node` to use the Z.AI item in
+the Keychain;  Jay answers Always Allow.  With no helper listening, a ZCode delivery runs over ssh
+as before and ends on `cli-no-model-selected` for an account-provider chat.
 
 The receipt for such a refusal says the wake never ran, and only beside a store that was read
 and holds no such prompt: `cli-no-model-selected` is one of the module's `NEVER_RAN` codes
