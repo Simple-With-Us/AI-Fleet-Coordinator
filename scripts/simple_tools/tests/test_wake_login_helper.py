@@ -219,7 +219,16 @@ class HandoverTests(HomeCase):
         reply = helper.deliver(dict(sent))
         self.assertEqual(reply["delivery"]["outcome"], "refused")
         self.assertEqual(reply["delivery"]["code"], H.NOT_FOR_PLATFORM)
+        self.assertIsNone(H.forward(sent, self.env), "the refusal reaches the caller, which falls back")
         self.assertEqual(self.ran, [])
+
+    def test_a_not_for_platform_answer_about_another_wake_is_final(self):
+        self.reply = lambda req: CW._answer(
+            request(wake_id="w9-zzzzzz"), WR.Delivery("refused", "login", code=H.NOT_FOR_PLATFORM)
+        )
+        self.start()
+        answer = H.forward(request(), self.env)
+        self.assertEqual(answer["delivery"]["code"], H.HELPER_LOST)
 
     def test_a_helper_that_turns_the_platform_away_falls_back_to_ssh(self):
         # A helper whose table is older than the caller's refuses before running anything, so the

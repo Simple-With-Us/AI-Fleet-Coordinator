@@ -251,16 +251,16 @@ def forward(request: Mapping[str, Any], env: Mapping[str, str]) -> dict[str, Any
     delivery = answer.get("delivery") if isinstance(answer, dict) else None
     if not isinstance(delivery, dict) or delivery.get("outcome") not in WR.OUTCOMES:
         return lost()
-    if delivery.get("outcome") == "refused" and delivery.get("code") == NOT_FOR_PLATFORM:
-        # The helper's own table does not flag this platform (it has not reloaded since the
-        # checkout moved), so it refused before running anything:  no helper took it, and the
-        # caller delivers it over ssh as it would with no helper at all.
-        return None
     if delivery.get("outcome") == "refused" and delivery.get("code") == CW.BAD_REQUEST:
         # The helper could not read the request, so it has no ids to repeat and nothing ran.
         return CW._answer(request, WR.Delivery("refused", "login", code=CW.BAD_REQUEST))
     if not CW._same_ids(answer, CW._correlation(request)):
         return lost()
+    if delivery.get("outcome") == "refused" and delivery.get("code") == NOT_FOR_PLATFORM:
+        # Read only from an answer about this wake.  The helper's own table does not flag this platform (it has not reloaded since the
+        # checkout moved), so it refused before running anything:  no helper took it, and the
+        # caller delivers it over ssh as it would with no helper at all.
+        return None
     delivery["route"] = _login_route(str(delivery.get("route") or ""))
     return answer
 
