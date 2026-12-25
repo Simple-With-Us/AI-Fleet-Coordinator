@@ -237,6 +237,36 @@ class HookTests(Base):
                 transcript.write_text(line, encoding="utf-8")
                 self.assertEqual(hook.missing_closeout(transcript)[1], list(hook.CLOSEOUT))
 
+    def test_git_work_is_a_commit_or_push_not_a_word_that_holds_one(self):
+        for command in (
+            'git cat-file -e "$sha^{commit}"',
+            "git show $commit",
+            "git show --stat ${commit}",
+            "git log --grep=push -- .githooks/pre-commit",
+            "git config push.default simple",
+            "git status\necho commit",
+            "git status && echo push",
+        ):
+            with self.subTest(command=command):
+                self.assertFalse(hook.is_work("Bash", {"command": command}))
+        for command in (
+            "git commit -m x",
+            "git -C repo commit",
+            "git -c push.default=current push",
+            "git commit-tree $tree -p HEAD -m x",
+            "simple-git push",
+            "cd a && git push; echo done",
+            "bash -lc 'git commit'",
+            "git log | head; git push>log",
+        ):
+            with self.subTest(command=command):
+                self.assertTrue(hook.is_work("Bash", {"command": command}))
+
+    def test_a_long_line_of_git_words_is_read_once(self):
+        start = time.monotonic()
+        self.assertFalse(hook.is_work("Bash", {"command": "git " * 25000}))
+        self.assertLess(time.monotonic() - start, 3.0)
+
     def test_relay_reads_are_not_work(self):
         lines = [
             tool(f"mcp__Fleet_Tools__{name}")
@@ -580,6 +610,110 @@ class CodexTests(Base):
             with self.subTest(program=program[:60]):
                 self.assertEqual(self.stopped(program), asks)
 
+    def closes_out_after(self, program: str) -> bool:
+        """True when three close-out calls written after `program` are all seen."""
+        steps = ("linear_status", "zulip_post", "notes_create")
+        said = "; ".join(f"await tools.mcp__codex_apps__fleet_tools_{step}({{}})" for step in steps)
+        commit = 'await tools.exec_command({cmd:"git commit -am x"})'
+        return not self.stopped(commit, f"{program} {said}")
+
+    def test_a_regex_literal_hides_no_later_call(self):
+        push = 'await tools.exec_command({cmd:"git push"})'
+        for program in (
+            r'const d = "a/".replace(/\/*$/, "");',  # Holds `/*`, which opens no comment here.
+            r'const d = x.replace(/`/g, "");',
+            r"const d = x.match(/https?:\/\//);",  # Holds `//` likewise.
+            r'const d = x.split(/[/`"]/);',  # A `/` and quotes inside a class.
+            'const d = x.replace(\n  /`/g, "");',
+            r"const q = s => { return /'/.test(s) };",
+            'const half = all / 2, path = dir + "/";',  # Division is not a regex.
+        ):
+            with self.subTest(program=program):
+                self.assertTrue(self.stopped(f"{program} {push}"))
+                self.assertTrue(self.closes_out_after(program))
+
+    def test_code_in_a_template_hole_is_read_and_hides_nothing(self):
+        push = 'await tools.exec_command({cmd:"git push"})'
+        for program in (
+            f"text(`push: ${{({push}).output}}`);",
+            f"const a = `ls ${{dirs.map(d => `${{d}}/*.ts`).join(' ')}}`; {push}",
+            f'text(`a ${{b.replace("`", "")}} c`); {push}',
+            f'text(`${{ {{a: "}}"}}.a }} and ${{`it\'s ${{y}}`}}\n`); {push}',
+            "await tools.exec_command({cmd:`git -C ${dir} push`})",
+            'await tools.exec_command({cmd:`git ${force ? "push -f" : "push"} origin`})',
+        ):
+            with self.subTest(program=program[:60]):
+                self.assertTrue(self.stopped(program))
+        self.assertTrue(self.closes_out_after("text(`at ${(await tools.x({})).url}/*`);"))
+        self.assertFalse(self.stopped(f"text(`run \\${{{push}}}`)"))  # An escaped `${{` is text.
+
+    def test_a_templates_hole_cannot_cut_the_command_around_it(self):
+        for command, asks in (
+            ('`git ${repo ? "-C /repo" : ""} push`', True),
+            ('`git -C ${dir} ${amend ? "-c a=1" : "-c a=2"} push`', True),
+            ('`git -C ${dir.split("/").join("/")} push`', True),
+            ('`git ${branch === "dev" ? "--no-verify" : ""} push`', True),
+            ('`git ${dry ? `-c x=${n ? "1" : "2"}` : ""} push`', True),  # A hole in a hole.
+            # What a hole holds is not run together:  alternatives stay apart.
+            ('`${s ? "git status --short" : "echo nothing to commit"}`', False),
+            ('`cd ${dir} && ${dry ? "git status" : "echo will push later"}`', False),
+        ):
+            with self.subTest(command=command):
+                program = f"await tools.exec_command({{cmd:{command}}})"
+                self.assertEqual(self.stopped(program), asks)
+
+    def test_a_patch_held_in_a_template_with_holes_is_judged_by_its_path(self):
+        apply = "`; await tools.apply_patch(p);"
+        for body, asks in (
+            ("*** Update File: /tmp/${name}", False),
+            ("*** Update File: ${dir}/a.py", True),
+            ("*** Update File: ${dir}/a.py\n*** Update File: /tmp/b", True),
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(self.stopped(f"const p = `{body}{apply}"), asks)
+
+    def test_a_read_that_only_names_commit_or_push_is_not_work(self):
+        for program, asks in (
+            ('{cmd:"git cat-file -e " + sha + "^{commit}"}', False),
+            ('{cmd:"git -C " + d + " log --oneline -- .githooks/pre-commit"}', False),
+            ("{cmd:`git show --stat ${commit}`}", False),
+            ('{cmd:s ? "git status --short" : "echo nothing to commit"}', False),
+            ('{cmd:"git -C " + dir + " commit -m x"}', True),
+            ('{cmd:"git -c k=v push"}', True),
+            ("{command:['git', '-C', dir, 'push']}", True),
+            ('{cmd:quick ? "git status" : "git push"}', True),
+        ):
+            with self.subTest(program=program):
+                self.assertEqual(self.stopped(f"await tools.exec_command({program})"), asks)
+
+    def test_another_keys_string_inside_a_command_is_not_the_command(self):
+        for program, asks in (
+            ('{cmd:build("ls", {note: "git push"})}', False),
+            ('{cmd:pick({a: "git commit"}).join(" ")}', False),
+            ('{cmd:["git", "push"].join(" ")}', True),
+        ):
+            with self.subTest(program=program):
+                self.assertEqual(self.stopped(f"await tools.exec_command({program})"), asks)
+
+    def test_a_division_at_a_line_start_hides_no_call(self):
+        steps = ("linear_status", "zulip_post", "notes_create")
+        said = "; ".join(f"await tools.mcp__codex_apps__fleet_tools_{step}({{}})" for step in steps)
+        commit = 'await tools.exec_command({cmd:"git commit -am x"})'
+        for head in ("const r = a\n  / b + `\\n` + 1;\n", "const r = a  / b + `x` + 1;\n"):
+            with self.subTest(head=head):
+                self.assertFalse(self.stopped(commit, head + said))
+
+    def test_a_patch_header_inside_an_added_line_names_no_file(self):
+        patch = (
+            'await tools.apply_patch("*** Begin Patch\\n*** Update File: {}\\n'
+            '+h = \\"*** Add File: \\" + n\\n*** End Patch")'
+        )
+        self.assertFalse(self.stopped(patch.format("/tmp/gen.py")))
+        self.assertTrue(self.stopped(patch.format("scripts/gen.py")))
+
+    def test_a_continued_shell_line_is_one_command(self):
+        self.assertTrue(hook.is_work("Bash", {"command": "git -C /repo \\\n  push origin HEAD"}))
+
     def test_a_huge_or_unclosed_program_is_read_in_one_pass(self):
         hostile = (
             'await tools.exec_command({cmd:"' + '\\"' * 100000 + ' tools.x("});',
@@ -588,11 +722,22 @@ class CodexTests(Base):
             "tools.x(" * 40000,
             "/*" * 100000,
             'const p="' + "*** Add File: a\\n" * 5000 + '";' + "tools.apply_patch(p);" * 5000,
+            "(/[" * 60000,
+            "=/" * 100000,
+            "tools.x(`${" * 20000,
+            "`${}" * 40000,
+            'await tools.exec_command({cmd:"' + "git " * 25000 + '"})',
+            "await tools.exec_command({cmd:" + '"git "+' * 25000 + '""})',
+            "await tools.exec_command({cmd:`" + 'git ${a ? "b" : "c"} ' * 10000 + "`})",
+            "await tools.exec_command({cmd:`" + 'git ${a ? `${b ? "c" : d}` : e} ' * 10000 + "`})",
         )
+        # The patch case must reach its calls, or its time says nothing.
+        self.assertEqual(len(hook.code_mode(hostile[5], "c")), 5000)
         for program in hostile:
             with self.subTest(program=program[:40]):
                 start = time.monotonic()
-                hook.code_mode(program, "c")
+                for name, args, _ in hook.code_mode(program, "c"):
+                    hook.is_work(name, args)
                 self.assertLess(time.monotonic() - start, 3.0)
 
     def test_code_mode_close_outs_are_seen(self):

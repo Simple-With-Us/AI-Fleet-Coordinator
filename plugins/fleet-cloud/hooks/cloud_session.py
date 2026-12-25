@@ -70,7 +70,9 @@ _WRITE_WORDS = (
     "rerequest rerun resolve set submit test unlock unresolve update upload"
 )
 WRITE_WORDS = frozenset(_WRITE_WORDS.split())
-GIT_WRITE = re.compile(r"\bgit\b[^\n|;&]*?\b(?:commit|push)\b")
+# `commit`, `commit-tree` or `push` as a word of its own:  not `^{commit}`, `$commit`,
+# `--grep=push` or a `.githooks/pre-commit` path.
+GIT_VERB = re.compile(r"(?<![\w./:{=^$-])(?:commit(?:-tree)?|push)(?![\w./}=-])")
 # The close-out steps a transcript can prove, by fleet tool name.
 CLOSEOUT = {
     "Linear status or comment": {"linear_status", "linear_comment", "linear_save_comment"},
@@ -136,19 +138,29 @@ CODEX_RULES = (
     "session's id in your claim post."
 )
 # The files one Codex patch names.
-# A program holds a patch as a string, so a path also ends at a quote or an escaped newline.
-PATCH_FILE = re.compile(r"\*\*\* (?:Add|Update|Delete) File: ([^\n\\\"'`]+)")
+# A program holds a patch as a string, so a path also ends at a quote or an escaped newline.  It is
+# empty when the program builds it (a template's `${`), and such a patch still counts as work.
+PATCH_FILE = re.compile(r"\*\*\* (?:Add|Update|Delete) File: ([^\n\\\"'`]*)")
 # Codex code mode runs every tool from one JavaScript `exec` program.  One pass splits it into
-# comments, command keys, strings, `tools.<name>(` calls and punctuation, so nothing inside a comment
-# or a string is read as code.  A closing quote is optional:  an unclosed string is read once and
+# comments, regex literals, command keys, strings, template openings, `tools.<name>(` calls and
+# punctuation, so nothing inside a comment, a regex or a string is read as code.  A `/` is taken for
+# a regex, not a division, after an opening bracket, a brace, an operator or `return`, and at the
+# start of a line unless a space or `=` follows.  Every closing quote, `]` and `/` is optional:  an unclosed one is read once and
 # never scanned again, which keeps the pass linear.
 CODE_TOKEN = re.compile(
     r"(?P<comment>//[^\n]*|/\*[\s\S]*?(?:\*/|\Z))"
+    r"|(?P<regex>/(?:(?<=[(,=:!&|?;{}\[>]/)|(?<=[(,=:!&|?;{}\[>] /)|(?<=\breturn /)"
+    r"|(?<=\n/)(?![\s=])|(?<=\s\s/)(?![\s=]))"
+    r"[^/\\\[\n]*(?:(?:\\.|\[[^\]\\\n]*(?:\\.[^\]\\\n]*)*\]?)[^/\\\[\n]*)*/?)"
     r"""|(?P<key>(?:\b(?:cmd|command)|"(?:cmd|command)"|'(?:cmd|command)')\s*:)"""
-    r"""|(?P<string>"[^"\\\n]*(?:\\[\s\S][^"\\\n]*)*"?|'[^'\\\n]*(?:\\[\s\S][^'\\\n]*)*'?"""
-    r"""|`[^`\\]*(?:\\[\s\S][^`\\]*)*`?)"""
+    r"""|(?P<string>"[^"\\\n]*(?:\\[\s\S][^"\\\n]*)*"?|'[^'\\\n]*(?:\\[\s\S][^'\\\n]*)*'?)"""
+    r"|(?P<template>`)"
     r"|\btools\.(?P<call>[A-Za-z_]\w*)\s*\("
     r"|(?P<punct>[()\[\]{},+])"
+)
+# A template's text up to its closing backtick or its next `${`.
+CHUNK = re.compile(
+    r"(?P<text>[^`\\$]*(?:(?:\\[\s\S]|\$(?!\{))[^`\\$]*)*)(?:`|(?P<hole>\$\{)|\\?\Z)"
 )
 # The arguments that make a routine write a delete:  gr_wf_files_put and linear_update_issue.
 DELETE_ARGS = frozenset(("delete", "trashed"))
@@ -350,7 +362,9 @@ def permit(payload: dict) -> dict | None:
 
 def patched(body: str) -> dict:
     """The one path that stands for a patch:  the first outside /tmp, else the first it names."""
-    paths = PATCH_FILE.findall(body)
+    lines = body.replace("\\n", "\n").split("\n")
+    headers = "\n".join(line for line in lines if not line.lstrip("\"'`").startswith("+"))
+    paths = PATCH_FILE.findall(headers)
     outside = [path for path in paths if not path.startswith("/tmp/")]
     return {"file_path": (outside or paths or [""])[0]}
 
@@ -364,25 +378,44 @@ def fleet_name(name: str) -> str:
 
 def program_calls(body: str) -> tuple[list, list]:
     """A program's `tools.<name>(` calls, each with its own tokens, and every string in it.  A token
-    belongs to the innermost call open around it."""
+    belongs to the innermost call open around it.  A template is read as the concatenation it stands
+    for, `a${b}c` as "a" + (b) + "c", so the code in its holes is read as code.  A hole's "(" is a
+    "hole" token, so it is not taken for punctuation the program wrote."""
     calls, strings, owners = [], [], []  # owners:  the call each open bracket sits in, or None
-    for token in CODE_TOKEN.finditer(body):
-        kind, text = token.lastgroup, token.group()
-        if kind == "comment":
-            continue
-        if kind == "call":
-            calls.append((token.group("call"), []))
-            owners.append(calls[-1][1])
-            continue
-        if kind == "string":
-            strings.append(text)
+    holes, pos = [], 0  # holes:  how deep the brackets are just inside each open `${`
+
+    def emit(kind: str, text: str) -> None:
         owner = owners[-1] if owners else None
         if owner is not None:
             owner.append((kind, text))
-        if kind == "punct" and text in "([{":
+        if kind == "hole" or (kind == "punct" and text in "([{"):
             owners.append(owner)
         elif kind == "punct" and text in ")]}" and owners:
             owners.pop()
+
+    while token := CODE_TOKEN.search(body, pos):
+        kind, text, pos = token.lastgroup, token.group(), token.end()
+        resumed = text == "}" and bool(holes) and len(owners) == holes[-1]
+        if kind == "call":
+            calls.append((token.group("call"), []))
+            owners.append(calls[-1][1])
+        elif kind == "template" or resumed:
+            if resumed:  # This `}` ends a `${`:  the template goes on.
+                holes.pop()
+                emit("punct", ")")
+                emit("punct", "+")
+            chunk = CHUNK.match(body, pos)
+            pos = chunk.end()
+            strings.append(f"`{chunk['text']}`")
+            emit("string", strings[-1])
+            if chunk["hole"]:
+                emit("punct", "+")
+                emit("hole", "(")
+                holes.append(len(owners))
+        elif kind in ("key", "string", "punct"):
+            if kind == "string":
+                strings.append(text)
+            emit(kind, text)
     return calls, strings
 
 
@@ -394,30 +427,40 @@ def literal(text: str) -> str:
 
 def command_text(tokens: list) -> str:
     """The literal strings of a shell call's `cmd` or `command` values.  Parts joined by `+` are
-    glued;  list elements and alternatives are spaced, as the function_call path joins a list.
-    Only the value's own strings count:  a string inside a nested object, a nested call, or any
-    other bracketed scope inside the value belongs to that scope, not to the command, so
-    `cmd: {a: "git push"}` and `cmd: build("git push")` both read as no command at all."""
-    commands, value, stack, glue = [], None, [], False
+    glued and list elements are spaced, as the function_call path joins a list.  Strings with neither
+    between them are alternatives (`a ? "x" : "y"`), so each gets its own line.  A string inside an
+    object or a call belongs there, so it is not read.  A template hole's own literals are read, and
+    a value that has them is also read without, so they cannot cut the text around the hole."""
+    commands, value, bare, stack, between = [], None, "", [], "\n"  # bare:  without the holes.
     for kind, text in tokens:
         if value is None:
             if kind == "key":
-                value, stack, glue = "", [], False
-        elif kind == "string":
-            if not stack or stack == ["["]:  # The value itself, or an element of its list.
-                value += literal(text) if glue or not value else " " + literal(text)
-            glue = False
+                value, bare, stack, between = "", "", [], "\n"
+            continue
+        inner = stack[1:] if stack[:1] == ["["] else stack  # What is open in the value or its list.
+        reads = all(opened == "$" for opened in inner)  # Nothing but holes.
+        if kind == "string":
+            if reads:
+                piece = literal(text)
+                value += between + piece if value else piece
+                if not inner:
+                    bare += between + piece if bare else piece
+                between = "\n"
+        elif kind == "hole":
+            stack.append("$")
         elif kind == "punct" and text in "([{":
             stack.append(text)
         elif kind == "punct" and stack and text in ")]}":
             stack.pop()
-        elif kind == "punct" and text == "+" and (not stack or stack == ["["]):
-            glue = True
+        elif kind == "punct" and text == "+" and reads:
+            between = ""
+        elif kind == "punct" and text == "," and stack == ["["]:
+            between = " "
         elif kind == "punct" and not stack:  # The value ends at its `,` or closing bracket.
-            commands.append(value)
+            commands += [value] if bare == value else [value, bare]
             value = None
     if value is not None:
-        commands.append(value)
+        commands += [value] if bare == value else [value, bare]
     return "\n".join(commands)
 
 
@@ -524,12 +567,22 @@ def is_routine(tool: str) -> bool:
     return tool.startswith("gr_wf_") and not secret and not is_relay_write(tool)
 
 
+def git_write(command: str) -> bool:
+    """True when a shell command says `git` and then commits or pushes.  Each command is searched
+    once, from its first `git`, so a long line of those words is still read in one pass."""
+    for part in re.split(r"[\n|;&]", command.replace("\\\n", " ")):
+        git = re.search(r"\bgit\b", part)
+        if git and GIT_VERB.search(part, git.end()):
+            return True
+    return False
+
+
 def is_work(name: str, args: dict) -> bool:
     if name in EDIT_TOOLS:
         target = str(args.get("file_path") or args.get("notebook_path") or "")
         return not target.startswith("/tmp/")
     if name in SHELL_TOOLS:
-        return bool(GIT_WRITE.search(str(args.get("command") or "")))
+        return git_write(str(args.get("command") or ""))
     return is_relay_write(name.rsplit("__", 1)[-1])
 
 
