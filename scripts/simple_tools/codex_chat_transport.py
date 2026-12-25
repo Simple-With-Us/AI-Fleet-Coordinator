@@ -8,6 +8,7 @@ import os
 import selectors
 import socket
 import subprocess
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -242,7 +243,17 @@ class CodexChatTransport:
         self._full_queues = {}
         self._probe_failures = {}
         self._receipts = {}
-        self.hold_reason = None
+        # One transport serves the router's whole worker pool, so a delivery's hold reason is
+        # kept per thread:  another worker's `send()` cannot clear it before its receipt.
+        self._delivery_context = threading.local()
+
+    @property
+    def hold_reason(self):
+        return getattr(self._delivery_context, "hold_reason", None)
+
+    @hold_reason.setter
+    def hold_reason(self, reason):
+        self._delivery_context.hold_reason = reason
 
     def _valid(self, binding):
         if binding.get("platform") != "codex" or binding.get("host") != socket.gethostname():

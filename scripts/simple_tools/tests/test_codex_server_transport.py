@@ -3,6 +3,7 @@
 import os
 import socket
 import tempfile
+import threading
 import unittest
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
@@ -428,6 +429,13 @@ class ActiveDeliveryTests(unittest.TestCase):
         self.assertEqual(self.send(), "held")
         self.assertIn("-32601", self.transport.hold_reason)
         self.assertNotIn("thread/queue/add", self.calls)
+        # The reason is this thread's:  another worker's delivery neither sees nor clears it.
+        other = []
+        worker = threading.Thread(target=lambda: other.append(self.transport.hold_reason))
+        worker.start()
+        worker.join()
+        self.assertEqual(other, [None])
+        self.assertIn("-32601", self.transport.hold_reason)
 
     def send(self, permit=lambda: True):
         return self.transport.send(self.binding, "test", permit=permit, prefer_active=True)
