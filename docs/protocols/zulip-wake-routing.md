@@ -193,6 +193,14 @@ longer records such a try as delivered and confirmed.
   then two hours when there is none, never under five minutes.  All of a wake's limit waits
   together are bounded by 48 hours (`RATE_LIMIT_MAX_WAIT_SECONDS`);  past that, a limit is a
   counted failure again.
+- A first reply refused for the model's sign-in (`reply-auth-failed`, AFC-1115) spends no attempt
+  either:  the wake is held, named `host-sign-in-needed` with the chat's registry host, and its
+  age is paused.  The chat's later wakes are held behind it the same way, so they cannot expire there, and a post in its topic does not
+  restart it, so a new tag adds no prompt to the chat.  It is tried again an hour after the
+  refusal, then after two, four and eight hours, at most twelve, and each try is the platform's
+  retry line.  Only that chat is held:  a live chat on the same host takes its wakes another
+  way.  `simple-chat wake-router held` lists the host, and the server doctor names it in a
+  `wakes:<SEAT>:sign-in:<host>` notice.  The count is on the wake, so a restart keeps it.
 - A resume that ends before it reaches the chat's record has no reply to read.  It keeps
   `resume-exit-N`, and its note is a fixed word for the CLI's own stderr line
   (`claude_wake.CHILD_ERRORS`:  `no-conversation`, `bad-session-argument`, `unknown-option`), or

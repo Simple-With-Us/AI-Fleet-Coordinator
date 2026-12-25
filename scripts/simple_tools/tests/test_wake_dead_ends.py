@@ -14,12 +14,14 @@ from simple_tools import antigravity_wake as AW
 from simple_tools import claude_wake as CW
 from simple_tools import codex_wake as XW
 from simple_tools import minimax_wake as MW
+from simple_tools.tests.test_wake_turns import TurnBase
 from simple_tools.tests.test_wake_router import (
     Base,
     NEWER,
     OLDER,
     SID_A,
     SID_B,
+    SID_C,
     WR,
     row,
 )
@@ -378,3 +380,183 @@ class IneligibleChatsLeaveThePick(Base):
         self.assertEqual(saved["held_reason"], WR.HELD_INELIGIBLE)
         # The memory never costs a wake a chat could take:  the only chat is tried, and refuses.
         self.assertEqual([wake for _, wake in self.delivered], ["w-1", "w-2"])
+
+
+AUTH = WR.REPLY_AUTH_FAILED
+
+
+class SignInRefused(Base):
+    """A first reply refused for the model's sign-in holds the wake, named with the chat's host,
+    and the chat gets nothing more until the next probe step (AFC-1115)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.registry.rows = [
+            row(SID_A, "AA", "On the Mac", host="mac", assigned_at=NEWER),
+            row(SID_B, "BB", "Live, also on the Mac", host="mac", assigned_at=NEWER),
+            row(SID_C, "CC", "On the server", host="server", assigned_at=NEWER),
+        ]
+        self.clock.now = 1_800_000_000.0
+
+    def refused(self) -> WR.Delivery:
+        return WR.Delivery("failed", "ssh:resume", code=AUTH, note="resume-exit-1")
+
+    def saved(self, wake_id: str = "w-1") -> dict:
+        return json.loads(self.pending(wake_id).read_text(encoding="utf-8"))
+
+    def test_a_refused_sign_in_spends_no_attempt_and_is_held_naming_the_host(self) -> None:
+        self.results = [self.refused()]
+        router = self.router(max_attempts=2, retry_backoff=[30])
+        router.accept(self.wake(letter="AA"))
+        self.assertTrue(router.run_once())
+        saved = self.saved()
+        self.assertEqual((saved["failures"], saved["attempts"]), (0, 1))
+        self.assertEqual(saved["waiting_code"], WR.HELD_FOR_REVIEW)
+        self.assertEqual((saved["held_reason"], saved["sign_in_host"]), (WR.HELD_SIGN_IN, "mac"))
+        self.assertEqual(saved["next_at"], self.clock.now + WR.SIGN_IN_PROBE_SECONDS)
+        listed = WR.read_held(self.state, self.clock.now)
+        self.assertEqual((listed[0]["reason"], listed[0]["host"]), (WR.HELD_SIGN_IN, "mac"))
+
+    def test_new_tags_for_that_chat_add_no_prompt_until_the_probe(self) -> None:
+        self.results = [self.refused()]
+        router = self.router()
+        router.accept(self.wake(letter="AA"))
+        self.drain(router)
+        for n in range(2, 6):
+            router.accept(self.wake("w-%d" % n, letter="AA"))
+            self.clock.now += 600
+            self.drain(router)
+        self.assertEqual(self.delivered, [(SID_A, "w-1")])
+        for n in range(2, 6):
+            saved = self.saved("w-%d" % n)
+            self.assertEqual((saved["attempts"], saved["failures"]), (0, 0))
+
+    def test_a_live_chat_on_the_same_host_still_takes_its_wakes(self) -> None:
+        # Only the chat is held:  a socket-held chat on the Mac needs no sign-in over ssh.
+        self.results = [self.refused()]
+        router = self.router()
+        router.accept(self.wake(letter="AA"))
+        self.drain(router)
+        router.accept(self.wake("w-2", letter="BB"))
+        router.accept(self.wake("w-3", letter="CC"))
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_A, "w-1"), (SID_B, "w-2"), (SID_C, "w-3")])
+        self.assertEqual(self.saved()["held_reason"], WR.HELD_SIGN_IN)
+
+    def test_each_refused_probe_waits_twice_as_long_up_to_the_cap(self) -> None:
+        self.results = [self.refused() for _ in range(8)]
+        router = self.router(max_attempts=2, retry_backoff=[30])
+        router.accept(self.wake(letter="AA"))
+        waits = []
+        for _ in range(6):
+            before = self.clock.now
+            self.drain(router)
+            saved = self.saved()
+            waits.append(saved["next_at"] - before)
+            self.clock.now = saved["next_at"]
+        expected = [
+            min(WR.SIGN_IN_PROBE_SECONDS * 2**n, WR.SIGN_IN_PROBE_MAX_SECONDS) for n in range(6)
+        ]
+        self.assertEqual(waits, expected)
+        self.assertEqual(len(self.delivered), 6)  # one try per step, never one per tag
+        self.assertEqual(self.saved()["failures"], 0)
+
+    def test_the_count_survives_a_restart(self) -> None:
+        self.results = [self.refused(), self.refused()]
+        router = self.router()
+        router.accept(self.wake(letter="AA"))
+        self.drain(router)
+        self.clock.now = self.saved()["next_at"]
+        restarted = self.router()
+        restarted.replay()
+        self.drain(restarted)
+        saved = self.saved()
+        self.assertEqual(saved["sign_in_refusals"], 2)
+        self.assertEqual(saved["next_at"] - self.clock.now, 2 * WR.SIGN_IN_PROBE_SECONDS)
+
+    def test_the_age_does_not_end_a_wake_waiting_for_the_sign_in(self) -> None:
+        self.results = [self.refused() for _ in range(4)]
+        router = self.router(max_age_seconds=3 * 3600)
+        router.accept(self.wake(letter="AA"))
+        for _ in range(6):
+            self.drain(router)
+            if not self.pending().exists():
+                break
+            self.clock.now = self.saved()["next_at"]
+        self.assertEqual(self.done()["status"], "delivered")
+        self.assertGreater(self.clock.now - 1_800_000_000.0, 3 * 3600)
+
+    def test_a_wake_behind_the_held_one_is_held_too_and_does_not_expire(self) -> None:
+        self.results = [self.refused() for _ in range(4)]
+        router = self.router(max_age_seconds=3 * 3600)
+        router.accept(self.wake(letter="AA"))
+        self.drain(router)
+        router.accept(self.wake("w-2", letter="AA"))
+        self.drain(router)
+        follower = self.saved("w-2")
+        held = (follower["held_reason"], follower["sign_in_host"])
+        self.assertEqual(held, (WR.HELD_SIGN_IN, "mac"))
+        self.assertEqual((follower["attempts"], follower["failures"]), (0, 0))
+        self.assertEqual(follower["next_at"], self.saved()["next_at"])
+        for _ in range(6):
+            if not self.pending().exists():
+                break
+            self.clock.now = self.saved()["next_at"]
+            self.drain(router)
+        self.assertGreater(self.clock.now - 1_800_000_000.0, 3 * 3600)
+        self.assertEqual(self.done()["status"], "delivered")
+        self.assertEqual(self.done("w-2")["status"], "delivered")
+        self.assertEqual([w for _, w in self.delivered], ["w-1"] * 5 + ["w-2"])
+
+    def test_once_signed_in_the_probe_delivers_and_the_chats_later_tags_follow(self) -> None:
+        self.results = [self.refused()]
+        router = self.router()
+        router.accept(self.wake(letter="AA"))
+        self.drain(router)
+        router.accept(self.wake("w-2", letter="AA"))
+        self.drain(router)
+        self.clock.now = self.saved()["next_at"]
+        self.drain(router)
+        self.assertEqual(self.done()["status"], "delivered")
+        self.assertNotIn("held_reason", self.done())
+        self.assertEqual(self.done("w-2")["status"], "delivered")
+        self.assertEqual([w for _, w in self.delivered], ["w-1", "w-1", "w-2"])
+
+    def test_another_failure_on_the_probe_counts_as_one_again(self) -> None:
+        self.results = [self.refused(), WR.Delivery("failed", "ssh:resume", code=WR.REPLY_API_ERROR)]
+        router = self.router(retry_backoff=[30])
+        router.accept(self.wake(letter="AA"))
+        self.drain(router)
+        self.clock.now = self.saved()["next_at"]
+        self.drain(router)
+        saved = self.saved()
+        self.assertEqual(saved["failures"], 1)
+        self.assertNotIn("held_reason", saved)
+        self.assertEqual(WR.read_held(self.state, self.clock.now), [])
+
+
+class SignInRefusedInATurn(TurnBase):
+    """A turn whose first reply was refused for the sign-in holds its head and sends its riders
+    back unspent, behind it (AFC-1115)."""
+
+    def test_the_head_is_held_and_its_riders_wait_unspent_behind_it(self) -> None:
+        refused = WR.Delivery("failed", "ssh:resume", code=AUTH, note="resume-exit-1")
+        self.answers = [WR.Turn(refused, ())]
+        router = self.turns(turn_max_wakes=2)
+        self.letters(router, "w-1", "w-2")
+        self.prime(router)
+        self.drain(router)
+        self.assertEqual(self.calls, [("T", "w-1", ("w-2",))])
+        head = json.loads(self.pending("w-1").read_text(encoding="utf-8"))
+        self.assertEqual((head["held_reason"], head["failures"]), (WR.HELD_SIGN_IN, 0))
+        rider = json.loads(self.pending("w-2").read_text(encoding="utf-8"))
+        self.assertEqual(rider["failures"], 0)
+        self.assertFalse((self.state / "done" / "w-2.json").exists())
+        self.clock.now += WR.SIGN_IN_PROBE_SECONDS / 2
+        self.drain(router)
+        self.assertEqual(len(self.calls), 1, "no new prompt before the probe")
+        self.clock.now = head["next_at"]
+        self.drain(router)
+        self.assertEqual(self.calls[1], ("T", "w-1", ("w-2",)))
+        self.assertEqual(self.done("w-1")["status"], "delivered")
+        self.assertEqual(self.done("w-2")["status"], "delivered")
