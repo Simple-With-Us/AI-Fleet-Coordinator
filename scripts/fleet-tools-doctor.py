@@ -5040,8 +5040,7 @@ def post_notices(
     new = sorted(set(current) - told)
 
     def keep(names: set[str]) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"told": sorted(names)}))
+        write_report(path, {"told": sorted(names)})  # atomic, 0600 in a 0700 folder
 
     if not new:
         if told - set(current):
@@ -5105,9 +5104,8 @@ def escalate_unknown(report: Report, now: float | None = None, path: Path | None
             row["detail"] = f"{row['detail']} (unread for hours in a row)"
             row["reason"] = row["detail"]
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(kept))
-    except OSError:
+        write_report(path, kept)  # atomic, 0600 in a 0700 folder
+    except (OSError, ValueError):
         pass
 
 
@@ -5199,9 +5197,10 @@ def post_crash(
     try:
         result = runner(argv, capture_output=True, text=True, timeout=60, check=False)
         if result.returncode == 0:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps({"crash": name}))
-    except (OSError, subprocess.SubprocessError):
+            write_report(path, {"crash": name})  # atomic, 0600 in a 0700 folder
+    except (OSError, ValueError, subprocess.SubprocessError):
+        # The crash is already in the journal and the exit status (70);  a lost post is retried
+        # by the next crash, because nothing was recorded as told.
         pass
 
 
