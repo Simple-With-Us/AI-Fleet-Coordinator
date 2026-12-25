@@ -728,13 +728,19 @@ def mirror_row(state, reloaded, now, previous=None):
 
 # The public certificates code on this host serves.  Only the certificate's end date is read
 # (`openssl x509 -enddate`), never a key file;  a path that does not exist on this host adds no row.
-CERTIFICATES = (("wake-router-tls", "~/.local/state/afc-wake-router/tls/cert.pem"),)
+# The wake router's front serves the copy the root timer afc-wake-tls-renew keeps in /etc
+# (AFC-1111);  the home copy older installs made is watched until it is removed.
+CERTIFICATES = (
+    ("wake-router-tls", "/etc/afc-wake-router/tls/cert.pem"),
+    ("wake-router-tls-home-copy", "~/.local/state/afc-wake-router/tls/cert.pem"),
+)
 CERT_TIME = "%b %d %H:%M:%S %Y %Z"
 
 
 def watch_certificates(now, run=None, certificates=CERTIFICATES):
-    """One row per certificate:  its notAfter, classified like any other expiry.  Nothing renews
-    these yet:  `tailscale cert` refuses this account (docs/credential-renewal.md)."""
+    """One row per certificate:  its notAfter, classified like any other expiry.  This job does
+    not renew them:  the wake router's is renewed by the root timer afc-wake-tls-renew, because
+    `tailscale cert` refuses this account (docs/credential-renewal.md)."""
     run = default_run if run is None else run
     rows = []
     for label, path in certificates:
