@@ -26,8 +26,11 @@ GUARD_TRIPPED_PREFIX = "GUARD-TRIPPED"
 MAPPED_DEPLOYER = "worker-deploy"
 GIT_TIMEOUT_SECONDS = 30
 FETCH_TIMEOUT_SECONDS = 120
-# The workflow runs one deploy at a time, so a superseded run asks for the next at once.
-SUPERSEDED_RETRY_SECONDS = 1
+# A superseded run asks the workflow for one more run, but the chain is capped and
+# backed off: the attempt count rides the workflow_dispatch input, grows the wait
+# (60, 120, 240 seconds), and past the cap the scheduled tick is the next run.
+SUPERSEDED_RETRY_BASE_SECONDS = 60
+MAX_SUPERSEDED_REQUEUES = 3
 DEPLOY_TIMEOUT_SECONDS = 600
 
 
@@ -162,18 +165,20 @@ def worker_changed(live, sha, target, cwd=None):
 
 
 def superseded(sha, head, target, cwd=None):
-    """True when main moved from the tested commit to one that changes this Worker.
+    """Why main moving from the tested commit stops this run, or None when it does not.
 
     The tests take minutes, so an unrelated merge often lands during a run.  That merge
     starts no run of its own, so stopping for it would leave the tested change
     unpublished (AFC-1100).  The job's checkout ends at the tested commit, so the new
     head is fetched first, as objects only: HEAD, the build and the tag stay on the
-    tested commit.  A head that cannot be fetched or compared counts as a change.
+    tested commit.  A head that cannot be fetched or compared counts as a change,
+    but is reported as "unfetchable", never as a proven change: the warning on the
+    run page must not assert a cause the code did not establish.
     """
     if head == sha:
-        return False
+        return None
     if not re.fullmatch(r"[0-9a-f]{40}", head or ""):
-        return True
+        return "unfetchable"
     try:
         fetched = subprocess.run(
             ["git", "fetch", "--quiet", "--no-tags", "origin", head],
@@ -184,8 +189,44 @@ def superseded(sha, head, target, cwd=None):
             timeout=FETCH_TIMEOUT_SECONDS,
         )
     except subprocess.TimeoutExpired:
-        return True
-    return fetched.returncode != 0 or worker_changed(sha, head, target, cwd)
+        return "unfetchable"
+    if fetched.returncode != 0:
+        return "unfetchable"
+    return "changed" if worker_changed(sha, head, target, cwd) else None
+
+
+def superseded_attempt():
+    """The requeue attempt this run is, from the workflow dispatch input.
+
+    Push and schedule runs are attempt 0.  A malformed count fails closed at the
+    cap, so a bad input can never restart an endless requeue chain.
+    """
+    try:
+        attempt = int(os.environ.get("SUPERSEDED_ATTEMPT") or 0)
+    except ValueError:
+        return MAX_SUPERSEDED_REQUEUES
+    return attempt if attempt >= 0 else MAX_SUPERSEDED_REQUEUES
+
+
+def superseded_retry_seconds(attempt):
+    """The backed-off wait before requeue attempt `attempt`, or None past the cap."""
+    if attempt >= MAX_SUPERSEDED_REQUEUES:
+        return None
+    return SUPERSEDED_RETRY_BASE_SECONDS * (2**attempt)
+
+
+def superseded_message(name, sha, reason, where=""):
+    """Word the superseded warning from the reason `superseded` actually proved."""
+    if reason == "unfetchable":
+        return (
+            "Superseded"
+            + where
+            + ": the new main head for "
+            + name
+            + " could not be fetched or compared after "
+            + sha[:12]
+        )
+    return "Superseded" + where + ": main changed " + name + " after " + sha[:12]
 
 
 def config_limits(path):
@@ -232,7 +273,26 @@ def write_output(name, value):
 def nothing_published(reason, retry_after):
     """The run stays green, so say this on the run page and ask the workflow for another run."""
     print("::warning title=Nothing published::" + reason)
-    write_output("retry_after", str(retry_after))
+    if retry_after is not None:
+        write_output("retry_after", str(retry_after))
+
+
+def superseded_stop(name, sha, reason, where=""):
+    """End a superseded run green: requeue with backoff, or stop at the cap.
+
+    Past the cap no retry is written, so the requeue job stays off and the
+    scheduled tick (every 30 minutes) is the next run.
+    """
+    attempt = superseded_attempt()
+    retry = superseded_retry_seconds(attempt)
+    message = superseded_message(name, sha, reason, where)
+    if retry is None:
+        nothing_published(
+            message + "; requeue cap reached, leaving the next run to the schedule", None
+        )
+        return
+    nothing_published(message + "; asking for a new run", retry)
+    write_output("retry_attempt", str(attempt + 1))
 
 
 def probe(target):
@@ -493,11 +553,9 @@ def main():
         ["git", "rev-parse", "HEAD"], text=True, timeout=GIT_TIMEOUT_SECONDS
     ).strip()
     head = current_main()
-    if superseded(sha, head, target):
-        nothing_published(
-            "Superseded: main changed " + name + " after " + sha[:12] + "; asking for a new run",
-            SUPERSEDED_RETRY_SECONDS,
-        )
+    reason = superseded(sha, head, target)
+    if reason:
+        superseded_stop(name, sha, reason)
         return
     if guard_tripped(name):
         raise SystemExit(name + " was stopped by the budget guard; re-arm by hand before deploying")
@@ -536,11 +594,9 @@ def main():
     # healthy.  This covers the canary too: an expired or revoked bearer has to stop the
     # deploy here, not fail the run after new code is already live.
     verify_live(target)
-    if superseded(sha, current_main(), target):
-        nothing_published(
-            "Superseded before upload: main changed " + name + "; asking for a new run",
-            SUPERSEDED_RETRY_SECONDS,
-        )
+    reason = superseded(sha, current_main(), target)
+    if reason:
+        superseded_stop(name, sha, reason, where=" before upload")
         return
     if guard_tripped(name):
         raise SystemExit(name + " was stopped by the budget guard; re-arm by hand before deploying")
