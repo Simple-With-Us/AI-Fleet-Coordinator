@@ -826,8 +826,9 @@ class ControlledUpgrade:
                     with contextlib.suppress(UpgradeRefused, OSError):
                         self._open_front()
                 if time.monotonic() >= reload_at:
-                    if self.host.systemctl("reload", self.router)[0]:
-                        reload_failed = ";  a reload, which reads the settings again, failed"
+                    # Only the latest reload counts:  one that works later did read the settings again.
+                    failed = self.host.systemctl("reload", self.router)[0]
+                    reload_failed = ";  a reload, which reads the settings again, failed" if failed else ""
                     reload_at = time.monotonic() + RESTORE_RELOAD_SECONDS
             except (OSError, ValueError, UpgradeRefused, http.client.HTTPException):
                 pass

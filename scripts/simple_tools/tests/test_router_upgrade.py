@@ -1230,6 +1230,18 @@ class RestoreOld(unittest.TestCase):
         self.assertEqual(seen, [False])
         self.assertTrue(other.exists(), "only the router's folder is forgotten")
 
+    def test_a_later_reload_that_works_is_not_reported_as_failed(self):
+        self.failing = {("reload", self.ROUTER)}
+
+        def fails_once(_port):
+            if ("reload", self.ROUTER) in self.events:
+                self.failing = set()
+            raise self.unhealthy()
+
+        words = self.stays_unhealthy(fails_once)
+        self.assertGreater(self.events.count(("reload", self.ROUTER)), 1)
+        self.assertNotIn("a reload, which reads", words)
+
     def test_a_reload_that_fails_is_said(self):
         upgrade = self.recovered_after_a_failed_readiness()
         self.failing = {("reload", self.ROUTER)}
