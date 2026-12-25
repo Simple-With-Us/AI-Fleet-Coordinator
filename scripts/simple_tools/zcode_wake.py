@@ -20,8 +20,12 @@ are compared with the requested session and the workspace root the deployment na
 a derived view and never authorizes a delivery.  A session the index does not know refuses
 (`session-not-found`);  one whose reported directory is gone refuses (`session-cwd-gone`);
 one marked `running` in the index is `busy` and retried;  a sub-agent child in the CLI store
-(`task_type = 'subagent_child'`) is refused (`session-subagent`).  A timeout is `unknown`,
-because the turn may have run and nobody can tell.
+(`task_type = 'subagent_child'`) is refused (`session-subagent`).  A child stopped at the time
+limit is never retried:  once it is stopped, the session's store is read (`_timeout_delivery`),
+and the prompt there as a user turn books it `sent` (unconfirmed) with the turn's stored status
+in the note, while no such evidence leaves it `unknown` (`resume-timeout`), because nobody can
+tell (AFC-1099:  on December 24, 2026, 24 of 33 server timeouts were real turns the stop cut,
+and 9 were turns that had completed while the child waited on a background job).
 
 What a child's exit means.  A resume into a chat starts the chat's next turn in a headless child
 of its own session (the 3.19.0 runtime, read December 22, 2026):  the child writes the wake into
@@ -648,9 +652,72 @@ def _prompt_evidence(
     prompt: str,
     identities: tuple[str, ...] = (),
 ) -> bool | None:
-    """Is this exact prompt in the session's own transcript as a user turn?  `True` or `None`.
+    """`True` when `_prompt_message_id` finds this exact prompt as a user turn, else `None`."""
+    return True if _prompt_message_id(env, session_id, prompt, identities) else None
 
-    `True` only on exact structured identity:  a `part` row of this session whose data is a
+
+#: The turn statuses a timed-out wake's note may name (ZCode 4.2.1 `turn_usage.status`).
+TURN_STATUSES = frozenset({"completed", "cancelled", "error", "running"})
+
+
+def _turn_status(env: Mapping[str, str], session_id: str, message_id: str) -> str:
+    """The status ZCode stored for the turn that ran this user message, or "" when it cannot say.
+
+    Read only:  `turn_usage.user_message_id` names the user message a turn ran (ZCode 4.2.1,
+    read December 24, 2026).  Only a known status word comes back, never any other field."""
+    try:
+        conn = sqlite3.connect(
+            "file:" + urllib.parse.quote(str(cli_db_path(env))) + "?mode=ro", uri=True, timeout=2.0
+        )
+    except (OSError, sqlite3.Error):
+        return ""
+    try:
+        row = conn.execute(
+            "SELECT status FROM turn_usage WHERE session_id = ? AND user_message_id = ? "
+            "ORDER BY started_at DESC LIMIT 1",
+            (session_id, message_id),
+        ).fetchone()
+    except sqlite3.Error:
+        return ""
+    finally:
+        conn.close()
+    status = row[0] if row else ""
+    return status if isinstance(status, str) and status in TURN_STATUSES else ""
+
+
+def _timeout_delivery(
+    env: Mapping[str, str], session_id: str, prompt: str, identities: tuple[str, ...] = ()
+) -> WR.Delivery:
+    """What a child stopped at the time limit did, from the session's own store (AFC-1099).
+
+    The prompt in the session as a user turn is the same transport evidence a failed exit is
+    booked on:  `sent`, never confirmed and never repeated, with the turn's own stored status in
+    the note (`completed`:  the turn finished and the child outlived it, for example waiting on a
+    background job;  `cancelled`:  the stop cut the turn).  Without that evidence nobody can
+    tell, so the wake stays `unknown` (`resume-timeout`), as before.  Neither answer is ever
+    retried."""
+    message_id = _prompt_message_id(env, session_id, prompt, identities)
+    if not message_id:
+        return WR.Delivery("unknown", "resume", code="resume-timeout")
+    status = _turn_status(env, session_id, message_id)
+    return WR.Delivery(
+        "sent",
+        "resume",
+        ack="unknown",
+        note="zcode-prompt-persisted:resume-timeout" + (":turn-" + status if status else ""),
+    )
+
+
+def _prompt_message_id(
+    env: Mapping[str, str],
+    session_id: str,
+    prompt: str,
+    identities: tuple[str, ...] = (),
+) -> str | None:
+    """Is this exact prompt in the session's own transcript as a user turn?  Its message id, or
+    `None`.
+
+    An id only on exact structured identity:  a `part` row of this session whose data is a
     text part whose text is this whole prompt (so every wake id and the turn id it carries),
     and whose message row, in the same session, has the role `user`.  An assistant message that
     merely quotes a wake id, a prefix, or a part of another prompt is not a match.  It is
@@ -718,7 +785,9 @@ def _prompt_evidence(
             except (TypeError, ValueError):
                 continue
             if isinstance(meta, dict) and meta.get("role") == "user":
-                return True
+                # The id of that user message.  A match is evidence whatever shape its id has,
+                # so an id that is not a plain string still answers (and names no turn).
+                return message_id if isinstance(message_id, str) and message_id else "?"
         return None
     finally:
         conn.close()
@@ -1038,12 +1107,13 @@ def _deliver_prompt(
             # One sentinel byte records that the rolling tail was truncated. The
             # classifier still scans at most OUTPUT_SCAN_CAP characters.
             tail, reader = _read_tail(getattr(child, "stdout", None), OUTPUT_SCAN_CAP + 1)
+            timed_out = False
             try:
                 child.wait(timeout=timeout_seconds)
             except subprocess.TimeoutExpired:
-                # The turn may have run:  nobody can tell, so it is not delivered and it is not
-                # retried either.
-                return WR.Delivery("unknown", "resume", code="resume-timeout")
+                # The turn may have run, and it is never retried.  What it did is read from
+                # the session's own store once the child is stopped (`_timeout_delivery`).
+                timed_out = True
             except Exception as exc:  # noqa: BLE001 - the child started, so its outcome is unknown
                 return WR.Delivery("unknown", "resume", code="resume-error-%s" % type(exc).__name__)
             else:
@@ -1057,6 +1127,9 @@ def _deliver_prompt(
                 _terminate(child, timeout_seconds)
                 _unregister(child)
                 reader.join(timeout=OUTPUT_JOIN_SECONDS)
+            if timed_out:
+                # Read after the stop, so a turn the stop cancelled is stored as cancelled.
+                return _timeout_delivery(env, session_id, prompt, evidence_ids)
             output = bytes(tail)
             returncode = getattr(child, "returncode", 0)
             failure = _failure_signature(output, include_cli_errors=returncode != 0)

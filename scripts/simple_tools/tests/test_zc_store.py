@@ -201,4 +201,88 @@ class ConfiguredIndexTransport(Base):
                 self.assertNotEqual(refused.delivery.outcome, "sent")
                 self.cfg["tasks_index"] = str(other)
 
+
+class Timeout(Base):
+    """A child stopped at the time limit is booked from the session's store (AFC-1099)."""
+
+    H, R = WR.Wake("w-aaaaaaaa", message_id=5), WR.Wake("w-bbbbbbbb", message_id=6)
+
+    def setUp(self):
+        super().setUp()
+        c = sqlite3.connect(self.db)
+        c.execute("CREATE TABLE turn_usage (id TEXT, session_id TEXT, user_message_id TEXT,"
+                  " status TEXT, started_at INTEGER)")
+        c.commit(); c.close()
+
+    def runner(self, persist=True, status=None, mid="m1"):
+        def run(argv, **kw):
+            if persist:
+                self.put(argv[argv.index("-p") + 1], mid=mid)
+            if status is not None:
+                c = sqlite3.connect(self.db)
+                c.execute("INSERT INTO turn_usage VALUES (?,?,?,?,?)", ("t1", SID, mid, status, 1))
+                c.commit(); c.close()
+            return FakeChild(argv, 0, b"", True)
+        return run
+
+    def single(self, **k):
+        with patch.object(ZC.WR.registry_api, "call", side_effect=self._registry([_holding_row(SID)])):
+            return ZC.deliver_local(self.env, self.cfg, SID, self.H, None, runner=self.runner(**k))
+
+    def test_no_evidence_stays_unknown(self):
+        d = self.single(persist=False)
+        self.assertEqual((d.outcome, d.code), ("unknown", "resume-timeout"))
+
+    def test_turn_cut_at_the_limit_is_sent_with_its_status(self):
+        d = self.single(status="cancelled")
+        self.assertEqual((d.outcome, d.ack, d.code), ("sent", "unknown", ""))
+        self.assertEqual(d.note, "zcode-prompt-persisted:resume-timeout:turn-cancelled")
+
+    def test_turn_that_completed_before_the_stop_says_so(self):
+        d = self.single(status="completed")
+        self.assertEqual(d.outcome, "sent")
+        self.assertEqual(d.note, "zcode-prompt-persisted:resume-timeout:turn-completed")
+
+    def test_prompt_without_a_turn_row_or_with_an_unknown_status(self):
+        self.assertEqual(self.single().note, "zcode-prompt-persisted:resume-timeout")
+        c = sqlite3.connect(self.db); c.execute("DELETE FROM part"); c.execute("DELETE FROM message")
+        c.commit(); c.close()
+        self.assertEqual(self.single(status="secret-ish value").note,
+                         "zcode-prompt-persisted:resume-timeout")
+
+    def test_store_without_turn_usage_still_books_the_prompt(self):
+        c = sqlite3.connect(self.db); c.execute("DROP TABLE turn_usage"); c.commit(); c.close()
+        d = self.single()
+        self.assertEqual((d.outcome, d.note), ("sent", "zcode-prompt-persisted:resume-timeout"))
+
+    def test_another_sessions_turn_row_is_not_read(self):
+        def run(argv, **kw):
+            self.put(argv[argv.index("-p") + 1])
+            c = sqlite3.connect(self.db)
+            c.execute("INSERT INTO turn_usage VALUES ('t9','sess_other','m1','completed',1)")
+            c.commit(); c.close()
+            return FakeChild(argv, 0, b"", True)
+        with patch.object(ZC.WR.registry_api, "call", side_effect=self._registry([_holding_row(SID)])):
+            d = ZC.deliver_local(self.env, self.cfg, SID, self.H, None, runner=run)
+        self.assertEqual(d.note, "zcode-prompt-persisted:resume-timeout")
+
+    def test_a_turn_closes_its_riders_unconfirmed_never_delivered(self):
+        t = ZC.deliver_turn_local(self.env, self.cfg, self.tgt, self.H, (self.R,), TID,
+                                  runner=self.runner(status="cancelled"))
+        self.assertEqual(t.delivery.outcome, "sent")
+        self.assertEqual(t.confirmed, ())
+        c = sqlite3.connect(self.db)
+        for table in ("part", "message", "turn_usage"):
+            c.execute("DELETE FROM " + table)
+        c.commit(); c.close()
+        t = ZC.deliver_turn_local(self.env, self.cfg, self.tgt, self.H, (self.R,), TID,
+                                  runner=self.runner(persist=False))
+        self.assertEqual(t.delivery.outcome, "unknown"); self.assertTrue(t.unreadable)
+
+    def test_evidence_helper_keeps_its_true_or_none_answer(self):
+        self.put("[ZC wake] w-cccccccc")
+        self.assertIs(ZC._prompt_evidence(self.env, SID, "[ZC wake] w-cccccccc"), True)
+        self.assertEqual(ZC._prompt_message_id(self.env, SID, "[ZC wake] w-cccccccc"), "m1")
+        self.assertIsNone(ZC._prompt_message_id(self.env, SID, "[ZC wake] w-dddddddd"))
+
 if __name__ == "__main__": unittest.main()
