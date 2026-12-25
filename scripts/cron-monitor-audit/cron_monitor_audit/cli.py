@@ -7,6 +7,7 @@ import os
 import sys
 from pathlib import Path
 
+from cron_monitor_audit import stuck
 from cron_monitor_audit.classify import build_catalog, classify_monitor, explainable
 from cron_monitor_audit.errors import AuditError, SentryForbidden, load_bounded_json
 from cron_monitor_audit.report import build_report, render_json, render_markdown, summary_line
@@ -82,7 +83,9 @@ def main(argv: list[str] | None = None) -> int:
             search = search_code(pending, apps[0].owner, token, base=args.github_base_url)
         catalog = build_catalog(repos, identities, search)
         findings = [classify_monitor(monitor, catalog) for monitor in monitors]
-        report = build_report(args.org, monitors, findings, catalog)
+        # Where `stuck.py --post` runs (the server), its record dates muted monitors, which open no incident.
+        first_seen = stuck.load_state(Path.home() / stuck.STATE_RELATIVE).get("first_seen")
+        report = build_report(args.org, monitors, findings, catalog, first_seen=first_seen)
         markdown = render_markdown(report)
         payload = render_json(report)
         if args.json_path:

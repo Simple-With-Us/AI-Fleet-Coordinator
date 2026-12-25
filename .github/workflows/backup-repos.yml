@@ -5,8 +5,10 @@ name: Backup fleet GitHub repositories
 # repository source must never be uploaded here, so the job runs on its own github.token and
 # scripts/backup_repos.py archives a repository only when GitHub answers that it is public (AFC-1102).
 # Do not add a wider token (the old GH_BACKUP_TOKEN note did):  it would publish private source.
-# Private repositories are NOT covered here.  Their second copy is the Mac Drive job com.jay.fleet-gdrive-backup
-# (scripts/backup-fleet-to-gdrive.py), whose source ZIPs were paused on Dec 14, 2026 with owner approval.
+# Private repositories are NOT covered here, and as of Dec 24, 2026 they have no current backup copy from either
+# route:  the source ZIPs of the Mac Drive job com.jay.fleet-gdrive-backup (scripts/backup-fleet-to-gdrive.py)
+# were paused on Dec 14 with owner approval.  Local clones are redundancy, not a backup.
+# Both routes archive source snapshots without .git history, not full-history restores.
 
 on:
   schedule:
@@ -37,8 +39,8 @@ jobs:
           PY
 
           mkdir -p backups
-          # Full-history clones of public repositories only (AFC-1102).  Full history keeps the backup a
-          # restore, not a tip snapshot.
+          # Public repositories only (AFC-1102).  Each zip is a source snapshot:  scripts/backup_repos.py leaves
+          # .git out, so these are not full-history restores.
           #
           # AFC-682:  one failed target must not discard the archives that
           # succeeded.  The script records failures, keeps the partial set,

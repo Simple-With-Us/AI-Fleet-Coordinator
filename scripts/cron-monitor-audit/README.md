@@ -26,7 +26,7 @@ python3 -m unittest discover -s tests -t . -v
 
 ## Failing Longer Than A Day
 
-A Sentry alert rule fires on a new or returning failure, so a monitor that stays broken is mentioned once.  The audit report lists every enabled monitor that has been failing for more than a day, muted ones included.  `cron_monitor_audit/stuck.py` says the same thing by itself:
+A Sentry alert rule fires on a new or returning failure, so a monitor that stays broken is mentioned once.  The audit report lists the enabled monitors that have been failing for more than a day.  A muted monitor opens no Sentry incident, so one that is still checking in is dated from when `--post` first saw it:  it appears on the server after a day, and not in a run elsewhere.  `cron_monitor_audit/stuck.py` says the same thing by itself:
 
 ```bash
 python3 cron_monitor_audit/stuck.py          # print

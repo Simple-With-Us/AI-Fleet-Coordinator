@@ -21,6 +21,7 @@ def build_report(
     findings: list[Finding],
     catalog: Catalog,
     now: datetime | None = None,
+    first_seen: dict[str, str] | None = None,
 ) -> dict:
     rows = [_row(monitor, finding) for monitor, finding in zip(monitors, findings, strict=True)]
     rows.sort(key=lambda row: (row["slug"], row["project"]))
@@ -42,7 +43,7 @@ def build_report(
                 "since": s.since.isoformat(),
                 "muted": s.muted,
             }
-            for s in stuck.stuck_monitors(monitors, now or datetime.now(UTC))
+            for s in stuck.stuck_monitors(monitors, now or datetime.now(UTC), first_seen)
         ],
         "code_search": catalog.code_search.state,
         "code_search_detail": catalog.code_search.detail,

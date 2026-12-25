@@ -112,5 +112,17 @@ class PostTests(unittest.TestCase):
         self.assertEqual(self.run_at(1, broken), "posted")
 
 
+class DropInTests(unittest.TestCase):
+    def test_the_unit_names_a_tracked_file_and_needs_no_variable(self):
+        repo = Path(__file__).resolve().parents[3]
+        text = (repo / "scripts/systemd/fleet-tools-doctor.service.d/cron-monitors.conf").read_text(
+            encoding="utf-8"
+        )
+        command = next(line for line in text.splitlines() if line.startswith("ExecStartPost="))
+        self.assertNotIn("$", command)
+        script = command.split("/fleet-cli/repo/", 1)[1].split()[0]
+        self.assertTrue((repo / script).is_file(), script)
+
+
 if __name__ == "__main__":
     unittest.main()

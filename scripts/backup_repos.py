@@ -162,6 +162,8 @@ def run_backup(repo_list_path, outdir, date_str):
     outdir.mkdir(parents=True, exist_ok=True)
     succeeded, failed, skipped = [], [], []
     timeout = int(os.environ.get("BACKUP_REPOS_CLONE_TIMEOUT", "300"))
+    # One metadata call, not a full-history clone:  a hung one must not hold the batch for minutes.
+    visibility_timeout = int(os.environ.get("BACKUP_REPOS_VISIBILITY_TIMEOUT", "30"))
     for repo in repos:
         print("=" * 40)
         # A repo name becomes a filesystem path and an rmtree target:  only
@@ -179,7 +181,7 @@ def run_backup(repo_list_path, outdir, date_str):
             print(f"::notice::not archived: Simple-With-Us/{repo}: {SKIPPED_REPOS[repo]}")
             skipped.append(repo)
             continue
-        if not is_public(repo, timeout):
+        if not is_public(repo, visibility_timeout):
             print(
                 f"::error::refused to archive Simple-With-Us/{repo}: GitHub did not answer that it is public"
             )

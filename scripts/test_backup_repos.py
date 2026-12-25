@@ -71,8 +71,10 @@ root = Path(dest)
 
 
 VISIBILITY_STUB = """\
-import sys
+import sys, time
 repo = sys.argv[1]
+if repo.endswith("-hung"):
+    time.sleep(30)
 if repo.endswith("-unanswered"):
     sys.exit(1)
 print("PRIVATE" if repo.endswith("-private") else "PUBLIC")
@@ -158,6 +160,14 @@ class BackupReposTest(unittest.TestCase):
                 self.assertFalse((self.outdir / repo).exists())
                 self.assertFalse((self.outdir / f"{repo}-backup-2026-11-10.zip").exists())
                 self.assertIn("PARTIAL", (self.outdir / "BACKUP-SUMMARY.txt").read_text())
+
+    def test_hung_visibility_answer_uses_its_own_short_timeout(self):
+        proc = self.run_script(
+            ["Vault-hung", "Alpha"], extra_env={"BACKUP_REPOS_VISIBILITY_TIMEOUT": "1"}
+        )
+        self.assertEqual(proc.returncode, 1, proc.stderr + proc.stdout)
+        self.assertIn("::error::refused to archive Simple-With-Us/Vault-hung", proc.stdout)
+        self.assertTrue((self.outdir / "Alpha-backup-2026-11-10.zip").exists())
 
     def test_listed_skips_are_named_with_a_reason_and_are_not_failures(self):
         proc = self.run_script(["Alpha", "Fleet-OPS", "fleetlink-legacy"])
