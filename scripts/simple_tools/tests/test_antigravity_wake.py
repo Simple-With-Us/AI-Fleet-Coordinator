@@ -11,6 +11,7 @@ import fcntl
 import json
 import os
 import shutil
+import socket
 import sqlite3
 import stat
 import subprocess
@@ -1542,6 +1543,7 @@ class TestAntigravityHubAgentApi(BaseTest):
         for store in (self.cli, self.app):
             (store / "conversations").mkdir(parents=True)
             (store / "annotations").mkdir()
+            store.chmod(0o700)  # the hub is trusted only from a folder no one else can write
             self.db_path = store / "conversation_summaries.db"
             self._init_db()
         self.env = {
@@ -1892,6 +1894,71 @@ class TestHubProbeUnderTheUpgradeCanary(unittest.TestCase):
             [sys.executable, "-I", "-c", code, scripts], capture_output=True, text=True, timeout=60
         )
         self.assertEqual((done.returncode, done.stdout.strip()), (0, "False"), done.stderr[-600:])
+
+
+class TestAppOnlyPickUnderTheUpgradeCanary(BaseTest):
+    """The real chat filter over an app-only store with a listening hub, as the upgrade canary and the
+    running router each see it (AFC-1107)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        del self.env["AG_WAKE_STORE"]
+        self.app = self.root / ".gemini" / AGW.APP_PRODUCT
+        for folder in (self.app, self.app / "conversations", self.app / "bin", self.app / "daemon"):
+            folder.mkdir(parents=True, exist_ok=True)
+            folder.chmod(0o700)  # the hub is trusted only from private folders
+        self.db_path = self.app / "conversation_summaries.db"
+        self._init_db()
+        self._insert(SID_VALID)
+        (self.app / "conversations" / (SID_VALID + ".db")).write_bytes(b"x")
+        binary = self.app / "bin" / "agentapi"
+        binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        binary.chmod(0o755)
+        self.listener = socket.socket()
+        self.addCleanup(self.listener.close)
+        self.listener.bind(("127.0.0.1", 0))
+        self.listener.listen()
+        daemon = self.app / "daemon" / "ls_1.json"
+        daemon.write_text(
+            json.dumps({"pid": os.getpid(), "httpPort": self.listener.getsockname()[1], "csrfToken": "fixture"}),
+            encoding="utf-8",
+        )
+        daemon.chmod(0o600)
+        self.target = WR.Target(session_id=SID_VALID, letter="AA", host="server", generation=1)
+        if not any(os.path.isfile(path) for path in ("/usr/bin/lsof", "/usr/sbin/lsof", "/bin/lsof")):
+            self.skipTest("lsof proves which process owns the hub's port, and this host has none")
+
+    def excluded(self) -> set[str]:
+        return AGW.exclude_non_interactive(self.env, "server")([self.target], "server")
+
+    def test_a_normal_pick_keeps_the_app_chat_and_a_dead_listener_drops_it(self) -> None:
+        self.assertEqual(self.excluded(), set())
+        self.listener.close()
+        self.assertEqual(self.excluded(), {SID_VALID})
+
+    def test_the_canarys_guard_drops_the_app_chat_without_starting_anything(self) -> None:
+        from simple_tools.router_upgrade import READONLY_BOOTSTRAP
+
+        code = (
+            "import sys\nstarted = []\n"
+            "sys.addaudithook(lambda event, args: started.append(event) if event == 'subprocess.Popen' else None)\n"
+            + READONLY_BOOTSTRAP
+            + "\nimport json\nsys.path.insert(0, sys.argv[1])\n"
+            "from simple_tools import antigravity_wake as agw\n"
+            "from simple_tools import wake_router as router\n"
+            "target = router.Target(session_id=sys.argv[3], letter='AA', host='server', generation=1)\n"
+            "found = agw.exclude_non_interactive(json.loads(sys.argv[2]), 'server')([target], 'server')\n"
+            "print(json.dumps([sorted(found), started]))\n"
+        )
+        scripts = str(Path(AGW.__file__).resolve().parents[1])
+        done = subprocess.run(
+            [sys.executable, "-I", "-c", code, scripts, json.dumps(self.env), SID_VALID],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(done.returncode, 0, done.stderr[-600:])
+        self.assertEqual(json.loads(done.stdout), [[SID_VALID], []])
 
 
 if __name__ == "__main__":
