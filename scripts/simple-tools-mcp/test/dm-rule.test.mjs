@@ -101,6 +101,7 @@ test("(f4) a seat's ping to Jay is refused and points at its chat thread with hi
   const error = errorOf(await tools.call("zulip_dm_send", { user_ids: [jay.user_id], text: "AFC-1 needs you" }), "dm_not_allowed");
   assert.match(error.message, /chat thread with him/);
   assert.match(error.message, /#Pending-for-Jay channel/);
+  assert.match(error.message, /only the message id, with no quoted text/);
   assert.doesNotMatch(error.message, /Side-Chats/, "the Side-Chats topic of that name is closed");
   assert.deepEqual(directMessages(fake), []);
 });

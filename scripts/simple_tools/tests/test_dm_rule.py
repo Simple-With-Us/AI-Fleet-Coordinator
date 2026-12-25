@@ -5,7 +5,7 @@ Covers the plan's five cases:
   (f)   an ambiguous wake opens exactly one clarifying DM;  a clean wake opens none
   (f2)  a seat-initiated DM is refused and audited
   (f3)  a seat-to-seat message lands in Side-Chats and no DM is created
-  (f4)  a seat's ping to Jay goes to Pending-for-Jay in Side-Chats, and no DM is created
+  (f4)  a seat's ping to Jay is refused and points at its chat thread with him
   (f5)  an unanswered clarifying DM drops the wake, logs it, and a late reply does not revive it
 
 The rule is one module (dm_policy.py) so the stdio tools, the CLI and the hosted Worker all enforce
@@ -100,7 +100,11 @@ class SeatDmRefusedTests(unittest.TestCase):
         with self.assertRaises(DMP.DmRefused) as caught:
             DMP.check_new_dm({}, identity="CODEX", recipients=[human(12)], owner_user_id=12)
         self.assertEqual(caught.exception.reason, "owner")
-        self.assertIn(DMP.PENDING_FOR_JAY_TOPIC, str(caught.exception))
+        said = str(caught.exception)
+        self.assertIn("chat thread with him", said)
+        self.assertIn("#Pending-for-Jay channel", said)
+        self.assertIn("only the message id, with no quoted text", said)
+        self.assertNotIn(DMP.SIDE_CHATS_NAME, said, "the Side-Chats topic of that name is closed")
 
     def test_the_refusal_is_audited_with_ids_and_no_body(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -204,16 +208,6 @@ class SideChatsTests(unittest.TestCase):
         # The topic names only the participants:  nobody else is in it.
         for name in ("MM", "Jay", "ECHO"):
             self.assertNotIn(name, post["topic"])
-
-    def test_a_seat_ping_to_jay_goes_to_pending_for_jay_in_side_chats(self) -> None:
-        client = FakeZulip()
-        DMP.side_chats_post(client, topic=DMP.pending_for_jay_topic(),
-                            content="[CLAUDE] AFC-1 needs Jay")
-        post = client.posts[0]
-        self.assertEqual(post["type"], "stream")
-        self.assertEqual(post["to"], str(DMP.SIDE_CHATS_STREAM_ID))
-        self.assertEqual(post["topic"], DMP.PENDING_FOR_JAY_TOPIC)
-        self.assertEqual(len(client.posts), 1, "no DM was created alongside the post")
 
     def test_the_topic_is_built_from_seat_tags_only(self) -> None:
         self.assertEqual(DMP.side_chats_topic(["coDEX", "CLAUDE", "CODEX"]), "CLAUDE <-> CODEX")

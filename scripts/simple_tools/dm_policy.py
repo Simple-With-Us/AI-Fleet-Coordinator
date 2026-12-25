@@ -44,7 +44,6 @@ from . import zulip as Z
 # code keys on the id and never on the name.
 SIDE_CHATS_STREAM_ID = 646987
 SIDE_CHATS_NAME = "Side-Chats"
-PENDING_FOR_JAY_TOPIC = "Pending-for-Jay"
 
 OPERATOR_SEAT = Z.OPERATOR_SEAT
 
@@ -55,8 +54,9 @@ DEFAULT_TIMEOUT_MINUTES = 30.0  # Jay confirmed 30 minutes, Oct 22 2026 (Q11)
 OFF = frozenset({"off", "0", "false", "no", "none", "disabled"})
 
 GUIDANCE_OWNER = (
-    "Tell Jay in your chat thread with him, not in a new direct message.  A session he has no chat thread with "
-    "updates its own post in the #Pending-for-Jay channel."
+    "Tell Jay in your chat thread with him, not in a new direct message.  A session he has no chat "
+    "thread with updates its own post in the #Pending-for-Jay channel.  Anything private there is "
+    "only the message id, with no quoted text."
 )
 GUIDANCE_SEAT = (
     "Seat-to-seat work happens in a #%s topic (stream %d):  one topic per discussion, mentioning only "
@@ -233,11 +233,6 @@ def side_chats_topic(participants: Sequence[str]) -> str:
     if not names:
         return SIDE_CHATS_NAME
     return " <-> ".join(names)
-
-
-def pending_for_jay_topic() -> str:
-    """The one Pending-for-Jay topic in Side-Chats;  a seat's ping to Jay is one updated post here."""
-    return PENDING_FOR_JAY_TOPIC
 
 
 def side_chats_post(

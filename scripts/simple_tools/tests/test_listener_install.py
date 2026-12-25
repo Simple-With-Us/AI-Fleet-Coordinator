@@ -419,14 +419,14 @@ class TestWakeTests(ListenerHarness):
             seat="CLAUDE",
             wake_id=body["wake_id"],
             trigger_ids=[0],
-            row={"id": 0, "type": "stream", "channel": "sandbox", "topic": "t"},
+            row={"id": 0, "type": "stream", "channel": "Work-In-Progress", "topic": "t"},
             bot_user_id=None,
             realm="https://zulip.example",
             now=0,
         )
         self.assertEqual(set(body) - {"test", "letter"}, set(real), "a real wake's fields")
         self.assertEqual(body["contract"], A.ROUTINE_CONTRACT)
-        self.assertEqual((body["seat"], body["channel"]), ("CLAUDE", "sandbox"))
+        self.assertEqual((body["seat"], body["channel"]), ("CLAUDE", "Work-In-Progress"))
         self.assertEqual(body["topic"], "AFC listener test-wake")
         self.assertEqual(seen.body, A.routine_bytes(body), "serialized as the daemon does")
         self.assertEqual(seen.header("Idempotency-Key"), body["wake_id"])
