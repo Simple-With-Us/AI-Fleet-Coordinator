@@ -19,6 +19,8 @@ EXPECTED_TABLES = {
     "heartbeats",
     "trust_chains",
     "audit",
+    "pairing_invites",
+    "device_read_bindings",
 }
 
 
