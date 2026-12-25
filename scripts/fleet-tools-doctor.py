@@ -93,6 +93,7 @@ import contextlib
 import errno
 import fcntl
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -4895,6 +4896,14 @@ HELD_MAX_AGE_S = 24 * 3600
 WAKE_LOG_BLOCK = 1024 * 1024
 # A guard against a runaway file only:  far more than any seat writes in a day.
 WAKE_LOG_MAX = 256 * 1024 * 1024
+# AFC-1115.  The router's installed release (`current`, a link to releases/<sha>) and its unit,
+# whose ExecStart runs that release, both under HOME.  A release that went live inside the window
+# starts the window, so a failure its release fixed stops naming the seat at the next run instead
+# of a day later.  The link changes only when a release is promoted or rolled back, never on a
+# restart, so a restart of the same release keeps the whole window.
+WAKE_RELEASE_LINK = ".local/share/afc-wake-router/current"
+WAKE_ROUTER_UNIT = ".config/systemd/user/afc-wake-router.service"
+WAKE_RELEASE_RE = re.compile(r"releases/([0-9a-f]{40})/scripts/simple-chat")
 
 
 def _wake_tools():
@@ -4907,6 +4916,33 @@ def _wake_tools():
     except Exception:  # noqa: BLE001
         return None
     return wake_service, wake_router
+
+
+def wake_release_since(home: Path) -> float | None:
+    """When the wake router's running release went live (AFC-1115), or None when that cannot be
+    told.
+
+    It is the earlier of when `current` was last pointed at its release (the link's own time) and
+    when that release's folder was made, and only while the installed unit runs that same release:
+    a link and a unit that disagree, or either unreadable, is no answer, and the doctor keeps its
+    whole window.  A restart touches neither time.  Pointing `current` at the same release again,
+    as a failed upgrade's rollback does, moves the link's time but not the folder's, so it does not
+    restart the count either."""
+    link = home / WAKE_RELEASE_LINK
+    try:
+        target = os.readlink(link)
+        info = os.lstat(link)
+        unit = (home / WAKE_ROUTER_UNIT).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    match = re.fullmatch(r"releases/([0-9a-f]{40})", target)
+    if match is None or set(WAKE_RELEASE_RE.findall(unit)) != {match.group(1)}:
+        return None
+    try:
+        made = os.lstat(link.parent / target).st_mtime
+    except OSError:
+        return None
+    return float(min(info.st_mtime, made))
 
 
 def recent_receipts(log: Path, since: float) -> list[dict]:
@@ -4968,12 +5004,18 @@ def check_wake_router(
         return
     wake_service, wake_router = tools
     env = dict(os.environ if env is None else env)
+    # Dead wakes count from the later of a day ago and when the running release went live
+    # (AFC-1115):  a release that fixed a seat's last mile clears its row at the next run.
+    since, span = now - WAKE_WINDOW_S, "in the last day"
+    live = wake_release_since(HOME)
+    if live is not None and since < live <= now:
+        since, span = live, "since the running wake router release went live"
     for seat in sorted(wake_service.BUILDERS):
         try:
             state = Path(wake_service.seat_state(seat, env))
         except Exception:  # noqa: BLE001, S112  (a seat this host cannot place has no queue here)
             continue
-        receipts = recent_receipts(state / "wakes.jsonl", now - WAKE_WINDOW_S)
+        receipts = recent_receipts(state / "wakes.jsonl", since)
         dead = sum(1 for r in receipts if r.get("status") == "dead")
         # A wake handed over without proof keeps status "delivered" with `delivered: null`.
         delivered = sum(
@@ -4981,9 +5023,9 @@ def check_wake_router(
         )
         if dead >= WAKE_DEAD_MIN:
             words = (
-                "has had repeated failed wake deliveries in the last day"
+                f"has had repeated failed wake deliveries {span}"
                 if delivered
-                else "has had repeated failed wake deliveries and none delivered in the last day"
+                else f"has had repeated failed wake deliveries and none delivered {span}"
             )
             check = f"{WAKES_PREFIX}{seat}:failing"
             report.add(
@@ -5042,6 +5084,7 @@ def post_notices(
         r["check"]: r for r in report.rows if r["check"] in report.notices and r["status"] == "WARN"
     }
     new = sorted(set(current) - told)
+    lines = notice_lines(new, current)
 
     def keep(names: set[str]) -> None:
         try:
@@ -5055,8 +5098,7 @@ def post_notices(
         return False
     body = (
         f"fleet-tools-doctor on {os.uname().nodename}:  {len(new)} new notice{'s' if len(new) != 1 else ''}"
-        " (told once;  nothing is failing yet).\n"
-        + "\n".join(f"- {name}: {current[name]['detail']}" for name in new)
+        " (told once;  nothing is failing yet).\n" + "\n".join(lines)
     )
     argv = [
         sys.executable,
@@ -5079,6 +5121,48 @@ def post_notices(
         return False
     keep((told & set(current)) | set(new))
     return True
+
+
+# AFC-1115.  The service sender refuses a whole post when any of it looks like a secret, or when
+# it is over 10,000 characters, and a refused post is never recorded as told, so one such line kept
+# every notice from ever being posted (the notice file was never written).  Each line is checked on
+# its own:  a line that looks like a secret keeps its fixed words and withholds the check's name,
+# and the list stops well short of the size limit.
+NOTICE_WITHHELD = "(a check whose name looks like a secret, withheld)"
+NOTICE_MAX_CHARS = 8000
+
+
+def _looks_secret(text: str) -> bool:
+    """Whether the outbound scanner the service sender runs would refuse this text.  A scanner that
+    cannot be loaded refuses everything, as the sender does."""
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "doctor_notice_scan", Path(__file__).with_name("simple_tools") / "secretscan.py"
+        )
+        scanner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(scanner)
+        return bool(scanner.scan(text, known=[]))
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def notice_lines(names: list[str], rows: Mapping[str, Mapping]) -> list[str]:
+    """One line per new notice for post_notices, each safe for the service sender on its own."""
+    lines: list[str] = []
+    used = 0
+    for index, name in enumerate(names):
+        detail = str(rows[name].get("detail") or "")
+        line = f"- {name}: {detail}"
+        if _looks_secret(line):
+            line = f"- {NOTICE_WITHHELD}: {detail}"
+            if _looks_secret(line):
+                line = f"- {NOTICE_WITHHELD}"
+        if used + len(line) + 1 > NOTICE_MAX_CHARS:
+            lines.append(f"- and {len(names) - index} more;  see the doctor's journal")
+            break
+        lines.append(line)
+        used += len(line) + 1
+    return lines
 
 
 UNKNOWN_STATE = HOME / ".local/state/fleet-tools-doctor-unknown.json"
