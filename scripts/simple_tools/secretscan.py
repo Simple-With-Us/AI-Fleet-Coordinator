@@ -188,12 +188,7 @@ def _camel_identifier(token: str) -> bool:
                 long_words += 1
         else:
             digit_segments += 1
-    return (
-        pos == len(token)
-        and words >= 2
-        and long_words >= 3
-        and digit_segments <= 2
-    )
+    return pos == len(token) and words >= 2 and long_words >= 3 and digit_segments <= 2
 
 
 # OPS-1151: obviously synthetic values are not credentials.  File-aware scans
