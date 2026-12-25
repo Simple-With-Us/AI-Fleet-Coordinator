@@ -88,6 +88,8 @@ HOST_CODES = frozenset(
 ROUTE_DESKTOP = "codex-desktop"
 ROUTE_DAEMON = "codex-daemon"
 ROUTE_CLOUD = "codex-cloud"
+#: The registry hosts of the cloud threads this last mile reaches, by `deliver_cloud`.
+CLOUD_HOSTS = frozenset({"cloud"})
 SESSION_RE = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 MAX_REQUEST_BYTES = 64 * 1024
 MAX_REQUEST_DEPTH = 16
@@ -550,6 +552,14 @@ def _cloud_child_env(env: Mapping[str, str]) -> dict[str, str]:
     return child
 
 
+def _cloud_says(raw: bytes) -> tuple[str, bool]:
+    """What one line of the cloud command's stderr names:  the code of a refusal made before
+    anything was sent, or "".  The text is matched here and never kept, and from the start of the
+    line only, because output may quote the wake's sender, channel or topic."""
+    refused = raw.startswith(b"Error: remote resume requires a thread UUID")
+    return ("bad-session-id" if refused else ""), False
+
+
 def deliver_cloud(
     env: Mapping[str, str],
     config: Mapping[str, Any],
@@ -558,9 +568,17 @@ def deliver_cloud(
     *,
     runner: Runner = subprocess.run,
 ) -> WR.Delivery:
-    """Send a metadata-only wake to an existing Codex Cloud thread via `codex exec resume --cloud`."""
+    """Send a metadata-only wake to an existing Codex Cloud thread via `codex exec resume --cloud`.
+
+    A wake whose routing metadata is not the router's is refused before anything runs, as the
+    other two Codex routes refuse it.  The child runs as Claude's cloud child does:  in the
+    router's own process group, with nothing on its stdin, its stdout never read, and its stderr
+    read one line at a time as a fixed code."""
     if not isinstance(target.session_id, str) or not SESSION_RE.fullmatch(target.session_id):
         return WR.Delivery("refused", ROUTE_CLOUD, code="bad-session-id")
+    routing = cleaned_routing_metadata(wake)
+    if routing is None:
+        return WR.Delivery("refused", ROUTE_CLOUD, code="invalid-routing-metadata")
     child_env = _cloud_child_env(env)
     binary = PLC.codex_binary(child_env)
     if not binary:
@@ -575,31 +593,38 @@ def deliver_cloud(
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             return WR.Delivery("busy", ROUTE_CLOUD, code="session-locked")
-        argv = [binary, "exec", "resume", "--cloud", target.session_id, wake_text(target, wake)]
+        text = wake_text(target, wake, routing=routing)
+        argv = [binary, "exec", "resume", "--cloud", target.session_id, text]
         timeout_seconds = int(config.get("resume_timeout_seconds") or 900)
+        try:
+            lines = WR.ChildStderr(WR.CHILD_LINE_CAP, _cloud_says)
+        except (OSError, RuntimeError) as exc:
+            # No pipe or no thread for it:  nothing has run, so this is safe to try again.
+            return WR.Delivery("failed", ROUTE_CLOUD, code=f"cloud-capture-{type(exc).__name__}")
         try:
             proc = runner(
                 argv,
                 env=child_env,
-                input=b"",
-                capture_output=True,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=lines.write_fd,
                 timeout=timeout_seconds,
                 check=False,
-                start_new_session=True,
             )
         except subprocess.TimeoutExpired:
             return WR.Delivery("unknown", ROUTE_CLOUD, code="cloud-timeout")
         except OSError as exc:
+            # It never started, so nothing was sent and this is safe to try again.
             return WR.Delivery("failed", ROUTE_CLOUD, code=f"cloud-{type(exc).__name__}")
         except Exception as exc:  # noqa: BLE001 - command may have sent
             return WR.Delivery("unknown", ROUTE_CLOUD, code=f"cloud-error-{type(exc).__name__}")
+        finally:
+            lines.finish(WR.CHILD_OUTPUT_WAIT_SECONDS)
         if proc.returncode == 0:
             return WR.Delivery("completed", ROUTE_CLOUD, ack="confirmed")
-        stderr = proc.stderr
-        if isinstance(stderr, bytes):
-            stderr = stderr.decode("utf-8", "replace")
-        if isinstance(stderr, str) and "remote resume requires a thread UUID" in stderr:
-            return WR.Delivery("refused", ROUTE_CLOUD, code="bad-session-id")
+        word, _ = lines.result()
+        if word:
+            return WR.Delivery("refused", ROUTE_CLOUD, code=word)
         # The command already ran, so the wake may have reached the cloud thread:  an
         # unexplained non-zero exit leaves the outcome unknown, not a refusal.
         return WR.Delivery("unknown", ROUTE_CLOUD, code=f"cloud-exit-{proc.returncode}")
@@ -621,7 +646,8 @@ def router_platform(
     exactly as the other Mac-hosted platforms do.  A chat on the router's own host is
     delivered from here, with the transport that host runs:  the Codex Desktop app on the
     Mac, and the app-server daemon on the server, whose live chats are the ones the
-    registry names `verified_host: server`.  Any other host is refused."""
+    registry names `verified_host: server`.  A cloud thread (CLOUD_HOSTS) goes through
+    `deliver_cloud`.  Any other host is refused."""
     here = dict(env)
     # Keep the final registry check on the router's live scoped settings.  The
     # native transport and Mac SSH route still receive only their base environment.
@@ -650,7 +676,7 @@ def router_platform(
             from . import claude_wake as CW
 
             return CW.deliver_remote(here, config, target, wake, platform=PLATFORM, runner=runner)
-        if target.host == "cloud":
+        if target.host in CLOUD_HOSTS:
             return deliver_cloud(here, config, target, wake, runner=runner)
         if target.host != local_host:
             return WR.Delivery("refused", code="unknown-host")
@@ -673,6 +699,7 @@ def router_platform(
         deliver=deliver,
         exclude=_exclusion(here, settings),
         resolve_host=lambda: _local_host(settings),
+        cloud_hosts=CLOUD_HOSTS,
     )
 
 
