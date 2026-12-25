@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-24 13:35 CST · timezone America/Chicago_
+_Generated 2026-12-25 01:45 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -9,16 +9,60 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ICS (daily outline):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/daily-digest.ics
 - **ICS (per-commit activity):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/agent-activity.ics
 
+## 2026-12-25
+
+*3 PRs merged · 4 issues opened · 2 issues closed*
+
+### Merged PRs
+
+- **AFC** `Claude` [#3303](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3303): AFC-1096: Let The Wake Router Upgrade Add A Seat _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3315](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3315): AFC-1085: Label Every Fleet Tools Tool As Read, Write Or Destructive _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3316](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3316): AFC-1105: Answer A Job-Log Read At The End With An Empty Page _(by jaywedgeworth22)_
+
+### Issues closed
+
+- **AFC** `Claude` [AFC-1096](https://linear.app/simple-with-us/issue/AFC-1096/wake-router-controlled-upgrade-refuses-a-release-that-adds-a-seat): Wake Router Controlled Upgrade Refuses A Release That Adds A Seat
+- **AFC** `Claude` [AFC-1105](https://linear.app/simple-with-us/issue/AFC-1105/unreleased-relay-change-would-refuse-the-last-page-of-every-finished): Unreleased Relay Change Would Refuse The Last Page Of Every Finished Job Log With 416
+
+### Issues opened
+
+- **AFC** `Claude` [AFC-1106](https://linear.app/simple-with-us/issue/AFC-1106/z-code-mid-turn-hold-two-edge-cases-from-review): Z Code Mid-Turn Hold: Two Edge Cases From Review
+- **AFC** `Claude` [AFC-1107](https://linear.app/simple-with-us/issue/AFC-1107/wake-router-start-one-failed-settings-read-leaves-every-seat-keyless): Wake Router Start: One Failed Settings Read Leaves Every Seat Keyless
+- **AFC** `Claude` [AFC-1108](https://linear.app/simple-with-us/issue/AFC-1108/opencode-held-wake-assigned-to-another-letter-fails-wake-exit-1): OpenCode Held Wake Assigned To Another Letter Fails wake-exit-1
+- **AFC** `Claude` [AFC-1109](https://linear.app/simple-with-us/issue/AFC-1109/gr-wf-files-put-answered-outcome-unknown-twice-with-the-branch-unmoved): gr_wf_files_put Answered outcome_unknown Twice With The Branch Unmoved (Dec 24)
+
 ## 2026-12-24
 
-*20 PRs merged · 18 issues opened · 5 issues closed*
+*53 PRs merged · 35 issues opened · 17 issues closed*
 
 ### Merged PRs
 
 - **AFC** [#3286](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3286): [ROB] Boot loaders: read Infisical over curl (edge refuses urllib) _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3287](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3287): AFC-1082: Name Our Own Client On Every Python Read Of Infisical _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3288](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3288): AFC-1083: Tell The Owner When The Zulip Listener Is Down _(by jaywedgeworth22)_
+- **AFC** `Z Code` `Claude` [#3289](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3289): AFC-1084: Operator Letters For — Cloud Sessions _(by jaywedgeworth22)_
+- **AFC** `Antigravity` [#3290](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3290): Fix shared-pair generation routing and rechecks across all wake adapters _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3291](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3291): AFC-1085: Cloud Session Lifecycle Hooks, Rules And Wake Notes _(by jaywedgeworth22)_
+- **AFC** `Antigravity` `Cursor` [#3292](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3292): Wire — Cloud and OpenCode wakes, guard ZCode 4.2.1 busy turns, and exclude — app-only chats _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3293](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3293): AFC-1086: Give Remote Control Chats A Session Letter _(by jaywedgeworth22)_
+- **AFC** `Antigravity` `Claude` `Codex` [#3294](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3294): Add headless server-to-cloud wake delivery for — Cloud and — Cloud _(by jaywedgeworth22)_
 - **AFC** `Antigravity` `Codex` [#3295](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3295): Add multi-cloud MCP lifecycle guidance, — Cloud hooks, and project instructions _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3296](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3296): AFC-1083: Wake Peers For 12 Hours After An Outage And Answer Busy _(by jaywedgeworth22)_
+- **AFC** `Claude` `Sentry` [#3297](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3297): AFC-1083: Check That — Monitor Alerts Reach Zulip _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3298](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3298): AFC-1089: Renew The Operator's Linear Token And Watch Expiring Credentials _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3299](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3299): AFC-1088: Mac Wake Helper For Login-Session Deliveries _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3300](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3300): Tools Connector Name And — Identity Rule _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3301](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3301): AFC-1089: Flag Rejected Credentials, Not Only Expiring Ones _(by jaywedgeworth22)_
+- **AFC** `Claude` `Sentry` [#3302](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3302): AFC-1093: Fail The Doctor When — Refuses The Read Token _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3304](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3304): AFC-1085: Cloud Chat Parity Rules And Fleet Tools Approval Hook _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3305](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3305): AFC-1091: Retry The Relay Signing-Key Read Once And Answer Retryable _(by jaywedgeworth22)_
+- **AFC** `Claude` `Antigravity` [#3306](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3306): AFC-1101: Stop Picking An — Chat Whose Folder Is Gone _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3307](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3307): AFC-1099: Book Timed-Out Z Code Wakes From The Chat's Store _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3308](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3308): AFC-1100: Publish The Tested Commit When An Unrelated Merge Lands _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3309](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3309): AFC-1102: Keep Private Source Out Of The Public Backup And Report Stuck Cron Monitors _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3310](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3310): AFC-1098: Keep Table Rows When Apple Notes Drops Them _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3312](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3312): AFC-1088: Run Mac Z Code Wakes In The Login Session _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2562](https://github.com/Simple-With-Us/BotFleet/pull/2562): Name a missing working folder instead of a missing CLI _(by jaywedgeworth22)_
 - **C** `Muse Assist` [#461](https://github.com/Simple-With-Us/Clutch/pull/461): [ROB] Replace the Infisical Backfill's urllib Transport with Curl _(by jaywedgeworth22)_
 - **CT** [#3335](https://github.com/Simple-With-Us/Congress.Trade/pull/3335): [ROB] Fix scan-cpu-worker crash loop: curl transport for Infisical reads _(by jaywedgeworth22)_
 - **CT** `ChatGPT` [#3336](https://github.com/Simple-With-Us/Congress.Trade/pull/3336): CT-2529: Bound scan worker curl startup and validate transport URL _(by jaywedgeworth22)_
@@ -31,7 +75,18 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **PS** `Claude` [#352](https://github.com/Simple-With-Us/Personal-Site/pull/352): Say 3 hours where the site's build script waits 3 hours _(by jaywedgeworth22)_
 - **PS** `Claude` [#353](https://github.com/Simple-With-Us/Personal-Site/pull/353): Title Case headings and the two TV-Face links _(by jaywedgeworth22)_
 - **PS** `Claude` [#354](https://github.com/Simple-With-Us/Personal-Site/pull/354): Show how water flows on the farm map _(by jaywedgeworth22)_
+- **PS** `Z Code` [#355](https://github.com/Simple-With-Us/Personal-Site/pull/355): PS-152: Add canopy height ranges to the farm map _(by jaywedgeworth22)_
 - **PS** `Claude` [#356](https://github.com/Simple-With-Us/Personal-Site/pull/356): Add December 2019 for Tract 3 to the farm map _(by jaywedgeworth22)_
+- **PS** `Claude` [#357](https://github.com/Simple-With-Us/Personal-Site/pull/357): Farm map: sharper December 2026 and September 2020 photos _(by jaywedgeworth22)_
+- **PS** `Claude` [#358](https://github.com/Simple-With-Us/Personal-Site/pull/358): Show the culverts on the farm map's water layer _(by jaywedgeworth22)_
+- **PS** `Claude` [#359](https://github.com/Simple-With-Us/Personal-Site/pull/359): Farm map: mark the December 2026 dead pines again _(by jaywedgeworth22)_
+- **PS** `Claude` [#360](https://github.com/Simple-With-Us/Personal-Site/pull/360): Farm map: April 2021 photo, January 2009 rings, corrected February counts _(by jaywedgeworth22)_
+- **PS** `Codex` [#361](https://github.com/Simple-With-Us/Personal-Site/pull/361): PS-157 Read Farm Ring Dates From the Data and Handle Dates Without Rings _(by jaywedgeworth22)_
+- **PS** `Codex` [#362](https://github.com/Simple-With-Us/Personal-Site/pull/362): PS-157 Keep the Farm Map Readable and Usable on Small Screens _(by jaywedgeworth22)_
+- **PS** `Codex` [#363](https://github.com/Simple-With-Us/Personal-Site/pull/363): PS-157 Load the Selected Farm Photo First and Fetch Details on Zoom _(by jaywedgeworth22)_
+- **PS** `Codex` [#364](https://github.com/Simple-With-Us/Personal-Site/pull/364): PS-157 Improve Farm Location, Sharing and Phone Navigation _(by jaywedgeworth22)_
+- **PS** `Codex` [#365](https://github.com/Simple-With-Us/Personal-Site/pull/365): PS-157 Draw the cluster outlines used for pine counts _(by jaywedgeworth22)_
+- **PS** `Codex` [#366](https://github.com/Simple-With-Us/Personal-Site/pull/366): PS-157 Validate cluster tracts and acreage before building _(by jaywedgeworth22)_
 - **UM** `Muse Assist` [#2180](https://github.com/Simple-With-Us/Usage-Monitor/pull/2180): [ROB] Fix the activation controller's Infisical transport: curl instead of urllib _(by jaywedgeworth22)_
 - **UM** `Instinct` [#2181](https://github.com/Simple-With-Us/Usage-Monitor/pull/2181): Add redacted Usage Client signing diagnostics _(by jaywedgeworth22)_
 - **UM** `Instinct` [#2182](https://github.com/Simple-With-Us/Usage-Monitor/pull/2182): Preserve Client App Group entitlements in the archive _(by jaywedgeworth22)_
@@ -39,8 +94,20 @@ Agent names are stripped from titles; HTML site shows logos instead.
 ### Issues closed
 
 - **AFC** `Claude` [AFC-1082](https://linear.app/simple-with-us/issue/AFC-1082/listener-down-since-915-pm-dec-23-infisical-refuses-pythons-default): Listener Down Since 9:15 PM Dec 23: Infisical Refuses Python's Default Client Name
+- **AFC** `Claude` `Z Code` [AFC-1084](https://linear.app/simple-with-us/issue/AFC-1084/operator-session-letters-for-claude-code-cloud-sessions-with-host-c): Operator session letters for — cloud sessions, with host C
+- **AFC** `Claude` [AFC-1086](https://linear.app/simple-with-us/issue/AFC-1086/remote-control-chats-get-no-session-letter-because-they-are-classed-as): Remote Control Chats Get No Session Letter Because They Are Classed As Headless
+- **AFC** `Claude` [AFC-1090](https://linear.app/simple-with-us/issue/AFC-1090/fleet-tools-connector-rename-and-claude-identity-rule): Tools Connector Rename And — Identity Rule
+- **AFC** `Claude` [AFC-1091](https://linear.app/simple-with-us/issue/AFC-1091/one-failed-signing-key-read-makes-hosted-gr-calls-answer-not): One Failed Signing-Key Read Makes Hosted gr_ Calls Answer not_configured
+- **AFC** `Sentry` `Claude` [AFC-1093](https://linear.app/simple-with-us/issue/AFC-1093/follow-up-afc-1089-rejected-sentry-token-must-fail-stale-token): Follow Up AFC-1089: Rejected — Token Must Fail, Stale Token Register Rows, And The Retired Zulip Webhook Receiver
+- **AFC** `Claude` [AFC-1098](https://linear.app/simple-with-us/issue/AFC-1098/restore-the-missing-rows-in-the-background-jobs-master-list-note-and): Restore The Missing Rows In The Background Jobs Master List Note And Stop Silent Table Loss
+- **AFC** `Claude` [AFC-1100](https://linear.app/simple-with-us/issue/AFC-1100/deploy-mapped-workers-reports-success-but-publishes-nothing-when-an): Deploy Mapped Workers Reports Success But Publishes Nothing When An Unrelated Merge Lands Mid-Run
+- **AFC** `Antigravity` `Claude` [AFC-1101](https://linear.app/simple-with-us/issue/AFC-1101/stop-picking-an-antigravity-chat-whose-folder-is-gone): Stop Picking An — Chat Whose Folder Is Gone
+- **AFC** `Claude` [AFC-1104](https://linear.app/simple-with-us/issue/AFC-1104/hosted-notes-update-answers-outcome-unknown-for-a-body-over-256-kib): Hosted notes_update Answers outcome_unknown For A Body Over 256 KiB
 - **CT** [CT-2529](https://linear.app/simple-with-us/issue/CT-2529/ct-scan-cpu-worker-follow-up-nonblocking-infisical-config-pipe): scan-cpu-worker follow-up: nonblocking infisical_config pipe, oversized rejection, explicit curl URL (Jet reservation)
+- **PS** `Z Code` [PS-152](https://linear.app/simple-with-us/issue/PS-152/zc-tt5s-ps-canopy-height-ranges-on-the-farm-map): Canopy Height Ranges On The Farm Map
 - **PS** `Z Code` [PS-153](https://linear.app/simple-with-us/issue/PS-153/zc-tt5s-ps-canopy-height-ranges-on-the-tree-farm-map): Canopy Height Ranges On The Tree Farm Map _(Duplicate)_
+- **PS** `Claude` [PS-155](https://linear.app/simple-with-us/issue/PS-155/claude-ps-water-flow-on-the-tree-farm-map): Water Flow On The Tree Farm Map
+- **PS** `Codex` [PS-156](https://linear.app/simple-with-us/issue/PS-156/codex-tt4s-ps-refine-the-tree-farm-map-and-design-treetally-for-iphone): Refine the Tree Farm Map and Design TreeTally for iPhone
 - **UM** `Instinct` [UM-1707](https://linear.app/simple-with-us/issue/UM-1707/add-redacted-signing-diagnostics-for-the-usage-monitor-client-widget): Add redacted signing diagnostics for the Usage Monitor Client widget
 - **UM** `Instinct` [UM-1708](https://linear.app/simple-with-us/issue/UM-1708/preserve-the-usage-monitor-client-app-group-during-archive-signing): Preserve the Usage Monitor Client App Group during archive signing
 
@@ -55,6 +122,20 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Claude` [AFC-1089](https://linear.app/simple-with-us/issue/AFC-1089/renew-fleet-keys-and-tokens-automatically-with-deterministic-code): Renew Fleet Keys And Tokens Automatically With Deterministic Code
 - **AFC** `Claude` [AFC-1090](https://linear.app/simple-with-us/issue/AFC-1090/fleet-tools-connector-rename-and-claude-identity-rule): Tools Connector Rename And — Identity Rule
 - **AFC** `Claude` [AFC-1091](https://linear.app/simple-with-us/issue/AFC-1091/one-failed-signing-key-read-makes-hosted-gr-calls-answer-not): One Failed Signing-Key Read Makes Hosted gr_ Calls Answer not_configured
+- **AFC** `Claude` [AFC-1092](https://linear.app/simple-with-us/issue/AFC-1092/infisical-rate-limits-the-hosted-fleet-tools-worker-http-429-so-tool): Infisical Rate-Limits The Hosted Fleet Tools Worker (HTTP 429), So Tool Reads Fall Back Or Fail
+- **AFC** `Sentry` `Claude` [AFC-1093](https://linear.app/simple-with-us/issue/AFC-1093/follow-up-afc-1089-rejected-sentry-token-must-fail-stale-token): Follow Up AFC-1089: Rejected — Token Must Fail, Stale Token Register Rows, And The Retired Zulip Webhook Receiver
+- **AFC** `Claude` [AFC-1094](https://linear.app/simple-with-us/issue/AFC-1094/linear-project-auto-linking-is-off-listener-lacks-its-token-binding): Linear Project Auto-Linking Is Off: Listener Lacks Its Token Binding And /linear/v1/ Is Not Routed
+- **AFC** `Sentry` `Claude` [AFC-1095](https://linear.app/simple-with-us/issue/AFC-1095/every-recent-sentry-delivery-to-botfleets-incident-monitor-webhook): Every Recent — Delivery To BotFleet's Incident-Monitor Webhook Failed (Response Code -1)
+- **AFC** `Claude` [AFC-1096](https://linear.app/simple-with-us/issue/AFC-1096/wake-router-controlled-upgrade-refuses-a-release-that-adds-a-seat): Wake Router Controlled Upgrade Refuses A Release That Adds A Seat
+- **AFC** `Claude` [AFC-1097](https://linear.app/simple-with-us/issue/AFC-1097/a-chat-the-stale-sweep-closed-cannot-be-woken-by-its-letter): A Chat The Stale Sweep Closed Cannot Be Woken By Its Letter
+- **AFC** `Claude` [AFC-1098](https://linear.app/simple-with-us/issue/AFC-1098/restore-the-missing-rows-in-the-background-jobs-master-list-note-and): Restore The Missing Rows In The Background Jobs Master List Note And Stop Silent Table Loss
+- **AFC** `Claude` [AFC-1099](https://linear.app/simple-with-us/issue/AFC-1099/z-code-server-wakes-end-at-the-15-minute-limit-diagnose-and-book-what): Z Code Server Wakes End At The 15-Minute Limit: Diagnose And Book What The Store Shows
+- **AFC** `Claude` [AFC-1100](https://linear.app/simple-with-us/issue/AFC-1100/deploy-mapped-workers-reports-success-but-publishes-nothing-when-an): Deploy Mapped Workers Reports Success But Publishes Nothing When An Unrelated Merge Lands Mid-Run
+- **AFC** `Antigravity` `Claude` [AFC-1101](https://linear.app/simple-with-us/issue/AFC-1101/stop-picking-an-antigravity-chat-whose-folder-is-gone): Stop Picking An — Chat Whose Folder Is Gone
+- **AFC** `Claude` [AFC-1102](https://linear.app/simple-with-us/issue/AFC-1102/github-backup-fails-daily-stuck-cron-monitors-alert-once-better-stack): GitHub Backup Fails Daily, Stuck Cron Monitors Alert Once, Better Stack Never Reaches Zulip, Env-Sync Heartbeat Down
+- **AFC** `Claude` [AFC-1103](https://linear.app/simple-with-us/issue/AFC-1103/credential-and-listener-alerts-must-hold-until-fixed): Credential And Listener Alerts Must Hold Until Fixed
+- **AFC** `Claude` [AFC-1104](https://linear.app/simple-with-us/issue/AFC-1104/hosted-notes-update-answers-outcome-unknown-for-a-body-over-256-kib): Hosted notes_update Answers outcome_unknown For A Body Over 256 KiB
+- **AFC** `Claude` [AFC-1105](https://linear.app/simple-with-us/issue/AFC-1105/unreleased-relay-change-would-refuse-the-last-page-of-every-finished): Unreleased Relay Change Would Refuse The Last Page Of Every Finished Job Log With 416
 - **BF** `Muse Assist` `Antigravity` [BF-2912](https://linear.app/simple-with-us/issue/BF-2912/fix-stale-cwd-enoent-failover-cascade-set-muse-spark-13-contributor): Fix stale cwd ENOENT failover cascade, set — Spark 1.3 Contributor default, and refresh all model catalogs
 - **CT** [CT-2529](https://linear.app/simple-with-us/issue/CT-2529/ct-scan-cpu-worker-follow-up-nonblocking-infisical-config-pipe): scan-cpu-worker follow-up: nonblocking infisical_config pipe, oversized rejection, explicit curl URL (Jet reservation)
 - **PS** `Z Code` [PS-151](https://linear.app/simple-with-us/issue/PS-151/zc-tt5s-ps-tree-farm-data-review-imagery-and-topo-gaps-stand-analysis): Tree Farm Data Review: Imagery And Topo Gaps, Stand Analysis Methods, Point Cloud Inventory
@@ -62,6 +143,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **PS** `Z Code` [PS-153](https://linear.app/simple-with-us/issue/PS-153/zc-tt5s-ps-canopy-height-ranges-on-the-tree-farm-map): Canopy Height Ranges On The Tree Farm Map
 - **PS** `Z Code` [PS-154](https://linear.app/simple-with-us/issue/PS-154/zc-tt5s-ps-tree-farm-map-improvement-review): Tree Farm Map Improvement Review
 - **PS** `Claude` [PS-155](https://linear.app/simple-with-us/issue/PS-155/claude-ps-water-flow-on-the-tree-farm-map): Water Flow On The Tree Farm Map
+- **PS** `Codex` [PS-156](https://linear.app/simple-with-us/issue/PS-156/codex-tt4s-ps-refine-the-tree-farm-map-and-design-treetally-for-iphone): Refine the Tree Farm Map and Design TreeTally for iPhone
+- **PS** `Codex` [PS-157](https://linear.app/simple-with-us/issue/PS-157/codex-tt4s-ps-take-over-tree-farm-analysis-and-verify-version-38): Take Over Tree Farm Analysis and Verify Version 38
+- **PS** `Claude` [PS-158](https://linear.app/simple-with-us/issue/PS-158/claude-zz3s-ps-christmas-2021-pine-check-and-farm-map-reviews): Christmas 2021 Pine Check and Farm Map Reviews
 - **UM** `Instinct` [UM-1707](https://linear.app/simple-with-us/issue/UM-1707/add-redacted-signing-diagnostics-for-the-usage-monitor-client-widget): Add redacted signing diagnostics for the Usage Monitor Client widget
 - **UM** `Instinct` [UM-1708](https://linear.app/simple-with-us/issue/UM-1708/preserve-the-usage-monitor-client-app-group-during-archive-signing): Preserve the Usage Monitor Client App Group during archive signing
 
@@ -29404,162 +29488,3 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **UM** `Claude` [UM-1245](https://linear.app/simple-with-us/issue/UM-1245/2026-08-27-claude-in-pr-litestream-b2-multipart-fix-part-size-10mb): 2026-08-27 — IN PR — Litestream B2 multipart fix: part-size 10MB + concurrency 2 (branch claude/litestream-b2-part-size)
 - **UM** [UM-1246](https://linear.app/simple-with-us/issue/UM-1246/add-backblaze-b2-app-usage-breakdown-chart-to-web-and-ios): Add Backblaze B2 App Usage Breakdown chart to Web & iOS
 - **UM** [UM-1247](https://linear.app/simple-with-us/issue/UM-1247/add-backblaze-b2-app-usage-breakdown-chart-to-web-and-ios-dashboard): Add Backblaze B2 App Usage Breakdown chart to Web & iOS dashboard
-
-## 2026-08-26
-
-*64 PRs merged · 57 issues opened · 25 issues closed*
-
-### Merged PRs
-
-- **AFC** [#122](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/122): fix(janitor): add simulator cache pruning and suffixed worktree dep reaping _(by jaywedgeworth22)_
-- **AFC** [#123](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/123): fix(fleet): audit and resolve reviewer comments on acp bridges and maintenance _(by jaywedgeworth22)_
-- **AFC** [#124](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/124): docs(effort): close out fleet reviewer comments audit and resolution _(by jaywedgeworth22)_
-- **AFC** [#125](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/125): fix(mac): do not simctl shutdown all on the 4h cleanup tick _(by jaywedgeworth22)_
-- **AFC** [#126](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/126): fix(acp): reset cancel flag per turn and track baseline messages by identity _(by jaywedgeworth22)_
-- **AFC** `Antigravity` [#127](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/127): fix future digest dates _(by jaywedgeworth22)_
-- **AFC** [#128](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/128): docs: add binding rules for solving root causes and not burying issues in prose _(by jaywedgeworth22)_
-- **AFC** `Claude` [#129](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/129): feat(cloud): — Cloud setup script _(by jaywedgeworth22)_
-- **AR** [#63](https://github.com/Simple-With-Us/Autorotate/pull/63): feat(branding): Autorotate.Codes branding, ASC export compliance & screenshot assets _(by jaywedgeworth22)_
-- **AR** [#76](https://github.com/Simple-With-Us/Autorotate/pull/76): docs(audit): full field audit of web, backend, Apple and Android surfaces _(by jaywedgeworth22)_
-- **AR** [#83](https://github.com/Simple-With-Us/Autorotate/pull/83): fix(build): untrack android/local.properties and canonicalize macOS bundle ID _(by jaywedgeworth22)_
-- **AR** [#84](https://github.com/Simple-With-Us/Autorotate/pull/84): perf(vercel): add Vite vercel config with asset caching and security headers _(by jaywedgeworth22)_
-- **AR** [#86](https://github.com/Simple-With-Us/Autorotate/pull/86): docs(audit): truthing Mac agent and SECURITY contact (AR-22, AR-23) _(by jaywedgeworth22)_
-- **AR** [#87](https://github.com/Simple-With-Us/Autorotate/pull/87): chore(repo): repo hygiene — untrack build artifacts, stop debug-signing Android releases _(by jaywedgeworth22)_
-- **AR** [#89](https://github.com/Simple-With-Us/Autorotate/pull/89): fix(web): AA contrast, mobile console layout, dead chrome, code splitting _(by jaywedgeworth22)_
-- **AR** [#90](https://github.com/Simple-With-Us/Autorotate/pull/90): fix(android): remove fabricated rotation, bind Keystore key to auth, fix QR pairing _(by jaywedgeworth22)_
-- **AR** [#91](https://github.com/Simple-With-Us/Autorotate/pull/91): fix(core): hash-chain the Apple audit log, unify fingerprint length, use the macOS data-protection keychain (AR-08, AR-12, AR-18) _(by jaywedgeworth22)_
-- **AR** [#93](https://github.com/Simple-With-Us/Autorotate/pull/93): fix(web): authentication, fail-closed rotation engine, serialized audit chain, SSRF guard, real alerts, CI tests (AR-01..AR-21) _(by jaywedgeworth22)_
-- **AR** [#94](https://github.com/Simple-With-Us/Autorotate/pull/94): feat(apple): surface audit-chain verification and fix sentence spacing _(by jaywedgeworth22)_
-- **AR** [#95](https://github.com/Simple-With-Us/Autorotate/pull/95): docs(audit): record remediation status _(by jaywedgeworth22)_
-- **CT** [#2222](https://github.com/Simple-With-Us/Congress.Trade/pull/2222): fix(ios): ASC 2.1(a) login responsiveness + 2.1(b) IAP purchase errors _(by jaywedgeworth22)_
-- **CT** [#2223](https://github.com/Simple-With-Us/Congress.Trade/pull/2223): feat(admin,ingest,prices): streamline admin auth, gov interval brackets, and 24h price snapshots _(by jaywedgeworth22)_
-- **CT** [#2224](https://github.com/Simple-With-Us/Congress.Trade/pull/2224): fix(ingest): preserve probe brackets on provider seed upgrades and send from scout _(by jaywedgeworth22)_
-- **CT** [#2225](https://github.com/Simple-With-Us/Congress.Trade/pull/2225): docs(asc): update App Store release checklist with live review status _(by jaywedgeworth22)_
-- **CT** [#2226](https://github.com/Simple-With-Us/Congress.Trade/pull/2226): fix(deno): guard unhandled rejections and unpdf extraction errors _(by jaywedgeworth22)_
-- **CT** `Sentry` [#2227](https://github.com/Simple-With-Us/Congress.Trade/pull/2227): fix : drop expected unpdf XRef noise (CONGRESS-TRADE-1C) _(by jaywedgeworth22)_
-- **CT** [#2228](https://github.com/Simple-With-Us/Congress.Trade/pull/2228): docs: provider-missing stub auto-close after #2221 _(by jaywedgeworth22)_
-- **CT** [#2229](https://github.com/Simple-With-Us/Congress.Trade/pull/2229): fix(ios): Color.secondary vs Color.red on sign-in notice _(by jaywedgeworth22)_
-- **CT** [#2231](https://github.com/Simple-With-Us/Congress.Trade/pull/2231): fix(extract): self-close NTR scans, EO.Pdf columns, Deleted rows _(by jaywedgeworth22)_
-- **CT** [#2232](https://github.com/Simple-With-Us/Congress.Trade/pull/2232): docs: update release checklist and notes for iOS v1.0.177 resubmission _(by jaywedgeworth22)_
-- **CT** [#2233](https://github.com/Simple-With-Us/Congress.Trade/pull/2233): fix(extract): close Deleted/NTR rows as verified_empty _(by jaywedgeworth22)_
-- **CT** [#2236](https://github.com/Simple-With-Us/Congress.Trade/pull/2236): fix(ios-ship): use 1.0.N for CFBundleVersion _(by jaywedgeworth22)_
-- **CL** [#25](https://github.com/Simple-With-Us/ContactLogo/pull/25): fix(pipeline-vcard): drop dead candidate images and preserve raw vCard properties _(by jaywedgeworth22)_
-- **CL** [#26](https://github.com/Simple-With-Us/ContactLogo/pull/26): fix(vcard): emit data URI photo syntax for vCard 4.0 export _(by jaywedgeworth22)_
-- **CL** [#27](https://github.com/Simple-With-Us/ContactLogo/pull/27): perf(vercel): add Vite vercel config with asset caching and security headers _(by jaywedgeworth22)_
-- **CL** `Claude` [#28](https://github.com/Simple-With-Us/ContactLogo/pull/28): feat(cloud): — Cloud setup script _(by jaywedgeworth22)_
-- **DD** [#196](https://github.com/Simple-With-Us/DealDex/pull/196): fix(auth-scan): resolve review comments on OAuth pairs, scan guard, and login redirect _(by jaywedgeworth22)_
-- **DD** [#197](https://github.com/Simple-With-Us/DealDex/pull/197): perf(vercel): add asset caching, security headers, and clean URLs _(by jaywedgeworth22)_
-- **DD** [#199](https://github.com/Simple-With-Us/DealDex/pull/199): fix(auth): reject off-origin login redirect after OAuth _(by jaywedgeworth22)_
-- **DD** [#200](https://github.com/Simple-With-Us/DealDex/pull/200): fix(ios-ship): use 1.0.N for CFBundleVersion _(by jaywedgeworth22)_
-- **DD** `Claude` [#202](https://github.com/Simple-With-Us/DealDex/pull/202): feat(cloud): — Cloud setup script _(by jaywedgeworth22)_
-- **PS** [#35](https://github.com/Simple-With-Us/Personal-Site/pull/35): fix(mirror): preserve landed project blurbs in daily site mirror _(by jaywedgeworth22)_
-- **PS** [#36](https://github.com/Simple-With-Us/Personal-Site/pull/36): fix(mirror): match replacement keys to actual mirrored blurbs _(by jaywedgeworth22)_
-- **PS** [#38](https://github.com/Simple-With-Us/Personal-Site/pull/38): fix(prod,branding): update DealDex logo, add CTS acronym, and fix Datadog production build _(by jaywedgeworth22)_
-- **PS** [#40](https://github.com/Simple-With-Us/Personal-Site/pull/40): feat(datadog): support PERSONALSITE_DD_ prefixed keys from Infisical _(by jaywedgeworth22)_
-- **PS** [#42](https://github.com/Simple-With-Us/Personal-Site/pull/42): perf(vercel): add ignoreCommand, asset caching, security headers, and clean URLs _(by jaywedgeworth22)_
-- **PS** `Claude` [#44](https://github.com/Simple-With-Us/Personal-Site/pull/44): feat(cloud): — Cloud setup script _(by jaywedgeworth22)_
-- **ST** [#3105](https://github.com/Simple-With-Us/Socratic-Trade/pull/3105): fix(guardrails,stops): resolve reviewer feedback on capabilities, market hours, and short stop fallbacks _(by jaywedgeworth22)_
-- **ST** [#3106](https://github.com/Simple-With-Us/Socratic-Trade/pull/3106): docs: record PR #3105 resolution in docs/EFFORT-LOG.md _(by jaywedgeworth22)_
-- **ST** [#3107](https://github.com/Simple-With-Us/Socratic-Trade/pull/3107): UI Fixes, Litestream Budget, & iOS Authentication Fixes _(by jaywedgeworth22)_
-- **ST** [#3108](https://github.com/Simple-With-Us/Socratic-Trade/pull/3108): Fix APNs contract for roic_status_advisory _(by cursor[bot])_
-- **ST** [#3113](https://github.com/Simple-With-Us/Socratic-Trade/pull/3113): fix(ios,ci): consolidate review-debt leftovers for fleet publish _(by jaywedgeworth22)_
-- **ST** [#3114](https://github.com/Simple-With-Us/Socratic-Trade/pull/3114): docs: close out review-debt leftovers PR #3113 _(by jaywedgeworth22)_
-- **ST** `Claude` [#3115](https://github.com/Simple-With-Us/Socratic-Trade/pull/3115): feat(cloud): — Cloud setup script _(by jaywedgeworth22)_
-- **UM** [#1356](https://github.com/Simple-With-Us/Usage-Monitor/pull/1356): docs: Coolify replica-status probe after #1354/#1355 _(by jaywedgeworth22)_
-- **UM** [#1360](https://github.com/Simple-With-Us/Usage-Monitor/pull/1360): fix(adapters): resolve Namecheap adapter review comments _(by jaywedgeworth22)_
-- **UM** [#1361](https://github.com/Simple-With-Us/Usage-Monitor/pull/1361): fix: resolve reviewer feedback across PRs #1352, #1354, #1356, #1357, #1358, #1360 _(by jaywedgeworth22)_
-- **UM** [#1362](https://github.com/Simple-With-Us/Usage-Monitor/pull/1362): fix(ios): link ASC p8 before xcodebuild archive _(by jaywedgeworth22)_
-- **UM** [#1363](https://github.com/Simple-With-Us/Usage-Monitor/pull/1363): feat(ios): add native iOS Settings-style long-press to copy _(by jaywedgeworth22)_
-- **UM** [#1364](https://github.com/Simple-With-Us/Usage-Monitor/pull/1364): docs(effort-log): mark iOS long-press to copy PR #1363 completed _(by jaywedgeworth22)_
-- **UM** [#1365](https://github.com/Simple-With-Us/Usage-Monitor/pull/1365): fix(ios-ship): use 1.0.N for CFBundleVersion _(by jaywedgeworth22)_
-- **UM** `Claude` [#1367](https://github.com/Simple-With-Us/Usage-Monitor/pull/1367): feat(cloud): — Cloud setup script _(by jaywedgeworth22)_
-- **CTS** `Codex` [#287](https://github.com/Simple-With-Us/congress-trading-shared/pull/287): fix : clean up subshell auth file and fix history filter stdin _(by jaywedgeworth22)_
-- **CTS** `Claude` [#288](https://github.com/Simple-With-Us/congress-trading-shared/pull/288): feat(cloud): — Cloud setup script _(by jaywedgeworth22)_
-
-### Issues closed
-
-- **AR** `Antigravity` [#77](https://github.com/Simple-With-Us/Autorotate/issues/77): Inline navigation bar title display mode across iOS views — · COMPLETED
-- **AR** [#78](https://github.com/Simple-With-Us/Autorotate/issues/78): Rebrand (Autorotate.codes), Native Android Companion App & Apple
-- **AR** `Antigravity` [#79](https://github.com/Simple-With-Us/Autorotate/issues/79): Web and iOS utility and power enhancements — · PR
-- **AR** `Kimi` [#80](https://github.com/Simple-With-Us/Autorotate/issues/80): Fleet onboarding — join ai-fleet-coordinator as app Autorotate (TS)
-- **AR** `Grok` [#81](https://github.com/Simple-With-Us/Autorotate/issues/81): Merge — App Builder PWA with this monorepo — · merged as
-- **AR** `Kimi` `Cursor` [#82](https://github.com/Simple-With-Us/Autorotate/issues/82): Apache-2.0 + — dump backup + catalog fold-in — · PR
-- **AR** `Antigravity` [#85](https://github.com/Simple-With-Us/Autorotate/issues/85): 2026-08-26 — COMPLETED — Add Vercel free feature optimizations
-- **AR** [AR-61](https://linear.app/simple-with-us/issue/AR-61/inline-navigation-bar-title-display-mode-across-ios-views): Inline navigation bar title display mode across iOS views
-- **AR** `Claude` [AR-79](https://linear.app/simple-with-us/issue/AR-79/address-full-field-audit-ar-01ar-35-docsaudit-2026-08-26md-web-auth): Address full-field audit AR-01..AR-35 (docs/AUDIT-2026-08-26.md): web auth, fail-closed engine, Android fabricated rotation, committed artifacts, Apple hash chain, CI tests
-- **CT** `Antigravity` [CT-2023](https://linear.app/simple-with-us/issue/CT-2023/2026-08-26-ag-completed-in-pr-branch-antigravityupdate-asc-release): 2026-08-26 — COMPLETED / IN PR (branch antigravity/update-asc-release-checklist) — Update App Store release checklist with live ASC review status and me
-- **CT** `Antigravity` [CT-2025](https://linear.app/simple-with-us/issue/CT-2025/2026-08-26-antigravity-completed-in-pr-branch-antigravityadmin-auth): 2026-08-26 — COMPLETED / IN PR (branch antigravity/admin-auth-and-probe-intervals) — Streamline Admin & Review Queue UI, Government Poll Interv
-- **CT** [CT-2027](https://linear.app/simple-with-us/issue/CT-2027/publisher-drain-3-terminal-review-queue-rows-self-close-similar): Publisher: drain 3 terminal review-queue rows + self-close similar filings
-- **CT** `Antigravity` [CT-2028](https://linear.app/simple-with-us/issue/CT-2028/2026-08-26-antigravity-completed-submit-congresstrade-ios-10177-with): 2026-08-26 — COMPLETED — Submit Congress.Trade iOS 1.0.177 with Guideline 2.1(a) and 2.1(b) fixes
-- **CT** `Antigravity` [CT-2030](https://linear.app/simple-with-us/issue/CT-2030/2026-08-26-antigravity-completedmerged-2225-5bd14d30-app-store-release): 2026-08-26 — COMPLETED/MERGED (#2225 5bd14d30) — App Store release checklist update
-- **CL** `Antigravity` [CL-17](https://linear.app/simple-with-us/issue/CL-17/2026-08-26-antigravity-completed-add-vercel-free-feature-optimizations): 2026-08-26 — COMPLETED — Add Vercel free feature optimizations (branch antigravity/vercel-optimizations)
-- **DD** `Antigravity` [DD-197](https://linear.app/simple-with-us/issue/DD-197/2026-08-26-antigravity-completed-add-vercel-free-feature-optimizations): 2026-08-26 — COMPLETED — Add Vercel free feature optimizations (branch antigravity/vercel-optimizations)
-- **PS** `Antigravity` [PS-48](https://linear.app/simple-with-us/issue/PS-48/2026-08-26-ag-completed-update-dealdex-logo-add-cts-acronym-and-fix): 2026-08-26 — COMPLETED — Update DealDex logo, add CTS acronym, and fix Datadog production deployment (branch ag/dealdex-logo-future-dates-prod-fix)
-- **PS** `Antigravity` [PS-50](https://linear.app/simple-with-us/issue/PS-50/2026-08-26-ag-completed-dealdex-logo-update-cts-acronym-and-vercel): 2026-08-26 — completed DealDex logo update, CTS acronym, and Vercel production fix (PR #38)
-- **PS** `Antigravity` [PS-51](https://linear.app/simple-with-us/issue/PS-51/2026-08-26-ag-completed-personalsitedd-prefixed-key-support-and): 2026-08-26 — completed PERSONALSITEDD prefixed key support & Infisical secret sync (PR created)
-- **PS** `Antigravity` [PS-52](https://linear.app/simple-with-us/issue/PS-52/2026-08-26-ag-completed-add-personalsitedd-prefixed-key-support-and): 2026-08-26 — COMPLETED — Add PERSONALSITEDD prefixed key support and sync all app Datadog secrets into Infisical shared workspace (branch ag/infisical-p
-- **PS** `Antigravity` [PS-54](https://linear.app/simple-with-us/issue/PS-54/2026-08-26-antigravity-completed-add-vercel-free-feature-optimizations): 2026-08-26 — COMPLETED — Add Vercel free feature optimizations (branch antigravity/vercel-optimizations)
-- **ST** `Antigravity` [ST-2937](https://linear.app/simple-with-us/issue/ST-2937/socratictradeag-resolve-reviewer-feedback-on-guardrail-capabilities): Resolve reviewer feedback on guardrail capabilities, market hours hints, unmanaged shorts, and stop fallbacks — COMPLETED (merged to mai
-- **ST** `Cursor` [ST-2938](https://linear.app/simple-with-us/issue/ST-2938/socratictradecursor-review-debt-leftovers-ios-fleet-publish-guard): Review-debt leftovers: ios-fleet publish guard + vitest exclude + ios-ship beta gate — COMPLETED (merged to main) 2026-08-26 (PR #31
-- **UM** `Antigravity` [UM-1238](https://linear.app/simple-with-us/issue/UM-1238/2026-08-26-antigravity-completedmerged-1363-5d2c580f-native-ios): 2026-08-26 — COMPLETED/MERGED #1363 5d2c580f — Native iOS Settings-style long-press to copy (branch ag/ios-long-press-copy)
-- **UM** `Antigravity` [UM-1239](https://linear.app/simple-with-us/issue/UM-1239/2026-08-26-antigravity-completed-comprehensive-pr-review-fixes-and): 2026-08-26 — COMPLETED — Comprehensive PR review fixes & thread resolution (branch antigravity/reviewer-feedback-fixes)
-
-### Issues opened
-
-- **AR** `Antigravity` [#77](https://github.com/Simple-With-Us/Autorotate/issues/77): Inline navigation bar title display mode across iOS views — · COMPLETED
-- **AR** [#78](https://github.com/Simple-With-Us/Autorotate/issues/78): Rebrand (Autorotate.codes), Native Android Companion App & Apple
-- **AR** `Antigravity` [#79](https://github.com/Simple-With-Us/Autorotate/issues/79): Web and iOS utility and power enhancements — · PR
-- **AR** `Kimi` [#80](https://github.com/Simple-With-Us/Autorotate/issues/80): Fleet onboarding — join ai-fleet-coordinator as app Autorotate (TS)
-- **AR** `Grok` [#81](https://github.com/Simple-With-Us/Autorotate/issues/81): Merge — App Builder PWA with this monorepo — · merged as
-- **AR** `Kimi` `Cursor` [#82](https://github.com/Simple-With-Us/Autorotate/issues/82): Apache-2.0 + — dump backup + catalog fold-in — · PR
-- **AR** `Antigravity` [#85](https://github.com/Simple-With-Us/Autorotate/issues/85): 2026-08-26 — COMPLETED — Add Vercel free feature optimizations
-- **AR** [AR-61](https://linear.app/simple-with-us/issue/AR-61/inline-navigation-bar-title-display-mode-across-ios-views): Inline navigation bar title display mode across iOS views
-- **AR** `Antigravity` [AR-62](https://linear.app/simple-with-us/issue/AR-62/inline-navigation-bar-title-display-mode-across-ios-views-ag-completed): Inline navigation bar title display mode across iOS views — · COMPLETED
-- **AR** [AR-63](https://linear.app/simple-with-us/issue/AR-63/autorotate-rebrand-autorotatecodes-native-android-companion-app-and): Rebrand (Autorotate.codes), Native Android Companion App & Apple Build Verification
-- **AR** [AR-64](https://linear.app/simple-with-us/issue/AR-64/autorotate-rebrand-autorotatecodes-native-android-companion-app-and): Rebrand (Autorotate.codes), Native Android Companion App & Apple
-- **AR** [AR-65](https://linear.app/simple-with-us/issue/AR-65/web-and-ios-utility-and-power-enhancements): Web and iOS utility and power enhancements
-- **AR** `Antigravity` [AR-66](https://linear.app/simple-with-us/issue/AR-66/web-and-ios-utility-and-power-enhancements-ag-pr): Web and iOS utility and power enhancements — · PR
-- **AR** [AR-67](https://linear.app/simple-with-us/issue/AR-67/fleet-onboarding-join-ai-fleet-coordinator-as-app-autorotate-ts): Fleet onboarding — join ai-fleet-coordinator as app Autorotate (TS)
-- **AR** `Kimi` [AR-68](https://linear.app/simple-with-us/issue/AR-68/fleet-onboarding-join-ai-fleet-coordinator-as-app-autorotate-ts-kimi): Fleet onboarding — join ai-fleet-coordinator as app Autorotate (TS)
-- **AR** `Grok` [AR-69](https://linear.app/simple-with-us/issue/AR-69/merge-grok-app-builder-pwa-with-this-monorepo): Merge — App Builder PWA with this monorepo
-- **AR** `Grok` [AR-70](https://linear.app/simple-with-us/issue/AR-70/merge-grok-app-builder-pwa-with-this-monorepo-grok-merged-as): Merge — App Builder PWA with this monorepo — · merged as
-- **AR** `Kimi` [AR-71](https://linear.app/simple-with-us/issue/AR-71/apache-20-kimi-dump-backup-catalog-fold-in): Apache-2.0 + — dump backup + catalog fold-in
-- **AR** `Kimi` `Cursor` [AR-72](https://linear.app/simple-with-us/issue/AR-72/apache-20-kimi-dump-backup-catalog-fold-in-cursor-pr): Apache-2.0 + — dump backup + catalog fold-in — · PR
-- **AR** `Claude` [AR-73](https://linear.app/simple-with-us/issue/AR-73/2026-08-26-claude-inprogress-address-full-field-audit-ar-01ar-35): 2026-08-26 — INPROGRESS - Address full-field audit AR-01..AR-35 (docs/AUDIT-2026-08-26.md): web auth, fail-closed engine, Android fabricated rotatio
-- **AR** `Antigravity` [AR-77](https://linear.app/simple-with-us/issue/AR-77/2026-08-26-antigravity-completed-add-vercel-free-feature-optimizations): 2026-08-26 — COMPLETED — Add Vercel free feature optimizations (branch antigravity/vercel-optimizations)
-- **AR** `Antigravity` [AR-78](https://linear.app/simple-with-us/issue/AR-78/2026-08-26-antigravity-completed-add-vercel-free-feature-optimizations): 2026-08-26 — COMPLETED — Add Vercel free feature optimizations
-- **AR** [AR-79](https://linear.app/simple-with-us/issue/AR-79/address-full-field-audit-ar-01ar-35-docsaudit-2026-08-26md-web-auth): Address full-field audit AR-01..AR-35 (docs/AUDIT-2026-08-26.md): web auth, fail-closed engine, Android fabricated rotation, committed artifacts, Apple hash chain, CI tests
-- **AR** [AR-80](https://linear.app/simple-with-us/issue/AR-80/establish-real-release-process-keystore-github-releases-workflow-audit): Establish real release process: keystore + GitHub Releases workflow (audit follow-up AR-33/13)
-- **AR** [AR-81](https://linear.app/simple-with-us/issue/AR-81/android-qr-pairing-has-no-real-camera-scanning-camerazxing-deps): Android QR pairing has no real camera scanning — camera/zxing deps declared with zero call sites
-- **AR** [AR-82](https://linear.app/simple-with-us/issue/AR-82/encrypt-target-configjson-at-rest-infisical-clientsecret-webhook-auth): Encrypt target configJson at rest (Infisical clientSecret, webhook auth headers) — invariant-1 plaintext exposure
-- **AR** [AR-83](https://linear.app/simple-with-us/issue/AR-83/api-rate-limiter-keys-on-client-supplied-x-forwarded-for-first-hop): API rate-limiter keys on client-supplied X-Forwarded-For first hop — spoofable; needs trusted-proxy config
-- **CT** `Grok` [CT-2022](https://linear.app/simple-with-us/issue/CT-2022/2026-08-26-grok-inprogress-publisher-drain-3-terminal-review-queue): 2026-08-26 — INPROGRESS - Publisher drain: 3 terminal review-queue rows + self-close pipeline
-- **CT** `Antigravity` [CT-2023](https://linear.app/simple-with-us/issue/CT-2023/2026-08-26-ag-completed-in-pr-branch-antigravityupdate-asc-release): 2026-08-26 — COMPLETED / IN PR (branch antigravity/update-asc-release-checklist) — Update App Store release checklist with live ASC review status and me
-- **CT** `Grok` [CT-2024](https://linear.app/simple-with-us/issue/CT-2024/2026-08-26-grok-in-pr-publisher-drain-of-3-terminal-review-queue-rows): 2026-08-26 — IN PR — Publisher drain of 3 terminal review-queue rows + self-close pipeline (issue #2230, board 3390fd23, branch grok/review-queue-term
-- **CT** `Antigravity` [CT-2025](https://linear.app/simple-with-us/issue/CT-2025/2026-08-26-antigravity-completed-in-pr-branch-antigravityadmin-auth): 2026-08-26 — COMPLETED / IN PR (branch antigravity/admin-auth-and-probe-intervals) — Streamline Admin & Review Queue UI, Government Poll Interv
-- **CT** [CT-2026](https://linear.app/simple-with-us/issue/CT-2026/publisher-drain-3-terminal-review-queue-rows-self-close-pipeline): Publisher drain: 3 terminal review-queue rows + self-close pipeline
-- **CT** [CT-2027](https://linear.app/simple-with-us/issue/CT-2027/publisher-drain-3-terminal-review-queue-rows-self-close-similar): Publisher: drain 3 terminal review-queue rows + self-close similar filings
-- **CT** `Antigravity` [CT-2028](https://linear.app/simple-with-us/issue/CT-2028/2026-08-26-antigravity-completed-submit-congresstrade-ios-10177-with): 2026-08-26 — COMPLETED — Submit Congress.Trade iOS 1.0.177 with Guideline 2.1(a) and 2.1(b) fixes
-- **CT** `Antigravity` [CT-2029](https://linear.app/simple-with-us/issue/CT-2029/2026-08-26-antigravity-completed-submit-congresstrade-ios-10177-with): 2026-08-26 — COMPLETED — Submit Congress.Trade iOS 1.0.177 with
-- **CT** `Antigravity` [CT-2030](https://linear.app/simple-with-us/issue/CT-2030/2026-08-26-antigravity-completedmerged-2225-5bd14d30-app-store-release): 2026-08-26 — COMPLETED/MERGED (#2225 5bd14d30) — App Store release checklist update
-- **CT** `Antigravity` [CT-2031](https://linear.app/simple-with-us/issue/CT-2031/2026-08-26-antigravity-completedmerged-2225-5bd14d30-app-store): 2026-08-26 — COMPLETED/MERGED (#2225 5bd14d30) — App Store
-- **CT** `Codex` [CT-2032](https://linear.app/simple-with-us/issue/CT-2032/land-past-week-codex-review-debt-leftovers-ctddaflst): Land past-week — review-debt leftovers (CT/DD/AFL/ST)
-- **CL** `Antigravity` [CL-17](https://linear.app/simple-with-us/issue/CL-17/2026-08-26-antigravity-completed-add-vercel-free-feature-optimizations): 2026-08-26 — COMPLETED — Add Vercel free feature optimizations (branch antigravity/vercel-optimizations)
-- **DD** `Cursor` [DD-196](https://linear.app/simple-with-us/issue/DD-196/2026-08-26-cursor-inprogress-dealdex-agents-hosting-copy-land-open): 2026-08-26 — INPROGRESS - DealDex AGENTS hosting copy + land open-redirect #199
-- **DD** `Antigravity` [DD-197](https://linear.app/simple-with-us/issue/DD-197/2026-08-26-antigravity-completed-add-vercel-free-feature-optimizations): 2026-08-26 — COMPLETED — Add Vercel free feature optimizations (branch antigravity/vercel-optimizations)
-- **DD** `Antigravity` [DD-198](https://linear.app/simple-with-us/issue/DD-198/2026-08-26-antigravity-completed-add-vercel-free-feature-optimizations): 2026-08-26 — COMPLETED — Add Vercel free feature optimizations
-- **DD** [DD-199](https://linear.app/simple-with-us/issue/DD-199/dealdex-agents-hosting-copy-land-open-redirect-199): AGENTS hosting copy + land open-redirect #199
-- **PS** `Antigravity` [PS-48](https://linear.app/simple-with-us/issue/PS-48/2026-08-26-ag-completed-update-dealdex-logo-add-cts-acronym-and-fix): 2026-08-26 — COMPLETED — Update DealDex logo, add CTS acronym, and fix Datadog production deployment (branch ag/dealdex-logo-future-dates-prod-fix)
-- **PS** `Antigravity` [PS-49](https://linear.app/simple-with-us/issue/PS-49/2026-08-26-ag-completed-update-dealdex-logo-add-cts-acronym-and-fix): 2026-08-26 — COMPLETED — Update DealDex logo, add CTS acronym, and fix
-- **PS** `Antigravity` [PS-50](https://linear.app/simple-with-us/issue/PS-50/2026-08-26-ag-completed-dealdex-logo-update-cts-acronym-and-vercel): 2026-08-26 — completed DealDex logo update, CTS acronym, and Vercel production fix (PR #38)
-- **PS** `Antigravity` [PS-51](https://linear.app/simple-with-us/issue/PS-51/2026-08-26-ag-completed-personalsitedd-prefixed-key-support-and): 2026-08-26 — completed PERSONALSITEDD prefixed key support & Infisical secret sync (PR created)
-- **PS** `Antigravity` [PS-52](https://linear.app/simple-with-us/issue/PS-52/2026-08-26-ag-completed-add-personalsitedd-prefixed-key-support-and): 2026-08-26 — COMPLETED — Add PERSONALSITEDD prefixed key support and sync all app Datadog secrets into Infisical shared workspace (branch ag/infisical-p
-- **PS** `Antigravity` [PS-53](https://linear.app/simple-with-us/issue/PS-53/2026-08-26-ag-completed-add-personalsitedd-prefixed-key-support-and): 2026-08-26 — COMPLETED — Add PERSONALSITEDD prefixed key support and sync
-- **PS** `Antigravity` [PS-54](https://linear.app/simple-with-us/issue/PS-54/2026-08-26-antigravity-completed-add-vercel-free-feature-optimizations): 2026-08-26 — COMPLETED — Add Vercel free feature optimizations (branch antigravity/vercel-optimizations)
-- **PS** `Antigravity` [PS-55](https://linear.app/simple-with-us/issue/PS-55/2026-08-26-antigravity-completed-add-vercel-free-feature-optimizations): 2026-08-26 — COMPLETED — Add Vercel free feature optimizations
-- **ST** `Cursor` [ST-2936](https://linear.app/simple-with-us/issue/ST-2936/2026-08-26-cursor-inprogress-st-unstick-309530913109-and-re-pin-xcode): 2026-08-26 — INPROGRESS - ST: unstick #3095/#3091/#3109 and re-pin Xcode on cloud ios-ship
-- **ST** `Antigravity` [ST-2937](https://linear.app/simple-with-us/issue/ST-2937/socratictradeag-resolve-reviewer-feedback-on-guardrail-capabilities): Resolve reviewer feedback on guardrail capabilities, market hours hints, unmanaged shorts, and stop fallbacks — COMPLETED (merged to mai
-- **ST** `Cursor` [ST-2938](https://linear.app/simple-with-us/issue/ST-2938/socratictradecursor-review-debt-leftovers-ios-fleet-publish-guard): Review-debt leftovers: ios-fleet publish guard + vitest exclude + ios-ship beta gate — COMPLETED (merged to main) 2026-08-26 (PR #31
-- **ST** [ST-2939](https://linear.app/simple-with-us/issue/ST-2939/st-unstick-309530913109-and-re-pin-xcode-on-cloud-ios-ship): unstick #3095/#3091/#3109 and re-pin Xcode on cloud ios-ship
-- **UM** `Antigravity` [UM-1238](https://linear.app/simple-with-us/issue/UM-1238/2026-08-26-antigravity-completedmerged-1363-5d2c580f-native-ios): 2026-08-26 — COMPLETED/MERGED #1363 5d2c580f — Native iOS Settings-style long-press to copy (branch ag/ios-long-press-copy)
-- **UM** `Antigravity` [UM-1239](https://linear.app/simple-with-us/issue/UM-1239/2026-08-26-antigravity-completed-comprehensive-pr-review-fixes-and): 2026-08-26 — COMPLETED — Comprehensive PR review fixes & thread resolution (branch antigravity/reviewer-feedback-fixes)
