@@ -141,6 +141,8 @@ PATCH_FILE = re.compile(r"\*\*\* (?:Add|Update|Delete) File: ([^\n\\\"'`]+)")
 # Codex code mode runs every tool from one `exec` program:  its calls are the `tools.<name>(`.
 NESTED_CALL = re.compile(r"\btools\.([A-Za-z_]\w*)\s*\(")
 SHELL_CMD = re.compile(r"""\b(?:cmd|command)["']?\s*:\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1""")
+SHELL_CMD_ARRAY = re.compile(r"""\b(?:cmd|command)["']?\s*:\s*\[([^\]]*)\]""")
+QUOTED = re.compile(r"""(["'`])((?:\\.|(?!\1)[^\\])*)\1""")
 # The arguments that make a routine write a delete:  gr_wf_files_put and linear_update_issue.
 DELETE_ARGS = frozenset(("delete", "trashed"))
 
@@ -361,8 +363,16 @@ def code_mode(body: str, call_id: str) -> list:
         if name == "apply_patch":
             args = patched(body)  # The patch is usually held in a variable above the call.
         elif name in SHELL_TOOLS:
-            literals = SHELL_CMD.findall(body[match.end() : end])
-            args = {"command": "\n".join(text.replace("\\n", "\n") for _, text in literals)}
+            segment = body[match.end() : end]
+            literals = SHELL_CMD.findall(segment)
+            commands = [text.replace("\\n", "\n") for _, text in literals]
+            # A list-valued command (`command:["git", "commit"]`) is joined, as the
+            # function_call path joins it; a variable holding the list is not seen.
+            commands += [
+                " ".join(text for _, text in QUOTED.findall(raw))
+                for raw in SHELL_CMD_ARRAY.findall(segment)
+            ]
+            args = {"command": "\n".join(commands)}
         elif "fleet_tools_" in name:  # mcp__codex_apps__fleet_tools_zulip_post
             name = "mcp__fleet_tools__" + name.split("fleet_tools_")[-1].lstrip("_")
         calls.append((name, args, f"{call_id}:{index}"))

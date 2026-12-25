@@ -499,6 +499,7 @@ class CodexTests(Base):
             (patch.format("/tmp/x.py") + apply, False),
             (put, True),
             ('await tools.exec_command({cmd:"git add -A\\ngit commit -m x"})', True),
+            ('await tools.exec_command({command:["git", "commit", "-m", "x"]})', True),
             (
                 'await tools.exec_command({cmd:"git status"}); tools.exec_command({cmd:"rg push"})',
                 False,
