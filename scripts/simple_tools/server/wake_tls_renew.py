@@ -251,8 +251,13 @@ class Renewer:
             for name, data, mode in ((KEY, key, KEY_MODE), (CERT, cert, CERT_MODE)):
                 staged.append((self.stage_at(dir_fd, name, data, mode), name))
         except BaseException:
+            # Try every staged file, and let the staging failure be the error that is reported;
+            # a temporary this misses is removed by the next run's sweep (TEMP_NAME).
             for temp, _ in staged:
-                os.unlink(temp, dir_fd=dir_fd)
+                try:
+                    os.unlink(temp, dir_fd=dir_fd)
+                except OSError:
+                    pass
             raise
         for temp, name in staged:
             os.replace(temp, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
@@ -274,7 +279,10 @@ class Renewer:
             os.fsync(fd)
         except BaseException:
             os.close(fd)
-            os.unlink(temp, dir_fd=dir_fd)
+            try:
+                os.unlink(temp, dir_fd=dir_fd)
+            except OSError:
+                pass
             raise
         os.close(fd)
         return temp
