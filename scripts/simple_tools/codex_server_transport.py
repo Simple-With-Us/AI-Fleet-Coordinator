@@ -8,6 +8,12 @@ calls still go through a one-shot app-server, exactly as they do on the Mac.
 
 Only the live daemon can steer a running turn.  The one-shot server still handles
 the durable queue for idle threads and clients without active input support.
+
+A thread the daemon calls `notLoaded` (a chat the owner closed) counts as deliverable while a
+wake is checked, and is loaded into the daemon with `thread/resume` only at the last check, after
+the router's permit and just before the queue add (AFC-1115), so a wake that names a closed chat
+reaches it and a wake that never goes loads nothing.  The daemon runs a loaded idle thread's
+queue by itself.
 """
 
 from __future__ import annotations
@@ -167,7 +173,8 @@ class CodexServerChatTransport(CT.CodexChatTransport):
                 status = live.get("status")
                 if not isinstance(status, dict):
                     return "deferred"
-                if status.get("type") == "idle":
+                if status.get("type") in ("idle", NOT_LOADED):
+                    # No turn to steer:  the queue path, which loads a closed thread (AFC-1115).
                     return None
                 if status.get("type") != "active":
                     return "deferred"
@@ -207,16 +214,20 @@ class CodexServerChatTransport(CT.CodexChatTransport):
             return "unknown" if attempted else "deferred"
 
     def _is_loaded(self, thread: Any, *, fresh: bool = False) -> bool:
+        """Whether a wake can be queued for this thread.
+
+        Loaded in the daemon, yes.  `notLoaded` in the daemon's own word, yes while a wake is
+        only being checked;  at the last check (`fresh`, after the permit, just before the add)
+        the thread is loaded first (`_resume`), and the answer is whether that worked.  No
+        answer at all ("") proves nothing, so it is no and it never starts a resume."""
         thread_id = thread.get("id") if isinstance(thread, Mapping) else None
         if not isinstance(thread_id, str) or not thread_id:
             return False
         if self.status.loaded(thread_id, fresh=fresh):
             return True
-        # Only the daemon's own word that no one holds the thread lets the router load it;  no
-        # answer at all ("") proves nothing, so it never starts a resume.
         if self.status.status(thread_id) != NOT_LOADED:
             return False
-        return self._resume(thread)
+        return self._resume(thread) if fresh else True
 
     def _resume(self, thread: Mapping[str, Any]) -> bool:
         """Load a thread no one holds into the daemon, so a wake that names it can reach it.
@@ -228,8 +239,9 @@ class CodexServerChatTransport(CT.CodexChatTransport):
         the owner's client does when he opens it, and starts no turn;  a loaded thread stays
         loaded after this conversation closes, and the daemon runs the wake it is then queued
         by itself.  The daemon's live record must still be the same thread (id, cwd, rollout)
-        and writable, or nothing is loaded.
-        """
+        and writable, or nothing is loaded.  The resume's own answer, naming the thread, is the
+        proof;  a thread someone else loaded meanwhile is checked again after this conversation
+        has closed, never on a second one beside it."""
         sid = thread["id"]
         try:
             opener = self.status.opener or PLC.open_rpc
@@ -244,13 +256,11 @@ class CodexServerChatTransport(CT.CodexChatTransport):
                 if live.get("archived") or live.get("readOnly"):
                     return False
                 status = live.get("status")
-                if not isinstance(status, Mapping) or status.get("type") != NOT_LOADED:
-                    # Someone else loaded it meanwhile:  the fresh probe below says so.
-                    return self.status.loaded(sid, fresh=True)
-                resumed = rpc.call("thread/resume", {"threadId": sid, "excludeTurns": True})
-                again = resumed.get("thread") if isinstance(resumed, Mapping) else None
-                if not isinstance(again, Mapping) or again.get("id") != sid:
-                    return False
+                if isinstance(status, Mapping) and status.get("type") == NOT_LOADED:
+                    resumed = rpc.call("thread/resume", {"threadId": sid, "excludeTurns": True})
+                    again = resumed.get("thread") if isinstance(resumed, Mapping) else None
+                    return isinstance(again, Mapping) and again.get("id") == sid
         except (PLC.RpcError, OSError, ValueError):
             return False
+        # Someone else loaded it meanwhile:  asked again, now that this conversation is closed.
         return self.status.loaded(sid, fresh=True)

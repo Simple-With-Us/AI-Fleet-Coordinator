@@ -4,7 +4,7 @@ Operator is the existing Simple-Tools listener service.  Its headless Muse worke
 
 ## Native Queue Transport
 
-The desktop Codex backend watches its durable queue for loaded threads.  The adapter uses the installed desktop CLI as an on-demand JSON-RPC client, calling only `initialize`, `thread/read`, `thread/queue/list` and `thread/queue/add`.  It never resumes a thread, starts a replacement session, changes a model or changes sandbox settings.  This child is not a second always-on Operator service.
+The desktop Codex backend watches its durable queue for loaded threads.  The adapter uses the installed desktop CLI as an on-demand JSON-RPC client, calling only `initialize`, `thread/read`, `thread/queue/list` and `thread/queue/add`.  On the Mac it never resumes a thread;  on the server, where no app holds the chats, a thread the daemon calls `notLoaded` is loaded into the daemon with `thread/resume` just before its wake is queued, with its own saved settings and no turn (AFC-1115).  It never starts a replacement session, changes a model or changes sandbox settings.  This child is not a second always-on Operator service.
 
 Before offering a destination, the catalog requires the desktop Codex process to have the exact rollout file open.  Before sending, the adapter verifies the local host, UUID, original workspace, active local history path, loaded-thread proof and queue availability.  Archived, read-only, unloaded and mismatched destinations remain unavailable.
 
