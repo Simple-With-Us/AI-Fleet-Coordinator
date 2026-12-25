@@ -308,6 +308,8 @@ def _recheck(env: Mapping[str, str], target: WR.Target, resolve: Resolve) -> WR.
         return WR.Delivery("failed", code=WR.NOT_CONFIGURED, note=WR.REGISTRY_LOADER_SOURCE)
     try:
         answer = resolve(registry_env, target.letter, target.generation)
+    except TypeError:
+        return WR.Delivery("failed", code=WR.LOOKUP_CONTRACT)
     except Exception:  # noqa: BLE001 - no delivery without a readable answer
         # The host's own configuration decides:  a host with no address or key fails
         # closed, and a host that is configured answers the outage and spends no attempt.

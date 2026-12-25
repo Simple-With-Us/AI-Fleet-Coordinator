@@ -432,6 +432,17 @@ class CodexWakeTests(unittest.TestCase):
         self.assertEqual(self.transport.queue_add_calls, 0)
         self.assertEqual(self.registry_calls[0][1], "BC")
 
+    def test_a_lookup_that_cannot_take_the_generation_fails_closed_by_name(self):
+        # A configured host, where any other raise is an outage that spends no attempt.
+        self.adapter.registry_env = {
+            WR.registry_api.URL_ENV: "https://registry.example/api",
+            WR.registry_api.KEY_VAR: "registry-" + "0" * 16,
+        }
+        self.adapter.registry_lookup = lambda env, letter: self.registry_result
+        result = self.deliver()
+        self.assertEqual((result.outcome, result.code), ("failed", WR.LOOKUP_CONTRACT))
+        self.assertEqual(self.transport.queue_add_calls, 0)
+
     def test_stale_closed_or_generation_changed_registry_target_refuses_before_send(self):
         variants = (
             {"found": False},

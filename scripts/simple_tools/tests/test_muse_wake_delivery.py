@@ -148,7 +148,7 @@ class MuseWakeDeliveryTest(unittest.TestCase):
     def test_unreadable_registry_is_busy_not_refused(self) -> None:
         """A host that is configured to reach the registry and cannot:  an outage, and
         nothing runs."""
-        def boom(_env, _letter):
+        def boom(_env, _letter, _generation=None):
             raise OSError("registry down")
 
         self.env = {
@@ -164,7 +164,7 @@ class MuseWakeDeliveryTest(unittest.TestCase):
     def test_an_unreadable_registry_on_an_unconfigured_host_fails_closed(self) -> None:
         """A host with no registry address or key cannot be retried into working:  it is a
         deployment fault, and nothing runs."""
-        def boom(_env, _letter):
+        def boom(_env, _letter, _generation=None):
             raise OSError("registry down")
 
         answer = self._deliver(resolve_row=boom)
