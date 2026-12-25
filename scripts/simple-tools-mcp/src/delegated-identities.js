@@ -13,7 +13,8 @@
 // would stop the whole Worker (kody 4367022121).
 import { GB_ENABLED_IDENTITIES } from "./infisical-manifest.js";
 import RENAMED from "../../simple_tools/mcp/renamed-tools.json" with { type: "json" };
-import { HOSTED_TOOL_LIST, HOSTED_TOOLS_BY_NAME, HOSTED_WRITE_TOOLS, UnknownTool } from "./hosted-tools.js";
+import { HOSTED_TOOL_LIST, HOSTED_TOOLS_BY_NAME, HOSTED_READ_TOOLS, HOSTED_WRITE_TOOLS, UnknownTool } from "./hosted-tools.js";
+import { withToolHints } from "./tool-hints.js";
 import { resolveSecret, infisicalMode } from "./infisical.js";
 import { ToolError, errorResult, okResult, scanSecret, schemaProblem } from "./contract.js";
 import { EVENTS_ONLY_SEATS, SHARED_IDENTITY_SEATS, SHARED_CLAUDE_SEATS } from "./config.js";
@@ -319,7 +320,7 @@ export function toolListFor(seat, config = {}) {
   const allowed = allowedIdentities(seat);
   const decorated = HOSTED_TOOL_LIST.filter(spec => (!spec.name.startsWith("whatsapp_") || (seat === "JET-CHAT" && config.whatsappEnabled === true)) && (!spec.name.startsWith("gr_v1_pr_") || config.grTypedEnabled === true) && (!spec.name.startsWith("gr_wf_") || config.grWorkflowEnabled === true)).map((spec) => decorate(spec, allowed, seat));
   const at = decorated.findIndex((spec) => spec.name === "whoami") + 1;
-  const list = Object.freeze([...decorated.slice(0, at), IDENTITIES_SPEC, decorate(GUIDE_SPEC, allowed, seat), decorate(CATALOG_SPEC, allowed, seat), ...decorated.slice(at)]);
+  const list = Object.freeze([...decorated.slice(0, at), ...[IDENTITIES_SPEC, decorate(GUIDE_SPEC, allowed, seat), decorate(CATALOG_SPEC, allowed, seat)].map((spec) => withToolHints(spec, HOSTED_READ_TOOLS)), ...decorated.slice(at)]);
   const byName = Object.freeze(Object.fromEntries(list.map((spec) => [spec.name, spec])));
   const entry = Object.freeze({ list, byName });
   LIST_CACHE.set(cacheKey, entry);
