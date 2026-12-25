@@ -694,7 +694,22 @@ HELD_FOR_REVIEW = "held-for-review"
 #: message nobody has read, so it waits for a person instead of ending dead.
 HELD_APP_ONLY = "chat-only-in-app"
 HELD_INELIGIBLE = "chats-cannot-take-wakes"
-HELD_REASONS = frozenset({HELD_APP_ONLY, HELD_INELIGIBLE})
+#: `HELD_SIGN_IN`:  the chat's first reply was refused for the model's sign-in (REPLY_AUTH_FAILED)
+#: on its host, so it waits for someone to sign in there (SIGN_IN_* below).
+HELD_SIGN_IN = "host-sign-in-needed"
+HELD_REASONS = frozenset({HELD_APP_ONLY, HELD_INELIGIBLE, HELD_SIGN_IN})
+#: AFC-1115.  A first reply refused for the model's sign-in (REPLY_AUTH_FAILED) is the host's fault,
+#: not the wake's:  the CLI that resumes the chat there is signed out, or cannot reach its login
+#: Keychain from the router's ssh session.  So the wake is held, named HELD_SIGN_IN with the chat's
+#: registry host (`sign_in_host`), spending no attempt and with its age paused, and the later wakes
+#: for that chat wait behind it, so a new tag adds no prompt to the chat.  The hold is tried again
+#: SIGN_IN_PROBE_SECONDS after the first refusal, then twice as long after each one, up to
+#: SIGN_IN_PROBE_MAX_SECONDS:  a few tries a day while nobody signs in, each one the platform's retry
+#: line, since the chat already holds the prompt.  The count lives on the wake, so a restart keeps
+#: it.  Only the chat is held:  a live chat on the same host is reached another way and still takes
+#: its wakes.
+SIGN_IN_PROBE_SECONDS = 3600
+SIGN_IN_PROBE_MAX_SECONDS = 12 * 3600
 #: The refusal a platform's last mile gives a chat that exists only in its app, where the pick
 #: could not tell (a chat on another host):  a rejected binding with this code holds the wake as
 #: HELD_APP_ONLY, not HELD_INELIGIBLE.  Antigravity's APP_ONLY is this code, and a test keeps them
@@ -2458,6 +2473,12 @@ def held_pointer(entry: Mapping[str, Any], now: float) -> dict[str, Any]:
         "assigned": bool(held_claim(entry)[0]),
         # AFC-1115:  why chats were there and none could take it (HELD_REASONS), when one did.
         **({"reason": entry["held_reason"]} if entry.get("held_reason") in HELD_REASONS else {}),
+        # The registry host whose sign-in is needed (a location such as "mac", never an address).
+        **(
+            {"host": _listed(entry.get("sign_in_host"))}
+            if entry.get("held_reason") == HELD_SIGN_IN and entry.get("sign_in_host")
+            else {}
+        ),
     }
 
 
@@ -3841,9 +3862,7 @@ class Router:
                 if str(value.get("host") or "") == target.host
                 and str(value.get("session_id") or "") == target.session_id
                 and str(value.get("letter") or "") == target.letter
-                and (
-                    value.get("generation") if type(value.get("generation")) is int else 0
-                )
+                and (value.get("generation") if type(value.get("generation")) is int else 0)
                 <= target.generation
             ]
             if not keys:
@@ -3901,6 +3920,9 @@ class Router:
         now = self.clock()
         with self._cond:
             for entry in self._held_entries(key):
+                if entry.get("held_reason") == HELD_SIGN_IN:
+                    # Its chat is known:  it waits for a sign-in, not a route (AFC-1115).
+                    continue
                 entry["next_at"] = now
                 entry["holds"] = 0
                 self._save(entry)
@@ -3931,6 +3953,13 @@ class Router:
                     if by_person and entry.pop("taken_by", None) is not None:
                         self._save(entry)
                     continue
+                if entry.get("held_reason") == HELD_SIGN_IN:
+                    # AFC-1115:  it was routed, to a chat that waits for a sign-in.  A post in its
+                    # topic is no reason to try that chat again (a new prompt), so only a chat that
+                    # takes it (`take_held`) moves it, and then it is picked again.
+                    if by_person or _session_of(entry) == session_id:
+                        continue
+                    entry["pick"] = None
                 if by_person:
                     entry.pop("taken_by", None)
                 entry["assigned_session"] = session_id
@@ -4702,7 +4731,8 @@ class Router:
             return
         session = pick.target.session_id
         with self._cond:
-            if (
+            head = self._sign_in_head(entry, session)
+            if head is None and (
                 self._stopping
                 or self._full()
                 or session in self._active
@@ -4713,7 +4743,13 @@ class Router:
                 entry["running"] = False
                 self._cond.notify_all()
                 return
-            self._active.add(session)
+            if head is None:
+                self._active.add(session)
+        if head is not None:
+            # An earlier wake for this chat waits for its host's sign-in (AFC-1115):  this one
+            # waits behind it the same way, named, with its age paused, so it cannot expire there.
+            self._hold_behind_sign_in(entry, pick, head)
+            return
         # The chat stays held until the outcome is settled, so a later wake cannot start between
         # this delivery ending and its result being recorded.
         try:
@@ -4734,6 +4770,10 @@ class Router:
                     result=Delivery("failed", code=stale, note=stale_note),
                 )
                 return
+            if entry.get("held_reason") == HELD_SIGN_IN:
+                # Tried again (AFC-1115):  no longer waiting for the sign-in, whatever this answers.
+                entry.pop("held_reason", None)
+                entry.pop("sign_in_host", None)
             if self._turn_cap() >= 2 and not entry.get("busy_seen"):
                 # A platform that takes turns:  the riders this idle turn may carry, marked on
                 # disk before the head's commit (module docstring, Turns).  None, or a head
@@ -4901,6 +4941,9 @@ class Router:
         elif outcome == "failed":
             if result.code == REPLY_RATE_LIMITED and self._wait_for_limit(entry, pick, result):
                 return
+            if result.code == REPLY_AUTH_FAILED and pick.target is not None:
+                self._hold_for_sign_in(entry, pick)
+                return
             self._retry(entry, counted=True, code=result.code or "failed", pick=pick, result=result)
         elif outcome == "unknown":
             # The delivery may have run the wake and nobody can tell:  it is not recorded as
@@ -5057,6 +5100,63 @@ class Router:
             entry, counted=False, code=REPLY_RATE_LIMITED, pick=pick, result=waiting, wait=wait
         )
         return True
+
+    def _hold_for_sign_in(self, entry: dict[str, Any], pick: Pick) -> None:
+        """Hold a wake whose first reply was refused for the model's sign-in (AFC-1115, SIGN_IN_*).
+
+        A held wake (HELD_FOR_REVIEW, reason HELD_SIGN_IN, with the chat's host):  it spends no
+        attempt, its age is paused, its pick is kept, and the held listing and the doctor name
+        the host.  It is tried again at the next probe step, or at once with a new pick when another
+        chat takes it (`take_held`);  a person's post in its topic does not restart it, since the
+        chat cannot answer until its host is signed in."""
+        refusals = entry.get("sign_in_refusals", 0)
+        refusals = (refusals if type(refusals) is int and refusals >= 0 else 0) + 1
+        entry["sign_in_refusals"] = refusals
+        entry["held_reason"] = HELD_SIGN_IN
+        entry["sign_in_host"] = (pick.target.host if pick.target is not None else "") or "unknown"
+        self._log(HELD_FOR_REVIEW + ":" + HELD_SIGN_IN, entry["wake"]["wake_id"])
+        steps = min(refusals - 1, 16)
+        wait = float(min(SIGN_IN_PROBE_SECONDS * 2**steps, SIGN_IN_PROBE_MAX_SECONDS))
+        self._retry(
+            entry,
+            counted=False,
+            code=HELD_FOR_REVIEW,
+            pick=pick,
+            result=Delivery("unreachable", code=HELD_FOR_REVIEW, note=HELD_SIGN_IN),
+            wait=wait,
+        )
+
+    def _sign_in_head(self, entry: Mapping[str, Any], session: str) -> Mapping[str, Any] | None:
+        """An earlier unsettled wake for this chat held for its host's sign-in, or None.  Under
+        the lock."""
+        mine = _order(entry)
+        for other in self._entries.values():
+            if other is entry or other.get("receipt") is not None or _order(other) >= mine:
+                continue
+            if _session_of(other) == session and other.get("held_reason") == HELD_SIGN_IN:
+                return other
+        return None
+
+    def _hold_behind_sign_in(
+        self, entry: dict[str, Any], pick: Pick, head: Mapping[str, Any]
+    ) -> None:
+        """Hold a wake behind its chat's sign-in hold (AFC-1115):  no attempt, age paused, tried
+        again with the head's next try, right behind it."""
+        entry["held_reason"] = HELD_SIGN_IN
+        entry["sign_in_host"] = str(head.get("sign_in_host") or "unknown")
+        self._log(HELD_FOR_REVIEW + ":" + HELD_SIGN_IN, entry["wake"]["wake_id"])
+        due = head.get("next_at")
+        now = self.clock()
+        # Due with the head:  it is ordered first, so it goes first and this one follows it.
+        wait = float(due) - now if type(due) in (int, float) and due > now else 60.0
+        self._retry(
+            entry,
+            counted=False,
+            code=HELD_FOR_REVIEW,
+            pick=pick,
+            result=Delivery("unreachable", code=HELD_FOR_REVIEW, note=HELD_SIGN_IN),
+            wait=wait,
+        )
 
     def _hold_for_review(self, entry: dict[str, Any], pick: Pick | None = None) -> None:
         """Requeue a wake the rules could not route, and wait for someone to route it.
