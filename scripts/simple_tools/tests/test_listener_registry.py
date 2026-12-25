@@ -882,6 +882,14 @@ class OneWriterTest(RegistryApiTest):
         self.assertEqual(status, 200)
         self.assertEqual(self.resolve(letter="AA"), {"label": "AA", "found": False})
 
+    def test_a_failed_dormant_lookup_answers_the_plain_miss(self) -> None:
+        self.create_store()
+        self.swept()
+        with mock.patch.object(
+            OR, "resolve_dormant_label", side_effect=OR.RegistryUnavailable("OperationalError")
+        ):
+            self.assertEqual(self.resolve(letter="AA"), {"label": "AA", "found": False})
+
     def test_another_seats_principal_never_sees_the_swept_chat(self) -> None:
         self.create_store()
         self.swept()
