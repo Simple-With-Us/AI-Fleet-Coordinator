@@ -321,6 +321,7 @@ class HookTests(Base):
             ("mcp__Fleet_Tools__gr_wf_secrets_repo_actions", {}),
             # Writing a workflow or an action file runs code with the repository's secrets.
             ("mcp__Fleet_Tools__gr_wf_file_put", {"path": ".github/workflows/x.yml"}),
+            ("mcp__Fleet_Tools__gr_wf_file_put", {"path": ".github/actions"}),
             ("mcp__Fleet_Tools__gr_wf_file_patch", {"path": ".github/actions/a/action.yml"}),
             (
                 "mcp__Fleet_Tools__gr_wf_files_put",
@@ -479,6 +480,40 @@ class CodexTests(Base):
         )
         self.assertIsNone(self.codex("stop", {"transcript_path": path}))
 
+    def stopped(self, *programs: str) -> bool:
+        calls = [self.custom("exec", program) for program in programs]
+        out = self.codex("stop", {"transcript_path": self.rollout(*calls)})
+        shutil.rmtree(self.home / ".codex", ignore_errors=True)  # Forget this stop.
+        return bool(out)
+
+    def test_code_mode_work_is_read_from_the_calls_inside_exec(self):
+        patch = 'const p="*** Begin Patch\\n*** Update File: {}\\n@@\\n-a\\n+b\\n*** End Patch"; '
+        apply = "text(await tools.apply_patch(p));"
+        put = "await tools.mcp__codex_apps__fleet_tools_gr_wf_files_put({repo})"
+        for program, asks in (
+            (patch.format("scripts/x.py") + apply, True),
+            (patch.format("/tmp/x.py") + apply, False),
+            (put, True),
+            ('await tools.exec_command({cmd:"git add -A\\ngit commit -m x"})', True),
+            (
+                'await tools.exec_command({cmd:"git status"}); tools.exec_command({cmd:"rg push"})',
+                False,
+            ),
+            (
+                'await tools.mcp__codex_apps__fleet_tools_zulip_post({text:"no git push made"})',
+                False,
+            ),
+        ):
+            with self.subTest(program=program[:60]):
+                self.assertEqual(self.stopped(program), asks)
+
+    def test_code_mode_close_outs_are_seen(self):
+        steps = ("linear_status", "zulip_post", "notes_create")
+        said = "; ".join(f"await tools.mcp__codex_apps__fleet_tools_{step}({{}})" for step in steps)
+        commit = 'await tools.exec_command({cmd:"git commit -am x"})'
+        self.assertTrue(self.stopped(commit))
+        self.assertFalse(self.stopped(commit, said))
+
     def test_codex_is_not_told_what_only_holds_in_claude_code(self):
         text = self.codex("session-start", {"session_id": None})["hookSpecificOutput"][
             "additionalContext"
@@ -494,6 +529,7 @@ class CodexTests(Base):
             self.assertNotIn(claude_only, text)
         self.assertIn("codex exec resume --cloud", text)
         self.assertIn("@kody start-review", text)
+        self.assertIn("**Every turn:**", text)
 
     def custom(self, name: str, body: str) -> dict:
         return {"type": "custom_tool_call", "name": name, "input": body, "call_id": f"call-{name}"}
@@ -503,7 +539,7 @@ class CodexTests(Base):
         for body, asks in (
             (self.custom("apply_patch", patch.format("scripts/x.py")), True),
             (self.custom("apply_patch", patch.format("/tmp/scratch.py")), False),
-            (self.custom("exec", "run('git push origin work')"), True),
+            (self.custom("exec", 'await tools.exec_command({cmd:"git push origin work"})'), True),
         ):
             with self.subTest(body=body["input"][:40]):
                 out = self.codex("stop", {"transcript_path": self.rollout(body)}, now=1000.0)

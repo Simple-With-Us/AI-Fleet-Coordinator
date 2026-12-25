@@ -6,7 +6,8 @@ Each reads the hook JSON on stdin and may write hook JSON on stdout.  It calls n
 reads no credential:  it tells the model what to do with the fleet tools it already has, and
 `permit` approves the Fleet Tools connector's routine calls, so an unattended chat does not stop
 to ask for them (owner, December 24, 2026):  reads, and the writes it lists.  A delete, a
-secret, a change to a repo setting, a write to a workflow or action file, a deploy or a
+secret, a change to a repo setting, writing a workflow or action file with the relay's file
+tools (merges and branch calls do not look at the files they carry), a deploy or a
 wake of everyone keeps the normal permission flow.
 
 One hook serves every platform;  PLATFORMS holds what differs, and the second word names the
@@ -134,7 +135,11 @@ CODEX_RULES = (
     "--cloud` and this session's id (not yet proven), so put that id in your claim post."
 )
 # The files one Codex patch names.
-PATCH_FILE = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$", re.MULTILINE)
+# A program holds a patch as a string, so a path also ends at a quote or an escaped newline.
+PATCH_FILE = re.compile(r"\*\*\* (?:Add|Update|Delete) File: ([^\n\\\"'`]+)")
+# Codex code mode runs every tool from one `exec` program:  its calls are the `tools.<name>(`.
+NESTED_CALL = re.compile(r"\btools\.([A-Za-z_]\w*)\s*\(")
+SHELL_CMD = re.compile(r"""\b(?:cmd|command)["']?\s*:\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1""")
 # The arguments that make a routine write a delete:  gr_wf_files_put and linear_update_issue.
 DELETE_ARGS = frozenset(("delete", "trashed"))
 
@@ -302,7 +307,8 @@ def goes_further(tool: str, args) -> bool:
     for key, value in arguments(args):
         if key in DELETE_ARGS and value:
             return True
-        written = value.lower() if key == "path" and isinstance(value, str) else ""
+        # The slash is added so the folder itself counts, as well as anything under it.
+        written = f"{value.lower()}/" if key == "path" and isinstance(value, str) else ""
         if tool in FILE_WRITES and any(part in written for part in RUNS_IN_CI):
             return True
         if tool.startswith("zulip_"):
@@ -331,24 +337,52 @@ def permit(payload: dict) -> dict | None:
     }
 
 
-def codex_call(record: dict):
-    """(name, arguments, call id) of one Codex rollout line, or None when it holds no call."""
+def patched(body: str) -> dict:
+    """The one path that stands for a patch:  the first outside /tmp, else the first it names."""
+    paths = PATCH_FILE.findall(body)
+    outside = [path for path in paths if not path.startswith("/tmp/")]
+    return {"file_path": (outside or paths or [""])[0]}
+
+
+def code_mode(body: str, call_id: str) -> list:
+    """The calls inside one Codex `exec` program, in order.
+
+    Each shell call's command is judged alone, and no other call's arguments are read as one.  A
+    command held in a variable is not seen:  the reminder errs on the quiet side.
+    """
+    found = list(NESTED_CALL.finditer(body))
+    calls = []
+    for index, match in enumerate(found):
+        name = match.group(1)
+        end = found[index + 1].start() if index + 1 < len(found) else len(body)
+        args = {}
+        if name == "apply_patch":
+            args = patched(body)  # The patch is usually held in a variable above the call.
+        elif name in SHELL_TOOLS:
+            literals = SHELL_CMD.findall(body[match.end() : end])
+            args = {"command": "\n".join(text.replace("\\n", "\n") for _, text in literals)}
+        elif "fleet_tools_" in name:  # mcp__codex_apps__fleet_tools_zulip_post
+            name = "mcp__fleet_tools__" + name.split("fleet_tools_")[-1].lstrip("_")
+        calls.append((name, args, f"{call_id}:{index}"))
+    return calls
+
+
+def codex_calls(record: dict) -> list:
+    """(name, arguments, call id) of each call in one Codex rollout line."""
     call = record.get("payload")
     if record.get("type") != "response_item" or not isinstance(call, dict):
-        return None
+        return []
     if call.get("type") not in ("function_call", "custom_tool_call"):
-        return None
+        return []
     space, name = str(call.get("namespace") or ""), str(call.get("name") or "")
+    call_id = str(call.get("call_id") or "")
     if call.get("type") == "custom_tool_call":
-        # A free-form tool carries its body in `input`:  a patch, or code that may run a shell.
+        # A free-form tool carries its body in `input`:  a patch, or a program that calls tools.
         body = call.get("input")
         body = body if isinstance(body, str) else ""
-        if name == "apply_patch":
-            paths = PATCH_FILE.findall(body)
-            outside = [path for path in paths if not path.startswith("/tmp/")]
-            args = {"file_path": (outside or paths or [""])[0]}
-        else:
-            args = {"command": body}
+        if name == "exec" and not space:
+            return code_mode(body, call_id) or [(name, {}, call_id)]
+        args = patched(body) if name == "apply_patch" else {}
     else:
         try:
             args = json.loads(call.get("arguments") or "{}")
@@ -360,7 +394,7 @@ def codex_call(record: dict):
             args["command"] = (
                 " ".join(map(str, command)) if isinstance(command, list) else str(command)
             )
-    return f"{space}__{name}" if space else name, args, str(call.get("call_id") or "")
+    return [(f"{space}__{name}" if space else name, args, call_id)]
 
 
 def tool_uses(transcript: Path):
@@ -370,11 +404,11 @@ def tool_uses(transcript: Path):
             # Most lines are text or tool results:  parse only those that can hold a call.
             if b'"function_call"' in line or b'"custom_tool_call"' in line:
                 try:
-                    call = codex_call(json.loads(line))
+                    calls = codex_calls(json.loads(line))
                 except (ValueError, AttributeError):
-                    call = None
-                if call:
-                    yield call
+                    calls = []
+                if calls:
+                    yield from calls
                     continue
             if b'"tool_use"' not in line:
                 continue
