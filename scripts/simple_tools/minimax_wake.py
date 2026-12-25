@@ -497,6 +497,9 @@ def _recheck(env: Mapping[str, str], target: WR.Target) -> WR.Delivery | None:
     if not isinstance(answer, Mapping) or "error" in answer:
         # A host with no registry address or key is not an outage, and the house code says so.
         return WR.registry_delivery(answer)
+    # The swept chat could not be looked up:  an outage, not a bad row.
+    if WR.dormant_unread(answer):
+        return WR.registry_outage()
     held = WR.holds(answer, target, SEAT, SESSION_RE)
     if held is None:
         return WR.Delivery("failed", code=WR.UNREADABLE_ROW)

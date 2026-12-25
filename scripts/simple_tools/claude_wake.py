@@ -1381,6 +1381,9 @@ def _recheck(env: Mapping[str, str], target: WR.Target) -> WR.Delivery | None:
     if not isinstance(answer, Mapping) or "error" in answer:
         # `registry-not-configured` when this host has no registry address or key.
         return WR.registry_delivery(answer)
+    # The swept chat could not be looked up:  an outage, not a bad row.
+    if WR.dormant_unread(answer):
+        return WR.registry_outage()
     held = WR.holds(answer, target, SEAT, SESSION_RE)
     if held is None:  # a live row that is not a well-formed Claude chat proves no release
         return WR.Delivery("failed", code=WR.UNREADABLE_ROW)
