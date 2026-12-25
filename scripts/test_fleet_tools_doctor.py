@@ -5326,6 +5326,13 @@ class HoldUntilFixedTests(unittest.TestCase):
         self.assertEqual(len(self.sent), 1)
         self.assertIn("crashed (KeyError)", self.sent[0])
         self.assertNotIn("a value", self.sent[0])
+        # The 10-minute listener run never reaches the crashed checks, so it keeps the record.
+        with mock.patch.object(doctor, "run", return_value=(doctor.Report(), 0)):
+            doctor.main(["--listener-only", "--post"])
+        self.assertTrue(doctor.CRASH_STATE.exists())
+        with mock.patch.object(doctor, "run", return_value=(doctor.Report(), 0)):
+            doctor.main(["--post"])
+        self.assertFalse(doctor.CRASH_STATE.exists())
 
 
 if __name__ == "__main__":

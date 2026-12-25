@@ -584,6 +584,10 @@ class Mirror(unittest.TestCase):
         self.assertEqual(C.mirror_row("running", None, NOW)["status"], "ok")
         self.assertEqual(C.mirror_row("off", None, NOW)["status"], "ok")
         self.assertEqual(C.mirror_row("stopped", int(NOW), NOW)["why"], "mirror_reloading")
+        # Still stopped a run after the reload:  asking again is no excuse.
+        first = C.mirror_row("stopped", int(NOW), NOW)
+        again = C.mirror_row("stopped", int(NOW) + 3600, NOW + 3600, {"rows": [first]})
+        self.assertEqual((again["status"], again["why"]), ("failed", "mirror_down"))
         for state in ("stopped", "credential_refused", "no_service_token", "build_error"):
             self.assertEqual(C.mirror_row(state, None, NOW)["why"], "mirror_down", state)
         self.assertEqual(C.mirror_row(None, None, NOW)["why"], "mirror_unreadable")

@@ -694,18 +694,25 @@ def bridge_reload(row, previous, now, run=default_run, state=MIRROR_UNREAD):
     return int(now) if out.returncode == 0 else None
 
 
-def mirror_row(state, reloaded, now):
+def mirror_row(state, reloaded, now, previous=None):
     """One row for the Operator's Linear comment mirror (AFC-1103).  Running, or switched off on
-    purpose, is ok.  A mirror the job just asked the listener to rebuild is a warning for that run:
-    the planned bridge stops it for under an hour once a month.  Stopped otherwise (still stopped
-    after the reload, never built, or its token does not work) is a failure.  A state that cannot be
-    read is a warning, and a failure once it stays unread (UNKNOWN_FAIL_AFTER)."""
+    purpose, is ok.  A mirror the job just asked the listener to rebuild is a warning for that run
+    only:  the planned bridge stops it for under an hour once a month.  Stopped otherwise (still
+    stopped a run after the reload, even when the job asked again, never built, or its token does
+    not work) is a failure.  A state that cannot be read is a warning, and a failure once it stays
+    unread (UNKNOWN_FAIL_AFTER)."""
     row = {"credential": "linear-mirror", "renewable": False, "checked_at": int(now)}
+    was_stopped = any(
+        isinstance(old, dict)
+        and old.get("credential") == "linear-mirror"
+        and old.get("why") in ("mirror_reloading", "mirror_down")
+        for old in (previous or {}).get("rows") or []
+    )
     if state in MIRROR_FINE:
         row.update(status="ok", outcome="running" if state == "running" else "switched off")
     elif state is None:
         row.update(status="warning", outcome="state could not be read", why="mirror_unreadable")
-    elif reloaded:
+    elif reloaded and not was_stopped:
         row.update(
             status="warning",
             outcome="stopped;  the listener was asked to rebuild it",
@@ -921,7 +928,7 @@ def main(
     reloaded = None
     if not args.no_reload:
         reloaded = bridge_reload(row, previous, now, run, state=state)
-    rows.append(mirror_row(state, reloaded, now))
+    rows.append(mirror_row(state, reloaded, now, previous))
     held = carry_failures(rows, previous, now, registry_read)
     doc = {
         "schema": 1,
