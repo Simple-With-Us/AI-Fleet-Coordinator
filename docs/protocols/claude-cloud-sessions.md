@@ -16,7 +16,8 @@ The source is `plugins/fleet-cloud/hooks/`.  The hooks call no service and read
 
 - `SessionStart` gives the session its `session_...` id and the rules.
 - `UserPromptSubmit` reminds about recall and the inbox, and asks for a letter at most every 10 minutes.
-- `Stop` blocks once per batch of work when edits, commits or relay writes have no later Linear, Zulip and Apple Notes call.  New work is asked again, even after a "still pending" answer.
+- `PreToolUse` approves Zulip reads and posts on a fleet connector, so a cloud chat never stops to ask for them (owner, December 24, 2026).  Deletes, topic moves and a wake of everyone keep the normal permission flow.  Not yet seen in a fresh cloud chat.
+- `Stop` blocks once per batch of work when edits, commits or relay writes have no later Linear, Zulip and Apple Notes call.  New work is asked again, even after a "still pending" answer.
 
 Verified Dec 24, 2026 in a fresh single-repo cloud session:  the setup script installed all three, and `SessionStart`, `UserPromptSubmit` and `Stop` fired from `~/.claude/settings.json`.
 
@@ -26,12 +27,12 @@ They are reminders and one check, not proof that a step was done well.  `FLEET_
 
 | A Mac or server chat | A cloud chat |
 |---|---|
-| Gets its letter and title from a hook | Calls `letter_request`, then `set_session_title`.  Works once the hosted Worker and the Eavesdropper both serve AFC-1084 |
+| Gets its letter and title from a hook | Calls `letter_request`, then `set_session_title`.  Works once the hosted Worker and the Eavesdropper both serve AFC-1084 |
 | Sees unread headlines at start and on each prompt | Is reminded, and reads `zulip_inbox` and `operator_inbox_pending` itself |
 | Is woken by a Zulip mention | Not yet (see Wakes) |
 | Uses recall, Zulip, Linear, Apple Notes and the peer log | The same hosted tools |
-| Uses git and the local CLIs in a lane | Uses git in its VM and the `gr_*` tools.  No local CLIs and no lane |
-| Reports its end, which frees the letter | Sends no report.  The Operator's stale sweep frees the letter, and a chat that comes back asks again |
+| Uses git and the local CLIs in a lane | Uses git in its VM and the `gr_*` tools.  No local CLIs and no lane |
+| Reports its end, which frees the letter | Sends no report.  The Operator's stale sweep frees the letter, and a chat that comes back asks again |
 
 ## Letters and titles
 

@@ -5,7 +5,8 @@ Run by scripts/cloud-setup.sh.  Idempotent.  It writes three things under $HOME/
   fleet/cloud_session.py, fleet/rules.md   the shared hook and its rules
   CLAUDE.md                                a managed block holding the rules (Claude Code loads
                                            this file in every cloud session)
-  settings.json                            the SessionStart, UserPromptSubmit and Stop hooks
+  settings.json                            the SessionStart, UserPromptSubmit, Stop and
+                                           PreToolUse (Zulip approval) hooks
 
 It only runs where it looks like a cloud VM, so running cloud-setup.sh by hand on a Mac or the
 fleet server changes nothing.  --force skips that check.  --check writes nothing and exits 1 when
@@ -28,7 +29,14 @@ SOURCE = CHECKOUT / "plugins" / "fleet-cloud" / "hooks"
 FILES = ("cloud_session.py", "rules.md")
 BEGIN = "<!-- fleet-cloud:begin -->"
 END = "<!-- fleet-cloud:end -->"
-EVENTS = {"SessionStart": "session-start", "UserPromptSubmit": "prompt", "Stop": "stop"}
+EVENTS = {
+    "SessionStart": "session-start",
+    "UserPromptSubmit": "prompt",
+    "Stop": "stop",
+    "PreToolUse": "permit",
+}
+# The hook itself decides which of these it approves.
+MATCHERS = {"PreToolUse": "mcp__.*__zulip_.*"}
 # What a file system answers when it cannot fsync a folder at all.
 FOLDER_FSYNC_UNSUPPORTED = frozenset((errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP))
 
@@ -104,7 +112,8 @@ def merged_settings(data: dict, home: Path) -> dict:
         command = hook_command(home, word)
         if not is_registered(data, event, command):
             entry = {"type": "command", "command": command, "timeout": 10}
-            hooks.setdefault(event, []).append({"hooks": [entry]})
+            matcher = {"matcher": MATCHERS[event]} if event in MATCHERS else {}
+            hooks.setdefault(event, []).append({**matcher, "hooks": [entry]})
     return data
 
 

@@ -277,6 +277,34 @@ class HookTests(Base):
         work = tool("Edit", file_path="/home/user/repo/a.py")
         self.assertIsNone(self.stop([work], 1000.0, stop_hook_active=True))
 
+    def test_zulip_reads_and_posts_on_a_fleet_connector_need_no_permission(self):
+        for name in (
+            "mcp__Fleet_Tools__zulip_post",
+            "mcp__Fleet_Tools__zulip_read_topic",
+            "mcp__fleet-tools__zulip_inbox",
+            "mcp__Fleet_Tools_ST-MCP_for_Claude_AND_Duet__zulip_dm_send",
+        ):
+            with self.subTest(name=name):
+                out = self.run_hook("permit", {"tool_name": name, "tool_input": {"text": "hi"}})
+                self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "allow")
+        self.assertFalse(hook.state_dir(self.env).exists())
+
+    def test_everything_else_keeps_the_normal_permission_flow(self):
+        post = "mcp__Fleet_Tools__zulip_post"
+        for name, args in (
+            ("mcp__Fleet_Tools__zulip_delete_message", {}),
+            ("mcp__Fleet_Tools__zulip_move_topic", {}),
+            ("mcp__Fleet_Tools__gr_wf_files_put", {}),
+            ("mcp__Other__zulip_post", {}),
+            ("zulip_post", {}),
+            (post, {"text": "@**all** wake"}),
+            (post, {"fleet": True}),
+        ):
+            with self.subTest(name=name, args=args):
+                self.assertIsNone(self.run_hook("permit", {"tool_name": name, "tool_input": args}))
+        outside = {"HOME": str(self.home)}
+        self.assertIsNone(self.run_hook("permit", {"tool_name": post}, env=outside))
+
     def test_bad_input_is_ignored(self):
         out = io.StringIO()
         self.assertEqual(hook.main(["stop"], io.StringIO("{not json"), out, self.env), 0)
@@ -303,7 +331,8 @@ class InstallerTests(Base):
         settings = json.loads(first[1])
         self.assertEqual(settings["model"], "x")
         self.assertEqual(settings["hooks"]["Stop"][0], mine)
-        self.assertEqual(sorted(settings["hooks"]), ["SessionStart", "Stop", "UserPromptSubmit"])
+        self.assertEqual(sorted(settings["hooks"]), sorted(installer.EVENTS))
+        self.assertEqual(settings["hooks"]["PreToolUse"][0]["matcher"], "mcp__.*__zulip_.*")
         for name in installer.FILES:
             self.assertTrue((claude / "fleet" / name).is_file())
 
@@ -389,6 +418,7 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(sorted(hooks), sorted(installer.EVENTS))
         for event, word in installer.EVENTS.items():
             self.assertTrue(hooks[event][0]["hooks"][0]["command"].endswith(f" {word}"))
+            self.assertEqual(hooks[event][0].get("matcher"), installer.MATCHERS.get(event))
 
 
 if __name__ == "__main__":

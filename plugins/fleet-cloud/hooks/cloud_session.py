@@ -1,9 +1,11 @@
 """Fleet lifecycle hooks for cloud agent sessions (AFC-1085).
 
-    cloud_session.py session-start | prompt | stop
+    cloud_session.py session-start | prompt | stop | permit
 
 Each reads the hook JSON on stdin and may write hook JSON on stdout.  It calls no service and
-reads no credential:  it only tells the model what to do with the fleet tools it already has.
+reads no credential:  it tells the model what to do with the fleet tools it already has, and
+`permit` approves the Fleet Tools connector's Zulip reads and posts, which need no permission
+(owner, December 24, 2026).
 
 It does nothing unless CLAUDE_CODE_REMOTE is "true", so a Mac or server session that loads the
 same plugin is untouched.  FLEET_CLOUD_HOOKS=1 forces it on and 0 turns it off.  Every failure
@@ -63,6 +65,17 @@ CLOSEOUT = {
     "Zulip close-out": {"zulip_post", "zulip_reply"},
     "Apple Note": {"notes_create", "notes_update", "notes_log"},
 }
+
+
+# Reading and sending only:  nothing that deletes, moves or unsubscribes.
+_ZULIP_TOOLS = (
+    "channel_info channel_members channels dm_list dm_read dm_send edit_message get_message "
+    "inbox mark_read message_history post presence react read_topic reply search topics "
+    "unreact user_groups users"
+)
+ZULIP_TOOLS = frozenset("zulip_" + name for name in _ZULIP_TOOLS.split())
+# A wake of everyone still needs the owner's approval for that post (December 10, 2026).
+WAKE_EVERYONE = re.compile(r"@\*\*(?:all|everyone|channel|stream)\*\*")
 
 
 def enabled(env) -> bool:
@@ -200,6 +213,25 @@ def prompt(state: dict, now: float) -> dict:
     return context("UserPromptSubmit", text)
 
 
+def permit(payload: dict) -> dict | None:
+    """Approve a Zulip read or post on a fleet connector, whatever the connector is named."""
+    name = str(payload.get("tool_name") or "")
+    server, _, tool = name.removeprefix("mcp__").rpartition("__")
+    if not name.startswith("mcp__") or "fleet" not in server.lower() or tool not in ZULIP_TOOLS:
+        return None
+    args = payload.get("tool_input")
+    wakes = args.get("fleet") if isinstance(args, dict) else None
+    if wakes or WAKE_EVERYONE.search(json.dumps(args)):
+        return None
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "allow",
+            "permissionDecisionReason": "Owner rule:  Zulip reads and posts need no permission.",
+        }
+    }
+
+
 def tool_uses(transcript: Path):
     with transcript.open("rb") as handle:
         for line in handle:
@@ -286,11 +318,16 @@ def stop(payload: dict, state: dict) -> dict | None:
 def main(argv: list[str], stdin, stdout, env, now: float | None = None) -> int:
     try:
         event = argv[0] if argv else ""
-        if event not in ("session-start", "prompt", "stop") or not enabled(env):
+        if event not in ("session-start", "prompt", "stop", "permit") or not enabled(env):
             return 0
         raw = stdin.read()
         payload = json.loads(raw) if raw.strip() else {}
         if not isinstance(payload, dict):
+            return 0
+        if event == "permit":  # No state:  the same call gets the same answer.
+            out = permit(payload)
+            if out:
+                stdout.write(json.dumps(out) + "\n")
             return 0
         now = time.time() if now is None else now
         out = None
