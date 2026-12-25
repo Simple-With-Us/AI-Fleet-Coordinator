@@ -5316,6 +5316,109 @@ class HoldUntilFixedTests(unittest.TestCase):
             doctor.check_wake_router(report, "server", now)
         self.assertNotIn("none delivered", report.rows[0]["detail"])
 
+    def release(self, sha, at, unit_sha=None, made=None):
+        """A router install under self.dir:  releases/<sha> made at `made` (default `at`),
+        `current` pointed there at `at`, and the unit runs releases/<unit_sha or sha>."""
+        base = self.dir / ".local/share/afc-wake-router"
+        folder = base / "releases" / sha
+        folder.mkdir(parents=True, exist_ok=True)
+        os.utime(folder, (made or at, made or at))
+        link = base / "current"
+        if link.is_symlink():
+            link.unlink()
+        link.symlink_to(f"releases/{sha}")
+        os.utime(link, (at, at), follow_symlinks=False)
+        unit = self.dir / doctor.WAKE_ROUTER_UNIT
+        unit.parent.mkdir(parents=True, exist_ok=True)
+        unit.write_text(
+            f"ExecStart=%h/.local/share/afc-wake-router/releases/{unit_sha or sha}"
+            "/scripts/simple-chat wake-router serve\n"
+        )
+
+    def wake_rows(self, now, receipts):
+        state = self.dir / "cl"
+        state.mkdir(exist_ok=True)
+        (state / "wakes.jsonl").write_text("".join(json.dumps(r) + "\n" for r in receipts))
+        service = mock.Mock(BUILDERS={"CLAUDE": None})
+        service.seat_state = lambda seat, env: state
+        router = mock.Mock(read_held=lambda path, at: [])
+        report = doctor.Report()
+        with (
+            mock.patch.object(doctor, "_wake_tools", return_value=(service, router)),
+            mock.patch.object(doctor, "HOME", self.dir),
+        ):
+            doctor.check_wake_router(report, "server", now)
+        return {r["check"]: r for r in report.rows}
+
+    def test_dead_wakes_count_only_since_the_running_release_went_live(self):
+        now = 1_800_000_000
+        old_dead = [{"at": now - 7200 - 60 * i, "status": "dead"} for i in range(6)]
+        new_dead = [{"at": now - 60 * i, "status": "dead"} for i in range(6)]
+        sha, other = "a" * 40, "b" * 40
+        # A release that went live an hour ago:  the dead wakes before it are not counted.
+        self.release(sha, now - 3600)
+        self.assertEqual(self.wake_rows(now, old_dead), {})
+        rows = self.wake_rows(now, old_dead + new_dead)
+        self.assertIn(
+            "since the running wake router release went live",
+            rows["wakes:CLAUDE:failing"]["detail"],
+        )
+        # A release older than the window, or a link the unit does not run, keeps the whole day.
+        self.release(sha, now - 3 * 86400)
+        self.assertIn(
+            "in the last day", self.wake_rows(now, old_dead)["wakes:CLAUDE:failing"]["detail"]
+        )
+        self.release(sha, now - 3600, unit_sha=other)
+        self.assertIn("wakes:CLAUDE:failing", self.wake_rows(now, old_dead))
+
+    def test_a_restart_of_the_same_release_keeps_the_count(self):
+        # A restart rewrites nothing the doctor reads:  the link keeps the time it was pointed.
+        now = 1_800_000_000
+        self.release("c" * 40, now - 3 * 86400)
+        (self.dir / doctor.WAKE_ROUTER_UNIT).touch()  # a daemon-reload or a restart
+        dead = [{"at": now - 7200 - 60 * i, "status": "dead"} for i in range(6)]
+        self.assertIn("wakes:CLAUDE:failing", self.wake_rows(now, dead))
+        self.assertIsNone(doctor.wake_release_since(self.dir / "nowhere"))
+
+    def test_pointing_current_at_the_same_release_again_keeps_the_count(self):
+        # A failed upgrade's rollback points `current` back at the release it was running:  the
+        # link's time moves, the release folder's does not, so the count does not restart.
+        now = 1_800_000_000
+        self.release("d" * 40, at=now - 600, made=now - 3 * 86400)
+        self.assertEqual(doctor.wake_release_since(self.dir), now - 3 * 86400)
+        dead = [{"at": now - 7200 - 60 * i, "status": "dead"} for i in range(6)]
+        self.assertIn(
+            "in the last day", self.wake_rows(now, dead)["wakes:CLAUDE:failing"]["detail"]
+        )
+
+    def test_a_secret_shaped_notice_name_is_withheld_so_the_others_are_posted(self):
+        made = doctor.Report()
+        for name in ("credential-renewal:plain", "credential-renewal:SHAPEDLIKEASECRET"):
+            made.add(name, "WARN", "expires within 30 days and code cannot renew it")
+            made.notices.add(name)
+        with mock.patch.object(doctor, "_looks_secret", lambda text: "SHAPEDLIKEASECRET" in text):
+            self.assertTrue(doctor.post_notices(made, self.runner))
+        self.assertIn("- credential-renewal:plain:", self.sent[0])
+        self.assertNotIn("SHAPEDLIKEASECRET", self.sent[0])
+        self.assertIn(doctor.NOTICE_WITHHELD, self.sent[0])
+        told = json.loads(doctor.NOTICE_STATE.read_text())["told"]
+        self.assertEqual(len(told), 2)
+
+    def test_a_long_notice_list_stays_under_the_senders_limit(self):
+        names = [f"credential-renewal:token-{i:04d}" for i in range(400)]
+        rows = {
+            name: {"detail": "expires within 30 days and code cannot renew it"} for name in names
+        }
+        with mock.patch.object(doctor, "_looks_secret", lambda text: False):
+            lines = doctor.notice_lines(names, rows)
+        self.assertLess(len("\n".join(lines)), 10000 - 200)
+        self.assertTrue(lines[-1].startswith("- and "))
+
+    def test_the_real_scanner_is_what_judges_a_line(self):
+        self.assertFalse(
+            doctor._looks_secret("- wakes:CLAUDE:failing: has had repeated failed wake deliveries")
+        )
+
     def test_an_unloadable_wake_router_escalates_like_other_unread_watches(self):
         self.assertIn("wakes:router", doctor.UNKNOWN_ESCALATE)
 
