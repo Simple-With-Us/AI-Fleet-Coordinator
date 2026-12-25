@@ -5100,33 +5100,27 @@ def post_notices(
         f"fleet-tools-doctor on {os.uname().nodename}:  {len(new)} new notice{'s' if len(new) != 1 else ''}"
         " (told once;  nothing is failing yet).\n" + "\n".join(lines)
     )
-    sender = [
+    argv = [
         sys.executable,
         str(Path(__file__).with_name("service_zulip.py")),
         "--service",
         "doctor",
         "post",
+        body,
     ]
-    for text in (body, notice_fallback(len(new))):
-        try:
-            result = runner(
-                [*sender, text], capture_output=True, text=True, timeout=60, check=False
-            )
-        except OSError:
-            return False
-        except subprocess.SubprocessError:
-            keep(
-                (told & set(current)) | set(new)
-            )  # it may have landed:  never post the same notice twice
-            return False
-        if result.returncode == 0:
-            keep((told & set(current)) | set(new))
-            return True
-        if result.returncode != NOTICE_REFUSED_EXIT:
-            return False
-        # The sender refused the post's text (its scan, with its own key, can see more than the
-        # doctor's):  the fixed-words fallback goes instead, so the notices are still told.
-    return False
+    try:
+        result = runner(argv, capture_output=True, text=True, timeout=60, check=False)
+    except OSError:
+        return False
+    except subprocess.SubprocessError:
+        keep(
+            (told & set(current)) | set(new)
+        )  # it may have landed:  never post the same notice twice
+        return False
+    if result.returncode != 0:
+        return False
+    keep((told & set(current)) | set(new))
+    return True
 
 
 # AFC-1115.  The service sender refuses a whole post when any of it looks like a secret, or when
@@ -5136,19 +5130,6 @@ def post_notices(
 # and the list stops well short of the size limit.
 NOTICE_WITHHELD = "(a check whose name looks like a secret, withheld)"
 NOTICE_MAX_CHARS = 8000
-#: service_zulip's exit when it refuses a post's text (its secret scan or its size limit).
-NOTICE_REFUSED_EXIT = 3
-
-
-def notice_fallback(count: int) -> str:
-    """Fixed words only, for when the sender refused the notice list itself:  the scan it runs
-    also knows its own key, which the doctor never holds, so no line check here can see all it
-    sees."""
-    return (
-        f"fleet-tools-doctor on {os.uname().nodename}:  {count} new notice{'s' if count != 1 else ''}"
-        " (told once;  nothing is failing yet).  The sender refused the list's text, so the names are"
-        " in the doctor's journal and report only."
-    )
 
 
 def _looks_secret(text: str) -> bool:
