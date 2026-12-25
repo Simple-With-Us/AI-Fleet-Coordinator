@@ -182,7 +182,7 @@ the container).  That is superseded by the live layout, verified 2026-11-03:
   A scoped read-only Infisical service token, `operator-linear-read`, was minted for
   exactly prod `/linear` (registry:  SWU Fleet References, "Infisical Service Tokens",
   the row named `operator-linear-read`;  on December 24, 2026 no row of that name was found,
-  and row 61 holds another token, so the grant needs its row restored from its verified
+  and the row this page used to cite holds another token, so the grant needs its row restored from its verified
   metadata).  The daemon resolves it from the file named by `[linear_comments]
   infisical_token_file` (owner-only permissions, checked;  default
   `~/workspace/.secrets/operator-linear-service-token`).  The environment is not a

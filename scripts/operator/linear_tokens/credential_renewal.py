@@ -795,7 +795,8 @@ def carry_failures(rows, previous, now, registry_read):
       only when the registry calls it ended (the row goes away) or a new grant replaces it.
     - When the registry could not be read this run, every failed registry row of the last run is
       kept as it was, so an unread sheet never posts an all-clear.
-    - A check that did not finish (UNKNOWN_FAIL_AFTER) fails once it has stayed unfinished that long.
+    - A check that did not finish (UNKNOWN_FAIL_AFTER) fails once it has stayed unfinished that long,
+      and at once when it was failing at the last run.
     """
     previous = previous if isinstance(previous, dict) else {}
     failed_before = previous.get("failed_since")
@@ -823,6 +824,9 @@ def carry_failures(rows, previous, now, registry_read):
                 )
             else:
                 row.pop("why", None)  # the same words as the week before:  nothing new to post
+        if why in UNKNOWN_FAIL_AFTER and row["status"] == "warning" and name in failed_before:
+            # A reading that did not finish cannot clear a known failure.
+            row.update(status="failed", outcome=row.get("outcome", "") + ";  it was failing before")
         if why in UNKNOWN_FAIL_AFTER and row["status"] == "warning":
             since = unknown_before.get(name)
             since = since if isinstance(since, (int, float)) and since <= now else now

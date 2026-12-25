@@ -584,6 +584,12 @@ class Mirror(unittest.TestCase):
         self.assertEqual(C.mirror_row("running", None, NOW)["status"], "ok")
         self.assertEqual(C.mirror_row("off", None, NOW)["status"], "ok")
         self.assertEqual(C.mirror_row("stopped", int(NOW), NOW)["why"], "mirror_reloading")
+        # A known failure is not cleared by a reading that did not finish.
+        down = C.mirror_row("stopped", None, NOW)
+        previous = {"rows": [down], **C.carry_failures([down], {}, NOW, True)}
+        unread = [C.mirror_row(None, None, NOW + 3600)]
+        C.carry_failures(unread, previous, NOW + 3600, True)
+        self.assertEqual(unread[0]["status"], "failed")
         # Still stopped a run after the reload:  asking again is no excuse.
         first = C.mirror_row("stopped", int(NOW), NOW)
         again = C.mirror_row("stopped", int(NOW) + 3600, NOW + 3600, {"rows": [first]})
