@@ -1081,6 +1081,14 @@ class TableLossTests(ActionsTestCase):
         self.assertIn("updated note id=x-coredata://stub/note/1 in folder Coding", p.stdout)
         self.assertIn("those rows are missing", N._tables_warning(p.stderr.encode()))
 
+    def test_a_timed_out_second_write_is_reported_as_an_unknown_outcome(self):
+        p = self.update(TABLE, STUB_TABLES_ANSWER=" outcome_unknown")
+
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("updated note id=x-coredata://stub/note/1 in folder Coding", p.stdout)
+        self.assertNotIn("outcome_unknown", p.stdout)
+        self.assertIn("unknown whether the rows landed", N._tables_warning(p.stderr.encode()))
+
     def test_the_check_never_raises_and_counts_placeholders_when_the_body_does_not_read(self):
         check = re.search(
             r"<<'APPLESCRIPT' \|\| true\n(.*?)\nAPPLESCRIPT\n", SCRIPT.read_text(), re.DOTALL
@@ -1091,7 +1099,16 @@ class TableLossTests(ActionsTestCase):
         #  the second write sits inside its own try, so a failure still answers with the note id
         write = lines.index("set body of writtenNote to flatBody")
         self.assertEqual(lines[write - 1], "try")
-        self.assertEqual(lines[write + 2], "on error")
+        self.assertEqual(lines[write + 2], "on error errorMessage number errorNumber")
+        #  an AppleEvent timeout (-1712) can land after Notes applied the body, so it is an unknown
+        #  outcome, never the definite loss the other errors are
+        self.assertIn("if errorNumber is -1712 then", lines)
+        self.assertIn('set tableResult to " outcome_unknown"', lines)
+        #  the delimiters are captured once, before the first try can change them, so the error
+        #  fallback restores the original value instead of the "<table" it may hold by then
+        capture = "set savedDelimiters to AppleScript's text item delimiters"
+        self.assertEqual(lines.count(capture), 1)
+        self.assertLess(lines.index(capture), lines.index("set storedBody to body of writtenNote"))
 
     def test_a_new_note_is_checked_too(self):
         p = self.run_script(

@@ -2808,7 +2808,9 @@ fi
 
 #  The check both write blocks run after the write, inside their own timeout.  It leaves tableResult "" when the
 #  note holds the tables that were sent (or none were sent), " tables-flattened=N" after writing the rows as text,
-#  " tables-lost=N" when that second write failed, and " tables-unverified" when the note could not be read back.
+#  " tables-lost=N" when that second write failed in a way that proves the rows were not written,
+#  " outcome_unknown" when that write timed out (the rows may have landed), and " tables-unverified" when
+#  the note could not be read back.
 #  A body can be too large for AppleEvents to carry back while the plain text still reads, and the plain text holds
 #  one U+FFFC per table (never the cell text), so those are counted then.  Nothing here may raise:  the note is
 #  already written, and an error would report a written note as an unknown outcome.
@@ -2817,18 +2819,20 @@ IFS= read -r -d '' _NOTES_TABLE_CHECK <<'APPLESCRIPT' || true
   set tableResult to ""
   if tablesSent > 0 then
     set keptCount to -1
+    set savedDelimiters to AppleScript's text item delimiters
     try
       set storedBody to body of writtenNote
-      set savedDelimiters to AppleScript's text item delimiters
       set AppleScript's text item delimiters to "<table"
       set keptCount to (count of text items of storedBody) - 1
       set AppleScript's text item delimiters to savedDelimiters
     on error
+      set AppleScript's text item delimiters to savedDelimiters
       try
         set storedText to plaintext of writtenNote
-        set savedDelimiters to AppleScript's text item delimiters
         set AppleScript's text item delimiters to (character id 65532)
         set keptCount to (count of text items of storedText) - 1
+        set AppleScript's text item delimiters to savedDelimiters
+      on error
         set AppleScript's text item delimiters to savedDelimiters
       end try
     end try
@@ -2838,8 +2842,12 @@ IFS= read -r -d '' _NOTES_TABLE_CHECK <<'APPLESCRIPT' || true
       try
         set body of writtenNote to flatBody
         set tableResult to " tables-flattened=" & (tablesSent - keptCount)
-      on error
-        set tableResult to " tables-lost=" & (tablesSent - keptCount)
+      on error errorMessage number errorNumber
+        if errorNumber is -1712 then
+          set tableResult to " outcome_unknown"
+        else
+          set tableResult to " tables-lost=" & (tablesSent - keptCount)
+        end if
       end try
     end if
   end if
@@ -2861,6 +2869,10 @@ _report_tables() {
     *" tables-unverified")
       echo "tables warning: the note could not be read back, so it is unknown whether Notes kept its $TABLES_SENT table(s);  check the note" >&2
       NOTE_ID="${NOTE_ID% tables-unverified}"
+      ;;
+    *" outcome_unknown")
+      echo "tables warning: the write of the rows as text timed out, so it is unknown whether the rows landed;  check the note before sending the update again" >&2
+      NOTE_ID="${NOTE_ID% outcome_unknown}"
       ;;
   esac
 }
