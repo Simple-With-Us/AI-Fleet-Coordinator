@@ -7890,7 +7890,7 @@ class PlatformRecheckGeneration(unittest.TestCase):
 
         refused = muse_wake._recheck(env, t, legacy_resolve)
         self.assertIsNotNone(refused)
-        self.assertEqual(refused.outcome, "failed")
+        self.assertEqual((refused.outcome, refused.code), ("failed", WR.LOOKUP_CONTRACT))
 
 
 if __name__ == "__main__":
