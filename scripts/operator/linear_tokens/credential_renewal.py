@@ -826,7 +826,11 @@ def carry_failures(rows, previous, now, registry_read):
                 row.pop("why", None)  # the same words as the week before:  nothing new to post
         if why in UNKNOWN_FAIL_AFTER and row["status"] == "warning" and name in failed_before:
             # A reading that did not finish cannot clear a known failure.
-            row.update(status="failed", outcome=row.get("outcome", "") + ";  it was failing before")
+            row.update(
+                status="failed",
+                held=True,
+                outcome=row.get("outcome", "") + ";  it was failing before",
+            )
         if why in UNKNOWN_FAIL_AFTER and row["status"] == "warning":
             since = unknown_before.get(name)
             since = since if isinstance(since, (int, float)) and since <= now else now

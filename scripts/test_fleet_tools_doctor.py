@@ -5182,6 +5182,13 @@ class HoldUntilFixedTests(unittest.TestCase):
                     "repeated": True,
                 },
                 {"credential": "certificate:front", "renewable": False, "status": "warning"},
+                {
+                    "credential": "linear-mirror-held",
+                    "renewable": False,
+                    "status": "failed",
+                    "why": "mirror_unreadable",
+                    "held": True,
+                },
             ]
         )
         rows = {r["check"]: (r["status"], r["detail"]) for r in report.rows}
@@ -5192,6 +5199,9 @@ class HoldUntilFixedTests(unittest.TestCase):
         self.assertIn("crashed", rows[prefix + "renewal-run"][1])
         self.assertEqual(rows[prefix + "own-token:b"][0], "FAIL")
         self.assertEqual(rows[prefix + "certificate:front"][0], "WARN")
+        # A failure held through an unfinished reading is still a FAIL, never a warning.
+        self.assertEqual(rows[prefix + "linear-mirror-held"][0], "FAIL")
+        self.assertIn("failing before", rows[prefix + "linear-mirror-held"][1])
         self.assertEqual(report.notices, {prefix + "certificate:front"})
 
     def test_the_job_is_stale_after_two_missed_runs(self):
