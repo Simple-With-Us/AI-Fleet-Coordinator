@@ -4855,6 +4855,10 @@ def check_credential_renewal(report: Report, host: str, now: float | None = None
             # A check that stayed unfinished for hours (credential_renewal.carry_failures):  the
             # watch has stopped, which nobody would learn from a warning.
             words, level, notice = f"{words}, for hours in a row", "FAIL", False
+        elif status == "failed" and level != "FAIL":
+            # A failure held through a reading that did not finish (carry_failures):  a failed row
+            # is never a warning, or the failing set would read as an all-clear.
+            words, level, notice = f"{words}, and it was failing before", "FAIL", False
         report.add(
             f"{RENEWAL_PREFIX}{row['credential']}",
             level,
