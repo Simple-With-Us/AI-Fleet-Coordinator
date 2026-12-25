@@ -160,7 +160,7 @@ _DRAIN_CACHE_LOCK = threading.Lock()
 _DRAIN_CACHE_MAX = 64
 LOG_ROTATE_BYTES = 5 << 20
 LOG_KEEP = 3
-PROBE_CHANNEL = "sandbox"
+PROBE_CHANNEL = Z.DEFAULT_CHANNEL
 PROBE_TOPIC = "listener probe"
 # The owner's DM kill switch.
 PAUSE_COMMAND = "simple-chat pause"
@@ -2803,7 +2803,7 @@ class Daemon:
 
     def _note_probe(self, runner: SeatRunner, message: Mapping[str, Any]) -> None:
         if (
-            Z.message_channel(message).casefold() == PROBE_CHANNEL
+            Z.message_channel(message).casefold() == PROBE_CHANNEL.casefold()
             and Z.message_topic(message).casefold() == PROBE_TOPIC
         ):
             path = os.path.join(L.listener_dir(self.root), "probe.json")
