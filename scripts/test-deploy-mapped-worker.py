@@ -490,8 +490,61 @@ class Checks(unittest.TestCase):
                     )
                 run.assert_not_called()
                 self.assertEqual(list(queue), [])
-                self.assertEqual(out.read_text(), "retry_after=1\n")
+                self.assertEqual(out.read_text(), "retry_after=60\nretry_attempt=1\n")
                 self.assertIn("::warning title=Nothing published::Superseded", printed.getvalue())
+
+    def test_superseded_requeues_back_off_and_stop_at_the_cap(self):
+        self.assertEqual(m.superseded_retry_seconds(0), 60)
+        self.assertEqual(m.superseded_retry_seconds(1), 120)
+        self.assertEqual(m.superseded_retry_seconds(2), 240)
+        self.assertIsNone(m.superseded_retry_seconds(3))
+        self.assertIsNone(m.superseded_retry_seconds(99))
+        with patch.dict(os.environ, {"SUPERSEDED_ATTEMPT": "not-a-number"}):
+            self.assertEqual(m.superseded_attempt(), m.MAX_SUPERSEDED_REQUEUES)
+        # At the cap a superseded run writes no retry, so no new run is asked for
+        # and the scheduled tick is the next chance to publish.
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "out"
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                run, _, _ = self.run_main(
+                    env={"GITHUB_OUTPUT": str(out), "SUPERSEDED_ATTEMPT": "3"},
+                    current_main=SHA_C,
+                    superseded=True,
+                )
+            run.assert_not_called()
+            self.assertFalse(out.exists())
+            self.assertIn("requeue cap reached", printed.getvalue())
+
+    def test_superseded_reason_names_a_failed_fetch_not_a_change(self):
+        target = {"paths": ["workers/one/**"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            origin, job = self.origin_and_job(tmp)
+            commit = self.repo(origin)
+            commit("README.md", "start")
+            tested = commit("docs/x.md", "tested")
+            self.git(tmp, "clone", "-q", str(origin), str(job))
+            self.assertIsNone(m.superseded(tested, tested, target, cwd=job))
+            related = commit("workers/one/a.js", "newer")
+            self.assertEqual(m.superseded(tested, related, target, cwd=job), "changed")
+            self.git(job, "remote", "set-url", "origin", str(origin) + "-gone")
+            unseen = commit("workers/one/a.js", "unseen")
+            self.assertEqual(m.superseded(tested, unseen, target, cwd=job), "unfetchable")
+            self.assertIn(
+                "could not be fetched or compared",
+                m.superseded_message("x", tested, "unfetchable"),
+            )
+            self.assertNotIn(
+                "main changed", m.superseded_message("x", tested, "unfetchable")
+            )
+
+    def test_workflow_carries_the_supersession_attempt(self):
+        text = workflow_text()
+        self.assertIn("superseded_attempt:", text)
+        self.assertIn("SUPERSEDED_ATTEMPT:", text)
+        self.assertIn("retry_attempt:", text)
+        job = text.split("  requeue:", 1)[1].split("  secret-check:", 1)[0]
+        self.assertIn('-f superseded_attempt="$RETRY_ATTEMPT"', job)
 
     def test_a_live_version_from_a_newer_main_is_not_rolled_back(self):
         # Someone deployed the newer main by hand, so the live tag is not an ancestor of
