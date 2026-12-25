@@ -3297,6 +3297,20 @@ class Router:
                 )
             live = found and not _closed(answer)
             target = self._valid(answer) if live else None
+            dormant = dormant_row(answer) if wake.linked_by != "reply" else None
+            if target is None and dormant is not None:
+                # AFC-1097 (owner, Dec 24, 2026):  no live chat holds the letter, and the stale
+                # sweep closed the chat that did for idleness.  Naming it wakes it, and the chat
+                # reopens on its own pair and generation when it runs (AFC-1018).  A reply's
+                # letter is inferred, not named, so it never reaches a dormant chat.
+                woken = self._valid(dormant)
+                if (
+                    woken is not None
+                    and woken.session_id not in self._excluded([woken], host)
+                    and not _is_sender(woken, wake)
+                ):
+                    self._log("letter-dormant", wake.wake_id)
+                    return chosen(woken, "letter", "letter")
             if target is not None:
                 letter_live = True
                 # An excluded chat is not a place a wake can go, so the chain carries on without it.
@@ -4499,7 +4513,7 @@ class Router:
         # The chat stays held until the outcome is settled, so a later wake cannot start between
         # this delivery ending and its result being recorded.
         try:
-            stale, stale_note, stale_answer = self._stale(pick.target, wake)
+            stale, stale_note, stale_answer = self._stale(pick.target, wake, pick.picked)
             if stale == RELEASED:
                 self._released(entry, pick, wake)
                 return
@@ -4572,7 +4586,7 @@ class Router:
         return address
 
     def _stale(
-        self, target: Target, wake: Wake | None = None
+        self, target: Target, wake: Wake | None = None, picked: str = ""
     ) -> tuple[str, str, Mapping[str, Any] | None]:
         """The reason this chat must not be delivered to, and the note that says why.
 
@@ -4601,6 +4615,11 @@ class Router:
         if held is None:
             return UNREADABLE_ROW, "", None
         if not held:
+            return RELEASED, "", None
+        if dormant_row(answer) is not None and not _names_dormant(wake, picked, target):
+            # AFC-1097:  only a wake that named this chat's letter may wake it while it is
+            # dormant.  A chat a topic, an issue or recency picked while it was live, and the
+            # sweep closed since, is released, so that wake is picked again among live chats.
             return RELEASED, "", None
         if (
             wake is not None
@@ -5703,6 +5722,40 @@ def _closed(row: Mapping[str, Any]) -> bool:
     return bool(row.get("retired_at") or row.get("closed_at") or row.get("state") == "closed")
 
 
+def _names_dormant(wake: Wake | None, picked: str, target: Target) -> bool:
+    """Whether this wake may go to `target` while the sweep holds it dormant (AFC-1097):  it was
+    picked by its letter (`picked`, the pick's own step), the letter it names is the target's,
+    and it did not come by reply."""
+    return (
+        wake is not None
+        and (picked or wake.picked) == "letter"
+        and wake.linked_by != "reply"
+        and bool(wake.letter)
+        and wake.letter == target.letter
+    )
+
+
+#: The key a registry `resolve` miss carries a dormant chat under (AFC-1097):  the same name as
+#: operator_registry.DORMANT_KEY, which this module does not import.
+DORMANT_KEY = "dormant_chat"
+
+
+def dormant_row(answer: object) -> Mapping[str, Any] | None:
+    """The chat the stale sweep closed for idleness that a `resolve` miss carries, or None.
+
+    Owner, Dec 24, 2026 (AFC-1097):  "Naming an idle chat that was marked closed should wake
+    that chat."  The registry answers a letter with no live holder as a miss (`found` False), and
+    when the sweep closed the chat that held it, and the letter was not issued again since, that
+    chat rides beside the miss.  Only an explicit letter may use it:  the router's letter step
+    and `holds`.  A topic, an issue, a reply or recency never read it."""
+    if not isinstance(answer, Mapping) or answer.get("found") is not False:
+        return None
+    row = answer.get(DORMANT_KEY)
+    if not isinstance(row, Mapping) or row.get("dormant") is not True:
+        return None
+    return row
+
+
 def row_seat(row: Mapping[str, Any]) -> str:
     """The seat a registry row names, upper-cased, or "" when it names none or a malformed one."""
     raw = row.get("seat")
@@ -5757,11 +5810,25 @@ def holds(
     another seat's, or a bad id or generation), because a row that cannot be read proves no
     release.  An answer that is not a mapping at all is None too, and so is one whose `found` is not
     exactly True or False (missing, None, 0, 1, a string).  The caller has already ruled out an
-    answer that is an error."""
+    answer that is an error.
+
+    A miss that carries the chat the stale sweep closed for idleness (`dormant_row`, AFC-1097)
+    holds when that chat is this session at this generation:  the letter named it, and waking it
+    is what the owner ruled.  The router itself refuses such a chat for a wake that was not
+    addressed by its letter (`_stale`), so the platforms' own last looks, which see only the
+    target, need not tell the two apart."""
     if not isinstance(answer, Mapping):
         return None
     found = answer.get("found")
     if found is False:
+        dormant = dormant_row(answer)
+        if dormant is not None:
+            current = target_from_row(dormant, seat, target_re)
+            return (
+                current is not None
+                and current.session_id == target.session_id
+                and current.generation == target.generation
+            )
         return False  # only the boolean itself is the registry saying no;  a 0 or a None is not
     if found is not True:
         return None
