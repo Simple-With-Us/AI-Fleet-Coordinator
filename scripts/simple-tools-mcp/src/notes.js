@@ -56,6 +56,8 @@ export const FORMATS = Object.freeze(["html", "text", "raw"]);
 export const TITLE_MAX = 200;
 export const SUMMARY_MAX = 280;
 export const MARKDOWN_MAX = 1_500_000;
+// The queue refuses a request over 4 MiB (notes_wire.MAX_BODY), so the body is bounded in wire bytes too.
+export const BODY_WIRE_MAX = 4 * 1024 * 1024 - 64 * 1024;
 export const NOTES_ANSWER_MAX = 4 * 1024 * 1024; // the most of an Operator answer the Worker reads (notes_wire.MAX_BODY)
 // The statuses the queue answers an enqueue with, each a definite outcome (queued, a repeat, or a refusal);  any other
 // may have queued the request (notes_client.answer_error reads them the same way).
@@ -175,7 +177,7 @@ export const NotesRecord = z.looseObject({
   result_expired: z.boolean().nullish(),
 });
 export const RunnerError = z.looseObject({ code: z.string(), message: z.string().optional() });
-export const WriteResult = z.looseObject({ status: z.string().optional(), note_id: z.string().nullish(), pin_skipped: z.string().nullish(), tables_flattened: z.string().nullish() });
+export const WriteResult = z.looseObject({ status: z.string().optional(), note_id: z.string().nullish(), pin_skipped: z.string().nullish(), tables_warning: z.string().nullish() });
 export const DeleteResult = z.looseObject({
   status: z.string().optional(),
   note_id: z.string().nullish(),
@@ -353,6 +355,7 @@ export function makeRequest({ action, requestId, identity, title, markdown, flag
     const body = markdown ?? "";
     if (typeof body !== "string") throw invalid("argument 'markdown' must be a string");
     if (points(body).length > MARKDOWN_MAX) throw invalid(`the note body is longer than ${MARKDOWN_MAX} characters;  nothing was written`);
+    if (new TextEncoder().encode(JSON.stringify(body)).byteLength > BODY_WIRE_MAX) throw invalid(`the note body is larger than ${BODY_WIRE_MAX} bytes once encoded;  nothing was written`);
     if (body.includes(WITHHELD)) {
       throw invalid(`the body holds ${WITHHELD}, so it came from a read that withheld a line that looks like a secret;  writing it back would erase that line from the note.  Edit the note on the Mac instead`);
     }
@@ -558,7 +561,7 @@ export function readRecord(data, seat, requestId) {
 const stamp = (value) => (typeof value === "string" ? value : typeof value === "number" && Number.isFinite(value) ? String(value) : undefined);
 const text = (value, limit = LOG_TEXT_LIMIT) => (typeof value === "string" && value ? clean(value, limit)[0] : undefined);
 
-/** A runner write result's fields:  note_id, pin_skipped and tables_flattened, when present. */
+/** A runner write result's fields:  note_id, pin_skipped and tables_warning, when present. */
 export function writeFields(result) {
   const del = DeleteResult.safeParse(result);
   if (del.success && (del.data.apple_note_deleted !== undefined || del.data.rag_deleted !== undefined)) {
@@ -579,8 +582,8 @@ export function writeFields(result) {
   if (noteId) out.note_id = noteId;
   const skipped = text(parsed.data.pin_skipped);
   if (skipped) out.pin_skipped = skipped;
-  const flattened = text(parsed.data.tables_flattened);
-  if (flattened) out.tables_flattened = flattened;
+  const tables = text(parsed.data.tables_warning);
+  if (tables) out.tables_warning = tables;
   return out;
 }
 

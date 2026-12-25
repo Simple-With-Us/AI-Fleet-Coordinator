@@ -566,6 +566,8 @@ test("the title checks mirror notes.py:  check_title, the any-title rule and tit
   assert.throws(() => makeRequest({ action: "update", requestId: "abcdefgh12", identity: "CLAUDE", title: "t", markdown: `<div>${WITHHELD}</div>` }), /Edit the note on the Mac/);
   assert.throws(() => makeRequest({ action: "read", requestId: "abcdefgh12", identity: "CLAUDE", title: "t", format: "pdf" }), /format/);
   assert.throws(() => makeRequest({ action: "update", requestId: "abcdefgh12", identity: "CLAUDE", title: "t", markdown: "x".repeat(1_500_001) }), /longer than 1500000/);
+  // within the character cap, over what the queue takes once encoded (AFC-1098)
+  assert.throws(() => makeRequest({ action: "update", requestId: "abcdefgh12", identity: "CLAUDE", title: "t", markdown: "\u4e2d".repeat(1_500_000) }), /bytes once encoded/);
   assert.throws(() => makeRequest({ action: "pin", requestId: "abcdefgh12", identity: "not a seat", title: "t" }), /identity/);
 });
 
