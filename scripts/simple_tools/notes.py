@@ -65,7 +65,9 @@ SUMMARY_MAX = 1000  # sanity cap on the optional "Summary:" block; the helper ow
 PR_MAX = 40
 QUERY_MAX = 100
 LIST_DEFAULT, LIST_MAX = 100, 500
-MARKDOWN_MAX = 500_000  # characters a tool accepts
+#  characters a tool accepts.  It equals READ_MAX, so a note that can be read can be written back:  the pinned
+#  master list is about 750,000 characters with every job in it (AFC-1098).
+MARKDOWN_MAX = 1_500_000
 BODY_TOO_LONG = "the note body is longer than %d characters;  nothing was written"
 #  UTF-8 bytes of a note a read returns;  past it the body is cut and `truncated` is true.  Counted in bytes, not
 #  characters, so a runner's result (the body as JSON, quotes escaped) always fits the Operator's 4 MiB request body.
@@ -1219,6 +1221,7 @@ def rag_subprocess_env(env: Mapping[str, str]) -> dict[str, str]:
 
 
 PIN_SKIPPED_RE = re.compile(r"^pin skipped:\s*(.+?)\s*$", re.MULTILINE)
+TABLES_FLATTENED_RE = re.compile(r"^tables flattened:\s*(.+?)\s*$", re.MULTILINE)
 
 
 def _pin_skipped(raw_stderr: bytes | None) -> str | None:
@@ -1228,6 +1231,15 @@ def _pin_skipped(raw_stderr: bytes | None) -> str | None:
     update still exits 0 with the note saved unpinned and says so on stderr.  A caller that only read the
     exit code would report a pinned note, so the warning is carried out in the result (AFC-454)."""
     found = PIN_SKIPPED_RE.search((raw_stderr or b"").decode("utf-8", "replace"))
+    return " ".join(found.group(1).split())[:200] if found else None
+
+
+def _tables_flattened(raw_stderr: bytes | None) -> str | None:
+    """The reason line of the helper's `tables flattened: ...` warning, or None.
+
+    Apple Notes can accept a write and discard its tables.  The helper then writes every row as a line of text and
+    says so on stderr, and the warning is carried out in the result (AFC-1098)."""
+    found = TABLES_FLATTENED_RE.search((raw_stderr or b"").decode("utf-8", "replace"))
     return " ".join(found.group(1).split())[:200] if found else None
 
 
@@ -1561,6 +1573,9 @@ def run_direct(
         skipped = _pin_skipped(proc.stderr)
         if skipped:
             result["pin_skipped"] = skipped
+        flattened = _tables_flattened(proc.stderr)
+        if flattened:
+            result["tables_flattened"] = flattened
         return result
     if code == EXIT_USAGE:
         raise NotesError(

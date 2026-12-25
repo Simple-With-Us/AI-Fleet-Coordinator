@@ -39,6 +39,8 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 
+from simple_tools import notes as N
+
 SCRIPT = Path(__file__).resolve().parent / "apple-notes-coding.sh"
 NOT_FOUND = "__APPLE_NOTES_NOT_FOUND__"
 ROTATE_AT = 5 * 1024 * 1024
@@ -77,7 +79,8 @@ calls = os.environ["STUB_OSA"]
 n = len([name for name in os.listdir(calls) if name.startswith("call.")]) + 1
 argv = sys.argv[1:]
 source = "" if "-e" in argv else sys.stdin.read()
-keys = ("APPLE_NOTES_JXA_MODE", "APPLE_NOTES_TITLE", "EXISTING_ONLY", "WANT_ACTIVATE", "TITLE_FILE", "TMP")
+keys = ("APPLE_NOTES_JXA_MODE", "APPLE_NOTES_TITLE", "EXISTING_ONLY", "WANT_ACTIVATE", "TITLE_FILE", "TMP",
+        "TABLES_SENT")
 record = {{"argv": argv, "source": source, "env": {{key: os.environ.get(key) for key in keys}}}}
 html_path = os.environ.get("TMP") if os.environ.get("TITLE_FILE") else None
 found = re.search(r'set htmlPath to POSIX file "([^"]+)"', source)
@@ -92,6 +95,9 @@ if os.environ.get("TITLE_FILE"):
     record["title_file"] = os.environ["TITLE_FILE"]
     with open(os.environ["TITLE_FILE"], encoding="utf-8") as fh:
         record["title"] = fh.read()
+if os.environ.get("FLAT_FILE"):
+    with open(os.environ["FLAT_FILE"], encoding="utf-8") as fh:
+        record["flat"] = fh.read()
 notes = []
 if os.environ.get("STUB_NOTES"):
     with open(os.environ["STUB_NOTES"], encoding="utf-8") as fh:
@@ -129,6 +135,9 @@ def answer():
 
 
 out = answer()
+#  what the table check appends to the note id after a write (empty unless a test sets it)
+if record.get("wrote"):
+    out += os.environ.get("STUB_TABLES_ANSWER", "")
 with open(os.path.join(calls, "call.%d.json" % n), "w", encoding="utf-8") as fh:
     json.dump(record, fh)
 if os.environ.get("STUB_OSA_FAIL") == "1":
@@ -1004,6 +1013,106 @@ class JxaProgramTests(unittest.TestCase):
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("kept changing", p.stderr)
         self.assertEqual(p.stdout, "")
+
+
+TABLE_TITLE = "[AFC, MM] Relay Live Test"
+TABLE = (
+    "| Name | Kind | What |\n|---|---|---|\n"
+    "| `com.jay.alpha` | Always-on | get\\|apply |\n"
+    "| `com.jay.beta` | Scheduled | hourly |\n"
+)
+
+
+class TableLossTests(ActionsTestCase):
+    """Apple Notes can accept a write and silently drop its tables (AFC-1098):  the helper reads the note back in
+    the same osascript run and writes every row again as one line of text.  The stub records that flat body and
+    answers as the AppleScript check would."""
+
+    def update(self, body: str, **env: str):
+        return self.run_script(
+            "--update", "--session", "test-session-1234", TABLE_TITLE, body=body, **env
+        )
+
+    def write_call(self) -> dict:
+        return next(call for call in self.calls() if call.get("wrote"))
+
+    def test_a_write_with_a_table_carries_a_flat_copy_of_every_row(self):
+        p = self.update(TABLE)
+
+        self.assertEqual(p.returncode, 0, p.stderr)
+        call = self.write_call()
+        self.assertEqual(call["env"]["TABLES_SENT"], "1")
+        flat = call["flat"]
+        self.assertNotIn("<table", flat)
+        for wanted in (
+            "| <b>Name</b> |",
+            "com.jay.alpha",
+            "get|apply",
+            "com.jay.beta",
+            "hourly |</div>",
+        ):
+            self.assertIn(wanted, flat)
+        self.assertIn("<tt>com.jay.alpha</tt>", flat)
+        self.assertNotIn("tables flattened", p.stderr)
+
+    def test_a_dropped_table_is_reported_and_the_note_id_stays_clean(self):
+        p = self.update(TABLE, STUB_TABLES_ANSWER=" tables-flattened=1")
+
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("updated note id=x-coredata://stub/note/1 in folder Coding", p.stdout)
+        self.assertNotIn("tables-flattened", p.stdout)
+        self.assertEqual(
+            N._tables_flattened(p.stderr.encode()),
+            "Notes dropped 1 of 1 table(s) from this note, so every table row was written as a line of text",
+        )
+        self.assertEqual(self.only_log_line()["note_id"], "x-coredata://stub/note/1")
+
+    def test_a_note_that_cannot_be_read_back_is_reported_as_unverified(self):
+        p = self.update(TABLE, STUB_TABLES_ANSWER=" tables-unverified")
+
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("updated note id=x-coredata://stub/note/1 in folder Coding", p.stdout)
+        self.assertIn("tables unverified:", p.stderr)
+
+    def test_a_new_note_is_checked_too(self):
+        p = self.run_script(
+            "--session",
+            "test-session-1234",
+            "[AFC, MM] Brand New Note",
+            body=TABLE,
+            STUB_TABLES_ANSWER=" tables-flattened=1",
+        )
+
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("created note id=x-coredata://stub/ICNote/p1 in folder Coding", p.stdout)
+        self.assertIn("tables flattened:", p.stderr)
+
+    def test_a_table_notes_itself_wrote_flattens_to_one_line_per_row(self):
+        #  the shape `body of note` answers, which a read, edit and update sends back
+        html_body = (
+            '<div><object><table cellspacing="0"><tbody>\n<tr><td valign="top"><div><b>Name</b></div>\n'
+            '</td><td valign="top"><div>Kind</div>\n</td></tr>\n</tbody>\n</table></object><br></div>'
+        )
+        source = self.tmp / "body.html"
+        source.write_text(html_body)
+
+        p = self.run_script(
+            "--update", "--session", "test-session-1234", "--html", str(source), TABLE_TITLE
+        )
+
+        self.assertEqual(p.returncode, 0, p.stderr)
+        flat = self.write_call()["flat"]
+        self.assertNotIn("<object", flat)
+        self.assertNotIn("<table", flat)
+        self.assertIn("<div>| <b>Name</b> | Kind |</div>", " ".join(flat.split()))
+
+    def test_a_write_without_a_table_prepares_nothing(self):
+        p = self.update("just a line\n")
+
+        self.assertEqual(p.returncode, 0, p.stderr)
+        call = self.write_call()
+        self.assertEqual(call["env"]["TABLES_SENT"], "0")
+        self.assertNotIn("flat", call)
 
 
 if __name__ == "__main__":
