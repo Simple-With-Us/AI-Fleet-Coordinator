@@ -1645,6 +1645,13 @@ export class HostedTools {
     if (status === 502) throw new ToolError("unavailable", "git-relay answered in a way this server could not read.  The call did not complete.");
     // Only the transport's own root marker proves this failed before send.
     // Upstream status/body content can never supply that marker.
+    if (localFailure === true && status === 503 && body?.error === "signer_unreadable") {
+      throw new ToolError(
+        "unavailable",
+        "GR-MCP could not read the hosted-OAuth signing key just now.  Nothing was sent to git-relay;  try again in a minute or two.",
+        { retryable: true, extra: { reason: GR_UNAVAILABLE_REASON.RELAY_SIGNER_UNAVAILABLE } },
+      );
+    }
     if (localFailure === true && status === 503 && body?.error === "not_configured") {
       const reason = GR_UNAVAILABLE_REASON.RELAY_SIGNER_UNAVAILABLE;
       throw new ToolError(
