@@ -1,0 +1,25 @@
+[Unit]
+Description=Renew the wake router's tailnet TLS certificate and restart its front only when it changed (AFC-1111)
+# A ROOT unit on purpose, and the only root piece of the wake router:  `tailscale cert` refuses the
+# jay account, and `tailscale set --operator=jay` would hand jay the whole tailnet client.  Root
+# runs only system binaries and a root-owned copy of scripts/simple_tools/server/wake_tls_renew.py
+# (never a file under a folder jay can write), and writes only /etc/afc-wake-router/tls and its own
+# state folder.  The certificate's DNS name is in the root-owned /etc/afc-wake-router/cert-name,
+# never in the repo.  Install steps:  docs/operator-wake-canary.md, "The Tailnet Certificate And Its Renewal".
+After=network-online.target tailscaled.service
+Wants=network-online.target
+AssertPathExists=/usr/local/libexec/afc-wake-tls-renew.py
+AssertPathExists=/etc/afc-wake-router/cert-name
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/libexec/afc-wake-tls-renew.py
+TimeoutStartSec=300
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/etc/afc-wake-router/tls
+StateDirectory=afc-wake-tls-renew
+StateDirectoryMode=0700
