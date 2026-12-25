@@ -1036,9 +1036,40 @@ class MidTurnHoldTests(Base):
 
     def test_a_turn_whose_process_died_holds_nothing(self):
         dead = subprocess.Popen([sys.executable, "-c", "pass"])
-        dead.wait()
+        try:
+            dead.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            dead.kill()
+            self.fail("the dead-process fixture did not exit within 10 seconds")
         self.store([(30, {"role": "user"})], ended_ago=600, holder=dead.pid)
         self.assert_woken()
+
+    def test_a_holder_that_is_not_the_zcode_runtime_holds_nothing(self):
+        if not Path("/proc").is_dir():
+            self.skipTest("process identity is read from /proc, which this host has not got")
+        other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        self.addCleanup(other.kill)
+        self.store([(30, {"role": "user"})], ended_ago=600, holder=other.pid)
+        self.assert_woken()
+
+    def test_a_store_that_cannot_answer_is_an_error_not_an_idle_chat(self):
+        self.store([(30, {"role": "user"})], ended_ago=600)
+        con = sqlite3.connect(zcode_wake.cli_db_path(self.env))
+        con.execute("DROP TABLE message")
+        con.commit()
+        con.close()
+        self.assertEqual(zcode_wake._mid_turn(self.env, SID), ("error", False))
+
+    def test_malformed_message_metadata_is_an_error_not_an_idle_chat(self):
+        self.store([(30, {"role": "user"})], ended_ago=600)
+        con = sqlite3.connect(zcode_wake.cli_db_path(self.env))
+        con.execute(
+            "INSERT INTO message VALUES ('mx', ?, ?, 'not json')",
+            (SID, int(time.time() * 1000)),
+        )
+        con.commit()
+        con.close()
+        self.assertEqual(zcode_wake._mid_turn(self.env, SID), ("error", False))
 
     def test_a_turn_silent_for_hours_holds_nothing(self):
         silent = zcode_wake.MID_TURN_SILENCE_SECONDS + 60
