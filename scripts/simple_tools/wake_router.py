@@ -3297,6 +3297,10 @@ class Router:
                 )
             live = found and not _closed(answer)
             target = self._valid(answer) if live else None
+            if wake.linked_by != "reply" and dormant_unread(answer):
+                # The pair may name a swept chat that could not be read:  try again rather than
+                # send the wake to another chat.
+                return Pick(reason=REGISTRY_UNAVAILABLE, retry=True)
             dormant = dormant_row(answer) if wake.linked_by != "reply" else None
             if target is None and dormant is not None:
                 # AFC-1097 (owner, Dec 24, 2026):  no live chat holds the letter, and the stale
@@ -4611,6 +4615,14 @@ class Router:
             # The pair names more than one live chat:  that proves no release, and it names no
             # chat this wake can go to, so the wake keeps its bounded attempts and waits.
             return AMBIGUOUS_LETTER, "", None
+        if dormant_unread(answer):
+            # An outage for the one kind of wake that may reach a swept chat, which keeps every
+            # attempt;  any other was released by the miss itself.
+            return (
+                (REGISTRY_UNAVAILABLE if _names_dormant(wake, picked, target) else RELEASED),
+                "",
+                None,
+            )
         held = holds(answer, target, self.platform.seat, self.platform.target_re)
         if held is None:
             return UNREADABLE_ROW, "", None
@@ -5738,6 +5750,18 @@ def _names_dormant(wake: Wake | None, picked: str, target: Target) -> bool:
 #: The key a registry `resolve` miss carries a dormant chat under (AFC-1097):  the same name as
 #: operator_registry.DORMANT_KEY, which this module does not import.
 DORMANT_KEY = "dormant_chat"
+#: The key a miss carries when the registry could not look for a dormant chat.  Same name as
+#: operator_registry.DORMANT_UNREAD_KEY.
+DORMANT_UNREAD_KEY = "dormant_unread"
+
+
+def dormant_unread(answer: object) -> bool:
+    """Whether a `resolve` miss says the dormant lookup failed:  it is not proof of no chat."""
+    return (
+        isinstance(answer, Mapping)
+        and answer.get("found") is False
+        and answer.get(DORMANT_UNREAD_KEY) is True
+    )
 
 
 def dormant_row(answer: object) -> Mapping[str, Any] | None:
@@ -5829,6 +5853,8 @@ def holds(
                 and current.session_id == target.session_id
                 and current.generation == target.generation
             )
+        if dormant_unread(answer):
+            return None  # the lookup for the swept chat failed, which proves no release
         return False  # only the boolean itself is the registry saying no;  a 0 or a None is not
     if found is not True:
         return None
