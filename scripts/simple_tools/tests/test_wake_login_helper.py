@@ -214,11 +214,41 @@ class HandoverTests(HomeCase):
         self.assertEqual(answer["delivery"]["code"], H.HELPER_LOST)
 
     def test_the_helper_refuses_a_platform_that_does_not_need_it(self):
-        self.start()
-        answer = H.forward(request("minimax", MM_SID), self.env)
-        self.assertEqual(answer["delivery"]["outcome"], "refused")
-        self.assertEqual(answer["delivery"]["code"], H.NOT_FOR_PLATFORM)
+        helper = self.start()
+        sent = request("minimax", MM_SID)
+        reply = helper.deliver(dict(sent))
+        self.assertEqual(reply["delivery"]["outcome"], "refused")
+        self.assertEqual(reply["delivery"]["code"], H.NOT_FOR_PLATFORM)
         self.assertEqual(self.ran, [])
+
+    def test_a_helper_that_turns_the_platform_away_falls_back_to_ssh(self):
+        # A helper whose table is older than the caller's refuses before running anything, so the
+        # caller delivers it itself, as it would with no helper.
+        self.reply = lambda req: CW._answer(
+            req, WR.Delivery("refused", "login", code=H.NOT_FOR_PLATFORM)
+        )
+        self.start()
+        self.assertIsNone(H.forward(request(), self.env))
+        with patch.object(CW, "_dispatch", return_value={"here": True}) as dispatch:
+            self.assertEqual(CW._handle(request(), self.env), {"here": True})
+        dispatch.assert_called_once()
+
+    def test_the_wait_comes_from_the_requested_seats_own_settings(self):
+        from simple_tools import wake_settings as WS
+
+        seen = []
+
+        def settings(seat, defaults, path):
+            seen.append((seat, path.parent.name))
+            return {"resume_timeout_seconds": {"ZC": 1200, "CLAUDE": 600}[seat]}
+
+        with patch.object(WS, "read_once", side_effect=settings):
+            zc = H._wait_seconds(self.env, request("zcode", ZC_SID))
+            claude = H._wait_seconds(self.env, request())
+        self.assertEqual(zc, 1200 + H.WAIT_MARGIN_SECONDS)
+        self.assertEqual(claude, 600 + H.WAIT_MARGIN_SECONDS)
+        self.assertEqual([seat for seat, _ in seen], ["ZC", "CLAUDE"])
+        self.assertEqual(seen[0][1], ZC.state_dir(self.env).name)
 
     def test_a_bad_request_runs_nothing(self):
         self.start()
