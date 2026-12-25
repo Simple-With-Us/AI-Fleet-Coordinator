@@ -465,7 +465,7 @@ message.
 - Ineligible targets:  each platform module may declare `TARGET_INELIGIBLE`, the subset of its
   own `NEVER_RAN` that says the picked chat can never take a wake (Codex:  `not-interactive-chat`,
   `archived`;  Muse Code:  `session-cwd-gone`, `subagent-session`;  Antigravity:
-  `conversation-data-missing`, `conversation-subagent`, `conversation-app-only`;  MiniMax:  `session-not-a-chat`,
+  `conversation-data-missing`, `conversation-subagent`, `conversation-app-only`, `session-cwd-gone`;  MiniMax:  `session-not-a-chat`,
   `session-archived`, `session-cwd-gone`), alongside the router's own `session-subagent`.  A
   code a chat that has just started could also give (MiniMax `session-not-found`, Muse Code
   `no-such-session`) is left out.  The service refuses a declaration outside the module's
