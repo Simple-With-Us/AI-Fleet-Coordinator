@@ -5338,10 +5338,24 @@ class HoldUntilFixedTests(unittest.TestCase):
         ):
             self.assertEqual(doctor.main(["--listener-only", "--post"]), doctor.CRASHED)
         self.assertEqual(len(self.sent), 2)
+        self.assertIn("(listener run)", self.sent[1])
+        self.assertIn("(hourly run)", self.sent[0])
         self.assertTrue(doctor.LISTENER_CRASH_STATE.exists())
         with mock.patch.object(doctor, "run", return_value=(doctor.Report(), 0)):
             doctor.main(["--post"])
         self.assertFalse(doctor.CRASH_STATE.exists())
+        self.assertTrue(doctor.LISTENER_CRASH_STATE.exists())  # a full run leaves it alone
+        with mock.patch.object(doctor, "run", return_value=(doctor.Report(), 0)):
+            doctor.main(["--listener-only", "--post"])
+        self.assertFalse(doctor.LISTENER_CRASH_STATE.exists())
+        # Cleared, so the same listener crash is told again.
+        with (
+            mock.patch.object(doctor, "run", side_effect=KeyError("a value")),
+            mock.patch.object(doctor.subprocess, "run", side_effect=self.runner),
+        ):
+            doctor.main(["--listener-only", "--post"])
+            doctor.main(["--listener-only", "--post"])
+        self.assertEqual(len(self.sent), 3)
 
 
 if __name__ == "__main__":
