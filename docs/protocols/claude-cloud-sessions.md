@@ -16,15 +16,35 @@ The source is `plugins/fleet-cloud/hooks/`.  The hooks call no service and read
 
 - `SessionStart` gives the session its `session_...` id and the rules.
 - `UserPromptSubmit` reminds about recall and the inbox, and asks for a letter at most every 10 minutes.
-- `Stop` blocks once per batch of work when edits, commits or relay writes have no later Linear, Zulip and Apple Notes call.  New work is asked again, even after a "still pending" answer.
+- `PreToolUse` approves the routine Fleet Tools calls listed in `cloud_session.py`, so an unattended cloud chat does not stop to ask for them (owner, December 24, 2026):  reads, the letter, Zulip posts and resolved topics, Linear issue work, Apple Notes, recall, FleetLink shares and ordinary PR work.  Deletes (a delete tool, or a write that carries `delete` or `trashed`), topic moves, secrets, changes to repo settings, workflow dispatch and a wake of everyone keep the normal permission flow.
+- `Stop` blocks once per batch of work when edits, commits or relay writes have no later Linear, Zulip and Apple Notes call.  New work is asked again, even after a "still pending" answer.
 
 Verified Dec 24, 2026 in a fresh single-repo cloud session:  the setup script installed all three, and `SessionStart`, `UserPromptSubmit` and `Stop` fired from `~/.claude/settings.json`.
 
-They are reminders and one check, not proof that a step was done well.  `FLEET_CLOUD_HOOKS=0` turns them off, and they do nothing unless `CLAUDE_CODE_REMOTE=true`.
+Verified the same day at 7:13 PM, in a fresh cloud chat in auto mode, on the branch of PR #3304:  with no mention of letters in its task, the chat called `letter_request`, got `TT.3.C` and set its own title.  The hook approved its recall, inbox, Zulip post and pull request reads.  A control chat on `main`, without the hook, also got a letter (`UU.3.C`) and titled itself with no prompt.
+
+Some Fleet Tools calls were still held for approval that day, by the session service (`held_by_session_service`).  All four held chats ran on Haiku, and no Opus chat was held.  In a repeat of one `letter_request` call at 7:19 PM, two Haiku 5.5 chats were held and an Opus chat was not, all in auto mode.  Why the model matters is not known.  One of the held chats ran on this hook's branch, so do not count on the hook to clear such a hold.  So start a cloud chat that must run unattended on Opus.  The setting that covers a connector is the owner's:  claude.ai/customize/connectors, Fleet Tools, Permissions, Always allow.
+
+When a chat's tool list is too old to show `letter_request`, a server chat can ask for the letter for it.
+
+A cloud chat names the connector's tools by the connector's id (`mcp__<id>__zulip_post`) or by its name (`mcp__Fleet_Tools__zulip_post`);  both were seen on December 24, 2026, and the id changes when the connector is replaced.  So the hook accepts a fleet name or any id-shaped name, and then goes by the tool name.  Per Claude Code's documentation, a hook's approval does not override an ask rule or a connector tool the organization set to ask.
+
+They are reminders, one close-out check and the approval of routine Fleet Tools calls, not proof that a step was done well.  They do nothing unless `CLAUDE_CODE_REMOTE=true` or `FLEET_CLOUD_HOOKS=1`, and `FLEET_CLOUD_HOOKS=0` turns them off.
+
+## Parity with a Mac or server chat
+
+| A Mac or server chat | A cloud chat |
+|---|---|
+| Gets its letter and title from a hook | Calls `letter_request`, then `set_session_title`.  The live registry answers it (December 24, 2026) |
+| Sees unread headlines at start and on each prompt | Is reminded, and reads `zulip_inbox` and `operator_inbox_pending` itself |
+| Is woken by a Zulip mention | Not yet (see Wakes) |
+| Uses recall, Zulip, Linear, Apple Notes and the peer log | The same hosted tools |
+| Uses git and the local CLIs in a lane | Uses git in its VM and the `gr_*` tools.  No local CLIs and no lane |
+| Reports its end | Sends no report.  The Operator's stale sweep closes its row once it is stale and a newer cloud chat has replaced it.  The chat keeps its letter, and asking again returns the same one |
 
 ## Letters and titles
 
-The Operator assigns letters (AFC-1084 adds `letter_request` for cloud sessions).  Until a session holds one, its title is `??: Words`.  Never invent a letter.
+The Operator assigns letters, and a cloud session asks with `letter_request` (AFC-1084).  A chat that was open before a Fleet Tools deploy may not see a new tool until it is restarted.  Until a session holds one, its title is `??: Words`.  Never invent a letter.
 
 A session renames itself with the `set_session_title` tool (verified in a cloud chat, Dec 24, 2026).  Where the tool is missing, the owner types `/rename`.
 
@@ -38,19 +58,17 @@ A Zulip post cannot wake a cloud session.  A woken session treats a peer messag
 | A Remote Control chat on the server, same account | `send_message` with the `session_...` id | Verified Dec 24, 2026:  it woke a cloud chat about 3.5 minutes after its last reply, and reached one mid-turn.  A chat idle for hours is not tested |
 | Any seat that can comment on GitHub | A comment on a PR the target watches with `subscribe_pr_activity` | The platform's documented PR delivery |
 | The session itself, later | `send_later` or `create_trigger` | The platform's tool |
-| The Operator daemon itself, to a chat with no watched PR | None yet | It has no `send_message` of its own |
+| A command on the fleet server | `claude -p --cloud <session_... id> "<text>"`, with stdin closed | Verified Dec 24, 2026:  it woke a cloud chat idle for under a minute, which answered |
+| The Operator's router | None yet | PR #3294 adds a route that runs that command |
 
 Tried on Dec 24, 2026 as a server relay (a routine started over the API, forwarding to the target), and failed:  a routine-started session has no `send_message` or `fire_trigger`, and the built-in `SendMessage` is refused with `this cloud session's credential is accepted only for its own work`.
 
 Not tested:
 
 - Whether the API fire of a routine bound to a session delivers into it.  Its token can only be created by the owner in the claude.ai UI.
-- Whether a `send_message` wakes a cloud chat that has been idle for hours.
+- Whether either route wakes a cloud chat that has been idle for hours.
 
-Two ways to give the Operator a route, neither built:
-
-- It hands the wake to a Claude session on the server, which calls `send_message`.  Whether a headless `claude -p` has that tool is not checked.
-- It comments on the target's PR through the Git relay.  A cloud session's PR body carries its session URL, which is the lookup.
+A second way for the Operator, not built:  comment on the target's PR through the Git relay.  A cloud session's PR body carries its session URL, which is the lookup.
 
 The other direction is gated.  A cloud chat's `send_message` to a Remote Control chat is refused (`elevated_session_untrusted_device`) unless the owner allows that cloud chat on a trusted device, which then limits it to trusted devices for good.  Use Zulip.
 

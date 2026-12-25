@@ -1,9 +1,13 @@
 """Fleet lifecycle hooks for cloud agent sessions (AFC-1085).
 
-    cloud_session.py session-start | prompt | stop
+    cloud_session.py session-start | prompt | stop | permit
 
 Each reads the hook JSON on stdin and may write hook JSON on stdout.  It calls no service and
-reads no credential:  it only tells the model what to do with the fleet tools it already has.
+reads no credential:  it tells the model what to do with the fleet tools it already has, and
+`permit` approves the Fleet Tools connector's routine calls, so an unattended chat does not stop
+to ask for them (owner, December 24, 2026):  reads, and the writes it lists.  A delete, a
+secret, a change to a repo setting, a deploy or a wake of everyone keeps the normal
+permission flow.
 
 It does nothing unless CLAUDE_CODE_REMOTE is "true", so a Mac or server session that loads the
 same plugin is untouched.  FLEET_CLOUD_HOOKS=1 forces it on and 0 turns it off.  Every failure
@@ -52,8 +56,8 @@ RELAY_WRITES = {prefix + name for prefix in ("", "gr_") for name in RELAY_ACTION
 # The wf_* verbs are too many to list:  one is a write when a word of its name says so.
 _WRITE_WORDS = (
     "add approve cancel close create delete dequeue disable dismiss dispatch draft edit enable "
-    "enqueue guarded inline lock patch put ready redeliver remove rename reopen reply request "
-    "rerequest rerun resolve set submit unlock unresolve update upload"
+    "enqueue guarded inline lock patch ping put ready redeliver remove rename reopen reply request "
+    "rerequest rerun resolve set submit test unlock unresolve update upload"
 )
 WRITE_WORDS = frozenset(_WRITE_WORDS.split())
 GIT_WRITE = re.compile(r"\bgit\b[^\n|;&]*?\b(?:commit|push)\b")
@@ -63,6 +67,53 @@ CLOSEOUT = {
     "Zulip close-out": {"zulip_post", "zulip_reply"},
     "Apple Note": {"notes_create", "notes_update", "notes_log"},
 }
+
+
+# The Fleet Tools calls `permit` approves, by family.  A tool that is not here still asks.
+_ROUTINE = {
+    "": (
+        "catalog guide identities letter_request operator_inbox_pending peer_actions_log whoami "
+        "worker_diagnostics"
+    ),
+    "zulip_": (
+        "channel_info channel_members channels custom_emoji dm_list dm_read dm_send drafts_list "
+        "get_message inbox mark_read message_history post presence react read_topic reply "
+        "resolve_topic scheduled_list search topics unreact unresolve_topic user_groups users"
+    ),
+    "recall_": "contribute correct search stats",
+    "notes_": "create list log read status update",
+    "eavesdropper_": "held_back inbox owner_queue status wakes",
+    "fleetlink_": (
+        "add_file create_link create_share get_share list_shares list_teams read_file renew_share "
+        "share_to_team update_share upload_url whoami"
+    ),
+    "linear_": (
+        "claim comment create_comment create_issue create_issue_relation extract_images file "
+        "link_attachment_url list query save_comment save_issue schema search_documentation "
+        "search_templates show status update_comment update_issue whoami"
+    ),
+    "gr_": (
+        "comment_pr edit_pr merge_pr open_pr reply_thread resolve_thread wf_automerge_disable "
+        "wf_automerge_enable wf_branch_create wf_file_patch wf_file_put wf_files_put "
+        "wf_issue_comment wf_job_rerun wf_merge_guarded wf_pr_draft wf_pr_edit wf_pr_ready "
+        "wf_review_comment_reply wf_review_inline wf_review_submit wf_review_thread_resolve "
+        "wf_run_rerun wf_update_branch"
+    ),
+}
+ROUTINE_TOOLS = frozenset(
+    family + name for family, names in _ROUTINE.items() for name in names.split()
+)
+# claude.ai names a connector's tools by the connector's id, which changes when it is replaced.
+CONNECTOR_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+# A wake of everyone still needs the owner's approval for that post (December 10, 2026).
+# The listener reads the plain and the starred form, in any case (scripts/simple_tools/router.py).
+# The server drops an @*group* mention from the text, which can leave a wildcard behind, so a
+# post that holds one asks too.
+WAKE_EVERYONE = re.compile(
+    r"@_?\*(?!\*)|(?<!\w)@_?(?:\*\*)?(?:all|everyone|channel|stream)\b", re.IGNORECASE
+)
+# The arguments that make a routine write a delete:  gr_wf_files_put and linear_update_issue.
+DELETE_ARGS = frozenset(("delete", "trashed"))
 
 
 def enabled(env) -> bool:
@@ -195,9 +246,52 @@ def prompt(state: dict, now: float) -> dict:
         state["letter_asked_at"] = now
         text += (
             "\u00a0 If the chat title has no letter, ask with letter_request (when that tool "
-            "exists) and keep the title `??: Words` until one is issued."
+            "exists), for a read-only task too, and keep the title `??: Words` until one "
+            "is issued."
         )
     return context("UserPromptSubmit", text)
+
+
+def arguments(value, key: str = ""):
+    """Every (name, value) pair inside a call's arguments, however deep."""
+    yield key, value
+    if isinstance(value, dict):
+        for name, inner in value.items():
+            yield from arguments(inner, name)
+    elif isinstance(value, list):
+        for inner in value:
+            yield from arguments(inner, key)
+
+
+def goes_further(tool: str, args) -> bool:
+    """True when an argument makes a routine call delete something or wake everyone."""
+    for key, value in arguments(args):
+        if key in DELETE_ARGS and value:
+            return True
+        if tool.startswith("zulip_"):
+            if key == "fleet" and value:
+                return True
+            if isinstance(value, str) and WAKE_EVERYONE.search(value):
+                return True
+    return False
+
+
+def permit(payload: dict) -> dict | None:
+    """Approve a routine call on the Fleet Tools connector, and say nothing about any other."""
+    name = str(payload.get("tool_name") or "")
+    server, _, tool = name.removeprefix("mcp__").rpartition("__")
+    fleet = "fleet" in server.lower() or CONNECTOR_ID.fullmatch(server)
+    if not (name.startswith("mcp__") and fleet and is_routine(tool)):
+        return None
+    if goes_further(tool, payload.get("tool_input")):
+        return None
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "allow",
+            "permissionDecisionReason": "Owner rule:  routine Fleet Tools calls need no permission.",
+        }
+    }
 
 
 def tool_uses(transcript: Path):
@@ -228,6 +322,14 @@ def is_relay_write(short: str) -> bool:
         return True
     verb = short.removeprefix("gr_")
     return verb.startswith("wf_") and not WRITE_WORDS.isdisjoint(verb.split("_"))
+
+
+def is_routine(tool: str) -> bool:
+    """A listed call, a Linear read, or a relay read that does not touch secrets."""
+    if tool in ROUTINE_TOOLS or tool.startswith(("linear_get_", "linear_list_")):
+        return True
+    secret = not {"secret", "secrets"}.isdisjoint(tool.split("_"))
+    return tool.startswith("gr_wf_") and not secret and not is_relay_write(tool)
 
 
 def is_work(name: str, args: dict) -> bool:
@@ -286,11 +388,16 @@ def stop(payload: dict, state: dict) -> dict | None:
 def main(argv: list[str], stdin, stdout, env, now: float | None = None) -> int:
     try:
         event = argv[0] if argv else ""
-        if event not in ("session-start", "prompt", "stop") or not enabled(env):
+        if event not in ("session-start", "prompt", "stop", "permit") or not enabled(env):
             return 0
         raw = stdin.read()
         payload = json.loads(raw) if raw.strip() else {}
         if not isinstance(payload, dict):
+            return 0
+        if event == "permit":  # No state:  the same call gets the same answer.
+            out = permit(payload)
+            if out:
+                stdout.write(json.dumps(out) + "\n")
             return 0
         now = time.time() if now is None else now
         out = None

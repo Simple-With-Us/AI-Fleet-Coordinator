@@ -5,7 +5,8 @@ Run by scripts/cloud-setup.sh.  Idempotent.  It writes three things under $HOME/
   fleet/cloud_session.py, fleet/rules.md   the shared hook and its rules
   CLAUDE.md                                a managed block holding the rules (Claude Code loads
                                            this file in every cloud session)
-  settings.json                            the SessionStart, UserPromptSubmit and Stop hooks
+  settings.json                            the SessionStart, UserPromptSubmit, Stop and
+                                           PreToolUse (Fleet Tools approval) hooks
 
 It only runs where it looks like a cloud VM, so running cloud-setup.sh by hand on a Mac or the
 fleet server changes nothing.  --force skips that check.  --check writes nothing and exits 1 when
@@ -28,7 +29,21 @@ SOURCE = CHECKOUT / "plugins" / "fleet-cloud" / "hooks"
 FILES = ("cloud_session.py", "rules.md")
 BEGIN = "<!-- fleet-cloud:begin -->"
 END = "<!-- fleet-cloud:end -->"
-EVENTS = {"SessionStart": "session-start", "UserPromptSubmit": "prompt", "Stop": "stop"}
+EVENTS = {
+    "SessionStart": "session-start",
+    "UserPromptSubmit": "prompt",
+    "Stop": "stop",
+    "PreToolUse": "permit",
+}
+# The hook itself decides which of these it approves.
+# Only names the Fleet Tools server uses:  a call on any other connector starts no hook.
+MATCHERS = {
+    "PreToolUse": (
+        "mcp__.*__(catalog|guide|identities|letter_request|operator_inbox_pending|"
+        "peer_actions_log|whoami|worker_diagnostics|"
+        "(eavesdropper|fleetlink|gr|linear|notes|recall|zulip)_.*)"
+    )
+}
 # What a file system answers when it cannot fsync a folder at all.
 FOLDER_FSYNC_UNSUPPORTED = frozenset((errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP))
 
@@ -91,11 +106,32 @@ def read_settings(path: Path) -> dict:
     return data
 
 
+def matcher_of(group: dict) -> str | None:
+    """The group's matcher;  Claude Code reads "" and "*" like no matcher at all."""
+    matcher = group.get("matcher")
+    return None if matcher in ("", "*") else matcher
+
+
 def is_registered(data: dict, event: str, command: str) -> bool:
+    """Our command, under the matcher this version wants."""
     groups = data.get("hooks", {}).get(event, [])
     return any(
-        hook.get("command") == command for group in groups for hook in group.get("hooks", [])
+        hook.get("command") == command
+        for group in groups
+        if matcher_of(group) == MATCHERS.get(event)
+        for hook in group.get("hooks", [])
     )
+
+
+def without_command(groups: list, command: str) -> list:
+    """The same groups without our command:  an older version registered it under another matcher."""
+    kept = []
+    for group in groups:
+        inner = group.get("hooks", [])
+        rest = [hook for hook in inner if hook.get("command") != command]
+        if rest or not inner:
+            kept.append({**group, "hooks": rest} if inner else group)
+    return kept
 
 
 def merged_settings(data: dict, home: Path) -> dict:
@@ -104,7 +140,9 @@ def merged_settings(data: dict, home: Path) -> dict:
         command = hook_command(home, word)
         if not is_registered(data, event, command):
             entry = {"type": "command", "command": command, "timeout": 10}
-            hooks.setdefault(event, []).append({"hooks": [entry]})
+            matcher = {"matcher": MATCHERS[event]} if event in MATCHERS else {}
+            groups = without_command(hooks.get(event, []), command)
+            hooks[event] = [*groups, {**matcher, "hooks": [entry]}]
     return data
 
 
