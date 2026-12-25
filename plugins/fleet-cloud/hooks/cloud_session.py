@@ -130,9 +130,10 @@ RUNS_IN_CI = (".github/workflows/", ".github/actions/")
 CLAUDE_ONLY = re.compile(r"<!-- claude -->\n.*?<!-- end -->\n", re.DOTALL)
 MARKERS = re.compile(r"<!-- (?:claude|end) -->\n")
 CODEX_RULES = (
-    "**In Codex cloud.**\u00a0 Title the chat yourself if you can, or give Jay the title line.\u00a0 A Zulip "
-    "post cannot wake this session.\u00a0 The fleet server can send text into it with `codex exec resume "
-    "--cloud` and this session's id (not yet proven), so put that id in your claim post."
+    "**In Codex cloud.**\u00a0 A letter cannot be asked for here yet (`letter_request` takes only Claude "
+    "sessions), so title the chat `??: Words`, or give Jay that line, and never invent a letter.\u00a0 A "
+    "Zulip post cannot wake this session, and no wake from the fleet server is proven yet.\u00a0 Put this "
+    "session's id in your claim post."
 )
 # The files one Codex patch names.
 # A program holds a patch as a string, so a path also ends at a quote or an escaped newline.
@@ -279,9 +280,10 @@ def session_start(env, platform: str = "claude", payload: dict | None = None) ->
     return context("SessionStart", f"{head}\n\n{rules_for(platform)}")
 
 
-def prompt(state: dict, now: float) -> dict:
+def prompt(state: dict, now: float, platform: str = "claude") -> dict:
     text = "[fleet cloud] Before acting:\u00a0 recall_search this topic and check zulip_inbox."
-    if now - float(state.get("letter_asked_at") or 0) >= LETTER_ASK_SECONDS:
+    due = now - float(state.get("letter_asked_at") or 0) >= LETTER_ASK_SECONDS
+    if platform == "claude" and due:  # letter_request takes only Claude sessions.
         state["letter_asked_at"] = now
         text += (
             "\u00a0 If the chat title has no letter, ask with letter_request (when that tool "
@@ -522,7 +524,9 @@ def main(argv: list[str], stdin, stdout, env, now: float | None = None) -> int:
                 out = stop(payload, state)
             elif not is_repeat(state, event, raw, now):
                 start = event == "session-start"
-                out = session_start(env, platform, payload) if start else prompt(state, now)
+                out = (
+                    session_start(env, platform, payload) if start else prompt(state, now, platform)
+                )
         if out:
             stdout.write(json.dumps(out) + "\n")
     except Exception:  # noqa: BLE001 - a hook must never break a session

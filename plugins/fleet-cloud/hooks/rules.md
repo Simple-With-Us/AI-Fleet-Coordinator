@@ -7,8 +7,9 @@ This session runs in a cloud VM.  Do the following with the Fleet Tools connect
 **First turn**
 
 1. `recall_search` the topic, then read new `#Policy` posts, `zulip_inbox` and your work topics.  `operator_inbox_pending` with mode `pull` lists this seat's wakes that no chat took:  handle the ones that name your chat or your work.
-2. Letter.  The letter and title are this chat's identity, not work, so get them for a read-only or no-edit task too.  If a `letter_request` tool exists, call it with this session's id and title the chat `<PAIR>.<GEN>.C: Words`.  Without a letter, title it `??: Words` and ask again later, at most every 10 minutes.  Never invent a letter.
+2. Letter.  The letter and title are this chat's identity, not work, so get them for a read-only or no-edit task too.
 <!-- claude -->
+   If a `letter_request` tool exists, call it with this session's id and title the chat `<PAIR>.<GEN>.C: Words`.  Without a letter, title it `??: Words` and ask again later, at most every 10 minutes.  Never invent a letter.
    Set the title with `set_session_title`.  If that tool is missing, give Jay the `/rename` line.
 <!-- end -->
 3. Before substantial work, find the issue with `linear_list` and read its `claimed:` label with `linear_show`, then `linear_claim` (file the issue first if none exists;  a claim another seat holds is refused) and post the claim in the Zulip topic `<ID> <subject>` with your fleet header.

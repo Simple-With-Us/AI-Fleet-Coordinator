@@ -459,7 +459,11 @@ class CodexTests(Base):
         text = self.codex("session-start", {})["hookSpecificOutput"]["additionalContext"]
         self.assertIn("Seat CODEX.", text)
         self.assertIn("codex-thread-1", text)
-        self.assertIn("letter_request", text)
+        self.assertIn("takes only Claude sessions", text)
+        self.assertNotIn("call it with this session's id", text)
+        nudge = self.codex("prompt", {"prompt": "a"})["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("recall_search", nudge)
+        self.assertNotIn("letter_request", nudge)
         self.assertFalse((self.home / ".claude").exists())
 
     def test_stop_asks_for_the_close_out_in_the_form_codex_accepts(self):
@@ -527,7 +531,7 @@ class CodexTests(Base):
             "<!--",
         ):
             self.assertNotIn(claude_only, text)
-        self.assertIn("codex exec resume --cloud", text)
+        self.assertNotIn("codex exec resume", text)
         self.assertIn("@kody start-review", text)
         self.assertIn("**Every turn:**", text)
 
