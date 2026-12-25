@@ -484,6 +484,18 @@ class CodexTests(Base):
         )
         self.assertIsNone(self.codex("stop", {"transcript_path": path}))
 
+    def test_a_connector_spelled_fleet_tools_name_counts_in_a_plain_call_too(self):
+        apps = "mcp__codex_apps"
+        put = self.call("fleet_tools_gr_wf_files_put", apps)
+        said = [
+            self.call(f"fleet_tools_{step}", apps)
+            for step in ("linear_status", "zulip_post", "notes_create")
+        ]
+        out = self.codex("stop", {"transcript_path": self.rollout(put)})
+        self.assertEqual(out["decision"], "block")
+        shutil.rmtree(self.home / ".codex", ignore_errors=True)
+        self.assertIsNone(self.codex("stop", {"transcript_path": self.rollout(put, *said)}))
+
     def stopped(self, *programs: str) -> bool:
         calls = [self.custom("exec", program) for program in programs]
         out = self.codex("stop", {"transcript_path": self.rollout(*calls)})
@@ -500,6 +512,15 @@ class CodexTests(Base):
             (put, True),
             ('await tools.exec_command({cmd:"git add -A\\ngit commit -m x"})', True),
             ('await tools.exec_command({command:["git", "commit", "-m", "x"]})', True),
+            ("await tools.exec_command({cmd:\"echo ':)' && git commit -m x\"})", True),
+            ('await tools.exec_command({cmd:"git status"}); const later = {cmd:"git push"}', False),
+            (
+                (
+                    'const spare = "*** Add File: repo.py"; '
+                    'await tools.apply_patch("*** Update File: /tmp/x.py")'
+                ),
+                False,
+            ),
             (
                 'await tools.exec_command({cmd:"git status"}); tools.exec_command({cmd:"rg push"})',
                 False,

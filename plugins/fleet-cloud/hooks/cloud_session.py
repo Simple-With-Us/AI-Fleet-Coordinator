@@ -143,6 +143,8 @@ NESTED_CALL = re.compile(r"\btools\.([A-Za-z_]\w*)\s*\(")
 SHELL_CMD = re.compile(r"""\b(?:cmd|command)["']?\s*:\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1""")
 SHELL_CMD_ARRAY = re.compile(r"""\b(?:cmd|command)["']?\s*:\s*\[([^\]]*)\]""")
 QUOTED = re.compile(r"""(["'`])((?:\\.|(?!\1)[^\\])*)\1""")
+# A string, or a parenthesis outside one:  enough to find where a call's arguments end.
+ARGS_TOKEN = re.compile(r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|[()]""")
 # The arguments that make a routine write a delete:  gr_wf_files_put and linear_update_issue.
 DELETE_ARGS = frozenset(("delete", "trashed"))
 
@@ -348,6 +350,23 @@ def patched(body: str) -> dict:
     return {"file_path": (outside or paths or [""])[0]}
 
 
+def own_arguments(body: str, start: int, end: int) -> str:
+    """What lies between a call's `(` and its `)`;  up to `end` when the `)` is not before it."""
+    depth = 1
+    for token in ARGS_TOKEN.finditer(body, start, end):
+        depth += {"(": 1, ")": -1}.get(token.group(), 0)
+        if not depth:
+            return body[start : token.start()]
+    return body[start:end]
+
+
+def fleet_name(name: str) -> str:
+    """One name for a Fleet tool, however Codex spells its connector."""
+    if "fleet_tools_" not in name:  # as in mcp__codex_apps__fleet_tools_zulip_post
+        return name
+    return "mcp__fleet_tools__" + name.split("fleet_tools_")[-1].lstrip("_")
+
+
 def code_mode(body: str, call_id: str) -> list:
     """The calls inside one Codex `exec` program, in order.
 
@@ -360,21 +379,22 @@ def code_mode(body: str, call_id: str) -> list:
         name = match.group(1)
         end = found[index + 1].start() if index + 1 < len(found) else len(body)
         args = {}
+        own = own_arguments(body, match.end(), end)
         if name == "apply_patch":
-            args = patched(body)  # The patch is usually held in a variable above the call.
+            # A patch is usually held in a variable above the call:  then the program is read.
+            args = patched(own if PATCH_FILE.search(own) else body)
         elif name in SHELL_TOOLS:
-            segment = body[match.end() : end]
-            literals = SHELL_CMD.findall(segment)
+            literals = SHELL_CMD.findall(own)
             commands = [text.replace("\\n", "\n") for _, text in literals]
             # A list-valued command (`command:["git", "commit"]`) is joined, as the
             # function_call path joins it; a variable holding the list is not seen.
             commands += [
                 " ".join(text for _, text in QUOTED.findall(raw))
-                for raw in SHELL_CMD_ARRAY.findall(segment)
+                for raw in SHELL_CMD_ARRAY.findall(own)
             ]
             args = {"command": "\n".join(commands)}
-        elif "fleet_tools_" in name:  # mcp__codex_apps__fleet_tools_zulip_post
-            name = "mcp__fleet_tools__" + name.split("fleet_tools_")[-1].lstrip("_")
+        else:
+            name = fleet_name(name)
         calls.append((name, args, f"{call_id}:{index}"))
     return calls
 
@@ -406,7 +426,7 @@ def codex_calls(record: dict) -> list:
             args["command"] = (
                 " ".join(map(str, command)) if isinstance(command, list) else str(command)
             )
-    return [(f"{space}__{name}" if space else name, args, call_id)]
+    return [(fleet_name(f"{space}__{name}" if space else name), args, call_id)]
 
 
 def tool_uses(transcript: Path):
