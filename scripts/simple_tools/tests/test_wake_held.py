@@ -19,7 +19,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from simple_tools import codex_wake, identity, router_upgrade
+from simple_tools import codex_wake, cursor_wake, identity, router_upgrade
 from simple_tools import wake_service as SVC
 from simple_tools.tests.test_wake_router import SID_A, SID_B, SID_C, WR, issue, row
 from simple_tools.tests.test_wake_router import Base as _RouterBase
@@ -588,14 +588,21 @@ class OneTakePerWake(_Held):
 class TakeAcrossHosts(_Held):
     """A take asks where the chat is, because the pick does not (`has_route`).
 
-    Every last mile refuses a chat on a host it has no way to (in the cloud, on AWS)
-    `unknown-host`, and that refusal is final.  A take that named such a chat would end a wake
-    that waits for someone who can take it, and would claim its topic for that chat."""
+    Every last mile refuses a chat on a host it has no way to (on AWS, or in the cloud for a
+    platform with no cloud route) `unknown-host`, and that refusal is final.  A take that named
+    such a chat would end a wake that waits for someone who can take it, and would claim its
+    topic for that chat.  A cloud chat of a platform that names a cloud route
+    (`Platform.cloud_hosts`) is reachable, so it may take."""
 
-    def on(self, host: str) -> WR.Router:
-        """A router whose platform names the host it runs on, as every seat's does."""
+    CLOUD = frozenset({"cloud"})
+
+    def on(self, host: str, cloud_hosts: frozenset[str] = frozenset()) -> WR.Router:
+        """A router whose platform names the host it runs on, as every seat's does, and the
+        cloud hosts it has a way to, which for most seats is none."""
         router = self.taking()
-        router.platform = replace(router.platform, resolve_host=lambda: host)
+        router.platform = replace(
+            router.platform, resolve_host=lambda: host, cloud_hosts=cloud_hosts
+        )
         return router
 
     def refuses_far_chats(self, local: str) -> None:
@@ -629,6 +636,58 @@ class TakeAcrossHosts(_Held):
     def test_an_aws_or_cloud_chat_cannot_take_from_a_router_on_the_mac(self) -> None:
         self.refuses_far_chats("mac")
 
+    def takes_in_the_cloud(self, local: str) -> None:
+        """With a cloud route a cloud chat takes, and an AWS one still does not."""
+        self.registry.rows = [
+            row(SID_A, "AA", "One", host=local),
+            row(SID_B, "BB", "Two", host="aws"),
+            row(SID_C, "CC", "Three", host="cloud"),
+        ]
+        router = self.on(local, self.CLOUD)
+        before = self.hold(router)
+        self.assertEqual(
+            router.take_held("w-1", SID_B), {"taken": False, "code": WR.TAKE_NOT_ELIGIBLE}
+        )
+        self.assertEqual(self.saved(), before)
+        self.assertEqual(router.take_held("w-1", SID_C), {"taken": True, "also": 0})
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_C, "w-1")])
+        self.assertEqual(self.done()["host"], "cloud")
+
+    def test_a_cloud_chat_takes_from_a_router_on_the_server(self) -> None:
+        self.takes_in_the_cloud("server")
+
+    def test_a_cloud_chat_takes_from_a_router_on_the_mac(self) -> None:
+        self.takes_in_the_cloud("mac")
+
+    def only_cloud_chats_take(self, local: str) -> None:
+        """Cursor's last mile refuses a chat on the router's own host and on the Mac too, which
+        `has_route` does not know:  its exclusion is what keeps such a chat from taking."""
+        cursor = cursor_wake.router_platform({}, {}, transport=mock.Mock())
+        self.assertTrue(WR.has_route(local, local, cursor.cloud_hosts))
+        self.registry.rows = [
+            row(SID_A, "AA", "One", host="server"),
+            row(SID_B, "BB", "Two", host="mac"),
+            row(SID_C, "CC", "Three", host="cloud"),
+        ]
+        router = self.on(local, cursor.cloud_hosts)
+        router.platform = replace(router.platform, exclude=cursor.exclude)
+        before = self.hold(router)
+        for session in (SID_A, SID_B):
+            with self.subTest(session=session):
+                answer = router.take_held("w-1", session)
+                self.assertEqual(answer, {"taken": False, "code": WR.TAKE_NOT_ELIGIBLE})
+                self.assertEqual(self.saved(), before)
+        self.assertEqual(router.take_held("w-1", SID_C), {"taken": True, "also": 0})
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_C, "w-1")])
+
+    def test_a_platform_of_cloud_chats_alone_lets_no_other_take_on_the_server(self) -> None:
+        self.only_cloud_chats_take("server")
+
+    def test_a_platform_of_cloud_chats_alone_lets_no_other_take_on_the_mac(self) -> None:
+        self.only_cloud_chats_take("mac")
+
     def test_a_chat_whose_row_names_no_host_cannot_take(self) -> None:
         self.registry.rows = [row(SID_A, "AA", "One"), row(SID_B, "BB", "Two", host="")]
         router = self.on("server")
@@ -658,11 +717,14 @@ class TakeAcrossHosts(_Held):
         )
         self.assertEqual(self.saved(), before)
 
-    def test_the_rule_is_the_two_ways_out_and_nothing_else(self) -> None:
+    def test_the_rule_is_the_ways_out_and_nothing_else(self) -> None:
         for local in ("server", "mac"):
-            for chat in ("server", "mac", "cloud", "aws", "", None, 7):
+            for chat in ("server", "mac", "cloud", "cursor-cloud", "aws", "", None, 7):
                 with self.subTest(router=local, chat=chat):
                     self.assertIs(WR.has_route(chat, local), chat in (local, "mac"))
+                    self.assertIs(
+                        WR.has_route(chat, local, self.CLOUD), chat in (local, "mac", "cloud")
+                    )
 
 
 class HeldUntilItsChatCarriesTheIssue(_Held):

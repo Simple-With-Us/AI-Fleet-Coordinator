@@ -205,6 +205,7 @@ def router_platform(
         deliver=deliver,
         exclude=exclude,
         resolve_host=lambda: local_host,
+        cloud_hosts=CLOUD_HOSTS,
     )
 
 
