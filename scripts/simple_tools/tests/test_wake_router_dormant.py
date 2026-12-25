@@ -12,8 +12,10 @@ Run:  cd scripts && python3 -m unittest simple_tools.tests.test_wake_router_dorm
 
 from __future__ import annotations
 
+from pathlib import Path
 from unittest import mock
 
+from simple_tools import claude_wake
 from simple_tools import operator_registry as OR
 from simple_tools import wake_router as WR
 from simple_tools.claude_wake import SESSION_RE
@@ -167,6 +169,28 @@ class DormantLookupFailure(DormantBase):
         target = WR.Target(session_id=SID_A, letter="AA", host="server", generation=1)
         answer = {"label": "AA", "found": False, WR.DORMANT_UNREAD_KEY: True}
         self.assertIsNone(WR.holds(answer, target, "CLAUDE", SESSION_RE))
+
+
+class LastLooks(Base):
+    """Every platform's own last look takes a failed dormant lookup as an outage."""
+
+    def test_every_platform_that_asks_holds_answers_an_unread_miss_as_an_outage_first(self) -> None:
+        folder = Path(WR.__file__).parent
+        looks = [p for p in sorted(folder.glob("*_wake.py")) if "WR.holds(" in p.read_text(encoding="utf-8")]
+        self.assertGreaterEqual(len(looks), 8)
+        for path in looks:
+            with self.subTest(path.name):
+                source = path.read_text(encoding="utf-8")
+                before, _, _ = source.partition("held = WR.holds(")
+                self.assertIn("if WR.dormant_unread(answer):", before[-400:])
+                self.assertIn("return WR.registry_outage(", before[-400:])
+
+    def test_the_claude_last_look_is_busy_and_spends_no_attempt(self) -> None:
+        target = WR.Target(session_id=SID_A, letter="AA", host="server", generation=1)
+        answer = {"label": "AA", "found": False, WR.DORMANT_UNREAD_KEY: True}
+        with mock.patch.object(WR.registry_api, "call", return_value=answer):
+            delivery = claude_wake._recheck(self.router_env(), target)
+        self.assertEqual((delivery.outcome, delivery.code), ("busy", WR.REGISTRY_UNAVAILABLE))
 
 
 class DormantHolds(Base):
