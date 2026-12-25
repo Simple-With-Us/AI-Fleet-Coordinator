@@ -35,6 +35,9 @@ STATUS_MAX_ENTRIES = 512
 DEADLINE = 5.0
 #: Loading a closed thread reads its rollout from disk, so it gets longer than a status read.
 RESUME_DEADLINE = 30.0
+#: JSON-RPC answers to `thread/resume` the daemon repeats on every try (invalid request, no such
+#: method, invalid params):  the wake is held with the reason instead of retried.
+PERMANENT_RESUME_REFUSALS = frozenset({-32600, -32601, -32602})
 #: The status the daemon reports for a thread no live owner holds.
 NOT_LOADED = "notLoaded"
 
@@ -260,6 +263,12 @@ class CodexServerChatTransport(CT.CodexChatTransport):
                     resumed = rpc.call("thread/resume", {"threadId": sid, "excludeTurns": True})
                     again = resumed.get("thread") if isinstance(resumed, Mapping) else None
                     return isinstance(again, Mapping) and again.get("id") == sid
+        except PLC.RpcRejected as error:
+            if error.method == "thread/resume" and error.code in PERMANENT_RESUME_REFUSALS:
+                # The daemon will refuse it the same way every time:  held with the reason, so
+                # the wake stops retrying and the refusal is visible.
+                raise CT.InvalidThread(f"Thread resume was refused ({error.code})") from None
+            return False
         except (PLC.RpcError, OSError, ValueError):
             return False
         # Someone else loaded it meanwhile:  asked again, now that this conversation is closed.

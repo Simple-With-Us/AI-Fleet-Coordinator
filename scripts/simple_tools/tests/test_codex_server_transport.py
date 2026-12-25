@@ -264,8 +264,17 @@ class ResumeTheClosedThreadTests(unittest.TestCase):
                 self.assertFalse(self.transport._is_loaded(self.thread, fresh=True))
                 self.assertNotIn("thread/resume", self.calls)
 
+    def test_a_refusal_the_daemon_repeats_holds_the_thread_instead(self):
+        for code in sorted(CST.PERMANENT_RESUME_REFUSALS):
+            with self.subTest(code=code):
+                self.state["status"] = "notLoaded"
+                self.transport.status._cache.clear()
+                self.resume_reply = PLC.RpcRejected("thread/resume", code)
+                with self.assertRaisesRegex(CST.CT.InvalidThread, str(code)):
+                    self.transport._is_loaded(self.thread, fresh=True)
+
     def test_a_refused_or_mismatched_resume_leaves_it_unloaded(self):
-        for reply in (PLC.RpcRejected("thread/resume", -32600), {"thread": {"id": "thread-2"}}, {}):
+        for reply in (PLC.RpcRejected("thread/resume", -32603), {"thread": {"id": "thread-2"}}, {}):
             with self.subTest(reply=reply):
                 self.state["status"] = "notLoaded"
                 self.transport.status._cache.clear()
@@ -376,7 +385,45 @@ class ActiveDeliveryTests(unittest.TestCase):
         reply = self.replies[method]
         if isinstance(reply, Exception):
             raise reply
-        return reply
+        return reply(params) if callable(reply) else reply
+
+    def close_the_thread(self):
+        """The daemon holds the thread as `notLoaded` until `thread/resume` loads it."""
+        self.live["status"] = {"type": "notLoaded"}
+
+        def resume(params):
+            self.assertEqual(params, {"threadId": self.sid, "excludeTurns": True})
+            self.live["status"] = {"type": "idle"}
+            return {"thread": {"id": self.sid}}
+
+        self.replies["thread/resume"] = resume
+
+    def test_a_closed_thread_is_loaded_after_the_permit_then_queued(self):
+        self.close_the_thread()
+        permits = []
+
+        def permit():
+            permits.append(list(self.calls))
+            return True
+
+        self.assertEqual(self.send(permit), "accepted")
+        self.assertNotIn("thread/resume", permits[0], "nothing is loaded before the permit")
+        self.assertLess(self.calls.index("thread/resume"), self.calls.index("thread/queue/add"))
+        self.assertEqual(self.calls.count("thread/resume"), 1)
+        self.assertNotIn("turn/steer", self.calls)
+
+    def test_a_refused_permit_never_loads_a_closed_thread(self):
+        self.close_the_thread()
+        self.assertEqual(self.send(lambda: False), "deferred")
+        self.assertNotIn("thread/resume", self.calls)
+        self.assertNotIn("thread/queue/add", self.calls)
+
+    def test_a_resume_the_daemon_always_refuses_holds_the_wake(self):
+        self.close_the_thread()
+        self.replies["thread/resume"] = PLC.RpcRejected("thread/resume", -32601)
+        self.assertEqual(self.send(), "held")
+        self.assertIn("-32601", self.transport.hold_reason)
+        self.assertNotIn("thread/queue/add", self.calls)
 
     def send(self, permit=lambda: True):
         return self.transport.send(self.binding, "test", permit=permit, prefer_active=True)
