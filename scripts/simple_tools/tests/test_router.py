@@ -1101,7 +1101,14 @@ class OwnCrossChatTests(unittest.TestCase):
 
     def test_a_header_with_only_the_sending_chat_wakes_the_tagged_sibling(self) -> None:
         # AFC-1085:  a Zulip header needs no folder list, and such a post was dropped as `own`.
-        for header in ("[CLAUDE:" + HAIR * 3 + "XY.1.S]", "[CLAUDE: XY.1.S]", "[CLAUDE: XY-1-S ]"):
+        folder = "[CLAUDE:" + HAIR * 3 + "XY.1.S" + HAIR * 2 + "\U0001F4C2" + HAIR + "FLEET]"
+        for header in (
+            "[CLAUDE:" + HAIR * 3 + "XY.1.S]",
+            "[CLAUDE: XY.1.S]",
+            "[CLAUDE: XY-1-S ]",
+            "[CLAUDE: XY.1.S \U0001F4C1]",
+            folder,
+        ):
             content = header + "\n@**Claude** XX please look"
             with self.subTest(header=header):
                 c, d = R.route(own(content), ME, router_ctx(own_cross_chat_text=routed(content)), [])
@@ -1129,8 +1136,14 @@ class OwnCrossChatTests(unittest.TestCase):
                 self.assertEqual(R.leading_chat_header(header + " hi")["thread"], ": XY.1.S")
 
     def test_the_topic_ledger_records_the_chat_behind_a_letter_only_header(self) -> None:
-        post = R.topic_post(msg(10, "[CLAUDE: XY.3.S] claiming this"), seat="CLAUDE")
-        self.assertEqual((post.letter, post.generation), ("XY", 3))
+        for header in ("[CLAUDE: XY.3.S]", "[CLAUDE: XY.3.S \U0001F4C2 FLEET]"):
+            with self.subTest(header=header):
+                post = R.topic_post(msg(10, header + " claiming this"), seat="CLAUDE")
+                self.assertEqual((post.letter, post.generation), ("XY", 3))
+
+    def test_a_header_left_open_on_its_first_line_names_no_chat(self) -> None:
+        content = "[CLAUDE: XY.1.S \U0001F4C1\nsee the list] @**Claude** XX hi"
+        self.assertIsNone(R.leading_chat_header(content))
 
     def test_the_id_form_of_the_mention_and_a_body_mention_count_too(self) -> None:
         for content in (

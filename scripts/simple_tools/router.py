@@ -163,7 +163,7 @@ _COMPACT_INTRO_RE = re.compile(
 _LETTER_ONLY_HEADER_RE = re.compile(
     r"^(?P<marker>(?:👀|:eyes:)\s*)?"
     r"\[(?P<seat>[A-Z0-9][A-Z0-9_-]*)"
-    r"(?P<thread>\s*:\s*[A-Z]{2}[.-]\d+[.-][MSCA])(?:\s*[📁📂][^\]]*)?\s*\]"
+    r"(?P<thread>\s*:\s*[A-Z]{2}[.-]\d+[.-][MSCA])(?:[^\S\r\n]*[📁📂][^\]\r\n]*)?[^\S\r\n]*\]"
 )
 _FOLDER_TOKEN_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 _SESSION_TAG_ENDS = ("]", "\u2192", "->", " ", ":", "\t", "\u200a")
