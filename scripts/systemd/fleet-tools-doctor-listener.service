@@ -1,0 +1,18 @@
+[Unit]
+Description=Is the Zulip listener running (fleet-tools-doctor.py --listener-only;  AFC-1083, AFC-1103)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=jay
+Group=jay
+Environment=HOME=/home/jay
+Environment=PATH=/home/jay/.local/bin:/usr/local/bin:/usr/bin:/bin
+# The same alert-delivery binding as the hourly doctor:  both post through one change posting.
+EnvironmentFile=-/etc/fleet-services/doctor.env
+ExecStart=/usr/bin/python3 -I /home/jay/.local/share/fleet-cli/repo/scripts/fleet-tools-doctor.py --listener-only --post
+# 1 is "a check failed";  a crash exits 70 and fails the unit.
+SuccessExitStatus=0 1
+ConditionPathExists=/home/jay/.local/share/fleet-cli/repo/scripts/fleet-tools-doctor.py
+TimeoutStartSec=300

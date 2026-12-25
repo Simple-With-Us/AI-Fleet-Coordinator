@@ -5121,5 +5121,175 @@ class PlacementWatchTests(unittest.TestCase):
         self.assertEqual(rows[0]["status"], "FAIL")
 
 
+class HoldUntilFixedTests(unittest.TestCase):
+    """AFC-1103:  alerts that hold, notices told once, wake rows, the listener run and crashes."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.dir = Path(self.folder.name)
+        for name, value in (
+            ("STATE", self.dir / "state.json"),
+            ("NOTICE_STATE", self.dir / "notices.json"),
+            ("UNKNOWN_STATE", self.dir / "unknown.json"),
+            ("CRASH_STATE", self.dir / "crash.json"),
+        ):
+            patcher = mock.patch.object(doctor, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.sent = []
+
+    def runner(self, argv, **kwargs):
+        self.sent.append(argv[-1])
+        return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 4101}), "")
+
+    def renewal(self, rows):
+        path = self.dir / doctor.RENEWAL_RELATIVE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"checked_at": 1_800_000_000, "rows": rows}))
+        report = doctor.Report()
+        with mock.patch.object(doctor, "HOME", self.dir):
+            doctor.check_credential_renewal(report, "server", 1_800_000_000)
+        return report
+
+    def test_new_reasons_have_their_own_words(self):
+        report = self.renewal(
+            [
+                {
+                    "credential": "registry-token:a:1",
+                    "renewable": False,
+                    "status": "failed",
+                    "why": "expired_live",
+                },
+                {
+                    "credential": "linear-mirror",
+                    "renewable": False,
+                    "status": "failed",
+                    "why": "mirror_down",
+                },
+                {
+                    "credential": "renewal-run",
+                    "renewable": False,
+                    "status": "failed",
+                    "why": "crashed",
+                },
+                {
+                    "credential": "own-token:b",
+                    "renewable": False,
+                    "status": "failed",
+                    "why": "probe_unknown",
+                    "repeated": True,
+                },
+                {"credential": "certificate:front", "renewable": False, "status": "warning"},
+            ]
+        )
+        rows = {r["check"]: (r["status"], r["detail"]) for r in report.rows}
+        prefix = doctor.RENEWAL_PREFIX
+        self.assertEqual(rows[prefix + "registry-token:a:1"][0], "FAIL")
+        self.assertIn("expired", rows[prefix + "registry-token:a:1"][1])
+        self.assertIn("mirror is not running", rows[prefix + "linear-mirror"][1])
+        self.assertIn("crashed", rows[prefix + "renewal-run"][1])
+        self.assertEqual(rows[prefix + "own-token:b"][0], "FAIL")
+        self.assertEqual(rows[prefix + "certificate:front"][0], "WARN")
+        self.assertEqual(report.notices, {prefix + "certificate:front"})
+
+    def test_the_job_is_stale_after_two_missed_runs(self):
+        path = self.dir / doctor.RENEWAL_RELATIVE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"checked_at": 1_800_000_000 - 4 * 3600, "rows": []}))
+        report = doctor.Report()
+        with mock.patch.object(doctor, "HOME", self.dir):
+            doctor.check_credential_renewal(report, "server", 1_800_000_000)
+        self.assertEqual(report.row("credential-renewal:job")["status"], "FAIL")
+
+    def test_a_notice_is_told_once_and_again_only_after_it_went_away(self):
+        def report(*names):
+            made = doctor.Report()
+            for name in names:
+                made.add(name, "WARN", "expires within 30 days and code cannot renew it")
+                made.notices.add(name)
+            return made
+
+        self.assertTrue(doctor.post_notices(report("a"), self.runner))
+        self.assertFalse(doctor.post_notices(report("a"), self.runner))
+        self.assertTrue(doctor.post_notices(report("a", "b"), self.runner))
+        self.assertFalse(doctor.post_notices(report(), self.runner))
+        self.assertTrue(doctor.post_notices(report("a"), self.runner))
+        self.assertEqual(len(self.sent), 3)
+        self.assertNotIn(doctor.OWNER_MENTION, "".join(self.sent))
+        self.assertIn("- b:", self.sent[1])
+        self.assertNotIn("- a:", self.sent[1])
+
+    def test_an_unread_sentry_check_fails_after_hours(self):
+        def report():
+            made = doctor.Report()
+            made.add(
+                doctor.SENTRY_ALERTS_CHECK, "WARN", "Sentry alert routes could not be read:  X"
+            )
+            return made
+
+        now = 1_800_000_000
+        for hours, expected in ((0, "WARN"), (3, "WARN"), (6, "FAIL")):
+            made = report()
+            doctor.escalate_unknown(made, now + hours * 3600)
+            self.assertEqual(made.rows[0]["status"], expected, hours)
+        ok = doctor.Report()
+        ok.add(doctor.SENTRY_ALERTS_CHECK, "OK", "fine")
+        doctor.escalate_unknown(ok, now + 7 * 3600)
+        made = report()
+        doctor.escalate_unknown(made, now + 8 * 3600)
+        self.assertEqual(made.rows[0]["status"], "WARN")
+
+    def test_the_listener_run_keeps_the_other_standing_failures(self):
+        standing = doctor.Report()
+        standing.add("tool:gh", "FAIL", "behind: by 2")
+        standing.add("credential-renewal:registry-token:x:1", "FAIL", "expires within 7 days")
+        doctor.post_changes(standing, self.runner)
+        fresh = doctor.Report()
+        fresh.add(doctor.LISTENER_CHECK, "OK", "the Zulip listener:  its container is running")
+        merged = doctor.standing_report(fresh)
+        self.assertFalse(doctor.post_changes(merged, self.runner))  # nothing changed:  no post
+        self.assertEqual(len(self.sent), 1)
+        down = doctor.Report()
+        down.add(doctor.LISTENER_CHECK, "FAIL", "the Zulip listener:  its container is exited")
+        self.assertTrue(doctor.post_changes(doctor.standing_report(down), self.runner))
+        self.assertIn("tool:gh: behind: by 2", self.sent[-1])
+        self.assertTrue(self.sent[-1].startswith(doctor.OWNER_MENTION))
+
+    def test_wake_rows_name_failing_seats_and_old_holds(self):
+        state = self.dir / "cl"
+        (state / "pending").mkdir(parents=True)
+        now = 1_800_000_000
+        receipts = [{"at": now - 60 * i, "status": "dead", "delivered": False} for i in range(6)]
+        receipts.append({"at": now - 3 * 86400, "status": "delivered", "delivered": True})
+        (state / "wakes.jsonl").write_text("".join(json.dumps(r) + "\n" for r in receipts))
+        service = mock.Mock(BUILDERS={"CLAUDE": None, "CODEX": None})
+        service.seat_state = lambda seat, env: state if seat == "CLAUDE" else self.dir / "none"
+        router = mock.Mock()
+        router.read_held = lambda path, at: (
+            [{"age_seconds": 2 * 86400}, {"age_seconds": 60}] if path == state else []
+        )
+        report = doctor.Report()
+        with mock.patch.object(doctor, "_wake_tools", return_value=(service, router)):
+            doctor.check_wake_router(report, "server", now)
+            doctor.check_wake_router(doctor.Report(), "mac", now)
+        rows = {r["check"]: r for r in report.rows}
+        self.assertEqual(set(rows), {"wakes:CLAUDE:failing", "wakes:CLAUDE:held"})
+        self.assertIn("none delivered", rows["wakes:CLAUDE:failing"]["detail"])
+        self.assertEqual({r["status"] for r in rows.values()}, {"WARN"})
+        self.assertEqual(report.notices, set(rows))
+
+    def test_a_crash_is_posted_once_and_exits_70(self):
+        with (
+            mock.patch.object(doctor, "run", side_effect=KeyError("a value")),
+            mock.patch.object(doctor.subprocess, "run", side_effect=self.runner),
+        ):
+            self.assertEqual(doctor.main(["--post"]), doctor.CRASHED)
+            self.assertEqual(doctor.main(["--post"]), doctor.CRASHED)
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("crashed (KeyError)", self.sent[0])
+        self.assertNotIn("a value", self.sent[0])
+
+
 if __name__ == "__main__":
     unittest.main()
