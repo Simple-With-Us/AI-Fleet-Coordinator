@@ -967,7 +967,7 @@ class MidTurnHoldTests(Base):
         self.holder = subprocess.Popen(
             [sys.executable, "-c", "import time; time.sleep(60)", "zcode-app-server"]
         )
-        self.addCleanup(self.holder.wait, 10)
+        self.addCleanup(self.holder.wait)
         self.addCleanup(self.holder.kill)
 
     def store(self, messages=(), ended_ago=None, holder=None, written_ago=1.0):
@@ -1036,23 +1036,23 @@ class MidTurnHoldTests(Base):
 
     def test_a_turn_whose_process_died_holds_nothing(self):
         dead = subprocess.Popen([sys.executable, "-c", "pass"])
-        dead.wait(timeout=10)
+        try:
+            dead.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            dead.kill()
+            self.fail("the dead-process fixture did not exit within 10 seconds")
         self.store([(30, {"role": "user"})], ended_ago=600, holder=dead.pid)
         self.assert_woken()
 
-    def test_a_turn_silent_for_hours_holds_nothing(self):
-        silent = zcode_wake.MID_TURN_SILENCE_SECONDS + 60
-        self.store([(silent, {"role": "user"})], ended_ago=silent + 600, written_ago=silent)
-        self.assert_woken()
-
-    def test_a_recycled_process_id_holds_nothing(self):
-        other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "unrelated"])
-        self.addCleanup(other.wait, 10)
+    def test_a_holder_that_is_not_the_zcode_runtime_holds_nothing(self):
+        if not Path("/proc").is_dir():
+            self.skipTest("process identity is read from /proc, which this host has not got")
+        other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
         self.addCleanup(other.kill)
         self.store([(30, {"role": "user"})], ended_ago=600, holder=other.pid)
         self.assert_woken()
 
-    def test_a_store_that_cannot_be_read_is_retried_not_taken_as_idle(self):
+    def test_a_store_that_cannot_answer_is_an_error_not_an_idle_chat(self):
         self.store([(30, {"role": "user"})], ended_ago=600)
         real = sqlite3.connect
 
@@ -1064,7 +1064,31 @@ class MidTurnHoldTests(Base):
             return conn
 
         with patch.object(zcode_wake.sqlite3, "connect", side_effect=locked):
-            self.assertIsNone(zcode_wake._mid_turn(self.env, SID))
+            self.assertEqual(zcode_wake._mid_turn(self.env, SID), ("error", False))
+
+    def test_a_store_without_the_turn_tables_records_no_turn(self):
+        self.store([(30, {"role": "user"})], ended_ago=600)
+        con = sqlite3.connect(zcode_wake.cli_db_path(self.env))
+        con.execute("DROP TABLE turn_usage")
+        con.commit()
+        con.close()
+        self.assertEqual(zcode_wake._mid_turn(self.env, SID), ("ok", False))
+
+    def test_malformed_message_metadata_is_an_error_not_an_idle_chat(self):
+        self.store([(30, {"role": "user"})], ended_ago=600)
+        con = sqlite3.connect(zcode_wake.cli_db_path(self.env))
+        con.execute(
+            "INSERT INTO message VALUES ('mx', ?, ?, 'not json')",
+            (SID, int(time.time() * 1000)),
+        )
+        con.commit()
+        con.close()
+        self.assertEqual(zcode_wake._mid_turn(self.env, SID), ("error", False))
+
+    def test_a_turn_silent_for_hours_holds_nothing(self):
+        silent = zcode_wake.MID_TURN_SILENCE_SECONDS + 60
+        self.store([(silent, {"role": "user"})], ended_ago=silent + 600, written_ago=silent)
+        self.assert_woken()
 
     def test_a_live_resume_of_the_chat_holds_the_wake(self):
         with patch.object(zcode_wake, "_resume_process_active", return_value=True):

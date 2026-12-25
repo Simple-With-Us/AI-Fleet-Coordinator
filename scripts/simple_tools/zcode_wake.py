@@ -527,9 +527,7 @@ MID_TURN_SILENCE_SECONDS = 2 * 60 * 60
 MID_TURN_CANDIDATES = 200
 
 
-def _runtime_alive(pid: object) -> bool:
-    """Whether `pid` is a live ZCode runtime.  A dead runtime's id can be handed to another
-    program, so where the host has `/proc` the command line must name the runtime too."""
+def _process_alive(pid: object) -> bool:
     if type(pid) is not int or pid <= 0:
         return False
     try:
@@ -538,57 +536,74 @@ def _runtime_alive(pid: object) -> bool:
         pass
     except (OSError, OverflowError):
         return False
-    proc_root = Path("/proc")
-    if not proc_root.is_dir():
-        return True
+    return _process_is_zcode(pid)
+
+
+def _process_is_zcode(pid: int) -> bool:
+    """Whether a live process is a ZCode runtime process, read from its command line.
+
+    A live PID alone proves nothing:  the presence row is written when the runtime opens
+    a chat and removed only when it closes the chat, so a crashed runtime leaves its PID
+    behind, and a recycled PID can belong to a process that holds no chat.  The holder is
+    therefore asked who it is, the way `_resume_process_active` asks for `server-cli`.
+    Where the command line cannot be read (no `/proc`, as on the Mac) liveness stands."""
     try:
-        named = (proc_root / str(pid) / "cmdline").read_bytes().lower()
+        parts = (
+            (Path("/proc") / str(pid) / "cmdline")
+            .read_bytes()
+            .decode("utf-8", "replace")
+            .split("\x00")
+        )
     except OSError:
+        return True
+    if not any(parts):
         return False
-    return b"zcode" in named or b"server-cli" in named
+    return any("zcode" in part.lower() for part in parts)
 
 
 #: The store tables the mid-turn check reads.
 MID_TURN_TABLES = frozenset({"session_runtime_presence", "turn_usage", "message", "part"})
 
 
-def _mid_turn(env: Mapping[str, str], session_id: str) -> bool | None:
-    """Whether the chat's store shows a turn of it running now.
+def _mid_turn(env: Mapping[str, str], session_id: str) -> tuple[str, bool]:
+    """(`ok`|`error`, whether the chat's store shows a turn of it running now).
 
     ZCode writes a chat's `turn_usage` row only when the turn ends (4.2.1, read December 24, 2026),
     so a running turn shows as a real user message or an assistant message newer than the last
     ended turn.  A message the runtime adds by itself is marked `synthetic` and says nothing.  A
     crashed turn leaves the same trace, so two more things are needed:  a live process that holds
     the chat, and a write within `MID_TURN_SILENCE_SECONDS`.  A `session_runtime_presence` row
-    alone means only that the chat is open, which is not busy (AFC-1096).
-
-    None means the store could not be read this time, which is not proof that no turn runs.  A
-    store that is absent, or lacks these tables, records no turns:  False."""
+    alone means only that the chat is open, which is not busy (AFC-1096).  A store that cannot
+    say answers `error`, never `ok`:  an unreadable store is not proof that no turn is
+    running, so the caller books the delivery `failed` instead of delivering, the way it
+    treats the other store reads.  Malformed message metadata answers `error` too,
+    because discarding it could make a running turn look idle.  A store that is absent, or
+    that lacks these tables (an older ZCode), records no turns:  `ok`, none running."""
     db = cli_db_path(env)
     if not db.is_file():
-        return False
+        return "ok", False
     try:
         conn = sqlite3.connect(
             "file:" + urllib.parse.quote(str(db)) + "?mode=ro", uri=True, timeout=2.0
         )
     except (OSError, sqlite3.Error):
-        return None
+        return "error", False
     try:
         tables = conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
         if not MID_TURN_TABLES <= {row[0] for row in tables}:
-            return False
+            return "ok", False
         holders = conn.execute(
             "SELECT process_id FROM session_runtime_presence WHERE session_id = ?", (session_id,)
         ).fetchall()
-        if not any(_runtime_alive(row[0]) for row in holders):
-            return False
+        if not any(_process_alive(row[0]) for row in holders):
+            return "ok", False
         written = conn.execute(
             "SELECT max(time_updated) FROM part WHERE session_id = ?", (session_id,)
         ).fetchone()[0]
         if not isinstance(written, (int, float)):
-            return False
+            return "ok", False
         if time.time() - written / 1000 > MID_TURN_SILENCE_SECONDS:
-            return False
+            return "ok", False
         ended = conn.execute(
             "SELECT max(completed_at) FROM turn_usage WHERE session_id = ?", (session_id,)
         ).fetchone()[0]
@@ -598,21 +613,27 @@ def _mid_turn(env: Mapping[str, str], session_id: str) -> bool | None:
             (session_id, ended or 0, MID_TURN_CANDIDATES),
         ).fetchall()
     except sqlite3.Error:
-        return None
+        return "error", False
     finally:
         conn.close()
     for (raw,) in newer:
         try:
             meta = json.loads(raw)
         except (TypeError, ValueError):
-            continue
+            return "error", False
         if not isinstance(meta, dict):
-            continue
-        if meta.get("role") == "assistant":
-            return True
-        if meta.get("role") == "user" and meta.get("synthetic") is not True:
-            return True
-    return False
+            return "error", False
+        role = meta.get("role")
+        if role is not None and not isinstance(role, str):
+            return "error", False
+        synthetic = meta.get("synthetic")
+        if synthetic is not None and not isinstance(synthetic, bool):
+            return "error", False
+        if role == "assistant":
+            return "ok", True
+        if role == "user" and synthetic is not True:
+            return "ok", True
+    return "ok", False
 
 
 def _resume_process_active(session_id: str) -> bool:
@@ -1072,13 +1093,12 @@ def _deliver_prompt(
             # A chat in a turn holds new wakes, and no second copy of it is started (owner,
             # December 24, 2026).  The tasks index keeps `completed` while a turn runs, so a live
             # one-shot resume of the chat and the chat's own store are asked as well.
-            busy = (row.get("task_status") or "") == "running" or _resume_process_active(session_id)
-            if not busy:
-                mid_turn = _mid_turn(env, session_id)
-                if mid_turn is None:
-                    return WR.Delivery("failed", "resume", code="store-cli-db")
-                busy = mid_turn
-            if busy:
+            if (row.get("task_status") or "") == "running" or _resume_process_active(session_id):
+                return WR.Delivery("busy", "resume", code="session-busy")
+            mid_status, mid_turn = _mid_turn(env, session_id)
+            if mid_status == "error":
+                return WR.Delivery("failed", "resume", code="store-cli-db")
+            if mid_turn:
                 return WR.Delivery("busy", "resume", code="session-busy")
             # The binding comes from the session's own store row:  the exact session id and
             # the directory that session reports, compared with the requested session and the
