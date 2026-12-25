@@ -16,6 +16,11 @@ Behavior contract:
   * the archive count guard stays:  zips on disk must equal the repo-list
     count minus the recorded failures.
 
+Only public repositories are archived (AFC-1102).  The workflow runs in a public repository, so anyone
+signed in to GitHub can download its artifacts:  private source must never be uploaded from there.  Each
+repository is archived only after GitHub answers that its visibility is PUBLIC, and any other answer is a
+failure.  The repositories in SKIPPED_REPOS are left out on purpose and listed with the reason.
+
 The clone command defaults to `gh repo clone` (GH_TOKEN supplies auth, kept
 out of argv).  Tests override it with BACKUP_REPOS_CLONE_CMD, a shell-like
 template containing the literal placeholders {repo} and {dest}.
@@ -58,6 +63,12 @@ EXCLUDE_PATTERNS = [
 ]
 
 DEFAULT_CLONE_CMD = "gh repo clone Simple-With-Us/{repo} {dest}"
+DEFAULT_VISIBILITY_CMD = "gh repo view Simple-With-Us/{repo} --json visibility --jq .visibility"
+# Registry repositories that are never archived here.  Every other registry repository must answer PUBLIC.
+SKIPPED_REPOS = {
+    "Fleet-OPS": "private repository, and artifacts of this public repository are open to any signed-in user",
+    "fleetlink-legacy": "the repository no longer exists on GitHub (AFC-440)",
+}
 SUMMARY_NAME = "BACKUP-SUMMARY.txt"
 
 
@@ -79,6 +90,17 @@ def is_excluded(relpath):
 def clone_cmd(repo, dest):
     template = os.environ.get("BACKUP_REPOS_CLONE_CMD", DEFAULT_CLONE_CMD)
     return [part.format(repo=repo, dest=str(dest)) for part in shlex.split(template)]
+
+
+def is_public(repo, timeout):
+    """True only when GitHub answers that the repository is public.  No answer is not public."""
+    template = os.environ.get("BACKUP_REPOS_VISIBILITY_CMD", DEFAULT_VISIBILITY_CMD)
+    command = [part.replace("{repo}", repo) for part in shlex.split(template)]
+    try:
+        proc = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+    except Exception:  # noqa: BLE001 - one bad item must not abort the batch
+        return False
+    return proc.returncode == 0 and proc.stdout.strip() == "PUBLIC"
 
 
 # Directories that never enter an archive:  pruned during traversal so full
@@ -109,7 +131,7 @@ def append_env_file(path, text):
         fh.write(text)
 
 
-def write_summary(outdir, date_str, succeeded, failed, zip_count, count_mismatch):
+def write_summary(outdir, date_str, succeeded, failed, zip_count, count_mismatch, skipped=()):
     partial = bool(failed) or count_mismatch
     status = "PARTIAL" if partial else "COMPLETE"
     lines = [
@@ -118,7 +140,9 @@ def write_summary(outdir, date_str, succeeded, failed, zip_count, count_mismatch
         f"archives: {zip_count}",
         f"succeeded ({len(succeeded)}): {', '.join(succeeded) or '-'}",
         f"failed ({len(failed)}): {', '.join(failed) or '-'}",
+        f"skipped on purpose ({len(skipped)}): {', '.join(skipped) or '-'}",
     ]
+    lines += [f"  {name}: {SKIPPED_REPOS[name]}" for name in skipped]
     if failed:
         lines.append(
             "WARNING: this artifact set is incomplete; "
@@ -136,7 +160,7 @@ def write_summary(outdir, date_str, succeeded, failed, zip_count, count_mismatch
 def run_backup(repo_list_path, outdir, date_str):
     repos = [line.strip() for line in Path(repo_list_path).read_text().splitlines() if line.strip()]
     outdir.mkdir(parents=True, exist_ok=True)
-    succeeded, failed = [], []
+    succeeded, failed, skipped = [], [], []
     timeout = int(os.environ.get("BACKUP_REPOS_CLONE_TIMEOUT", "300"))
     for repo in repos:
         print("=" * 40)
@@ -149,6 +173,16 @@ def run_backup(repo_list_path, outdir, date_str):
             or not all(c.isascii() and (c.isalnum() or c in "_.-") for c in repo)
         ):
             print(f"::error::invalid repo name refused before filesystem use: {repo!r}")
+            failed.append(repo)
+            continue
+        if repo in SKIPPED_REPOS:
+            print(f"::notice::not archived: Simple-With-Us/{repo}: {SKIPPED_REPOS[repo]}")
+            skipped.append(repo)
+            continue
+        if not is_public(repo, timeout):
+            print(
+                f"::error::refused to archive Simple-With-Us/{repo}: GitHub did not answer that it is public"
+            )
             failed.append(repo)
             continue
         print(f"Cloning Simple-With-Us/{repo}")
@@ -182,21 +216,22 @@ def run_backup(repo_list_path, outdir, date_str):
     # The count guard runs BEFORE any labeling:  a mismatch can never read
     # as a complete offsite.
     zips = sorted(outdir.glob("*.zip"))
-    expected = len(repos)
+    expected = len(repos) - len(skipped)
     count_mismatch = len(zips) != expected - len(failed)
     if count_mismatch:
         print(
             f"::error::expected {expected - len(failed)} archives "
             f"({expected} repos, {len(failed)} failed), found {len(zips)}"
         )
-    status = write_summary(outdir, date_str, succeeded, failed, len(zips), count_mismatch)
+    status = write_summary(outdir, date_str, succeeded, failed, len(zips), count_mismatch, skipped)
     suffix = "-PARTIAL" if status == "PARTIAL" else ""
     append_env_file(os.environ.get("GITHUB_ENV"), f"BACKUP_ARTIFACT_SUFFIX={suffix}\n")
     append_env_file(
         os.environ.get("GITHUB_STEP_SUMMARY"),
         f"## Fleet repo backup: {status}\n\n"
         f"- archives: {len(zips)}\n"
-        f"- failed: {', '.join(failed) or 'none'}\n",
+        f"- failed: {', '.join(failed) or 'none'}\n"
+        f"- skipped on purpose: {', '.join(skipped) or 'none'}\n",
     )
 
     if count_mismatch:

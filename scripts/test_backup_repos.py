@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Tests for scripts/backup_repos.py (AFC-682).
 
-The clone command is stubbed through BACKUP_REPOS_CLONE_CMD, so nothing
+The clone and visibility commands are stubbed through BACKUP_REPOS_CLONE_CMD and
+BACKUP_REPOS_VISIBILITY_CMD, so nothing
 reaches GitHub or needs GH_TOKEN;  the stub copies fixture content for known
 repos and fails for any repo whose name ends in "-missing".
 """
@@ -69,12 +70,23 @@ root = Path(dest)
 """
 
 
+VISIBILITY_STUB = """\
+import sys
+repo = sys.argv[1]
+if repo.endswith("-unanswered"):
+    sys.exit(1)
+print("PRIVATE" if repo.endswith("-private") else "PUBLIC")
+"""
+
+
 class BackupReposTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="backup-repos-test-"))
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.stub = self.tmp / "clone_stub.py"
         self.stub.write_text(STUB)
+        self.visibility_stub = self.tmp / "visibility_stub.py"
+        self.visibility_stub.write_text(VISIBILITY_STUB)
         self.env_file = self.tmp / "github_env"
         self.step_summary = self.tmp / "step_summary"
         self.repo_list = self.tmp / "repo-list.txt"
@@ -84,6 +96,7 @@ class BackupReposTest(unittest.TestCase):
         self.repo_list.write_text("\n".join(repos) + "\n")
         env = dict(os.environ)
         env["BACKUP_REPOS_CLONE_CMD"] = f"{sys.executable} {self.stub} {{repo}} {{dest}}"
+        env["BACKUP_REPOS_VISIBILITY_CMD"] = f"{sys.executable} {self.visibility_stub} {{repo}}"
         env["GITHUB_ENV"] = str(self.env_file)
         env["GITHUB_STEP_SUMMARY"] = str(self.step_summary)
         env.pop("GH_TOKEN", None)
@@ -134,6 +147,35 @@ class BackupReposTest(unittest.TestCase):
         self.assertIn("BACKUP_ARTIFACT_SUFFIX=-PARTIAL\n", self.env_file.read_text())
         self.assertIn("PARTIAL", self.step_summary.read_text())
         self.assertIn("::error::could not clone Simple-With-Us/Ghost-missing", proc.stdout)
+
+    def test_private_or_unanswered_repo_is_never_cloned_or_archived(self):
+        for repo in ("Vault-private", "Vault-unanswered"):
+            with self.subTest(repo=repo):
+                proc = self.run_script(["Alpha", repo])
+                self.assertEqual(proc.returncode, 1, proc.stderr + proc.stdout)
+                self.assertIn(f"::error::refused to archive Simple-With-Us/{repo}", proc.stdout)
+                self.assertNotIn(f"Cloning Simple-With-Us/{repo}", proc.stdout)
+                self.assertFalse((self.outdir / repo).exists())
+                self.assertFalse((self.outdir / f"{repo}-backup-2026-11-10.zip").exists())
+                self.assertIn("PARTIAL", (self.outdir / "BACKUP-SUMMARY.txt").read_text())
+
+    def test_listed_skips_are_named_with_a_reason_and_are_not_failures(self):
+        proc = self.run_script(["Alpha", "Fleet-OPS", "fleetlink-legacy"])
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+        self.assertNotIn("Cloning Simple-With-Us/Fleet-OPS", proc.stdout)
+        self.assertEqual(
+            sorted(path.name for path in self.outdir.glob("*.zip")), ["Alpha-backup-2026-11-10.zip"]
+        )
+        summary = (self.outdir / "BACKUP-SUMMARY.txt").read_text()
+        self.assertIn("skipped on purpose (2): Fleet-OPS, fleetlink-legacy", summary)
+        self.assertIn("open to any signed-in user", summary)
+        self.assertIn("BACKUP_ARTIFACT_SUFFIX=\n", self.env_file.read_text())
+
+    def test_workflow_uses_only_its_own_token(self):
+        # A wider token here would let private source into a public repository's artifacts.
+        workflow = (REPO_ROOT / ".github" / "workflows" / "backup-repos.yml").read_text()
+        self.assertIn("GH_TOKEN: ${{ github.token }}", workflow)
+        self.assertNotIn("secrets.", workflow)
 
     def test_secret_and_noise_exclusions(self):
         # Actual archive content, root and nested:  a fixture shaped like a
