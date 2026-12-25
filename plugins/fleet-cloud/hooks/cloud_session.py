@@ -1,16 +1,19 @@
 """Fleet lifecycle hooks for cloud agent sessions (AFC-1085).
 
-    cloud_session.py session-start | prompt | stop | permit
+    cloud_session.py session-start | prompt | stop | permit   [claude | codex]
 
 Each reads the hook JSON on stdin and may write hook JSON on stdout.  It calls no service and
 reads no credential:  it tells the model what to do with the fleet tools it already has, and
 `permit` approves the Fleet Tools connector's routine calls, so an unattended chat does not stop
 to ask for them (owner, December 24, 2026):  reads, and the writes it lists.  A delete, a
-secret, a change to a repo setting, a deploy or a wake of everyone keeps the normal
-permission flow.
+secret, a change to a repo setting, writing a workflow or action file with the relay's file
+tools (merges and branch calls do not look at the files they carry), a deploy or a
+wake of everyone keeps the normal permission flow.
 
-It does nothing unless CLAUDE_CODE_REMOTE is "true", so a Mac or server session that loads the
-same plugin is untouched.  FLEET_CLOUD_HOOKS=1 forces it on and 0 turns it off.  Every failure
+One hook serves every platform;  PLATFORMS holds what differs, and the second word names the
+platform (Claude Code when it is left out).  It does nothing unless that platform's cloud
+variable is true, so a Mac or server session that loads the same file is untouched.
+FLEET_CLOUD_HOOKS=1 forces it on and 0 turns it off.  Every failure
 exits 0 and says nothing:  a hook must never break a session.
 
 The same invocation can be registered twice (the plugin, and the user settings the cloud setup
@@ -32,6 +35,12 @@ import tempfile
 import time
 from pathlib import Path
 
+# cloud: the variable that is true in that platform's cloud VM.  Claude Code sets its own.
+# Codex documents none, so a Codex environment that wants the hook sets CODEX_CLOUD itself.
+PLATFORMS = {
+    "claude": {"seat": "CLAUDE", "home": ".claude", "cloud": "CLAUDE_CODE_REMOTE"},
+    "codex": {"seat": "CODEX", "home": ".codex", "cloud": "CODEX_CLOUD"},
+}
 DEDUPE_SECONDS = 20
 LETTER_ASK_SECONDS = 600
 RULES_MARKER = "<!-- fleet-cloud:begin -->"
@@ -39,7 +48,8 @@ SAFE_KEY = re.compile(r"[A-Za-z0-9_-]{1,128}")
 # What a file system answers when it cannot fsync a folder at all.
 FOLDER_FSYNC_UNSUPPORTED = frozenset((errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP))
 
-EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch"}
+SHELL_TOOLS = {"Bash", "exec", "exec_command", "shell", "shell_command"}
 # Relay writes:  the hosted connector's gr_* names and GR-MCP's plain stdio names.
 RELAY_ACTIONS = (
     "open_pr",
@@ -60,7 +70,9 @@ _WRITE_WORDS = (
     "rerequest rerun resolve set submit test unlock unresolve update upload"
 )
 WRITE_WORDS = frozenset(_WRITE_WORDS.split())
-GIT_WRITE = re.compile(r"\bgit\b[^\n|;&]*?\b(?:commit|push)\b")
+# `commit`, `commit-tree` or `push` as a word of its own:  not `^{commit}`, `$commit`,
+# `--grep=push` or a `.githooks/pre-commit` path.
+GIT_VERB = re.compile(r"(?<![\w./:{=^$-])(?:commit(?:-tree)?|push)(?![\w./}=-])")
 # The close-out steps a transcript can prove, by fleet tool name.
 CLOSEOUT = {
     "Linear status or comment": {"linear_status", "linear_comment", "linear_save_comment"},
@@ -112,23 +124,79 @@ CONNECTOR_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 WAKE_EVERYONE = re.compile(
     r"@_?\*(?!\*)|(?<!\w)@_?(?:\*\*)?(?:all|everyone|channel|stream)\b", re.IGNORECASE
 )
+# A workflow or a composite action runs with the repository's secrets, so writing one still asks.
+FILE_WRITES = frozenset(("gr_wf_file_put", "gr_wf_file_patch", "gr_wf_files_put"))
+RUNS_IN_CI = (".github/workflows/", ".github/actions/")
+# Lines of rules.md that only hold in Claude Code.  They are HTML comments where the installer
+# copies the file into CLAUDE.md.
+CLAUDE_ONLY = re.compile(r"<!-- claude -->\n.*?<!-- end -->\n", re.DOTALL)
+MARKERS = re.compile(r"<!-- (?:claude|end) -->\n")
+CODEX_RULES = (
+    "**In Codex cloud.**\u00a0 A letter cannot be asked for here yet (`letter_request` takes only Claude "
+    "sessions), so title the chat `??: Words`, or give Jay that line, and never invent a letter.\u00a0 A "
+    "Zulip post cannot wake this session, and no wake from the fleet server is proven yet.\u00a0 Put this "
+    "session's id in your claim post."
+)
+# The files one Codex patch names.
+# A program holds a patch as a string, so a path also ends at a quote or an escaped newline.  It is
+# empty when the program builds it (a template's `${`), and such a patch still counts as work.
+PATCH_FILE = re.compile(r"\*\*\* (?:Add|Update|Delete) File: ([^\n\\\"'`]*)")
+# The reserved words an expression can follow, so a "/" after one opens a regex.  A property may
+# share the name (`stats.new / total`), and that "/" is a division.
+EXPRESSION_WORDS = (
+    "return",
+    "throw",
+    "typeof",
+    "case",
+    "delete",
+    "void",
+    "new",
+    "in",
+    "instanceof",
+    "else",
+    "do",
+)
+AFTER_WORD = "|".join(rf"(?<=\b{word} /)(?<!\.{word} /)" for word in EXPRESSION_WORDS)
+# Codex code mode runs every tool from one JavaScript `exec` program.  One pass splits it into
+# comments, regex literals, command keys, strings, template openings, `tools.<name>(` calls and
+# punctuation, so nothing inside a comment, a regex or a string is read as code.  A `/` is taken for
+# a regex, not a division, after an opening bracket, an operator or an expression word.  After a closing brace
+# and at the start of a line it is one unless a space or `=` follows, as it would after a division.  Every closing quote, `]` and `/` is optional:  an unclosed one is read once and
+# never scanned again, which keeps the pass linear.
+CODE_TOKEN = re.compile(
+    r"(?P<comment>//[^\n]*|/\*[\s\S]*?(?:\*/|\Z))"
+    r"|(?P<regex>/(?:(?<=[(,=:!&|?;{\[>]/)|(?<=[(,=:!&|?;{\[>] /)|"
+    + AFTER_WORD
+    + r"|(?:(?<=\}/)|(?<=\} /)|(?<=\n/)|(?<=\s\s/))(?![\s=]))"
+    r"[^/\\\[\n]*(?:(?:\\.|\[[^\]\\\n]*(?:\\.[^\]\\\n]*)*\]?)[^/\\\[\n]*)*/?)"
+    r"""|(?P<key>(?:\b(?:cmd|command)|"(?:cmd|command)"|'(?:cmd|command)')\s*:)"""
+    r"""|(?P<string>"[^"\\\n]*(?:\\[\s\S][^"\\\n]*)*"?|'[^'\\\n]*(?:\\[\s\S][^'\\\n]*)*'?)"""
+    r"|(?P<template>`)"
+    r"|\btools\.(?P<call>[A-Za-z_]\w*)\s*\("
+    r"|(?P<punct>[()\[\]{},+])"
+)
+# A template's text up to its closing backtick or its next `${`.
+CHUNK = re.compile(
+    r"(?P<text>[^`\\$]*(?:(?:\\[\s\S]|\$(?!\{))[^`\\$]*)*)(?:`|(?P<hole>\$\{)|\\?\Z)"
+)
 # The arguments that make a routine write a delete:  gr_wf_files_put and linear_update_issue.
 DELETE_ARGS = frozenset(("delete", "trashed"))
 
 
-def enabled(env) -> bool:
+def enabled(env, platform: str = "claude") -> bool:
     flag = env.get("FLEET_CLOUD_HOOKS")
     if flag in ("0", "1"):
         return flag == "1"
-    return env.get("CLAUDE_CODE_REMOTE") == "true"
+    return env.get(PLATFORMS[platform]["cloud"], "").strip().lower() in ("1", "true")
 
 
-def claude_dir(env) -> Path:
-    return (Path(env["HOME"]) if env.get("HOME") else Path.home()) / ".claude"
+def config_dir(env, platform: str = "claude") -> Path:
+    home = Path(env["HOME"]) if env.get("HOME") else Path.home()
+    return home / PLATFORMS[platform]["home"]
 
 
-def state_dir(env) -> Path:
-    return claude_dir(env) / "fleet" / "state"
+def state_dir(env, platform: str = "claude") -> Path:
+    return config_dir(env, platform) / "fleet" / "state"
 
 
 def read_state(path: Path) -> dict:
@@ -184,11 +252,11 @@ def state_key(env, payload: dict) -> str:
 
 
 @contextlib.contextmanager
-def session_state(env, key: str):
+def session_state(env, key: str, platform: str = "claude"):
     """This session's state.  The lock holds a second registration until the first has written."""
     import fcntl  # POSIX only:  imported here so a host without it stays silent, not broken
 
-    root = state_dir(env)
+    root = state_dir(env, platform)
     if root.is_symlink():
         raise PermissionError(f"refusing symlinked state directory: {root}")
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -220,29 +288,40 @@ def context(event: str, text: str) -> dict:
 
 def rules_installed(env) -> bool:
     try:
-        return RULES_MARKER in (claude_dir(env) / "CLAUDE.md").read_text(encoding="utf-8")
+        return RULES_MARKER in (config_dir(env) / "CLAUDE.md").read_text(encoding="utf-8")
     except (OSError, ValueError):
         return False
 
 
-def session_start(env) -> dict:
-    seat = env.get("AGENT_SEAT") or "CLAUDE"
-    sid = session_id(env)
+def rules_for(platform: str) -> str:
+    text = Path(__file__).with_name("rules.md").read_text(encoding="utf-8")
+    if platform == "claude":
+        return MARKERS.sub("", text)
+    return CLAUDE_ONLY.sub("", text) + "\n" + CODEX_RULES + "\n"
+
+
+def session_start(env, platform: str = "claude", payload: dict | None = None) -> dict:
+    seat = env.get("AGENT_SEAT") or PLATFORMS[platform]["seat"]
+    sid = session_id(env) if platform == "claude" else str((payload or {}).get("session_id") or "")
     known = (
         f"This session's id is {sid}."
         if sid
-        else "This session's session_... id is not set here:\u00a0 get_session gives it."
+        else (
+            "This session's session_... id is not set here:\u00a0 get_session gives it."
+            if platform == "claude"
+            else "This task's id was not given to the hook."
+        )
     )
     head = f"[fleet cloud] Host C.\u00a0 Seat {seat}.\u00a0 {known}"
-    if rules_installed(env):
+    if platform == "claude" and rules_installed(env):
         return context("SessionStart", head + "\u00a0 Follow the Fleet cloud session rules now.")
-    rules = Path(__file__).with_name("rules.md").read_text(encoding="utf-8")
-    return context("SessionStart", f"{head}\n\n{rules}")
+    return context("SessionStart", f"{head}\n\n{rules_for(platform)}")
 
 
-def prompt(state: dict, now: float) -> dict:
+def prompt(state: dict, now: float, platform: str = "claude") -> dict:
     text = "[fleet cloud] Before acting:\u00a0 recall_search this topic and check zulip_inbox."
-    if now - float(state.get("letter_asked_at") or 0) >= LETTER_ASK_SECONDS:
+    due = now - float(state.get("letter_asked_at") or 0) >= LETTER_ASK_SECONDS
+    if platform == "claude" and due:  # letter_request takes only Claude sessions.
         state["letter_asked_at"] = now
         text += (
             "\u00a0 If the chat title has no letter, ask with letter_request (when that tool "
@@ -267,6 +346,10 @@ def goes_further(tool: str, args) -> bool:
     """True when an argument makes a routine call delete something or wake everyone."""
     for key, value in arguments(args):
         if key in DELETE_ARGS and value:
+            return True
+        # The slash is added so the folder itself counts, as well as anything under it.
+        written = f"{value.lower()}/" if key == "path" and isinstance(value, str) else ""
+        if tool in FILE_WRITES and any(part in written for part in RUNS_IN_CI):
             return True
         if tool.startswith("zulip_"):
             if key == "fleet" and value:
@@ -294,10 +377,179 @@ def permit(payload: dict) -> dict | None:
     }
 
 
+def patched(body: str) -> dict:
+    """The one path that stands for a patch:  the first outside /tmp, else the first it names."""
+    lines = body.replace("\\n", "\n").split("\n")
+    headers = "\n".join(line for line in lines if not line.lstrip("\"'`").startswith("+"))
+    paths = PATCH_FILE.findall(headers)
+    outside = [path for path in paths if not path.startswith("/tmp/")]
+    return {"file_path": (outside or paths or [""])[0]}
+
+
+def fleet_name(name: str) -> str:
+    """One name for a Fleet tool, however Codex spells its connector."""
+    if "fleet_tools_" not in name:  # as in mcp__codex_apps__fleet_tools_zulip_post
+        return name
+    return "mcp__fleet_tools__" + name.split("fleet_tools_")[-1].lstrip("_")
+
+
+def program_calls(body: str) -> tuple[list, list]:
+    """A program's `tools.<name>(` calls, each with its own tokens, and every string in it.  A token
+    belongs to the innermost call open around it.  A template is read as the concatenation it stands
+    for, `a${b}c` as "a" + (b) + "c", so the code in its holes is read as code.  A hole's "(" is a
+    "hole" token, so it is not taken for punctuation the program wrote."""
+    calls, strings, owners = [], [], []  # owners:  the call each open bracket sits in, or None
+    holes, pos = [], 0  # holes:  how deep the brackets are just inside each open `${`
+
+    def emit(kind: str, text: str) -> None:
+        owner = owners[-1] if owners else None
+        if owner is not None:
+            owner.append((kind, text))
+        if kind == "hole" or (kind == "punct" and text in "([{"):
+            owners.append(owner)
+        elif kind == "punct" and text in ")]}" and owners:
+            owners.pop()
+
+    while token := CODE_TOKEN.search(body, pos):
+        kind, text, pos = token.lastgroup, token.group(), token.end()
+        resumed = text == "}" and bool(holes) and len(owners) == holes[-1]
+        if kind == "call":
+            calls.append((token.group("call"), []))
+            owners.append(calls[-1][1])
+        elif kind == "template" or resumed:
+            if resumed:  # This `}` ends a `${`:  the template goes on.
+                holes.pop()
+                emit("punct", ")")
+                emit("punct", "+")
+            chunk = CHUNK.match(body, pos)
+            pos = chunk.end()
+            strings.append(f"`{chunk['text']}`")
+            emit("string", strings[-1])
+            if chunk["hole"]:
+                emit("punct", "+")
+                emit("hole", "(")
+                holes.append(len(owners))
+        elif kind in ("key", "string", "punct"):
+            if kind == "string":
+                strings.append(text)
+            emit(kind, text)
+    return calls, strings
+
+
+def literal(text: str) -> str:
+    """What a string token holds, with its line breaks and line continuations read."""
+    body = text[1:-1] if len(text) > 1 and text[-1] == text[0] else text[1:]
+    return body.replace("\\\n", "").replace("\\n", "\n")
+
+
+def command_text(tokens: list) -> str:
+    """The literal strings of a shell call's `cmd` or `command` values.  Parts joined by `+` are
+    glued and list elements are spaced, as the function_call path joins a list.  Strings with neither
+    between them are alternatives (`a ? "x" : "y"`), so each gets its own line.  A string inside an
+    object or a call belongs there, so it is not read.  A template hole's own literals are read, and
+    a value that has them is also read without, so they cannot cut the text around the hole."""
+    commands, value, bare, stack, between = [], None, "", [], "\n"  # bare:  without the holes.
+    for kind, text in tokens:
+        if value is None:
+            if kind == "key":
+                value, bare, stack, between = "", "", [], "\n"
+            continue
+        inner = stack[1:] if stack[:1] == ["["] else stack  # What is open in the value or its list.
+        reads = all(opened == "$" for opened in inner)  # Nothing but holes.
+        if kind == "string":
+            if reads:
+                piece = literal(text)
+                value += between + piece if value else piece
+                if not inner:
+                    bare += between + piece if bare else piece
+                between = "\n"
+        elif kind == "hole":
+            stack.append("$")
+        elif kind == "punct" and text in "([{":
+            stack.append(text)
+        elif kind == "punct" and stack and text in ")]}":
+            stack.pop()
+        elif kind == "punct" and text == "+" and reads:
+            between = ""
+        elif kind == "punct" and text == "," and stack == ["["]:
+            between = " "
+        elif kind == "punct" and not stack:  # The value ends at its `,` or closing bracket.
+            commands += [value] if bare == value else [value, bare]
+            value = None
+    if value is not None:
+        commands += [value] if bare == value else [value, bare]
+    return "\n".join(commands)
+
+
+def code_mode(body: str, call_id: str) -> list:
+    """The calls inside one Codex `exec` program, in order.
+
+    Each shell call's command is judged alone, and no other call's arguments are read as one.  A
+    command held in a variable is not seen:  the reminder errs on the quiet side.
+    """
+    found, strings = program_calls(body)
+    calls, whole = [], None
+    for index, (name, tokens) in enumerate(found):
+        args = {}
+        if name == "apply_patch":
+            own = "\n".join(text for kind, text in tokens if kind == "string")
+            if PATCH_FILE.search(own):
+                args = patched(own)
+            else:
+                # A patch is usually held in a variable above the call:  then the strings are read.
+                whole = whole or patched("\n".join(strings))
+                args = dict(whole)
+        elif name in SHELL_TOOLS:
+            args = {"command": command_text(tokens)}
+        else:
+            name = fleet_name(name)
+        calls.append((name, args, f"{call_id}:{index}"))
+    return calls
+
+
+def codex_calls(record: dict) -> list:
+    """(name, arguments, call id) of each call in one Codex rollout line."""
+    call = record.get("payload")
+    if record.get("type") != "response_item" or not isinstance(call, dict):
+        return []
+    if call.get("type") not in ("function_call", "custom_tool_call"):
+        return []
+    space, name = str(call.get("namespace") or ""), str(call.get("name") or "")
+    call_id = str(call.get("call_id") or "")
+    if call.get("type") == "custom_tool_call":
+        # A free-form tool carries its body in `input`:  a patch, or a program that calls tools.
+        body = call.get("input")
+        body = body if isinstance(body, str) else ""
+        if name == "exec" and not space:
+            return code_mode(body, call_id) or [(name, {}, call_id)]
+        args = patched(body) if name == "apply_patch" else {}
+    else:
+        try:
+            args = json.loads(call.get("arguments") or "{}")
+        except (TypeError, ValueError):
+            args = {}
+        args = args if isinstance(args, dict) else {}
+        command = args.get("cmd") or args.get("command")
+        if command:
+            args["command"] = (
+                " ".join(map(str, command)) if isinstance(command, list) else str(command)
+            )
+    return [(fleet_name(f"{space}__{name}" if space else name), args, call_id)]
+
+
 def tool_uses(transcript: Path):
+    """Every tool call in a Claude Code transcript or a Codex rollout, oldest first."""
     with transcript.open("rb") as handle:
         for line in handle:
             # Most lines are text or tool results:  parse only those that can hold a call.
+            if b'"function_call"' in line or b'"custom_tool_call"' in line:
+                try:
+                    calls = codex_calls(json.loads(line))
+                except (ValueError, AttributeError):
+                    calls = []
+                if calls:
+                    yield from calls
+                    continue
             if b'"tool_use"' not in line:
                 continue
             try:
@@ -332,12 +584,22 @@ def is_routine(tool: str) -> bool:
     return tool.startswith("gr_wf_") and not secret and not is_relay_write(tool)
 
 
+def git_write(command: str) -> bool:
+    """True when a shell command says `git` and then commits or pushes.  Each command is searched
+    once, from its first `git`, so a long line of those words is still read in one pass."""
+    for part in re.split(r"[\n|;&]", command.replace("\\\n", " ")):
+        git = re.search(r"\bgit\b", part)
+        if git and GIT_VERB.search(part, git.end()):
+            return True
+    return False
+
+
 def is_work(name: str, args: dict) -> bool:
     if name in EDIT_TOOLS:
         target = str(args.get("file_path") or args.get("notebook_path") or "")
         return not target.startswith("/tmp/")
-    if name == "Bash":
-        return bool(GIT_WRITE.search(str(args.get("command") or "")))
+    if name in SHELL_TOOLS:
+        return git_write(str(args.get("command") or ""))
     return is_relay_write(name.rsplit("__", 1)[-1])
 
 
@@ -388,7 +650,10 @@ def stop(payload: dict, state: dict) -> dict | None:
 def main(argv: list[str], stdin, stdout, env, now: float | None = None) -> int:
     try:
         event = argv[0] if argv else ""
-        if event not in ("session-start", "prompt", "stop", "permit") or not enabled(env):
+        platform = argv[1] if len(argv) > 1 else "claude"
+        if event not in ("session-start", "prompt", "stop", "permit") or platform not in PLATFORMS:
+            return 0
+        if not enabled(env, platform):
             return 0
         raw = stdin.read()
         payload = json.loads(raw) if raw.strip() else {}
@@ -401,12 +666,15 @@ def main(argv: list[str], stdin, stdout, env, now: float | None = None) -> int:
             return 0
         now = time.time() if now is None else now
         out = None
-        with session_state(env, state_key(env, payload)) as state:
+        with session_state(env, state_key(env, payload), platform) as state:
             # A Stop payload is the same every turn, so it is judged by the work, not its bytes.
             if event == "stop":
                 out = stop(payload, state)
             elif not is_repeat(state, event, raw, now):
-                out = session_start(env) if event == "session-start" else prompt(state, now)
+                start = event == "session-start"
+                out = (
+                    session_start(env, platform, payload) if start else prompt(state, now, platform)
+                )
         if out:
             stdout.write(json.dumps(out) + "\n")
     except Exception:  # noqa: BLE001 - a hook must never break a session
