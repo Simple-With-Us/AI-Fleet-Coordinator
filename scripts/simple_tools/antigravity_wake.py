@@ -114,9 +114,11 @@ NEVER_RAN: frozenset[str] = frozenset(
     }
 )
 #: AFC-977:  the refusals above that say the picked conversation can never take a wake (its
-#: data is gone, it is a sub-agent's, or only the app can open it), so the router picks another
-#: chat at once for an unaddressed wake (wake_service, TARGET_INELIGIBLE).
-TARGET_INELIGIBLE = frozenset({"conversation-data-missing", "conversation-subagent", APP_ONLY})
+#: data is gone, it is a sub-agent's, only the app can open it, or its folder is gone), so the
+#: router picks another chat at once for an unaddressed wake (wake_service, TARGET_INELIGIBLE).
+TARGET_INELIGIBLE = frozenset(
+    {"conversation-data-missing", "conversation-subagent", APP_ONLY, "session-cwd-gone"}
+)
 #: AFC-977:  this platform's own codes about the host, its install or its sign-in, never about
 #: the chat (wake_service, HOST_CODES).
 HOST_CODES = frozenset({"agy-not-found", "resume-signin-required", "resume-signin-interactive"})
