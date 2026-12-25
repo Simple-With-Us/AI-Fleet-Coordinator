@@ -138,13 +138,18 @@ CODEX_RULES = (
 # The files one Codex patch names.
 # A program holds a patch as a string, so a path also ends at a quote or an escaped newline.
 PATCH_FILE = re.compile(r"\*\*\* (?:Add|Update|Delete) File: ([^\n\\\"'`]+)")
-# Codex code mode runs every tool from one `exec` program:  its calls are the `tools.<name>(`.
-NESTED_CALL = re.compile(r"\btools\.([A-Za-z_]\w*)\s*\(")
-SHELL_CMD = re.compile(r"""\b(?:cmd|command)["']?\s*:\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1""")
-SHELL_CMD_ARRAY = re.compile(r"""\b(?:cmd|command)["']?\s*:\s*\[([^\]]*)\]""")
-QUOTED = re.compile(r"""(["'`])((?:\\.|(?!\1)[^\\])*)\1""")
-# A string, or a parenthesis outside one:  enough to find where a call's arguments end.
-ARGS_TOKEN = re.compile(r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|[()]""")
+# Codex code mode runs every tool from one JavaScript `exec` program.  One pass splits it into
+# comments, command keys, strings, `tools.<name>(` calls and punctuation, so nothing inside a comment
+# or a string is read as code.  A closing quote is optional:  an unclosed string is read once and
+# never scanned again, which keeps the pass linear.
+CODE_TOKEN = re.compile(
+    r"(?P<comment>//[^\n]*|/\*[\s\S]*?(?:\*/|\Z))"
+    r"""|(?P<key>(?:\b(?:cmd|command)|"(?:cmd|command)"|'(?:cmd|command)')\s*:)"""
+    r"""|(?P<string>"[^"\\\n]*(?:\\[\s\S][^"\\\n]*)*"?|'[^'\\\n]*(?:\\[\s\S][^'\\\n]*)*'?"""
+    r"""|`[^`\\]*(?:\\[\s\S][^`\\]*)*`?)"""
+    r"|\btools\.(?P<call>[A-Za-z_]\w*)\s*\("
+    r"|(?P<punct>[()\[\]{},+])"
+)
 # The arguments that make a routine write a delete:  gr_wf_files_put and linear_update_issue.
 DELETE_ARGS = frozenset(("delete", "trashed"))
 
@@ -350,21 +355,66 @@ def patched(body: str) -> dict:
     return {"file_path": (outside or paths or [""])[0]}
 
 
-def own_arguments(body: str, start: int, end: int) -> str:
-    """What lies between a call's `(` and its `)`;  up to `end` when the `)` is not before it."""
-    depth = 1
-    for token in ARGS_TOKEN.finditer(body, start, end):
-        depth += {"(": 1, ")": -1}.get(token.group(), 0)
-        if not depth:
-            return body[start : token.start()]
-    return body[start:end]
-
-
 def fleet_name(name: str) -> str:
     """One name for a Fleet tool, however Codex spells its connector."""
     if "fleet_tools_" not in name:  # as in mcp__codex_apps__fleet_tools_zulip_post
         return name
     return "mcp__fleet_tools__" + name.split("fleet_tools_")[-1].lstrip("_")
+
+
+def program_calls(body: str) -> tuple[list, list]:
+    """A program's `tools.<name>(` calls, each with its own tokens, and every string in it.  A token
+    belongs to the innermost call open around it."""
+    calls, strings, owners = [], [], []  # owners:  the call each open bracket sits in, or None
+    for token in CODE_TOKEN.finditer(body):
+        kind, text = token.lastgroup, token.group()
+        if kind == "comment":
+            continue
+        if kind == "call":
+            calls.append((token.group("call"), []))
+            owners.append(calls[-1][1])
+            continue
+        if kind == "string":
+            strings.append(text)
+        owner = owners[-1] if owners else None
+        if owner is not None:
+            owner.append((kind, text))
+        if kind == "punct" and text in "([{":
+            owners.append(owner)
+        elif kind == "punct" and text in ")]}" and owners:
+            owners.pop()
+    return calls, strings
+
+
+def literal(text: str) -> str:
+    """What a string token holds, with its line breaks and line continuations read."""
+    body = text[1:-1] if len(text) > 1 and text[-1] == text[0] else text[1:]
+    return body.replace("\\\n", "").replace("\\n", "\n")
+
+
+def command_text(tokens: list) -> str:
+    """The literal strings of a shell call's `cmd` or `command` values.  Parts joined by `+` are
+    glued;  list elements and alternatives are spaced, as the function_call path joins a list."""
+    commands, value, depth, glue = [], None, 0, False
+    for kind, text in tokens:
+        if value is None:
+            if kind == "key":
+                value, depth, glue = "", 0, False
+        elif kind == "string":
+            value += literal(text) if glue or not value else " " + literal(text)
+            glue = False
+        elif kind == "punct" and text in "([{":
+            depth += 1
+        elif kind == "punct" and depth and text in ")]}":
+            depth -= 1
+        elif kind == "punct" and text == "+":
+            glue = True
+        elif kind == "punct" and not depth:  # The value ends at its `,` or closing bracket.
+            commands.append(value)
+            value = None
+    if value is not None:
+        commands.append(value)
+    return "\n".join(commands)
 
 
 def code_mode(body: str, call_id: str) -> list:
@@ -373,26 +423,20 @@ def code_mode(body: str, call_id: str) -> list:
     Each shell call's command is judged alone, and no other call's arguments are read as one.  A
     command held in a variable is not seen:  the reminder errs on the quiet side.
     """
-    found = list(NESTED_CALL.finditer(body))
-    calls = []
-    for index, match in enumerate(found):
-        name = match.group(1)
-        end = found[index + 1].start() if index + 1 < len(found) else len(body)
+    found, strings = program_calls(body)
+    calls, whole = [], None
+    for index, (name, tokens) in enumerate(found):
         args = {}
-        own = own_arguments(body, match.end(), end)
         if name == "apply_patch":
-            # A patch is usually held in a variable above the call:  then the program is read.
-            args = patched(own if PATCH_FILE.search(own) else body)
+            own = "\n".join(text for kind, text in tokens if kind == "string")
+            if PATCH_FILE.search(own):
+                args = patched(own)
+            else:
+                # A patch is usually held in a variable above the call:  then the strings are read.
+                whole = whole or patched("\n".join(strings))
+                args = dict(whole)
         elif name in SHELL_TOOLS:
-            literals = SHELL_CMD.findall(own)
-            commands = [text.replace("\\n", "\n") for _, text in literals]
-            # A list-valued command (`command:["git", "commit"]`) is joined, as the
-            # function_call path joins it; a variable holding the list is not seen.
-            commands += [
-                " ".join(text for _, text in QUOTED.findall(raw))
-                for raw in SHELL_CMD_ARRAY.findall(own)
-            ]
-            args = {"command": "\n".join(commands)}
+            args = {"command": command_text(tokens)}
         else:
             name = fleet_name(name)
         calls.append((name, args, f"{call_id}:{index}"))

@@ -14,6 +14,7 @@ import stat
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -532,6 +533,62 @@ class CodexTests(Base):
         ):
             with self.subTest(program=program[:60]):
                 self.assertEqual(self.stopped(program), asks)
+
+    def test_nothing_inside_a_string_or_comment_is_read_as_a_call(self):
+        steps = ("linear_status", "zulip_post", "notes_create")
+        said = "; ".join(f"await tools.mcp__codex_apps__fleet_tools_{step}({{}})" for step in steps)
+        for program in (
+            'const doc = `Apply it with:\n  await tools.apply_patch(p);`; text("*** Add File: a.py")',
+            "await tools.exec_command({cmd:\"rg -n 'tools.apply_patch(' scripts/\"})",
+            '// await tools.exec_command({cmd:"git push"})\ntext("ok")',
+            '/* tools.exec_command({cmd:"git push"}) */ text("ok")',
+        ):
+            with self.subTest(program=program[:60]):
+                self.assertFalse(self.stopped(program))
+        commit = 'await tools.exec_command({cmd:"git commit -am x"})'
+        # Close-out calls named only in text do not count as made.
+        self.assertTrue(
+            self.stopped(commit, f"await tools.exec_command({{cmd:\"echo '{said}'\"}})")
+        )
+        self.assertTrue(
+            self.stopped(
+                "await tools.exec_command({cmd:\"git commit -am 'fix tools.x() parsing'\"})"
+            )
+        )
+
+    def test_a_command_built_from_literals_is_read_whole(self):
+        newline = 'await tools.exec_command({command:["bash", "-lc", "git status\\necho commit"]})'
+        self.assertFalse(self.stopped(newline))  # A line break in a list element ends the command.
+        for program, asks in (
+            ('await tools.exec_command({cmd:"cd " + repo + " && git commit -m x"})', True),
+            ('await tools.exec_command({cmd:"git " + "push origin HEAD"})', True),
+            ("await tools.exec_command({cmd:\"echo '[ok]'\", yield_time_ms: 10})", False),
+            (
+                'await tools.shell({command:["bash","-lc","if [ -f x ]; then git commit -am x; fi"]})',
+                True,
+            ),
+            ('await tools.exec_command({\n  // step 1) commit\n  cmd:"git commit -am x"\n})', True),
+            ("await tools.exec_command({cmd:`git push \\\n  origin HEAD`})", True),
+            ('await tools.exec_command({"cmd":"git push", workdir:"/repo"})', True),
+            ('await tools.exec_command({cmd:script, justification:"then git push"})', False),
+        ):
+            with self.subTest(program=program[:60]):
+                self.assertEqual(self.stopped(program), asks)
+
+    def test_a_huge_or_unclosed_program_is_read_in_one_pass(self):
+        hostile = (
+            'await tools.exec_command({cmd:"' + '\\"' * 100000 + ' tools.x("});',
+            "await tools.exec_command({cmd:`" + "\\`" * 100000,
+            "tools.exec_command({" + "cmd:[" * 40000,
+            "tools.x(" * 40000,
+            "/*" * 100000,
+            'const p="' + "*** Add File: a\\n" * 5000 + '";' + "tools.apply_patch(p);" * 5000,
+        )
+        for program in hostile:
+            with self.subTest(program=program[:40]):
+                start = time.monotonic()
+                hook.code_mode(program, "c")
+                self.assertLess(time.monotonic() - start, 3.0)
 
     def test_code_mode_close_outs_are_seen(self):
         steps = ("linear_status", "zulip_post", "notes_create")
