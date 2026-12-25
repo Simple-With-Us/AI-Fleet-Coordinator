@@ -91,7 +91,11 @@ class DownloadClient(unittest.TestCase):
             self.assertEqual(len(seen), 1, loc)
 
     def test_an_unsatisfiable_range_has_its_own_error(self):
-        for headers, total in ((hdrs(Content_Range="bytes */10"), 10), (hdrs(), None)):
+        for headers, total in (
+            (hdrs(Content_Range="bytes */10"), 10),
+            (hdrs(), None),
+            (hdrs(Content_Range="bytes */" + "9" * 5000), None),
+        ):
             seen = []
 
             def opener(req, timeout, seen=seen, headers=headers):

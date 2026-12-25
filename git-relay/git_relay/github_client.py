@@ -320,7 +320,8 @@ class RangeNotSatisfiable(RelayGitHubError):
 
     def __init__(self, content_range=None):
         super().__init__(416, "download refused")
-        match = re.fullmatch(r"bytes \*/(\d+)", content_range or "")
+        # Bounded so a malformed header is no size, never an int() conversion error.
+        match = re.fullmatch(r"bytes \*/(\d{1,18})", content_range or "")
         self.total = int(match.group(1)) if match else None
 
 
