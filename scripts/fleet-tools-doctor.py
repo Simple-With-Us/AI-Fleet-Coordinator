@@ -5042,10 +5042,40 @@ def check_wake_router(
             held = wake_router.read_held(state, now)
         except Exception:  # noqa: BLE001
             held = []
+        # AFC-1115:  a wake whose chat was refused the model's sign-in waits until someone signs
+        # in on that chat's host, so the host is named at once, whatever the wake's age.  The host
+        # is the registry's location word (such as "mac"), never an address.
+        sign_in_reason = getattr(wake_router, "HELD_SIGN_IN", None)
+        sign_in = {
+            h
+            for h in range(len(held))
+            if sign_in_reason is not None and held[h].get("reason") == sign_in_reason
+        }
+        hosts = {str(held[h].get("host") or "") for h in sign_in}
+        named = {w if re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", w) else "unknown" for w in hosts}
+        for where in sorted(named):
+            words = (
+                f"has wakes held because the model sign-in was refused on the {where} host;"
+                "  sign the CLI in there (or unlock its login Keychain), and each goes at its"
+                " next try"
+            )
+            check = f"{WAKES_PREFIX}{seat}:sign-in:{where}"
+            report.add(
+                check,
+                "WARN",
+                words,
+                state="stale",
+                category="service",
+                tool="wake-router",
+                reason=words,
+            )
+            report.notices.add(check)
         old = [
             h
-            for h in held
-            if isinstance(h.get("age_seconds"), int) and h["age_seconds"] >= HELD_MAX_AGE_S
+            for i, h in enumerate(held)
+            if i not in sign_in  # named above:  a sign-in, not a person, lets those go
+            and isinstance(h.get("age_seconds"), int)
+            and h["age_seconds"] >= HELD_MAX_AGE_S
         ]
         if old:
             words = (
