@@ -327,6 +327,16 @@ class IneligibleChatsLeaveThePick(Base):
         self.drain(router)
         self.assertNotIn((SID_A, "w-2"), self.delivered)
 
+    def test_only_the_refusing_binding_loses_its_topics(self) -> None:
+        # The same session id under another binding (a later generation) keeps its topic.
+        router = self.router()
+        self.bind(router, "P-BF-6 work", SID_A, "MR")
+        later = WR.Target(session_id=SID_A, letter="MR", host="server", generation=2)
+        router._bind_topic("Other work", later)
+        router._unbind_chat(WR.Target(session_id=SID_A, letter="MR", host="server", generation=1))
+        bindings = json.loads((self.state / WR.TOPIC_BINDINGS_FILE).read_text(encoding="utf-8"))
+        self.assertEqual([b["generation"] for b in bindings.values()], [2])
+
     def test_a_stray_hash_in_the_post_does_not_pin_the_wake_to_a_chat_that_refused(self) -> None:
         # Two commit hashes in a post read as session fragments that name no chat, so the pick
         # falls through to the topic's bound chat;  when that chat refuses, the wake moves on.
