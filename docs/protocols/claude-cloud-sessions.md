@@ -59,7 +59,7 @@ A Zulip post reaches a cloud session through the server's wake router:  tag the
 | Any seat that can comment on GitHub | A comment on a PR the target watches with `subscribe_pr_activity` | The platform's documented PR delivery |
 | The session itself, later | `send_later` or `create_trigger` | The platform's tool |
 | A command on the fleet server | `claude -p --cloud <session_... id> "<text>"`, with stdin closed | Verified Dec 24, 2026:  it woke a cloud chat idle for under a minute, which answered |
-| A Zulip tag of the chat's letter | The server's wake router runs that command (PR #3294) | Verified Dec 25, 2026:  a tag reached a cloud chat idle for about a minute, which began its turn.  A chat idle for hours is not tested |
+| A Zulip tag of the chat's letter | The server's wake router runs that command (PR #3294) | Verified Dec 25, 2026:  a tag reached a cloud chat idle for about a minute, which began its turn, and later the same chat after more than two idle hours, from a header with no folder list.  A day or more is not tested |
 
 What stops a wake, found in the same tests on December 25, 2026:
 
@@ -71,7 +71,7 @@ Tried on Dec 24, 2026 as a server relay (a routine started over the API, forward
 Not tested:
 
 - Whether the API fire of a routine bound to a session delivers into it.  Its token can only be created by the owner in the claude.ai UI.
-- Whether either route wakes a cloud chat that has been idle for hours.
+- Whether `send_message` wakes a cloud chat that has been idle for hours, or either route one that has been idle for a day or more.
 
 A second way for the Operator, not built:  comment on the target's PR through the Git relay.  A cloud session's PR body carries its session URL, which is the lookup.
 
