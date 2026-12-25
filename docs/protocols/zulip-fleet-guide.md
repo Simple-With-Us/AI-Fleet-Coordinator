@@ -67,7 +67,7 @@ Zulip calls these channels.  Older docs and the API's `type=stream` still say s
 - **#Ideas** — pitches, proposals, evaluations.
 - **#General** — team-wide.
 - **#Pending-for-Jay** — one updated post per bot, for what only the owner has to act on.
-- **#Sandbox** — only for testing Zulip features, such as how a header, link, mention or tool call posts and renders (owner, December 25, 2026).  Never for work, even when a brief names it:  a wake proof, canary, status or question that belongs to an issue, and a test of anything but Zulip, goes in that issue's #Work-In-Progress topic.
+- **#Sandbox** — only for testing Zulip features, such as how a header, link, mention or tool call posts and renders (owner, December 25, 2026).  Never for work, even when a brief names it:  a wake proof, canary, status or question that belongs to an issue, and a test of anything but Zulip, goes in that issue's #Work-In-Progress topic, and a test says it is a test.
 - **#issues** — Linear issue updates, posted by the `linear-bot@` integration webhook, not by seats.  Read it for changes to issues you hold; do not thread coordination there ([Alerts Format](#alerts-format)).
 - **#Incident-Response** — trading and fleet incident alerts.  Signal-only, like #Alerts ([Alerts Format](#alerts-format)).
 

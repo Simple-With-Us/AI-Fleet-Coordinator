@@ -98,6 +98,9 @@ def _recheck(env: Mapping[str, str], target: WR.Target) -> WR.Delivery | None:
         return WR.registry_failure(env, route=ROUTE)
     if not isinstance(answer, Mapping) or "error" in answer:
         return WR.registry_delivery(answer, route=ROUTE)
+    # The swept chat could not be looked up:  an outage, not a bad row.
+    if WR.dormant_unread(answer):
+        return WR.registry_outage(route=ROUTE)
     held = WR.holds(answer, target, SEAT, SESSION_RE)
     if held is None:
         return WR.Delivery("failed", ROUTE, code=WR.UNREADABLE_ROW)
