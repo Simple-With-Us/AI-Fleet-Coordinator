@@ -283,10 +283,12 @@ So the Mac refusal is three things, not one:  the data folder the headless chil
 session it is started in, and the account identity the live store lacks.  The first two are settings
 of ours and are in place (below);  the third is not ours to write.  What would make a Mac resume run
 is the owner's decision:  (a) run the CLI's own Z.AI sign-in once at the Mac, in the login session
-and against the app's data folder, so the store gains the identity (the server's sign-in failure
-of the next section was cured by the runtime upgrade to 4.2.1 on Dec 23, with no new sign-in, so
-it is not expected to limit this);  (b) give the headless child a login of its own through the two
-variables the runtime names;  or (c) keep the ZC chats that must be wakeable on the server.  Until then an unaddressed wake must not be picked for a Mac chat
+and against the app's data folder, so the store gains the identity (the server's
+`project_token_login_failed` has not come back since its runtime moved to 4.2.1 on Dec 23,
+with no new sign-in, as recorded on AFC-1077;  the server section below was written before
+that, so the failure is not expected to limit this);  (b) give the headless child a login of
+its own through the two variables the runtime names;  or (c) keep the ZC chats that must be
+wakeable on the server.  Until then an unaddressed wake must not be picked for a Mac chat
 (AFC-1071).
 
 Measured again on Dec 24, 2026 (AFC-1088):  the data folder is needed but is not enough.  On the Mac, the
