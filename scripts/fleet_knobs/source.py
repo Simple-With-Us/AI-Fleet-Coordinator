@@ -35,13 +35,14 @@ UNRESOLVED_REFERENCE = re.compile(r"^\$\{[^}]+\}$")
 
 
 ENV_TOKEN = "INFISICAL_TOKEN"
-ENV_AI_FLEET_COORDINATOR_TOKEN = (
-    "INFISICAL_AI_FLEET_COORDINATOR_TOKEN"  # scan:allow(variable names)
-)
+# scan:allow(variable names)
+ENV_AI_FLEET_COORDINATOR_TOKEN = "INFISICAL_AI_FLEET_COORDINATOR_TOKEN"
+# scan:allow(variable names)
 ENV_KNOBS_TOKEN = "FLEET_KNOBS_INFISICAL_TOKEN"
 # Legacy identity names are stripped from helper environments and never authenticate a request.
 ENV_AUTOMATION_ID = "INFISICAL_AUTOMATION_CLIENT_ID"
-ENV_AUTOMATION_SECRET = "INFISICAL_AUTOMATION_CLIENT_SECRET"  # scan:allow(variable names)
+# scan:allow(variable names)
+ENV_AUTOMATION_SECRET = "INFISICAL_AUTOMATION_CLIENT_SECRET"
 
 _HELPER_LOCK = threading.RLock()
 _HELPER_CACHE: tuple[tuple, ModuleType] | None = None
