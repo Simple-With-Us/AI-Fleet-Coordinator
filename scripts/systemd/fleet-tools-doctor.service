@@ -2,7 +2,7 @@
 Description=Check fleet CLI tools, credentials and MCP registrations (fleet-tools-doctor.py)
 After=network-online.target
 Wants=network-online.target
-ConditionPathExists=/home/jay/.local/share/fleet-cli/repo/scripts/fleet-tools-doctor.py
+AssertPathExists=/home/jay/.local/share/fleet-cli/repo/scripts/fleet-tools-doctor.py
 
 [Service]
 Type=oneshot

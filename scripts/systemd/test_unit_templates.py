@@ -79,8 +79,17 @@ class SystemdUnitTemplates(unittest.TestCase):
 
     def test_conditions_and_asserts_sit_in_the_unit_section(self):
         # systemd ignores a Condition*= or Assert*= key outside [Unit] (with only a journal
-        # warning), so a guard placed there silently never runs.
-        for name in services():
+        # warning), so a guard placed there silently never runs.  Services, timers and drop-ins.
+        names = sorted(n for n in os.listdir(UNIT_DIR) if n.endswith((".service", ".timer")))
+        for folder in sorted(os.listdir(UNIT_DIR)):
+            if folder.endswith(".d") and os.path.isdir(os.path.join(UNIT_DIR, folder)):
+                names += sorted(
+                    os.path.join(folder, n)
+                    for n in os.listdir(os.path.join(UNIT_DIR, folder))
+                    if n.endswith(".conf")
+                )
+        self.assertIn(SYNC_DROPIN, names)
+        for name in names:
             for section, pairs in parse_unit(os.path.join(UNIT_DIR, name)).items():
                 if section == "Unit":
                     continue
@@ -89,6 +98,19 @@ class SystemdUnitTemplates(unittest.TestCase):
                         key.startswith(("Condition", "Assert")),
                         f"{name}:  {key} is in [{section}];  systemd only reads it in [Unit]",
                     )
+
+    def test_runtime_units_fail_loudly_when_their_script_is_missing(self):
+        # AssertPathExists in [Unit]:  a moved or missing script fails the unit, so
+        # `systemctl --failed` (housekeep, server status) sees it;  a Condition would skip silently.
+        runtime = "/home/jay/.local/share/fleet-cli/repo/scripts/"
+        for name, script in (
+            (DOCTOR_UNIT, "fleet-tools-doctor.py"),
+            ("fleet-tools-doctor-listener.service", "fleet-tools-doctor.py"),
+            ("credential-renewal.service", "operator/linear_tokens/credential_renewal.py"),
+        ):
+            sections = parse_unit(os.path.join(UNIT_DIR, name))
+            self.assertEqual(values(sections, "Unit", "AssertPathExists"), [runtime + script], name)
+            self.assertEqual(values(sections, "Unit", "ConditionPathExists"), [], name)
 
     def test_system_unit_with_a_named_account_never_uses_percent_h(self):
         for name in services():

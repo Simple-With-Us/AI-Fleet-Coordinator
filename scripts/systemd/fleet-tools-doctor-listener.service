@@ -2,7 +2,7 @@
 Description=Is the Zulip listener running (fleet-tools-doctor.py --listener-only;  AFC-1083, AFC-1103)
 After=network-online.target docker.service
 Wants=network-online.target
-ConditionPathExists=/home/jay/.local/share/fleet-cli/repo/scripts/fleet-tools-doctor.py
+AssertPathExists=/home/jay/.local/share/fleet-cli/repo/scripts/fleet-tools-doctor.py
 
 [Service]
 Type=oneshot
