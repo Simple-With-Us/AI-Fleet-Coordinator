@@ -11,6 +11,8 @@ from __future__ import annotations
 import io
 import json
 import os
+import sys
+import time
 import sqlite3
 import subprocess
 import tempfile
@@ -954,32 +956,106 @@ class ReviewAlertTests(Base):
         self.assertIn("review-bridge-removed", zcode_wake.NEVER_RAN)
 
 
-class OpenChatIsNotBusyTests(Base):
-    """Only the tasks index says a chat is busy.  Whether a wake should wait for a running turn or run beside
-    it is an open owner ruling (AFC-1096), and a presence row says only that the app holds the chat open."""
+class MidTurnHoldTests(Base):
+    """A chat in a turn holds new wakes and gets no second copy (owner ruling, December 24, 2026);  a chat
+    that is only open is woken (AFC-1096)."""
 
-    def test_a_chat_the_app_holds_open_is_woken(self):
+    def setUp(self):
+        super().setUp()
+        # A live process whose command line names zcode, as the app's own runtime does, so a presence row
+        # read as "busy" (the #3292 behaviour) would fail these tests.
+        self.holder = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(60)", "zcode-app-server"]
+        )
+        self.addCleanup(self.holder.wait)
+        self.addCleanup(self.holder.kill)
+
+    def store(self, messages=(), ended_ago=None, holder=None, written_ago=1.0):
+        """The chat's store:  a presence row, the last ended turn and the messages, ages in seconds."""
+        now = time.time() * 1000
         con = sqlite3.connect(zcode_wake.cli_db_path(self.env))
-        con.execute(
-            "CREATE TABLE session_runtime_presence "
-            "(session_id TEXT NOT NULL, owner_id TEXT NOT NULL, process_id INTEGER NOT NULL)"
-        )
-        con.execute(
-            "INSERT INTO session_runtime_presence VALUES (?, ?, ?)",
-            (SID, "open:owner", 1),
-        )
+        for table in ("session_runtime_presence", "turn_usage", "message", "part"):
+            con.execute("DROP TABLE IF EXISTS " + table)
+        con.execute("CREATE TABLE session_runtime_presence (session_id TEXT, owner_id TEXT, process_id INTEGER)")
+        con.execute("CREATE TABLE turn_usage (session_id TEXT, user_message_id TEXT, status TEXT, "
+                    "started_at INTEGER, completed_at INTEGER)")
+        con.execute("CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, data TEXT)")
+        con.execute("CREATE TABLE part (id TEXT, message_id TEXT, session_id TEXT, time_created INTEGER, "
+                    "time_updated INTEGER, data TEXT)")
+        con.execute("INSERT INTO session_runtime_presence VALUES (?, ?, ?)",
+                    (SID, "open:owner", self.holder.pid if holder is None else holder))
+        if ended_ago is not None:
+            con.execute("INSERT INTO turn_usage VALUES (?, 'm0', 'completed', ?, ?)",
+                        (SID, int(now - (ended_ago + 5) * 1000), int(now - ended_ago * 1000)))
+        for number, (ago, meta) in enumerate(messages):
+            con.execute("INSERT INTO message VALUES (?, ?, ?, ?)",
+                        ("m%d" % number, SID, int(now - ago * 1000), json.dumps(meta)))
+        con.execute("INSERT INTO part VALUES ('p', 'm0', ?, 0, ?, '{}')", (SID, int(now - written_ago * 1000)))
         con.commit()
         con.close()
-        wake = WR.Wake(wake_id="w-open-1", seat="ZC", message_id=42, letter="BB")
-        delivery = zcode_wake.deliver_local(
-            self.env,
-            {"workspace": str(self.workspace), "local_host": "server"},
-            SID,
-            wake,
-            runner=self._runner(),
-        )
-        self.assertEqual(delivery.outcome, "sent")
+
+    def deliver(self):
+        wake = WR.Wake(wake_id="w-turn-1", seat="ZC", message_id=42, letter="BB")
+        with patch.object(zcode_wake, "_resume_process_active", return_value=False):
+            return zcode_wake.deliver_local(
+                self.env,
+                {"workspace": str(self.workspace), "local_host": "server"},
+                SID,
+                wake,
+                runner=self._runner(),
+            )
+
+    def assert_held(self):
+        delivery = self.deliver()
+        self.assertEqual((delivery.outcome, delivery.code), ("busy", "session-busy"))
+        self.assertEqual(self.calls, [])
+
+    def assert_woken(self):
+        self.assertEqual(self.deliver().outcome, "sent")
         self.assertEqual(len(self.calls), 1)
+
+    def test_a_turn_under_way_holds_the_wake(self):
+        self.store([(30, {"role": "user"}), (20, {"role": "assistant"})], ended_ago=600)
+        self.assert_held()
+
+    def test_a_turn_the_runtime_started_holds_the_wake(self):
+        self.store([(30, {"role": "user", "synthetic": True}), (20, {"role": "assistant"})], ended_ago=600)
+        self.assert_held()
+
+    def test_a_first_turn_with_no_ended_turn_holds_the_wake(self):
+        self.store([(30, {"role": "user"})])
+        self.assert_held()
+
+    def test_an_idle_chat_the_app_holds_open_is_woken(self):
+        self.store([(700, {"role": "user"}), (650, {"role": "assistant"})], ended_ago=600)
+        self.assert_woken()
+
+    def test_a_message_the_runtime_added_after_the_turn_holds_nothing(self):
+        self.store([(10, {"role": "user", "synthetic": True})], ended_ago=600)
+        self.assert_woken()
+
+    def test_a_turn_whose_process_died_holds_nothing(self):
+        dead = subprocess.Popen([sys.executable, "-c", "pass"])
+        dead.wait()
+        self.store([(30, {"role": "user"})], ended_ago=600, holder=dead.pid)
+        self.assert_woken()
+
+    def test_a_turn_silent_for_hours_holds_nothing(self):
+        silent = zcode_wake.MID_TURN_SILENCE_SECONDS + 60
+        self.store([(silent, {"role": "user"})], ended_ago=silent + 600, written_ago=silent)
+        self.assert_woken()
+
+    def test_a_live_resume_of_the_chat_holds_the_wake(self):
+        with patch.object(zcode_wake, "_resume_process_active", return_value=True):
+            delivery = zcode_wake.deliver_local(
+                self.env,
+                {"workspace": str(self.workspace), "local_host": "server"},
+                SID,
+                WR.Wake(wake_id="w-turn-2", seat="ZC", message_id=42, letter="BB"),
+                runner=self._runner(),
+            )
+        self.assertEqual((delivery.outcome, delivery.code), ("busy", "session-busy"))
+        self.assertEqual(self.calls, [])
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ import os
 import re
 import stat
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -845,17 +846,35 @@ def qualify_candidate(env):
     }
 
 
+def _unhealthy_seats(response):
+    """The seats an unhealthy /health answer names, with their reason tokens, or ""."""
+    try:
+        seats = json.load(response)["seats"]
+        return ", ".join(
+            f"{seat}: {state.get('reason')}"
+            for seat, state in sorted(seats.items())
+            if not state.get("healthy")
+        )
+    except (ValueError, KeyError, TypeError, AttributeError, OSError):
+        return ""
+
+
 def wait_health(port, quiesced):
     deadline = time.monotonic() + 30
+    down = ""
     while True:
         try:
             answer = health(port)
             if answer.get("upgrade_quiesced") is quiesced and answer.get("healthy") is True:
                 return answer
+        except urllib.error.HTTPError as exc:
+            # A seat that could not start answers 503 with its reason:  keep it for the refusal.
+            down = _unhealthy_seats(exc) or down
         except (OSError, ValueError, UpgradeRefused):
             pass
         if time.monotonic() >= deadline:
-            raise UpgradeRefused("candidate readiness/quiescence acknowledgement timed out")
+            why = f" ({down})" if down else ""
+            raise UpgradeRefused("candidate readiness/quiescence acknowledgement timed out" + why)
         time.sleep(0.2)
 
 

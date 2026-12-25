@@ -19,7 +19,8 @@ carries the exact session id and the directory the session reports about itself,
 are compared with the requested session and the workspace root the deployment names.  The index is
 a derived view and never authorizes a delivery.  A session the index does not know refuses
 (`session-not-found`);  one whose reported directory is gone refuses (`session-cwd-gone`);
-one marked `running` in the index is `busy` and retried;  a sub-agent child in the CLI store
+one marked `running` in the index, or whose store or a live resume shows a turn under way
+(`_mid_turn`, `_resume_process_active`), is `busy`, so its wakes wait for the turn to end;  a sub-agent child in the CLI store
 (`task_type = 'subagent_child'`) is refused (`session-subagent`).  A child stopped at the time
 limit is never retried:  once it is stopped, the session's store is read (`_timeout_delivery`),
 and the prompt there as a user turn with a turn ZCode stored for it books it `sent`
@@ -88,6 +89,7 @@ import signal
 import sqlite3
 import subprocess
 import threading
+import time
 import urllib.parse
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, replace
@@ -518,6 +520,109 @@ def _session_binding(env: Mapping[str, str], session_id: str) -> tuple[str, dict
     return "ok", {"id": row[0], "directory": row[1], "task_type": row[2]}
 
 
+#: A turn that has written nothing for this long is no longer taken to be running.  A turn that died
+#: without its row leaves the same trace as a running one, so a hold on that trace has to end.
+MID_TURN_SILENCE_SECONDS = 2 * 60 * 60
+#: How many of the newest messages since the last ended turn are read.
+MID_TURN_CANDIDATES = 200
+
+
+def _process_alive(pid: object) -> bool:
+    if type(pid) is not int or pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except PermissionError:
+        return True
+    except (OSError, OverflowError):
+        return False
+    return True
+
+
+def _mid_turn(env: Mapping[str, str], session_id: str) -> bool:
+    """Whether the chat's store shows a turn of it running now.
+
+    ZCode writes a chat's `turn_usage` row only when the turn ends (4.2.1, read December 24, 2026),
+    so a running turn shows as a real user message or an assistant message newer than the last
+    ended turn.  A message the runtime adds by itself is marked `synthetic` and says nothing.  A
+    crashed turn leaves the same trace, so two more things are needed:  a live process that holds
+    the chat, and a write within `MID_TURN_SILENCE_SECONDS`.  A `session_runtime_presence` row
+    alone means only that the chat is open, which is not busy (AFC-1096).  A store that cannot
+    say answers False, and the checks after this one decide."""
+    try:
+        conn = sqlite3.connect(
+            "file:" + urllib.parse.quote(str(cli_db_path(env))) + "?mode=ro", uri=True, timeout=2.0
+        )
+    except (OSError, sqlite3.Error):
+        return False
+    try:
+        holders = conn.execute(
+            "SELECT process_id FROM session_runtime_presence WHERE session_id = ?", (session_id,)
+        ).fetchall()
+        if not any(_process_alive(row[0]) for row in holders):
+            return False
+        written = conn.execute(
+            "SELECT max(time_updated) FROM part WHERE session_id = ?", (session_id,)
+        ).fetchone()[0]
+        if not isinstance(written, (int, float)):
+            return False
+        if time.time() - written / 1000 > MID_TURN_SILENCE_SECONDS:
+            return False
+        ended = conn.execute(
+            "SELECT max(completed_at) FROM turn_usage WHERE session_id = ?", (session_id,)
+        ).fetchone()[0]
+        newer = conn.execute(
+            "SELECT data FROM message WHERE session_id = ? AND time_created > ? "
+            "ORDER BY time_created DESC LIMIT ?",
+            (session_id, ended or 0, MID_TURN_CANDIDATES),
+        ).fetchall()
+    except sqlite3.Error:
+        return False
+    finally:
+        conn.close()
+    for (raw,) in newer:
+        try:
+            meta = json.loads(raw)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(meta, dict):
+            continue
+        if meta.get("role") == "assistant":
+            return True
+        if meta.get("role") == "user" and meta.get("synthetic") is not True:
+            return True
+    return False
+
+
+def _resume_process_active(session_id: str) -> bool:
+    """True when another live `server-cli.js --resume <session_id>` process is running."""
+    proc_root = Path("/proc")
+    if not proc_root.is_dir():
+        return False
+    me = os.getpid()
+    try:
+        entries = list(proc_root.iterdir())
+    except OSError:
+        return False
+    for entry in entries:
+        if not entry.name.isdigit() or int(entry.name) == me:
+            continue
+        try:
+            stat_text = (entry / "stat").read_text(encoding="utf-8", errors="replace")
+            rparen = stat_text.rfind(")")
+            if rparen != -1 and stat_text[rparen + 2 : rparen + 3] in ("Z", "X", "x"):
+                continue
+            parts = (entry / "cmdline").read_bytes().decode("utf-8", "replace").split("\x00")
+        except OSError:
+            continue
+        if not any("server-cli" in part for part in parts):
+            continue
+        for i, part in enumerate(parts[:-1]):
+            if part == "--resume" and parts[i + 1] == session_id:
+                return True
+    return False
+
+
 def _subagent_ids(env: Mapping[str, str], sids: list[str]) -> tuple[str, set[str]]:
     """(`ok`|`error`, sub-agent child ids) among `sids`, from the CLI store."""
     if not sids:
@@ -943,7 +1048,14 @@ def _deliver_prompt(
                 return WR.Delivery("failed", "resume", code="store-tasks-index")
             if status == "missing":
                 return WR.Delivery("refused", "resume", code="session-not-found")
-            if (row.get("task_status") or "") == "running":
+            # A chat in a turn holds new wakes, and no second copy of it is started (owner,
+            # December 24, 2026).  The tasks index keeps `completed` while a turn runs, so a live
+            # one-shot resume of the chat and the chat's own store are asked as well.
+            if (
+                (row.get("task_status") or "") == "running"
+                or _resume_process_active(session_id)
+                or _mid_turn(env, session_id)
+            ):
                 return WR.Delivery("busy", "resume", code="session-busy")
             # The binding comes from the session's own store row:  the exact session id and
             # the directory that session reports, compared with the requested session and the

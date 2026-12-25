@@ -1151,6 +1151,24 @@ class PreflightReason(unittest.TestCase):
             )
         return output.getvalue()
 
+    def test_an_activation_that_times_out_names_the_seat_that_could_not_start(self):
+        import io
+        import urllib.error
+        from unittest import mock
+
+        from simple_tools import router_upgrade as U
+
+        body = {"healthy": False, "seats": {
+            "ZC": {"healthy": False, "reason": "seat-not-served:start-error-OSError"},
+            "AG": {"healthy": True}}}
+        error = urllib.error.HTTPError("u", 503, "x", {}, io.BytesIO(json.dumps(body).encode()))
+        with (
+            mock.patch.object(U, "health", side_effect=error),
+            mock.patch.object(U.time, "monotonic", side_effect=[0.0, 31.0]),
+            self.assertRaisesRegex(UpgradeRefused, r"timed out \(ZC: seat-not-served:start-error-OSError\)"),
+        ):
+            U.wait_health(1, False)
+
     def test_the_words_a_refusal_prints(self):
         from simple_tools.tests.test_wake_router_install import INSTALL, program
 
