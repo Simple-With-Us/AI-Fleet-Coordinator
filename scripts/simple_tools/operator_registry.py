@@ -363,6 +363,27 @@ def display_title(label: str, title: str) -> str:
     return f"{label}: {title}" if label else title
 
 
+#: The words a session with none yet carries, the letter client's own placeholder.
+UNTITLED = "New Chat"
+
+
+def identity_prefix(label: str, generation: int | None, location: object) -> str:
+    """A chat's whole identity as one token (AFC-1084):  the pair, the generation (1 when none is known) and the
+    host code, joined by periods:  "PP.2.C".  The form the letter client puts on a platform's own title
+    (platform_letter.label_prefix), kept here so the Operator answers a seat's request with it and this tree
+    imports no client module.  A location the fleet does not name adds no host code rather than a guessed one."""
+    known = isinstance(generation, int) and not isinstance(generation, bool) and generation >= 1
+    shown = f"{label}.{generation if known else 1}"
+    host = I.HOST_CODES.get(str(location or "").strip().lower(), "")
+    return f"{shown}.{host}" if host else shown
+
+
+def identity_title(label: str, generation: int | None, location: object, title: object) -> str:
+    """A chat's whole identity with its words, the fleet's form (AFC-1084):  "PP.2.C: Title"."""
+    words = " ".join(str(title or "").split())
+    return f"{identity_prefix(label, generation, location)}: {words or UNTITLED}"
+
+
 SECRET_DETECTED = "secret_detected"
 TITLE_NOT_STRING = "title_not_string"
 
@@ -1726,6 +1747,39 @@ def normalize_platform(platform: str) -> str:
     """
     text = str(platform or "").strip().lower()
     return PLATFORM_NAMESPACES.get(text, text)
+
+
+#: The two spellings of one cloud session's native id, by platform (AFC-1084).  Claude Code hands a cloud session
+#: its id as cse_<id> in CLAUDE_CODE_REMOTE_SESSION_ID and names the same session session_<id> in its transcript
+#: link (the vendor's cloud environments reference, December 24, 2026).  One session, so one row, whichever
+#: spelling a request arrives in.
+CLOUD_SESSION_ID_PREFIXES = {"claude": ("cse_", "session_")}
+
+
+def cloud_session_id(platform: object, native_session_id: object) -> str:
+    """A cloud session's native id in the one form the registry keeps it (`CLOUD_SESSION_ID_PREFIXES`).
+
+    A platform the table does not name, and an id in neither spelling, come back as given."""
+    swap = CLOUD_SESSION_ID_PREFIXES.get(
+        normalize_platform(platform if isinstance(platform, str) else "")
+    )
+    native = str(native_session_id or "")
+    if swap and native.startswith(swap[0]):
+        return swap[1] + native[len(swap[0]) :]
+    return native
+
+
+def cloud_session_spellings(platform: object, native_session_id: object) -> tuple[str, ...]:
+    """Every spelling of one cloud session's native id, the form the registry keeps first
+    (`cloud_session_id`).  A lookup that must not miss a row under either reads them all.  An id in neither
+    spelling, or one of a platform the table does not name, is the one form there is."""
+    native = str(native_session_id or "")
+    kept = cloud_session_id(platform, native)
+    swap = CLOUD_SESSION_ID_PREFIXES.get(
+        normalize_platform(platform if isinstance(platform, str) else "")
+    )
+    other = swap[0] + kept[len(swap[1]) :] if swap and kept.startswith(swap[1]) else kept
+    return (kept, other) if other != kept else (kept,)
 
 
 def seat_table_problem() -> str:

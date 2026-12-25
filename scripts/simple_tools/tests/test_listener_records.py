@@ -7,6 +7,7 @@ import contextlib
 import json
 import os
 import pathlib
+import socket
 import time
 import types
 import urllib.error
@@ -212,6 +213,46 @@ class ListenerReadApiTests(Harness):
         with self.assertRaises(urllib.error.HTTPError) as caught:
             urllib.request.urlopen(post, timeout=5)
         self.assertEqual(caught.exception.code, 405)
+
+    def test_a_ninth_connection_is_told_to_try_again(self) -> None:
+        # A slow runner must not let the idle callers time out and free their slots mid-test.
+        patch = mock.patch.object(API, "REQUEST_TIMEOUT_SECONDS", 60.0)
+        patch.start()
+        self.addCleanup(patch.stop)
+        api = API.ListenerReadApi("127.0.0.1", 0, self.root, {"CLAUDE": KEY})
+        api.start()
+        self.addCleanup(api.close)
+        host, port = api.address
+        # Eight callers that send nothing hold every slot.  Connections are accepted in the order
+        # they were made, so the next one is the ninth.
+        idle = [socket.create_connection((host, port), timeout=5) for _ in range(API.MAX_REQUESTS)]
+        for held in idle:
+            self.addCleanup(held.close)
+        path = "/listener/v1/CLAUDE/status"
+        url = "http://%s:%d%s" % (host, port, path)
+        # A large body the listener never handles:  the answer must still arrive, not a reset.
+        post = urllib.request.Request(url, data=b"x" * 200_000, method="POST")
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(post, timeout=5)
+        self.assertEqual(caught.exception.code, 503)
+        self.assertEqual(caught.exception.headers["Retry-After"], str(API.BUSY_RETRY_SECONDS))
+        body = json.loads(caught.exception.read())
+        self.assertEqual((body["error"], body["code"], body["retryable"]), ("unavailable", "busy", True))
+        for held in idle:
+            held.close()
+        deadline = time.monotonic() + 5
+        while True:
+            stamp = str(int(time.time()))
+            request = urllib.request.Request(url, headers={
+                API.TIMESTAMP_HEADER: stamp, API.SIGNATURE_HEADER: API.sign(KEY, path, "", stamp)})
+            try:
+                with urllib.request.urlopen(request, timeout=5) as response:
+                    self.assertEqual(response.status, 200)
+                return
+            except urllib.error.HTTPError as exc:
+                self.assertEqual(exc.code, 503)  # a slot not yet given back
+                self.assertLess(time.monotonic(), deadline, "the slots never came back")
+                time.sleep(0.05)
 
     def test_config_and_daemon_keys(self) -> None:
         path = self.tmp / "listener.toml"

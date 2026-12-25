@@ -214,6 +214,8 @@ SHIPPED_EXACT = frozenset(
         "scripts/simple_tools/mcp/recall-tools.json",
         "scripts/linear-board/catalog/core-tools.json",
         "scripts/simple_tools/mcp/fleetlink-tools.json",
+        # AFC-1084:  mirrors the release EXACT entry for the letter_request contract.
+        "scripts/simple_tools/mcp/letter-tools.json",
         "scripts/simple-peer-actions",
         "scripts/simple_tools/mcp/peer-actions-tools.json",
         # AFC-412 PR2:  mirrors the release EXACT entry for the operator registry outbox exporter.
@@ -2181,6 +2183,7 @@ DOCTOR_TOKEN_ACCOUNTS = {
     ("fleet-ops", "/zulip"): "fleet-doctor-zulip-ro",
     ("fleet-ops", "/linear"): "fleet-doctor-linear-ro",
     ("ai-fleet-coordinator", "/fleetlink"): "fleet-doctor-fleetlink-ro",
+    ("ai-fleet-coordinator", "/fleet-doctor-sentry"): "fleet-doctor-sentry-ro",
 }
 
 
@@ -4636,6 +4639,218 @@ def check_listener(
     )
 
 
+# --- AFC-1083:  Sentry monitor alerts ------------------------------------------------------------
+
+SENTRY_ALERTS_CHECK = "sentry:monitor-alerts"
+SENTRY_READ_FOLDER = "/fleet-doctor-sentry"
+SENTRY_READ_NAME = "SENTRY_MONITOR_READ_TOKEN"
+
+
+class SentryReadUnavailable(Exception):
+    """Why Sentry could not be asked, in words that never carry a value."""
+
+
+class SentryTokenRejected(Exception):
+    """Sentry refused the read token itself.  It stays refused until a person replaces it."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__(f"HTTP {status}")
+        self.status = status
+
+
+def sentry_monitor_coverage(env: dict[str, str]):
+    """Which live monitors have no alert route to Zulip, read with the doctor's own read-only token."""
+    client = shared_client()
+    if client is None:
+        raise SentryReadUnavailable("the shared Infisical client is not importable")
+    audit = str(Path(__file__).resolve().parent / "cron-monitor-audit")
+    if audit not in sys.path:
+        sys.path.insert(0, audit)
+    from cron_monitor_audit import coverage
+    from cron_monitor_audit.errors import SentryRejected
+
+    scoped = dict(env)
+    scoped[client.ENV_READ_PATHS] = SENTRY_READ_FOLDER
+    account = DOCTOR_TOKEN_ACCOUNTS[("ai-fleet-coordinator", SENTRY_READ_FOLDER)]
+    token, status = client.token_from_store(account, scoped, HOME)
+    if not token:
+        raise SentryReadUnavailable(f"the {account} service-token store is unavailable ({status})")
+    project = client.infisical_project_id(scoped, HOME, "ai-fleet-coordinator")
+    values = client.fetch_project(
+        project,
+        SENTRY_READ_FOLDER,
+        scoped,
+        token=token,
+        names=(SENTRY_READ_NAME,),
+        timeout=30,
+    )
+    read_token = values.get(SENTRY_READ_NAME, "").strip()
+    if not read_token:
+        raise SentryReadUnavailable(
+            f"{SENTRY_READ_NAME} is empty or missing in {SENTRY_READ_FOLDER}"
+        )
+    try:
+        return coverage.read(read_token)
+    except SentryRejected as exc:
+        raise SentryTokenRejected(exc.status) from None
+
+
+def check_sentry_alerts(
+    report: Report,
+    host: str,
+    env: dict[str, str],
+    *,
+    network: bool = True,
+    read: Callable = sentry_monitor_coverage,
+) -> None:
+    """One server row:  every live Sentry monitor, the listener's above all, has a route to Zulip."""
+    if host != "server" or not network:
+        return
+    row = {"category": "service", "tool": "sentry"}
+    try:
+        found = read(env)
+    except SentryTokenRejected as exc:
+        # A warning is never posted, so a refused token fails:  nobody would learn the watch stopped.
+        why = (
+            f"Sentry refused {SENTRY_READ_NAME} (HTTP {exc.status}), so monitor alert routes are"
+            f" not watched;  replace it in Infisical AI Fleet Coordinator prod {SENTRY_READ_FOLDER}"
+        )
+        report.add(SENTRY_ALERTS_CHECK, "FAIL", why, state="missing", reason=why, **row)
+        return
+    except Exception as exc:  # noqa: BLE001
+        # Unread is unknown, never covered.  Only this file's own words or a class name:  another
+        # error's message can carry a response body.
+        cause = str(exc) if isinstance(exc, SentryReadUnavailable) else type(exc).__name__
+        why = f"Sentry alert routes could not be read:  {cause}"
+        report.add(SENTRY_ALERTS_CHECK, "WARN", why, state="unknown", reason=why, **row)
+        return
+    problems = [found.listener] if found.listener else []
+    if found.uncovered:
+        more = len(found.uncovered) - 4
+        named = ", ".join(found.uncovered[:4]) + (f" and {more} more" if more > 0 else "")
+        problems.append(f"no alert route to Zulip for {named}")
+    if problems:
+        why = (
+            ";  ".join(problems)
+            + " (docs/protocols/simple-tools-listener.md, Sentry Alerts To Zulip)"
+        )
+        report.add(SENTRY_ALERTS_CHECK, "FAIL", why, state="missing", reason=why, **row)
+        return
+    words = f"all {found.monitors} live Sentry monitors have an alert route to Zulip"
+    report.add(SENTRY_ALERTS_CHECK, "OK", words, state="current", **row)
+
+
+# --- AFC-1089:  the credential renewal job --------------------------------------------------------
+
+RENEWAL_RELATIVE = ".local/state/fleet-tools/credential-renewal.json"  # under HOME, server only
+RENEWAL_PREFIX = "credential-renewal:"
+# The job runs hourly;  a status older than this means the job itself stopped.
+RENEWAL_MAX_AGE = 36 * 3600
+
+
+def check_credential_renewal(report: Report, host: str, now: float | None = None) -> None:
+    """Rows from the renewal job's status file (scripts/operator/linear_tokens/credential_renewal.py).
+
+    A renewal that failed, a credential code cannot renew that expires within a week, and a job that
+    stopped reporting are FAIL rows, so the doctor's change posting tells the owner once.  The words
+    are fixed (no day counts), so a standing failure reads the same every run and is not posted again."""
+    if host != "server":
+        return
+    now = time.time() if now is None else now
+    doc = read_json_file(HOME / RENEWAL_RELATIVE)
+    rows = doc.get("rows") if isinstance(doc, dict) else None
+    checked = doc.get("checked_at") if isinstance(doc, dict) else None
+    if not isinstance(rows, list) or not isinstance(checked, (int, float)):
+        report.add(
+            f"{RENEWAL_PREFIX}job",
+            "WARN",
+            "the credential renewal job has not reported yet",
+            state="unknown",
+            category="credential-renewal",
+        )
+        return
+    if now - checked > RENEWAL_MAX_AGE:
+        report.add(
+            f"{RENEWAL_PREFIX}job",
+            "FAIL",
+            "the credential renewal job stopped reporting",
+            state="stale",
+            category="credential-renewal",
+            reason="no run in 36 hours",
+        )
+        return
+    report.add(
+        f"{RENEWAL_PREFIX}job",
+        "OK",
+        "the credential renewal job reported",
+        state="current",
+        category="credential-renewal",
+    )
+    malformed = 0
+    for row in rows:
+        if (
+            not isinstance(row, dict)
+            or not isinstance(row.get("credential"), str)
+            or row.get("status") not in ("ok", "warning", "failed")
+            or not isinstance(row.get("renewable"), bool)
+        ):
+            malformed += 1
+            continue
+        status = row["status"]
+        if status == "ok":
+            continue
+        renewable = row.get("renewable") is True
+        if row.get("why") == "signed_out":
+            words, level = "is signed out;  a person has to sign in again", "FAIL"
+        elif row.get("why") == "partial_renewal":
+            words, level = "a new credential was stored but a later renewal step failed", "FAIL"
+        elif row.get("why") == "unreadable_sidecar":
+            words, level = "its Infisical metadata sidecar cannot be read", "FAIL"
+        elif row.get("why") == "check_failed":
+            # An unknown sign-in is paged like a confirmed sign-out:  only FAIL rows are posted.
+            words, level = "its sign-in status check did not finish", "FAIL"
+        elif row.get("why") == "rejected":
+            words, level = "its service rejects it, so it must be replaced", "FAIL"
+        elif row.get("why") == "probe_unknown":
+            words, level = "its check with its service did not finish", "WARN"
+        elif row.get("why") == "unreadable_expiry":
+            words, level = "the registry calls it live but states no readable expiry", "WARN"
+        elif row.get("why") == "unreadable":
+            words, level = "could not be read, so its expiries are not checked", "WARN"
+        elif row.get("why") == "short_grant":
+            words, level = "has under a day left (a short grant, or its last day)", "WARN"
+        elif row.get("why") == "stale_registry":
+            words, level = "the registry calls it live but its grant has expired", "WARN"
+        elif status == "failed":
+            words = (
+                "renewal failed;  the last known good credential is kept"
+                if renewable
+                else "expires within 7 days and code cannot renew it"
+            )
+            level = "FAIL"
+        else:
+            words = "expires within 30 days and code cannot renew it"
+            level = "WARN"
+        report.add(
+            f"{RENEWAL_PREFIX}{row['credential']}",
+            level,
+            words,
+            state="stale",
+            category="credential-renewal",
+            reason=words,
+        )
+    if malformed:
+        # A row the doctor cannot read is reported, never dropped, so nothing leaves the watch quietly.
+        report.add(
+            f"{RENEWAL_PREFIX}status-file",
+            "FAIL",
+            "the credential renewal status has rows the doctor cannot read",
+            state="stale",
+            category="credential-renewal",
+            reason="malformed rows",
+        )
+
+
 # --- AFC-461:  the document, the server route and the report file -------------------------------
 
 
@@ -5249,13 +5464,16 @@ def post_changes(report: Report, runner: Callable = subprocess.run) -> bool:
     previous = state.get("failing")
     previous = previous if isinstance(previous, list) else []
     previous_checks = state.get("checks")
-    listener_was_down = isinstance(previous_checks, list) and LISTENER_CHECK in previous_checks
+    standing = previous_checks if isinstance(previous_checks, list) else []
+    listener_was_down = LISTENER_CHECK in standing
+    # Only a healthy reading ends these, so one unread run never posts the all-clear and then the
+    # same failure again.
+    held = [check for check in (LISTENER_CHECK, SENTRY_ALERTS_CHECK) if check in standing]
     rows = [
         r
         for r in report.rows
         if (r["status"] == "FAIL" and not is_lifecycle_row(r))
-        # Only a healthy reading ends a listener outage, so a warning never posts the all-clear.
-        or (listener_was_down and r["check"] == LISTENER_CHECK and r["status"] == "WARN")
+        or (r["check"] in held and r["status"] == "WARN")
     ]
     failing = sorted(f"{r['check']}: {r['detail']}" for r in rows)
     checks = sorted(str(r["check"]) for r in rows)
@@ -5545,6 +5763,8 @@ def run(
         {seat: fleetlink_tokens[seat] for seat in ("CODEX", "CLAUDE")},
     )
     check_listener(report, host, runner, confirm=args.post)
+    check_sentry_alerts(report, host, env, network=network)
+    check_credential_renewal(report, host)
     check_notes(report, host, env, runner, network=network)
     check_agent_config(report)
     if args.credential_lifecycle and host in LIFECYCLE_PATHS:

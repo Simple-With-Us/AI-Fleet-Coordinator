@@ -14,7 +14,11 @@ model or a seat.
     POST  /registry/v1/update          POST  /registry/v1/close
     POST  /registry/v1/touch           POST  /registry/v1/reopen
     POST  /registry/v1/sweep           POST  /registry/v1/mark-exported
-    POST  /registry/v1/report-gone
+    POST  /registry/v1/report-gone     POST  /registry/v1/request
+
+`request` is how a seat asks (AFC-1084):  the one lettering route for a chat that runs no hook on a fleet host
+and reaches only the hosted fleet tools, a Claude Code cloud session.  The seat is the signed principal and the
+Operator still issues:  the letter comes from the same `operator_register` every issued letter does.
 
 Reads are GET, mutating ops are POST only:  a known op with the wrong method is 405, an
 unknown route is 404.  Authentication reuses the listener's existing pattern:  a per-principal
@@ -35,6 +39,14 @@ Authority, enforced here and in `operator_registry` itself:
   * Only the Operator issues a letter (owner ruling, Oct 21 2026):  `register` and `relabel`
     require the OPERATOR principal, and the issuer handed to the registry is the authenticated
     principal, never a value the request body carries.  Any other issuer is refused (403).
+  * A seat may ask for its own session at `cloud` (AFC-1084):  `request` takes a seat principal only, files the
+    session under that signed seat whatever the body says, and lets nothing in the body reach the letter picker.
+    The Operator issues (issuer OPERATOR, the `operator_register` path), the platform must be one the seat owns
+    (`seat_platform_mismatch`), any host but `cloud` is refused (`request_cloud_only`, because every other host is
+    lettered by the Operator's own client there), and a session that comes back closed is reopened on its own
+    assignment, so it keeps its pair and generation (AFC-1018).  No router delivers into a vendor's cloud, so the
+    row stores wake capability "none".
+
   * A seat acts only on its own sessions:  `update`, `close`, `touch`, `reopen` and `held`
     check the stored row's seat against the principal, `sweep` may name only the principal's
     own seat, `resolve` answers only for the principal's own session, and `history` is
@@ -131,6 +143,7 @@ WRITE_OPS = (
     "mark-exported",
     "report-gone",
     "report-live",
+    "request",
 )
 OPS = READ_OPS + WRITE_OPS
 _METHODS = {op: "GET" for op in READ_OPS} | {op: "POST" for op in WRITE_OPS}
@@ -155,6 +168,21 @@ DEFAULT_GONE_REPORT_WINDOW_MINUTES = 60
 DEFAULT_SWEEP_MAX_SHARE = 0.5
 #: The hosts a session is registered at (the client letter module's REGISTRY_LOCATIONS).
 HOSTS = tuple(I.HOST_CODES)
+#: The source a seat's own request writes into its register and reopen events (the `request` op, AFC-1084).
+REQUEST_SOURCE = "seat-request"
+#: The one host a seat may ask a letter for:  every other host is lettered by the Operator's own client there.
+REQUEST_LOCATION = "cloud"
+#: The most of a requested title's words the registry keeps.  A request's title is a convenience for the registry's
+#: own listing (the chat's real title stays with the vendor's app), so a long one is cut, never refused.
+REQUEST_TITLE_LIMIT = 120
+#: The platforms a seat may ask a cloud letter for (AFC-1084):  Claude Code only.  Duet is not served
+#: yet (the owner's decision), and the registry is the layer that issues, so the restriction lives
+#: here as well as in the hosted tool's LETTER_PLATFORMS.
+REQUEST_PLATFORMS = ("claude",)
+#: The one profile scope a seat's own request is filed under:  the hosted tool sends it (letters.js
+#: LETTER_SCOPE), and a request never chooses another, since the scope is part of a session's
+#: identity and a second scope would file one session as two rows with two letters.
+REQUEST_SCOPE = "default"
 
 
 def body_hash(body: bytes) -> str:
@@ -304,7 +332,9 @@ class RegistryService:
         name = _header(headers, PRINCIPAL_HEADER).strip().upper()
         key = self.keys.get(name)
         if key is None:
-            return _error(404, "not_found", "not found")
+            # Its own code, distinct from the unknown-route 404:  a client maps only the route
+            # answer to `not_configured`, so a principal with no key keeps its real cause (AFC-1084).
+            return _error(404, "principal_unknown", "not found")
         timestamp = _header(headers, TIMESTAMP_HEADER).strip()
         if not _STAMP_RE.fullmatch(timestamp) or abs(self.clock() - int(timestamp)) > MAX_SKEW_S:
             self.log("registry-api-refused", principal=name, reason="timestamp")
@@ -631,6 +661,109 @@ class RegistryService:
             issuer=OPERATOR,
             force=bool(payload.get("force")),
         )
+        return 200, out
+
+    def _op_request(self, principal: str, payload: Mapping[str, Any]) -> Answer:
+        """A seat asks the Operator for a letter for its own session (AFC-1084).
+
+        The one lettering route for a chat that runs no hook on a fleet host and reaches only the hosted fleet
+        tools:  a Claude Code cloud session.  The Operator still issues.  The letter comes from `operator_register`,
+        the path every issued letter takes, so a seat never chooses a handle:  the seat is the signed principal
+        whatever the body says, and nothing in the body reaches the picker (no parent, no pick, no space).  Only a
+        session at `cloud` may be asked for, since every other host is lettered by the Operator's own client there.
+        A session that comes back closed is reopened on its own assignment, so the same session keeps its pair and
+        generation (AFC-1018), and a title the request carries lands on a session that already had one.  No router
+        delivers into a vendor's cloud, so the row stores wake capability "none"."""
+        if principal == OPERATOR:
+            return _error(403, "issuer_refused", "only a seat asks; the Operator registers")
+        identity = _identity(payload)
+        if identity["verified_host"] != REQUEST_LOCATION:
+            return _error(400, "request_cloud_only", f"a seat may ask only for a session at {REQUEST_LOCATION}")
+        # A seat asks only for a platform the fleet's table files under it (AFC-772).  A host's register still
+        # issues while the table cannot be read, and for a platform the table does not name.  A seat's own ask
+        # does not, so no request opens a platform namespace of its own.
+        try:
+            owners = I.platform_seats(identity["platform"])
+        except I.SeatRegistryError:
+            return _error(503, "unavailable", "the platform's seats cannot be read")
+        if owners is None:
+            return _error(400, "platform_unknown", "a seat may ask only for a platform fleet-apps.json names")
+        if identity["platform"] not in REQUEST_PLATFORMS:
+            return _error(400, "request_platform_not_allowed", "a seat may ask only for a platform approved for cloud letters")
+        if not owners.allows(principal):
+            return 400, OR.SeatPlatformMismatch(identity["platform"], principal, owners.expected).answer()
+        # Title words, or nothing:  a present title that is not a string is refused before it is folded, so
+        # a list or an object never reaches the registry as words.
+        raw_title = payload.get("title")
+        if raw_title is not None and not isinstance(raw_title, str):
+            return _error(400, "invalid_title", "title, when a request carries one, must be a string")
+        title = " ".join(raw_title.split())[:REQUEST_TITLE_LIMIT].strip() if raw_title else ""
+        fields = {
+            "platform": identity["platform"],
+            "verified_host": REQUEST_LOCATION,
+            "profile_scope": REQUEST_SCOPE,
+            # One cloud session has two spellings of its id;  the registry keeps one, so it keeps one row.
+            "native_session_id": OR.cloud_session_id(identity["platform"], identity["native_session_id"]),
+        }
+        # A session lettered on the Mac or the server keeps that letter:  a request never moves it to cloud.
+        # Both spellings of its id are read, since a host's hook files the one the platform handed it.  Only a
+        # live letter counts, as the registry reads it;  register answers a missing store with its own 503.
+        live: list[dict[str, Any]] = []
+        for spelling in OR.cloud_session_spellings(identity["platform"], identity["native_session_id"]):
+            try:
+                live.extend(OR.registrations_for_native_id(self.db_path, identity["platform"], spelling))
+            except OR.RegistryUnavailable:
+                pass
+        other_hosts = sorted({str(row["verified_host"]) for row in live if row.get("verified_host") != REQUEST_LOCATION})
+        if other_hosts:
+            return _error(
+                409,
+                "request_lettered_elsewhere",
+                f"that session already holds a letter at {', '.join(other_hosts)}; a request is for cloud only",
+            )
+        out = self.operator_register(
+            **fields,
+            seat=principal,
+            source=REQUEST_SOURCE,
+            title=title,
+            wake_capability=OR.WAKE_NONE,
+        )
+        if out.get("outcome") == "resumed_closed":
+            registry = OR.SessionRegistry(self.db_path)
+            try:
+                letter, generation, previous = operator_reopen(
+                    registry,
+                    str(out["record_id"]),
+                    actor=principal,
+                    source=REQUEST_SOURCE,
+                    pick="primary",
+                )
+            finally:
+                registry.close_db()
+            out = {
+                **out,
+                "label": letter,
+                "generation": generation,
+                "previous": previous,
+                "outcome": "reopened",
+            }
+        outcome = str(out.get("outcome") or "")
+        if outcome not in ("registered", "resumed", "reopened"):
+            # A live row of this identity under another of the platform's seats (an app with several):  the
+            # registry left it where it is, and so does this.
+            return 409, {"error": outcome, "code": "seat_mismatch"}
+        if outcome in ("resumed", "reopened"):
+            # register keeps an existing record's old title:  the request's own words are set here, and a
+            # request without words answers with the title the session already has.
+            # The wake capability is named so the call is a valid update even without words.
+            out["title_display"] = OR.update_session(
+                self.db_path, **fields, title=title or None, wake_capability=OR.WAKE_NONE
+            ).get("title_display")
+        # The fleet's form of the answer, composed here where the letter was issued:  "PP.2.C" and
+        # "PP.2.C: Words".  `title_display` stays the registry's older "PP: Words" for the callers that read it.
+        shown = str(out.get("title_display") or "")
+        out["identity"] = OR.identity_prefix(out["label"], out.get("generation"), REQUEST_LOCATION)
+        out["title"] = OR.identity_title(out["label"], out.get("generation"), REQUEST_LOCATION, re.sub(r"^[A-Z]{2}: ", "", shown, count=1))
         return 200, out
 
     def _op_bind_pr(self, principal: str, payload: Mapping[str, Any]) -> Answer:

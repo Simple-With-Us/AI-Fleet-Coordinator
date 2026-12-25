@@ -139,6 +139,10 @@ class Builder:
     function: str = "router_platform"
     handler: str = "deliver_request"
     session_re: str = UUID_SESSION
+    # AFC-1088:  whether a Mac delivery must run in the owner's login session, because the
+    # platform's login lives in the login Keychain, which an ssh process cannot read.  Such a
+    # request is handed to the Mac wake helper when one is listening (`wake_login_helper`).
+    login_session: bool = False
     _compiled: re.Pattern[str] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -152,14 +156,19 @@ class Builder:
 #: Every platform, keyed by seat:  the only platform table, on both hosts.
 BUILDERS: dict[str, Builder] = {
     "AG": Builder("antigravity", "simple_tools.antigravity_wake"),
+    # Claude Code keeps its login in the login Keychain, so a Mac resume runs in the login
+    # session through the Mac wake helper (AFC-1088).  Z Code's resume needs only the app's data
+    # folder (`zcode_wake`, `zcode_data_dir`), and MiniMax's runs over ssh as it is.
     "CLAUDE": Builder(
         "claude",
         "simple_tools.claude_wake",
         "make_platform",
         "_deliver_claude",
         session_re=r"^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?:cse|session)_[A-Za-z0-9]{16,64})$",
+        login_session=True,
     ),
     "CODEX": Builder("codex", "simple_tools.codex_wake"),
+    "CURSOR": Builder("cursor", "simple_tools.cursor_wake", session_re=r"^bc-[A-Za-z0-9-]{1,120}$"),
     "MC": Builder("muse", "simple_tools.muse_wake"),
     "MM": Builder("minimax", "simple_tools.minimax_wake", session_re=r"^mvs_[0-9a-f]{32}$"),
     # An OpenCode session id:  "ses_" and 26 letters and digits, the shape the runtime's own

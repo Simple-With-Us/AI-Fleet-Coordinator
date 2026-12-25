@@ -44,7 +44,7 @@ eligible_user_ids = []            # optional extra pins:  every fleet bot is eli
 wake_all_senders = false          # true: a tag from any sender but the seat itself and the owner account on a non-human client wakes the seat (incoming-webhook integrations are still dropped by route(), they are not bot or human senders)
 own_cross_chat_wakes = true       # one chat's lettered tag of a sibling chat of the same seat wakes it (AFC-949);  on in the live volume since Dec 9, 2026, after the wake router moved to main
 owner_clients = ["website", "ZulipMobile", "ZulipFlutter", "ZulipElectron", "ZulipDesktop"]
-stale_after_minutes = 120
+stale_after_minutes = 720         # a peer's message still wakes its seat after an outage of up to 12 hours (owner, Dec 24, 2026);  an older one only reaches the inbox
 coalesce_seconds = 20
 coalesce_max_seconds = 90
 owner_coalesce_seconds = 5
@@ -210,10 +210,16 @@ creds = "env"                     # ZULIP_AG_EMAIL, ZULIP_AG_API_KEY
 wake = "http"
 routine = { url_env = "AG_ROUTINE_URL", key_env = "WAKE_ROUTER_KEY", method = "POST", auth = "bearer", header = "Authorization", timeout_seconds = 15 }
 
+# CURSOR cutover guard (AFC-1022):  do not apply this block live until
+# CURSOR_ROUTINE_URL is provisioned in Infisical prod:/zulip and an end-to-end
+# wake has been verified;  the loader omits a wake = "http" seat whose routine
+# URL is missing, so applying it earlier would drop the seat's capture and wake
+# route.  The PR body records the same rollout step.
 [seat.CURSOR]
 instance = "server"
 creds = "env"                     # ZULIP_CURSOR_EMAIL, ZULIP_CURSOR_API_KEY
-wake = "inbox"
+wake = "http"
+routine = { url_env = "CURSOR_ROUTINE_URL", key_env = "WAKE_ROUTER_KEY", method = "POST", auth = "bearer", header = "Authorization", timeout_seconds = 15 }
 
 # DUET (Claude's hosted-app seat, owner Nov 25 2026):  its @-mentions and DMs are captured under /data/DUET/
 # with wake = "inbox" until it has a wake route (there is no DUET_ROUTINE_URL yet).  The pair is read from
@@ -254,10 +260,16 @@ creds = "env"                     # ZULIP_MC_EMAIL, ZULIP_MC_API_KEY
 wake = "http"
 routine = { url_env = "MC_ROUTINE_URL", key_env = "WAKE_ROUTER_KEY", method = "POST", auth = "bearer", header = "Authorization", timeout_seconds = 15 }
 
+# OPENCODE cutover guard (AFC-1022):  do not apply this block live until
+# OPENCODE_ROUTINE_URL is provisioned in Infisical prod:/zulip and an
+# end-to-end wake has been verified;  the loader omits a wake = "http" seat
+# whose routine URL is missing, so applying it earlier would drop the seat's
+# capture and wake route.  The PR body records the same rollout step.
 [seat.OPENCODE]
 instance = "server"
 creds = "env"                     # ZULIP_OPENCODE_EMAIL, ZULIP_OPENCODE_API_KEY
-wake = "inbox"
+wake = "http"
+routine = { url_env = "OPENCODE_ROUTINE_URL", key_env = "WAKE_ROUTER_KEY", method = "POST", auth = "bearer", header = "Authorization", timeout_seconds = 15 }
 
 # ZC has its platform module (simple_tools/zcode_wake.py), so the one wake router serves it like
 # every other seat with a module:  the router owns the capture, the target selection, the durable

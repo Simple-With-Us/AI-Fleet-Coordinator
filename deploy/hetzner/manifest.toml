@@ -128,6 +128,20 @@ installed = "etc/systemd/system/fleet-tools-doctor.timer"
 inventory = "SRV-S04"
 
 [[file]]
+id = "credential-renewal.service"
+kind = "unit"
+source = "scripts/systemd/credential-renewal.service"
+installed = "etc/systemd/system/credential-renewal.service"
+inventory = "docs/credential-renewal.md"
+
+[[file]]
+id = "credential-renewal.timer"
+kind = "timer"
+source = "scripts/systemd/credential-renewal.timer"
+installed = "etc/systemd/system/credential-renewal.timer"
+inventory = "docs/credential-renewal.md"
+
+[[file]]
 id = "fleet-cli-git-update.service"
 kind = "unit"
 source = "scripts/systemd/fleet-cli-git-update.service"

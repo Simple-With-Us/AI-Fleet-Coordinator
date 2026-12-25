@@ -1478,6 +1478,18 @@ class TestAntigravityAppStore(BaseTest):
         self.assertEqual(answer["delivery"]["code"], "conversation-app-only")
         self.assertEqual(self.calls, [])
 
+    def test_exclude_non_interactive_excludes_app_only_chat(self) -> None:
+        self.chat(self.app)
+        exclude = AGW.exclude_non_interactive(self.env, "server")
+        target = WR.Target(SID_VALID, "AA", "server", generation=1)
+        self.assertIn(SID_VALID, exclude([target], "server"))
+
+        # Once a CLI conversation file exists beside the app store, it is no longer excluded.
+        cli_convs = self.cli / "conversations"
+        cli_convs.mkdir(parents=True, exist_ok=True)
+        (cli_convs / f"{SID_VALID}.db").write_bytes(b"")
+        self.assertNotIn(SID_VALID, exclude([target], "server"))
+
 
 class TestAntigravityChatNotLoaded(ResumeBase):
     """The CLI's own words for a chat it could not load, as fixed codes (AFC-1071)."""

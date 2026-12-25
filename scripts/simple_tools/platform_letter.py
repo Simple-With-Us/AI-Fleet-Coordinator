@@ -4456,6 +4456,19 @@ def _start_payload(spec: PlatformSpec, sid: str, own: bool = False) -> dict[str,
     return {"hook_event_name": event, "session_id": sid, "source": "resume"}
 
 
+def _asked_location(spec: PlatformSpec, env: Mapping[str, str], platform: str) -> str | None:
+    """Where a chat that asks by hand (`request`) is:  what the host states, else what this platform's retired client
+    read from its environment (`retired_env`), which a host's settings may still be the only place to say.  The hook
+    command lines name the location as a flag;  the chat's own shell has no such flag (AFC-1086)."""
+    old = ""
+    if not _text(env.get(ENV_LOCATION)):
+        candidate = _text(env.get(spec.retired_env.get("--location", "")))
+        # A stale value is ignored, as the legacy metadata path ignores it.
+        if candidate.lower() in LOCATIONS:
+            old = candidate
+    return location(env, platform, old)
+
+
 def request_new(
     spec: PlatformSpec,
     sid: str,
@@ -4473,7 +4486,7 @@ def request_new(
     one), so nothing about a chat that asks differs from one whose start hook ran.  The hook's own refusals hold:
     a launcher's session, a headless run, a host that does not say where it is, a platform that does not run there.
     `where` is the caller's `--location` (a server chat names it;  the fleet default fills the rest)."""
-    where = where or location(env, platform)
+    where = where or _asked_location(spec, env, platform)
     if where is None:
         stdout.write("no letter: %s\n" % NO_LOCATION)
         return 1
@@ -4573,7 +4586,7 @@ def request_main(
     chat = Chat(
         spec,
         env,
-        where_flag or location(env, platform) or "",
+        where_flag or _asked_location(spec, env, platform) or "",
         sid,
         now=time.time() if now is None else now,
         transport=transport,

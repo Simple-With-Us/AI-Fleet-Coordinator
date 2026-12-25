@@ -2099,6 +2099,7 @@ MENTION_NAMES: dict[str, str] = {
     "AG": "Antigravity",
     "CLAUDE": "Claude",
     "CODEX": "Codex",
+    "CURSOR": "Cursor",
     "GROK": "Grok",
     "MC": "Muse Code",
     "MM": "MiniMax",

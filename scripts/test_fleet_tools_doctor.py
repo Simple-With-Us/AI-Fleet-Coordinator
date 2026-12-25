@@ -4230,6 +4230,227 @@ class ServerStatusTests(HomeCase):
         self.assertEqual((row["state"], row["status"]), ("stale", "FAIL"))
 
 
+class SentryAlertRowTests(unittest.TestCase):
+    """AFC-1083:  a Sentry monitor with no alert route to Zulip is a failing row."""
+
+    def row(self, found=None, error=None, host="server", network=True):
+        def read(env):
+            if error:
+                raise error
+            return found
+
+        report = doctor.Report()
+        doctor.check_sentry_alerts(report, host, {}, network=network, read=read)
+        return next((r for r in report.rows if r["check"] == doctor.SENTRY_ALERTS_CHECK), None)
+
+    def found(self, uncovered=(), listener=""):
+        return mock.Mock(monitors=7, uncovered=tuple(uncovered), listener=listener)
+
+    def test_full_coverage_is_ok(self):
+        row = self.row(self.found())
+        self.assertEqual((row["status"], row["state"]), ("OK", "current"))
+
+    def test_an_uncovered_or_renamed_monitor_fails_by_name(self):
+        row = self.row(self.found(("a", "b", "c", "d", "e", "f"), "the listener's monitor is gone"))
+        self.assertEqual(row["status"], "FAIL")
+        self.assertIn("the listener's monitor is gone", row["reason"])
+        self.assertIn("a, b, c, d and 2 more", row["reason"])
+
+    def test_an_unread_sentry_is_unknown_and_quotes_no_foreign_message(self):
+        row = self.row(error=ValueError("response body text"))
+        self.assertEqual((row["status"], row["state"]), ("WARN", "unknown"))
+        self.assertNotIn("response body", row["reason"])
+        said = self.row(error=doctor.SentryReadUnavailable("the store is unavailable (no-token)"))
+        self.assertIn("no-token", said["reason"])
+
+    def test_a_refused_token_fails_so_it_is_posted(self):
+        for status in (401, 403):
+            row = self.row(error=doctor.SentryTokenRejected(status))
+            self.assertEqual((row["status"], row["state"]), ("FAIL", "missing"))
+            self.assertIn(
+                f"Sentry refused SENTRY_MONITOR_READ_TOKEN (HTTP {status})", row["reason"]
+            )
+
+    def test_the_read_turns_only_a_refusal_into_a_refused_token(self):
+        sys.path.insert(0, str(HERE / "cron-monitor-audit"))
+        self.addCleanup(sys.path.remove, str(HERE / "cron-monitor-audit"))
+        from cron_monitor_audit import coverage
+        from cron_monitor_audit.errors import AuditError, SentryForbidden, SentryRejected
+
+        client = mock.Mock(ENV_READ_PATHS="PATHS")
+        client.token_from_store.return_value = ("synthetic-service-token", "ok")
+        client.fetch_project.return_value = {doctor.SENTRY_READ_NAME: "synthetic-read-token"}
+        for raised, expected in (
+            (SentryRejected("refused"), doctor.SentryTokenRejected),
+            (SentryForbidden("refused"), doctor.SentryTokenRejected),
+            (AuditError("Sentry monitor list timed out"), AuditError),
+        ):
+            with (
+                mock.patch.object(doctor, "shared_client", return_value=client),
+                mock.patch.object(coverage, "read", side_effect=raised),
+                self.assertRaises(expected),
+            ):
+                doctor.sentry_monitor_coverage({})
+
+    def test_a_refused_token_is_posted_once_across_an_unread_run(self):
+        sent = []
+
+        def runner(argv, **kwargs):
+            sent.append((next(word for word in argv if word in ("post", "edit")), argv[-1]))
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 4101}), "")
+
+        def report(error=None):
+            made = doctor.Report()
+
+            def read(env):
+                if error:
+                    raise error
+                return self.found()
+
+            doctor.check_sentry_alerts(made, "server", {}, read=read)
+            return made
+
+        refused = doctor.SentryTokenRejected(401)
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(doctor, "STATE", Path(folder) / "state.json"),
+        ):
+            for run in (refused, refused, ValueError("no network"), refused, None):
+                doctor.post_changes(report(run), runner)
+        self.assertEqual([verb for verb, _ in sent], ["post", "edit", "edit", "post"])
+        self.assertIn("every check passes again", sent[-1][1])
+
+    def test_only_a_server_run_with_network_asks(self):
+        self.assertIsNone(self.row(self.found(), host="mac"))
+        self.assertIsNone(self.row(self.found(), network=False))
+
+    def test_the_watched_listener_monitor_is_the_one_the_listener_sends(self):
+        sys.path.insert(0, str(HERE / "cron-monitor-audit"))
+        self.addCleanup(sys.path.remove, str(HERE / "cron-monitor-audit"))
+        from cron_monitor_audit import coverage
+
+        heartbeat = (HERE / "simple_tools/heartbeat.py").read_text(encoding="utf-8")
+        prefix = heartbeat.split('MONITOR_PREFIX = "', 1)[1].split('"', 1)[0]
+        self.assertEqual(coverage.LISTENER_MONITOR, prefix + "server")
+
+
+class CredentialRenewalRowTests(unittest.TestCase):
+    """AFC-1089:  the renewal job's failures become FAIL rows with fixed words."""
+
+    def rows(self, doc, now=1_800_000_000, host="server"):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / doctor.RENEWAL_RELATIVE
+            path.parent.mkdir(parents=True)
+            if doc is not None:
+                path.write_text(json.dumps(doc))
+            report = doctor.Report()
+            with mock.patch.object(doctor, "HOME", Path(d)):
+                doctor.check_credential_renewal(report, host, now)
+        return {r["check"]: (r["status"], r["detail"]) for r in report.rows}
+
+    def test_no_status_is_a_warning_and_the_mac_has_no_rows(self):
+        self.assertEqual(self.rows(None)["credential-renewal:job"][0], "WARN")
+        self.assertEqual(self.rows(None, host="mac"), {})
+
+    def test_a_stale_status_fails(self):
+        rows = self.rows({"checked_at": 1_800_000_000 - 40 * 3600, "rows": []})
+        self.assertEqual(rows["credential-renewal:job"][0], "FAIL")
+
+    def test_failures_and_warnings_read_the_same_every_run(self):
+        doc = {
+            "checked_at": 1_800_000_000,
+            "rows": [
+                {"credential": "operator-linear-app-token", "renewable": True, "status": "failed"},
+                {
+                    "credential": "infisical-service-token:a",
+                    "renewable": False,
+                    "status": "failed",
+                    "outcome": "expires in 3 days",
+                },
+                {
+                    "credential": "infisical-service-token:b",
+                    "renewable": False,
+                    "status": "warning",
+                },
+                {"credential": "infisical-service-token:c", "renewable": False, "status": "ok"},
+            ],
+        }
+        rows = self.rows(doc)
+        self.assertEqual(rows["credential-renewal:job"][0], "OK")
+        self.assertEqual(rows["credential-renewal:operator-linear-app-token"][0], "FAIL")
+        self.assertEqual(rows["credential-renewal:infisical-service-token:a"][0], "FAIL")
+        self.assertNotIn("3", rows["credential-renewal:infisical-service-token:a"][1])
+        self.assertEqual(rows["credential-renewal:infisical-service-token:b"][0], "WARN")
+        self.assertNotIn("credential-renewal:infisical-service-token:c", rows)
+
+    def test_reasons_and_malformed_rows(self):
+        doc = {
+            "checked_at": 1_800_000_000,
+            "rows": [
+                {
+                    "credential": "signin:codex",
+                    "renewable": False,
+                    "status": "failed",
+                    "why": "signed_out",
+                },
+                {
+                    "credential": "registry-token:x:1",
+                    "renewable": False,
+                    "status": "warning",
+                    "why": "short_grant",
+                },
+                {
+                    "credential": "signin:claude",
+                    "renewable": False,
+                    "status": "warning",
+                    "why": "check_failed",
+                },
+                {
+                    "credential": "registry-token:y:2",
+                    "renewable": False,
+                    "status": "warning",
+                    "why": "unreadable_expiry",
+                },
+                {
+                    "credential": "own-token:a-ro",
+                    "renewable": False,
+                    "status": "failed",
+                    "why": "rejected",
+                },
+                {
+                    "credential": "own-token:b-ro",
+                    "renewable": False,
+                    "status": "warning",
+                    "why": "probe_unknown",
+                },
+                {"credential": "broken", "status": "failed"},
+                "not a row",
+            ],
+        }
+        rows = self.rows(doc)
+        self.assertEqual(
+            rows["credential-renewal:own-token:a-ro"],
+            ("FAIL", "its service rejects it, so it must be replaced"),
+        )
+        self.assertEqual(
+            rows["credential-renewal:own-token:b-ro"],
+            ("WARN", "its check with its service did not finish"),
+        )
+        self.assertEqual(
+            rows["credential-renewal:signin:claude"],
+            ("FAIL", "its sign-in status check did not finish"),
+        )
+        self.assertEqual(
+            rows["credential-renewal:registry-token:y:2"],
+            ("WARN", "the registry calls it live but states no readable expiry"),
+        )
+        self.assertEqual(rows["credential-renewal:signin:codex"][0], "FAIL")
+        self.assertIn("signed out", rows["credential-renewal:signin:codex"][1])
+        self.assertEqual(rows["credential-renewal:registry-token:x:1"][0], "WARN")
+        self.assertEqual(rows["credential-renewal:status-file"][0], "FAIL")
+        self.assertNotIn("credential-renewal:broken", rows)
+
+
 class ListenerRowTests(unittest.TestCase):
     """AFC-1083:  a listener that is down is named, and the owner is tagged once."""
 

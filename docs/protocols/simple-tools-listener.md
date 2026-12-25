@@ -301,7 +301,7 @@ A wake a cap refuses is held back instead of dropped, so a message is never lost
 | Health | Every queue sees a heartbeat about every 50 seconds.  No event for 180 seconds means a dead queue:  re-register and backfill.  Down for 30 minutes:  one notify-owner and red in status.  The Slack relay's `/health` said 200 while delivery was dead for weeks |
 | Sentry heartbeat | The daemon checks in to a Sentry cron monitor about every 5 minutes, from its own tick, and silence opens an issue.  See [Sentry Heartbeat](#sentry-heartbeat) |
 | Probe | `simple-chat status --probe --seat S` posts in #Sandbox › `listener probe` and passes when the daemon routes that message id within 30 seconds.  The seat's bot must be subscribed to #Sandbox.  On demand only |
-| Network and sleep | Back off 5, 30, 60, then 120 seconds.  A wall-clock jump over 120 seconds beyond monotonic time forces re-register and backfill.  Backfilled messages older than `stale_after` (120 minutes) wake only the owner, once per topic |
+| Network and sleep | Back off 5, 30, 60, then 120 seconds.  A wall-clock jump over 120 seconds beyond monotonic time forces re-register and backfill.  Backfilled messages older than `stale_after` (`stale_after_minutes`:  720 on the server since Dec 24, 2026, owner ruling;  120 where the file does not set it) wake only the owner, once per topic |
 | Logging | `logs/listener.log` holds JSON lines with ids, seats, topics, senders, decisions and costs, never bodies or keys.  A routine's response is logged only as length and SHA-256.  `sys.excepthook` and `threading.excepthook` scrub every loaded key and its base64 form.  Rotates at 5 MB, 3 files |
 
 ### Legacy Unattended Responder Policy
@@ -320,6 +320,24 @@ Added Sat, Oct 10 (CLAUDE, AFC #441).  Owner ask:  the listener should report t
 - **Safety.**  The DSN and its key are scrubbed like a bot key and never reach `listener.log`, `status.json` or an error.  A send runs on its own thread (timeout 10 seconds), so Sentry being slow cannot stall routing.  A failure backs off 30 seconds, doubling to the 5-minute interval, and logs `sentry-heartbeat-failed` at most once every 30 minutes (the error is an HTTP status or an exception class name, never the URL).  `sentry-heartbeat-ok` is logged on the first success and on recovery.
 - **Usage Monitor.**  The Mac needs nothing more:  `com.jays.mac-server-watchdog` already posts the Mac's launchd job list (every `com.jay.*` label, including `com.jay.operator`) to Usage Monitor's `POST /api/ingest/mac-heartbeat` every 120 seconds, and the Mac health card shows it under Launchd Background Daemons.  That endpoint accepts only the `mac-host` producer's Mac host payload, so the Coolify instance has no ingest endpoint there.  Reporting the server to Usage Monitor would need a new producer and route in the Usage-Monitor repo;  the Sentry monitor covers it.  `admin.jays.services` (`scripts/admin-panel`) has no ingest endpoint either.
 - **Tests.**  `scripts/simple_tools/tests/test_heartbeat.py` runs the heartbeat against a fake Sentry ingest server on loopback:  payload, interval, degraded to `error`, the DSN never logged, backoff and its log rate limit, no DSN, a slow send.
+
+### Sentry Alerts To Zulip
+
+Added Thu, Dec 24, 2026 (CLAUDE, AFC-1083).  The listener's monitor failed for hours on Dec 23 and nobody was told:  the rule listed two retired monitor names, and Zulip's Sentry integration drops monitor failures (it accepts an event only with an `exception` or a `logentry`, and answers 200 either way).
+
+Monitor alerts therefore go to Zulip's JSON webhook, which accepts any payload.  The message is the raw Sentry JSON;  the topic says what it is.
+
+| Sentry rule | Watches | Integration | Lands in |
+|---|---|---|---|
+| `Zulip Listener Down → #Alerts` | `fleet-infra` issue stream, filtered to check-in failures whose `monitor.slug` starts with `operator-` | `zulip-monitor-alerts-*` | `#Alerts`, topic `Sentry: listener or site down` |
+| `Uptime → Zulip #alerts` | the uptime monitors it lists | `zulip-monitor-alerts-*` | `#Alerts`, same topic |
+| `Monitor Failures → Zulip #Alerts-Raw` | every project's issue stream, filtered to cron, uptime and metric monitor issues | `zulip-monitor-log-*` | `#Alerts-Raw`, topic `Sentry monitor failures` |
+
+- **No monitor list to go stale.**  The listener rule and the catch-all watch issue streams with filters, so a new or renamed monitor is covered without an edit.
+- **Guard.**  The server's hourly fleet tools check reads Sentry and fails the row `sentry:monitor-alerts` when a live monitor has no route through a `zulip-monitor-` integration, or when `operator-server` is missing, disabled, muted or not sent to `#Alerts`.  It reads with `SENTRY_MONITOR_READ_TOKEN` (Infisical AI Fleet Coordinator prod `/fleet-doctor-sentry`, a copy of usage-monitor prod `SENTRY_READ_TOKEN`;  rotate both) through the service token `fleet-doctor-sentry-ro`.  The judging code is `scripts/cron-monitor-audit/cron_monitor_audit/coverage.py`.  A read token Sentry refuses (HTTP 401 or 403) fails the row, so it is posted once;  replace the value in Infisical.  Any other unread run (no network, a timeout, a 5xx) is a warning, which never posts an all-clear for a standing failure.
+- **Fixing a failing row.**  In Sentry, open Alerts and check that the three rules above are enabled, keep their filters, and still name their `zulip-monitor-` integration as the action.  The integrations are under Settings, Custom Integrations;  each webhook address is `/api/v1/external/json` with the Sentry bot's `api_key`, `stream` and `topic`.
+- **Recovery is not announced.**  Sentry sends these rules first failures and regressions only.
+- **Proven.**  A disposable monitor `operator-afc1083-test` sent one failing check-in on Dec 24;  both rules delivered, and the messages reached `#Alerts` and `#Alerts-Raw` within a minute.  The monitor was then deleted.
 
 ## 5. Config and CLI
 
