@@ -1159,6 +1159,7 @@ class PreflightReason(unittest.TestCase):
         from simple_tools import router_upgrade as U
 
         body = {"healthy": False, "seats": {
+            "AA": {"healthy": False, "reason": "not-installed"},
             "ZC": {"healthy": False, "reason": "seat-not-served:start-error-OSError"},
             "AG": {"healthy": True}}}
         error = urllib.error.HTTPError("u", 503, "x", {}, io.BytesIO(json.dumps(body).encode()))

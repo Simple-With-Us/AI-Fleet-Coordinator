@@ -17,6 +17,7 @@ from pathlib import Path
 from simple_tools.identity import HOST_CODES
 from simple_tools.wake_router import (
     NAME_CHARS,
+    NOT_INSTALLED,
     SESSION_ID_RE,
     TOPIC_BINDINGS_FILE,
     TOPIC_BINDINGS_MAX,
@@ -853,7 +854,7 @@ def _unhealthy_seats(response):
         return ", ".join(
             f"{seat}: {state.get('reason')}"
             for seat, state in sorted(seats.items())
-            if not state.get("healthy")
+            if not state.get("healthy") and state.get("reason") != NOT_INSTALLED
         )
     except (ValueError, KeyError, TypeError, AttributeError, OSError):
         return ""

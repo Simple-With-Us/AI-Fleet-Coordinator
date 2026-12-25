@@ -967,7 +967,7 @@ class MidTurnHoldTests(Base):
         self.holder = subprocess.Popen(
             [sys.executable, "-c", "import time; time.sleep(60)", "zcode-app-server"]
         )
-        self.addCleanup(self.holder.wait)
+        self.addCleanup(self.holder.wait, 10)
         self.addCleanup(self.holder.kill)
 
     def store(self, messages=(), ended_ago=None, holder=None, written_ago=1.0):
@@ -994,9 +994,9 @@ class MidTurnHoldTests(Base):
         con.commit()
         con.close()
 
-    def deliver(self):
+    def deliver(self, resume=False):
         wake = WR.Wake(wake_id="w-turn-1", seat="ZC", message_id=42, letter="BB")
-        with patch.object(zcode_wake, "_resume_process_active", return_value=False):
+        with patch.object(zcode_wake, "_resume_process_active", return_value=resume):
             return zcode_wake.deliver_local(
                 self.env,
                 {"workspace": str(self.workspace), "local_host": "server"},
@@ -1005,13 +1005,13 @@ class MidTurnHoldTests(Base):
                 runner=self._runner(),
             )
 
-    def assert_held(self):
-        delivery = self.deliver()
+    def assert_held(self, resume=False):
+        delivery = self.deliver(resume)
         self.assertEqual((delivery.outcome, delivery.code), ("busy", "session-busy"))
         self.assertEqual(self.calls, [])
 
-    def assert_woken(self):
-        self.assertEqual(self.deliver().outcome, "sent")
+    def assert_woken(self, resume=False):
+        self.assertEqual(self.deliver(resume).outcome, "sent")
         self.assertEqual(len(self.calls), 1)
 
     def test_a_turn_under_way_holds_the_wake(self):
@@ -1052,7 +1052,7 @@ class MidTurnHoldTests(Base):
         self.store([(30, {"role": "user"})], ended_ago=600, holder=other.pid)
         self.assert_woken()
 
-    def test_a_store_that_cannot_answer_is_an_error_not_an_idle_chat(self):
+    def test_a_store_that_cannot_answer_lets_the_wake_go_ahead(self):
         self.store([(30, {"role": "user"})], ended_ago=600)
         real = sqlite3.connect
 
@@ -1064,17 +1064,18 @@ class MidTurnHoldTests(Base):
             return conn
 
         with patch.object(zcode_wake.sqlite3, "connect", side_effect=locked):
-            self.assertEqual(zcode_wake._mid_turn(self.env, SID), ("error", False))
+            self.assertFalse(zcode_wake._mid_turn(self.env, SID))
 
-    def test_a_store_without_the_turn_tables_records_no_turn(self):
+    def test_a_store_without_the_turn_columns_lets_the_wake_go_ahead(self):
         self.store([(30, {"role": "user"})], ended_ago=600)
         con = sqlite3.connect(zcode_wake.cli_db_path(self.env))
         con.execute("DROP TABLE turn_usage")
+        con.execute("CREATE TABLE turn_usage (session_id TEXT)")
         con.commit()
         con.close()
-        self.assertEqual(zcode_wake._mid_turn(self.env, SID), ("ok", False))
+        self.assertFalse(zcode_wake._mid_turn(self.env, SID))
 
-    def test_malformed_message_metadata_is_an_error_not_an_idle_chat(self):
+    def test_an_unreadable_message_row_does_not_hide_a_running_turn(self):
         self.store([(30, {"role": "user"})], ended_ago=600)
         con = sqlite3.connect(zcode_wake.cli_db_path(self.env))
         con.execute(
@@ -1083,24 +1084,31 @@ class MidTurnHoldTests(Base):
         )
         con.commit()
         con.close()
-        self.assertEqual(zcode_wake._mid_turn(self.env, SID), ("error", False))
+        self.assert_held()
 
-    def test_a_turn_silent_for_hours_holds_nothing(self):
+    def test_a_runtime_reply_marked_synthetic_holds_nothing(self):
+        self.store([(10, {"role": "assistant", "synthetic": True})], ended_ago=600)
+        self.assert_woken()
+
+    def test_the_ended_turns_own_last_message_holds_nothing(self):
+        self.store([(598, {"role": "assistant"})], ended_ago=600)
+        self.assert_woken()
+
+    def test_a_chat_silent_for_ten_minutes_holds_nothing(self):
         silent = zcode_wake.MID_TURN_SILENCE_SECONDS + 60
+        self.assertEqual(zcode_wake.MID_TURN_SILENCE_SECONDS, 600)
         self.store([(silent, {"role": "user"})], ended_ago=silent + 600, written_ago=silent)
         self.assert_woken()
 
-    def test_a_live_resume_of_the_chat_holds_the_wake(self):
-        with patch.object(zcode_wake, "_resume_process_active", return_value=True):
-            delivery = zcode_wake.deliver_local(
-                self.env,
-                {"workspace": str(self.workspace), "local_host": "server"},
-                SID,
-                WR.Wake(wake_id="w-turn-2", seat="ZC", message_id=42, letter="BB"),
-                runner=self._runner(),
-            )
-        self.assertEqual((delivery.outcome, delivery.code), ("busy", "session-busy"))
-        self.assertEqual(self.calls, [])
+    def test_a_live_resume_holds_the_chat_whose_turn_is_open(self):
+        dead = subprocess.Popen([sys.executable, "-c", "pass"])
+        dead.wait(timeout=10)
+        self.store([(30, {"role": "user"})], ended_ago=600, holder=dead.pid)
+        self.assert_held(resume=True)
+
+    def test_a_live_resume_with_no_open_turn_holds_nothing(self):
+        self.store([(700, {"role": "user"}), (650, {"role": "assistant"})], ended_ago=600)
+        self.assert_woken(resume=True)
 
 
 if __name__ == "__main__":
