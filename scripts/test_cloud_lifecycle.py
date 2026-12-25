@@ -290,6 +290,10 @@ class HookTests(Base):
             connector + "gr_open_pr",
             connector + "gr_wf_files_put",
             connector + "gr_wf_review_threads",
+            connector + "zulip_resolve_topic",
+            connector + "zulip_scheduled_list",
+            connector + "linear_search_documentation",
+            connector + "worker_diagnostics",
             "mcp__Fleet_Tools__zulip_post",
             "mcp__Fleet_Tools__zulip_read_topic",
             "mcp__fleet-tools__zulip_inbox",
@@ -317,36 +321,76 @@ class HookTests(Base):
             ("mcp__26a3af5a-3682-4bec__zulip_post", {}),
             ("mcp__Other__zulip_post", {}),
             ("zulip_post", {}),
-            (post, {"text": "@**all** wake"}),
             (post, {"fleet": True}),
+            ("mcp__Fleet_Tools__linear_update_issue", {"id": "A-1", "input": {"trashed": True}}),
+            ("mcp__Fleet_Tools__linear_save_issue", {"id": "A-1", "input": {"trashed": True}}),
+            (
+                "mcp__Fleet_Tools__gr_wf_files_put",
+                {"files": [{"path": "a", "content_b64": "eA=="}, {"path": "b", "delete": True}]},
+            ),
         ):
             with self.subTest(name=name, args=args):
                 self.assertIsNone(self.run_hook("permit", {"tool_name": name, "tool_input": args}))
         outside = {"HOME": str(self.home)}
         self.assertIsNone(self.run_hook("permit", {"tool_name": post}, env=outside))
 
+    def test_every_spelling_that_wakes_everyone_asks(self):
+        words = ("all", "everyone", "channel", "stream")
+        texts = [form % word for word in words for form in ("@**%s** hi", "@%s hi", "hi\n@%s")]
+        # In any case, and what the server's group-mention removal turns into a wildcard.
+        texts += ["@ALL hi", "@**All** hi", "@@*x***all** hi", "@**al@*x*l** hi"]
+        for tool in ("zulip_post", "zulip_reply", "zulip_dm_send"):
+            for text in texts:
+                with self.subTest(tool=tool, text=text):
+                    call = {"tool_name": f"mcp__Fleet_Tools__{tool}", "tool_input": {"text": text}}
+                    self.assertIsNone(self.run_hook("permit", call))
+
+    def test_ordinary_text_and_writes_do_not_ask(self):
+        for tool, args in (
+            (
+                "zulip_post",
+                {"text": "@**Claude** all done, mail me@all.example, @allow", "to": ["AG"]},
+            ),
+            (
+                "linear_update_issue",
+                {"id": "A-1", "input": {"description": "@all, delete the trash"}},
+            ),
+            ("linear_update_issue", {"id": "A-1", "input": {"title": "x", "trashed": False}}),
+            ("gr_wf_files_put", {"files": [{"path": "delete", "content_b64": "eA=="}]}),
+        ):
+            with self.subTest(tool=tool, args=args):
+                call = {"tool_name": f"mcp__Fleet_Tools__{tool}", "tool_input": args}
+                out = self.run_hook("permit", call)
+                self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "allow")
+
     def test_no_unlisted_relay_write_passes_for_a_read(self):
         """A new relay write whose name says nothing about writing fails here, before it ships."""
         verbs, reads = set(), set()
         for path in (ROOT / "scripts" / "simple-tools-mcp" / "src").glob("gr-*v1.js"):
             text = path.read_text(encoding="utf-8")
+            # Declared as an object key, or as SPECS.wf_x = [...].
             verbs.update(re.findall(r"\b(wf_[a-z0-9_]+)['\"]?\s*:", text))
+            verbs.update(re.findall(r"SPECS\.(wf_[a-z0-9_]+)\s*=", text))
             for names in re.findall(
-                r"READ_ACTIONS\s*=\s*(?:Object\.freeze\()?\[(.*?)\]", text, re.DOTALL
+                r"READ_ACTIONS(?:\s*=\s*(?:Object\.freeze\()?\[|\.push\()(.*?)[\])]",
+                text,
+                re.DOTALL,
             ):
                 reads.update(re.findall(r"wf_[a-z0-9_]+", names))
         self.assertGreater(len(verbs), 200)
         self.assertGreater(len(reads), 90)
-        # Reads by what they do;  the relay files them with the writes.
-        reads |= {"wf_org_variables", "wf_org_variable_repos", "wf_release_notes_preview"}
+        self.assertIn("wf_org_variable_set", verbs)
+        self.assertIn("wf_org_variable_repos", reads)
+        # A read by what it does;  the relay files it with the writes.
+        reads.add("wf_release_notes_preview")
         unlisted = {
             verb
             for verb in verbs - reads
             if hook.is_routine("gr_" + verb)
             and "gr_" + verb not in hook.ROUTINE_TOOLS
             and not verb.endswith("_get")
-            # Stems that gr-actions-settings-v1.js completes with _get and _set.
-            and not verb.startswith("wf_actions_")
+            # A stem that gr-actions-settings-v1.js completes with _get and _set.
+            and not {verb + "_get", verb + "_set"} <= verbs
         }
         self.assertEqual(unlisted, set())
 
@@ -395,6 +439,18 @@ class InstallerTests(Base):
         self.assertEqual(groups[0], {**old, "hooks": [mine]})
         self.assertEqual([group["matcher"] for group in groups[1:]], ["mcp__.*"])
         self.assertEqual(groups[1]["hooks"][0]["command"], ours["command"])
+
+    def test_a_match_everything_spelling_counts_as_registered(self):
+        installer.install(self.home)
+        path = self.home / ".claude" / "settings.json"
+        for matcher in ("", "*"):
+            with self.subTest(matcher=matcher):
+                data = json.loads(path.read_text("utf-8"))
+                data["hooks"]["Stop"][0].update(matcher=matcher)
+                data["hooks"]["Stop"][0]["hooks"][0]["timeout"] = 60
+                path.write_text(json.dumps(data), encoding="utf-8")
+                installer.install(self.home)
+                self.assertEqual(json.loads(path.read_text("utf-8")), data)
 
     def test_bad_settings_stop_the_install_and_name_the_field(self):
         claude = self.home / ".claude"

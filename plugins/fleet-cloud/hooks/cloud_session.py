@@ -70,10 +70,14 @@ CLOSEOUT = {
 
 # The Fleet Tools calls `permit` approves, by family.  A tool that is not here still asks.
 _ROUTINE = {
-    "": "catalog guide identities letter_request operator_inbox_pending peer_actions_log whoami",
+    "": (
+        "catalog guide identities letter_request operator_inbox_pending peer_actions_log whoami "
+        "worker_diagnostics"
+    ),
     "zulip_": (
-        "channel_info channel_members channels dm_list dm_read dm_send get_message inbox mark_read "
-        "message_history post presence react read_topic reply search topics unreact user_groups users"
+        "channel_info channel_members channels custom_emoji dm_list dm_read dm_send drafts_list "
+        "get_message inbox mark_read message_history post presence react read_topic reply "
+        "resolve_topic scheduled_list search topics unreact unresolve_topic user_groups users"
     ),
     "recall_": "contribute correct search stats",
     "notes_": "create list log read status update",
@@ -83,8 +87,9 @@ _ROUTINE = {
         "share_to_team update_share upload_url whoami"
     ),
     "linear_": (
-        "claim comment create_comment create_issue create_issue_relation file link_attachment_url "
-        "list query save_comment save_issue schema show status update_comment update_issue whoami"
+        "claim comment create_comment create_issue create_issue_relation extract_images file "
+        "link_attachment_url list query save_comment save_issue schema search_documentation "
+        "search_templates show status update_comment update_issue whoami"
     ),
     "gr_": (
         "comment_pr edit_pr merge_pr open_pr reply_thread resolve_thread wf_automerge_disable "
@@ -100,7 +105,14 @@ ROUTINE_TOOLS = frozenset(
 # claude.ai names a connector's tools by the connector's id, which changes when it is replaced.
 CONNECTOR_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 # A wake of everyone still needs the owner's approval for that post (December 10, 2026).
-WAKE_EVERYONE = re.compile(r"@\*\*(?:all|everyone|channel|stream)\*\*")
+# The listener reads the plain and the starred form, in any case (scripts/simple_tools/router.py).
+# The server drops an @*group* mention from the text, which can leave a wildcard behind, so a
+# post that holds one asks too.
+WAKE_EVERYONE = re.compile(
+    r"@_?\*(?!\*)|(?<!\w)@_?(?:\*\*)?(?:all|everyone|channel|stream)\b", re.IGNORECASE
+)
+# The arguments that make a routine write a delete:  gr_wf_files_put and linear_update_issue.
+DELETE_ARGS = frozenset(("delete", "trashed"))
 
 
 def enabled(env) -> bool:
@@ -233,9 +245,34 @@ def prompt(state: dict, now: float) -> dict:
         state["letter_asked_at"] = now
         text += (
             "\u00a0 If the chat title has no letter, ask with letter_request (when that tool "
-            "exists) and keep the title `??: Words` until one is issued."
+            "exists), for a read-only task too, and keep the title `??: Words` until one "
+            "is issued."
         )
     return context("UserPromptSubmit", text)
+
+
+def arguments(value, key: str = ""):
+    """Every (name, value) pair inside a call's arguments, however deep."""
+    yield key, value
+    if isinstance(value, dict):
+        for name, inner in value.items():
+            yield from arguments(inner, name)
+    elif isinstance(value, list):
+        for inner in value:
+            yield from arguments(inner, key)
+
+
+def goes_further(tool: str, args) -> bool:
+    """True when an argument makes a routine call delete something or wake everyone."""
+    for key, value in arguments(args):
+        if key in DELETE_ARGS and value:
+            return True
+        if tool.startswith("zulip_"):
+            if key == "fleet" and value:
+                return True
+            if isinstance(value, str) and WAKE_EVERYONE.search(value):
+                return True
+    return False
 
 
 def permit(payload: dict) -> dict | None:
@@ -245,11 +282,8 @@ def permit(payload: dict) -> dict | None:
     fleet = "fleet" in server.lower() or CONNECTOR_ID.fullmatch(server)
     if not (name.startswith("mcp__") and fleet and is_routine(tool)):
         return None
-    if tool.startswith("zulip_"):
-        args = payload.get("tool_input")
-        wakes = args.get("fleet") if isinstance(args, dict) else None
-        if wakes or WAKE_EVERYONE.search(json.dumps(args)):
-            return None
+    if goes_further(tool, payload.get("tool_input")):
+        return None
     return {
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",

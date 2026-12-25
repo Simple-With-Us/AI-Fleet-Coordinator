@@ -99,13 +99,19 @@ def read_settings(path: Path) -> dict:
     return data
 
 
+def matcher_of(group: dict) -> str | None:
+    """The group's matcher;  Claude Code reads "" and "*" like no matcher at all."""
+    matcher = group.get("matcher")
+    return None if matcher in ("", "*") else matcher
+
+
 def is_registered(data: dict, event: str, command: str) -> bool:
     """Our command, under the matcher this version wants."""
     groups = data.get("hooks", {}).get(event, [])
     return any(
         hook.get("command") == command
         for group in groups
-        if group.get("matcher") == MATCHERS.get(event)
+        if matcher_of(group) == MATCHERS.get(event)
         for hook in group.get("hooks", [])
     )
 
