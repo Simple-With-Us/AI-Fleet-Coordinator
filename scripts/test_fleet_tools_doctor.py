@@ -5404,29 +5404,9 @@ class HoldUntilFixedTests(unittest.TestCase):
         told = json.loads(doctor.NOTICE_STATE.read_text())["told"]
         self.assertEqual(len(told), 2)
 
-    def test_a_list_the_sender_refuses_falls_back_to_fixed_words(self):
-        # The sender's scan also knows its own key, so it can refuse a list the doctor passed.
-        made = doctor.Report()
-        made.add(
-            "credential-renewal:plain", "WARN", "expires within 30 days and code cannot renew it"
-        )
-        made.notices.add("credential-renewal:plain")
-        answers = [doctor.NOTICE_REFUSED_EXIT, 0]
-
-        def runner(argv, **kwargs):
-            self.sent.append(argv[-1])
-            return subprocess.CompletedProcess(argv, answers.pop(0), "", "")
-
-        with mock.patch.object(doctor, "_looks_secret", lambda text: False):
-            self.assertTrue(doctor.post_notices(made, runner))
-        self.assertEqual(len(self.sent), 2)
-        self.assertNotIn("credential-renewal:plain", self.sent[1])
-        self.assertIn("1 new notice", self.sent[1])
-        self.assertEqual(
-            json.loads(doctor.NOTICE_STATE.read_text())["told"], ["credential-renewal:plain"]
-        )
-
-    def test_another_sender_failure_is_not_retried(self):
+    def test_a_refused_post_is_sent_once_and_left_untold(self):
+        # The sender's exit 3 covers every refusal (binding, preflight, API, scan), so the doctor
+        # never guesses the cause:  one send, and the notices wait for the next run.
         made = doctor.Report()
         made.add(
             "credential-renewal:plain", "WARN", "expires within 30 days and code cannot renew it"
@@ -5435,7 +5415,7 @@ class HoldUntilFixedTests(unittest.TestCase):
 
         def runner(argv, **kwargs):
             self.sent.append(argv[-1])
-            return subprocess.CompletedProcess(argv, 1, "", "")
+            return subprocess.CompletedProcess(argv, 3, "", "")
 
         with mock.patch.object(doctor, "_looks_secret", lambda text: False):
             self.assertFalse(doctor.post_notices(made, runner))
