@@ -5178,10 +5178,14 @@ CRASHED = 70  # EX_SOFTWARE:  outside the unit's SuccessExitStatus, so a crash i
 
 
 def post_crash(
-    exc: BaseException, runner: Callable | None = None, path: Path | None = None
+    exc: BaseException,
+    runner: Callable | None = None,
+    path: Path | None = None,
+    kind: str = "hourly run",
 ) -> None:
-    """Tell the owner once that the doctor itself crashed.  The class name only:  a message can
-    carry a response body.  The next run that completes with --post clears it."""
+    """Tell the owner once that the doctor itself crashed.  The class name and the run kind only:
+    a message can carry a response body.  The next run of that kind that completes with --post
+    clears it."""
     runner = runner or subprocess.run
     path = path or CRASH_STATE
     name = type(exc).__name__
@@ -5190,7 +5194,11 @@ def post_crash(
             return
     except (OSError, ValueError, AttributeError):
         pass
-    body = f"fleet-tools-doctor on {os.uname().nodename} crashed ({name}), so no check ran;  see its journal."
+    unit = "fleet-tools-doctor-listener" if kind == "listener run" else "fleet-tools-doctor"
+    body = (
+        f"fleet-tools-doctor ({kind}) on {os.uname().nodename} crashed ({name}), so its checks"
+        f" did not run;  see the {unit} journal."
+    )
     argv = [
         sys.executable,
         str(Path(__file__).with_name("service_zulip.py")),
@@ -5202,7 +5210,7 @@ def post_crash(
     try:
         result = runner(argv, capture_output=True, text=True, timeout=60, check=False)
         if result.returncode == 0:
-            write_report(path, {"crash": name})  # atomic, 0600 in a 0700 folder
+            write_report(path, {"crash": name, "kind": kind})  # atomic, 0600 in a 0700 folder
     except (OSError, ValueError, subprocess.SubprocessError):
         # The crash is already in the journal and the exit status (70);  a lost post is retried
         # by the next crash, because nothing was recorded as told.
@@ -5213,13 +5221,14 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     # Each run kind has its own crash record:  the listener run never reaches the full run's checks,
     # so it neither clears nor fills the full run's record.
-    record = LISTENER_CRASH_STATE if "--listener-only" in argv else CRASH_STATE
+    listener = "--listener-only" in argv
+    record = LISTENER_CRASH_STATE if listener else CRASH_STATE
     try:
         code = run(argv)[1]
     except Exception as exc:  # noqa: BLE001
         print(f"fleet-tools-doctor:  crashed ({type(exc).__name__})", file=sys.stderr)
         if "--post" in argv:
-            post_crash(exc, path=record)
+            post_crash(exc, path=record, kind="listener run" if listener else "hourly run")
         return CRASHED
     if "--post" in argv:
         record.unlink(missing_ok=True)
