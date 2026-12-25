@@ -8,10 +8,7 @@ const assertHinted = (tool) => {
   assert.equal(typeof tool.annotations?.readOnlyHint, 'boolean', tool.name);
   assert.equal(typeof tool.annotations?.destructiveHint, 'boolean', tool.name);
   assert.equal(typeof tool.annotations?.openWorldHint, 'boolean', tool.name);
-  // whatsapp_read sits in the read set for its OAuth scope, and it does change state:  what it
-  // returns is marked seen, and an acknowledgement erases the text a day later.
-  const reads = HOSTED_READ_TOOLS.has(tool.name) && tool.name !== 'whatsapp_read';
-  assert.equal(tool.annotations.readOnlyHint, reads, tool.name);
+  assert.equal(tool.annotations.readOnlyHint, HOSTED_READ_TOOLS.has(tool.name), tool.name);
   if (tool.annotations.readOnlyHint) assert.equal(tool.annotations.destructiveHint, false, tool.name);
 };
 

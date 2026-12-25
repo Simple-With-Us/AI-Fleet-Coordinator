@@ -14,8 +14,7 @@ export const WA_TOOLS = [{
     ack_through: { type: "string", pattern: "^[1-9][0-9]*$" },
     include_surfaced: { type: "boolean", default: false },
   }, additionalProperties: false },
-  // It marks what it returns as seen, and ack_through erases the acknowledged text a day later.
-  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false },
 }, {
   // AFC-545: the outbound leg.  There is no recipient argument, because the
   // binding is the only conversation a reply can reach.
