@@ -102,14 +102,20 @@ class SystemdUnitTemplates(unittest.TestCase):
     def test_runtime_units_fail_loudly_when_their_script_is_missing(self):
         # AssertPathExists in [Unit]:  a moved or missing script fails the unit, so
         # `systemctl --failed` (housekeep, server status) sees it;  a Condition would skip silently.
-        runtime = "/home/jay/.local/share/fleet-cli/repo/scripts/"
+        # The asserted path is the script the unit's own ExecStart runs.
         for name, script in (
-            (DOCTOR_UNIT, "fleet-tools-doctor.py"),
-            ("fleet-tools-doctor-listener.service", "fleet-tools-doctor.py"),
-            ("credential-renewal.service", "operator/linear_tokens/credential_renewal.py"),
+            (DOCTOR_UNIT, "/scripts/fleet-tools-doctor.py"),
+            ("fleet-tools-doctor-listener.service", "/scripts/fleet-tools-doctor.py"),
+            ("credential-renewal.service", "/scripts/operator/linear_tokens/credential_renewal.py"),
         ):
             sections = parse_unit(os.path.join(UNIT_DIR, name))
-            self.assertEqual(values(sections, "Unit", "AssertPathExists"), [runtime + script], name)
+            started = [
+                word
+                for word in values(sections, "Service", "ExecStart")[0].split()
+                if word.endswith(script)
+            ]
+            self.assertEqual(len(started), 1, name)
+            self.assertEqual(values(sections, "Unit", "AssertPathExists"), started, name)
             self.assertEqual(values(sections, "Unit", "ConditionPathExists"), [], name)
 
     def test_system_unit_with_a_named_account_never_uses_percent_h(self):
