@@ -282,6 +282,28 @@ variables the runtime names, which the vendor's token defect (next section) then
 limits the server;  or (c) keep the ZC chats that must be wakeable on the server.  Until
 then an unaddressed wake must not be picked for a Mac chat (AFC-1071).
 
+Measured again on Dec 24, 2026 (AFC-1088):  the data folder alone let a headless prompt
+run.  A routed `--resume` through it is the proof still to come.  On the Mac, the
+launcher the route runs answered a headless prompt (`--cwd <a scratch folder> -p`) with the
+model's own reply and exit 0 when `ZCODE_DATA_BASE_DIR` named the app's data folder, both from
+the ssh session (Background) and from a job in the login session (Aqua).  Without it the same
+call from the ssh session ended on `Select a model before sending a message`.  So the
+Background session did not stop that prompt once the child read the live store, and ZCode
+needs no login-session helper.  The module carries the folder as the ZC-only host fact
+`zcode_data_dir` in the Mac's wake settings file, beside `tasks_index`, and gives it to the
+child as `ZCODE_DATA_BASE_DIR`;  with the fact empty nothing changes.  When the fact names a
+folder whose `.zcode` is not there (a data disk not mounted yet), the delivery answers `failed`
+with `zcode-data-dir-missing`, a host code that never ran, before any store is read or any child
+is started, and it never falls back to the stale copy under the home folder.  The session store
+the binding is read from (`~/.zcode/cli`) stays under the home folder, because the CLI keeps it
+under `ZCODE_STORAGE_DIR`, not under the data folder.
+
+The shared Mac wake helper (`scripts/simple_tools/wake_login_helper.py`, LaunchAgent
+`com.jay.wake-helper`) runs deliveries in the login session for the platforms whose table entry
+needs it (`wake_service.Builder.login_session`).  Only Claude Code's does, because its login is
+in the login Keychain, which the ssh session cannot read;  ZCode and MiniMax keep running
+over the ssh route as before.
+
 The receipt for such a refusal says the wake never ran, and only beside a store that was read
 and holds no such prompt: `cli-no-model-selected` is one of the module's `NEVER_RAN` codes
 (`STARTUP_LINES`), and the adapter types it only when that store answered (`_store_answers`).

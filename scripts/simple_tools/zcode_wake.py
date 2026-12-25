@@ -100,6 +100,8 @@ SESSION_RE = re.compile(r"^sess_[A-Za-z0-9._-]{1,123}$")
 LETTER_RE = re.compile(r"^[A-Z]{1,2}$")
 BAD_REQUEST = "bad-request"
 SECRET_FIELD = "secret-field"
+# AFC-1088:  the configured data folder is not there (a data disk not mounted yet).  Nothing ran.
+DATA_DIR_MISSING = "zcode-data-dir-missing"
 TARGET_FIELDS = frozenset({"session_id", "letter", "host", "generation", "title", "thread_link"})
 #: The fields a wake request carries:  the router's own Wake, and nothing else.
 WAKE_FIELDS = frozenset(WR.Wake.__dataclass_fields__)
@@ -178,6 +180,11 @@ DEFAULTS: Mapping[str, Any] = {
     # ZC_WAKE_TASKS_INDEX override cannot reach it.  Empty keeps the existing order:  the
     # env override, then the default under HOME.
     "tasks_index": "",
+    # AFC-1088:  the folder that holds the app's live `.zcode` data (its credential store and
+    # provider registry), given to the child as ZCODE_DATA_BASE_DIR.  Without it a headless
+    # child reads the copy under HOME, finds no account provider and refuses with
+    # `cli-no-model-selected` (measured on the Mac, Dec 24, 2026).  Empty keeps HOME.
+    "zcode_data_dir": "",
 }
 
 NEVER_RAN: frozenset[str] = frozenset(
@@ -194,6 +201,7 @@ NEVER_RAN: frozenset[str] = frozenset(
         "session-cwd-gone",
         "workspace-mismatch",
         "zcode-not-found",
+        DATA_DIR_MISSING,
         "invalid-workspace",
         SECRET_FIELD,
         "unknown-host",
@@ -224,6 +232,7 @@ NEVER_RAN: frozenset[str] = frozenset(
 HOST_CODES: frozenset[str] = frozenset(
     {
         "zcode-not-found",
+        DATA_DIR_MISSING,
         "request-too-large",
         "request-too-complex",
         "secret-field",
@@ -474,6 +483,100 @@ def _tasks_row(
     if not row:
         return "missing", None
     return "ok", {"task_id": row[0], "task_status": row[1]}
+
+
+def _pid_is_live_zcode(pid: int) -> bool:
+    """True when `pid` is a live (non-zombie) ZCode process on this host."""
+    if type(pid) is not int or pid <= 0 or pid == os.getpid():
+        return False
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    proc_root = Path("/proc")
+    if not proc_root.is_dir():
+        # No procfs on this host at all (macOS):  `os.kill(pid, 0)` above
+        # already proved the PID is live, and there is no /proc entry whose
+        # absence could prove it gone, so keep the presence row's PID active.
+        # The busy-turn guard must not go inert on the Mac last mile.
+        return True
+    proc = proc_root / str(pid)
+    if not proc.is_dir():
+        # Procfs exists but this PID has no entry:  the process is gone.
+        return False
+    try:
+        stat_text = (proc / "stat").read_text(encoding="utf-8", errors="replace")
+        rparen = stat_text.rfind(")")
+        if rparen != -1 and stat_text[rparen + 2 : rparen + 3] in ("Z", "X", "x"):
+            return False
+    except OSError:
+        return False
+    try:
+        cmdline = (proc / "cmdline").read_bytes().replace(b"\x00", b" ").decode("utf-8", "replace")
+    except OSError:
+        return False
+    low = cmdline.lower()
+    return "zcode" in low or "server-cli" in low
+
+
+def _presence_active(env: Mapping[str, str], session_id: str) -> bool:
+    """True when ZCode 4.2.1's `session_runtime_presence` records a live process for `session_id`."""
+    db = cli_db_path(env)
+    if not db.is_file():
+        return False
+    try:
+        conn = sqlite3.connect(
+            "file:" + urllib.parse.quote(str(db)) + "?mode=ro", uri=True, timeout=2.0
+        )
+    except (OSError, sqlite3.Error):
+        return False
+    try:
+        rows = conn.execute(
+            "SELECT process_id FROM session_runtime_presence WHERE session_id = ?",
+            (session_id,),
+        ).fetchall()
+    except sqlite3.Error:
+        return False
+    finally:
+        conn.close()
+    return any(_pid_is_live_zcode(r[0]) for r in rows if r and type(r[0]) is int)
+
+
+def _resume_process_active(session_id: str) -> bool:
+    """True when another live `server-cli.js --resume <session_id>` process is running."""
+    proc_root = Path("/proc")
+    if not proc_root.is_dir():
+        return False
+    me = os.getpid()
+    try:
+        entries = list(proc_root.iterdir())
+    except OSError:
+        return False
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        pid = int(entry.name)
+        if pid == me:
+            continue
+        try:
+            stat_text = (entry / "stat").read_text(encoding="utf-8", errors="replace")
+            rparen = stat_text.rfind(")")
+            if rparen != -1 and stat_text[rparen + 2 : rparen + 3] in ("Z", "X", "x"):
+                continue
+            parts = (entry / "cmdline").read_bytes().decode("utf-8", "replace").split("\x00")
+        except OSError:
+            continue
+        if not any("server-cli" in part for part in parts):
+            continue
+        for i, part in enumerate(parts[:-1]):
+            if part == "--resume" and parts[i + 1] == session_id:
+                return True
+    return False
+
+
+def _session_process_active(env: Mapping[str, str], session_id: str) -> bool:
+    """ZCode 4.2.1 keeps `task_status = 'completed'` while a turn runs; check live presence/process."""
+    return _presence_active(env, session_id) or _resume_process_active(session_id)
 
 
 def _session_binding(env: Mapping[str, str], session_id: str) -> tuple[str, dict[str, Any] | None]:
@@ -811,6 +914,12 @@ def _deliver_prompt(
         # Hold and retry:  the deployment has not named a workspace, and delivering into an
         # unknown directory is the wrong-chat delivery this platform exists to refuse.
         return WR.Delivery("busy", "resume", code="missing-workspace")
+    data_dir = str(config.get("zcode_data_dir") or "").strip()
+    if data_dir and not os.path.isdir(os.path.join(data_dir, ".zcode")):
+        # The app's data folder is on a disk that is not there yet:  the tasks index and the
+        # credential store are both in it, so nothing is looked up or started, and a retry may
+        # find it mounted.  Never the stale copy under HOME, which cannot run a turn.
+        return WR.Delivery("failed", "resume", code=DATA_DIR_MISSING)
 
     folder = state_dir(env) / "locks"
     _private_dir(folder)
@@ -858,7 +967,9 @@ def _deliver_prompt(
                 return WR.Delivery("failed", "resume", code="store-tasks-index")
             if status == "missing":
                 return WR.Delivery("refused", "resume", code="session-not-found")
-            if (row.get("task_status") or "") == "running":
+            if (row.get("task_status") or "") == "running" or _session_process_active(
+                env, session_id
+            ):
                 return WR.Delivery("busy", "resume", code="session-busy")
             # The binding comes from the session's own store row:  the exact session id and
             # the directory that session reports, compared with the requested session and the
@@ -896,6 +1007,8 @@ def _deliver_prompt(
             child_env = _child_env(env)
             if config.get("zcode_bin"):
                 child_env["ZCODE_BIN"] = str(config["zcode_bin"])
+            if data_dir:
+                child_env["ZCODE_DATA_BASE_DIR"] = data_dir
             binary = _find_zcode_binary(child_env)
             if not binary:
                 return WR.Delivery("failed", "resume", code="zcode-not-found")

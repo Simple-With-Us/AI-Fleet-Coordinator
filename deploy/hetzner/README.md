@@ -15,6 +15,8 @@ Secret values stay in Infisical.  This tree references service-token env file p
 | `fleet-housekeep.timer` | `scripts/host/fleet-housekeep.timer` | `/etc/systemd/system/fleet-housekeep.timer` |
 | `fleet-tools-doctor.service` | `scripts/systemd/fleet-tools-doctor.service` | `/etc/systemd/system/fleet-tools-doctor.service` |
 | `fleet-tools-doctor.timer` | `scripts/systemd/fleet-tools-doctor.timer` | `/etc/systemd/system/fleet-tools-doctor.timer` |
+| `credential-renewal.service` | `scripts/systemd/credential-renewal.service` | `/etc/systemd/system/credential-renewal.service` |
+| `credential-renewal.timer` | `scripts/systemd/credential-renewal.timer` | `/etc/systemd/system/credential-renewal.timer` |
 | `fleet-cli-git-update.service` | `scripts/systemd/fleet-cli-git-update.service` | `/etc/systemd/system/fleet-cli-git-update.service` |
 | `fleet-cli-git-update.timer` | `scripts/systemd/fleet-cli-git-update.timer` | `/etc/systemd/system/fleet-cli-git-update.timer` |
 | `cf-usage-watchdog.service` | `scripts/systemd/cf-usage-watchdog.service` | `/etc/systemd/system/cf-usage-watchdog.service` |

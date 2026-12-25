@@ -998,7 +998,7 @@ class Wiring(Settings):
         self.assertEqual(served.seats.not_installed, {"CODEX", "MC", "ZC"})
         self.assertEqual(
             (served.seats.down, sorted(served.seats.routers)),
-            ({}, ["AG", CW.SEAT, "GROK", "MM", "OPENCODE"]),
+            ({}, ["AG", CW.SEAT, "CURSOR", "GROK", "MM", "OPENCODE"]),
         )
         status, health = served.seats.health()
         self.assertEqual(status, 200)
@@ -1069,7 +1069,7 @@ class Wiring(Settings):
                 with mock.patch.object(CW, "state_dir", return_value=self.state):
                     served = SVC.build({"HOME": str(self.home)}, importer=importer)
                 self.assertEqual(served.seats.down, {"MC": reason})
-                self.assertEqual(sorted(served.seats.routers), ["AG", CW.SEAT, "GROK", "MM", "OPENCODE"])
+                self.assertEqual(sorted(served.seats.routers), ["AG", CW.SEAT, "CURSOR", "GROK", "MM", "OPENCODE"])
                 status, health = served.seats.health()
                 self.assertEqual(status, 503, "a module that is there and broken is a fault")
                 self.assertEqual(
@@ -1082,7 +1082,7 @@ class Wiring(Settings):
                 wake = WR.Wake(wake_id="w-%s" % reason, seat=CW.SEAT)
                 self.assertEqual(claude.accept(wake)[0], 202)
                 self.assertEqual(
-                    [m.seat for m in served.settings.members], ["AG", CW.SEAT, "GROK", "MM", "OPENCODE"]
+                    [m.seat for m in served.settings.members], ["AG", CW.SEAT, "CURSOR", "GROK", "MM", "OPENCODE"]
                 )
 
     def test_a_non_prod_environment_stops_the_service(self) -> None:
@@ -1473,6 +1473,13 @@ class OneService(Settings):
                 "AG": ("antigravity", "simple_tools.antigravity_wake", "router_platform", "deliver_request", uuid),
                 "CLAUDE": ("claude", "simple_tools.claude_wake", "make_platform", "_deliver_claude", uuid),
                 "CODEX": ("codex", "simple_tools.codex_wake", "router_platform", "deliver_request", uuid),
+                "CURSOR": (
+                    "cursor",
+                    "simple_tools.cursor_wake",
+                    "router_platform",
+                    "deliver_request",
+                    r"^bc-[A-Za-z0-9-]{1,120}$",
+                ),
                 "MC": ("muse", "simple_tools.muse_wake", "router_platform", "deliver_request", uuid),
                 "ZC": ("zcode", "simple_tools.zcode_wake", "router_platform", "deliver_request",
                        r"^sess_[A-Za-z0-9._-]{1,123}$"),

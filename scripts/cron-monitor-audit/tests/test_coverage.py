@@ -7,11 +7,12 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from cron_monitor_audit import coverage
-from cron_monitor_audit.errors import AuditError
+from cron_monitor_audit.errors import AuditError, SentryRejected
 
 INFRA, OTHER = "100", "200"
 ALERTS, LOG, NATIVE = (
@@ -150,6 +151,18 @@ class FakeOpener:
         raise AssertionError(request.full_url)
 
 
+class RefusingOpener:
+    """Answers every request with one HTTP status, or with no network at all."""
+
+    def __init__(self, code):
+        self.code = code
+
+    def open(self, request, timeout=None):
+        if self.code is None:
+            raise URLError("no route")
+        raise HTTPError(request.full_url, self.code, "refused", {}, None)
+
+
 class ReadTests(unittest.TestCase):
     def test_read_asks_only_with_get_and_reads_the_listener_mute(self):
         opener = FakeOpener(
@@ -185,6 +198,17 @@ class ReadTests(unittest.TestCase):
             opener = FakeOpener({"/detectors/": detectors, "/workflows/": rules})
             with self.assertRaisesRegex(AuditError, field):
                 coverage.read("synthetic-read-token", opener=opener)
+
+    def test_a_refused_token_is_told_apart_from_a_read_that_did_not_finish(self):
+        for code, refused in ((401, True), (403, True), (429, False), (503, False)):
+            with self.assertRaises(AuditError) as caught:
+                coverage.read("synthetic-read-token", opener=RefusingOpener(code))
+            self.assertEqual(isinstance(caught.exception, SentryRejected), refused, code)
+            if refused:
+                self.assertEqual(caught.exception.status, code)
+        with self.assertRaises(AuditError) as caught:
+            coverage.read("synthetic-read-token", opener=RefusingOpener(None))
+        self.assertNotIsInstance(caught.exception, SentryRejected)
 
     def test_no_token_and_an_answer_of_another_shape_are_refused(self):
         for bad in ("", None, "two words"):
