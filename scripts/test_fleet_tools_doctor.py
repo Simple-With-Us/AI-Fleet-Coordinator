@@ -4263,6 +4263,63 @@ class SentryAlertRowTests(unittest.TestCase):
         said = self.row(error=doctor.SentryReadUnavailable("the store is unavailable (no-token)"))
         self.assertIn("no-token", said["reason"])
 
+    def test_a_refused_token_fails_so_it_is_posted(self):
+        for status in (401, 403):
+            row = self.row(error=doctor.SentryTokenRejected(status))
+            self.assertEqual((row["status"], row["state"]), ("FAIL", "missing"))
+            self.assertIn(
+                f"Sentry refused SENTRY_MONITOR_READ_TOKEN (HTTP {status})", row["reason"]
+            )
+
+    def test_the_read_turns_only_a_refusal_into_a_refused_token(self):
+        sys.path.insert(0, str(HERE / "cron-monitor-audit"))
+        self.addCleanup(sys.path.remove, str(HERE / "cron-monitor-audit"))
+        from cron_monitor_audit import coverage
+        from cron_monitor_audit.errors import AuditError, SentryForbidden, SentryRejected
+
+        client = mock.Mock(ENV_READ_PATHS="PATHS")
+        client.token_from_store.return_value = ("synthetic-service-token", "ok")
+        client.fetch_project.return_value = {doctor.SENTRY_READ_NAME: "synthetic-read-token"}
+        for raised, expected in (
+            (SentryRejected("refused"), doctor.SentryTokenRejected),
+            (SentryForbidden("refused"), doctor.SentryTokenRejected),
+            (AuditError("Sentry monitor list timed out"), AuditError),
+        ):
+            with (
+                mock.patch.object(doctor, "shared_client", return_value=client),
+                mock.patch.object(coverage, "read", side_effect=raised),
+                self.assertRaises(expected),
+            ):
+                doctor.sentry_monitor_coverage({})
+
+    def test_a_refused_token_is_posted_once_across_an_unread_run(self):
+        sent = []
+
+        def runner(argv, **kwargs):
+            sent.append((next(word for word in argv if word in ("post", "edit")), argv[-1]))
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 4101}), "")
+
+        def report(error=None):
+            made = doctor.Report()
+
+            def read(env):
+                if error:
+                    raise error
+                return self.found()
+
+            doctor.check_sentry_alerts(made, "server", {}, read=read)
+            return made
+
+        refused = doctor.SentryTokenRejected(401)
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(doctor, "STATE", Path(folder) / "state.json"),
+        ):
+            for run in (refused, refused, ValueError("no network"), refused, None):
+                doctor.post_changes(report(run), runner)
+        self.assertEqual([verb for verb, _ in sent], ["post", "edit", "edit", "post"])
+        self.assertIn("every check passes again", sent[-1][1])
+
     def test_only_a_server_run_with_network_asks(self):
         self.assertIsNone(self.row(self.found(), host="mac"))
         self.assertIsNone(self.row(self.found(), network=False))

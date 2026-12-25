@@ -13,7 +13,12 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from cron_monitor_audit.errors import AuditError, SentryForbidden, load_bounded_json
+from cron_monitor_audit.errors import (
+    AuditError,
+    SentryForbidden,
+    SentryRejected,
+    load_bounded_json,
+)
 
 DEFAULT_BASE = "https://us.sentry.io"
 _MAX_PAGES = 20
@@ -198,6 +203,8 @@ def _get_json(opener, url: str, token: str, timeout: float = 30) -> tuple[object
     except AuditError:
         raise
     except HTTPError as exc:
+        if exc.code == 401:
+            raise SentryRejected("Sentry monitor list returned HTTP 401") from None
         if exc.code == 403:
             raise SentryForbidden(
                 "Sentry monitor list returned HTTP 403. "

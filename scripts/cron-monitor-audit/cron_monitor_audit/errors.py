@@ -11,8 +11,16 @@ class AuditError(Exception):
     """
 
 
-class SentryForbidden(AuditError):
+class SentryRejected(AuditError):
+    """Sentry refused the token itself (HTTP 401 or 403), so no retry will help."""
+
+    status = 401
+
+
+class SentryForbidden(SentryRejected):
     """The Sentry token cannot list cron monitors."""
+
+    status = 403
 
 
 def load_bounded_json(body: bytes, label: str) -> object:
