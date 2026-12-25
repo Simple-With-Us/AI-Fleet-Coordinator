@@ -15,7 +15,8 @@ Environment=MUSTER_STORED_LIST=/var/lib/muster-pub/trust-list.json
 Environment=MUSTER_PUB_SIGNING_KEY_PEM=/var/lib/muster-pub/publisher.pem
 # Runtime bearer token synced into tmpfs from Infisical via scoped service token.
 EnvironmentFile=/run/muster/muster-pub.env
-ExecStart=/usr/bin/python3 -I -m muster_agent.muster_pub_cli --once
+ExecStart=/usr/bin/python3 -I -B -m muster_agent.muster_pub_cli --once --read-bridge
+TimeoutStartSec=90
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

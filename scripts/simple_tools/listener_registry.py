@@ -533,7 +533,32 @@ class RegistryService:
             int(generation) if generation not in (None, "") else None,
         )
         if found is None:
-            return 200, {"label": str(payload.get("letter") or ""), "found": False}
+            missed: dict[str, Any] = {"label": str(payload.get("letter") or ""), "found": False}
+            # AFC-1097:  no live chat holds the letter, but the stale sweep may have closed the
+            # one that did for idleness.  That chat rides beside the miss, under its own key, so
+            # every reader that knows only `found` reads exactly the miss it read before, and
+            # only the router's letter step and `holds` look at it.  Another seat's chat is never
+            # shown to a seat principal, and is left out rather than refused, so the miss stays
+            # the answer it always was.  The lookup is extra:  when it fails (a lock, an I/O
+            # error), the answer is still that miss, never an outage, and it says the dormant
+            # chat was not read, so a wake naming a swept chat is tried again and not released.
+            try:
+                dormant = OR.resolve_dormant_label(
+                    self.db_path,
+                    str(payload.get("platform") or ""),
+                    str(payload.get("letter") or ""),
+                    int(generation) if generation not in (None, "") else None,
+                )
+            except OR.RegistryUnavailable:
+                dormant = None
+                missed[OR.DORMANT_UNREAD_KEY] = True
+            except ValueError:
+                dormant = None
+            if dormant is not None and (
+                principal == OPERATOR or str(dormant.get("seat") or "").strip().upper() == principal
+            ):
+                missed[OR.DORMANT_KEY] = dormant
+            return 200, missed
         if found.get("ambiguous") is True:
             return 200, {
                 "label": str(payload.get("letter") or ""),
@@ -678,7 +703,11 @@ class RegistryService:
             return _error(403, "issuer_refused", "only a seat asks; the Operator registers")
         identity = _identity(payload)
         if identity["verified_host"] != REQUEST_LOCATION:
-            return _error(400, "request_cloud_only", f"a seat may ask only for a session at {REQUEST_LOCATION}")
+            return _error(
+                400,
+                "request_cloud_only",
+                f"a seat may ask only for a session at {REQUEST_LOCATION}",
+            )
         # A seat asks only for a platform the fleet's table files under it (AFC-772).  A host's register still
         # issues while the table cannot be read, and for a platform the table does not name.  A seat's own ask
         # does not, so no request opens a platform namespace of its own.
@@ -687,34 +716,56 @@ class RegistryService:
         except I.SeatRegistryError:
             return _error(503, "unavailable", "the platform's seats cannot be read")
         if owners is None:
-            return _error(400, "platform_unknown", "a seat may ask only for a platform fleet-apps.json names")
+            return _error(
+                400, "platform_unknown", "a seat may ask only for a platform fleet-apps.json names"
+            )
         if identity["platform"] not in REQUEST_PLATFORMS:
-            return _error(400, "request_platform_not_allowed", "a seat may ask only for a platform approved for cloud letters")
+            return _error(
+                400,
+                "request_platform_not_allowed",
+                "a seat may ask only for a platform approved for cloud letters",
+            )
         if not owners.allows(principal):
-            return 400, OR.SeatPlatformMismatch(identity["platform"], principal, owners.expected).answer()
+            return 400, OR.SeatPlatformMismatch(
+                identity["platform"], principal, owners.expected
+            ).answer()
         # Title words, or nothing:  a present title that is not a string is refused before it is folded, so
         # a list or an object never reaches the registry as words.
         raw_title = payload.get("title")
         if raw_title is not None and not isinstance(raw_title, str):
-            return _error(400, "invalid_title", "title, when a request carries one, must be a string")
+            return _error(
+                400, "invalid_title", "title, when a request carries one, must be a string"
+            )
         title = " ".join(raw_title.split())[:REQUEST_TITLE_LIMIT].strip() if raw_title else ""
         fields = {
             "platform": identity["platform"],
             "verified_host": REQUEST_LOCATION,
             "profile_scope": REQUEST_SCOPE,
             # One cloud session has two spellings of its id;  the registry keeps one, so it keeps one row.
-            "native_session_id": OR.cloud_session_id(identity["platform"], identity["native_session_id"]),
+            "native_session_id": OR.cloud_session_id(
+                identity["platform"], identity["native_session_id"]
+            ),
         }
         # A session lettered on the Mac or the server keeps that letter:  a request never moves it to cloud.
         # Both spellings of its id are read, since a host's hook files the one the platform handed it.  Only a
         # live letter counts, as the registry reads it;  register answers a missing store with its own 503.
         live: list[dict[str, Any]] = []
-        for spelling in OR.cloud_session_spellings(identity["platform"], identity["native_session_id"]):
+        for spelling in OR.cloud_session_spellings(
+            identity["platform"], identity["native_session_id"]
+        ):
             try:
-                live.extend(OR.registrations_for_native_id(self.db_path, identity["platform"], spelling))
+                live.extend(
+                    OR.registrations_for_native_id(self.db_path, identity["platform"], spelling)
+                )
             except OR.RegistryUnavailable:
                 pass
-        other_hosts = sorted({str(row["verified_host"]) for row in live if row.get("verified_host") != REQUEST_LOCATION})
+        other_hosts = sorted(
+            {
+                str(row["verified_host"])
+                for row in live
+                if row.get("verified_host") != REQUEST_LOCATION
+            }
+        )
         if other_hosts:
             return _error(
                 409,
@@ -763,7 +814,12 @@ class RegistryService:
         # "PP.2.C: Words".  `title_display` stays the registry's older "PP: Words" for the callers that read it.
         shown = str(out.get("title_display") or "")
         out["identity"] = OR.identity_prefix(out["label"], out.get("generation"), REQUEST_LOCATION)
-        out["title"] = OR.identity_title(out["label"], out.get("generation"), REQUEST_LOCATION, re.sub(r"^[A-Z]{2}: ", "", shown, count=1))
+        out["title"] = OR.identity_title(
+            out["label"],
+            out.get("generation"),
+            REQUEST_LOCATION,
+            re.sub(r"^[A-Z]{2}: ", "", shown, count=1),
+        )
         return 200, out
 
     def _op_bind_pr(self, principal: str, payload: Mapping[str, Any]) -> Answer:
@@ -1559,7 +1615,7 @@ class Sweeper:
                                 conn,
                                 row["record_id"],
                                 actor="registry",
-                                source="stale_sweep",
+                                source=OR.STALE_SWEEP_SOURCE,
                                 reason="stale and replaced by a newer session",
                                 now=now,
                             )

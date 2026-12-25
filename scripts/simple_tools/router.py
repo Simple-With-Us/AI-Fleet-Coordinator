@@ -157,6 +157,14 @@ _COMPACT_INTRO_RE = re.compile(
     r"(?P<thread>\s*:\s*[A-Za-z0-9]+(?:[.-]\d+[.-][MSCA]))?"
     r"(?:\s+[📁📂]|\s*(?=\u2192|->))(?P<after>[^\]]*)\]"
 )
+# A header that names one chat and lists no usable folder (`[CLAUDE: XY.3.S]`, or a folder list the compact
+# intro refuses, such as an empty one).  A Zulip header needs no folder
+# list, so this names its chat as surely as a compact intro does.  The full token is required.
+_LETTER_ONLY_HEADER_RE = re.compile(
+    r"^(?P<marker>(?:👀|:eyes:)\s*)?"
+    r"\[(?P<seat>[A-Z0-9][A-Z0-9_-]*)"
+    r"(?P<thread>\s*:\s*[A-Z]{2}[.-]\d+[.-][MSCA])(?:[^\S\r\n]*[📁📂][^\]\r\n]*)?[^\S\r\n]*\]"
+)
 _FOLDER_TOKEN_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 _SESSION_TAG_ENDS = ("]", "\u2192", "->", " ", ":", "\t", "\u200a")
 
@@ -185,6 +193,7 @@ def plain_at_seat(visible: str, seat: str) -> bool:
 
 
 _THREAD_LETTER_RE = re.compile(r"\s*:\s*([A-Za-z0-9]+)")
+_THREAD_GEN_RE = re.compile(r"\s*:\s*[A-Za-z0-9]+[.-]([1-9][0-9]*)(?:[.-][A-Za-z])?(?![A-Za-z0-9])")
 MAX_LETTER_LENGTH = 8
 _LEGACY_ARROW_RE = re.compile(r"(?:\u2192|->)([^\]]*)\]")
 #: Seats that never get a reply wake:  the deterministic service seats (the Operator).  A service seat is
@@ -263,6 +272,32 @@ def header_letter(thread: str) -> str:
     return letter if len(letter) <= MAX_LETTER_LENGTH else ""
 
 
+def leading_chat_header(content: str) -> dict[str, Any] | None:
+    """`marker`, `seat` and `thread` of the header `content` opens with when it can name a chat:  a
+    compact intro, or a header naming a full letter token.  Only the reads that ask which chat wrote a post use this;
+    `parse_leading_compact_intro` keeps its own meaning, because the CLI rebuilds an intro from it."""
+    intro = parse_leading_compact_intro(content)
+    if intro:
+        return intro
+    match = _LETTER_ONLY_HEADER_RE.match(str(content or "").lstrip())
+    if not match:
+        return None
+    return {
+        "marker": match.group("marker") or "",
+        "seat": match.group("seat"),
+        "thread": match.group("thread"),
+    }
+
+
+def header_generation(thread: str) -> int | None:
+    """The positive generation of a compact intro's `thread` group (`: AA.5.S` or `: AA-5-S` gives `5`),
+    or None when it has none or its letter is not a valid session letter."""
+    if not header_letter(thread):
+        return None
+    match = _THREAD_GEN_RE.match(thread or "")
+    return int(match.group(1)) if match else None
+
+
 def header_peers(content: str) -> list[str]:
     """The seats a post's leading tag addresses with `→`:  the compact intro's list, else a legacy tag's
     (`[CLAUDE·aa→CODEX]`).  Empty when the post opens with no tag or the tag names nobody."""
@@ -338,9 +373,12 @@ def topic_post(
     content = str(message.get("content") or "")
     names = names or {}
     letter = ""
-    intro = parse_leading_compact_intro(content)
+    generation: int | None = None
+    intro = leading_chat_header(content)
     if intro and seat and canonical_seat(intro["seat"]) == seat:
         letter = header_letter(intro["thread"])
+        if letter:
+            generation = header_generation(intro["thread"])
     tagged = {names.get(p.casefold()) or canonical_seat(p) for p in header_peers(content)}
     for name in mentioned_names(outside_code(content)):
         if names.get(name.casefold()):
@@ -352,6 +390,7 @@ def topic_post(
         seat,
         letter,
         frozenset(t for t in tagged if t),
+        generation,
     )
 
 
@@ -994,8 +1033,8 @@ def own_cross_chat_tag(
     reads:
 
     - the sender:  `split_excerpt`'s header, through `header_sender_letter`, is this seat's and names
-      a pair, and the compact intro the fleet posts with agrees (`[CLAUDE: XY.1.S`, no wake-quiet
-      marker);
+      a pair, and the header the fleet posts with agrees (`leading_chat_header`:  `[CLAUDE: XY.1.S`
+      with or without a folder list, no wake-quiet marker);
     - the address:  `letter_address_of`, the router's address read, with the mention name the
       router reads it with (`WR.MENTION_NAMES`, its platform's `Platform.mention`, which is not
       always the bot's Zulip full name;  the same function also reads a real mention of the full
@@ -1014,7 +1053,7 @@ def own_cross_chat_tag(
     sender = WR.header_sender_letter(sender_part, me.seat)
     if not sender:
         return None
-    intro = parse_leading_compact_intro(text)
+    intro = leading_chat_header(text)
     if intro is None or intro["seat"] != me.seat or intro["marker"]:
         return None
     thread = _PAIR_THREAD_RE.fullmatch(intro["thread"])
@@ -1102,6 +1141,7 @@ class Decision:
         # be read back.
         self.linked_by: str | None = None
         self.reply_target_letter: str | None = None
+        self.reply_target_generation: int | None = None
 
     def describe(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -1115,6 +1155,8 @@ class Decision:
         if self.linked_by:
             out["linked_by"] = self.linked_by
             out["reply_target_letter"] = self.reply_target_letter or ""
+            if self.reply_target_generation is not None:
+                out["reply_target_generation"] = self.reply_target_generation
         return out
 
 
@@ -1188,6 +1230,7 @@ def route(
     if c.reply_to_chat is not None:
         d.linked_by = "reply"
         d.reply_target_letter = c.reply_to_chat.letter
+        d.reply_target_generation = c.reply_to_chat.generation
     if not c.dm and c.key in ctx.muted and not (c.direct or c.plain_at or c.bracket_recipient):
         d.drop_reason = "muted"
         return c, d
@@ -1352,15 +1395,18 @@ class TopicPost(NamedTuple):
     seat: str
     letter: str
     tagged: frozenset[str]
+    generation: int | None = None
 
 
 class ReplyTarget(NamedTuple):
     """The chat an untagged post is answering:  seat S, the header `letter` of S's post it answers ("" when
-    that post carried none) and that post's message id (for the wake record)."""
+    that post carried none), that post's message id (for the wake record), and its positive generation
+    when the header carried one."""
 
     seat: str
     letter: str
     message_id: int
+    generation: int | None = None
 
 
 class TopicLedger:
@@ -1443,7 +1489,7 @@ class TopicLedger:
                 if sender_seat in post.tagged:
                     pick = post
                     break
-        return ReplyTarget(seat, pick.letter, pick.message_id)
+        return ReplyTarget(seat, pick.letter, pick.message_id, pick.generation)
 
     def rename(self, old_key: str, new_key: str) -> None:
         """A topic was renamed or moved:  its kept posts follow it.  Posts already under the new key are

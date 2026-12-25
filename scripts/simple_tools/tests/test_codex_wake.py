@@ -149,7 +149,8 @@ class CodexWakeTests(unittest.TestCase):
             self.metadata_calls.append((env, sid))
             return self.meta
 
-        def registry(env, letter):
+        def registry(env, letter, generation=None):
+            _ = generation
             self.registry_calls.append((env, letter))
             self.transport.events.append("registry")
             return self.registry_result
@@ -431,6 +432,31 @@ class CodexWakeTests(unittest.TestCase):
         self.assertEqual(self.transport.queue_add_calls, 0)
         self.assertEqual(self.registry_calls[0][1], "BC")
 
+    def test_a_lookup_that_cannot_take_the_generation_fails_closed_by_name(self):
+        # A configured host, where any other raise is an outage that spends no attempt.
+        self.adapter.registry_env = {
+            WR.registry_api.URL_ENV: "https://registry.example/api",
+            WR.registry_api.KEY_VAR: "registry-" + "0" * 16,
+        }
+        self.adapter.registry_lookup = lambda env, letter: self.registry_result
+        result = self.deliver()
+        self.assertEqual((result.outcome, result.code), ("failed", WR.LOOKUP_CONTRACT))
+        self.assertEqual(self.transport.queue_add_calls, 0)
+
+    def test_a_type_error_inside_the_lookup_is_an_outage_and_not_a_contract_fault(self):
+        self.adapter.registry_env = {
+            WR.registry_api.URL_ENV: "https://registry.example/api",
+            WR.registry_api.KEY_VAR: "registry-" + "0" * 16,
+        }
+
+        def faulty(env, letter, generation=None):
+            raise TypeError("a fault inside the lookup")
+
+        self.adapter.registry_lookup = faulty
+        result = self.deliver()
+        self.assertEqual((result.outcome, result.code), ("busy", "registry-unavailable"))
+        self.assertEqual(self.transport.queue_add_calls, 0)
+
     def test_stale_closed_or_generation_changed_registry_target_refuses_before_send(self):
         variants = (
             {"found": False},
@@ -483,6 +509,29 @@ class CodexWakeTests(unittest.TestCase):
         self.registry_result = {**self.registry_result, "found": False}
         result = self.deliver()
         self.assertEqual((result.outcome, result.code), ("refused", "target-released"))
+        self.assertEqual(self.transport.queue_add_calls, 0)
+
+    def swept(self, **over):
+        """The miss the registry answers for a chat the stale sweep closed (AFC-1097)."""
+        row = {**self.registry_result, "dormant": True, "state": "closed", "closed_at": "then", **over}
+        return {"found": False, WR.DORMANT_KEY: row}
+
+    def test_a_swept_chat_named_by_its_letter_is_delivered_to(self):
+        self.registry_result = self.swept()
+        result = self.deliver()
+        self.assertNotEqual(result.outcome, "refused")
+        self.assertEqual(self.transport.queue_add_calls, 1)
+
+    def test_a_swept_row_for_another_chat_refuses(self):
+        self.registry_result = self.swept(native_session_id="22222222-2222-4222-8222-222222222222")
+        result = self.deliver()
+        self.assertEqual((result.outcome, result.code), ("refused", "target-released"))
+        self.assertEqual(self.transport.queue_add_calls, 0)
+
+    def test_a_failed_dormant_lookup_is_an_outage_and_sends_nothing(self):
+        self.registry_result = {"found": False, WR.DORMANT_UNREAD_KEY: True}
+        result = self.deliver()
+        self.assertEqual((result.outcome, result.code), ("busy", WR.REGISTRY_UNAVAILABLE))
         self.assertEqual(self.transport.queue_add_calls, 0)
 
     def test_registry_requires_explicit_well_formed_codex_seat(self):
@@ -571,7 +620,7 @@ class CodexWakeTests(unittest.TestCase):
             lambda env, sid: self.meta,
             local_host="mac",
             hostname=lambda: "example.test",
-            registry_lookup=lambda env, letter: self.registry_result,
+            registry_lookup=lambda env, letter, generation=None: self.registry_result,
             pins=pins,
         )
 
@@ -643,7 +692,7 @@ class CodexWakeTests(unittest.TestCase):
             lambda env, sid: self.meta,
             local_host="mac",
             hostname=lambda: "example.test",
-            registry_lookup=lambda env, letter: self.registry_result,
+            registry_lookup=lambda env, letter, generation=None: self.registry_result,
         )
         with self.with_chat():
             result = adapter(self.target, self.wake)
@@ -951,7 +1000,7 @@ class CodexWakeTests(unittest.TestCase):
                 env={"HOME": self.tmp.name},
                 transport=self.transport,
                 metadata_lookup=lambda env, sid: self.meta,
-                registry_lookup=lambda env, letter: self.registry_result,
+                registry_lookup=lambda env, letter, generation=None: self.registry_result,
                 hostname=lambda: "example.test",
             )
         self.assertEqual(
@@ -981,7 +1030,7 @@ class CodexWakeTests(unittest.TestCase):
                 env={"HOME": self.tmp.name},
                 transport=self.transport,
                 metadata_lookup=lambda env, sid: self.meta,
-                registry_lookup=lambda env, letter: self.registry_result,
+                registry_lookup=lambda env, letter, generation=None: self.registry_result,
                 hostname=lambda: "example.test",
             )
         self.assertEqual(result["delivery"]["code"], "queued")
@@ -1036,7 +1085,7 @@ class CodexWakeTests(unittest.TestCase):
                 env={"HOME": self.tmp.name},
                 transport=self.transport,
                 metadata_lookup=lambda env, sid: self.meta,
-                registry_lookup=lambda env, letter: self.registry_result,
+                registry_lookup=lambda env, letter, generation=None: self.registry_result,
                 hostname=lambda: "example.test",
             )
         self.assertEqual(result["delivery"]["code"], "queued")
@@ -1050,7 +1099,7 @@ class CodexWakeTests(unittest.TestCase):
                 env={"HOME": self.tmp.name},
                 transport=self.transport,
                 metadata_lookup=lambda env, sid: self.meta,
-                registry_lookup=lambda env, letter: self.registry_result,
+                registry_lookup=lambda env, letter, generation=None: self.registry_result,
                 hostname=lambda: "example.test",
             )
         self.assertEqual(result["delivery"]["code"], "queued")
@@ -1065,7 +1114,7 @@ class CodexWakeTests(unittest.TestCase):
                 env={"HOME": self.tmp.name},
                 transport=self.transport,
                 metadata_lookup=lambda env, sid: self.meta,
-                registry_lookup=lambda env, letter: self.registry_result,
+                registry_lookup=lambda env, letter, generation=None: self.registry_result,
                 hostname=lambda: "example.test",
             )
         self.assertEqual(result["delivery"]["code"], "queued")
@@ -1090,7 +1139,7 @@ class CodexWakeTests(unittest.TestCase):
                     env={"HOME": self.tmp.name},
                     transport=self.transport,
                     metadata_lookup=lambda env, sid: self.meta,
-                    registry_lookup=lambda env, letter: self.registry_result,
+                    registry_lookup=lambda env, letter, generation=None: self.registry_result,
                     hostname=lambda: "example.test",
                 )
                 self.assertEqual(result["delivery"]["outcome"], "refused")

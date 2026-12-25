@@ -1880,7 +1880,11 @@ def assess(co: Checkout, pr: PrMatch, active_reasons: Sequence[str], *, fresh_da
         risk.append("no remote configured (origin)")
     if co._origin_local:
         risk.append(f"origin is a local path ({co._origin_local}); work may not be on GitHub")
-    risk.extend(co._remote_notes)
+    # The notes say which tracking refs cannot prove a push.  A merged PR that holds HEAD is that proof, so for a
+    # linked lane they say nothing about its work, and the refs are shared by every lane of the repo (AFC-1114).
+    # They stay for a PR closed without merging, and for a full clone, whose other branches the PR does not cover.
+    if not (pr.state == "MERGED" and co.kind == "LINKED-WORKTREE"):
+        risk.extend(co._remote_notes)
 
     if pr.state == "OPEN":
         kind = ""

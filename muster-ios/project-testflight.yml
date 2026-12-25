@@ -1,0 +1,18 @@
+include:
+  - project-device.yml
+
+name: MusterIOSDevice
+
+# Let automatic signing choose the identity on the distribution runner.
+# The device project otherwise inherits iPhone Developer for both targets.
+targets:
+  MusterIOS:
+    settings:
+      configs:
+        Release:
+          CODE_SIGN_IDENTITY: ""
+  MusterWidgets:
+    settings:
+      configs:
+        Release:
+          CODE_SIGN_IDENTITY: ""

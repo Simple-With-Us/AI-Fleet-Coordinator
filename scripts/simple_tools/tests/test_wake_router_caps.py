@@ -732,9 +732,9 @@ class TargetIneligibleValidator(unittest.TestCase):
             WSVC._target_ineligible(module, frozenset({"archived"}))
 
     def test_every_platform_declaration_passes_its_own_check(self) -> None:
-        from simple_tools import antigravity_wake, codex_wake, minimax_wake, muse_wake
+        from simple_tools import antigravity_wake, claude_wake, codex_wake, minimax_wake, muse_wake
 
-        for module in (codex_wake, muse_wake, antigravity_wake, minimax_wake):
+        for module in (claude_wake, codex_wake, muse_wake, antigravity_wake, minimax_wake):
             declared = WSVC._target_ineligible(module, WSVC._never_ran(module))
             self.assertTrue(declared, module.__name__)
             self.assertLessEqual(declared, module.NEVER_RAN)

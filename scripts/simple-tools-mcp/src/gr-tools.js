@@ -18,7 +18,7 @@
 
 import { z } from "zod";
 import { callTypedV1 } from "./gr-typed-v1.js";
-import { ASSERTION_FAMILY_RE } from "./gr-assert.js";
+import { ASSERTION_FAMILY_RE, GR_SECRETS_RETRY_DELAY_MS, GR_SIGNER_UNREADABLE, grNoCredential } from "./gr-assert.js";
 import { WF_V1_READ_ACTIONS, WF_V1_ACTIONS, workflowInputLimit, validWfV1Args, boundedWorkflowInput, parseWfV1Args, validWfV1Response, utf8Bytes } from "./gr-workflow-v1.js";
 import { resolveSecret } from "./infisical.js";
 import { allowlistedGithubDiagnostics, classifyRelayRefusal, expectedReportName, movedRepository, scanCategoryFromError } from "./gr-refusal.js";
@@ -138,10 +138,7 @@ export function grUpstreamUrl(raw) {
   return url.origin;
 }
 
-/** The delay before the one GR pair re-read:  long enough for a momentary
- * Infisical rate-limit window to pass, short against a connection wiring
- * that already awaits several folder prefetches. */
-export const GR_SECRETS_RETRY_DELAY_MS = 1500;
+export { GR_SECRETS_RETRY_DELAY_MS };
 
 /** The Access service-token pair, resolved from the Worker-only Fleet-OPS
  * folder /gr-front (never /tools:  the relay host reads /tools for its own
@@ -197,14 +194,14 @@ export class GrRelayClient {
   }
 
   /** The credential for one call:  the static bearer, or a freshly minted
-   * assertion bound to this action and body.  A mint that fails closed
-   * (null) makes the call answer not_configured, never an unauthenticated
-   * shot at the relay. */
+   * assertion bound to this action and body.  A mint that fails closed (null,
+   * or GR_SIGNER_UNREADABLE) is answered here by grNoCredential, never with an
+   * unauthenticated shot at the relay. */
   async #credential(action, body) {
     if (this.#bearer) return this.#bearer;
     const token = await this.#minter({ action, body });
-    if (typeof token !== "string" || !token) return null;
-    return token;
+    if (token === GR_SIGNER_UNREADABLE) return token;
+    return typeof token === "string" && token ? token : null;
   }
 
   /** Echo guard for every response/error path:  REQUEST-SCOPED - the exact
@@ -249,7 +246,7 @@ export class GrRelayClient {
     const write = !WF_V1_READ_ACTIONS.includes(action);
     const unavailable = () => ({status:502,body:{error:"upstream_unavailable", ...(write ? {outcome:"unknown",retryable:false} : {retryable:true})}});
     const credential = await this.#credential(action, serialized);
-    if (credential === null) return {status:503,body:{error:"not_configured"},localFailure:true};
+    if (typeof credential !== "string") return grNoCredential(credential);
     try {
       const response = await this.fetch(`${this.#base}/v1/${action}`, {
         method:"POST", headers:{...this.#headers, "Authorization": `Bearer ${credential}`}, body:serialized,
@@ -360,7 +357,7 @@ export class GrRelayClient {
     }
     const body = JSON.stringify(args ?? {});
     const credential = await this.#credential(action, body);
-    if (credential === null) return { status: 503, body: { error: "not_configured" }, localFailure: true };
+    if (typeof credential !== "string") return grNoCredential(credential);
     let response;
     try {
       response = await this.fetch(`${this.#base}/v1/${action}`, {

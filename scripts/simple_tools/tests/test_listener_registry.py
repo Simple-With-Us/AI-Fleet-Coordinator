@@ -840,6 +840,93 @@ class OneWriterTest(RegistryApiTest):
         )
         self.assertEqual((status, found["record_id"]), (200, holder["record_id"]))
 
+    # ---- AFC-1097:  a swept chat is woken by its own letter ---------------------------
+
+    def swept(self, sid: str = "idle-3") -> dict[str, Any]:
+        """Register `sid` (AA.1), replace it with a newer chat (BB.1), and let the real sweeper
+        close it for idleness."""
+        first = self.register("CLAUDE", sid)
+        self.age(sid, 40)
+        self.register("CLAUDE", sid + "-new")
+        result = self.sweeper().run(self.clock.now)
+        self.assertEqual(result["ended"], 1, result)
+        return first
+
+    def resolve(self, principal: str = "CLAUDE", **query: str) -> dict[str, Any]:
+        status, found = self.call(principal, "GET", "resolve", {"platform": "testbed", **query})
+        self.assertEqual(status, 200, found)
+        return found
+
+    def test_a_swept_chat_rides_beside_the_miss_of_its_own_letter(self) -> None:
+        # Owner, Dec 24 2026 (AFC-1097):  "Naming an idle chat that was marked closed should wake that chat."
+        self.create_store()
+        first = self.swept()
+        for query in ({"letter": "AA"}, {"letter": "AA", "generation": "1"}):
+            found = self.resolve(**query)
+            self.assertIs(found["found"], False)  # every reader that knows only `found` reads a miss
+            held = found[OR.DORMANT_KEY]
+            self.assertEqual(
+                (held["record_id"], held["label"], held["generation"], held["native_session_id"]),
+                (first["record_id"], "AA", 1, "idle-3"),
+            )
+            self.assertIs(held["dormant"], True)
+            self.assertEqual(held["seat"], "CLAUDE")
+        self.assertNotIn(OR.DORMANT_KEY, self.resolve(letter="AA", generation="2"))
+
+    def test_a_chat_that_ended_is_not_dormant(self) -> None:
+        self.create_store()
+        self.register("CLAUDE", "ended-1")  # AA.1
+        status, _ = self.call(
+            "CLAUDE", "POST", "close", {**identity("ended-1"), "reason": "session ended", "source": "hook"}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(self.resolve(letter="AA"), {"label": "AA", "found": False})
+
+    def test_a_failed_dormant_lookup_answers_a_miss_that_says_so(self) -> None:
+        self.create_store()
+        self.swept()
+        with mock.patch.object(
+            OR, "resolve_dormant_label", side_effect=OR.RegistryUnavailable("OperationalError")
+        ):
+            self.assertEqual(
+                self.resolve(letter="AA"),
+                {"label": "AA", "found": False, OR.DORMANT_UNREAD_KEY: True},
+            )
+
+    def test_another_seats_principal_never_sees_the_swept_chat(self) -> None:
+        self.create_store()
+        self.swept()
+        self.assertEqual(self.resolve("CODEX", letter="AA"), {"label": "AA", "found": False})
+        self.assertIn(OR.DORMANT_KEY, self.resolve("OPERATOR", letter="AA"))
+
+    def test_a_reopened_chat_answers_live_again(self) -> None:
+        self.create_store()
+        first = self.swept()
+        status, _ = self.call("CLAUDE", "POST", "reopen", {"record_id": first["record_id"]})
+        self.assertEqual(status, 200)
+        found = self.resolve(letter="AA")
+        self.assertEqual((found["found"], found["record_id"]), (True, first["record_id"]))
+        self.assertNotIn(OR.DORMANT_KEY, found)
+
+    def test_the_newest_holder_of_a_reissued_pair_wins(self) -> None:
+        self.create_store()
+        first = self.swept()  # AA.1 swept, BB.1 live
+        for index in range(24):
+            self.register("CLAUDE", "fill-%02d" % index)  # CC.1 ... ZZ.1
+        holder = self.register("CLAUDE", "next")  # AA.2
+        self.assertEqual((holder["label"], holder["generation"]), ("AA", 2))
+        found = self.resolve(letter="AA")
+        self.assertEqual((found["found"], found["record_id"]), (True, holder["record_id"]))
+        # The newer holder ends for real:  the bare pair no longer digs up the older swept chat,
+        # but its own generation still names it.
+        status, _ = self.call(
+            "CLAUDE", "POST", "close", {**identity("next"), "reason": "session ended", "source": "hook"}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(self.resolve(letter="AA"), {"label": "AA", "found": False})
+        held = self.resolve(letter="AA", generation="1")[OR.DORMANT_KEY]
+        self.assertEqual(held["record_id"], first["record_id"])
+
     # ---- report-gone ------------------------------------------------------------
 
     def test_report_gone_is_the_operators_alone(self) -> None:

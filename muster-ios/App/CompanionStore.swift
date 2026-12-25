@@ -40,6 +40,7 @@ final class CompanionStore {
 
     private var reports = PublishedReadings()
     private var reportSession: UUID?
+    private var reportGeneration = UUID()
     let defaults: UserDefaults
     private let receiptArchiveURL: URL?
     private let snapshotCache: SnapshotCaching
@@ -73,9 +74,8 @@ final class CompanionStore {
     private(set) var lastFetchFailed = false
     /// What the last refresh attempt said, shown until the next one.
     private(set) var refreshNotice: String?
-    /// Set by the paired transport.  This build installs none, so a refresh only
-    /// re-reads what the phone already holds.  The seam is async so the loading state
-    /// stays visible while a paired host answers.
+    /// Enrollment installs a mailbox read here.  Before enrollment a refresh only
+    /// re-reads what the phone already holds.
     ///
     /// The handler is retained by the store, so a transport that holds the store must
     /// capture it weakly (`[weak store]`) or the pair keeps each other alive.
@@ -467,7 +467,8 @@ final class CompanionStore {
     }
 
     func receiveVerifiedReport(
-        session: UUID, metadata: PublishedReadingMetadata, payload: Data, now: Date
+        session: UUID, metadata: PublishedReadingMetadata, payload: Data, now: Date,
+        cacheProjection: Bool = true, restored: Bool = false
     ) async throws {
         guard reportSession == session, snapshot.connection != .fixture else {
             throw PublishedReadingError.unsupported
@@ -481,10 +482,10 @@ final class CompanionStore {
         }
         lastFetchFailed = false
         refreshReportAges(at: now)
-        restoredFromCache = false
+        restoredFromCache = restored
         // The saved copy is written before this returns, so a later read never finds a
         // report the phone has already replaced.
-        _ = await snapshotCache.saveSnapshot(snapshot)
+        if cacheProjection { _ = await snapshotCache.saveSnapshot(snapshot) }
     }
 
     /// Draws the saved copy of the last verified report, so the phone never opens empty.
@@ -493,7 +494,9 @@ final class CompanionStore {
     func restoreCachedSnapshot() async {
         guard snapshot.connection == .disconnected, reportSession == nil,
               !isAuthenticating, !inFlight else { return }
-        guard let cached = await snapshotCache.loadSnapshot() else { return }
+        let generation = reportGeneration
+        guard let cached = await snapshotCache.loadSnapshot(), generation == reportGeneration,
+              reportSession == nil, snapshot.connection == .disconnected else { return }
         snapshot = cached
         restoredFromCache = true
     }
@@ -586,6 +589,7 @@ final class CompanionStore {
     }
 
     private func resetReports() {
+        reportGeneration = UUID()
         reportSession = nil
         reports = PublishedReadings()
     }

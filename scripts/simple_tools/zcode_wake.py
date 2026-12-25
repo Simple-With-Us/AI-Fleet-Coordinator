@@ -19,9 +19,14 @@ carries the exact session id and the directory the session reports about itself,
 are compared with the requested session and the workspace root the deployment names.  The index is
 a derived view and never authorizes a delivery.  A session the index does not know refuses
 (`session-not-found`);  one whose reported directory is gone refuses (`session-cwd-gone`);
-one marked `running` in the index is `busy` and retried;  a sub-agent child in the CLI store
-(`task_type = 'subagent_child'`) is refused (`session-subagent`).  A timeout is `unknown`,
-because the turn may have run and nobody can tell.
+one marked `running` in the index, or whose store or a live resume shows a turn under way
+(`_mid_turn`, `_resume_process_active`), is `busy`, so its wakes wait for the turn to end;  a sub-agent child in the CLI store
+(`task_type = 'subagent_child'`) is refused (`session-subagent`).  A child stopped at the time
+limit is never retried:  once it is stopped, the session's store is read (`_timeout_delivery`),
+and the prompt there as a user turn with a turn ZCode stored for it books it `sent`
+(unconfirmed) with that turn's status in the note, while anything less leaves it `unknown`
+(`resume-timeout`), because nobody can tell (AFC-1099:  on December 24, 2026, 24 of 33 server timeouts were real turns the stop cut,
+and 9 were turns that had completed while the child waited on a background job).
 
 What a child's exit means.  A resume into a chat starts the chat's next turn in a headless child
 of its own session (the 3.19.0 runtime, read December 22, 2026):  the child writes the wake into
@@ -84,6 +89,7 @@ import signal
 import sqlite3
 import subprocess
 import threading
+import time
 import urllib.parse
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, replace
@@ -485,100 +491,6 @@ def _tasks_row(
     return "ok", {"task_id": row[0], "task_status": row[1]}
 
 
-def _pid_is_live_zcode(pid: int) -> bool:
-    """True when `pid` is a live (non-zombie) ZCode process on this host."""
-    if type(pid) is not int or pid <= 0 or pid == os.getpid():
-        return False
-    try:
-        os.kill(pid, 0)
-    except OSError:
-        return False
-    proc_root = Path("/proc")
-    if not proc_root.is_dir():
-        # No procfs on this host at all (macOS):  `os.kill(pid, 0)` above
-        # already proved the PID is live, and there is no /proc entry whose
-        # absence could prove it gone, so keep the presence row's PID active.
-        # The busy-turn guard must not go inert on the Mac last mile.
-        return True
-    proc = proc_root / str(pid)
-    if not proc.is_dir():
-        # Procfs exists but this PID has no entry:  the process is gone.
-        return False
-    try:
-        stat_text = (proc / "stat").read_text(encoding="utf-8", errors="replace")
-        rparen = stat_text.rfind(")")
-        if rparen != -1 and stat_text[rparen + 2 : rparen + 3] in ("Z", "X", "x"):
-            return False
-    except OSError:
-        return False
-    try:
-        cmdline = (proc / "cmdline").read_bytes().replace(b"\x00", b" ").decode("utf-8", "replace")
-    except OSError:
-        return False
-    low = cmdline.lower()
-    return "zcode" in low or "server-cli" in low
-
-
-def _presence_active(env: Mapping[str, str], session_id: str) -> bool:
-    """True when ZCode 4.2.1's `session_runtime_presence` records a live process for `session_id`."""
-    db = cli_db_path(env)
-    if not db.is_file():
-        return False
-    try:
-        conn = sqlite3.connect(
-            "file:" + urllib.parse.quote(str(db)) + "?mode=ro", uri=True, timeout=2.0
-        )
-    except (OSError, sqlite3.Error):
-        return False
-    try:
-        rows = conn.execute(
-            "SELECT process_id FROM session_runtime_presence WHERE session_id = ?",
-            (session_id,),
-        ).fetchall()
-    except sqlite3.Error:
-        return False
-    finally:
-        conn.close()
-    return any(_pid_is_live_zcode(r[0]) for r in rows if r and type(r[0]) is int)
-
-
-def _resume_process_active(session_id: str) -> bool:
-    """True when another live `server-cli.js --resume <session_id>` process is running."""
-    proc_root = Path("/proc")
-    if not proc_root.is_dir():
-        return False
-    me = os.getpid()
-    try:
-        entries = list(proc_root.iterdir())
-    except OSError:
-        return False
-    for entry in entries:
-        if not entry.name.isdigit():
-            continue
-        pid = int(entry.name)
-        if pid == me:
-            continue
-        try:
-            stat_text = (entry / "stat").read_text(encoding="utf-8", errors="replace")
-            rparen = stat_text.rfind(")")
-            if rparen != -1 and stat_text[rparen + 2 : rparen + 3] in ("Z", "X", "x"):
-                continue
-            parts = (entry / "cmdline").read_bytes().decode("utf-8", "replace").split("\x00")
-        except OSError:
-            continue
-        if not any("server-cli" in part for part in parts):
-            continue
-        for i, part in enumerate(parts[:-1]):
-            if part == "--resume" and parts[i + 1] == session_id:
-                return True
-    return False
-
-
-def _session_process_active(env: Mapping[str, str], session_id: str) -> bool:
-    """ZCode 4.2.1 keeps `task_status = 'completed'` while a turn runs; check live presence/process."""
-    return _presence_active(env, session_id) or _resume_process_active(session_id)
-
-
 def _session_binding(env: Mapping[str, str], session_id: str) -> tuple[str, dict[str, Any] | None]:
     """(`ok`|`missing`|`error`, row) for one session from zcode's own session store.
 
@@ -606,6 +518,134 @@ def _session_binding(env: Mapping[str, str], session_id: str) -> tuple[str, dict
     if not row:
         return "missing", None
     return "ok", {"id": row[0], "directory": row[1], "task_type": row[2]}
+
+
+#: A chat that has written nothing for this long is no longer taken to be in a turn.  A turn that died
+#: without its row leaves the same trace as a running one, so a hold on that trace has to end
+#: (measured on the server's store, AFC-932, December 24, 2026).
+MID_TURN_SILENCE_SECONDS = 10 * 60
+#: A message this soon after the last ended turn is that turn's own.
+MID_TURN_TOLERANCE_SECONDS = 5
+#: How many of the newest messages since the last ended turn are read.
+MID_TURN_CANDIDATES = 200
+
+
+def _process_alive(pid: object) -> bool:
+    if type(pid) is not int or pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except PermissionError:
+        pass
+    except (OSError, OverflowError):
+        return False
+    return _process_is_zcode(pid)
+
+
+def _process_is_zcode(pid: int) -> bool:
+    """Whether a live process is a ZCode runtime process, read from its command line.
+
+    A live PID alone proves nothing:  the presence row is written when the runtime opens
+    a chat and removed only when it closes the chat, so a crashed runtime leaves its PID
+    behind, and a recycled PID can belong to a process that holds no chat.  The holder is
+    therefore asked who it is, the way `_resume_process_active` asks for `server-cli`.
+    Where the command line cannot be read (no `/proc`, as on the Mac) liveness stands."""
+    try:
+        parts = (
+            (Path("/proc") / str(pid) / "cmdline")
+            .read_bytes()
+            .decode("utf-8", "replace")
+            .split("\x00")
+        )
+    except OSError:
+        return True
+    if not any(parts):
+        return False
+    return any("zcode" in part.lower() for part in parts)
+
+
+def _mid_turn(env: Mapping[str, str], session_id: str) -> bool:
+    """Whether the chat is in a turn now:  a turn is open, a live process holds the chat, and the
+    chat wrote within `MID_TURN_SILENCE_SECONDS` (all three, AFC-932).
+
+    ZCode writes a chat's `turn_usage` row only when the turn ends (4.2.1, read December 24, 2026),
+    so a turn is open when a real user message or an assistant message is newer than the last ended
+    turn.  A message the runtime adds by itself is marked `synthetic` and says nothing.  The holder
+    is a `session_runtime_presence` process or a one-shot `--resume` of the chat;  neither alone
+    means a turn, because the app holds idle chats open (AFC-1096).  A store that cannot be read,
+    or lacks what is asked of it, answers False, so the wake goes ahead rather than never."""
+    try:
+        conn = sqlite3.connect(
+            "file:" + urllib.parse.quote(str(cli_db_path(env))) + "?mode=ro", uri=True, timeout=2.0
+        )
+    except (OSError, sqlite3.Error):
+        return False
+    try:
+        holders = conn.execute(
+            "SELECT process_id FROM session_runtime_presence WHERE session_id = ?", (session_id,)
+        ).fetchall()
+        held = any(_process_alive(row[0]) for row in holders)
+        if not held and not _resume_process_active(session_id):
+            return False
+        written = conn.execute(
+            "SELECT max(time_updated) FROM part WHERE session_id = ?", (session_id,)
+        ).fetchone()[0]
+        if not isinstance(written, (int, float)):
+            return False
+        if time.time() - written / 1000 > MID_TURN_SILENCE_SECONDS:
+            return False
+        ended = conn.execute(
+            "SELECT max(completed_at) FROM turn_usage WHERE session_id = ?", (session_id,)
+        ).fetchone()[0]
+        after = ended + MID_TURN_TOLERANCE_SECONDS * 1000 if ended else 0
+        newer = conn.execute(
+            "SELECT data FROM message WHERE session_id = ? AND time_created > ? "
+            "ORDER BY time_created DESC LIMIT ?",
+            (session_id, after, MID_TURN_CANDIDATES),
+        ).fetchall()
+    except sqlite3.Error:
+        return False
+    finally:
+        conn.close()
+    for (raw,) in newer:
+        try:
+            meta = json.loads(raw)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(meta, dict) or meta.get("synthetic") is True:
+            continue
+        if meta.get("role") in ("user", "assistant"):
+            return True
+    return False
+
+
+def _resume_process_active(session_id: str) -> bool:
+    """True when another live `server-cli.js --resume <session_id>` process is running."""
+    proc_root = Path("/proc")
+    if not proc_root.is_dir():
+        return False
+    me = os.getpid()
+    try:
+        entries = list(proc_root.iterdir())
+    except OSError:
+        return False
+    for entry in entries:
+        if not entry.name.isdigit() or int(entry.name) == me:
+            continue
+        try:
+            stat_text = (entry / "stat").read_text(encoding="utf-8", errors="replace")
+            rparen = stat_text.rfind(")")
+            if rparen != -1 and stat_text[rparen + 2 : rparen + 3] in ("Z", "X", "x"):
+                continue
+            parts = (entry / "cmdline").read_bytes().decode("utf-8", "replace").split("\x00")
+        except OSError:
+            continue
+        if not any("server-cli" in part for part in parts):
+            continue
+        for i, part in enumerate(parts[:-1]):
+            if part == "--resume" and parts[i + 1] == session_id:
+                return True
+    return False
 
 
 def _subagent_ids(env: Mapping[str, str], sids: list[str]) -> tuple[str, set[str]]:
@@ -648,9 +688,73 @@ def _prompt_evidence(
     prompt: str,
     identities: tuple[str, ...] = (),
 ) -> bool | None:
-    """Is this exact prompt in the session's own transcript as a user turn?  `True` or `None`.
+    """`True` when `_prompt_message_id` finds this exact prompt as a user turn, else `None`."""
+    return True if _prompt_message_id(env, session_id, prompt, identities) else None
 
-    `True` only on exact structured identity:  a `part` row of this session whose data is a
+
+#: The turn statuses a timed-out wake's note may name (ZCode 4.2.1 `turn_usage.status`).
+TURN_STATUSES = frozenset({"completed", "cancelled", "error", "running"})
+
+
+def _turn_status(env: Mapping[str, str], session_id: str, message_id: str) -> str:
+    """The status ZCode stored for the turn that ran this user message, or "" when it cannot say.
+
+    Read only:  `turn_usage.user_message_id` names the user message a turn ran (ZCode 4.2.1,
+    read December 24, 2026).  Only a known status word comes back, never any other field."""
+    try:
+        conn = sqlite3.connect(
+            "file:" + urllib.parse.quote(str(cli_db_path(env))) + "?mode=ro", uri=True, timeout=2.0
+        )
+    except (OSError, sqlite3.Error):
+        return ""
+    try:
+        row = conn.execute(
+            "SELECT status FROM turn_usage WHERE session_id = ? AND user_message_id = ? "
+            "ORDER BY started_at DESC LIMIT 1",
+            (session_id, message_id),
+        ).fetchone()
+    except sqlite3.Error:
+        return ""
+    finally:
+        conn.close()
+    status = row[0] if row else ""
+    return status if isinstance(status, str) and status in TURN_STATUSES else ""
+
+
+def _timeout_delivery(
+    env: Mapping[str, str], session_id: str, prompt: str, identities: tuple[str, ...] = ()
+) -> WR.Delivery:
+    """What a child stopped at the time limit did, from the session's own store (AFC-1099).
+
+    The prompt in the session as a user turn, with a turn ZCode stored for it, is booked `sent`,
+    never confirmed and never repeated, with the turn's own stored status in the note
+    (`completed`:  the turn finished and the child outlived it, for example waiting on a
+    background job;  `cancelled`:  the stop cut the turn).  A stored turn means the CLI started
+    one with a model, so the booking may end a chat's skip (`_took_a_wake`).  Anything less (no
+    prompt, or a prompt with no stored turn) leaves it `unknown` (`resume-timeout`), as before,
+    because a timeout alone says nothing about the chat's CLI.  Neither answer is ever retried."""
+    message_id = _prompt_message_id(env, session_id, prompt, identities)
+    status = _turn_status(env, session_id, message_id) if message_id else ""
+    if not status:
+        return WR.Delivery("unknown", "resume", code="resume-timeout")
+    return WR.Delivery(
+        "sent",
+        "resume",
+        ack="unknown",
+        note="zcode-prompt-persisted:resume-timeout:turn-" + status,
+    )
+
+
+def _prompt_message_id(
+    env: Mapping[str, str],
+    session_id: str,
+    prompt: str,
+    identities: tuple[str, ...] = (),
+) -> str | None:
+    """Is this exact prompt in the session's own transcript as a user turn?  Its message id, or
+    `None`.
+
+    An id only on exact structured identity:  a `part` row of this session whose data is a
     text part whose text is this whole prompt (so every wake id and the turn id it carries),
     and whose message row, in the same session, has the role `user`.  An assistant message that
     merely quotes a wake id, a prefix, or a part of another prompt is not a match.  It is
@@ -718,7 +822,9 @@ def _prompt_evidence(
             except (TypeError, ValueError):
                 continue
             if isinstance(meta, dict) and meta.get("role") == "user":
-                return True
+                # The id of that user message.  A match is evidence whatever shape its id has,
+                # so an id that is not a plain string still answers (and names no turn).
+                return message_id if isinstance(message_id, str) and message_id else "?"
         return None
     finally:
         conn.close()
@@ -825,13 +931,16 @@ def exclude_non_interactive(
 
 def _recheck(env: Mapping[str, str], target: WR.Target) -> WR.Delivery | None:
     """Verify registry still holds this session at this generation before running."""
+    params: dict[str, Any] = {"platform": PLATFORM, "letter": target.letter}
+    if type(target.generation) is int and target.generation > 0:
+        params["generation"] = target.generation
     try:
         from . import registry_api as RA
 
         answer = RA.call(
             env,
             "resolve",
-            {"platform": PLATFORM, "letter": target.letter},
+            params,
             timeout=WR.REGISTRY_TIMEOUT,
         )
     except Exception:  # noqa: BLE001 - no delivery without a readable answer
@@ -839,6 +948,9 @@ def _recheck(env: Mapping[str, str], target: WR.Target) -> WR.Delivery | None:
         return WR.registry_failure(env)
     if not isinstance(answer, Mapping) or "error" in answer:
         return WR.registry_delivery(answer)
+    # The swept chat could not be looked up:  an outage, not a bad row.
+    if WR.dormant_unread(answer):
+        return WR.registry_outage()
     held = WR.holds(answer, target, SEAT, SESSION_RE)
     if held is None:
         return WR.Delivery("failed", code=WR.UNREADABLE_ROW)
@@ -967,9 +1079,10 @@ def _deliver_prompt(
                 return WR.Delivery("failed", "resume", code="store-tasks-index")
             if status == "missing":
                 return WR.Delivery("refused", "resume", code="session-not-found")
-            if (row.get("task_status") or "") == "running" or _session_process_active(
-                env, session_id
-            ):
+            # A chat in a turn holds new wakes, and no second copy of it is started (owner,
+            # December 24, 2026).  The tasks index keeps `completed` while a turn runs, so the
+            # chat's own store is asked as well.
+            if (row.get("task_status") or "") == "running" or _mid_turn(env, session_id):
                 return WR.Delivery("busy", "resume", code="session-busy")
             # The binding comes from the session's own store row:  the exact session id and
             # the directory that session reports, compared with the requested session and the
@@ -1038,12 +1151,13 @@ def _deliver_prompt(
             # One sentinel byte records that the rolling tail was truncated. The
             # classifier still scans at most OUTPUT_SCAN_CAP characters.
             tail, reader = _read_tail(getattr(child, "stdout", None), OUTPUT_SCAN_CAP + 1)
+            timed_out = False
             try:
                 child.wait(timeout=timeout_seconds)
             except subprocess.TimeoutExpired:
-                # The turn may have run:  nobody can tell, so it is not delivered and it is not
-                # retried either.
-                return WR.Delivery("unknown", "resume", code="resume-timeout")
+                # The turn may have run, and it is never retried.  What it did is read from
+                # the session's own store once the child is stopped (`_timeout_delivery`).
+                timed_out = True
             except Exception as exc:  # noqa: BLE001 - the child started, so its outcome is unknown
                 return WR.Delivery("unknown", "resume", code="resume-error-%s" % type(exc).__name__)
             else:
@@ -1057,6 +1171,9 @@ def _deliver_prompt(
                 _terminate(child, timeout_seconds)
                 _unregister(child)
                 reader.join(timeout=OUTPUT_JOIN_SECONDS)
+            if timed_out:
+                # Read after the stop, so a turn the stop cancelled is stored as cancelled.
+                return _timeout_delivery(env, session_id, prompt, evidence_ids)
             output = bytes(tail)
             returncode = getattr(child, "returncode", 0)
             failure = _failure_signature(output, include_cli_errors=returncode != 0)

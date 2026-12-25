@@ -157,10 +157,17 @@ class Builder:
 BUILDERS: dict[str, Builder] = {
     "AG": Builder("antigravity", "simple_tools.antigravity_wake"),
     # Claude Code keeps its login in the login Keychain, so a Mac resume runs in the login
-    # session through the Mac wake helper (AFC-1088).  Z Code's resume needs only the app's data
-    # folder (`zcode_wake`, `zcode_data_dir`), and MiniMax's runs over ssh as it is.
+    # session through the Mac wake helper (AFC-1088).  So does Z Code's, whose store is keyed
+    # from the login Keychain;  that alone does not make a Z.AI account chat wakeable, because
+    # the store also needs the account identity only the CLI's own sign-in writes
+    # (docs/protocols/zcode-wakes.md).  MiniMax's runs over ssh as it is.
     "CLAUDE": Builder(
-        "claude", "simple_tools.claude_wake", "make_platform", "_deliver_claude", login_session=True
+        "claude",
+        "simple_tools.claude_wake",
+        "make_platform",
+        "_deliver_claude",
+        session_re=r"^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?:cse|session)_[A-Za-z0-9]{16,64})$",
+        login_session=True,
     ),
     "CODEX": Builder("codex", "simple_tools.codex_wake"),
     "CURSOR": Builder("cursor", "simple_tools.cursor_wake", session_re=r"^bc-[A-Za-z0-9-]{1,120}$"),
@@ -171,7 +178,12 @@ BUILDERS: dict[str, Builder] = {
     "OPENCODE": Builder(
         "opencode", "simple_tools.opencode_wake", session_re=r"^ses_[0-9A-Za-z]{26}$"
     ),
-    "ZC": Builder("zcode", "simple_tools.zcode_wake", session_re=r"^sess_[A-Za-z0-9._-]{1,123}$"),
+    "ZC": Builder(
+        "zcode",
+        "simple_tools.zcode_wake",
+        session_re=r"^sess_[A-Za-z0-9._-]{1,123}$",
+        login_session=True,
+    ),
     # A live Grok TUI session id is a UUID, so the pattern is UUID_SESSION.
     "GROK": Builder("grok-leader", "simple_tools.grok_wake", session_re=UUID_SESSION),
 }

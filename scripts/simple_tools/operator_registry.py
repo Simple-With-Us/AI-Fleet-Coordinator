@@ -271,9 +271,9 @@ class LabelExhausted(RuntimeError):
     it takes the next generation of the least-issued pair, so several live generations of one pair coexist and the
     generation in the header tells them apart.  What raises this is a subthread whose parent's row is full (`limit`
     is that row's pairs) and a platform with no doubled pair configured (`limit` is 0).  A caller reports the
-    refusal and carries on, and never frees another chat's pair to make room:  a closed row is dormant for routing,
-    never a released identity, and a chat that comes back keeps the pair and generation it held (owner, Dec 17
-    2026)."""
+    refusal and carries on, and never frees another chat's pair to make room:  a closed row is dormant, never a
+    released identity (only its own letter wakes it, AFC-1097), and a chat that comes back keeps the pair and
+    generation it held (owner, Dec 17 2026)."""
 
     space = "double"
     limit = 26
@@ -1532,7 +1532,7 @@ class SessionRegistry:
         pair it held, as the same generation, always (owner, Dec 17 2026:  an idle chat keeps its existing letter
         pair and generation on every platform):  its own assignment row, the one with that exact (platform, letter,
         generation, record_id), is made live again and no other row is written, so AA.1 stays AA.1 and a return is
-        not a second issue of AA.  A closed row is dormant for routing, never a released identity, so the answer is
+        not a second issue of AA.  A closed row is dormant, never a released identity, so the answer is
         the same whether or not the pair has been issued since and whether or not a live chat holds it now:  several
         live generations of one pair are what the registry allows (AFC-925), and the generation tells them apart.
         A subthread keeps the rule it had:  it gets its pair back only while the pair has no newer generation and no
@@ -2799,7 +2799,7 @@ def sweep_stale(
                     "close",
                     "registry",
                     "closed",
-                    "stale_sweep",
+                    STALE_SWEEP_SOURCE,
                     "stale and replaced by a newer session",
                     now,
                 )
@@ -2915,8 +2915,9 @@ def resolve_label(
     Several live generations of one pair are allowed since AFC-925, and a chat that
     comes back after its row was closed keeps the pair and the generation it held
     (owner, Dec 17 2026:  an idle chat keeps its existing letter pair and generation on
-    every platform, and a closed row is dormant for routing, never a released
-    identity), so two live generations of one pair are an ordinary state now.  This
+    every platform, and a closed row is dormant, never a released identity;  since
+    AFC-1097 a chat the stale sweep closed is woken by its own letter, through
+    `resolve_dormant_label`), so two live generations of one pair are an ordinary state now.  This
     resolver does not look for it:  it returns the first live row it reads.  A caller
     that must not guess asks `resolve_active_label`, which answers an explicit
     `ambiguous` (the registry API's `resolve` op, and the local CLI's `resolve` for a
@@ -3064,6 +3065,128 @@ def resolve_active_label(
         str(found.get("label") or ""), str(found.get("title") or "")
     )
     found["found"] = True
+    if held_issues:
+        found["issues"] = held_issues
+    return found
+
+
+#: The close source the stale sweep writes, in both of its homes (sweep_stale here and the
+#: listener's quarter-hour pass).  Only a chat closed for idleness under this source is dormant.
+STALE_SWEEP_SOURCE = "stale_sweep"
+#: The key a `resolve` miss carries a dormant chat under (AFC-1097).  The wake router reads the
+#: same name (wake_router.DORMANT_KEY);  a test keeps the two equal.
+DORMANT_KEY = "dormant_chat"
+#: The key a `resolve` miss carries, True, when the dormant lookup itself failed, so the router does
+#: not read "could not look" as "no such chat".  Same name as wake_router.DORMANT_UNREAD_KEY.
+DORMANT_UNREAD_KEY = "dormant_unread"
+
+
+def resolve_dormant_label(
+    db_path: str,
+    platform: str,
+    letter: str,
+    generation: int | None = None,
+) -> dict[str, Any] | None:
+    """The chat a letter names when no live chat holds it and the stale sweep closed it for
+    idleness, or None (AFC-1097, owner, Dec 24, 2026:  "Naming an idle chat that was marked
+    closed should wake that chat").
+
+    Only an explicit letter reaches a dormant chat:  the caller asks this after
+    `resolve_active_label` found no live holder, and topic, issue, reply and recency routing
+    never ask it.  The answer is the chat `reopen` would hand the letter back to:
+
+    - Without a generation, the pair's newest generation only.  When that one is not a swept
+      chat (it ended, it was deleted, or it is not this record's last letter), the answer is
+      None:  an older generation is never dug up, because the pair was issued again since.
+    - With a generation, that exact (pair, generation).
+    - The record's own last alias is this one, the alias is retired and the record closed, and
+      the record's newest `close` event has the sweep's source.  A chat a person or its host
+      ended (`session ended`, a host report) is not dormant, and neither is an orphan retire.
+    - A main chat's doubled pair always comes back (AFC-1018);  a subthread's only while its
+      pair has no newer generation and no live holder, as `reopen` rules.  A single letter from
+      before the pair rule never does, since `reopen` gives it a new letter.
+
+    Read-only;  raises RegistryUnavailable and ValueError like `resolve_active_label`."""
+    if not isinstance(platform, str) or not platform.strip():
+        raise ValueError("platform is required")
+    if not isinstance(letter, str) or not letter.strip():
+        raise ValueError("letter is required")
+    want = letter.strip().upper()
+    if want not in ALL_LETTERS:
+        raise ValueError("letter must be A-Z, or two letters for a subthread")
+    _check_generation(generation)
+    if len(want) != 2:
+        return None
+    if not db_path or not os.path.isfile(str(db_path)):
+        raise RegistryUnavailable("the registry is not there")
+    namespace = normalize_platform(platform)
+    columns = (
+        "a.letter AS label, a.generation AS generation, a.record_id AS record_id,"
+        " a.retired_at AS retired_at, s.seat AS seat, s.native_session_id AS native_session_id,"
+        " s.title AS title, s.verified_host AS verified_host, s.profile_scope AS profile_scope,"
+        " s.state AS state, s.closed_at AS closed_at, s.last_seen_at AS last_seen_at"
+    )
+    try:
+        registry = SessionRegistry(str(db_path), read_only=True)
+    except Exception as exc:
+        raise RegistryUnavailable(type(exc).__name__) from exc
+    try:
+        conn = registry._conn
+        query = (
+            f"SELECT {columns} FROM alias_assignments a JOIN sessions s ON s.record_id = a.record_id"
+            " WHERE a.platform = ? AND a.letter = ?"
+        )
+        params: tuple[Any, ...] = (namespace, want)
+        if generation is not None:
+            query += " AND a.generation = ?"
+            params += (int(generation),)
+        query += " ORDER BY a.generation DESC, a.assigned_at DESC, a.rowid DESC LIMIT 1"
+        row = conn.execute(query, params).fetchone()
+        if row is None or not row["retired_at"] or not row["closed_at"]:
+            return None
+        last = conn.execute(
+            "SELECT letter, generation FROM alias_assignments WHERE record_id = ?"
+            " ORDER BY assigned_at DESC, rowid DESC LIMIT 1",
+            (row["record_id"],),
+        ).fetchone()
+        if last is None or (last["letter"], last["generation"]) != (want, row["generation"]):
+            return None  # the record moved to another letter since:  this one is not its own
+        if want not in PRIMARY_ORDER:
+            newest = conn.execute(
+                "SELECT MAX(generation) AS g FROM alias_assignments WHERE platform = ? AND letter = ?",
+                (namespace, want),
+            ).fetchone()["g"]
+            held = conn.execute(
+                "SELECT 1 FROM alias_assignments WHERE platform = ? AND letter = ?"
+                " AND retired_at IS NULL",
+                (namespace, want),
+            ).fetchone()
+            if newest != row["generation"] or held:
+                return None  # a subthread's pair went on without it, as `reopen` rules
+        ended = conn.execute(
+            "SELECT source FROM events WHERE session_record_id = ? AND event = 'close'"
+            " ORDER BY recorded_at DESC, event_id DESC LIMIT 1",
+            (row["record_id"],),
+        ).fetchone()
+        if ended is None or ended["source"] != STALE_SWEEP_SOURCE:
+            return None
+        held_issues = _stored_issues(conn, row["record_id"])
+    except Exception as exc:
+        raise RegistryUnavailable(type(exc).__name__) from exc
+    finally:
+        try:
+            registry.close_db()
+        except Exception:
+            pass  # a failed close never hides the answer or the error above
+    found = dict(row)
+    found["bound_prs"] = []  # a closed chat holds no PR claim (reopen clears them)
+    found["bound_issues"] = []
+    found["ref"] = cross_seat_ref(
+        str(found.get("seat") or ""), want, int(found.get("generation") or 0)
+    )
+    found["title_display"] = display_title(want, str(found.get("title") or ""))
+    found["found"] = True
+    found["dormant"] = True
     if held_issues:
         found["issues"] = held_issues
     return found

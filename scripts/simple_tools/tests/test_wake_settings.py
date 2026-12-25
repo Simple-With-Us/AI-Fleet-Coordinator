@@ -1471,7 +1471,13 @@ class OneService(Settings):
             {seat: (b.platform, b.module, b.function, b.handler, b.session_re) for seat, b in SVC.BUILDERS.items()},
             {
                 "AG": ("antigravity", "simple_tools.antigravity_wake", "router_platform", "deliver_request", uuid),
-                "CLAUDE": ("claude", "simple_tools.claude_wake", "make_platform", "_deliver_claude", uuid),
+                "CLAUDE": (
+                    "claude",
+                    "simple_tools.claude_wake",
+                    "make_platform",
+                    "_deliver_claude",
+                    r"^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?:cse|session)_[A-Za-z0-9]{16,64})$",
+                ),
                 "CODEX": ("codex", "simple_tools.codex_wake", "router_platform", "deliver_request", uuid),
                 "CURSOR": (
                     "cursor",

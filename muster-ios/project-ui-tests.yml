@@ -25,11 +25,15 @@ targets:
   MusterWidgetTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [Tests/MusterKitTests/FleetWidgetProtectionTests.swift]
+    sources:
+      - Tests/MusterKitTests/FleetWidgetProtectionTests.swift
+      - Tests/AppTests
     dependencies:
       - target: MusterIOS
       - package: MusterKit
         product: MusterKit
+      - package: MusterKit
+        product: MusterRemote
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: services.jays.Muster.ios.ci.WidgetTests

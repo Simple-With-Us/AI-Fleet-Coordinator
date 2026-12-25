@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
@@ -44,6 +45,8 @@ DEFAULTS: Mapping[str, Any] = {
 NEVER_RAN = frozenset(
     {
         "archived",
+        "bad-session-id",
+        "codex-not-found",
         "invalid-binding",
         "invalid-generation",
         "invalid-message-id",
@@ -84,12 +87,18 @@ HOST_CODES = frozenset(
 #: and every other host's live chats live in the app-server daemon.
 ROUTE_DESKTOP = "codex-desktop"
 ROUTE_DAEMON = "codex-daemon"
+ROUTE_CLOUD = "codex-cloud"
+#: The registry hosts of the cloud threads this last mile reaches, by `deliver_cloud`.
+CLOUD_HOSTS = frozenset({"cloud"})
 SESSION_RE = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 MAX_REQUEST_BYTES = 64 * 1024
 MAX_REQUEST_DEPTH = 16
 MAX_REQUEST_NODES = 1000
 LETTER_RE = re.compile(r"^[A-Z]{1,2}$")
 Runner = Callable[..., subprocess.CompletedProcess[Any]]
+#: The injected registry reader:  (env, letter, generation).  The generation is part of the call,
+#: so a two-argument reader cannot stand in and drop it.
+RegistryLookup = Callable[[Mapping[str, str], str, int | None], Mapping[str, Any] | None]
 WAKE_TEXT = (
     "You were tagged in Zulip.\u00a0 Read the message identified in the data below "
     "before you act, using zulip_get_message.\u00a0 "
@@ -182,13 +191,19 @@ def wake_text(target: WR.Target, wake: WR.Wake, *, routing: Mapping[str, str] | 
     return WAKE_TEXT.format(fields=json.dumps(fields, ensure_ascii=False, sort_keys=True))
 
 
-def resolve_registry_target(env: Mapping[str, str], letter: str) -> Mapping[str, Any] | None:
-    """Resolve one letter from the shared registry using the adapter's host environment.  A server
-    chat is delivered in the router's process, so this read counts toward its limit."""
+def resolve_registry_target(
+    env: Mapping[str, str], letter: str, generation: int | None = None
+) -> Mapping[str, Any] | None:
+    """Resolve one letter (and optional positive generation) from the shared registry using the
+    adapter's host environment.  A server chat is delivered in the router's process, so this read
+    counts toward its limit."""
+    params: dict[str, Any] = {"platform": PLATFORM, "letter": letter}
+    if type(generation) is int and generation > 0:
+        params["generation"] = generation
     return WR.registry_read(
         env,
         "resolve",
-        {"platform": PLATFORM, "letter": letter},
+        params,
         timeout=WR.REGISTRY_TIMEOUT,
     )
 
@@ -205,7 +220,7 @@ class CodexDelivery:
         local_host: str = "server",
         hostname: Callable[[], str] = socket.gethostname,
         registry_env: Mapping[str, str] | None = None,
-        registry_lookup: Callable[[Mapping[str, str], str], Mapping[str, Any] | None] | None = None,
+        registry_lookup: RegistryLookup | None = None,
         pins: Callable[[Mapping[str, str]], tuple[str, str, str]] | None = None,
         route: str = ROUTE_DESKTOP,
     ):
@@ -404,8 +419,10 @@ class CodexDelivery:
 
     def _still_registered(self, target: WR.Target) -> WR.Delivery | None:
         """Recheck the picked identity immediately before the native enqueue."""
+        if not WR.lookup_takes_generation(self.registry_lookup):
+            return WR.Delivery("failed", route=self.route, code=WR.LOOKUP_CONTRACT)
         try:
-            current = self.registry_lookup(self.registry_env, target.letter)
+            current = self.registry_lookup(self.registry_env, target.letter, target.generation)
         except Exception:  # noqa: BLE001 - no enqueue without a readable identity check
             # The host's own configuration decides, as it does in every other platform:  a
             # host with no address or key fails closed and names the variable, and a host
@@ -417,7 +434,15 @@ class CodexDelivery:
         if type(found) is not bool:
             # The registry answered, but its row is not a row:  a data fault, not an outage.
             return WR.Delivery("failed", route=self.route, code=WR.UNREADABLE_ROW)
-        if not found or WR._closed(current):
+        if not found:
+            # AFC-1097:  a chat the stale sweep closed rides beside the miss, and the router has
+            # already refused it for a wake that did not name its letter.
+            if WR.dormant_unread(current):
+                return WR.registry_outage(route=self.route)
+            current = WR.dormant_row(current)
+            if current is None:
+                return WR.Delivery("refused", route=self.route, code="target-released")
+        elif WR._closed(current):
             return WR.Delivery("refused", route=self.route, code="target-released")
 
         session_id = current.get("native_session_id")
@@ -526,6 +551,104 @@ def make_platform(
     )
 
 
+def _cloud_child_env(env: Mapping[str, str]) -> dict[str, str]:
+    """Minimal environment for `codex exec resume --cloud`: no router keys."""
+    home = str(env.get("HOME") or os.path.expanduser("~"))
+    path = str(env.get("PATH") or "/usr/local/bin:/usr/bin:/bin")
+    child = {
+        "HOME": home,
+        "PATH": os.path.join(home, ".local", "bin") + os.pathsep + path,
+        "AGENT_LAUNCHER": "simple-tools-wake",
+        "AGENT_LAUNCH_SEAT": SEAT,
+        "SIMPLE_TOOLS_ATTACH": "0",
+    }
+    codex_home = str(env.get("CODEX_HOME") or "").strip()
+    if codex_home:
+        child["CODEX_HOME"] = codex_home
+    letter_bin = str(env.get(PLC.ENV_BIN) or "").strip()
+    if letter_bin:
+        child[PLC.ENV_BIN] = letter_bin
+    return child
+
+
+def _cloud_says(raw: bytes) -> tuple[str, bool]:
+    """What one line of the cloud command's stderr names:  the code of a refusal made before
+    anything was sent, or "".  The text is matched here and never kept, and from the start of the
+    line only, because output may quote the wake's sender, channel or topic."""
+    refused = raw.startswith(b"Error: remote resume requires a thread UUID")
+    return ("bad-session-id" if refused else ""), False
+
+
+def deliver_cloud(
+    env: Mapping[str, str],
+    config: Mapping[str, Any],
+    target: WR.Target,
+    wake: WR.Wake,
+    *,
+    runner: Runner = subprocess.run,
+) -> WR.Delivery:
+    """Send a metadata-only wake to an existing Codex Cloud thread via `codex exec resume --cloud`.
+
+    A wake whose routing metadata is not the router's is refused before anything runs, as the
+    other two Codex routes refuse it.  The child runs as Claude's cloud child does:  in the
+    router's own process group, with nothing on its stdin, its stdout never read, and its stderr
+    read one line at a time as a fixed code."""
+    if not isinstance(target.session_id, str) or not SESSION_RE.fullmatch(target.session_id):
+        return WR.Delivery("refused", ROUTE_CLOUD, code="bad-session-id")
+    routing = cleaned_routing_metadata(wake)
+    if routing is None:
+        return WR.Delivery("refused", ROUTE_CLOUD, code="invalid-routing-metadata")
+    child_env = _cloud_child_env(env)
+    binary = PLC.codex_binary(child_env)
+    if not binary:
+        return WR.Delivery("failed", ROUTE_CLOUD, code="codex-not-found")
+    # The per-session lock the Claude cloud route takes, so two router workers never run
+    # a turn of the same cloud thread at once:  a held lock answers `busy`.
+    folder = state_dir(env) / "locks"
+    WR.private_dir(folder)
+    fd = os.open(folder / ("session-%s.lock" % target.session_id), os.O_CREAT | os.O_RDWR, 0o600)
+    with os.fdopen(fd, "w") as lock:
+        try:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return WR.Delivery("busy", ROUTE_CLOUD, code="session-locked")
+        text = wake_text(target, wake, routing=routing)
+        argv = [binary, "exec", "resume", "--cloud", target.session_id, text]
+        timeout_seconds = int(config.get("resume_timeout_seconds") or 900)
+        try:
+            lines = WR.ChildStderr(WR.CHILD_LINE_CAP, _cloud_says)
+        except (OSError, RuntimeError) as exc:
+            # No pipe or no thread for it:  nothing has run, so this is safe to try again.
+            return WR.Delivery("failed", ROUTE_CLOUD, code=f"cloud-capture-{type(exc).__name__}")
+        try:
+            proc = runner(
+                argv,
+                env=child_env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=lines.write_fd,
+                timeout=timeout_seconds,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            return WR.Delivery("unknown", ROUTE_CLOUD, code="cloud-timeout")
+        except OSError as exc:
+            # It never started, so nothing was sent and this is safe to try again.
+            return WR.Delivery("failed", ROUTE_CLOUD, code=f"cloud-{type(exc).__name__}")
+        except Exception as exc:  # noqa: BLE001 - command may have sent
+            return WR.Delivery("unknown", ROUTE_CLOUD, code=f"cloud-error-{type(exc).__name__}")
+        finally:
+            lines.finish(WR.CHILD_OUTPUT_WAIT_SECONDS)
+        if proc.returncode == 0:
+            return WR.Delivery("completed", ROUTE_CLOUD, ack="confirmed")
+        word, _ = lines.result()
+        if word:
+            return WR.Delivery("refused", ROUTE_CLOUD, code=word)
+        # The command already ran, so the wake may have reached the cloud thread:  an
+        # unexplained non-zero exit leaves the outcome unknown, not a refusal.
+        return WR.Delivery("unknown", ROUTE_CLOUD, code=f"cloud-exit-{proc.returncode}")
+
+
 def router_platform(
     env: Mapping[str, str],
     settings: object = None,
@@ -542,7 +665,8 @@ def router_platform(
     exactly as the other Mac-hosted platforms do.  A chat on the router's own host is
     delivered from here, with the transport that host runs:  the Codex Desktop app on the
     Mac, and the app-server daemon on the server, whose live chats are the ones the
-    registry names `verified_host: server`.  Any other host is refused."""
+    registry names `verified_host: server`.  A cloud thread (CLOUD_HOSTS) goes through
+    `deliver_cloud`.  Any other host is refused."""
     here = dict(env)
     # Keep the final registry check on the router's live scoped settings.  The
     # native transport and Mac SSH route still receive only their base environment.
@@ -571,6 +695,8 @@ def router_platform(
             from . import claude_wake as CW
 
             return CW.deliver_remote(here, config, target, wake, platform=PLATFORM, runner=runner)
+        if target.host in CLOUD_HOSTS:
+            return deliver_cloud(here, config, target, wake, runner=runner)
         if target.host != local_host:
             return WR.Delivery("refused", code="unknown-host")
         native = native_for(local_host)
@@ -592,6 +718,7 @@ def router_platform(
         deliver=deliver,
         exclude=_exclusion(here, settings),
         resolve_host=lambda: _local_host(settings),
+        cloud_hosts=CLOUD_HOSTS,
     )
 
 
@@ -846,7 +973,7 @@ def deliver_request(
     env: Mapping[str, str],
     transport: Any | None = None,
     metadata_lookup: Callable[[Mapping[str, str], str], Mapping[str, Any] | None] = thread_metadata,
-    registry_lookup: Callable[[Mapping[str, str], str], Mapping[str, Any] | None] | None = None,
+    registry_lookup: RegistryLookup | None = None,
     hostname: Callable[[], str] = socket.gethostname,
 ) -> dict[str, Any]:
     """Deliver one already-parsed, fixed-schema CODEX request and return its correlated result."""
@@ -883,7 +1010,7 @@ def delivery_entry(
     env: Mapping[str, str],
     transport: Any | None = None,
     metadata_lookup: Callable[[Mapping[str, str], str], Mapping[str, Any] | None] = thread_metadata,
-    registry_lookup: Callable[[Mapping[str, str], str], Mapping[str, Any] | None] | None = None,
+    registry_lookup: RegistryLookup | None = None,
     hostname: Callable[[], str] = socket.gethostname,
 ) -> dict[str, Any]:
     """Read at most MAX_REQUEST_BYTES plus one sentinel byte, then handle one JSON request."""

@@ -23,14 +23,25 @@ The deployed listener keeps a healthy mirror engine on reload, and builds a new 
 old one stopped.  So when the mirror has stopped and the stored token works, this job sends the
 listener one SIGHUP (at most once per RELOAD_EVERY_S) so it rebuilds with the stored token.
 
+An alert holds until the problem is fixed (AFC-1103).  A credential that failed once stays failed
+while its grant runs out and after it has expired, until the registry calls it ended.  A failed
+registry row stays in the status through a run that cannot read the registry.  A check that cannot
+finish is a warning at first, and a failure once it has not finished for UNKNOWN_FAIL_AFTER.  The
+job also reports the Operator's Linear comment mirror (`linear-mirror`) and the wake router's TLS
+certificate.
+
 Nothing here prints, logs or stores a token or secret value:  output names credentials and
-outcomes only.  Exit codes: 0 ok, 1 a renewal failed or a credential is about to expire, 2 refused.
+outcomes only.  Exit codes: 0 ok, 1 a renewal failed or a credential is about to expire, 2 refused,
+70 the job itself crashed (its status then carries a failed `renewal-run` row).  The unit accepts 0
+and 1, so a crash is a failed unit.
 """
 
 import argparse
 import datetime
+import http.client
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -66,6 +77,9 @@ LISTENER = "eavesdropper"
 # reloaded once an hour, never in a loop.
 RELOAD_EVERY_S = 55 * 60
 MIRROR_STOPPED = frozenset({"stopped", "credential_refused"})
+# A mirror that is running, or switched off on purpose ([linear_comments] off), is not down.
+MIRROR_FINE = frozenset({"running", "off"})
+MIRROR_UNREAD = object()  # bridge_reload reads the state itself unless the caller passes it
 DEFAULT_STATUS = "~/.local/state/fleet-tools/credential-renewal.json"
 SIDECAR_DIR = "~/.config/infisical"
 
@@ -96,7 +110,9 @@ def default_http(method, url, body, headers):
             return r.status, json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
         return e.code, {}
-    except (urllib.error.URLError, TimeoutError, ValueError):
+    except (OSError, http.client.HTTPException, ValueError):
+        # URLError, a timeout, a reset connection or a server that hung up (RemoteDisconnected):
+        # the request did not finish, which is never a crash and never a refusal.
         return 0, {}
 
 
@@ -139,8 +155,13 @@ class Vault:
 # ---------------------------------------------------------------- Linear
 
 
+class LinearUnreachable(RenewalError):
+    """Linear did not answer about a token (no answer, HTTP 429, or a 5xx):  not a refusal."""
+
+
 def viewer(token, post=R.default_post):
-    """(id, app) of the token's viewer, or None when Linear refuses it."""
+    """(id, app) of the token's viewer, or None when Linear refuses it.  Raises LinearUnreachable
+    when Linear could not be asked, so a rate limit or an outage never reads as a dead token."""
     q = json.dumps({"query": "{viewer{id app}}"}).encode()
     try:
         out = post(
@@ -148,7 +169,10 @@ def viewer(token, post=R.default_post):
             q,
             {"Content-Type": "application/json", "Authorization": "Bearer " + token},
         )
-    except R.LinearTokenError:
+    except R.LinearTokenError as e:
+        status = getattr(e, "status", None)
+        if status is None or status in (408, 429) or status >= 500:
+            raise LinearUnreachable("Linear could not be asked about the token") from None
         return None
     v = ((out or {}).get("data") or {}).get("viewer") if isinstance(out, dict) else None
     if not isinstance(v, dict) or (out or {}).get("errors"):
@@ -171,7 +195,21 @@ def renew_operator(vault, post=R.default_post, now=None, margin_days=REFRESH_MAR
             expires = int(expires_text or 0)
         except ValueError:
             expires = 0
-        works = bool(stored) and viewer(stored, post) == (actor, True)
+        try:
+            works = bool(stored) and viewer(stored, post) == (actor, True)
+        except LinearUnreachable:
+            if stored and expires - now > margin_days * DAY:
+                # Linear did not answer (a rate limit or an outage).  The token has time left, so
+                # nothing is minted on a guess;  the check is a warning until it stays unfinished.
+                row.update(
+                    status="warning",
+                    outcome="Linear could not be asked;  the stored token is kept",
+                    why="probe_unknown",
+                    expires_at=expires,
+                    stored_works=False,
+                )
+                return row
+            works = False
         if works and expires - now > margin_days * DAY:
             row.update(status="ok", outcome="kept", expires_at=expires, stored_works=True)
             return row
@@ -235,6 +273,16 @@ def parse_time(text):
     return moment.timestamp()
 
 
+ID_PREFIX_RE = re.compile(r"[0-9a-f]{8}")
+
+
+def short_id(value):
+    """A token id's first eight characters when they are a hex id (the registry's own form), else
+    "":  rows say "not captured" or name a host where an id is missing."""
+    text = str(value or "").strip().lower()[:8]
+    return text if ID_PREFIX_RE.fullmatch(text) else ""
+
+
 def watch_service_tokens(sidecar_dir, now=None):
     """One row per Infisical service token sidecar:  its name, expiry and status.  No values."""
     now = time.time() if now is None else now
@@ -252,6 +300,7 @@ def watch_service_tokens(sidecar_dir, now=None):
                 "why": "unreadable_sidecar",
             }
         ]
+    found = []
     for path in paths:
         try:
             meta = json.loads(path.read_text())
@@ -270,14 +319,26 @@ def watch_service_tokens(sidecar_dir, now=None):
             continue
         if not isinstance(meta, dict) or "expiresAt" not in meta or not meta.get("name"):
             continue
-        if meta["name"] in seen:  # the registrar's staging copy repeats a token's own sidecar
+        name, token_id = str(meta["name"]), short_id(meta.get("id"))
+        # The registrar's staging copy repeats a token's own sidecar:  same name, same id.  Two
+        # grants that share a name are two tokens, so each keeps its own row.  A sidecar with no
+        # id is told apart by its file.
+        key = (name, token_id or "file:" + path.stem)
+        if key in seen:
             continue
-        seen.add(meta["name"])
-        row = {
-            "credential": "infisical-service-token:" + str(meta["name"]),
-            "renewable": False,
-            "checked_at": int(now),
-        }
+        seen.add(key)
+        found.append((path, meta, name, token_id))
+    grants = {}
+    for _, _, name, _ in found:
+        grants[name] = grants.get(name, 0) + 1
+    for path, meta, name, token_id in found:
+        credential = "infisical-service-token:" + name
+        if grants[name] > 1:
+            # The row's name depends on the grant, never on which file sorts first.
+            credential += ":" + (token_id or path.stem)
+        row = {"credential": credential, "renewable": False, "checked_at": int(now)}
+        if token_id:
+            row["token_id"] = token_id
         if meta["expiresAt"] is None:
             row.update(status="ok", outcome="no expiry")
         else:
@@ -382,6 +443,20 @@ def watch_signins(now, run=None):
 
 # The registry's own words for a grant that is over.  Anything else is treated as live.
 ENDED = ("expired", "deleted", "revoked", "spent", "superseded", "retired", "replaced")
+# Words a grant that was replaced but not yet revoked starts with:  such a row is still live when it
+# says so ("superseded by X ... This token stays live until the consumer is rebound").
+SUPERSEDED = ("superseded", "replaced", "retired")
+STILL_LIVE = ("stays live", "still live", "remains live")
+
+
+def registry_ended(status):
+    """Whether a registry status says the grant is over."""
+    low = str(status).strip().lower()
+    if not low.startswith(ENDED):
+        return False
+    return not (low.startswith(SUPERSEDED) and any(words in low for words in STILL_LIVE))
+
+
 REGISTRY_TOKEN_ACCOUNT = "credential-renewal-sheet-ro"
 # Reads the Fleet Reference sheet's token tab through Fleet-OPS's one sheet client and prints
 # [name, id, expires, status] for each row:  metadata only, never a credential.
@@ -395,7 +470,7 @@ const h = rows[0] || [];
 const col = name => h.indexOf(name);
 const [n, i, e, s] = [col('Token'), col('Token ID'), col('Expires (UTC)'), col('Status')];
 if ([n, i, e, s].some(x => x < 0)) { console.error('header_mismatch'); process.exit(3); }
-console.log(JSON.stringify(rows.slice(1).map(r => [r[n] || '', r[i] || '', r[e] || '', (r[s] || '').slice(0, 40)])));
+console.log(JSON.stringify(rows.slice(1).map(r => [r[n] || '', r[i] || '', r[e] || '', (r[s] || '').slice(0, 400)])));
 """
 
 
@@ -455,8 +530,15 @@ def default_registry(sidecar_dir=SIDECAR_DIR):
 
 def watch_registry(rows, watched, now):
     """Rows for every live registered token not already watched through a sidecar here:  the Mac's
-    keychain tokens and every other host's included.  A live row already past its expiry is a
-    warning (the registry is stale or the consumer is broken), not a page."""
+    keychain tokens and every other host's included.  `watched` holds (name, id) pairs for sidecars
+    with a token id, and plain names for sidecars without one;  a registry row is skipped only for
+    the same grant (or, with no readable id, its name), so a live grant that shares a name with a
+    sidecar but has another id is watched.
+    A live row first seen past its expiry, or with under a day left, is a warning (a stale registry,
+    or a deliberate short grant);  one that was already failing stays failing (`carry_failures`)."""
+    pairs = {w for w in watched if isinstance(w, tuple)}
+    plain = {w for w in watched if isinstance(w, str)}
+    names = plain | {n for n, _ in pairs}
     if rows is None:
         return [
             {
@@ -473,7 +555,13 @@ def watch_registry(rows, watched, now):
         if not isinstance(r, list) or len(r) != 4:
             continue
         name, ident, expires, status = (str(x) for x in r)
-        if not name or name in watched or status.strip().lower().startswith(ENDED):
+        if not name or registry_ended(status):
+            continue
+        rid = short_id(ident)
+        if name in names and (not rid or (name, rid) in pairs):
+            # The same grant as a sidecar here, or a row whose id cannot tell it apart.  A row
+            # with a readable id is compared by id even against a sidecar that has none, so a
+            # live grant never hides behind a name match (a duplicate row is the lesser harm).
             continue
         if expires.strip().lower() == "never":
             continue
@@ -540,7 +628,8 @@ def watch_own_tokens(now, probe=default_probe):
             row.update(status="ok", outcome="accepted")
         elif status == -1:
             row.update(status="failed", outcome="not in the token store", why="rejected")
-        elif 400 <= status < 500:
+        elif 400 <= status < 500 and status not in (408, 429):
+            # A timeout (408) or a rate limit (429) says nothing about the token.
             row.update(status="failed", outcome=f"rejected (HTTP {status})", why="rejected")
         else:
             row.update(status="warning", outcome="check did not finish", why="probe_unknown")
@@ -562,33 +651,40 @@ def default_run(argv):
 
 def mirror_state(run=default_run):
     """The mirror engine's state from `daemon status --json`, which nests the daemon's own
-    status document under `status`;  None when it cannot be read."""
-    out = run(
-        [
-            "docker",
-            "exec",
-            LISTENER,
-            "python3",
-            "/app/scripts/simple-chat",
-            "daemon",
-            "status",
-            "--json",
-        ]
-    )
+    status document under `status`;  None when it cannot be read (docker missing, stuck or the
+    answer of another shape)."""
+    try:
+        out = run(
+            [
+                "docker",
+                "exec",
+                LISTENER,
+                "python3",
+                "/app/scripts/simple-chat",
+                "daemon",
+                "status",
+                "--json",
+            ]
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
     if out.returncode != 0:
         return None
     try:
         doc = json.loads(out.stdout) or {}
-        return ((doc.get("status") or {}).get("linear_comments") or {}).get("state")
+        state = ((doc.get("status") or {}).get("linear_comments") or {}).get("state")
     except (ValueError, AttributeError, TypeError):
         return None
+    return state if isinstance(state, str) and state else None
 
 
-def bridge_reload(row, previous, now, run=default_run):
-    """SIGHUP the listener once when its mirror stopped and the stored token works."""
+def bridge_reload(row, previous, now, run=default_run, state=MIRROR_UNREAD):
+    """SIGHUP the listener once when its mirror stopped and the stored token works.  `state` is
+    the mirror's state when the caller already read it."""
     if not row.get("stored_works"):
         return None
-    state = mirror_state(run)
+    if state is MIRROR_UNREAD:
+        state = mirror_state(run)
     if state not in MIRROR_STOPPED:
         return None
     last = (previous or {}).get("last_reload_at") or 0
@@ -596,6 +692,165 @@ def bridge_reload(row, previous, now, run=default_run):
         return None
     out = run(["docker", "kill", "--signal=HUP", LISTENER])
     return int(now) if out.returncode == 0 else None
+
+
+def mirror_row(state, reloaded, now, previous=None):
+    """One row for the Operator's Linear comment mirror (AFC-1103).  Running, or switched off on
+    purpose, is ok.  A mirror the job just asked the listener to rebuild is a warning for that run
+    only:  the planned bridge stops it for under an hour once a month.  Stopped otherwise (still
+    stopped a run after the reload, even when the job asked again, never built, or its token does
+    not work) is a failure.  A state that cannot be read is a warning, and a failure once it stays
+    unread (UNKNOWN_FAIL_AFTER)."""
+    row = {"credential": "linear-mirror", "renewable": False, "checked_at": int(now)}
+    was_stopped = any(
+        isinstance(old, dict)
+        and old.get("credential") == "linear-mirror"
+        and old.get("why") in ("mirror_reloading", "mirror_down")
+        for old in (previous or {}).get("rows") or []
+    )
+    if state in MIRROR_FINE:
+        row.update(status="ok", outcome="running" if state == "running" else "switched off")
+    elif state is None:
+        row.update(status="warning", outcome="state could not be read", why="mirror_unreadable")
+    elif reloaded and not was_stopped:
+        row.update(
+            status="warning",
+            outcome="stopped;  the listener was asked to rebuild it",
+            why="mirror_reloading",
+        )
+    else:
+        row.update(status="failed", outcome="not running", why="mirror_down")
+    return row
+
+
+# ---------------------------------------------------------------- certificates
+
+
+# The public certificates code on this host serves.  Only the certificate's end date is read
+# (`openssl x509 -enddate`), never a key file;  a path that does not exist on this host adds no row.
+# The wake router's front serves the copy the root timer afc-wake-tls-renew keeps in /etc
+# (AFC-1111);  the home copy older installs made is watched until it is removed.
+CERTIFICATES = (
+    ("wake-router-tls", "/etc/afc-wake-router/tls/cert.pem"),
+    ("wake-router-tls-home-copy", "~/.local/state/afc-wake-router/tls/cert.pem"),
+)
+CERT_TIME = "%b %d %H:%M:%S %Y %Z"
+
+
+def watch_certificates(now, run=None, certificates=CERTIFICATES):
+    """One row per certificate:  its notAfter, classified like any other expiry.  This job does
+    not renew them:  the wake router's is renewed by the root timer afc-wake-tls-renew, because
+    `tailscale cert` refuses this account (docs/credential-renewal.md)."""
+    run = default_run if run is None else run
+    rows = []
+    for label, path in certificates:
+        cert = Path(path).expanduser()
+        if not cert.is_file():
+            continue
+        credential = "certificate:" + label
+        try:
+            out = run(["openssl", "x509", "-enddate", "-noout", "-in", str(cert)])
+        except (OSError, subprocess.SubprocessError):
+            out = None
+        at = None
+        text = (out.stdout or "").strip() if out is not None and out.returncode == 0 else ""
+        if text.startswith("notAfter="):
+            try:
+                moment = datetime.datetime.strptime(
+                    " ".join(text[len("notAfter=") :].split()), CERT_TIME
+                )
+                at = moment.replace(tzinfo=datetime.UTC).timestamp()
+            except ValueError:
+                at = None
+        if at is None:
+            rows.append(
+                {
+                    "credential": credential,
+                    "renewable": False,
+                    "checked_at": int(now),
+                    "status": "warning",
+                    "outcome": "its end date could not be read",
+                    "why": "cert_unreadable",
+                }
+            )
+            continue
+        rows.append(classify(credential, at, now))
+    return rows
+
+
+# ---------------------------------------------------------------- holding an alert (AFC-1103)
+
+
+# A check that did not finish is a warning, and a failure once it has not finished for this long:
+# about six hourly runs, or two for the mirror, whose silence stops Linear comments.
+UNKNOWN_FAIL_AFTER = {
+    "probe_unknown": 5.5 * 3600,
+    "unreadable": 5.5 * 3600,
+    "cert_unreadable": 5.5 * 3600,
+    "mirror_unreadable": 1.5 * 3600,
+}
+# Warnings the registry gives a grant near or past its end;  they hold a failure that came first.
+EXPIRY_WARNINGS = ("short_grant", "stale_registry")
+
+
+def carry_failures(rows, previous, now, registry_read):
+    """Hold failures across runs, in place, and answer the state to keep for the next run.
+
+    - A credential that failed last run and now reads as a warning because its grant has under a
+      day left, or has expired while the registry still calls it live, stays failed.  It clears
+      only when the registry calls it ended (the row goes away) or a new grant replaces it.
+    - When the registry could not be read this run, every failed registry row of the last run is
+      kept as it was, so an unread sheet never posts an all-clear.
+    - A check that did not finish (UNKNOWN_FAIL_AFTER) fails once it has stayed unfinished that long,
+      and at once when it was failing at the last run.
+    """
+    previous = previous if isinstance(previous, dict) else {}
+    failed_before = previous.get("failed_since")
+    failed_before = failed_before if isinstance(failed_before, dict) else {}
+    unknown_before = previous.get("unknown_since")
+    unknown_before = unknown_before if isinstance(unknown_before, dict) else {}
+    if not registry_read:
+        present = {r["credential"] for r in rows}
+        for old in previous.get("rows") or []:
+            if (
+                isinstance(old, dict)
+                and str(old.get("credential", "")).startswith("registry-token:")
+                and old.get("status") == "failed"
+                and old["credential"] not in present
+            ):
+                rows.append(dict(old, carried=True))
+    unknown_since = {}
+    for row in rows:
+        name, why = row["credential"], row.get("why")
+        if row["status"] == "warning" and why in EXPIRY_WARNINGS and name in failed_before:
+            row["status"] = "failed"
+            if row.get("expires_at") is not None and row["expires_at"] <= now:
+                row.update(
+                    outcome="expired, and the registry still calls it live", why="expired_live"
+                )
+            else:
+                row.pop("why", None)  # the same words as the week before:  nothing new to post
+        if why in UNKNOWN_FAIL_AFTER and row["status"] == "warning" and name in failed_before:
+            # A reading that did not finish cannot clear a known failure.
+            row.update(
+                status="failed",
+                held=True,
+                outcome=row.get("outcome", "") + ";  it was failing before",
+            )
+        if why in UNKNOWN_FAIL_AFTER and row["status"] == "warning":
+            since = unknown_before.get(name)
+            since = since if isinstance(since, (int, float)) and since <= now else now
+            unknown_since[name] = int(since)
+            if now - since >= UNKNOWN_FAIL_AFTER[why]:
+                row.update(status="failed", repeated=True)
+    failed_since = {}
+    for row in rows:
+        if row["status"] == "failed":
+            since = failed_before.get(row["credential"])
+            failed_since[row["credential"]] = int(
+                since if isinstance(since, (int, float)) and since <= now else now
+            )
+    return {"failed_since": failed_since, "unknown_since": unknown_since}
 
 
 # ---------------------------------------------------------------- the job
@@ -622,6 +877,15 @@ def read_status(path):
         return {}
 
 
+def build_parser():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--status", default=os.environ.get("CREDENTIAL_RENEWAL_STATUS", DEFAULT_STATUS))
+    ap.add_argument("--sidecars", default=SIDECAR_DIR)
+    ap.add_argument("--no-reload", action="store_true", help="never signal the listener")
+    ap.add_argument("--no-registry", action="store_true", help="skip the Fleet Reference sheet")
+    return ap
+
+
 def main(
     argv=None,
     *,
@@ -632,13 +896,9 @@ def main(
     registry=None,
     probe=None,
     now=None,
+    certificates=CERTIFICATES,
 ):
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--status", default=os.environ.get("CREDENTIAL_RENEWAL_STATUS", DEFAULT_STATUS))
-    ap.add_argument("--sidecars", default=SIDECAR_DIR)
-    ap.add_argument("--no-reload", action="store_true", help="never signal the listener")
-    ap.add_argument("--no-registry", action="store_true", help="skip the Fleet Reference sheet")
-    args = ap.parse_args(argv)
+    args = build_parser().parse_args(argv)
     now = time.time() if now is None else now
     if token_reader is None:
         sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -662,31 +922,81 @@ def main(
         }
     token = None
     sidecar_rows = watch_service_tokens(args.sidecars, now)
-    # Names a sidecar already covers;  only token rows count, so a folder-level row never matches.
-    watched = {
-        r["credential"].split(":", 1)[1]
-        for r in sidecar_rows
-        if r["credential"].startswith("infisical-service-token:")
-    }
+    # The grants a sidecar already covers;  only token rows count, so a folder-level row never
+    # matches.  A sidecar with a token id covers that grant only;  one without covers its name.
+    watched = set()
+    for r in sidecar_rows:
+        if r["credential"].startswith("infisical-service-token:"):
+            name = r["credential"].split(":")[1]
+            watched.add((name, r["token_id"]) if r.get("token_id") else name)
     rows = [row] + watch_own_tokens(now, probe or default_probe) + sidecar_rows
     rows += watch_signins(now, run)
+    rows += watch_certificates(now, run, certificates)
+    # A sheet skipped on purpose (--no-registry) is not an unread one:  nothing is carried.
+    registry_read = bool(args.no_registry)
     if not args.no_registry:
-        rows += watch_registry((registry or default_registry)(), watched, now)
+        found = (registry or default_registry)()
+        registry_read = found is not None
+        rows += watch_registry(found, watched, now)
+    state = mirror_state(run)
+    reloaded = None
+    if not args.no_reload:
+        reloaded = bridge_reload(row, previous, now, run, state=state)
+    rows.append(mirror_row(state, reloaded, now, previous))
+    held = carry_failures(rows, previous, now, registry_read)
     doc = {
         "schema": 1,
         "checked_at": int(now),
         "rows": rows,
-        "last_reload_at": previous.get("last_reload_at"),
+        "last_reload_at": reloaded or previous.get("last_reload_at"),
+        **held,
     }
-    if not args.no_reload:
-        reloaded = bridge_reload(row, previous, now, run)
-        if reloaded:
-            doc["last_reload_at"] = reloaded
     write_status(args.status, doc)
     for r in rows:
         print(f"{r['credential']}: {r['status']} ({r['outcome']})")
     return 1 if any(r["status"] == "failed" for r in rows) else 0
 
 
+CRASHED = 70  # EX_SOFTWARE:  outside the unit's SuccessExitStatus, so a crash is a failed unit
+
+
+def guarded_main(argv=None, **kw):
+    """main(), with a crash turned into a failed `renewal-run` row the doctor posts.  The row names
+    the exception's class only:  a message can carry a response body.  The last run's rows are
+    kept beside it, so a crash never reads as an all-clear."""
+    try:
+        return main(argv, **kw)
+    except Exception as exc:  # noqa: BLE001
+        now = time.time() if kw.get("now") is None else kw["now"]
+        name = type(exc).__name__
+        print(f"credential-renewal: the job crashed ({name})", file=sys.stderr)
+        try:
+            args, _ = build_parser().parse_known_args(argv)
+            previous = read_status(args.status)
+            rows = [
+                r
+                for r in previous.get("rows") or []
+                if isinstance(r, dict) and r.get("credential") != "renewal-run"
+            ]
+            rows.append(
+                {
+                    "credential": "renewal-run",
+                    "renewable": False,
+                    "checked_at": int(now),
+                    "status": "failed",
+                    "outcome": f"crashed ({name})",
+                    "why": "crashed",
+                }
+            )
+            doc = dict(previous, rows=rows, checked_at=int(now), schema=1)
+            write_status(args.status, doc)
+        except Exception as inner:  # noqa: BLE001
+            # The status stays as it was;  the doctor fails a status that stops changing.
+            print(
+                f"credential-renewal: status not written ({type(inner).__name__})", file=sys.stderr
+            )
+        return CRASHED
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(guarded_main())

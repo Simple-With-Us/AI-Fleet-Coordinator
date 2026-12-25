@@ -10,15 +10,10 @@ import VisionKit
 
 /// The pairing screen a Release build shows: scan the code Muster shows on the Mac, or
 /// paste it, compare the owner's full fingerprint, and read why a code was refused.
-/// It contacts nothing, makes no key and keeps no code; the live bridge is off by
-/// default, so a valid code stops at the comparison.
 struct PairingScanScreen: View {
-    private struct Comparison {
-        let hub: String
-        let fingerprint: String
-    }
-
-    @State private var comparison: Comparison?
+    let store: CompanionStore
+    @Environment(ReadOnlyConnection.self) private var connection
+    @State private var comparison: PairingPayload?
     @State private var refusal: String?
     @State private var pasted = ""
     @State private var camera: CameraState = .idle
@@ -31,11 +26,23 @@ struct PairingScanScreen: View {
 
     var body: some View {
         List {
-            if let comparison {
+            if connection.enrolled {
+                Section("Device Fingerprint") {
+                    Text(connection.comparison)
+                        .font(.callout.monospaced())
+                        .textSelection(.enabled)
+                    Text("Compare every group on your Mac before approving this device.")
+                }
                 Section {
-                    LabeledContent("Hub", value: comparison.hub)
+                    Text(connection.status)
+                    Button("Check Enrollment") { Task { await connection.refresh(store) } }
+                        .disabled(connection.busy)
+                }
+            } else if let comparison {
+                Section {
+                    LabeledContent("Hub", value: comparison.hubURL.absoluteString)
                     Text("Owner Key Fingerprint").font(.headline)
-                    Text(comparison.fingerprint)
+                    Text(comparison.comparisonFingerprint)
                         .font(.callout.monospaced())
                         .textSelection(.enabled)
                         .accessibilityIdentifier("pairing.fingerprint")
@@ -45,6 +52,12 @@ struct PairingScanScreen: View {
                 }
                 Section {
                     Text("The check ran on this device.  No connection was made.")
+                    Button("Fingerprints Match — Request Read-Only Pairing") {
+                        let name = UIDevice.current.userInterfaceIdiom == .pad ? "Muster iPad" : "Muster iPhone"
+                        Task { await connection.enroll(comparison, name: name, store: store) }
+                    }
+                    .disabled(connection.busy)
+                    if !connection.status.isEmpty { Text(connection.status) }
                     Button("Check Another Code") { reset() }
                         .accessibilityIdentifier("pairing.reset")
                 }
@@ -120,7 +133,7 @@ struct PairingScanScreen: View {
                 }
             }
         }
-        .navigationTitle("Check a Pairing Code")
+        .navigationTitle(connection.enrolled ? "Pairing Status" : "Check a Pairing Code")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: editing) { _, focused in
             if focused { camera = .idle }
@@ -134,13 +147,16 @@ struct PairingScanScreen: View {
             }
         }
         .onDisappear { reset() }
+        .onChange(of: connection.enrolled) { _, enrolled in
+            if enrolled { reset() }
+        }
     }
 
     private func read(_ text: String) {
         reset()
         do {
             let code = try PairingPayload.parse(text: text)
-            comparison = Comparison(hub: code.hubURL.absoluteString, fingerprint: code.comparisonFingerprint)
+            comparison = code
         } catch let error as PairingPayloadError {
             refusal = Self.message(for: error)
         } catch {

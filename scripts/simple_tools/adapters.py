@@ -1311,6 +1311,9 @@ def routine_body(
         letter = str(row.get("reply_target_letter") or "").strip()
         if re.fullmatch(r"[A-Za-z0-9]{1,8}", letter):
             body["letter"] = letter
+            gen = row.get("reply_target_generation")
+            if type(gen) is int and gen > 0:
+                body["generation"] = gen
         body["linked_by"] = "reply"
     return body
 

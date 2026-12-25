@@ -1,6 +1,7 @@
 import { resolveNativeOriginClaims } from "./native-origin-context.js";
 import { nativeOriginResolverFromSecrets } from "./native-origin-client.js";
 import { withServiceTitle } from "./tool-titles.js";
+import { withToolHints } from "./tool-hints.js";
 import { isSingleThread } from "./session-ids.js";
 import { WA_TOOLS, replyArgs as waReplyArgs, statusArgs as waStatusArgs } from "./wa/contract.js";
 import { LINEAR_NAMED_BY_NAME } from "./linear-named-specs.js";
@@ -201,9 +202,7 @@ export const RESOURCE_SCOPES = Object.freeze({ read: "zulip:read", write: "zulip
 // after those, so every earlier tool keeps its place.
 // AFC-722:  every hosted tool that persists GitHub or Linear prose takes `sentence_gap` (src/outbound-gap.js).
 export const GAP_OPTION_TOOLS = Object.freeze(new Set([...Object.keys(GITHUB_GAP_FIELDS).map(githubToolName), ...LINEAR_WRITE_TOOLS]));
-export const HOSTED_TOOL_LIST = Object.freeze([...ZULIP_PUBLIC_TOOLS, ...RECALL_TOOLS, ...LINEAR_TOOLS, ...FLEETLINK_TOOLS, ...ZULIP_FULL_PUBLIC_TOOLS, ...EAVESDROPPER_TOOLS, ...WORKER_DIAGNOSTICS_TOOLS, ...NOTES_TOOLS, ...PEER_ACTIONS_TOOLS, ...LETTERS_TOOLS, ...WA_TOOLS, ...GR_TOOLS, ...TYPED_V1_TOOLS, ...WF_V1_TOOLS].map(withServiceTitle).map((tool) => (GAP_OPTION_TOOLS.has(tool.name) ? withGapOption(tool) : tool)));
 const FLEETLINK_BY_NAME = Object.freeze(Object.fromEntries(FLEETLINK_TOOLS.map((tool) => [tool.name, tool])));
-export const HOSTED_TOOLS_BY_NAME = Object.freeze(Object.fromEntries(HOSTED_TOOL_LIST.map((tool) => [tool.name, tool])));
 // Every hosted tool is classified here, explicitly, as a read or a write (AFC-331:  a write must name its
 // identity, a read may use the grant's default;  the scope check uses the same split).  Zulip verbs come
 // from the contract's own sets and become their public zulip_<verb> names;  a test checks that the two
@@ -216,6 +215,9 @@ const FULL_READ_NAMES = FULL_NAMES.filter((name) => !Object.hasOwn(FULL_WRITE_KI
 const FULL_WRITE_NAMES = FULL_NAMES.filter((name) => Object.hasOwn(FULL_WRITE_KIND, ZULIP_LEGACY_NAMES[name]));
 export const HOSTED_READ_TOOLS = Object.freeze(new Set(["identities", "guide", "catalog", ...ZULIP_READ_NAMES, ...RECALL_READ_TOOLS, ...LINEAR_READ_TOOLS, ...FLEETLINK_READ_TOOLS, ...FULL_READ_NAMES, ...EAVESDROPPER_READ_TOOLS, ...WORKER_DIAGNOSTICS_READ_TOOLS, ...NOTES_READ_TOOLS, "whatsapp_read", "gr_v1_pr_state", "gr_v1_pr_hold_state", ...WF_V1_TOOLS.filter((t) => WF_V1_READ_ACTIONS.includes(t.name.slice(3))).map((t) => t.name)]));
 export const HOSTED_WRITE_TOOLS = Object.freeze(new Set([...ZULIP_WRITE_NAMES, ...RECALL_WRITE_TOOLS, ...LINEAR_WRITE_TOOLS, ...FLEETLINK_WRITE_TOOLS, ...FULL_WRITE_NAMES, ...NOTES_WRITE_TOOLS, ...PEER_ACTIONS_WRITE_TOOLS, ...LETTERS_WRITE_TOOLS, ...GR_TOOL_NAMES, "whatsapp_reply", "whatsapp_send_status", "gr_v1_pr_automerge_disable", ...WF_V1_TOOLS.filter((t) => !WF_V1_READ_ACTIONS.includes(t.name.slice(3))).map((t) => t.name)]));
+// Built after the two sets:  the annotations follow that classification (src/tool-hints.js).
+export const HOSTED_TOOL_LIST = Object.freeze([...ZULIP_PUBLIC_TOOLS, ...RECALL_TOOLS, ...LINEAR_TOOLS, ...FLEETLINK_TOOLS, ...ZULIP_FULL_PUBLIC_TOOLS, ...EAVESDROPPER_TOOLS, ...WORKER_DIAGNOSTICS_TOOLS, ...NOTES_TOOLS, ...PEER_ACTIONS_TOOLS, ...LETTERS_TOOLS, ...WA_TOOLS, ...GR_TOOLS, ...TYPED_V1_TOOLS, ...WF_V1_TOOLS].map(withServiceTitle).map((tool) => (GAP_OPTION_TOOLS.has(tool.name) ? withGapOption(tool) : tool)).map((tool) => withToolHints(tool, HOSTED_READ_TOOLS)));
+export const HOSTED_TOOLS_BY_NAME = Object.freeze(Object.fromEntries(HOSTED_TOOL_LIST.map((tool) => [tool.name, tool])));
 /**
  * Whether a finished call writes a spec-3.9 audit row (owner ruling
  * 2026-11-06:  successful reads leave the audit log).  A call audits unless
@@ -1645,6 +1647,13 @@ export class HostedTools {
     if (status === 502) throw new ToolError("unavailable", "git-relay answered in a way this server could not read.  The call did not complete.");
     // Only the transport's own root marker proves this failed before send.
     // Upstream status/body content can never supply that marker.
+    if (localFailure === true && status === 503 && body?.error === "signer_unreadable") {
+      throw new ToolError(
+        "unavailable",
+        "GR-MCP could not read the hosted-OAuth signing key just now.  Nothing was sent to git-relay;  try again in a minute or two.",
+        { retryable: true, extra: { reason: GR_UNAVAILABLE_REASON.RELAY_SIGNER_UNAVAILABLE } },
+      );
+    }
     if (localFailure === true && status === 503 && body?.error === "not_configured") {
       const reason = GR_UNAVAILABLE_REASON.RELAY_SIGNER_UNAVAILABLE;
       throw new ToolError(

@@ -10,12 +10,14 @@ import os
 import re
 import stat
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
 from simple_tools.identity import HOST_CODES
 from simple_tools.wake_router import (
     NAME_CHARS,
+    NOT_INSTALLED,
     SESSION_ID_RE,
     TOPIC_BINDINGS_FILE,
     TOPIC_BINDINGS_MAX,
@@ -164,11 +166,14 @@ def _validate_topic_bindings(bindings):
             raise UpgradeRefused("malformed topic bindings record")
 
 
-def census(roots, allow_in_flight=False, *, muse_spool_root=None):
+def census(roots, allow_in_flight=False, *, muse_spool_root=None, new_seats=frozenset()):
     """Complete raw queue/receipt/log inventory. No replay, pruning or repairs.
 
     A pending record that is already in flight is refused unless the caller is
     taking the stop boundary, where the old service is about to drain it.
+
+    A seat in `new_seats` is one the candidate adds:  it has served nothing, so
+    its folder may be absent, which reads the same as an empty one.
     """
     result = {
         "pending": {},
@@ -187,7 +192,8 @@ def census(roots, allow_in_flight=False, *, muse_spool_root=None):
         result["native_spools"]["MC/parked-wakes"] = entries
     for seat, raw in sorted(roots.items()):
         root = Path(raw)
-        if root.is_symlink() or not root.is_dir():
+        absent = seat in new_seats and not root.is_symlink() and not root.exists()
+        if not absent and (root.is_symlink() or not root.is_dir()):
             raise UpgradeRefused("missing or redirected seat state")
         try:
             bindings, digest = _private_json(
@@ -364,6 +370,76 @@ def state_paths(scripts, env):
     return result
 
 
+def _overlaps(one, other):
+    """Whether two resolved folders are the same folder, or one is inside the other."""
+    return one == other or one in other.parents or other in one.parents
+
+
+def added_seats(running, candidate, env):
+    """The seats the candidate serves and the running release does not, or UpgradeRefused.
+
+    Every seat the running release serves keeps its exact state folder:  a moved or removed one
+    would strand or replay the wakes it holds.  A seat the candidate adds must name a folder that
+    is absolute and written plainly, is not a link or a file, has no file or broken link above it,
+    sits inside the service's home, and is clear of every other folder the router writes:  each
+    other seat's queue, the state root itself, the held takes folder and Muse Code's native spool.
+    Clear means not the same folder, not inside it and not around it, judged after links resolve.
+
+    Nothing is created here or later by the upgrade:  the router makes its own private folders when
+    it first writes (`wake_router.private_dir`).
+    """
+    from simple_tools import wake_pending
+    from simple_tools.wake_router import HELD_TAKES_FOLDER
+    from simple_tools.wake_settings import state_root
+
+    changed = sorted(seat for seat, path in running.items() if candidate.get(seat) != path)
+    if changed or not running:
+        named = ", ".join(changed) or "no running seats"
+        raise UpgradeRefused(
+            f"candidate changes configured seat state locations (changed or removed: {named})"
+        )
+    if any(not Path(value).is_absolute() for value in candidate.values()):
+        raise UpgradeRefused("relative state location")
+    added = frozenset(candidate) - frozenset(running)
+    if not added:
+        return added
+    home = env.get("HOME", "")
+    if not Path(home).is_absolute():
+        raise UpgradeRefused("new seat needs an absolute service home")
+    # The spool is where Muse Code's prompt hook writes, whatever its seat's queue is set to.
+    spool = Path(os.path.realpath(wake_pending.state_dir(home)))
+    home = Path(os.path.realpath(home))
+    root = Path(os.path.realpath(state_root(env)))
+    takes = Path(os.path.realpath(root / HELD_TAKES_FOLDER))
+    for seat in sorted(added):
+        raw = candidate[seat]
+        folder = Path(raw)
+        if (
+            os.path.normpath(raw) != raw
+            or folder.is_symlink()
+            or any(
+                os.path.lexists(path) and not path.is_dir() for path in (folder, *folder.parents)
+            )
+        ):
+            raise UpgradeRefused(f"new seat state location is not a plain folder ({seat})")
+        real = Path(os.path.realpath(raw))
+        if home not in real.parents:
+            raise UpgradeRefused(f"new seat state location is outside the service home ({seat})")
+        if (
+            real == root
+            or real in root.parents
+            or _overlaps(real, takes)
+            or (seat != "MC" and _overlaps(real, spool))
+            or any(
+                _overlaps(real, Path(os.path.realpath(other)))
+                for name, other in candidate.items()
+                if name != seat
+            )
+        ):
+            raise UpgradeRefused(f"new seat state location overlaps another router folder ({seat})")
+    return added
+
+
 def health(port):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with opener.open(f"http://127.0.0.1:{int(port)}/health", timeout=10) as response:
@@ -429,6 +505,7 @@ def stopped(host, unit, proc_root):
 
 class ControlledUpgrade:
     muse_spool_root = None
+    new_seats = frozenset()
 
     def __init__(self, host, base, unit_dir, proc_root, scripts, interpreter, port):
         self.host, self.base, self.proc_root, self.port = host, base, proc_root, port
@@ -466,11 +543,9 @@ class ControlledUpgrade:
             if status:
                 raise UpgradeRefused("seat state locator failed")
             mappings.append(json.loads(output))
-        if mappings[0] != mappings[1] or not mappings[0]:
-            raise UpgradeRefused("candidate changes configured seat state locations")
-        self.roots = mappings[0]
-        if any(not Path(value).is_absolute() for value in self.roots.values()):
-            raise UpgradeRefused("relative state location")
+        self.new_seats = added_seats(mappings[0], mappings[1], env)
+        self.running_roots, self.roots = mappings
+        self.places = self._new_seat_places()
         if "MC" in self.roots:
             from simple_tools import wake_pending
 
@@ -507,7 +582,10 @@ class ControlledUpgrade:
 
     def _census(self, *, allow_in_flight=False):
         return census(
-            self.roots, allow_in_flight=allow_in_flight, muse_spool_root=self.muse_spool_root
+            self.roots,
+            allow_in_flight=allow_in_flight,
+            muse_spool_root=self.muse_spool_root,
+            new_seats=self.new_seats,
         )
 
     def quiesce(self):
@@ -528,6 +606,7 @@ class ControlledUpgrade:
                 {
                     "release": self.current,
                     "states": self.roots,
+                    "new_seats": sorted(self.new_seats),
                     "muse_spool_root": self.muse_spool_root,
                     "baseline": self.before,
                     "old_manifest": self.old_manifest,
@@ -538,6 +617,7 @@ class ControlledUpgrade:
             0o600,
         )
         self.verify_old()
+        self.verify_new_seats()
         compare(self.before, self._census())
         self.stop_attempted = True
         stopped(self.host, self.front, self.proc_root)
@@ -561,6 +641,18 @@ class ControlledUpgrade:
             raise UpgradeRefused("installed release changed")
         if any((self.unit_dir / name).read_bytes() != data for name, data in self.units.items()):
             raise UpgradeRefused("installed unit changed")
+
+    def _new_seat_places(self):
+        return {seat: os.path.realpath(self.roots[seat]) for seat in self.new_seats}
+
+    def verify_new_seats(self):
+        """Each seat the candidate adds still names the folder the preflight judged, judged again:
+        a parent swapped for a link since then moves where the router would write."""
+        if not self.new_seats:
+            return
+        added_seats(self.running_roots, self.roots, self.env)
+        if self._new_seat_places() != self.places:
+            raise UpgradeRefused("new seat state location changed since the preflight")
 
     def recover_stopped(self):
         # No automatic replay or rollback once delivery custody is in doubt.
@@ -606,6 +698,7 @@ class ControlledUpgrade:
         current_scripts = self.base / os.readlink(self.base / "current") / "scripts"
         if tree_manifest(current_scripts) != self.candidate_manifest:
             raise UpgradeRefused("installed candidate differs from qualified bytes")
+        self.verify_new_seats()
         unit = self.unit_dir / self.router
         text = unit.read_text()
         if text.count(" wake-router serve ") != 1:
@@ -754,17 +847,35 @@ def qualify_candidate(env):
     }
 
 
+def _unhealthy_seats(response):
+    """The seats an unhealthy /health answer names, with their reason tokens, or ""."""
+    try:
+        seats = json.load(response)["seats"]
+        return ", ".join(
+            f"{seat}: {state.get('reason')}"
+            for seat, state in sorted(seats.items())
+            if not state.get("healthy") and state.get("reason") != NOT_INSTALLED
+        )
+    except (ValueError, KeyError, TypeError, AttributeError, OSError):
+        return ""
+
+
 def wait_health(port, quiesced):
     deadline = time.monotonic() + 30
+    down = ""
     while True:
         try:
             answer = health(port)
             if answer.get("upgrade_quiesced") is quiesced and answer.get("healthy") is True:
                 return answer
+        except urllib.error.HTTPError as exc:
+            # A seat that could not start answers 503 with its reason:  keep it for the refusal.
+            down = _unhealthy_seats(exc) or down
         except (OSError, ValueError, UpgradeRefused):
             pass
         if time.monotonic() >= deadline:
-            raise UpgradeRefused("candidate readiness/quiescence acknowledgement timed out")
+            why = f" ({down})" if down else ""
+            raise UpgradeRefused("candidate readiness/quiescence acknowledgement timed out" + why)
         time.sleep(0.2)
 
 

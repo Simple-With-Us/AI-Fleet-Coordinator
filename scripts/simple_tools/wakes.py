@@ -349,6 +349,7 @@ class Pending:
         # it answers carried none).  The wake row says so (`linked_by`, `reply_target_letter`), so a wrong
         # pick can be read back.
         self.reply_links: dict[int, str] = {}
+        self.reply_generations: dict[int, int] = {}
         # A catch-up wake (daemon._catch_up):  built from a held-back record, with no trigger_ts, because
         # the record's TTL bounds its age instead of the stale rule.
         self.catch_up = False
@@ -404,6 +405,9 @@ class Pending:
             self.own_cross_chat = True
         if isinstance(message_id, int) and "reply" in (item.get("classes") or []):
             self.reply_links[message_id] = str(item.get("reply_target_letter") or "")
+            gen = item.get("reply_target_generation")
+            if type(gen) is int and gen > 0:
+                self.reply_generations[message_id] = gen
         sender = item.get("sender_id")
         if isinstance(sender, int) and not isinstance(sender, bool) and self.sender_id is None:
             # The FIRST trigger's sender, which is the one whose question this wake answers.  Kept on
@@ -450,6 +454,8 @@ class Pending:
         self.route_tagged = self.route_tagged or other.route_tagged
         for message_id, letter in other.reply_links.items():
             self.reply_links.setdefault(message_id, letter)
+        for message_id, gen in other.reply_generations.items():
+            self.reply_generations.setdefault(message_id, gen)
         self.stale = self.stale or other.stale
         self.owner = self.owner or other.owner
         if self.sender_id is None:
@@ -466,6 +472,13 @@ class Pending:
         ids = self.owner_ids or self.trigger_ids
         letter = self.reply_links.get(ids[-1]) if ids else None
         return None if letter is None else ("reply", letter)
+
+    def reply_generation(self) -> int | None:
+        """The positive generation of the post this wake answers when recorded, else None."""
+        if self.reply_link() is None:
+            return None
+        ids = self.owner_ids or self.trigger_ids
+        return self.reply_generations.get(ids[-1]) if ids else None
 
     def row(self, state: str, now: float, **extra: Any) -> dict[str, Any]:
         row = {
@@ -498,6 +511,9 @@ class Pending:
         link = self.reply_link()
         if link is not None:
             row["linked_by"], row["reply_target_letter"] = link
+            gen = self.reply_generation()
+            if gen is not None:
+                row["reply_target_generation"] = gen
         # The model gate's record, on every row written after the start was decided (a row from before
         # it, or from a daemon that predates it, has none of these keys).
         if self.gate is not None:
@@ -547,6 +563,9 @@ class Pending:
             ids = pending.owner_ids or pending.trigger_ids
             if ids:
                 pending.reply_links[ids[-1]] = str(view.get("reply_target_letter") or "")
+                gen = view.get("reply_target_generation")
+                if type(gen) is int and gen > 0:
+                    pending.reply_generations[ids[-1]] = gen
         pending.catch_up = view.get("catch_up") is True
         # A restored own-seat tag keeps its own coalescer slot, so a restart never merges it.
         pending.own_cross_chat = view.get("own_cross_chat") is True

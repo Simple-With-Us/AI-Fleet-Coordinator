@@ -350,6 +350,7 @@ from __future__ import annotations
 
 import errno
 import hmac
+import inspect
 import json
 import math
 import os
@@ -535,6 +536,10 @@ OWN_SEAT_LETTER_UNBOUND = "own-seat-letter-unbound"
 # It is answered `failed`, so the retry is counted and the wake ends with the code that says so,
 # and the note names the variable that is missing.
 NOT_CONFIGURED = "registry-not-configured"
+# A registry lookup that cannot take the (env, letter, generation) call.  It is not an outage, so
+# no retry is free:  it is answered `failed`, and the code names the lookup.  An error raised
+# inside a lookup that does take the call is an ordinary registry failure.
+LOOKUP_CONTRACT = "registry-lookup-contract"
 # The registry could not be read at all:  an outage, and not a deployment fault.  Every platform
 # answers it the same way, and the router retries it without spending one of the wake's five
 # attempts, so an outage cannot kill a wake the registry would have carried.
@@ -1579,6 +1584,9 @@ class Platform:
     # The host this router runs on, read when the router asks for it:  once per wake, so the
     # exclusion and the delivery of one wake name the same host (module docstring, One Host).
     resolve_host: Callable[[], str] | None = None
+    # The registry hosts of cloud chats this platform's `deliver` has a way to (`has_route`).
+    # Empty, the default, is a platform with no cloud route:  its last mile refuses them.
+    cloud_hosts: frozenset[str] = frozenset()
 
 
 def route_answer(delivery: Delivery) -> str | None:
@@ -2302,15 +2310,23 @@ def _claimed(entries: list[dict[str, Any]], session_id: str) -> str:
     return ""
 
 
-def has_route(chat_host: object, router_host: str) -> bool:
+def has_route(
+    chat_host: object, router_host: str, cloud_hosts: frozenset[str] = frozenset()
+) -> bool:
     """Whether a last mile has a way to a chat on `chat_host` from a router on `router_host`.
 
-    Every platform's `deliver` has the same two ways out:  to a chat on the router's own host,
-    and to one on the Mac (a registry row's `mac`) over ssh.  It refuses a chat on any other
-    host (a cloud one, an AWS one, one whose row names none) `unknown-host` before anything
-    runs.  This is that rule as a question, for what must know before it assigns a wake
+    A platform's `deliver` has a way to a chat on the router's own host, to one on the Mac
+    (a registry row's `mac`) over ssh, and to a cloud chat only where the platform has a
+    cloud route (`Platform.cloud_hosts`).  It refuses a chat on any other host (an AWS one,
+    one whose row names none) `unknown-host` before anything runs.  Cursor's serves cloud chats
+    alone, and its `exclude` passes over the others, so no pick reaches this question with one.
+    This is that rule as a question, for what must know before it assigns a wake
     (`Router.take_held`):  the delivery itself still answers for itself."""
-    return isinstance(chat_host, str) and bool(chat_host) and chat_host in (router_host, "mac")
+    return (
+        isinstance(chat_host, str)
+        and bool(chat_host)
+        and (chat_host in (router_host, "mac") or chat_host in cloud_hosts)
+    )
 
 
 def _listed(value: object, limit: int = NAME_CHARS) -> str:
@@ -3281,6 +3297,24 @@ class Router:
                 )
             live = found and not _closed(answer)
             target = self._valid(answer) if live else None
+            if wake.linked_by != "reply" and dormant_unread(answer):
+                # The pair may name a swept chat that could not be read:  try again rather than
+                # send the wake to another chat.
+                return Pick(reason=REGISTRY_UNAVAILABLE, retry=True)
+            dormant = dormant_row(answer) if wake.linked_by != "reply" else None
+            if target is None and dormant is not None:
+                # AFC-1097 (owner, Dec 24, 2026):  no live chat holds the letter, and the stale
+                # sweep closed the chat that did for idleness.  Naming it wakes it, and the chat
+                # reopens on its own pair and generation when it runs (AFC-1018).  A reply's
+                # letter is inferred, not named, so it never reaches a dormant chat.
+                woken = self._valid(dormant)
+                if (
+                    woken is not None
+                    and woken.session_id not in self._excluded([woken], host)
+                    and not _is_sender(woken, wake)
+                ):
+                    self._log("letter-dormant", wake.wake_id)
+                    return chosen(woken, "letter", "letter")
             if target is not None:
                 letter_live = True
                 # An excluded chat is not a place a wake can go, so the chain carries on without it.
@@ -3783,9 +3817,10 @@ class Router:
         answer never says whose chat that is.
 
         The pick does not ask where a chat is, so the take does (`has_route`):  a chat on a host
-        no last mile has a way to (in the cloud, on AWS) is refused like a chat that is not
-        live.  Its delivery would be refused `unknown-host`, which is final, and a wake that
-        waits for someone who can take it would end there with its topic claimed for that chat.
+        this seat's last mile has no way to (on AWS, or in the cloud for a platform with no
+        cloud route) is refused like a chat that is not live.  Its delivery would be refused
+        `unknown-host`, which is final, and a wake that waits for someone who can take it would
+        end there with its topic claimed for that chat.
         A platform that names no host for its router is asked nothing;  every seat's names one.
 
         The session id is the one the request names.  Nothing here proves which chat sent it:
@@ -3838,7 +3873,7 @@ class Router:
             # A rule that comes before an assignment (an address that has since come alive)
             # already says where this wake goes.  Whose chat that is, is not said.
             return refused(TAKE_ROUTED)
-        if host and not has_route(pick.target.host, host):
+        if host and not has_route(pick.target.host, host, self.platform.cloud_hosts):
             # No last mile has a way to this chat's host:  the wake stays held.
             return refused(TAKE_NOT_ELIGIBLE)
         with self._cond:
@@ -4149,7 +4184,10 @@ class Router:
     # ---- the workers ------------------------------------------------------------------------
 
     def start(self) -> None:
-        """Replay what a restart left pending, then start the workers."""
+        """Make this seat's state folder, replay what a restart left pending, then start the
+        workers.  The folder is made here, not at the first write:  the guarded upgrade counts a
+        served seat's folder, so a seat that has had no wake yet must still have one (AFC-1096)."""
+        private_dir(self.state)
         self.replay()
         with self._cond:
             if self._stopping:
@@ -4479,7 +4517,7 @@ class Router:
         # The chat stays held until the outcome is settled, so a later wake cannot start between
         # this delivery ending and its result being recorded.
         try:
-            stale, stale_note, stale_answer = self._stale(pick.target, wake)
+            stale, stale_note, stale_answer = self._stale(pick.target, wake, pick.picked)
             if stale == RELEASED:
                 self._released(entry, pick, wake)
                 return
@@ -4533,17 +4571,26 @@ class Router:
         """The registry address this wake is read by, kept from its pick to its delivery.
 
         A wake that named a generation is read by that generation alone, so it can never fall
-        through to another chat.  A bare pair is read by the pair:  a pair that moved to a new
-        generation reads as released, and a pair that now names two live chats reads as
-        ambiguous.  The address is the wake's, not the target's:  a generation the registry
-        happens to report for the picked chat is not an address anyone sent."""
-        address = {"platform": self.platform.platform, "letter": target.letter}
+        through to another chat.  An explicit bare pair is read by the pair:  a pair that moved
+        to a new generation reads as released, and a pair that now names two live chats reads as
+        ambiguous.  A letterless wake (or a reply-linked wake after pick) is read by the picked
+        target's generation so a shared pair does not become ambiguous at delivery time."""
+        address: dict[str, Any] = {"platform": self.platform.platform, "letter": target.letter}
         if wake is not None and wake.generation is not None and wake.letter == target.letter:
             address["generation"] = wake.generation
+        elif (
+            wake is not None
+            and wake.letter == target.letter
+            and wake.generation is None
+            and wake.linked_by != "reply"
+        ):
+            pass
+        elif type(target.generation) is int and target.generation > 0:
+            address["generation"] = target.generation
         return address
 
     def _stale(
-        self, target: Target, wake: Wake | None = None
+        self, target: Target, wake: Wake | None = None, picked: str = ""
     ) -> tuple[str, str, Mapping[str, Any] | None]:
         """The reason this chat must not be delivered to, and the note that says why.
 
@@ -4568,10 +4615,23 @@ class Router:
             # The pair names more than one live chat:  that proves no release, and it names no
             # chat this wake can go to, so the wake keeps its bounded attempts and waits.
             return AMBIGUOUS_LETTER, "", None
+        if dormant_unread(answer):
+            # An outage for the one kind of wake that may reach a swept chat, which keeps every
+            # attempt;  any other was released by the miss itself.
+            return (
+                (REGISTRY_UNAVAILABLE if _names_dormant(wake, picked, target) else RELEASED),
+                "",
+                None,
+            )
         held = holds(answer, target, self.platform.seat, self.platform.target_re)
         if held is None:
             return UNREADABLE_ROW, "", None
         if not held:
+            return RELEASED, "", None
+        if dormant_row(answer) is not None and not _names_dormant(wake, picked, target):
+            # AFC-1097:  only a wake that named this chat's letter may wake it while it is
+            # dormant.  A chat a topic, an issue or recency picked while it was live, and the
+            # sweep closed since, is released, so that wake is picked again among live chats.
             return RELEASED, "", None
         if (
             wake is not None
@@ -5605,6 +5665,21 @@ def registry_outage(route: str = "") -> Delivery:
     return Delivery("busy", route, code=REGISTRY_UNAVAILABLE)
 
 
+def lookup_takes_generation(lookup: Callable[..., Any]) -> bool:
+    """Whether a registry lookup can be called with (env, letter, generation).
+
+    Asked before the call, by binding to the signature, so that a TypeError raised inside the
+    lookup is never read as a lookup of the wrong shape.  A callable with no signature to read
+    is let through, and its call decides."""
+    try:
+        inspect.signature(lookup).bind({}, "", None)
+    except TypeError:
+        return False
+    except ValueError:
+        return True
+    return True
+
+
 def registry_failure(env: Mapping[str, str] | None = None, route: str = "") -> Delivery:
     """The answer for a registry call that raised.
 
@@ -5657,6 +5732,52 @@ def registry_delivery(answer: object, route: str = "") -> Delivery:
 
 def _closed(row: Mapping[str, Any]) -> bool:
     return bool(row.get("retired_at") or row.get("closed_at") or row.get("state") == "closed")
+
+
+def _names_dormant(wake: Wake | None, picked: str, target: Target) -> bool:
+    """Whether this wake may go to `target` while the sweep holds it dormant (AFC-1097):  it was
+    picked by its letter (`picked`, the pick's own step), the letter it names is the target's,
+    and it did not come by reply."""
+    return (
+        wake is not None
+        and (picked or wake.picked) == "letter"
+        and wake.linked_by != "reply"
+        and bool(wake.letter)
+        and wake.letter == target.letter
+    )
+
+
+#: The key a registry `resolve` miss carries a dormant chat under (AFC-1097):  the same name as
+#: operator_registry.DORMANT_KEY, which this module does not import.
+DORMANT_KEY = "dormant_chat"
+#: The key a miss carries when the registry could not look for a dormant chat.  Same name as
+#: operator_registry.DORMANT_UNREAD_KEY.
+DORMANT_UNREAD_KEY = "dormant_unread"
+
+
+def dormant_unread(answer: object) -> bool:
+    """Whether a `resolve` miss says the dormant lookup failed:  it is not proof of no chat."""
+    return (
+        isinstance(answer, Mapping)
+        and answer.get("found") is False
+        and answer.get(DORMANT_UNREAD_KEY) is True
+    )
+
+
+def dormant_row(answer: object) -> Mapping[str, Any] | None:
+    """The chat the stale sweep closed for idleness that a `resolve` miss carries, or None.
+
+    Owner, Dec 24, 2026 (AFC-1097):  "Naming an idle chat that was marked closed should wake
+    that chat."  The registry answers a letter with no live holder as a miss (`found` False), and
+    when the sweep closed the chat that held it, and the letter was not issued again since, that
+    chat rides beside the miss.  Only an explicit letter may use it:  the router's letter step
+    and `holds`.  A topic, an issue, a reply or recency never read it."""
+    if not isinstance(answer, Mapping) or answer.get("found") is not False:
+        return None
+    row = answer.get(DORMANT_KEY)
+    if not isinstance(row, Mapping) or row.get("dormant") is not True:
+        return None
+    return row
 
 
 def row_seat(row: Mapping[str, Any]) -> str:
@@ -5713,11 +5834,27 @@ def holds(
     another seat's, or a bad id or generation), because a row that cannot be read proves no
     release.  An answer that is not a mapping at all is None too, and so is one whose `found` is not
     exactly True or False (missing, None, 0, 1, a string).  The caller has already ruled out an
-    answer that is an error."""
+    answer that is an error.
+
+    A miss that carries the chat the stale sweep closed for idleness (`dormant_row`, AFC-1097)
+    holds when that chat is this session at this generation:  the letter named it, and waking it
+    is what the owner ruled.  The router itself refuses such a chat for a wake that was not
+    addressed by its letter (`_stale`), so the platforms' own last looks, which see only the
+    target, need not tell the two apart."""
     if not isinstance(answer, Mapping):
         return None
     found = answer.get("found")
     if found is False:
+        dormant = dormant_row(answer)
+        if dormant is not None:
+            current = target_from_row(dormant, seat, target_re)
+            return (
+                current is not None
+                and current.session_id == target.session_id
+                and current.generation == target.generation
+            )
+        if dormant_unread(answer):
+            return None  # the lookup for the swept chat failed, which proves no release
         return False  # only the boolean itself is the registry saying no;  a 0 or a None is not
     if found is not True:
         return None

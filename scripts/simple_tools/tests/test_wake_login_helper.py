@@ -86,20 +86,52 @@ class HomeCase(unittest.TestCase):
 
 
 class TableTests(unittest.TestCase):
-    def test_only_claude_needs_the_login_session(self):
+    def test_claude_and_zcode_need_the_login_session(self):
+        # Both keep their login in the OS credential store, which the ssh session cannot read.
         flagged = {seat for seat, entry in SVC.BUILDERS.items() if entry.login_session}
-        self.assertEqual(flagged, {"CLAUDE"})
+        self.assertEqual(flagged, {"CLAUDE", "ZC"})
 
-    def test_minimax_and_zcode_never_ask_the_helper(self):
-        for platform, sid in (("minimax", MM_SID), ("zcode", ZC_SID)):
-            with (
-                patch.object(H, "forward") as fwd,
-                patch.object(CW, "_dispatch", return_value={"ok": 1}),
-            ):
-                self.assertEqual(
-                    CW._handle(request(platform, sid), {"HOME": "/nonexistent"}), {"ok": 1}
-                )
-            fwd.assert_not_called()
+    def test_minimax_never_asks_the_helper(self):
+        with (
+            patch.object(H, "forward") as fwd,
+            patch.object(CW, "_dispatch", return_value={"ok": 1}),
+        ):
+            self.assertEqual(
+                CW._handle(request("minimax", MM_SID), {"HOME": "/nonexistent"}), {"ok": 1}
+            )
+        fwd.assert_not_called()
+
+    def test_zcode_asks_the_helper_first(self):
+        answer = {"delivery": {"outcome": "delivered", "route": "login:resume"}}
+        with (
+            patch.object(H, "forward", return_value=answer) as fwd,
+            patch.object(CW, "_dispatch") as dispatch,
+        ):
+            self.assertEqual(
+                CW._handle(request("zcode", ZC_SID), {"HOME": "/nonexistent"}), answer
+            )
+        fwd.assert_called_once()
+        dispatch.assert_not_called()
+
+    def test_zcode_runs_over_ssh_when_no_helper_takes_it(self):
+        with (
+            patch.object(H, "forward", return_value=None) as fwd,
+            patch.object(CW, "_dispatch", return_value={"ok": 1}) as dispatch,
+        ):
+            self.assertEqual(
+                CW._handle(request("zcode", ZC_SID), {"HOME": "/nonexistent"}), {"ok": 1}
+            )
+        fwd.assert_called_once()
+        dispatch.assert_called_once()
+
+    def test_the_helper_child_never_asks_the_helper_again(self):
+        with (
+            patch.object(H, "forward") as fwd,
+            patch.object(CW, "_dispatch", return_value={"ok": 1}),
+        ):
+            env = {"HOME": "/nonexistent", H.CHILD_FLAG: "1"}
+            self.assertEqual(CW._handle(request("zcode", ZC_SID), env), {"ok": 1})
+        fwd.assert_not_called()
 
 
 class FallbackTests(HomeCase):
@@ -182,11 +214,50 @@ class HandoverTests(HomeCase):
         self.assertEqual(answer["delivery"]["code"], H.HELPER_LOST)
 
     def test_the_helper_refuses_a_platform_that_does_not_need_it(self):
-        self.start()
-        answer = H.forward(request("minimax", MM_SID), self.env)
-        self.assertEqual(answer["delivery"]["outcome"], "refused")
-        self.assertEqual(answer["delivery"]["code"], H.NOT_FOR_PLATFORM)
+        helper = self.start()
+        sent = request("minimax", MM_SID)
+        reply = helper.deliver(dict(sent))
+        self.assertEqual(reply["delivery"]["outcome"], "refused")
+        self.assertEqual(reply["delivery"]["code"], H.NOT_FOR_PLATFORM)
+        self.assertIsNone(H.forward(sent, self.env), "the refusal reaches the caller, which falls back")
         self.assertEqual(self.ran, [])
+
+    def test_a_not_for_platform_answer_about_another_wake_is_final(self):
+        self.reply = lambda req: CW._answer(
+            request(wake_id="w9-zzzzzz"), WR.Delivery("refused", "login", code=H.NOT_FOR_PLATFORM)
+        )
+        self.start()
+        answer = H.forward(request(), self.env)
+        self.assertEqual(answer["delivery"]["code"], H.HELPER_LOST)
+
+    def test_a_helper_that_turns_the_platform_away_falls_back_to_ssh(self):
+        # A helper whose table is older than the caller's refuses before running anything, so the
+        # caller delivers it itself, as it would with no helper.
+        self.reply = lambda req: CW._answer(
+            req, WR.Delivery("refused", "login", code=H.NOT_FOR_PLATFORM)
+        )
+        self.start()
+        self.assertIsNone(H.forward(request(), self.env))
+        with patch.object(CW, "_dispatch", return_value={"here": True}) as dispatch:
+            self.assertEqual(CW._handle(request(), self.env), {"here": True})
+        dispatch.assert_called_once()
+
+    def test_the_wait_comes_from_the_requested_seats_own_settings(self):
+        from simple_tools import wake_settings as WS
+
+        seen = []
+
+        def settings(seat, defaults, path):
+            seen.append((seat, path.parent.name))
+            return {"resume_timeout_seconds": {"ZC": 1200, "CLAUDE": 600}[seat]}
+
+        with patch.object(WS, "read_once", side_effect=settings):
+            zc = H._wait_seconds(self.env, request("zcode", ZC_SID))
+            claude = H._wait_seconds(self.env, request())
+        self.assertEqual(zc, 1200 + H.WAIT_MARGIN_SECONDS)
+        self.assertEqual(claude, 600 + H.WAIT_MARGIN_SECONDS)
+        self.assertEqual([seat for seat, _ in seen], ["ZC", "CLAUDE"])
+        self.assertEqual(seen[0][1], ZC.state_dir(self.env).name)
 
     def test_a_bad_request_runs_nothing(self):
         self.start()

@@ -58,6 +58,7 @@ import shutil
 import sqlite3
 import stat
 import subprocess
+import threading
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
@@ -88,6 +89,10 @@ AGENTAPI_TIMEOUT_SECONDS = 60
 AGENTAPI_DAEMON_MAX_BYTES = 64 * 1024
 AGENTAPI_TIMEOUT = "agentapi-timeout"
 AGENTAPI_BAD_RESPONSE = "agentapi-bad-response"
+AGENTAPI_CHAT_NOT_FOUND = "agentapi-chat-not-found"
+AGENTAPI_METADATA_UNAVAILABLE = "agentapi-metadata-unavailable"
+# Hold complete structured responses up to this bound; never spool or log output.
+AGENTAPI_OUTPUT_CAP = 1024 * 1024
 
 DEFAULTS: Mapping[str, Any] = {
     **WR.ROUTER_DEFAULTS,
@@ -103,6 +108,7 @@ NEVER_RAN: frozenset[str] = frozenset(
         "conversation-not-found",
         "conversation-data-missing",
         APP_ONLY,
+        AGENTAPI_CHAT_NOT_FOUND,
         "conversation-subagent",
         "conversation-killed",
         "session-cwd-gone",
@@ -123,9 +129,14 @@ NEVER_RAN: frozenset[str] = frozenset(
     }
 )
 #: AFC-977:  the refusals above that say the picked conversation can never take a wake (its
-#: data is gone, it is a sub-agent's, or only the app can open it), so the router picks another
-#: chat at once for an unaddressed wake (wake_service, TARGET_INELIGIBLE).
-TARGET_INELIGIBLE = frozenset({"conversation-data-missing", "conversation-subagent", APP_ONLY})
+#: data is gone, it is a sub-agent's, only the app can open it, or its folder is gone), so the
+#: router picks another chat at once for an unaddressed wake (wake_service, TARGET_INELIGIBLE).
+TARGET_INELIGIBLE = frozenset(
+    {
+        "conversation-data-missing", "conversation-subagent", APP_ONLY,
+        "session-cwd-gone", AGENTAPI_CHAT_NOT_FOUND,
+    }
+)
 #: AFC-977:  this platform's own codes about the host, its install or its sign-in, never about
 #: the chat (wake_service, HOST_CODES).
 HOST_CODES = frozenset({"agy-not-found", "resume-signin-required", "resume-signin-interactive"})
@@ -393,7 +404,7 @@ def _excluded_ids(stores: list[Path], sids: list[str]) -> set[str]:
 
 def _read_daemon_file(path: Path) -> tuple[str, str] | None:
     """Return ("127.0.0.1:<port>", csrf_token) for a live, private hub daemon file, or None."""
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    flags = os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0)
     try:
         fd = os.open(path, flags)
     except OSError:
@@ -433,7 +444,7 @@ def _read_daemon_file(path: Path) -> tuple[str, str] | None:
     token = data.get("csrfToken")
     if (
         type(pid) is not int
-        or pid <= 0
+        or not 1 <= pid <= 2**31 - 1
         or type(port) is not int
         or not (1 <= port <= 65535)
         or not isinstance(token, str)
@@ -443,18 +454,49 @@ def _read_daemon_file(path: Path) -> tuple[str, str] | None:
         return None
     try:
         os.kill(pid, 0)
-    except OSError:
+    except (OSError, OverflowError):
+        return None
+    if not _pid_owns_hub_port(pid, port):
         return None
     return f"127.0.0.1:{port}", token
+
+
+def _pid_owns_hub_port(pid: int, port: int) -> bool:
+    """Require the recorded process to own the loopback listener, not just a recycled PID."""
+    # Fixed system paths, no token/environment inheritance. lsof -t prints only the selected PID.
+    for binary in ("/usr/bin/lsof", "/usr/sbin/lsof", "/bin/lsof"):
+        if not os.path.isfile(binary):
+            continue
+        try:
+            result = subprocess.run(
+                [binary, "-nP", "-a", "-p", str(pid), f"-iTCP@127.0.0.1:{port}",
+                 "-sTCP:LISTEN", "-t"],
+                env={"PATH": "/usr/bin:/bin"}, stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=3, check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return result.returncode == 0 and result.stdout.splitlines() == [str(pid).encode()]
+    return False
+
+
+def _private_directory(path: Path) -> bool:
+    try:
+        st = path.lstat()
+    except OSError:
+        return False
+    return stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid() and not st.st_mode & 0o022
 
 
 def _find_hub_agentapi(root: Path | None) -> tuple[str, str, str] | None:
     """Return (agentapi_path, address, csrf_token) for a live local hub serving `root`, else None."""
     if root is None or root.name != APP_PRODUCT:
         return None
+    if not _private_directory(root) or not _private_directory(root / "bin"):
+        return None
     binary = root / "bin" / "agentapi"
     try:
-        bst = os.stat(binary)
+        bst = binary.lstat()
     except OSError:
         return None
     if (
@@ -465,11 +507,7 @@ def _find_hub_agentapi(root: Path | None) -> tuple[str, str, str] | None:
     ):
         return None
     daemon_dir = root / "daemon"
-    try:
-        dst = os.lstat(daemon_dir)
-    except OSError:
-        return None
-    if not stat.S_ISDIR(dst.st_mode) or dst.st_uid != os.getuid() or (dst.st_mode & 0o022) != 0:
+    if not _private_directory(daemon_dir):
         return None
     candidates: list[tuple[float, str, Path]] = []
     try:
@@ -494,13 +532,92 @@ def _find_hub_agentapi(root: Path | None) -> tuple[str, str, str] | None:
     return None
 
 
-def _bounded_text(raw: Any) -> str:
-    """Decode at most OUTPUT_SCAN_CAP bytes of process output without retaining it."""
-    if isinstance(raw, bytes):
-        return raw[:OUTPUT_SCAN_CAP].decode("utf-8", "replace")
-    if isinstance(raw, str):
-        return raw[:OUTPUT_SCAN_CAP]
-    return ""
+class _BoundedPipe:
+    """Drain all output without accumulating unbounded bytes or writing credentials to disk."""
+
+    def __init__(self, cap: int) -> None:
+        self.cap = cap
+        self.data = bytearray()
+        self.overflow = False
+        self.done = threading.Event()
+        self.read_fd, self.write_fd = os.pipe()
+        try:
+            threading.Thread(target=self._drain, daemon=True).start()
+        except BaseException:
+            os.close(self.read_fd)
+            os.close(self.write_fd)
+            raise
+
+    def _drain(self) -> None:
+        try:
+            while chunk := os.read(self.read_fd, 65536):
+                remaining = self.cap - len(self.data)
+                self.data.extend(chunk[:remaining])
+                if len(chunk) > remaining:
+                    self.overflow = True
+        except OSError:
+            self.overflow = True
+        finally:
+            os.close(self.read_fd)
+            self.done.set()
+
+    def finish(self) -> bytes | None:
+        if self.write_fd >= 0:
+            os.close(self.write_fd)
+            self.write_fd = -1
+        if not self.done.wait(2) or self.overflow:
+            return None
+        return bytes(self.data)
+
+
+def _agentapi_call(runner: Runner, argv: list[str], cwd: str,
+                   child_env: dict[str, str], timeout: int) -> tuple[int, bytes | None, bytes | None]:
+    out = _BoundedPipe(AGENTAPI_OUTPUT_CAP)
+    try:
+        err = _BoundedPipe(OUTPUT_SCAN_CAP)
+    except BaseException:
+        out.finish()
+        raise
+    try:
+        proc = runner(argv, cwd=cwd, env=child_env, input=b"", stdout=out.write_fd,
+                      stderr=err.write_fd, timeout=timeout, check=False, start_new_session=True)
+    finally:
+        stdout = out.finish()
+        stderr = err.finish()
+    return proc.returncode, stdout, stderr
+
+
+def _agentapi_json(raw: bytes | None) -> dict[str, Any] | None:
+    if raw is None:
+        return None
+    try:
+        data = json.loads(raw)
+    except (ValueError, UnicodeDecodeError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _exact_metadata_not_found(data: dict[str, Any] | None, session_id: str) -> bool:
+    """Only a structured *read-only metadata* response naming this exact target can repick."""
+    if not data or data.get("response") not in (None, {}):
+        return False
+    error = data.get("error")
+    if isinstance(error, str):
+        return bool(re.fullmatch(
+            r"rpc error: code = NotFound desc = not_found: trajectory not found: "
+            + re.escape(session_id) + r": not found(?: \(error ID: [0-9a-f]+\))?", error))
+    if isinstance(error, dict) and error.get("code") == "NotFound":
+        return error.get("message") == f"trajectory not found: {session_id}: not found"
+    return False
+
+
+def _metadata_matches(data: dict[str, Any] | None, session_id: str) -> bool:
+    if not data or data.get("error"):
+        return False
+    response = data.get("response")
+    conv = response.get("conversationMetadata") if isinstance(response, dict) else None
+    metadata = conv.get("metadata") if isinstance(conv, dict) else None
+    return isinstance(metadata, dict) and metadata.get("rootConversationId") == session_id
 
 
 def _deliver_via_agentapi(
@@ -513,68 +630,51 @@ def _deliver_via_agentapi(
     *,
     runner: Runner = subprocess.run,
 ) -> WR.Delivery:
-    """Deliver one wake to a live local Antigravity hub conversation via `agentapi send-message`."""
+    """Check the exact Hub chat without sending, then send at most once."""
     binary, address, token = hub
     child_env = _child_env(env)
     child_env["ANTIGRAVITY_LS_ADDRESS"] = address
     child_env["ANTIGRAVITY_CSRF_TOKEN"] = token
     wake_id = wake.wake_id if WR.WAKE_ID_RE.fullmatch(wake.wake_id or "") else "wake"
-    argv = [binary, "send-message", f"--title=AG wake {wake_id}", session_id, wake_text(wake)]
     configured_timeout = int(config.get("resume_timeout_seconds") or 900)
-    timeout_seconds = max(1, min(configured_timeout, AGENTAPI_TIMEOUT_SECONDS))
+    timeout = max(1, min(configured_timeout, AGENTAPI_TIMEOUT_SECONDS))
     try:
-        proc = runner(
-            argv,
-            cwd=cwd,
-            env=child_env,
-            input=b"",
-            capture_output=True,
-            timeout=timeout_seconds,
-            check=False,
-            start_new_session=True,
-        )
+        rc, raw, _err = _agentapi_call(
+            runner, [binary, "get-conversation-metadata", session_id], cwd, child_env, timeout)
+    except Exception:  # noqa: BLE001 - read-only preflight, no message was sent
+        return WR.Delivery("failed", AGENTAPI_ROUTE, code=AGENTAPI_METADATA_UNAVAILABLE)
+    data = _agentapi_json(raw)
+    if rc != 0 and _exact_metadata_not_found(data, session_id):
+        return WR.Delivery("refused", AGENTAPI_ROUTE, code=AGENTAPI_CHAT_NOT_FOUND)
+    if rc != 0 or not _metadata_matches(data, session_id):
+        return WR.Delivery("failed", AGENTAPI_ROUTE, code=AGENTAPI_METADATA_UNAVAILABLE)
+
+    argv = [binary, "send-message", f"--title=AG wake {wake_id}", session_id, wake_text(wake)]
+    try:
+        rc, raw, err = _agentapi_call(runner, argv, cwd, child_env, timeout)
     except subprocess.TimeoutExpired:
         return WR.Delivery("unknown", AGENTAPI_ROUTE, code=AGENTAPI_TIMEOUT)
     except OSError as exc:
-        return WR.Delivery("failed", AGENTAPI_ROUTE, code=f"agentapi-{type(exc).__name__}")
-    except Exception as exc:  # noqa: BLE001 - may have started, so it is final
-        return WR.Delivery("refused", AGENTAPI_ROUTE, code=f"agentapi-error-{type(exc).__name__}")
-
-    text_out = _bounded_text(proc.stdout)
-    text_err = _bounded_text(proc.stderr)
-    if proc.returncode == 0:
-        try:
-            data = json.loads(text_out)
-        except ValueError:
-            return WR.Delivery(
-                "refused", AGENTAPI_ROUTE, code=AGENTAPI_BAD_RESPONSE, note="agentapi-exit-0"
-            )
-        resp = data.get("response") if isinstance(data, dict) else None
-        sent = resp.get("sendMessage") if isinstance(resp, dict) else None
-        if (
-            isinstance(data, dict)
-            and not data.get("error")
-            and isinstance(sent, dict)
-            and sent.get("recipientId") == session_id
-        ):
-            return WR.Delivery("sent", AGENTAPI_ROUTE, ack="unknown", note="agentapi-exit-0")
-        return WR.Delivery(
-            "refused", AGENTAPI_ROUTE, code=AGENTAPI_BAD_RESPONSE, note="agentapi-exit-0"
-        )
-
-    err_text = ""
-    try:
-        parsed = json.loads(text_out)
-        if isinstance(parsed, dict) and isinstance(parsed.get("error"), str):
-            err_text = parsed["error"]
-    except ValueError:
-        err_text = text_out
-    combined = err_text + "\n" + text_err
-    if "code = NotFound" in combined and CHAT_NOT_LOADED_MARK in combined:
-        return WR.Delivery(
-            "refused", AGENTAPI_ROUTE, code=CHAT_NOT_FOUND, note=f"agentapi-exit-{proc.returncode}"
-        )
-    return WR.Delivery("refused", AGENTAPI_ROUTE, code=f"agentapi-exit-{proc.returncode}")
+        # A runner error is not proof of non-delivery after entering the send path.
+        return WR.Delivery("unknown", AGENTAPI_ROUTE, code=f"agentapi-{type(exc).__name__}")
+    except Exception as exc:  # noqa: BLE001
+        return WR.Delivery("unknown", AGENTAPI_ROUTE, code=f"agentapi-error-{type(exc).__name__}")
+    data = _agentapi_json(raw)
+    resp = data.get("response") if data else None
+    sent = resp.get("sendMessage") if isinstance(resp, dict) else None
+    if (
+        rc == 0 and data and not data.get("error")
+        and isinstance(sent, dict) and sent.get("recipientId") == session_id
+    ):
+        return WR.Delivery("sent", AGENTAPI_ROUTE, ack="unknown", note="agentapi-exit-0")
+    if rc == 0:
+        # A truncated/invalid response could follow an accepted send; never repick or retry.
+        return WR.Delivery("unknown", AGENTAPI_ROUTE, code=AGENTAPI_BAD_RESPONSE)
+    # Scan even object-shaped JSON/raw stdout/stderr, but NEVER treat a send failure as proof no turn ran.
+    combined = (raw or b"") + b"\n" + (err or b"")
+    if b"NotFound" in combined and CHAT_NOT_LOADED_MARK.encode() in combined:
+        return WR.Delivery("unknown", AGENTAPI_ROUTE, code=CHAT_NOT_LOADED)
+    return WR.Delivery("unknown", AGENTAPI_ROUTE, code=f"agentapi-exit-{rc}")
 
 
 def _app_only_ids(stores: list[Path], sids: list[str]) -> set[str]:
@@ -854,17 +954,19 @@ def deliver_local(
             if not cwd:
                 return WR.Delivery("refused", "resume", code="session-cwd-gone")
 
-            # Strict before launch (AFC-840):  a summary row whose conversation
-            # data is gone would make the CLI run the turn in a new chat.
-            if conversation_data_missing(env, session_id, store_root):
-                return WR.Delivery("refused", "resume", code="conversation-data-missing")
+            # Hub metadata is the exact target proof for app chats, independent of CLI files.
             if conversation_app_only(session_id, store_root):
                 hub = _find_hub_agentapi(store_root)
                 if hub is not None:
                     return _deliver_via_agentapi(
                         env, config, cwd, session_id, wake, hub, runner=runner
                     )
+                if conversation_data_missing(env, session_id, store_root):
+                    return WR.Delivery("refused", "resume", code="conversation-data-missing")
                 return WR.Delivery("refused", "resume", code=APP_ONLY)
+            # Strict before CLI launch (AFC-840): missing conversation data could open a new chat.
+            if conversation_data_missing(env, session_id, store_root):
+                return WR.Delivery("refused", "resume", code="conversation-data-missing")
 
             child_env = _child_env(env)
             binary = _find_agy_binary(child_env)
@@ -1056,13 +1158,16 @@ def _answer(request: object, delivery: WR.Delivery) -> dict[str, Any]:
 
 def _recheck(env: Mapping[str, str], target: WR.Target) -> WR.Delivery | None:
     """Verify registry still holds this session at this generation before running."""
+    params: dict[str, Any] = {"platform": PLATFORM, "letter": target.letter}
+    if type(target.generation) is int and target.generation > 0:
+        params["generation"] = target.generation
     try:
         from . import registry_api as RA
 
         answer = RA.call(
             env,
             "resolve",
-            {"platform": PLATFORM, "letter": target.letter},
+            params,
             timeout=WR.REGISTRY_TIMEOUT,
         )
     except Exception:  # noqa: BLE001 - no delivery without a readable answer
@@ -1070,6 +1175,9 @@ def _recheck(env: Mapping[str, str], target: WR.Target) -> WR.Delivery | None:
         return WR.registry_failure(env)
     if not isinstance(answer, Mapping) or "error" in answer:
         return WR.registry_delivery(answer)
+    # The swept chat could not be looked up:  an outage, not a bad row.
+    if WR.dormant_unread(answer):
+        return WR.registry_outage()
     held = WR.holds(answer, target, SEAT, SESSION_RE)
     if held is None:
         return WR.Delivery("failed", code=WR.UNREADABLE_ROW)

@@ -10,8 +10,13 @@ import MusterRemote
 /// disconnected until an explicit, owner-approved transport establishes a session.
 @MainActor
 final class VerifiedReportBridge {
+    static let healthSources: [ReadingHost: Set<String>] = [
+        .server: ["server-status", "eavesdropper-status"],
+        .mac: ["place-summary", "fleet-services", "seat-activity", "mac-agents", "worker-health", "doctor-report"]
+    ]
 
     private var guardState: ReadingAdmissionGuard
+    private(set) var currentHealthEnvelopes = [String: Data]()
     private let session: UUID
     private weak var store: CompanionStore?
 
@@ -50,15 +55,28 @@ final class VerifiedReportBridge {
     func ingest(
         envelopeBytes: [UInt8],
         readingPrivateKey: P256.KeyAgreement.PrivateKey,
-        now: Date
+        now: Date, healthAndSeatsOnly: Bool = false, restoring: Bool = false
     ) async throws {
         guard let store else { throw PublishedReadingError.unsupported }
-        var candidateGuard = guardState
+        var candidateGuard = try restoring ? ReadingAdmissionGuard(
+            deviceId: guardState.deviceId, appliedTrustList: guardState.appliedTrustList,
+            minimumTrustListVersion: guardState.minimumTrustListVersion
+        ) : guardState
         let opened = try candidateGuard.admit(
             envelopeBytes: envelopeBytes,
             readingPrivateKey: readingPrivateKey,
             now: now
         )
+        if healthAndSeatsOnly && Self.healthSources[opened.host]?.contains(opened.source) != true {
+            throw PublishedReadingError.unsupported
+        }
+        let key = opened.host.rawValue + "|" + opened.source
+        if restoring {
+            // Each approved health source has a single, unpartitioned watermark.
+            guard healthAndSeatsOnly,
+                  guardState.exportState().highWaterMicroseconds[key + "|"] == opened.collectedAt.epochMicroseconds
+            else { throw PublishedReadingError.superseded }
+        }
         let metadata = try PublishedReadingMetadata(
             host: opened.host.rawValue,
             source: opened.source,
@@ -70,8 +88,9 @@ final class VerifiedReportBridge {
             session: session,
             metadata: metadata,
             payload: Data(opened.plaintext),
-            now: now
+            now: now, cacheProjection: !healthAndSeatsOnly, restored: restoring
         )
-        guardState = candidateGuard
+        if !restoring { guardState = candidateGuard }
+        if healthAndSeatsOnly { currentHealthEnvelopes[key] = Data(envelopeBytes) }
     }
 }

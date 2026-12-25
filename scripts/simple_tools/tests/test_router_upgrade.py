@@ -400,8 +400,160 @@ class CompleteCensus(Custody):
             census(self.roots)
 
 
+class AddedSeats(unittest.TestCase):
+    """A release may add a seat;  it may never move or drop one (AFC-1096)."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.home = Path(temporary.name).resolve() / "home"
+        self.state = self.home / ".local" / "state"
+        self.root = self.state / "wake-router"
+        self.running = {
+            "CLAUDE": str(self.state / "claude-wake"),
+            "ZC": str(self.root / "zc"),
+        }
+        for path in self.running.values():
+            (Path(path) / "pending").mkdir(parents=True)
+        self.env = {"HOME": str(self.home)}
+
+    def added(self, path, **more):
+        from simple_tools.router_upgrade import added_seats
+
+        candidate = {**self.running, "NEWSEAT": str(path), **more}
+        return added_seats(self.running, candidate, self.env)
+
+    def test_an_unchanged_map_adds_nothing(self):
+        from simple_tools.router_upgrade import added_seats
+
+        self.assertEqual(added_seats(self.running, dict(self.running), self.env), frozenset())
+
+    def test_a_new_seat_with_its_own_folder_is_accepted(self):
+        self.assertEqual(self.added(self.root / "cursor"), {"NEWSEAT"})
+        (self.root / "cursor").mkdir()
+        self.assertEqual(self.added(self.root / "cursor"), {"NEWSEAT"})
+
+    def test_a_changed_or_removed_seat_is_refused(self):
+        from simple_tools.router_upgrade import added_seats
+
+        moved = {**self.running, "ZC": str(self.root / "zcode")}
+        removed = {"CLAUDE": self.running["CLAUDE"], "NEWSEAT": str(self.root / "new")}
+        for candidate in (moved, removed):
+            with self.assertRaisesRegex(UpgradeRefused, "changed or removed: ZC"):
+                added_seats(self.running, candidate, self.env)
+        with self.assertRaisesRegex(UpgradeRefused, "changes configured seat state"):
+            added_seats({}, self.running, self.env)
+
+    def test_an_unsafe_new_folder_is_refused(self):
+        (self.root / "afile").write_text("x")
+        (self.root / "link").symlink_to(self.root / "elsewhere")
+        for path, why in (
+            ("relative/cursor", "relative state location"),
+            (str(self.root) + "/cursor/../zc", "not a plain folder"),
+            (self.root / "afile", "not a plain folder"),
+            (self.root / "link", "not a plain folder"),
+            (self.home.parent / "outside", "outside the service home"),
+            (self.home, "outside the service home"),
+        ):
+            with self.subTest(path=str(path)), self.assertRaisesRegex(UpgradeRefused, why):
+                self.added(path)
+        self.env = {"HOME": "relative"}
+        with self.assertRaisesRegex(UpgradeRefused, "absolute service home"):
+            self.added(self.root / "cursor")
+
+    def test_a_new_folder_that_overlaps_a_router_folder_is_refused(self):
+        (self.state / "alias").symlink_to(self.root / "zc", target_is_directory=True)
+        for path in (
+            self.root / "zc",  # another seat's folder
+            self.root / "zc" / "cursor",  # inside it
+            self.state / "claude-wake" / "pending",
+            self.state / "alias" / "cursor",  # inside it through a link
+            self.state,  # around it
+            self.root,  # the service's own state root
+            self.root / "held-takes",
+            self.root / "held-takes" / "cursor",
+        ):
+            with self.subTest(path=str(path)), self.assertRaisesRegex(UpgradeRefused, "overlaps"):
+                self.added(path)
+
+    def test_the_folders_behind_the_takes_folder_and_the_native_spool_are_refused(self):
+        behind = self.state / "takes-target"
+        behind.mkdir()
+        (self.root / "held-takes").symlink_to(behind, target_is_directory=True)
+        with self.assertRaisesRegex(UpgradeRefused, "overlaps"):
+            self.added(behind / "cursor")
+        # Muse Code's queue may be set elsewhere;  its spool stays where its hook writes.
+        self.running = {**self.running, "MC": str(self.state / "moved-muse")}
+        spool = Path(wake_pending.state_dir(str(self.home)))
+        for path in (spool, spool / "cursor"):
+            with self.assertRaisesRegex(UpgradeRefused, "overlaps"):
+                self.added(path)
+
+    def test_muse_added_as_a_seat_keeps_its_spool_as_its_queue(self):
+        from simple_tools.router_upgrade import added_seats
+
+        spool = wake_pending.state_dir(str(self.home))
+        candidate = {**self.running, "MC": spool}
+        self.assertEqual(added_seats(self.running, candidate, self.env), {"MC"})
+
+    def test_a_file_or_broken_link_above_a_new_folder_is_refused(self):
+        (self.root / "afile").write_text("x")
+        (self.root / "broken").symlink_to(self.root / "nowhere", target_is_directory=True)
+        for parent in ("afile", "broken"):
+            with self.subTest(parent=parent), self.assertRaisesRegex(
+                UpgradeRefused, "not a plain folder"
+            ):
+                self.added(self.root / parent / "cursor")
+
+    def test_two_new_seats_may_not_share_a_folder(self):
+        shared = self.root / "shared"
+        for other in (shared, shared / "inner"):
+            with self.assertRaisesRegex(UpgradeRefused, "overlaps"):
+                self.added(shared, SECOND=str(other))
+        self.assertEqual(
+            self.added(shared, SECOND=str(self.root / "second")), {"NEWSEAT", "SECOND"}
+        )
+
+    def test_census_reads_an_absent_new_seat_as_empty(self):
+        roots = {**self.running, "NEWSEAT": str(self.root / "cursor")}
+        absent = census(roots, new_seats={"NEWSEAT"})
+        self.assertEqual(absent["logs"]["NEWSEAT"], [])
+        (self.root / "cursor").mkdir()
+        self.assertEqual(census(roots, new_seats={"NEWSEAT"}), absent)
+        # What a new seat's folder already holds is custody like any other seat's.
+        (self.root / "cursor" / "pending").mkdir()
+        (self.root / "cursor" / "pending" / "a.json").write_text("{broken")
+        with self.assertRaises(UpgradeRefused):
+            census(roots, new_seats={"NEWSEAT"})
+
+    def test_a_started_router_has_a_state_folder_the_next_upgrade_can_count(self):
+        import re
+
+        from simple_tools import wake_router as WR
+
+        folder = self.root / "cursor"
+        platform = WR.Platform("CURSOR", "cursor", "Cursor", re.compile(".*"), lambda *a: None)
+        router = WR.Router(platform, {}, {"workers": 0}, folder, lambda: ("x" * 48, ""))
+        router.start()
+        self.addCleanup(router.stop, 0.0)
+        self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+        # To the next upgrade it is a seat the running release already serves.
+        census({**self.running, "CURSOR": str(folder)})
+
+    def test_census_still_refuses_a_missing_or_redirected_seat(self):
+        roots = {**self.running, "NEWSEAT": str(self.root / "cursor")}
+        with self.assertRaisesRegex(UpgradeRefused, "missing or redirected"):
+            census(roots)
+        (self.root / "cursor").symlink_to(self.root / "zc", target_is_directory=True)
+        with self.assertRaisesRegex(UpgradeRefused, "missing or redirected"):
+            census(roots, new_seats={"NEWSEAT"})
+        missing = {**self.running, "ZC": str(self.root / "gone")}
+        with self.assertRaisesRegex(UpgradeRefused, "missing or redirected"):
+            census(missing, new_seats={"NEWSEAT"})
+
+
 class Orchestration(unittest.TestCase):
-    def run_flow(self, failure=None):
+    def run_flow(self, failure=None, *, add_seat=False, move_seat=False, swap_parent=None):
         from unittest import mock
 
         from simple_tools import router_upgrade as U
@@ -434,9 +586,17 @@ class Orchestration(unittest.TestCase):
             (process / "cmdline").write_bytes(
                 str(base / old / "scripts/simple-chat").encode() + b"\0"
             )
-            (process / "environ").write_bytes(b"HOME=/synthetic\0")
+            home = str(root.resolve()) if add_seat or move_seat else "/synthetic"
+            (process / "environ").write_bytes(b"HOME=" + home.encode() + b"\0")
             state = root / "state"
             state.mkdir()
+            new_state = root.resolve() / "wake-router" / "cursor"
+            running_seats = {"CLAUDE": str(state)}
+            candidate_seats = dict(running_seats)
+            if add_seat:
+                candidate_seats["CURSOR"] = str(new_state)
+            if move_seat:
+                candidate_seats["CLAUDE"] = str(new_state)
             events = []
 
             class Host:
@@ -458,7 +618,9 @@ class Orchestration(unittest.TestCase):
                             ),
                             "",
                         )
-                    return 0, json.dumps({"CLAUDE": str(state)}), ""
+                    tree = argv[4]
+                    seats = candidate_seats if "b" * 40 in tree else running_seats
+                    return 0, json.dumps(seats), ""
 
                 def systemctl(self, *args):
                     events.append(tuple(args))
@@ -515,13 +677,36 @@ class Orchestration(unittest.TestCase):
                     ],
                 ),
             ):
+                if move_seat:
+                    with self.assertRaisesRegex(UpgradeRefused, "changed or removed: CLAUDE"):
+                        U.ControlledUpgrade(
+                            host, base, units, proc, base / new / "scripts", "python", 8794
+                        )
+                    self.assertFalse(
+                        any(isinstance(x, tuple) and x[0] == "stop" for x in events)
+                    )
+                    return
                 upgrade = U.ControlledUpgrade(
                     host, base, units, proc, base / new / "scripts", "python", 8794
                 )
                 self.assertFalse(
                     any(isinstance(x, tuple) and x[0] == "stop" for x in events)
                 )
+                self.assertEqual(upgrade.new_seats, {"CURSOR"} if add_seat else set())
+                if swap_parent in ("before-stop", "before-start"):
+                    elsewhere = root / "elsewhere"
+                    elsewhere.mkdir()
+                if swap_parent == "before-stop":
+                    new_state.parent.symlink_to(elsewhere, target_is_directory=True)
+                    with self.assertRaisesRegex(UpgradeRefused, "new seat state location"):
+                        upgrade.quiesce()
+                    self.assertFalse(
+                        any(isinstance(x, tuple) and x[0] == "stop" for x in events)
+                    )
+                    return
                 upgrade.quiesce()
+                custody = json.loads((upgrade.snapshot / "custody.json").read_text())
+                self.assertEqual(custody["states"], candidate_seats)
                 self.assertTrue((upgrade.snapshot / "custody.json").is_file())
                 self.assertIn(
                     "baseline",
@@ -535,6 +720,13 @@ class Orchestration(unittest.TestCase):
                     + " wake-router serve --port 8794\n"
                 )
                 host.promotion = True
+                if swap_parent == "before-start":
+                    new_state.parent.symlink_to(elsewhere, target_is_directory=True)
+                    with self.assertRaisesRegex(UpgradeRefused, "new seat state location"):
+                        upgrade.promote()
+                    self.assertNotIn(("start", routerunit), events)
+                    self.assertFalse((elsewhere / "cursor").exists())
+                    return
                 if failure:
                     with self.assertRaises(UpgradeRefused):
                         upgrade.promote()
@@ -556,6 +748,8 @@ class Orchestration(unittest.TestCase):
                     )
                     return
                 upgrade.promote()
+                if add_seat:
+                    self.assertFalse(new_state.exists())  # the router makes it when it writes
                 self.assertNotIn("--start-quiesced", (units / routerunit).read_text())
                 self.assertLess(
                     events.index(("stop", frontunit)),
@@ -588,6 +782,21 @@ class Orchestration(unittest.TestCase):
         self,
     ):
         self.run_flow()
+
+    def test_an_added_seat_passes_preflight_and_promotes(self):
+        self.run_flow(add_seat=True)
+
+    def test_a_parent_swapped_after_the_preflight_is_refused_before_any_stop(self):
+        self.run_flow(add_seat=True, swap_parent="before-stop")
+
+    def test_a_parent_swapped_during_the_outage_is_refused_before_the_start(self):
+        self.run_flow(add_seat=True, swap_parent="before-start")
+
+    def test_an_added_seat_survives_a_recovered_start_failure(self):
+        self.run_flow("router-start", add_seat=True)
+
+    def test_a_moved_seat_is_refused_before_any_stop(self):
+        self.run_flow(move_seat=True)
 
     def test_injected_reload_failure_stops_without_activation(self):
         self.run_flow("reload")
@@ -906,6 +1115,76 @@ class InstallerRecovery(unittest.TestCase):
             self.assertEqual(recovered["phase"], "post-activation")
             self.assertTrue(recovered["census"]["receipts"])
             self.assertIn("original promotion failure", output.getvalue())
+
+
+class PreflightReason(unittest.TestCase):
+    """The installer says why a preflight refused, not only the error's type (AFC-1096)."""
+
+    def output_for(self, error):
+        import contextlib
+        import io
+        import os
+        from unittest import mock
+
+        from simple_tools import router_upgrade as U
+        from simple_tools.tests.test_wake_router_install import (
+            INSTALL,
+            TAILNET,
+            Fixture,
+            program,
+        )
+
+        f = Fixture(self)
+        first = f.install("--start")
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        output = io.StringIO()
+        ns = program(INSTALL)
+        with (
+            mock.patch.object(U, "ControlledUpgrade", side_effect=error),
+            contextlib.redirect_stdout(output),
+        ):
+            ns["main"](
+                ["--repo", str(f.src), "--tailnet-addr", TAILNET, "--controlled-upgrade",
+                 "--start", "--dry-run"],
+                {"PATH": os.environ["PATH"], "WAKE_ROUTER_TEST_ROOT": str(f.root)},
+                os.getuid(),
+            )
+        return output.getvalue()
+
+    def test_an_activation_that_times_out_names_the_seat_that_could_not_start(self):
+        import io
+        import urllib.error
+        from unittest import mock
+
+        from simple_tools import router_upgrade as U
+
+        body = {"healthy": False, "seats": {
+            "AA": {"healthy": False, "reason": "not-installed"},
+            "ZC": {"healthy": False, "reason": "seat-not-served:start-error-OSError"},
+            "AG": {"healthy": True}}}
+        error = urllib.error.HTTPError("u", 503, "x", {}, io.BytesIO(json.dumps(body).encode()))
+        with (
+            mock.patch.object(U, "health", side_effect=error),
+            mock.patch.object(U.time, "monotonic", side_effect=[0.0, 31.0]),
+            self.assertRaisesRegex(UpgradeRefused, r"timed out \(ZC: seat-not-served:start-error-OSError\)"),
+        ):
+            U.wait_health(1, False)
+
+    def test_the_words_a_refusal_prints(self):
+        from simple_tools.tests.test_wake_router_install import INSTALL, program
+
+        words = program(INSTALL)["refusal_words"]
+        self.assertEqual(words(UpgradeRefused("fixed words")), "UpgradeRefused (fixed words)")
+        self.assertEqual(words(OSError("quoted value")), "OSError")
+
+    def test_a_refusal_names_its_reason(self):
+        text = self.output_for(UpgradeRefused("fixed refusal words"))
+        self.assertIn("preflight refused: UpgradeRefused (fixed refusal words)", text)
+
+    def test_another_error_shows_only_its_type(self):
+        text = self.output_for(ValueError("quoted value"))
+        self.assertIn("preflight refused: ValueError", text)
+        self.assertNotIn("quoted value", text)
 
 
 class ProcessIdentity(Custody):

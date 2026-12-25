@@ -13,9 +13,12 @@ Why it exists.  The router reaches the Mac over ssh, and macOS starts every ssh 
 Background launch session, where the login Keychain answers `User interaction is not allowed`
 (`security` exits 36).  A platform whose login lives in that Keychain cannot run a headless turn
 from there.  Measured on Dec 24, 2026:  Claude Code's own login item is unreadable from the ssh
-session and readable from a job in the login session (Aqua).  ZCode's headless turn works from
-either session once it is given the app's data folder (`zcode_wake`, `zcode_data_dir`), so it
-does not need this helper.
+session and readable from a job in the login session (Aqua).  ZCode's store is keyed from the
+same Keychain, so its deliveries run here too (`zcode_wake`, `zcode_data_dir`), but that alone
+does not make a chat on its Z.AI account provider wakeable:  the provider also needs the account
+identity that only the CLI's own sign-in writes, and without it a resume ends on
+`cli-no-model-selected` from this session as well (measured Dec 25, 2026;
+docs/protocols/zcode-wakes.md).
 
 What it may run.  Nothing but the fixed `simple-chat wake-deliver`, the same delivery the
 router's ssh key runs, started as a child of the helper so it inherits the login session, for a platform
@@ -194,15 +197,30 @@ def _wait_seconds(env: Mapping[str, str], request: Mapping[str, Any]) -> float:
     request carries, plus a margin, which stays under the router's own ssh wait."""
     seconds = DEFAULT_WAIT_SECONDS
     try:
-        from . import claude_wake as CW
-
-        seconds = int(CW._remote_config(env)["resume_timeout_seconds"])
+        seconds = _resume_seconds(env, request)
     except (Exception, SystemExit):  # noqa: BLE001 - a bad local file keeps the default
         pass
     turn = request.get("turn")
     riders = turn.get("riders") if isinstance(turn, Mapping) else None
     members = 1 + (len(riders) if isinstance(riders, list) else 0)
     return float(seconds * members + WAIT_MARGIN_SECONDS)
+
+
+def _resume_seconds(env: Mapping[str, str], request: Mapping[str, Any]) -> int:
+    """The resume limit of the platform the request names, from that seat's own settings file on
+    this host (`<module>.state_dir`), never another seat's:  a ZCode wake is sized by the ZCode
+    seat's `resume_timeout_seconds`, a Claude wake by Claude's."""
+    import importlib
+
+    from . import claude_wake as CW
+    from . import wake_settings as WS
+
+    entry = CW._platform_of(request)
+    if entry is None:
+        raise ValueError("unknown platform")
+    module = importlib.import_module(entry.module)
+    config = WS.read_once(module.SEAT, module.DEFAULTS, module.state_dir(env) / "config.json")
+    return int(config["resume_timeout_seconds"])
 
 
 def forward(request: Mapping[str, Any], env: Mapping[str, str]) -> dict[str, Any] | None:
@@ -240,6 +258,11 @@ def forward(request: Mapping[str, Any], env: Mapping[str, str]) -> dict[str, Any
         return CW._answer(request, WR.Delivery("refused", "login", code=CW.BAD_REQUEST))
     if not CW._same_ids(answer, CW._correlation(request)):
         return lost()
+    if delivery.get("outcome") == "refused" and delivery.get("code") == NOT_FOR_PLATFORM:
+        # Read only from an answer about this wake.  The helper's own table does not flag this platform (it has not reloaded since the
+        # checkout moved), so it refused before running anything:  no helper took it, and the
+        # caller delivers it over ssh as it would with no helper at all.
+        return None
     delivery["route"] = _login_route(str(delivery.get("route") or ""))
     return answer
 
