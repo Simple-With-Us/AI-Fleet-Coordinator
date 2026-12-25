@@ -77,6 +77,19 @@ class SystemdUnitTemplates(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(UNIT_DIR, SYNC_TIMER)))
         self.assertTrue(os.path.exists(os.path.join(UNIT_DIR, SYNC_DROPIN)))
 
+    def test_conditions_and_asserts_sit_in_the_unit_section(self):
+        # systemd ignores a Condition*= or Assert*= key outside [Unit] (with only a journal
+        # warning), so a guard placed there silently never runs.
+        for name in services():
+            for section, pairs in parse_unit(os.path.join(UNIT_DIR, name)).items():
+                if section == "Unit":
+                    continue
+                for key, _ in pairs:
+                    self.assertFalse(
+                        key.startswith(("Condition", "Assert")),
+                        f"{name}:  {key} is in [{section}];  systemd only reads it in [Unit]",
+                    )
+
     def test_system_unit_with_a_named_account_never_uses_percent_h(self):
         for name in services():
             path = os.path.join(UNIT_DIR, name)
