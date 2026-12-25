@@ -2,8 +2,7 @@
 # Install the one wake router and its TLS front as systemd --user units (OPS-1048, AFC-694).
 #
 #   bash scripts/simple_tools/server/install-wake-router.sh --dry-run --tailnet-addr 100.x.y.z
-#   bash scripts/simple_tools/server/install-wake-router.sh --tailnet-addr 100.x.y.z \
-#        --tls-cert CERT --tls-key KEY
+#   bash scripts/simple_tools/server/install-wake-router.sh --tailnet-addr 100.x.y.z
 #   bash scripts/simple_tools/server/install-wake-router.sh --start
 #   bash scripts/simple_tools/server/install-wake-router.sh --uninstall
 #
@@ -29,9 +28,11 @@
 #      ~/.config/afc-wake-router/env, mode 0600.  That file may hold only
 #      FLEET_KNOBS_INFISICAL_TOKEN (the read-only token afc-wake-router-ro, scoped prod:/wake-router),
 #      comments and blank lines;  an "export " prefix or any other name is refused;
-#   4. copies the tailnet certificate and key (--tls-cert, --tls-key) to
-#      ~/.local/state/afc-wake-router/tls/ (key 0600) for the front;
-#   5. runs `systemctl --user daemon-reload` and enables both units.
+#   4. runs `systemctl --user daemon-reload` and enables both units.
+# The front serves the certificate and key the root timer afc-wake-tls-renew (AFC-1111) keeps in
+# /etc/afc-wake-router/tls;  this script never writes them.  It refuses until that folder is a
+# real folder owned by root, group this user's primary group, mode 0750, holding a certificate
+# 0644 and a key 0640, both of them regular files this user can read.
 # It checks that lingering is on for the user, that no root unit named *wake-router* is left in
 # /etc/systemd/system, and that /wake-router holds WAKE_ROUTER_DELIVERY_ENABLED, WAKE_ROUTER_KEY
 # and WAKE_ROUTER_MAC_SSH (which must be mac-wake), by name through fleet_knobs:  presence only, no
@@ -50,8 +51,7 @@
 #   --uninstall        stop, disable and remove exactly what this script installed, and move the
 #                      token back to the staging file
 #   --tailnet-addr A   the server's tailnet IPv4 address (Tailscale's CGNAT /10);  default: `tailscale ip -4`
-#   --tls-cert F, --tls-key F   the tailnet certificate and key the front serves (needed on the
-#                      first install;  later runs keep the installed copies)
+#   --tls-cert F, --tls-key F   retired (refused):  the root timer renews the certificate
 #   --staged F         the staged token file (default ~/.config/infisical-staging/afc-wake-router.env)
 #   --repo DIR         the git checkout to read origin/main from (default: the one holding this file)
 #   --expected-sha SHA refuse before archiving if fetched origin/main differs from this full commit ID
@@ -122,6 +122,10 @@ LOOPBACK_ALLOWED = frozenset({"127.0.0.1"})
 TAILNET = ipaddress.ip_network((0x64400000, 10))  # Tailscale's CGNAT range, the /10 at 100.64
 PORT_RE = re.compile(r"[1-9][0-9]{3,4}")
 TEST_ROOT_ENV = "WAKE_ROUTER_TEST_ROOT"
+# Relative to /etc:  the folder the root timer afc-wake-tls-renew renews and the front reads.
+SYSTEM_TLS_DIR = "afc-wake-router/tls"
+# The copy older installs made in the home;  --uninstall still removes it.
+LEGACY_TLS_DIR = ".local/state/afc-wake-router/tls"
 SEAT_DECLARATIONS = ("AGENT_LAUNCHER", "AGENT_LAUNCH_SEAT", "AGENT_SEAT", "AGENT_TAG")
 AFC_ORIGINS = ("https://github.com/Simple-With-Us/AI-Fleet-Coordinator",
                "git@github.com:Simple-With-Us/AI-Fleet-Coordinator")
@@ -244,6 +248,57 @@ def check_tailnet(text):
     if address.version != 4 or str(address) != text or address not in TAILNET:
         return "the tailnet address must be a canonical IPv4 address in %s" % TAILNET
     return ""
+
+
+def check_system_tls(etc, test_root, gid):
+    """[problem] for the renewal job's TLS folder, which the front's template names
+    (/etc/afc-wake-router/tls).  It holds the same rules the root timer afc-wake-tls-renew
+    enforces on every run, so an install that passes here never meets a renewal that refuses:
+    a real folder owned by root, group the installing user's primary group, mode 0750;  the
+    certificate 0644 and the key 0640, both regular files with that owner and group.  A front
+    pointed at a folder the root timer has not filled yet would have no certificate, so this
+    refuses first.  The test root cannot hold root-owned files and its folders may carry an
+    inherited group, so there the owner and group are not checked and only the group and other
+    bits of each mode are."""
+    folder = etc / SYSTEM_TLS_DIR
+    try:
+        info = os.lstat(folder)
+    except FileNotFoundError:
+        return ["no renewed TLS certificate:  %s is missing;  install the root timer "
+                "afc-wake-tls-renew first (docs/operator-wake-canary.md, The Tailnet Certificate "
+                "And Its Renewal)" % folder]
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        return ["%s must be a real folder, not a link" % folder]
+    problems = []
+
+    def owner_group_mode(path, item, mode):
+        if not test_root and item.st_uid != 0:
+            problems.append("%s must be owned by root" % path)
+        if not test_root and item.st_gid != gid:
+            problems.append("%s must belong to the installing user's primary group" % path)
+        have = stat.S_IMODE(item.st_mode)
+        if (have if not test_root else have & 0o077) != (mode if not test_root else mode & 0o077):
+            problems.append("%s must have mode %04o (it has %04o)" % (path, mode, have))
+
+    owner_group_mode(folder, info, 0o750)
+    if os.access(folder, os.W_OK) or info.st_mode & 0o002:
+        problems.append("%s must not be writable by this user" % folder)
+    for name, mode in (("cert.pem", 0o644), ("key.pem", 0o640)):
+        path = folder / name
+        try:
+            file_info = os.lstat(path)
+        except OSError:
+            problems.append("%s is missing or cannot be read;  run the root timer afc-wake-tls-renew" % path)
+            continue
+        if stat.S_ISLNK(file_info.st_mode) or not stat.S_ISREG(file_info.st_mode):
+            problems.append("%s must be a regular file" % path)
+            continue
+        if not os.access(path, os.R_OK):
+            problems.append("%s cannot be read by this user" % path)
+        if name == "key.pem" and file_info.st_mode & 0o007:
+            problems.append("%s must not be readable by others" % path)
+        owner_group_mode(path, file_info, mode)
+    return problems
 
 
 def paths_for(uid, environ):
@@ -669,7 +724,6 @@ def install(args, plan, host, home, etc, uid, here, interpreter, proc_root, *, t
     env_path = home / ".config" / "afc-wake-router" / "env"
     staged = Path(args.staged) if args.staged else home / ".config" / "infisical-staging" / STAGED_NAME
     base = home / ".local" / "share" / "afc-wake-router"
-    tls_dir = home / ".local" / "state" / "afc-wake-router" / "tls"
 
     problem = check_bind(args.bind)
     if problem:
@@ -729,23 +783,11 @@ def install(args, plan, host, home, etc, uid, here, interpreter, proc_root, *, t
         token = None
     staged_token = None
 
-    cert = Path(args.tls_cert) if args.tls_cert else None
-    key = Path(args.tls_key) if args.tls_key else None
-    if bool(cert) != bool(key):
-        plan.refuse("pass --tls-cert and --tls-key together")
-    elif cert:
-        for path, private in ((cert, False), (key, True)):
-            try:
-                info = os.stat(path)
-            except OSError:
-                plan.refuse("%s cannot be read" % path)
-                continue
-            if not stat.S_ISREG(info.st_mode):
-                plan.refuse("%s must be a regular file" % path)
-            elif private and (info.st_uid != uid or info.st_mode & 0o077):
-                plan.refuse("%s must be owned by the installing user with no group or other access" % path)
-    elif not ((tls_dir / "cert.pem").is_file() and (tls_dir / "key.pem").is_file()):
-        plan.refuse("no TLS certificate installed yet:  pass --tls-cert and --tls-key")
+    if args.tls_cert or args.tls_key:
+        plan.refuse("--tls-cert and --tls-key are retired:  the root timer afc-wake-tls-renew renews "
+                    "the certificate in /etc/afc-wake-router/tls, and the front reads it there")
+    for problem in check_system_tls(etc, test_root, pwd.getpwuid(uid).pw_gid):
+        plan.refuse(problem)
 
     repo = Path(args.repo) if args.repo else Path(here).parents[2]
     sha, blob = fetch_release(host, repo, plan, expected_sha=args.expected_sha,
@@ -843,13 +885,6 @@ def install(args, plan, host, home, etc, uid, here, interpreter, proc_root, *, t
             say("moved the staged token to %s (0600)" % env_path)
         token = None
 
-        if cert:
-            tls_dir.mkdir(parents=True, exist_ok=True)
-            os.chmod(str(tls_dir), 0o700)
-            atomic_write(tls_dir / "cert.pem", cert.read_text(encoding="utf-8"), 0o644)
-            atomic_write(tls_dir / "key.pem", key.read_text(encoding="utf-8"), 0o600)
-            say("installed the TLS certificate and key under %s" % tls_dir)
-
         changed = {}
         for unit, text in units.items():
             path = unit_dir / unit
@@ -877,8 +912,7 @@ def install(args, plan, host, home, etc, uid, here, interpreter, proc_root, *, t
         for unit in UNITS:
             active = host.systemctl("is-active", unit)[1].strip() == "active"
             stale = host.systemctl("show", "--property=NeedDaemonReload", "--value", unit)[1].strip() == "yes"
-            stale = stale or changed[unit] or (unit == ROUTER_UNIT and release_changed) or (
-                unit == FRONT_UNIT and bool(cert))
+            stale = stale or changed[unit] or (unit == ROUTER_UNIT and release_changed)
             verb = "restart" if active and stale else ("start" if not active else None)
             if verb is None:
                 say("%s is running the installed code" % unit)
@@ -921,7 +955,7 @@ def uninstall(args, plan, host, home, uid):
     env_path = home / ".config" / "afc-wake-router" / "env"
     staged = Path(args.staged) if args.staged else home / ".config" / "infisical-staging" / STAGED_NAME
     base = home / ".local" / "share" / "afc-wake-router"
-    tls_dir = home / ".local" / "state" / "afc-wake-router" / "tls"
+    tls_dir = home / LEGACY_TLS_DIR  # the copy older installs made;  the root folder is never touched
     remove_units = []
     for unit in UNITS:
         path = unit_dir / unit
