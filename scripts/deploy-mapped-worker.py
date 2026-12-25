@@ -25,6 +25,9 @@ USER_AGENT = "AI-Fleet-Coordinator-worker-deploy/1.0"
 GUARD_TRIPPED_PREFIX = "GUARD-TRIPPED"
 MAPPED_DEPLOYER = "worker-deploy"
 GIT_TIMEOUT_SECONDS = 30
+FETCH_TIMEOUT_SECONDS = 120
+# The workflow runs one deploy at a time, so a superseded run asks for the next at once.
+SUPERSEDED_RETRY_SECONDS = 1
 DEPLOY_TIMEOUT_SECONDS = 600
 
 
@@ -158,6 +161,33 @@ def worker_changed(live, sha, target, cwd=None):
     return any(path_is_relevant(path, target) for path in diff.stdout.split("\0") if path)
 
 
+def superseded(sha, head, target, cwd=None):
+    """True when main moved from the tested commit to one that changes this Worker.
+
+    The tests take minutes, so an unrelated merge often lands during a run.  That merge
+    starts no run of its own, so stopping for it would leave the tested change
+    unpublished (AFC-1100).  The job's checkout ends at the tested commit, so the new
+    head is fetched first, as objects only: HEAD, the build and the tag stay on the
+    tested commit.  A head that cannot be fetched or compared counts as a change.
+    """
+    if head == sha:
+        return False
+    if not re.fullmatch(r"[0-9a-f]{40}", head or ""):
+        return True
+    try:
+        fetched = subprocess.run(
+            ["git", "fetch", "--quiet", "--no-tags", "origin", head],
+            check=False,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=FETCH_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        return True
+    return fetched.returncode != 0 or worker_changed(sha, head, target, cwd)
+
+
 def config_limits(path):
     """The `limits` a Wrangler config declares, or {} when it declares none."""
     text = pathlib.Path(path).read_text()
@@ -197,6 +227,12 @@ def write_output(name, value):
     if path and re.fullmatch(r"[0-9]{1,5}", value):
         with open(path, "a", encoding="utf-8") as fh:
             fh.write(name + "=" + value + "\n")
+
+
+def nothing_published(reason, retry_after):
+    """The run stays green, so say this on the run page and ask the workflow for another run."""
+    print("::warning title=Nothing published::" + reason)
+    write_output("retry_after", str(retry_after))
 
 
 def probe(target):
@@ -414,7 +450,7 @@ def publish_version(name, target, sha):
         name,
         sha,
     )
-    if current_main() != sha:
+    if superseded(sha, current_main(), target):
         raise RuntimeError("Superseded after upload; production unchanged")
     if guard_tripped(name):
         raise RuntimeError("Usage guard tripped after upload; production unchanged")
@@ -456,8 +492,12 @@ def main():
     sha = subprocess.check_output(
         ["git", "rev-parse", "HEAD"], text=True, timeout=GIT_TIMEOUT_SECONDS
     ).strip()
-    if current_main() != sha:
-        print("Superseded; skipping")
+    head = current_main()
+    if superseded(sha, head, target):
+        nothing_published(
+            "Superseded: main changed " + name + " after " + sha[:12] + "; asking for a new run",
+            SUPERSEDED_RETRY_SECONDS,
+        )
         return
     if guard_tripped(name):
         raise SystemExit(name + " was stopped by the budget guard; re-arm by hand before deploying")
@@ -468,7 +508,8 @@ def main():
         verify_live(target)
         print("Already deployed and healthy")
         return
-    if not worker_changed(tag, sha, target):
+    # Compared with main itself: a hand deploy of a newer main is not undone by this run.
+    if not worker_changed(tag, head, target):
         verify_live(target)
         print("No change to this Worker's files since " + tag[:12] + "; healthy, skipping")
         return
@@ -476,12 +517,12 @@ def main():
     if minimum:
         elapsed = seconds_since_last_deploy(name)
         if elapsed is not None and elapsed < minimum:
-            print(
+            nothing_published(
                 "Deployed "
                 + str(int(elapsed))
-                + " s ago; waiting out the interval, then re-queueing"
+                + " s ago; waiting out the interval, then re-queueing",
+                retry_after_seconds(minimum, elapsed),
             )
-            write_output("retry_after", str(retry_after_seconds(minimum, elapsed)))
             return
     # A deploy this job cannot verify afterward never starts.
     canary = target.get("canary")
@@ -495,8 +536,11 @@ def main():
     # healthy.  This covers the canary too: an expired or revoked bearer has to stop the
     # deploy here, not fail the run after new code is already live.
     verify_live(target)
-    if current_main() != sha:
-        print("Superseded before upload; skipping")
+    if superseded(sha, current_main(), target):
+        nothing_published(
+            "Superseded before upload: main changed " + name + "; asking for a new run",
+            SUPERSEDED_RETRY_SECONDS,
+        )
         return
     if guard_tripped(name):
         raise SystemExit(name + " was stopped by the budget guard; re-arm by hand before deploying")

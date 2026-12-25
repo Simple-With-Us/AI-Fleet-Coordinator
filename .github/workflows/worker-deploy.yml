@@ -35,7 +35,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
-      # Set only when the deploy skipped inside min_deploy_interval_seconds.
+      # Set only when a change is still unpublished: the deploy skipped inside
+      # min_deploy_interval_seconds, or main changed this Worker during the run.
       retry_after: ${{ steps.publish.outputs.retry_after }}
     strategy:
       max-parallel: 1
@@ -48,7 +49,8 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-          # worker_changed() diffs the deployed tag against main.
+          # worker_changed() diffs the deployed tag against main.  superseded() then
+          # fetches a newer main without credentials, which a public repository allows.
           fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
@@ -98,9 +100,10 @@ jobs:
         run: python3 scripts/deploy-mapped-worker.py "$TARGET"
   requeue:
     # GitHub drops scheduled runs on a busy repository, so a deploy that skipped
-    # inside the interval cannot rely on the next cron tick.  Wait out the
-    # remaining interval, then ask for one more run of this workflow on main.  The
-    # job holds no secrets and can only start workflows.
+    # inside the interval, or stopped because main changed this Worker, cannot rely
+    # on the next cron tick.  Wait the time the script asked for, then ask for one
+    # more run of this workflow on main.  The job holds no secrets and can only
+    # start workflows.
     needs: deploy
     if: needs.deploy.outputs.retry_after != ''
     runs-on: ubuntu-latest

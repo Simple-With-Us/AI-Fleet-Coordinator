@@ -1,5 +1,7 @@
+import contextlib
 import datetime
 import importlib.util
+import io
 import json
 import os
 import pathlib
@@ -17,6 +19,7 @@ DEPLOYMENT = {"deployments": [{"versions": [{"version_id": "live", "percentage":
 SECRET = {"workers/triggered_by": "secret"}
 SHA_A = "a" * 40
 SHA_B = "b" * 40
+SHA_C = "c" * 40
 
 
 def workflow_text():
@@ -252,6 +255,7 @@ class Checks(unittest.TestCase):
             "current_main": SHA_A,
             "guard_tripped": False,
             "deployed_tag": SHA_B,
+            "superseded": False,
             "worker_changed": True,
             "seconds_since_last_deploy": 86400,
             "config_limits": {},
@@ -261,7 +265,7 @@ class Checks(unittest.TestCase):
         active = [
             patch.object(m, k, side_effect=PublishApi())
             if k == "api" and v is None
-            else patch.object(m, k, return_value=v)
+            else patch.object(m, k, **{"side_effect" if callable(v) else "return_value": v})
             for k, v in defaults.items()
         ]
         with (
@@ -341,14 +345,15 @@ class Checks(unittest.TestCase):
         items = [
             {"id": "12345678-1234-1234-1234-123456789abc", "annotations": {"workers/tag": SHA_A}}
         ]
-        for head, tripped in ((SHA_B, False), (SHA_A, True)):
+        for merged, tripped in ((True, False), (False, True)):
             with (
-                self.subTest(head=head, tripped=tripped),
+                self.subTest(merged=merged, tripped=tripped),
                 patch.object(m.subprocess, "run", side_effect=upload_receipt) as run,
             ):
                 with (
                     patch.object(m, "api", side_effect=PublishApi(items)),
-                    patch.object(m, "current_main", return_value=head),
+                    patch.object(m, "current_main", return_value=SHA_B),
+                    patch.object(m, "superseded", return_value=merged),
                     patch.object(m, "guard_tripped", return_value=tripped),
                     self.assertRaises(RuntimeError),
                 ):
@@ -411,6 +416,94 @@ class Checks(unittest.TestCase):
                 m.main()
         self.assertEqual(rev_parse.call_args.kwargs["timeout"], m.GIT_TIMEOUT_SECONDS)
         self.assertEqual(run.call_args.kwargs["timeout"], m.DEPLOY_TIMEOUT_SECONDS)
+
+    def test_an_unrelated_merge_during_the_run_does_not_supersede_it(self):
+        # Reproduces Dec 24: the tests ran on one commit while another PR merged.  The
+        # job's checkout has never seen the new head, so it has to be fetched to compare.
+        target = {"paths": ["workers/one/**"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            origin, job = self.origin_and_job(tmp)
+            commit = self.repo(origin)
+            tested = commit("workers/one/a.js", "tested")
+            self.git(tmp, "clone", "-q", str(origin), str(job))
+            self.assertFalse(m.superseded(tested, tested, target, cwd=job))
+            unrelated = commit("docs/x.md", "docs")
+            self.assertTrue(m.worker_changed(tested, unrelated, target, cwd=job))
+            self.assertFalse(m.superseded(tested, unrelated, target, cwd=job))
+            self.assertEqual(self.git(job, "rev-parse", "HEAD"), tested)
+            self.assertEqual(self.git(job, "status", "--porcelain"), "")
+            related = commit("workers/one/a.js", "newer")
+            self.assertTrue(m.superseded(tested, related, target, cwd=job))
+
+    def test_a_new_head_that_cannot_be_compared_supersedes_the_run(self):
+        target = {"paths": ["workers/one/**"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            origin, job = self.origin_and_job(tmp)
+            commit = self.repo(origin)
+            commit("README.md", "start")
+            tested = commit("docs/x.md", "tested")
+            self.git(tmp, "clone", "-q", str(origin), str(job))
+            for head in (None, "", "main", "0" * 40):
+                with self.subTest(head=head):
+                    self.assertTrue(m.superseded(tested, head, target, cwd=job))
+            # A rewritten main does not contain the tested commit, whatever its files say.
+            self.git(origin, "reset", "-q", "--hard", "HEAD~1")
+            rewritten = commit("docs/x.md", "rewritten")
+            self.assertTrue(m.superseded(tested, rewritten, target, cwd=job))
+            self.git(origin, "reset", "-q", "--hard", tested)
+            unrelated = commit("docs/y.md", "docs")
+            self.git(job, "remote", "set-url", "origin", str(origin) + "-gone")
+            self.assertTrue(m.superseded(tested, unrelated, target, cwd=job))
+
+    def test_a_hung_fetch_supersedes_and_a_missing_git_raises(self):
+        target = {"paths": ["workers/one/**"]}
+        hung = subprocess.TimeoutExpired("git", m.FETCH_TIMEOUT_SECONDS)
+        with patch.object(m.subprocess, "run", side_effect=hung) as run:
+            self.assertTrue(m.superseded(SHA_A, SHA_B, target))
+        self.assertEqual(run.call_args.kwargs["timeout"], m.FETCH_TIMEOUT_SECONDS)
+        with (
+            patch.object(m.subprocess, "run", side_effect=FileNotFoundError("git")),
+            self.assertRaises(FileNotFoundError),
+        ):
+            m.superseded(SHA_A, SHA_B, target)
+
+    def test_a_run_passed_by_an_unrelated_merge_publishes_the_tested_commit(self):
+        tags = iter([SHA_B, SHA_A])
+        run, _, _ = self.run_main(
+            current_main=SHA_C, superseded=False, deployed_tag=lambda name: next(tags)
+        )
+        upload, promote = [call.args[0] for call in run.call_args_list]
+        self.assertEqual(upload[upload.index("--tag") + 1], SHA_A)
+        self.assertEqual(promote[-1], "main " + SHA_A)
+
+    def test_a_superseded_run_publishes_nothing_says_so_and_asks_for_another(self):
+        for when, answers in (("at the start", [True]), ("before upload", [False, True])):
+            queue = iter(answers)
+            with self.subTest(when), tempfile.TemporaryDirectory() as tmp:
+                out = pathlib.Path(tmp) / "out"
+                printed = io.StringIO()
+                with contextlib.redirect_stdout(printed):
+                    run, _, _ = self.run_main(
+                        env={"GITHUB_OUTPUT": str(out)},
+                        current_main=SHA_C,
+                        superseded=lambda *args, queue=queue: next(queue),
+                    )
+                run.assert_not_called()
+                self.assertEqual(list(queue), [])
+                self.assertEqual(out.read_text(), "retry_after=1\n")
+                self.assertIn("::warning title=Nothing published::Superseded", printed.getvalue())
+
+    def test_a_live_version_from_a_newer_main_is_not_rolled_back(self):
+        # Someone deployed the newer main by hand, so the live tag is not an ancestor of
+        # the tested commit.  Compared with main itself, nothing is left to publish.
+        run, probe, _ = self.run_main(
+            current_main=SHA_C,
+            superseded=False,
+            deployed_tag=SHA_C,
+            worker_changed=lambda live, sha, target: (live, sha) != (SHA_C, SHA_C),
+        )
+        run.assert_not_called()
+        probe.assert_called_once()
 
     def test_a_broken_git_stops_the_run_instead_of_authorizing_a_deploy(self):
         target = {"paths": ["workers/one/**"]}
@@ -649,9 +742,20 @@ class Checks(unittest.TestCase):
         declared = m.config_limits(m.TARGETS["simple-tools-mcp"]["config"])
         self.assertIsInstance(declared, dict)
 
+    def git(self, root, *args):
+        return subprocess.run(
+            ["git", *args], cwd=root, check=True, capture_output=True, text=True, timeout=30
+        ).stdout.strip()
+
+    def origin_and_job(self, tmp):
+        """The repository, and the folder a workflow run would check it out into."""
+        origin = pathlib.Path(tmp, "origin")
+        origin.mkdir()
+        return origin, pathlib.Path(tmp, "job")
+
     def repo(self, root):
         def git(*args):
-            subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, timeout=30)
+            return self.git(root, *args)
 
         def commit(path, message):
             file = pathlib.Path(root, path)
@@ -659,9 +763,7 @@ class Checks(unittest.TestCase):
             file.write_text(message)
             git("add", ".")
             git("commit", "-qm", message)
-            return subprocess.check_output(
-                ["git", "rev-parse", "HEAD"], cwd=root, text=True, timeout=30
-            ).strip()
+            return git("rev-parse", "HEAD")
 
         git("init", "-q")
         git("config", "user.email", "test@example.invalid")
