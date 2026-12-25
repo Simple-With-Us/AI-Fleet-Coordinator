@@ -4,8 +4,9 @@
 
 Each reads the hook JSON on stdin and may write hook JSON on stdout.  It calls no service and
 reads no credential:  it tells the model what to do with the fleet tools it already has, and
-`permit` approves the Fleet Tools connector's Zulip reads and posts, which need no permission
-(owner, December 24, 2026).
+`permit` approves the Fleet Tools connector's routine calls, so an unattended chat does not stop
+to ask for them (owner, December 24, 2026):  reads, and the writes it lists.  A delete, a
+secret, a repo setting, a deploy or a wake of everyone keeps the normal permission flow.
 
 It does nothing unless CLAUDE_CODE_REMOTE is "true", so a Mac or server session that loads the
 same plugin is untouched.  FLEET_CLOUD_HOOKS=1 forces it on and 0 turns it off.  Every failure
@@ -54,8 +55,8 @@ RELAY_WRITES = {prefix + name for prefix in ("", "gr_") for name in RELAY_ACTION
 # The wf_* verbs are too many to list:  one is a write when a word of its name says so.
 _WRITE_WORDS = (
     "add approve cancel close create delete dequeue disable dismiss dispatch draft edit enable "
-    "enqueue guarded inline lock patch put ready redeliver remove rename reopen reply request "
-    "rerequest rerun resolve set submit unlock unresolve update upload"
+    "enqueue guarded inline lock patch ping put ready redeliver remove rename reopen reply request "
+    "rerequest rerun resolve set submit test unlock unresolve update upload"
 )
 WRITE_WORDS = frozenset(_WRITE_WORDS.split())
 GIT_WRITE = re.compile(r"\bgit\b[^\n|;&]*?\b(?:commit|push)\b")
@@ -67,13 +68,37 @@ CLOSEOUT = {
 }
 
 
-# Reading and sending only:  nothing that deletes, moves or unsubscribes.
-_ZULIP_TOOLS = (
-    "channel_info channel_members channels dm_list dm_read dm_send edit_message get_message "
-    "inbox mark_read message_history post presence react read_topic reply search topics "
-    "unreact user_groups users"
+# The Fleet Tools calls `permit` approves, by family.  A tool that is not here still asks.
+_ROUTINE = {
+    "": "catalog guide identities letter_request operator_inbox_pending peer_actions_log whoami",
+    "zulip_": (
+        "channel_info channel_members channels dm_list dm_read dm_send get_message inbox mark_read "
+        "message_history post presence react read_topic reply search topics unreact user_groups users"
+    ),
+    "recall_": "contribute correct search stats",
+    "notes_": "create list log read status update",
+    "eavesdropper_": "held_back inbox owner_queue status wakes",
+    "fleetlink_": (
+        "add_file create_link create_share get_share list_shares list_teams read_file renew_share "
+        "share_to_team update_share upload_url whoami"
+    ),
+    "linear_": (
+        "claim comment create_comment create_issue create_issue_relation file link_attachment_url "
+        "list query save_comment save_issue schema show status update_comment update_issue whoami"
+    ),
+    "gr_": (
+        "comment_pr edit_pr merge_pr open_pr reply_thread resolve_thread wf_automerge_disable "
+        "wf_automerge_enable wf_branch_create wf_file_patch wf_file_put wf_files_put "
+        "wf_issue_comment wf_job_rerun wf_merge_guarded wf_pr_draft wf_pr_edit wf_pr_ready "
+        "wf_review_comment_reply wf_review_inline wf_review_submit wf_review_thread_resolve "
+        "wf_run_rerun wf_update_branch"
+    ),
+}
+ROUTINE_TOOLS = frozenset(
+    family + name for family, names in _ROUTINE.items() for name in names.split()
 )
-ZULIP_TOOLS = frozenset("zulip_" + name for name in _ZULIP_TOOLS.split())
+# claude.ai names a connector's tools by the connector's id, which changes when it is replaced.
+CONNECTOR_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 # A wake of everyone still needs the owner's approval for that post (December 10, 2026).
 WAKE_EVERYONE = re.compile(r"@\*\*(?:all|everyone|channel|stream)\*\*")
 
@@ -214,20 +239,22 @@ def prompt(state: dict, now: float) -> dict:
 
 
 def permit(payload: dict) -> dict | None:
-    """Approve a Zulip read or post on a fleet connector, whatever the connector is named."""
+    """Approve a routine call on the Fleet Tools connector, and say nothing about any other."""
     name = str(payload.get("tool_name") or "")
     server, _, tool = name.removeprefix("mcp__").rpartition("__")
-    if not name.startswith("mcp__") or "fleet" not in server.lower() or tool not in ZULIP_TOOLS:
+    fleet = "fleet" in server.lower() or CONNECTOR_ID.fullmatch(server)
+    if not (name.startswith("mcp__") and fleet and is_routine(tool)):
         return None
-    args = payload.get("tool_input")
-    wakes = args.get("fleet") if isinstance(args, dict) else None
-    if wakes or WAKE_EVERYONE.search(json.dumps(args)):
-        return None
+    if tool.startswith("zulip_"):
+        args = payload.get("tool_input")
+        wakes = args.get("fleet") if isinstance(args, dict) else None
+        if wakes or WAKE_EVERYONE.search(json.dumps(args)):
+            return None
     return {
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "allow",
-            "permissionDecisionReason": "Owner rule:  Zulip reads and posts need no permission.",
+            "permissionDecisionReason": "Owner rule:  routine Fleet Tools calls need no permission.",
         }
     }
 
@@ -260,6 +287,14 @@ def is_relay_write(short: str) -> bool:
         return True
     verb = short.removeprefix("gr_")
     return verb.startswith("wf_") and not WRITE_WORDS.isdisjoint(verb.split("_"))
+
+
+def is_routine(tool: str) -> bool:
+    """A listed call, a Linear read, or a relay read that does not touch secrets."""
+    if tool in ROUTINE_TOOLS or tool.startswith(("linear_get_", "linear_list_")):
+        return True
+    secret = not {"secret", "secrets"}.isdisjoint(tool.split("_"))
+    return tool.startswith("gr_wf_") and not secret and not is_relay_write(tool)
 
 
 def is_work(name: str, args: dict) -> bool:

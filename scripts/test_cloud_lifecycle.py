@@ -8,6 +8,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -277,8 +278,18 @@ class HookTests(Base):
         work = tool("Edit", file_path="/home/user/repo/a.py")
         self.assertIsNone(self.stop([work], 1000.0, stop_hook_active=True))
 
-    def test_zulip_reads_and_posts_on_a_fleet_connector_need_no_permission(self):
+    def test_routine_calls_on_a_fleet_connector_need_no_permission(self):
+        # A cloud chat lists the connector by its id, as this one from December 24, 2026.
+        connector = "mcp__26a3af5a-3682-4bec-9c19-ae22eaa3003f__"
         for name in (
+            connector + "zulip_post",
+            connector + "letter_request",
+            connector + "recall_search",
+            connector + "linear_get_issue",
+            connector + "notes_create",
+            connector + "gr_open_pr",
+            connector + "gr_wf_files_put",
+            connector + "gr_wf_review_threads",
             "mcp__Fleet_Tools__zulip_post",
             "mcp__Fleet_Tools__zulip_read_topic",
             "mcp__fleet-tools__zulip_inbox",
@@ -293,8 +304,17 @@ class HookTests(Base):
         post = "mcp__Fleet_Tools__zulip_post"
         for name, args in (
             ("mcp__Fleet_Tools__zulip_delete_message", {}),
+            ("mcp__Fleet_Tools__zulip_edit_message", {}),
             ("mcp__Fleet_Tools__zulip_move_topic", {}),
-            ("mcp__Fleet_Tools__gr_wf_files_put", {}),
+            ("mcp__Fleet_Tools__linear_mutation", {}),
+            ("mcp__Fleet_Tools__notes_delete", {}),
+            ("mcp__Fleet_Tools__recall_retract", {}),
+            ("mcp__Fleet_Tools__gr_workflow_dispatch", {}),
+            ("mcp__Fleet_Tools__gr_wf_hook_ping", {}),
+            ("mcp__Fleet_Tools__gr_wf_ref_force_update", {}),
+            ("mcp__Fleet_Tools__gr_wf_secret_put_repo_actions", {}),
+            ("mcp__Fleet_Tools__gr_wf_secrets_repo_actions", {}),
+            ("mcp__26a3af5a-3682-4bec__zulip_post", {}),
             ("mcp__Other__zulip_post", {}),
             ("zulip_post", {}),
             (post, {"text": "@**all** wake"}),
@@ -304,6 +324,31 @@ class HookTests(Base):
                 self.assertIsNone(self.run_hook("permit", {"tool_name": name, "tool_input": args}))
         outside = {"HOME": str(self.home)}
         self.assertIsNone(self.run_hook("permit", {"tool_name": post}, env=outside))
+
+    def test_no_unlisted_relay_write_passes_for_a_read(self):
+        """A new relay write whose name says nothing about writing fails here, before it ships."""
+        verbs, reads = set(), set()
+        for path in (ROOT / "scripts" / "simple-tools-mcp" / "src").glob("gr-*v1.js"):
+            text = path.read_text(encoding="utf-8")
+            verbs.update(re.findall(r"\b(wf_[a-z0-9_]+)['\"]?\s*:", text))
+            for names in re.findall(
+                r"READ_ACTIONS\s*=\s*(?:Object\.freeze\()?\[(.*?)\]", text, re.DOTALL
+            ):
+                reads.update(re.findall(r"wf_[a-z0-9_]+", names))
+        self.assertGreater(len(verbs), 200)
+        self.assertGreater(len(reads), 90)
+        # Reads by what they do;  the relay files them with the writes.
+        reads |= {"wf_org_variables", "wf_org_variable_repos", "wf_release_notes_preview"}
+        unlisted = {
+            verb
+            for verb in verbs - reads
+            if hook.is_routine("gr_" + verb)
+            and "gr_" + verb not in hook.ROUTINE_TOOLS
+            and not verb.endswith("_get")
+            # Stems that gr-actions-settings-v1.js completes with _get and _set.
+            and not verb.startswith("wf_actions_")
+        }
+        self.assertEqual(unlisted, set())
 
     def test_bad_input_is_ignored(self):
         out = io.StringIO()
@@ -332,9 +377,24 @@ class InstallerTests(Base):
         self.assertEqual(settings["model"], "x")
         self.assertEqual(settings["hooks"]["Stop"][0], mine)
         self.assertEqual(sorted(settings["hooks"]), sorted(installer.EVENTS))
-        self.assertEqual(settings["hooks"]["PreToolUse"][0]["matcher"], "mcp__.*__zulip_.*")
+        self.assertEqual(settings["hooks"]["PreToolUse"][0]["matcher"], "mcp__.*")
         for name in installer.FILES:
             self.assertTrue((claude / "fleet" / name).is_file())
+
+    def test_install_moves_an_older_hook_to_the_new_matcher(self):
+        claude = self.home / ".claude"
+        claude.mkdir()
+        ours = {"type": "command", "command": installer.hook_command(self.home, "permit")}
+        mine = {"type": "command", "command": "mine"}
+        old = {"matcher": "mcp__.*__zulip_.*", "hooks": [ours, mine]}
+        (claude / "settings.json").write_text(
+            json.dumps({"hooks": {"PreToolUse": [old]}}), encoding="utf-8"
+        )
+        installer.install(self.home)
+        groups = json.loads((claude / "settings.json").read_text("utf-8"))["hooks"]["PreToolUse"]
+        self.assertEqual(groups[0], {**old, "hooks": [mine]})
+        self.assertEqual([group["matcher"] for group in groups[1:]], ["mcp__.*"])
+        self.assertEqual(groups[1]["hooks"][0]["command"], ours["command"])
 
     def test_bad_settings_stop_the_install_and_name_the_field(self):
         claude = self.home / ".claude"

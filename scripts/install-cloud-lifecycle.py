@@ -6,7 +6,7 @@ Run by scripts/cloud-setup.sh.  Idempotent.  It writes three things under $HOME/
   CLAUDE.md                                a managed block holding the rules (Claude Code loads
                                            this file in every cloud session)
   settings.json                            the SessionStart, UserPromptSubmit, Stop and
-                                           PreToolUse (Zulip approval) hooks
+                                           PreToolUse (Fleet Tools approval) hooks
 
 It only runs where it looks like a cloud VM, so running cloud-setup.sh by hand on a Mac or the
 fleet server changes nothing.  --force skips that check.  --check writes nothing and exits 1 when
@@ -36,7 +36,7 @@ EVENTS = {
     "PreToolUse": "permit",
 }
 # The hook itself decides which of these it approves.
-MATCHERS = {"PreToolUse": "mcp__.*__zulip_.*"}
+MATCHERS = {"PreToolUse": "mcp__.*"}
 # What a file system answers when it cannot fsync a folder at all.
 FOLDER_FSYNC_UNSUPPORTED = frozenset((errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP))
 
@@ -100,10 +100,25 @@ def read_settings(path: Path) -> dict:
 
 
 def is_registered(data: dict, event: str, command: str) -> bool:
+    """Our command, under the matcher this version wants."""
     groups = data.get("hooks", {}).get(event, [])
     return any(
-        hook.get("command") == command for group in groups for hook in group.get("hooks", [])
+        hook.get("command") == command
+        for group in groups
+        if group.get("matcher") == MATCHERS.get(event)
+        for hook in group.get("hooks", [])
     )
+
+
+def without_command(groups: list, command: str) -> list:
+    """The same groups without our command:  an older version registered it under another matcher."""
+    kept = []
+    for group in groups:
+        inner = group.get("hooks", [])
+        rest = [hook for hook in inner if hook.get("command") != command]
+        if rest or not inner:
+            kept.append({**group, "hooks": rest} if inner else group)
+    return kept
 
 
 def merged_settings(data: dict, home: Path) -> dict:
@@ -113,7 +128,8 @@ def merged_settings(data: dict, home: Path) -> dict:
         if not is_registered(data, event, command):
             entry = {"type": "command", "command": command, "timeout": 10}
             matcher = {"matcher": MATCHERS[event]} if event in MATCHERS else {}
-            hooks.setdefault(event, []).append({**matcher, "hooks": [entry]})
+            groups = without_command(hooks.get(event, []), command)
+            hooks[event] = [*groups, {**matcher, "hooks": [entry]}]
     return data
 
 
