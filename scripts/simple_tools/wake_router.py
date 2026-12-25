@@ -350,6 +350,7 @@ from __future__ import annotations
 
 import errno
 import hmac
+import inspect
 import json
 import math
 import os
@@ -535,6 +536,10 @@ OWN_SEAT_LETTER_UNBOUND = "own-seat-letter-unbound"
 # It is answered `failed`, so the retry is counted and the wake ends with the code that says so,
 # and the note names the variable that is missing.
 NOT_CONFIGURED = "registry-not-configured"
+# A registry lookup that cannot take the (env, letter, generation) call.  It is not an outage, so
+# no retry is free:  it is answered `failed`, and the code names the lookup.  An error raised
+# inside a lookup that does take the call is an ordinary registry failure.
+LOOKUP_CONTRACT = "registry-lookup-contract"
 # The registry could not be read at all:  an outage, and not a deployment fault.  Every platform
 # answers it the same way, and the router retries it without spending one of the wake's five
 # attempts, so an outage cannot kill a wake the registry would have carried.
@@ -4545,13 +4550,22 @@ class Router:
         """The registry address this wake is read by, kept from its pick to its delivery.
 
         A wake that named a generation is read by that generation alone, so it can never fall
-        through to another chat.  A bare pair is read by the pair:  a pair that moved to a new
-        generation reads as released, and a pair that now names two live chats reads as
-        ambiguous.  The address is the wake's, not the target's:  a generation the registry
-        happens to report for the picked chat is not an address anyone sent."""
-        address = {"platform": self.platform.platform, "letter": target.letter}
+        through to another chat.  An explicit bare pair is read by the pair:  a pair that moved
+        to a new generation reads as released, and a pair that now names two live chats reads as
+        ambiguous.  A letterless wake (or a reply-linked wake after pick) is read by the picked
+        target's generation so a shared pair does not become ambiguous at delivery time."""
+        address: dict[str, Any] = {"platform": self.platform.platform, "letter": target.letter}
         if wake is not None and wake.generation is not None and wake.letter == target.letter:
             address["generation"] = wake.generation
+        elif (
+            wake is not None
+            and wake.letter == target.letter
+            and wake.generation is None
+            and wake.linked_by != "reply"
+        ):
+            pass
+        elif type(target.generation) is int and target.generation > 0:
+            address["generation"] = target.generation
         return address
 
     def _stale(
@@ -5615,6 +5629,21 @@ def registry_outage(route: str = "") -> Delivery:
     A host that is not configured to reach the registry is not an outage:  `registry_failure`
     answers that one, and it fails closed."""
     return Delivery("busy", route, code=REGISTRY_UNAVAILABLE)
+
+
+def lookup_takes_generation(lookup: Callable[..., Any]) -> bool:
+    """Whether a registry lookup can be called with (env, letter, generation).
+
+    Asked before the call, by binding to the signature, so that a TypeError raised inside the
+    lookup is never read as a lookup of the wrong shape.  A callable with no signature to read
+    is let through, and its call decides."""
+    try:
+        inspect.signature(lookup).bind({}, "", None)
+    except TypeError:
+        return False
+    except ValueError:
+        return True
+    return True
 
 
 def registry_failure(env: Mapping[str, str] | None = None, route: str = "") -> Delivery:

@@ -2852,6 +2852,9 @@ class Daemon:
             # topic.  The letter is that post's chat ("" when it had none) and the id is that post.
             item["reply_target_letter"] = c.reply_to_chat.letter
             item["reply_target_id"] = c.reply_to_chat.message_id
+            gen = c.reply_to_chat.generation
+            if type(gen) is int and gen > 0:
+                item["reply_target_generation"] = gen
         return item
 
     def _route(
