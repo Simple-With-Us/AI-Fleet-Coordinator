@@ -328,12 +328,12 @@ class IneligibleChatsLeaveThePick(Base):
         self.assertNotIn((SID_A, "w-2"), self.delivered)
 
     def test_a_stray_hash_in_the_post_does_not_pin_the_wake_to_a_chat_that_refused(self) -> None:
-        # The live P-BF-6 wakes:  two commit hashes read as session fragments that named no chat,
-        # so the pick fell through to the topic's bound chat, which refused, and the wake died.
+        # Two commit hashes in a post read as session fragments that name no chat, so the pick
+        # falls through to the topic's bound chat;  when that chat refuses, the wake moves on.
         router = self.router()
         self.bind(router, "P-BF-6 work", SID_A, "MR")
         self.results = [self.refusal()]
-        router.accept(self.wake(topic="P-BF-6 work", session_fragments=("c0005854", "224ec24d")))
+        router.accept(self.wake(topic="P-BF-6 work", session_fragments=("deadbeef", "cafebabe")))
         self.drain(router)
         receipt = self.done()
         self.assertEqual(receipt["status"], "delivered")
