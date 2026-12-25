@@ -13,7 +13,11 @@ These optional reclaim targets are large and non-regenerable (or costly to rebui
 | Monet / Parall Claude VM / `claudevm.bundle` | ~10 GiB | Delete only with explicit Jay OK |
 | Google DriveFS local cache | ~7 GiB | Under `~/Library/Application Support/Google/DriveFS` — clear only with explicit Jay OK |
 
-Also ask Jay before: Documents/photos, secrets, live dirty worktrees, CoreSimulator/Devices, in-session `~/.grok/worktrees`, paths with `.janitor-keep`, FileProvider bulk deletes if destructive.
+Also ask Jay before: Documents/photos, secrets, live dirty worktrees, in-session `~/.grok/worktrees`, paths with `.janitor-keep`, FileProvider bulk deletes if destructive.
+
+## Never
+
+Never run CleanMyMac, in any mode.  On December 25, 2026 the iOS simulator was deleted while it ran (HH-304).  Never delete a simulator device or runtime, `xcrun simctl delete unavailable` included.
 
 ## Auto without asking (regenerable)
 
@@ -22,10 +26,9 @@ Safe under disk pressure (scripts already encode cooldowns):
 1. `python3 /Users/jay/apps/mac-resource-watch.py --once --no-webhook`
 2. `bash /Users/jay/apps/mac-auto-cleanup.sh --pressure`
 3. `bash /Users/jay/.claude-disk-janitor/janitor.sh` (preferred worktree path — follows janitor defaults)
-4. `cleanmymac clean --force` when CLI present — never `cleanmymac optimize ram`
-5. Stale caches, brew/npm caches
-6. Stale git worktrees only when **all** of: age ≥7d (janitor default, not 3d), branch merged (or equivalent), and no `.janitor-keep` — never live mains / dirty / in-session trees
-7. Existing Coolify keep-two / B2 keep-two paths when those routines fire (Coolify may still be GB-owned until BF cutover)
+4. Stale caches, brew/npm caches
+5. Stale git worktrees only when **all** of: age ≥7d (janitor default, not 3d), branch merged (or equivalent), and no `.janitor-keep` — never live mains / dirty / in-session trees
+6. Existing Coolify keep-two / B2 keep-two paths when those routines fire (Coolify may still be GB-owned until BF cutover)
 
 Do **not** authorize deleting worktrees solely for age ≥3d.  Sentry HIGH: match janitor’s 7-day default + merged + `.janitor-keep` checks.
 
@@ -60,15 +63,16 @@ Act on regenerable waste without asking:
 1. python3 /Users/jay/apps/mac-resource-watch.py --once --no-webhook
 2. bash /Users/jay/apps/mac-auto-cleanup.sh --pressure
 3. bash /Users/jay/.claude-disk-janitor/janitor.sh
-4. cleanmymac clean --force (when the CLI exists).  Never `cleanmymac optimize ram`.
-5. Stale caches and brew/npm caches.
-6. Stale git worktrees only when age≥7d AND merged (or equivalent) AND no .janitor-keep — never age≥3d alone, never live mains, never dirty/in-session trees.  Prefer janitor.sh for worktree retirement.
-7. On Hetzner hosts you can reach, run the existing Coolify keep-two / maintenance path only when that routine owns it.  Do not persist TCPMSS.  Do not change sysctl or network settings.  Do not install Tailscale.
+4. Stale caches and brew/npm caches.
+5. Stale git worktrees only when age≥7d AND merged (or equivalent) AND no .janitor-keep — never age≥3d alone, never live mains, never dirty/in-session trees.  Prefer janitor.sh for worktree retirement.
+6. On Hetzner hosts you can reach, run the existing Coolify keep-two / maintenance path only when that routine owns it.  Do not persist TCPMSS.  Do not change sysctl or network settings.  Do not install Tailscale.
 
 Ask-first reclaim (explicit Jay OK required before any delete/clear):
 - Monet / Parall Claude VM / claudevm.bundle (~10 GiB)
 - Google DriveFS local cache (~7 GiB under Application Support/Google/DriveFS)
-- Also ask before: Documents/photos, secrets, live dirty worktrees, CoreSimulator/Devices, in-session ~/.grok/worktrees, paths with .janitor-keep, FileProvider bulk deletes if destructive
+- Also ask before: Documents/photos, secrets, live dirty worktrees, in-session ~/.grok/worktrees, paths with .janitor-keep, FileProvider bulk deletes if destructive
+
+Never run CleanMyMac, in any mode:  on December 25, 2026 the iOS simulator was deleted while it ran.  Never delete a simulator device or runtime.
 
 HOLD MiniMax kills unless Jay says otherwise.  Playbook: /Users/jay/Code/AI-Fleet-Coordinator/docs/HOUSEKEEPER.md
 
@@ -81,6 +85,6 @@ Live Mac jobs:
 
 - `com.jay.mac-resource-watch` — every 5 min; samples disk/RAM/CPU; runs safe cleanup on a disk hit (own cooldown, `--force` is the only bypass); POSTs BotFleet Housekeeper webhook and, if configured, Grok Bot Housekeeper (45 min webhook cooldown)
 - `com.jay.mac-cleanup` — every 4 h (`mac-auto-cleanup.sh`)
-- `com.jay.disk-janitor` — every 30 min; cache + idle worktree retirement (warn at 80G free, pressure at 65G; worktrees age≥7d + merged + no `.janitor-keep`)  **2026-09-30 (Claude):** a memory/load gate runs first — load1 above `JANITOR_MAX_LOAD` (40) or swap at or above `JANITOR_MAX_SWAP_PCT` (90) logs `PRESSURE-SKIP`, does only the pm2-log and leftover test-DB truncations, and skips every git/gh/worktree phase and all CleanMyMac calls until the Mac settles.
+- `com.jay.disk-janitor` — every 30 min; cache + idle worktree retirement (warn at 80G free, pressure at 65G; worktrees age≥7d + merged + no `.janitor-keep`)  **2026-09-30 (Claude):** a memory/load gate runs first — load1 above `JANITOR_MAX_LOAD` (40) or swap at or above `JANITOR_MAX_SWAP_PCT` (90) logs `PRESSURE-SKIP`, does only the pm2-log and leftover test-DB truncations, and skips every git/gh/worktree phase until the Mac settles.
 
 Webhook secrets (never print) resolve from the process environment first, and only a name the environment does not set falls back to Infisical, as `mac-resource-watch.py` does: `BOTFLEET_HOUSEKEEPER_WEBHOOK_URL` and `_SECRET` (required) fall back to Fleet-OPS `/botfleet-housekeeper-webhook`, read with the scoped read-only service token in the owner's login keychain (the generic-password item `infisical-service-token` / `mac-resource-watch-ro`) and with no other credential source; the optional second wake takes `GROK_BOT_HOUSEKEEPER_WEBHOOK_URL` / `_SECRET` from the environment alone, because the token is scoped to the BotFleet folder.  **AFC-609, Wed, Nov 4, 2026 10:50pm CT:** the watcher's log says where each wake's credentials came from and, when they are missing, why, so a skipped delivery is never reported as the one vague line that said "no valid urls/secrets found" about every different failure: `ok`, `env`, `env+infisical`, `no-token`, `keychain-locked`, `token-unreadable`, `absent`, `forbidden`, `http-<code>`, `unreachable`, `timeout`, `truncated` or `bad-output`.  A timeout is retried once, because that is the one failure that is the machine being slow rather than the credentials being wrong.  **AFC-645, Thu, Nov 5, 2026:** the token value moved out of the 0600 file and into the owner's login keychain, so no service-token value is a plaintext file on disk any more.  The keychain is reachable only from the owner's GUI session, so the watcher runs there, and a consumer outside it fails closed with `keychain-locked` rather than silently reaching for another credential.

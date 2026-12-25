@@ -3,6 +3,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 fail() { echo "FAIL $*" >&2; exit 1; }
 [ -f "$ROOT/mac-resource-watch.py" ] || fail "missing mac-resource-watch.py"
+bash "$ROOT/check-cleaner-sim-safety.sh" || fail "HH-304: no CleanMyMac, no simulator deletes"
 [ -f "$ROOT/mac-resource-watch.sh" ] || fail "missing mac-resource-watch.sh"
 [ -f "$ROOT/launchd/com.jay.mac-resource-watch.plist" ] || fail "missing plist"
 python3 -m py_compile "$ROOT/mac-resource-watch.py" || fail "py_compile"
@@ -28,8 +29,20 @@ fi
 if grep -nE 'print\(.*(secret|whsec_|TOKEN)' "$ROOT/mac-resource-watch.py"; then
   fail "must not print webhook secrets"
 fi
-if grep -q 'cleanmymac clean --force && cleanmymac optimize ram' "$ROOT/mac-resource-watch.py"; then
-  fail "playbook must not tell Housekeeper to optimize ram"
+if grep -q 'RESOURCE_ALLOW_RAM_OPTIMIZE' "$ROOT/mac-resource-watch.py"; then
+  fail "the RAM optimize switch must stay removed"
+fi
+if ! grep -q '"run CleanMyMac, in any mode' "$ROOT/mac-resource-watch.py"; then
+  fail "the webhook never list must forbid CleanMyMac"
+fi
+if ! grep -q '"delete a simulator device or runtime"' "$ROOT/mac-resource-watch.py"; then
+  fail "the webhook never list must forbid simulator deletes"
+fi
+# Outside comments, the never list is the only place the watch may name CleanMyMac, so a
+# task or playbook line cannot put it back in scope (HH-304).
+named=$(grep -i 'cleanmymac' "$ROOT/mac-resource-watch.py" | grep -vE '^[[:space:]]*#|"run CleanMyMac, in any mode' || true)
+if [ -n "$named" ]; then
+  fail "only the webhook never list may name CleanMyMac: $named"
 fi
 # The committed scripts must not name a private sibling repository or its
 # internal source paths.  A test fixture is committed and indexed, so a

@@ -21,9 +21,9 @@ This is the most important step, and the one that was missing.  The Mac has **1
 - **Free disk > 80G** → not a disk problem.  Report and stop.  Do not clean.  (80G is the reclaim engine's healthy band, `config/reclaim-policy.json` `bands.disk.healthyFreeGb`.)
 - **Free < 80G** → run the playbook.  Pressure changes the **shape** of the run, never its **scope** (owner ruling 2026-10-02).
 
-**Pressure shapes the work, it never shrinks it.**  The old rule — "swap ≥ 90% or load1 > 40 → cheap truncations only, do not run CleanMyMac" — was a guard whose threshold sat *inside* this host's normal operating band: load1 runs 15-30 here continuously from real fleet build work, so it was true almost always, and wedged to a near-permanent swap reading it meant cleaning almost never ran.  A guard whose threshold equals the normal state is an outage, not a guard.
+**Pressure shapes the work, it never shrinks it.**  The old rule — "swap ≥ 90% or load1 > 40 → cheap truncations only, skip the cleaners" — was a guard whose threshold sat *inside* this host's normal operating band: load1 runs 15-30 here continuously from real fleet build work, so it was true almost always, and wedged to a near-permanent swap reading it meant cleaning almost never ran.  A guard whose threshold equals the normal state is an outage, not a guard.
 
-Under pressure, **chunk** instead of cutting: two to four bounded chunks, fewer targets per chunk and a longer pause between them (2 targets and a 2x pause under pressure, 1 target and a 4x pause while thrashing), re-reading `df` and `uptime` between chunks.  Never key a skip on load1 alone — it is a lagging indicator that counts uninterruptible page-in as running.  Real thrash is high load1 with **cpu idle below 12%**.  The "cheap truncations only" tier is retired: CleanMyMac's **RAM** mode is the thing that must never run (see below), and its cleanup mode is part of the safe tier.
+Under pressure, **chunk** instead of cutting: two to four bounded chunks, fewer targets per chunk and a longer pause between them (2 targets and a 2x pause under pressure, 1 target and a 4x pause while thrashing), re-reading `df` and `uptime` between chunks.  Never key a skip on load1 alone — it is a lagging indicator that counts uninterruptible page-in as running.  Real thrash is high load1 with **cpu idle below 12%**.  The "cheap truncations only" tier is retired.  CleanMyMac is in no tier: it never runs (see below).
 
 Deleting caches never reduces swap.  If the pressure is swap or load only, say so and stop — that is a statement about swap, not a licence to skip disk work when the disk is also low.
 
@@ -84,22 +84,21 @@ Safe reclaim (idempotent):
 python3 ~/apps/mac-resource-watch.py --once --no-webhook   # no --clean
 bash ~/apps/mac-auto-cleanup.sh --pressure
 bash "<the janitor script path>"   # exact path: the operator's private inventory on that Mac
-cleanmymac clean --force
 ```
 
-**Never run `cleanmymac optimize ram`.**  It purges resident pages into swapfiles on the same APFS container as your data — it converts RAM pressure directly into disk consumption.  Measured **+3.6 to +7.3 GB swap per run** on 2026-09-01, with two of three runs ending with *less* free disk than they started.  The cleanup script has no RAM call at all, and the resource watch gates its own behind `RESOURCE_ALLOW_RAM_OPTIMIZE=1`;  do not set that variable.
+**Never run CleanMyMac, in any mode.**  On December 25, 2026 the iOS simulator was deleted while it ran (HH-304).  It is closed source, so nobody can prove what it leaves alone.  Its RAM mode also turns RAM pressure into swap on the data disk (measured +3.6 to +7.3 GB per run on 2026-09-01).  The Hog Hunter reclaim engine does the disk work (see Mac Script Reference).
 
-**The cleanup script no longer calls the CleanMyMac CLI.**  On 2026-09-30 the CLI was found uninstalled, so every call had been a silent no-op, and the Hog Hunter reclaim engine replaced it (see Mac Script Reference).  Where the CLI is installed, a bare `cleanmymac clean --force` deletes log files that a running process still holds open, so that space is not freed until the process restarts;  the engine truncates those logs in place instead.
+**Never delete a simulator device or runtime.**  That includes `xcrun simctl delete unavailable`, which removes every device whose runtime is missing.
 
 **Do not pass `--clean`** in a routine.  It means "clean even without a hit", not "ignore the cooldown"; `--force` is the only bypass and is for manual use.
 
-`mac-auto-cleanup` runs the Hog Hunter reclaim engine itself.  **Hog Hunter's robotic vacuum** owns idle/merged worktree retirement now that the older disk-janitor daemon is retired; its janitor script can still be run by hand from the operator's private inventory.  Never `rm -rf` `CoreSimulator/Devices`, never `simctl shutdown all`, never wipe the Grok worktree directory.
+`mac-auto-cleanup` runs the Hog Hunter reclaim engine itself.  **Hog Hunter's robotic vacuum** owns idle/merged worktree retirement now that the older disk-janitor daemon is retired; its janitor script can still be run by hand from the operator's private inventory.  Never `rm -rf` `CoreSimulator/Devices`, never delete a simulator device or runtime, never `simctl shutdown all`, never wipe the Grok worktree directory.
 
 ## Mac Script Reference (Mac Only)
 
 `mac-auto-cleanup.sh` (tracked as `scripts/mac-auto-cleanup.sh`, installed as `~/apps/mac-auto-cleanup.sh`) is the Mac's cleanup sweep.  The `com.jay.mac-cleanup` launchd job runs it every 4 hours, and the resource watch runs it with `--pressure` on a hit.  It takes the shared lock above.  `--pressure` (or `MAC_CLEANUP_PRESSURE=1`) selects the pressure path.  One run does this:
 
-- **Xcode.**  Empties `iOS DeviceSupport`, `DerivedData` and the CoreSimulator caches, and deletes unavailable simulators only (`xcrun simctl delete unavailable`).  It never removes `CoreSimulator/Devices` and never runs `simctl shutdown all`.
+- **Xcode.**  Empties `iOS DeviceSupport`, `DerivedData` and the CoreSimulator caches.  It never deletes a simulator device or runtime and never runs `simctl shutdown all`.
 - **Package caches.**  `npm cache clean --force` and `pnpm store prune` (each skipped while an install is running), `yarn cache clean`, `brew cleanup -s`, and `~/.npm/_npx`.
 - **The Hog Hunter reclaim engine.**  `hoghunter-clean --clean --band=cheap`, or `--band=full` on a `--pressure` run.  The engine reads swap, load and disk itself and drops to its safe tier when the host is tight.
 - **Logs and temp files.**  Caps pm2 logs over 50 MB on every run and removes vitest temp databases (`agentic-*` in the user temp folder) older than 6 hours.
@@ -121,7 +120,7 @@ These are the live defaults for the resource-watch job (every 5 min):
 
 | Signal | Wake when | Immediate action |
 |---|---|---|
-| Disk free | ≤ 25G warn, ≤ 15G critical | cleanup + janitor + CleanMyMac |
+| Disk free | ≤ 25G warn, ≤ 15G critical | cleanup + janitor |
 | Disk drop | ≥ 15G since last sample | same, even if still above 25G |
 | Swap | used ≥ 90% **and** ≥ 32G absolute | report hogs; do **not** clean disk for a RAM problem |
 | Load 1m | ≥ 65 (optional, on by default) | report hogs; do not SIGKILL `com.jay.claude-remote-control` |
@@ -142,7 +141,7 @@ The BotFleet housekeeper bot id is private resource inventory, so it is not in t
 
 When this wake includes a resource payload: start with that pressure.  Re-run the playbook.  Report before/after disk, swap, load, and what was deleted.
 
-Ask before: user Documents/photos, secrets, live dirty worktrees, CoreSimulator Devices, in-session Grok worktrees, anything with `.janitor-keep`.  Do not persist TCPMSS.  Do not change sysctl or network settings.  Do not extra-ship.  Do not post to Zulip unless kicking grok at a repo or after a completed app update.
+Ask before: user Documents/photos, secrets, live dirty worktrees, in-session Grok worktrees, anything with `.janitor-keep`.  Never run CleanMyMac and never delete a simulator device or runtime.  Do not persist TCPMSS.  Do not change sysctl or network settings.  Do not extra-ship.  Do not post to Zulip unless kicking grok at a repo or after a completed app update.
 
 ## Grok Bot Housekeeper (GB-HOUSEKEEPER Only)
 

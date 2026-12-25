@@ -1,6 +1,6 @@
 #!/bin/bash
 # Mac Automated Maintenance Script
-# Safely prunes developer caches, Xcode symbols, unavailable simulators,
+# Safely prunes developer caches, Xcode symbols, simulator caches,
 # package manager caches, old agent logs, and triggers remote Hetzner Docker cleanup.
 # Does not reap git worktrees or live ~/.grok/worktrees (disk-janitor owns that).
 
@@ -853,7 +853,7 @@ fi
 
 echo "[$(date)] Starting Mac automated cleanup${PRESSURE:+ (pressure)}..."
 
-# 1. Clean Xcode iOS DeviceSupport symbols, DerivedData, and Simulator Devices
+# 1. Clean Xcode iOS DeviceSupport symbols, DerivedData, and simulator caches
 if [ -d "$HOME/Library/Developer/Xcode/iOS DeviceSupport" ]; then
     echo "Pruning Xcode iOS DeviceSupport..."
     rm -rf "$HOME/Library/Developer/Xcode/iOS DeviceSupport"/* 2>/dev/null || true
@@ -869,17 +869,11 @@ if [ -d "$HOME/Library/Developer/CoreSimulator/Caches" ]; then
     rm -rf "$HOME/Library/Developer/CoreSimulator/Caches"/* 2>/dev/null || true
 fi
 
-# Never rm -rf Devices/*.  That deletes every simulator (installed apps,
-# container data, in-progress ios-debug / TestFlight archives).  2026-08-12
-# left CoreSimulator live because iOS needs it.  Only drop unavailable runtimes.
-if command -v xcrun &>/dev/null; then
-    echo "Pruning unavailable simulators..."
-    # Never `simctl shutdown all`.  com.jay.mac-cleanup is StartInterval 14400
-    # plus RunAtLoad, so that would kill every booted Simulator (ios-debug
-    # --console, in-progress XCUITest, live previews) four times a day.
-    # `delete unavailable` already no-ops on a booted unavailable device.
-    xcrun simctl delete unavailable 2>/dev/null || true
-fi
+# Never delete simulators here (HH-304;  owner, December 25, 2026):  not
+# `Devices/*`, not `simctl delete` (`unavailable` included:  it removes every
+# device whose runtime is missing, so all of them when the runtime is gone), and
+# not a runtime.  Never `simctl shutdown all` either:  this job runs every 4 hours
+# and would kill booted simulators.
 
 # 2. Package Managers Caches
 # `npm cache clean --force` and `pnpm store prune` both touch content-addressed
@@ -920,7 +914,9 @@ fi
 # 2026-09-30 (BF-HOUSEKEEPER): this block ran the CleanMyMac CLI.  CleanMyMac is
 # uninstalled -- `brew list` still shows a `cleanmymac-cli` entry but there is no
 # Cellar dir and `command -v cleanmymac` exits 1, so every one of those calls was
-# a silent no-op.  The four rules below that actually fired (junk, dev, ai,
+# a silent no-op.  Never run CleanMyMac from here again, in any mode:  the iOS
+# simulator runtime was deleted while it ran (HH-304, December 25, 2026).
+# The four rules below that actually fired (junk, dev, ai,
 # trash) had no local replacement, which is why disk drifted for months.
 #
 # The engine does strictly more than the CLI did, and the history above still
@@ -939,7 +935,9 @@ fi
 # Tier gating lives in the engine, not here: it reads swap/load/disk itself and
 # drops to the safe-only tier when the band is tight.  `--band=full` on a
 # --pressure run lets it take the semi-safe tier (snapshots, device support,
-# simulator runtimes) when -- and only when -- the band is calm.
+# simulator runtimes) when -- and only when -- the band is calm.  Nothing in this
+# script stops the engine deleting a simulator runtime;  taking that out of the
+# engine is the Hog Hunter half of HH-304.
 HOGHUNTER_CLEAN="/Users/jay/Code/HogHunter/scripts/hoghunter-clean"
 if [ -x "$HOGHUNTER_CLEAN" ]; then
     HH_BAND="cheap"
