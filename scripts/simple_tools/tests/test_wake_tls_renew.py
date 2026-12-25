@@ -8,6 +8,7 @@ reserved name (front.example.test), so no real host name or key is ever involved
 
 from __future__ import annotations
 
+import grp
 import importlib.util
 import os
 import shutil
@@ -185,7 +186,8 @@ class RenewerTests(unittest.TestCase):
 
     def test_an_unreadable_front_state_keeps_the_restart_owed(self):
         # The --machine route failing, or a unit mid-start, is not proof the front is stopped.
-        for answer in ((1, b""), (0, b"activating\n"), (3, b"activating\n"), (4, b"")):
+        # A crashed front (`failed`) is down, not deliberately stopped:  owed too.
+        for answer in ((1, b""), (0, b"activating\n"), (3, b"activating\n"), (4, b""), (3, b"failed\n")):
             with self.subTest(answer=answer):
                 self.setUp()
                 self.is_active_answer = answer
@@ -259,6 +261,22 @@ class RenewerTests(unittest.TestCase):
         renewer = self.renewer()
         with self.assertRaises(R.Refused):
             renewer.check_folder_chain("/etc")
+
+    def test_a_missing_group_is_refused_not_a_traceback(self):
+        gids = {g.gr_gid for g in grp.getgrall()}
+        missing = max(gids) + 12345
+        renewer = self.renewer(front_gid=missing)
+        with self.assertRaisesRegex(R.Refused, "the front's group does not exist"):
+            renewer.renew()
+
+    def test_the_serve_check_fits_the_unit_timeout(self):
+        # tailscale cert, then the restart and up to SERVE_ATTEMPTS serve checks (a 1 s pause,
+        # `tailscale ip` and `openssl s_client`, each with the quick limit), with room to spare for
+        # the local openssl checks, so the job always ends with its own message.
+        budget = int(dict(UnitAndTemplateTests.pairs(UNIT))["TimeoutStartSec"])
+        serve = R.SERVE_ATTEMPTS * (1 + 2 * R.QUICK_TIMEOUT)
+        self.assertLess(2 * R.COMMAND_TIMEOUT + serve, budget)
+        self.assertEqual(R.run_command.__defaults__, (b"",))
 
     def test_main_refuses_anyone_but_root(self):
         self.assertEqual(R.main([], euid=1000), 2)

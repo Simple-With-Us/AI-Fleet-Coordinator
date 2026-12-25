@@ -249,26 +249,40 @@ def check_tailnet(text):
     return ""
 
 
-def check_system_tls(etc, test_root):
+def check_system_tls(etc, test_root, gid):
     """[problem] for the renewal job's TLS folder, which the front's template names
-    (/etc/afc-wake-router/tls):  a real folder root owns and this user cannot write, holding a
-    certificate and key this user can read, and a key nobody else can.  A front pointed at a
-    folder the root timer has not filled yet would have no certificate, so this refuses first.
-    The test root cannot hold root-owned files, so only the owner check is skipped there."""
+    (/etc/afc-wake-router/tls).  It holds the same rules the root timer afc-wake-tls-renew
+    enforces on every run, so an install that passes here never meets a renewal that refuses:
+    a real folder owned by root, group the installing user's primary group, mode 0750;  the
+    certificate 0644 and the key 0640, both regular files with that owner and group.  A front
+    pointed at a folder the root timer has not filled yet would have no certificate, so this
+    refuses first.  The test root cannot hold root-owned files and its folders may carry an
+    inherited group, so there the owner and group are not checked and only the group and other
+    bits of each mode are."""
     folder = etc / SYSTEM_TLS_DIR
     try:
         info = os.lstat(folder)
     except FileNotFoundError:
         return ["no renewed TLS certificate:  %s is missing;  install the root timer "
-                "afc-wake-tls-renew first (docs/operator-wake-canary.md, The Tailnet Certificate And Its Renewal)" % folder]
+                "afc-wake-tls-renew first (docs/operator-wake-canary.md, The Tailnet Certificate "
+                "And Its Renewal)" % folder]
     if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
         return ["%s must be a real folder, not a link" % folder]
     problems = []
-    if not test_root and info.st_uid != 0:
-        problems.append("%s must be owned by root" % folder)
+
+    def owner_group_mode(path, item, mode):
+        if not test_root and item.st_uid != 0:
+            problems.append("%s must be owned by root" % path)
+        if not test_root and item.st_gid != gid:
+            problems.append("%s must belong to the installing user's primary group" % path)
+        have = stat.S_IMODE(item.st_mode)
+        if (have if not test_root else have & 0o077) != (mode if not test_root else mode & 0o077):
+            problems.append("%s must have mode %04o (it has %04o)" % (path, mode, have))
+
+    owner_group_mode(folder, info, 0o750)
     if os.access(folder, os.W_OK) or info.st_mode & 0o002:
         problems.append("%s must not be writable by this user" % folder)
-    for name, private in (("cert.pem", False), ("key.pem", True)):
+    for name, mode in (("cert.pem", 0o644), ("key.pem", 0o640)):
         path = folder / name
         try:
             file_info = os.lstat(path)
@@ -277,10 +291,12 @@ def check_system_tls(etc, test_root):
             continue
         if stat.S_ISLNK(file_info.st_mode) or not stat.S_ISREG(file_info.st_mode):
             problems.append("%s must be a regular file" % path)
-        elif not os.access(path, os.R_OK):
+            continue
+        if not os.access(path, os.R_OK):
             problems.append("%s cannot be read by this user" % path)
-        elif private and file_info.st_mode & 0o007:
+        if name == "key.pem" and file_info.st_mode & 0o007:
             problems.append("%s must not be readable by others" % path)
+        owner_group_mode(path, file_info, mode)
     return problems
 
 
@@ -769,7 +785,7 @@ def install(args, plan, host, home, etc, uid, here, interpreter, proc_root, *, t
     if args.tls_cert or args.tls_key:
         plan.refuse("--tls-cert and --tls-key are retired:  the root timer afc-wake-tls-renew renews "
                     "the certificate in /etc/afc-wake-router/tls, and the front reads it there")
-    for problem in check_system_tls(etc, test_root):
+    for problem in check_system_tls(etc, test_root, pwd.getpwuid(uid).pw_gid):
         plan.refuse(problem)
 
     repo = Path(args.repo) if args.repo else Path(here).parents[2]

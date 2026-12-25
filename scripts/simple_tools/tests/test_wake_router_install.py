@@ -493,6 +493,14 @@ class InstallerTest(unittest.TestCase):
         result = self.fx.install("--dry-run")
         self.assertEqual(result.returncode, 3, result.stdout)
         self.assertIn("must not be readable by others", result.stdout)
+        # The renewer's own modes:  anything it would refuse later is refused here first.
+        (self.fx.system_tls / "key.pem").chmod(0o640)
+        (self.fx.system_tls / "cert.pem").chmod(0o600)
+        self.fx.system_tls.chmod(0o555)
+        result = self.fx.install("--dry-run")
+        self.assertEqual(result.returncode, 3, result.stdout)
+        self.assertIn("tls must have mode 0750", result.stdout)
+        self.assertIn("cert.pem must have mode 0644", result.stdout)
         self.fx.system_tls.chmod(0o750)
         moved = self.fx.root / "elsewhere"
         self.fx.system_tls.rename(moved)

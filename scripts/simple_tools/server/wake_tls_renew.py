@@ -76,8 +76,14 @@ WARN_SECONDS = 14 * 24 * 3600
 SERVE_ATTEMPTS = 10
 # systemctl is-active's answers for a unit that is not running:  exit 3 (not active) or 4 (no such
 # unit) with one of these words.  Anything else is not proof that the front is stopped.
-STOPPED_STATES = frozenset({"inactive", "failed"})
+# Only a deliberately stopped front counts:  a `failed` (crashed) front is down, so the restart
+# stays owed and the run fails rather than reporting success with the door closed.
+STOPPED_STATES = frozenset({"inactive"})
 STOPPED_CODES = frozenset({3, 4})
+# Worst case:  tailscale cert (120) + openssl checks + SERVE_ATTEMPTS x (1 + 2 x 10) = about 340
+# seconds, inside the unit's TimeoutStartSec=600.
+COMMAND_TIMEOUT = 120
+QUICK_TIMEOUT = 10
 CHILD_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C"}
 LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 HOST_NAME = re.compile(r"%s(?:\.%s)+" % (LABEL, LABEL))
@@ -89,10 +95,13 @@ class Refused(Exception):
 
 
 def run_command(argv, stdin=b""):
-    """Run a system binary with a fixed environment;  (exit code, stdout bytes)."""
+    """Run a system binary with a fixed environment;  (exit code, stdout bytes).  The serve check's
+    commands get a short limit, so the whole run stays well inside the unit's TimeoutStartSec and
+    always ends with its own message."""
+    limit = QUICK_TIMEOUT if argv[1:2] in (["s_client"], ["ip"]) else COMMAND_TIMEOUT
     try:
         done = subprocess.run(
-            argv, input=stdin, capture_output=True, env=CHILD_ENV, timeout=120, check=False
+            argv, input=stdin, capture_output=True, env=CHILD_ENV, timeout=limit, check=False
         )
     except (OSError, subprocess.SubprocessError):
         return 127, b""
@@ -319,8 +328,8 @@ class Renewer:
             # Anything else, the --machine route failing included, is not proof of either:  the
             # restart stays owed and the run fails, so a swapped certificate is never left unserved.
             self.say(
-                "cannot read the front's state (exit %d, %r);  the restart stays owed"
-                % (code, state[:20])
+                "the front is not running cleanly or its state cannot be read (exit %d, %r);  "
+                "the restart stays owed" % (code, state[:20])
             )
             return False
         code, _ = self.systemctl_user("try-restart", FRONT_UNIT)
@@ -349,7 +358,10 @@ class Renewer:
         except KeyError:
             raise Refused("the front's user does not exist")
         self.front_gid = front_gid
-        grp.getgrgid(front_gid)  # the group must exist
+        try:
+            grp.getgrgid(front_gid)
+        except KeyError:
+            raise Refused("the front's group does not exist")
         tls_fd = self.open_folder(self.tls_dir, TLS_DIR_MODE, gid=front_gid)
         state_fd = self.open_folder(self.state_dir, 0o700)
         try:
