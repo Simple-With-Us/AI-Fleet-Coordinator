@@ -626,6 +626,8 @@ test("every argument is validated before any of it is read:  a wrong type or an 
       [{ fields: { Consumer: 7 } }, "argument 'fields[0]' must be of type string"],
       [{ fields: { Consumer: 7 }, dry_run: "true" }, "argument 'fields[0]' must be of type string"],
       [{ fields: [] }, "argument 'fields' must be of type object"],
+      // Too many fields is refused by the count, before any of them is looked at.
+      [{ fields: Object.fromEntries(Array.from({ length: 65 }, (_, index) => [`Column ${index}`, index === 0 ? 7 : "x"])) }, "argument 'fields' must have at most 64 properties"],
     ];
     for (const [args, message] of cases) {
       const ctx = context();

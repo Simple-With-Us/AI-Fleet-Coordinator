@@ -40,6 +40,11 @@ const SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets";
  * and names the position of a bad value:  a name may be credential-shaped, so it is never repeated.
  */
 const FieldsSchema = z.record(z.string(), z.unknown()).superRefine((fields, ctx) => {
+  // The count is refused before any value is looked at.
+  if (Object.keys(fields).length > FIELDS_MAX) {
+    ctx.addIssue({ code: "custom", message: `argument 'fields' must have at most ${FIELDS_MAX} properties` });
+    return;
+  }
   Object.values(fields).forEach((value, index) => {
     if (typeof value !== "string") ctx.addIssue({ code: "custom", message: `argument 'fields[${index}]' must be of type string` });
   });
