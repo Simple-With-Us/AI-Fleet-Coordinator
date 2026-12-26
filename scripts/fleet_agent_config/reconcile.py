@@ -596,8 +596,10 @@ def _assigned_recall(home: str, harness: str) -> str:
     """The assigned launcher that serves fleet-recall in one harness config on this host, or "".
 
     The seat is the registry's for that harness and ``fleet_lanes.install_mcp.assigned_launcher``
-    decides whether its connection is installed.  A harness the registry does not name, or cannot
-    be read for, has no assigned connection here, so its row keeps the plain rule."""
+    decides whether its connection is installed.  A harness the registry does not name has no
+    assigned connection here, so its row keeps the plain rule.  A registry that cannot be read is
+    an error and never the plain rule:  the caller reports the recall section as an error and
+    applies nothing for it, rather than register a server or pass its absence on a guess."""
     if not harness:
         return ""
     from simple_tools.identity import (
@@ -607,8 +609,12 @@ def _assigned_recall(home: str, harness: str) -> str:
 
     try:
         seats = platform_seats(harness)
-    except SeatRegistryError:
-        return ""
+    except SeatRegistryError as exc:
+        raise RuntimeError(
+            "the seat identity registry cannot be read for %s, so whether fleet-recall is served "
+            "by an assigned connection here is unknown; the recall section is left as it is"
+            % harness
+        ) from exc
     return mcp.assigned_launcher(home, seats.sole_seat if seats else None) or ""
 
 

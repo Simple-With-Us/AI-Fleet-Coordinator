@@ -808,6 +808,23 @@ class AssignedConnectionRagRowsTests(TempHome):
         self.assertEqual(_assigned_recall(str(self.home), "claude"), "")
         self.assertEqual(_assigned_recall(str(self.home), "not-a-harness"), "")
 
+    def test_an_unreadable_seat_registry_is_an_error_and_never_the_plain_rule(self):
+        """A registry that cannot be read must not read as "no assigned connection":  that would let
+        apply register a local fleet-recall, or pass its absence, on a guess.  The lookup raises and
+        names the harness, and the recall section fails with it instead of reporting a status."""
+        from fleet_agent_config import reconcile as R
+        from simple_tools.identity import SeatRegistryError
+
+        unreadable = SeatRegistryError("fleet-apps.json is not JSON")
+        with mock.patch("simple_tools.identity.platform_seats", side_effect=unreadable):
+            with self.assertRaises(RuntimeError) as caught:
+                _assigned_recall(str(self.home), "claude")
+            self.assertIn("claude", str(caught.exception))
+            self.assertIn("registry cannot be read", str(caught.exception))
+            self.assertIs(caught.exception.__cause__, unreadable)
+            with self.assertRaises(RuntimeError):
+                R.check_recall(str(self.home), {})
+
 
 class McpSkippedTests(TempHome):
     """An MCP registration the installer itself chooses not to write."""
