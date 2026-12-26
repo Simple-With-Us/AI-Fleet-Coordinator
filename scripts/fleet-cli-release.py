@@ -88,7 +88,10 @@ LINEAR_CATALOG = ("named-commands.json", "official-mcp-tools.json", "public-inpu
 # AFC-1119:  the secret_consumers_log contract (read by the hosted Worker's src/secret_consumers.js and by
 # `simple-chat mcp` at startup) and its stdio module.  TOOL_REQUIRED, never BASE_REQUIRED:  a retained older
 # release stays a valid rollback target.  The doctor's SHIPPED_EXACT mirrors the EXACT entry.
-SECRET_CONSUMERS_FILES = ("scripts/simple_tools/mcp/secret-consumers-tools.json", "scripts/simple_tools/secret_consumers.py")
+SECRET_CONSUMERS_FILES = (
+    "scripts/simple_tools/mcp/secret-consumers-tools.json",
+    "scripts/simple_tools/secret_consumers.py",
+)
 # `recall` runs from these fleet_rag modules only (its static import closure).  `recall eval` and
 # `recall ingest` import eval/ingest lazily;  they are Mac and Hetzner-box jobs and are not shipped.
 RECALL_MODULES = (

@@ -100,7 +100,9 @@ def shown(name: str) -> str:
 
 def _shown_headers(headers: Iterable[str]) -> list[str]:
     """A list of headers safe to repeat to the caller:  one line each, and never credential-shaped."""
-    return [shown(header_text(header)) for header in headers if header and not secretscan.scan(header)]
+    return [
+        shown(header_text(header)) for header in headers if header and not secretscan.scan(header)
+    ]
 
 
 def column_letter(index: int) -> str:
@@ -146,20 +148,25 @@ def checked_fields(fields: Any, known: Iterable[str] = ()) -> list[dict[str, str
     for index, (name, value) in enumerate(fields.items()):
         at = "fields[%d]" % index
         if not isinstance(value, str):
-            raise SecretConsumersError("invalid_argument", "argument '%s' must be of type string" % at)
+            raise SecretConsumersError(
+                "invalid_argument", "argument '%s' must be of type string" % at
+            )
         text = value.replace("\r\n", "\n").replace("\r", "\n").strip(_TRIM)
         if len(text) > TEXT_MAX:
             raise SecretConsumersError(
                 "invalid_argument", "argument '%s' must be at most %d characters" % (at, TEXT_MAX)
             )
         if "\n" in text:
-            raise SecretConsumersError("invalid_argument", "argument '%s' must be a single line" % at)
+            raise SecretConsumersError(
+                "invalid_argument", "argument '%s' must be a single line" % at
+            )
         key = header_key(name)
         if not key:
             raise SecretConsumersError("invalid_argument", "argument 'fields' has an empty name")
         if len(name) > NAME_MAX:
             raise SecretConsumersError(
-                "invalid_argument", "argument 'fields' has a name longer than %d characters" % NAME_MAX
+                "invalid_argument",
+                "argument 'fields' has a name longer than %d characters" % NAME_MAX,
             )
         scan_fields([{"name": name, "text": text, "at": at}], known)
         entries.append({"name": name, "key": key, "text": text, "at": at})
@@ -185,7 +192,8 @@ def map_fields(headers: list[str], entries: list[dict[str, str]]) -> dict[str, A
     if not headers:
         raise SecretConsumersError(
             "not_configured",
-            "the first row of the %s tab is empty, so there is no header to map fields to" % TAB_TITLE,
+            "the first row of the %s tab is empty, so there is no header to map fields to"
+            % TAB_TITLE,
         )
     columns_of: dict[str, list[int]] = {}
     for index, header in enumerate(headers):
@@ -218,7 +226,13 @@ def map_fields(headers: list[str], entries: list[dict[str, str]]) -> dict[str, A
             raise SecretConsumersError(
                 "invalid_argument",
                 "two fields map to the %s header '%s' (%s):  '%s' and '%s'"
-                % (TAB_TITLE, shown(headers[index]), column_letter(index + 1), shown(taken[index]), shown(name)),
+                % (
+                    TAB_TITLE,
+                    shown(headers[index]),
+                    column_letter(index + 1),
+                    shown(taken[index]),
+                    shown(name),
+                ),
             )
         taken[index] = name
         row[index] = text
@@ -237,7 +251,9 @@ def tab_facts(values: Any) -> dict[str, Any]:
     rows = values if isinstance(values, list) else []
     return {
         "headers": header_row(rows),
-        "row_count": sum(1 for row in rows[1:] if isinstance(row, list) and any(filled(cell) for cell in row)),
+        "row_count": sum(
+            1 for row in rows[1:] if isinstance(row, list) and any(filled(cell) for cell in row)
+        ),
     }
 
 
@@ -336,7 +352,9 @@ class SheetsClient:
             ok, status, data = self._request(url, "GET", None)
         except _Unreachable:
             raise SecretConsumersError(
-                failed, "could not reach Google Sheets reading the %s tab" % TAB_TITLE, retryable=True
+                failed,
+                "could not reach Google Sheets reading the %s tab" % TAB_TITLE,
+                retryable=True,
             ) from None
         if not ok:
             raise SecretConsumersError(
@@ -356,7 +374,9 @@ class SheetsClient:
             return []
         if not isinstance(values, list):
             raise SecretConsumersError(
-                failed, "Google Sheets answered without a table reading the %s tab" % TAB_TITLE, retryable=True
+                failed,
+                "Google Sheets answered without a table reading the %s tab" % TAB_TITLE,
+                retryable=True,
             )
         return values
 
@@ -368,15 +388,21 @@ class SheetsClient:
         """
         body = json.dumps({"values": [row]}, separators=(",", ":")).encode()
         try:
-            ok, status, data = self._request(append_url(self.spreadsheet_id, len(row)), "POST", body)
+            ok, status, data = self._request(
+                append_url(self.spreadsheet_id, len(row)), "POST", body
+            )
         except _Unreachable:
             raise _uncertain("did not answer the append") from None
         if status == 429:
-            raise SecretConsumersError("sheets_write_failed", "Google Sheets quota retries exhausted", retryable=True)
+            raise SecretConsumersError(
+                "sheets_write_failed", "Google Sheets quota retries exhausted", retryable=True
+            )
         if status is not None and status >= 500:
             raise _uncertain("answered HTTP %d" % status, status)
         if not ok:
-            raise SecretConsumersError("sheets_write_failed", "Google Sheets answered HTTP %d" % status)
+            raise SecretConsumersError(
+                "sheets_write_failed", "Google Sheets answered HTTP %d" % status
+            )
         updates = data.get("updates") if isinstance(data, dict) else None
         updated_range = updates.get("updatedRange") if isinstance(updates, dict) else None
         if not isinstance(updated_range, str) or not updated_range:
@@ -429,5 +455,9 @@ def idem_key(explicit: str | None, seat: str, row: list[str]) -> tuple[str, floa
     is one append for ten minutes.  The prefixes are this tool's own, so no key meets another row."""
     if explicit:
         return "k:secret-consumers:%s" % explicit, EXPLICIT_TTL_S
-    fingerprint = json.dumps([NAME, seat, row], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return "i:secret-consumers:%s" % hashlib.sha256(fingerprint.encode("utf-8")).hexdigest(), IMPLICIT_TTL_S
+    fingerprint = json.dumps(
+        [NAME, seat, row], ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
+    return "i:secret-consumers:%s" % hashlib.sha256(
+        fingerprint.encode("utf-8")
+    ).hexdigest(), IMPLICIT_TTL_S

@@ -2635,7 +2635,8 @@ class Tools:
         SC = SECRET_CONSUMERS
         if getattr(self, "known", None) is None:
             raise ToolError(
-                "not_configured", "secret-consumers credential scan list Tools.known is not configured"
+                "not_configured",
+                "secret-consumers credential scan list Tools.known is not configured",
             )
         env = dict(os.environ)
         dry_run = bool(args.get("dry_run"))
