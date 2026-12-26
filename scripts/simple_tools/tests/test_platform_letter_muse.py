@@ -1127,8 +1127,8 @@ class HookFlowTests(Tree):
     def prompt(self, text: str, sid: str = SID) -> dict | None:
         return self.hook({"hook_event_name": "UserPromptSubmit", "session_id": sid, "prompt": text, "cwd": "/work"})
 
-    def tool(self, sid: str = SID) -> dict | None:
-        return self.hook({"hook_event_name": "PreToolUse", "session_id": sid, "tool_name": "bash", "cwd": "/work"})
+    def tool(self, sid: str = SID, **extra: str) -> dict | None:
+        return self.hook({"hook_event_name": "PreToolUse", "session_id": sid, "tool_name": "bash", "cwd": "/work", **extra})
 
     def spool(self, sid: str = SID) -> dict:
         return MR.read_record(PLM.spool_path(self.env(), sid))
@@ -1199,6 +1199,42 @@ class HookFlowTests(Tree):
         self.assertIsNone(self.tool())
         self.assertFalse(WP.is_consumed(WP.state_dir(self.home), "w-hook-3"))
         self.assertEqual([w for w, _ in WP.take(WP.state_dir(self.home), SID)], ["w-hook-3"])
+
+    def test_a_sub_agents_tool_call_leaves_the_parked_wake_for_the_chats_own_call(self) -> None:
+        # What Muse 1.5.5 sends from inside a sub-agent (AFC-1134):  the CHAT's session id, plus these two keys.
+        self.start()
+        state = WP.state_dir(self.home)
+        WP.park(state, SID, "w-hook-5", "[MC wake] for the chat, not its sub-agent")
+        for agent_type in ("general-purpose", "workflow-subagent"):
+            self.assertIsNone(self.tool(agent_id="subagent-1", agent_type=agent_type))
+        self.assertFalse(WP.is_consumed(state, "w-hook-5"))
+        self.assertEqual([w for w, _ in WP.peek(state, SID)], ["w-hook-5"])
+        out = self.tool()
+        self.assertIn("[MC wake] for the chat, not its sub-agent", out["additionalContext"])
+        self.assertTrue(WP.is_consumed(state, "w-hook-5"))
+
+    def test_no_event_that_names_a_sub_agent_takes_a_parked_wake(self) -> None:
+        self.start()
+        state = WP.state_dir(self.home)
+        WP.park(state, SID, "w-hook-6", "[MC wake] still the chat's")
+        base = {"session_id": SID, "cwd": "/work", "subagent_id": "subagent-1"}
+        for payload in (
+            {"hook_event_name": "PreToolUse", "tool_name": "bash"},
+            {"hook_event_name": "UserPromptSubmit", "prompt": "continue working"},
+            {"hook_event_name": "SessionStart", "source": "compact"},
+            {"hook_event_name": "SessionStart", "source": "resume"},
+        ):
+            out = self.hook({**base, **payload})
+            self.assertNotIn("[MC wake]", (out or {}).get("additionalContext", ""), payload)
+        self.assertFalse(WP.is_consumed(state, "w-hook-6"))
+        self.assertEqual([w for w, _ in WP.peek(state, SID)], ["w-hook-6"])
+
+    def test_a_chat_that_runs_an_agent_of_its_own_still_takes_its_parked_wake(self) -> None:
+        # `agent_type` alone is the main chat started with an agent definition, not a sub-agent.
+        self.start()
+        WP.park(WP.state_dir(self.home), SID, "w-hook-7", "[MC wake] for the agent chat")
+        out = self.tool(agent_type="reviewer")
+        self.assertIn("[MC wake] for the agent chat", out["additionalContext"])
 
     def test_a_parked_wake_reaches_a_compact_start_as_context(self) -> None:
         self.start()
