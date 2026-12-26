@@ -626,7 +626,8 @@ def _via_exec(
     if not stat.S_ISDIR(info.st_mode):
         return WR.Delivery("refused", "exec", code="session-cwd-gone")
     text = WR.turn_text(PREFIX, wake, riders, turn_id) if riders else wake_text(wake)
-    argv = [binary, "exec", "--session-id", session_id, text]
+    limit = resume_timeout * (1 + len(riders))
+    argv = [binary, "exec", "--session-id", session_id, WR.with_turn_limit(text, limit)]
     transcript = os.path.join(session_dir, "session.jsonl")
     # A retry must not run a turn the transcript already recorded:  the turn id for a batched turn,
     # the wake id for a single wake.  Either way the earlier run is the hand-over.
@@ -658,7 +659,7 @@ def _via_exec(
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            timeout=resume_timeout * (1 + len(riders)),
+            timeout=limit,
             check=False,
         )
     except subprocess.TimeoutExpired:

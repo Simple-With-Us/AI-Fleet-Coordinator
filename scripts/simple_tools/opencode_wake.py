@@ -976,7 +976,7 @@ def deliver_local(
                     stdin=subprocess.PIPE,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
-                    input=wake_text(wake).encode("utf-8"),
+                    input=WR.with_turn_limit(wake_text(wake), timeout_seconds).encode("utf-8"),
                     timeout=timeout_seconds,
                 )
             except subprocess.TimeoutExpired:

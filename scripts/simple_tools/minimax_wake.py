@@ -1180,10 +1180,15 @@ def _wake_evidence(
     return seen
 
 
-def _cli_timeout(limit: int) -> str:
+def _cli_seconds(limit: int) -> int:
     """The CLI's own time limit, inside this module's:  `CLI_STOP_SECONDS` earlier, and never less
     than half of a short limit."""
-    return f"{max(1, limit - min(CLI_STOP_SECONDS, limit // 2))}s"
+    return max(1, limit - min(CLI_STOP_SECONDS, limit // 2))
+
+
+def _cli_timeout(limit: int) -> str:
+    """`_cli_seconds` as `mcode exec --timeout` takes it."""
+    return f"{_cli_seconds(limit)}s"
 
 
 def deliver_local(
@@ -1303,7 +1308,8 @@ def deliver_local(
                 "--input",
                 "-",
             ]
-            text = wake_text(wake)
+            # The CLI closes the turn itself at its own earlier limit, so that one is named.
+            text = WR.with_turn_limit(wake_text(wake), _cli_seconds(timeout_seconds))
             # The floor of the evidence read, taken before the child runs:  the runtime
             # writes the prompt row after this read, so the evidence query walks only the
             # rows this attempt could have written.  It cannot raise:  a store this module
