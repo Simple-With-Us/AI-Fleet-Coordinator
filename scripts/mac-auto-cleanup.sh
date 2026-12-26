@@ -931,7 +931,7 @@ fi
 # drops to the safe-only tier when the band is tight.  `--band=full` on a
 # --pressure run lets it take the semi-safe tier (snapshots, device support,
 # large idle temp folders) when -- and only when -- the band is calm.  The engine
-# itself never deletes a simulator device or runtime (HogHunter PR 503, HH-303).
+# itself never deletes a simulator device, runtime or cache (HogHunter PR 503, HH-303).
 HOGHUNTER_CLEAN="/Users/jay/Code/HogHunter/scripts/hoghunter-clean"
 if [ -x "$HOGHUNTER_CLEAN" ]; then
     HH_BAND="cheap"

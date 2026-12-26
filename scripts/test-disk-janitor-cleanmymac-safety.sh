@@ -3,7 +3,7 @@
 #
 # It used to sweep dev/ai/trash with the CLI.  The iOS simulator runtime was deleted
 # while CleanMyMac ran, so the janitor, the cleanup script and the resource watch may
-# not start it in any mode, and may not delete a simulator device or runtime.
+# not start it in any mode, and may not delete a simulator device, runtime or cache.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"

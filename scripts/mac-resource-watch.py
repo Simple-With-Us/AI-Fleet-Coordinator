@@ -1486,7 +1486,7 @@ def fire_webhook(hits: list[dict], sample_data: dict, cleaned: bool) -> bool:
         ],
         "never": [
             "run CleanMyMac, in any mode (it can delete iOS simulators)",
-            "delete a simulator device or runtime",
+            "delete a simulator device, runtime or cache",
             "deleting any git worktree, node_modules, or anything under ~/Library/CloudStorage",
             "bare `ps` or `pgrep -l/-fl` (both print argv, which carries live API keys here)",
         ],

@@ -35,7 +35,7 @@ fi
 if ! grep -q '"run CleanMyMac, in any mode' "$ROOT/mac-resource-watch.py"; then
   fail "the webhook never list must forbid CleanMyMac"
 fi
-if ! grep -q '"delete a simulator device or runtime"' "$ROOT/mac-resource-watch.py"; then
+if ! grep -q '"delete a simulator device, runtime or cache"' "$ROOT/mac-resource-watch.py"; then
   fail "the webhook never list must forbid simulator deletes"
 fi
 # Outside comments, the never list is the only place the watch may name CleanMyMac, so a
