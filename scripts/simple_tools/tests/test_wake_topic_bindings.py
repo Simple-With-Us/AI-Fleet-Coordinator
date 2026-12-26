@@ -1,6 +1,6 @@
-"""AFC-1132:  a chat that a wake names takes over a topic binding the router only guessed.
+"""A chat that a wake names takes over a topic binding the router only guessed.
 
-A topic has one work chat (AFC-988).  The first pick that served it claimed it, a guess included,
+A topic has one work chat.  The first pick that served it claimed it, a guess included,
 so a Linear issue tie could bind a topic to a chat that was not doing its work, and
 later wakes naming the right chat were delivered to it without moving the topic.  The registry is
 the router tests' fake, and no test reaches a live chat."""
