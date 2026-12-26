@@ -650,6 +650,22 @@ test("every argument is validated before any of it is read:  a wrong type or an 
   });
 });
 
+test("an oversized fields map is refused by its count before any value is read:  the record is never parsed", async () => {
+  await withGoogle({}, async (fake) => {
+    let reads = 0;
+    const fields = {};
+    for (let index = 0; index < 65; index += 1) {
+      Object.defineProperty(fields, `Column ${index}`, { enumerable: true, get() { reads += 1; return "x"; } });
+    }
+    const { ok, error } = await outcome(context(), { fields });
+    assert.equal(ok, false);
+    assert.equal(error.code, "invalid_argument");
+    assert.equal(error.message, "argument 'fields' must have at most 64 properties");
+    assert.equal(reads, 0, "no field value was read");
+    assert.equal(fake.calls.length, 0, "nothing was requested");
+  });
+});
+
 test("the mapping helpers:  keys, columns, duplicate headers and a tab with no header", () => {
   assert.equal(headerKey("  Secure\u00a0  Storage\nReference\t"), "secure storage reference");
   assert.equal(headerKey("\ufeffName\ufeff"), "name");
