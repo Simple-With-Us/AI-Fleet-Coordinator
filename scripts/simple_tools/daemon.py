@@ -3476,7 +3476,7 @@ class Daemon:
         if reason == "stale":
             if pending.unsent_since is not None:
                 # A re-armed wake whose next send came late (the listener was stopped or held up
-                # past the stale limit):  nothing received it, so this is not silent (AFC-1113).
+                # past the stale limit):  no send of it was accepted, so this is not silent (AFC-1113).
                 self._notify_unsent(runner, pending, "too old to send")
             return
         self.notifier.notify(
@@ -5905,7 +5905,7 @@ class Daemon:
             return
         reason = self.scrub(result.error or "not accepted")
         # A catch-up has its own way back:  its record stays held back and is offered again.
-        unsent = not pending.catch_up and A.never_received(
+        unsent = not pending.catch_up and A.safe_to_resend(
             result, router=C.routes_to_router(runner.cfg.routine)
         )
         if unsent and self._rearm_unsent(runner, pending, reason, done):
@@ -5947,12 +5947,12 @@ class Daemon:
                 once_per=0,
             )
         elif unsent:
-            # Nothing received it in all the time it was kept (AFC-1113):  say so whoever sent it,
+            # No send was accepted in all the time it was kept (AFC-1113):  say so whoever sent it,
             # since no later step looks at a failed wake again.
             self._notify_unsent(runner, pending, reason)
 
     def _notify_unsent(self, runner: SeatRunner, pending: W.Pending, reason: str) -> None:
-        """The notice for a wake that nothing received and that is now given up (AFC-1113), at
+        """The notice for a wake that no send was accepted for and that is now given up (AFC-1113), at
         most once per seat an hour."""
         self.notifier.notify(
             runner.seat,
@@ -5968,7 +5968,7 @@ class Daemon:
     def _rearm_unsent(
         self, runner: SeatRunner, pending: W.Pending, reason: str, now: float
     ) -> bool:
-        """Keep a wake that nothing received (adapters.never_received) and send it again later with
+        """Keep a wake that is safe to send again (adapters.safe_to_resend) and send it later with
         the same wake id (AFC-1113):  a `queued` ledger row, so a restart reloads it, and its own
         coalescer slot.  False once it has been kept UNSENT_CAP_SECONDS, or when its next send
         would come too late for the stale rule to let it run;  the caller then records it failed

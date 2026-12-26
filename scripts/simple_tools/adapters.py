@@ -679,12 +679,23 @@ class OpenRouterRunner:
 ROUTINE_CONTRACT = "simple-tools-wake/1"
 ROUTINE_RETRIES = 3  # retries after the first request:  at most 4 requests per wake
 ROUTINE_BACKOFF = (2.0, 5.0, 10.0)
-# A wake that nothing received (never_received) is kept and sent again with the same wake id
-# (AFC-1113), after these waits and for at most UNSENT_CAP_SECONDS from the first refusal.  The
-# 4 attempts above span about 17 seconds, far less than a router upgrade can keep intake closed.
+# A wake that is safe to send again (safe_to_resend) is kept and sent again with the same wake id
+# (AFC-1113, AFC-1138), after these waits and for at most UNSENT_CAP_SECONDS from the first
+# failure.  The 4 attempts above span about 17 seconds, far less than a router upgrade can keep
+# intake closed.
 UNSENT_FIRST_DELAY_SECONDS = 30.0
 UNSENT_MAX_DELAY_SECONDS = 300.0
 UNSENT_CAP_SECONDS = 1800.0
+# The connection was closed with no answer:  what a sender sees behind the router's TLS front when
+# the router is stopped or dies mid-send (AFC-1138).  The router may have stored the wake first.
+DROPPED_CONNECTION = (
+    "RemoteDisconnected",
+    "ConnectionResetError",
+    "ConnectionAbortedError",
+    "BrokenPipeError",
+    "SSLEOFError",
+    "SSLZeroReturnError",
+)
 ROUTINE_EXCERPT_LIMIT = 2000
 
 
@@ -1010,14 +1021,19 @@ def _read_by(response: Any, deadline: float, clock: Callable[[], float]) -> byte
     return bytes(data)
 
 
-def never_received(result: RoutineResult, *, router: bool) -> bool:
-    """True only when no attempt of this delivery can have left the wake with its receiver, so
-    sending it again cannot run it twice (AFC-1113).  Every attempt must have been a refused
-    connection, or, for the one wake router (`router`), an HTTP 503:  the router answers 503 only
-    for a wake it did not store (the seat is not served, its routine key is unavailable, an upgrade
-    holds intake, or the write failed), and it answers a repeated wake id from the first record.  A
-    timeout, a reset, any other status, or another receiver's 503 says nothing of the kind."""
-    safe = ("ConnectionRefusedError", 503) if router else ("ConnectionRefusedError",)
+def safe_to_resend(result: RoutineResult, *, router: bool) -> bool:
+    """True only when sending this wake again cannot run it twice.  Every attempt must have been a
+    refused connection (nothing was sent), or, for the one wake router (`router`), an HTTP 503 or a
+    dropped connection (AFC-1113, AFC-1138).  Neither of those two proves that the router stored
+    nothing.  Sending again is safe because the router takes a wake id once:  a repeat of one it
+    did store is answered from that record, or with another 503 while the record cannot be read
+    (Router.accept).  A timeout, any other status, or another receiver's 503 or dropped connection
+    does not count."""
+    safe = (
+        ("ConnectionRefusedError", 503, *DROPPED_CONNECTION)
+        if router
+        else ("ConnectionRefusedError",)
+    )
     return (
         not result.accepted
         and bool(result.history)

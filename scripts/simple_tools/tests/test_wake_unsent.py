@@ -30,28 +30,34 @@ def result(history: list[Any], accepted: bool = False) -> A.RoutineResult:
 
 class NeverReceivedTests(unittest.TestCase):
     def test_only_attempts_that_stored_nothing_count(self) -> None:
-        self.assertTrue(A.never_received(result([REFUSED] * 4), router=False))
-        self.assertTrue(A.never_received(result([REFUSED]), router=True))
-        self.assertTrue(A.never_received(result([503] * 4), router=True))
-        self.assertTrue(A.never_received(result([REFUSED, REFUSED, 503, 503]), router=True))
+        self.assertTrue(A.safe_to_resend(result([REFUSED] * 4), router=False))
+        self.assertTrue(A.safe_to_resend(result([REFUSED]), router=True))
+        self.assertTrue(A.safe_to_resend(result([503] * 4), router=True))
+        self.assertTrue(A.safe_to_resend(result([REFUSED, REFUSED, 503, 503]), router=True))
+
+    def test_a_dropped_connection_counts_only_for_the_router(self) -> None:
+        for name in A.DROPPED_CONNECTION:
+            with self.subTest(name=name):
+                self.assertTrue(A.safe_to_resend(result([name] * 4), router=True))
+                self.assertTrue(A.safe_to_resend(result([name, REFUSED, 503]), router=True))
+                self.assertFalse(A.safe_to_resend(result([name] * 4), router=False))
 
     def test_anything_the_receiver_may_have_taken_does_not(self) -> None:
         for history in (
             ["timeout", REFUSED, REFUSED, REFUSED],
             [REFUSED, REFUSED, REFUSED, "timeout"],
-            ["RemoteDisconnected"],
-            ["ConnectionResetError"],
-            ["SSLEOFError"],
+            ["RemoteDisconnected", "timeout"],
+            ["SSLCertVerificationError"],
             [500],
             [502],
             [401],
             [],
         ):
             with self.subTest(history=history):
-                self.assertFalse(A.never_received(result(history), router=True))
+                self.assertFalse(A.safe_to_resend(result(history), router=True))
         # Another receiver's 503 says nothing about whether it kept the wake.
-        self.assertFalse(A.never_received(result([503]), router=False))
-        self.assertFalse(A.never_received(result([REFUSED], accepted=True), router=True))
+        self.assertFalse(A.safe_to_resend(result([503]), router=False))
+        self.assertFalse(A.safe_to_resend(result([REFUSED], accepted=True), router=True))
 
     def test_the_wait_doubles_to_five_minutes(self) -> None:
         self.assertEqual(
