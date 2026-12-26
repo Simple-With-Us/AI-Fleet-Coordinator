@@ -1,9 +1,10 @@
 """The ZCode adapter of `platform-letter` (OPS-1048): Operator session letters and "XX.1.M: Title" names for ZCode
-chats on the server and the Mac.  ZCode's own store is a temporary SQLite file shaped like the real
-`~/.zcode/cli/db/db.sqlite` (`session`), the registry is a temporary one in the double (pair) letter space, and the
-hook config is a temporary `~/.zcode/cli/config.json` that already carries another tool's hooks.  No test depends
-on which pair the registry hands out first, only on its being a pair, and on the child landing after its parent in
-the parent's row."""
+chats on the server, the Mac and the AWS Windows host (AFC-1068).  ZCode's own store is a temporary SQLite file
+shaped like the real `~/.zcode/cli/db/db.sqlite` (`session`), the registry is a temporary one in the double (pair)
+letter space, and the hook config is a temporary `~/.zcode/cli/config.json` that already carries another tool's
+hooks.  No test depends on which pair the registry hands out first, only on its being a pair, and on the child
+landing after its parent in the parent's row.  A Windows host is shaped by its environment (`OS=Windows_NT`,
+`USERPROFILE`), so those tests run on any test host."""
 
 from __future__ import annotations
 
@@ -14,9 +15,13 @@ import json
 import os
 import sqlite3
 import shlex
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
+from contextlib import closing
+from pathlib import Path
 from unittest import mock
 
 from simple_tools import listener_api as API
@@ -115,6 +120,16 @@ class Base(unittest.TestCase):
         conn.close()
         return rows
 
+    def registry(self) -> OR.SessionRegistry:
+        """A handle on the fake registry that closes before the temporary folder goes.
+
+        A handle left open keeps its file in use on Windows, so the folder's own cleanup fails after a test whose
+        body passed.  Every handle this file opens comes from here;  the cleanups run last in, first out, so each
+        one closes before the folder's."""
+        handle = OR.SessionRegistry(self.db)
+        self.addCleanup(handle.close_db)
+        return handle
+
 
 class Spec(Base):
     def test_spec_fields(self) -> None:
@@ -123,7 +138,9 @@ class Spec(Base):
         self.assertEqual(spec.platform, "zcode")
         self.assertEqual(spec.seat_for({}, self.env()), "ZC")
         self.assertEqual(spec.display, "ZCode")
-        self.assertEqual(spec.locations, ("mac", "server"))
+        # every location the shared client opens, the intermittent AWS host included (AFC-1068)
+        self.assertEqual(spec.locations, PL.LOCATIONS)
+        self.assertEqual(set(spec.locations), set(PL.HOST_CODES) - {"cloud"})
         self.assertEqual(spec.events["SessionStart"], "start")
         self.assertEqual(spec.events["UserPromptSubmit"], "prompt")
         self.assertEqual(spec.events["Stop"], "turn")
@@ -175,7 +192,7 @@ class HookFlow(Base):
             {"session_id": sid, "hook_event_name": "SessionStart", "source": "startup"}
         )
         self.assertEqual(code, 0)
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         record = registry.lookup("zcode", "mac", "default", sid)
         self.assertTrue(record)
         self.assertRegex(record["label"], PAIR)
@@ -191,7 +208,7 @@ class HookFlow(Base):
         self.run_hook(
             {"session_id": child, "hook_event_name": "SessionStart", "source": "startup"}
         )
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         mom = registry.lookup("zcode", "mac", "default", parent)
         kid = registry.lookup("zcode", "mac", "default", child)
         row = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".index(mom["label"][0])
@@ -209,7 +226,7 @@ class HookFlow(Base):
         )
         code, out = self.run_hook({"session_id": sid, "hook_event_name": "Stop"})
         self.assertEqual(code, 0)
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         record = registry.lookup("zcode", "mac", "default", sid)
         self.assertTrue(record)  # a live label after Stop: the registration was not closed
 
@@ -220,7 +237,7 @@ class HookFlow(Base):
             {"session_id": sid, "hook_event_name": "SessionStart", "source": "startup"},
             env=self.env(SESSION_LETTER="0"),
         )
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         self.assertIsNone(registry.lookup("zcode", "mac", "default", sid))
 
     def test_hook_never_fails_the_chat(self) -> None:
@@ -238,7 +255,7 @@ class ChildEnrollment(Base):
             return json.load(fh)
 
     def child_labels(self, sids: list[str]) -> dict[str, str | None]:
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         return {sid: (registry.lookup("zcode", "mac", "default", sid) or {}).get("label") for sid in sids}
 
     def test_a_parents_stop_enrolls_its_child_in_the_parents_row(self) -> None:
@@ -248,7 +265,7 @@ class ChildEnrollment(Base):
         self.run_hook({"session_id": parent, "hook_event_name": "SessionStart", "source": "startup"})
         code, _ = self.run_hook({"session_id": parent, "hook_event_name": "Stop"})
         self.assertEqual(code, 0)
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         mom = registry.lookup("zcode", "mac", "default", parent)
         kid = registry.lookup("zcode", "mac", "default", child)
         self.assertTrue(kid)
@@ -264,7 +281,7 @@ class ChildEnrollment(Base):
         self.run_hook({"session_id": parent, "hook_event_name": "SessionStart", "source": "startup"})
         code, _ = self.run_hook({"session_id": parent, "hook_event_name": "Stop"})
         self.assertEqual(code, 0)
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         mom = registry.lookup("zcode", "mac", "default", parent)
         kid = registry.lookup("zcode", "mac", "default", side)
         self.assertTrue(kid)
@@ -278,7 +295,7 @@ class ChildEnrollment(Base):
         self.add_session(child, parent=parent, task="subagent_child", title="Child work")
         code, _ = self.run_hook({"session_id": parent, "hook_event_name": "Stop"})
         self.assertEqual(code, 0)
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         self.assertIsNone(registry.lookup("zcode", "mac", "default", parent))
         self.assertIsNone(registry.lookup("zcode", "mac", "default", child))
 
@@ -293,11 +310,11 @@ class ChildEnrollment(Base):
             {"session_id": parent, "hook_event_name": "SessionStart", "source": "startup"},
             env=down, now=t0,
         )
-        self.assertIsNone(OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", child))
+        self.assertIsNone(self.registry().lookup("zcode", "mac", "default", child))
         code, _ = self.run_hook({"session_id": parent, "hook_event_name": "Stop"},
                                 now=t0 + PL.RETRY_SECONDS + 1)
         self.assertEqual(code, 0)
-        kid = OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", child)
+        kid = self.registry().lookup("zcode", "mac", "default", child)
         self.assertTrue(kid)
         self.assertTrue(self.note(child).get("label"))
 
@@ -332,7 +349,7 @@ class ChildEnrollment(Base):
         # (the parent's row is full, which the client words as the pairs being live).
         self.assertIn("main-chat pairs", str(note.get("error") or ""))
         self.assertIn(PL.REFUSED_TAIL, str(note.get("error") or ""))
-        self.assertIsNone(OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", extra))
+        self.assertIsNone(self.registry().lookup("zcode", "mac", "default", extra))
         self.run_hook({"session_id": parent, "hook_event_name": "Stop"}, now=t0 + 60)
         self.assertEqual(self.note(extra), note)  # inside the retry window:  not asked again
 
@@ -358,7 +375,7 @@ class ChildEnrollment(Base):
         self.add_session(grand, parent=child, task="subagent_child", title="Grandchild work")
         self.run_hook({"session_id": parent, "hook_event_name": "SessionStart", "source": "startup"})
         self.run_hook({"session_id": parent, "hook_event_name": "Stop"}, now=time.time() + 1)
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         self.assertTrue(registry.lookup("zcode", "mac", "default", child))
         self.assertIsNone(registry.lookup("zcode", "mac", "default", grand))
 
@@ -374,7 +391,7 @@ class ChildEnrollment(Base):
             fh.write("{ not json")  # a note no reader can parse:  one child's problem
         code, _ = self.run_hook({"session_id": parent, "hook_event_name": "Stop"})
         self.assertEqual(code, 0)  # the corrupt note neither fails the hook nor starves the sibling
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         # A note no reader can parse holds nothing, so the child is treated as one that never had
         # a note:  its start is replayed, it takes a letter, and a fresh note replaces the corrupt
         # file.  The failure stays inside that one child's own try, never the pass or the chat.
@@ -396,7 +413,7 @@ class ChildEnrollment(Base):
         self.assertEqual(code, 0)
         self.assertEqual(sorted(os.listdir(os.path.join(self.state, "ZC", "letters"))),
                          sorted([parent + ".json", child + ".json"]))
-        self.assertTrue(OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", child))
+        self.assertTrue(self.registry().lookup("zcode", "mac", "default", child))
 
     def test_a_store_of_lettered_children_costs_bounded_reads(self) -> None:
         parent, late = sess(105), sess(106)
@@ -437,7 +454,7 @@ class ChildEnrollment(Base):
         code, _ = self.run_hook({"session_id": parent, "hook_event_name": "Stop"})
         self.assertEqual(code, 0)
         self.assertTrue(self.note(child).get("label"))
-        self.assertTrue(OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", child))
+        self.assertTrue(self.registry().lookup("zcode", "mac", "default", child))
 
     def test_a_string_failed_at_never_aborts_a_scan(self) -> None:
         parent, child = sess(107), sess(108)
@@ -471,7 +488,7 @@ class RepairChildren(Base):
         done = PL.repair_unlettered(Z.SPEC, self.env(), "ZC", "mac", now=time.time(), force=True)
         self.assertIn(child, done["asked"], done)
         self.assertNotIn(orphan, done["asked"], done)
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         mom = registry.lookup("zcode", "mac", "default", parent)
         kid = registry.lookup("zcode", "mac", "default", child)
         self.assertTrue(kid)
@@ -491,7 +508,7 @@ class RepairChildren(Base):
         self.assertNotIn(present, done["asked"], done)  # its parent holds no letter
         self.assertNotIn(ancient, done["asked"], done)  # older than the pass's own window
         self.assertIn(quiet, done["asked"], done)  # the "??" chat of the same pass still repairs
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         self.assertIsNone(registry.lookup("zcode", "mac", "default", present))
         self.assertIsNone(registry.lookup("zcode", "mac", "default", ancient))
 
@@ -506,7 +523,7 @@ class RepairChildren(Base):
         done = PL.repair_unlettered(Z.SPEC, self.env(), "ZC", "mac", now=time.time(), force=True)
         self.assertNotIn(refused, done["asked"], done)  # inside its retry window:  no replay slot
         self.assertIn(quiet, done["asked"], done)  # the slot goes to the healthy candidate
-        self.assertIsNone(OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", refused))
+        self.assertIsNone(self.registry().lookup("zcode", "mac", "default", refused))
 
 
 class ServerLocation(Base):
@@ -521,7 +538,7 @@ class ServerLocation(Base):
         )
         self.assertEqual(code, 0)
         self.assertIn("No Operator letter yet", out)
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         self.assertIsNone(registry.lookup("zcode", "server", "default", sid))
 
 
@@ -560,7 +577,7 @@ class ApiTransport(Base):
             env=self.api_env,
         )
         self.assertEqual(code, 0)
-        record = OR.SessionRegistry(self.db).lookup("zcode", "server", "default", sid)
+        record = self.registry().lookup("zcode", "server", "default", sid)
         self.assertTrue(record, out)
         self.assertRegex(record["label"], PAIR)
 
@@ -611,7 +628,7 @@ class TitleWriter(Base):
             self.assertNotIn(name, request.env)
         self.assertTrue(callable(request.record_thread_link))
         self.assertEqual(env, original)
-        with sqlite3.connect(self.db) as connection:
+        with closing(sqlite3.connect(self.db)) as connection:
             row = connection.execute("SELECT thread_link FROM sessions WHERE native_session_id = ?", (sid,)).fetchone()
         self.assertEqual(row[0], "zcode://session/%s" % sid)
 
@@ -823,6 +840,17 @@ class Install(Base):
         code = PL.install_main(["--platform", "zcode", *argv], self.env(), out)
         return code, out.getvalue()
 
+    def shared_launcher(self) -> str:
+        """This host's own way of starting the shared client, as `command_for` writes it:  the installed
+        `platform-letter` by absolute path, or on Windows the interpreter that runs the client's script
+        through its launcher, so the `hook` word is not the second one there."""
+        if sys.platform == "win32":
+            paths = [value.replace("\\", "/") for value in (sys.executable, PL.checkout_script())]
+            return subprocess.list2cmdline(
+                [paths[0], "-I", "-B", "-Xutf8", "-c", PL._WINDOWS_HOOK_LAUNCHER, paths[1]]
+            )
+        return shlex.quote(os.path.join(self.home, ".local", "bin", "platform-letter"))
+
     def test_install_adds_entries_that_run_the_shared_command(self) -> None:
         code, out = self.install("--location", "server")
         self.assertEqual(code, 0)
@@ -834,9 +862,10 @@ class Install(Base):
         names = []
         for entry in events["SessionStart"]:
             for hook in entry["hooks"]:
-                words = shlex.split(hook["command"])
-                self.assertEqual(words[0], os.path.join(self.home, ".local/bin/platform-letter"))
-                self.assertEqual(words[1:], ["hook", "--platform", "zcode", "--location", "server"])
+                self.assertEqual(
+                    hook["command"],
+                    self.shared_launcher() + " hook --platform zcode --location server",
+                )
                 names.append(hook["command"])
         self.assertEqual(len(names), 1)
         # the other tool's hook keeps its matcher and its command
@@ -853,7 +882,9 @@ class Install(Base):
         events = json.load(open(self.config))["hooks"]["events"]
         commands = [h["command"] for e in events["SessionStart"] for h in e["hooks"]]
         self.assertEqual(len(commands), 1)
-        self.assertEqual(shlex.split(commands[0])[0], os.path.join(self.home, ".local/bin/platform-letter"))
+        self.assertTrue(
+            commands[0].startswith(self.shared_launcher() + " hook --platform zcode"), commands[0]
+        )
         self.assertIn("--location", commands[0])  # the location the old entry carried is kept
 
     def test_install_is_idempotent_and_check_passes(self) -> None:
@@ -875,6 +906,227 @@ class Install(Base):
         self.assertNotIn("Stop", events)
         self.assertIn("PreToolUse", events)
 
+    def test_install_on_aws_carries_the_registry_destination(self) -> None:
+        code, out = self.install("--location", "aws", "--registry-ssh", "jay@server.example")
+        self.assertEqual(code, 0, out)
+        answer = json.loads(out.splitlines()[-1])
+        self.assertEqual(answer["changed"], ["SessionStart", "UserPromptSubmit", "Stop"])
+        events = json.load(open(self.config))["hooks"]["events"]
+        launcher = self.shared_launcher() + " hook --platform zcode"
+        checked = 0
+        for event in ("SessionStart", "UserPromptSubmit", "Stop"):
+            for entry in events[event]:
+                for hook in entry["hooks"]:
+                    command = hook["command"]
+                    if not command.startswith(launcher):
+                        continue
+                    self.assertEqual(
+                        command[len(launcher) :].split(),
+                        ["--location", "aws", "--registry-ssh", "jay@server.example"],
+                    )
+                    checked += 1
+        self.assertEqual(checked, 3)  # every entry of the three events was looked at
+        # a later install without the flag keeps the destination it finds, and the check passes
+        code, out = self.install("--location", "aws")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(json.loads(out.splitlines()[-1])["changed"], [])
+        code, out = self.install("--location", "aws", "--check")
+        self.assertEqual(code, 0, out)
+        # the check reports the transport it was given, never a verified registry (AFC-1067)
+        self.assertEqual(
+            json.loads(out.splitlines()[-1])["registry"],
+            {"configured": True, "transport": "ssh", "verified": False},
+        )
+        commands = [
+            h["command"]
+            for e in json.load(open(self.config))["hooks"]["events"]["SessionStart"]
+            for h in e["hooks"]
+        ]
+        self.assertEqual(len(commands), 1)
+        self.assertIn("--registry-ssh jay@server.example", commands[0])
+        # the other tool's hook and the user's flag survive beside ours
+        events = json.load(open(self.config))["hooks"]
+        self.assertTrue(events["enabled"])
+        self.assertIn("lane-guard-hook", events["events"]["PreToolUse"][0]["hooks"][0]["command"])
+
+    def test_aws_without_a_registry_destination_is_refused_and_nothing_is_written(self) -> None:
+        before = open(self.config, encoding="utf-8").read()
+        code, out = self.install("--location", "aws")
+        self.assertEqual(code, 2)
+        self.assertIn("--registry-ssh", json.loads(out.splitlines()[-1])["error"])
+        self.assertEqual(open(self.config, encoding="utf-8").read(), before)
+
+    def test_a_registry_destination_belongs_to_aws_only(self) -> None:
+        before = open(self.config, encoding="utf-8").read()
+        code, out = self.install("--location", "server", "--registry-ssh", "jay@server.example")
+        self.assertEqual(code, 2)
+        self.assertEqual(open(self.config, encoding="utf-8").read(), before)
+
+    def write_hooks(self, hooks: object) -> None:
+        """Replace the `hooks` part of the config file (None takes it out); the rest of the fixture stays."""
+        doc = json.load(open(self.config))
+        if hooks is None:
+            doc.pop("hooks", None)
+        else:
+            doc["hooks"] = hooks
+        with open(self.config, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+
+    def answer(self, out: str) -> dict:
+        return json.loads(out.splitlines()[-1])
+
+    def test_an_install_turns_on_the_switch_a_file_does_not_name(self) -> None:
+        # A fresh profile, as the Windows app ships it: MCP entries and no hooks key at all. ZCode keeps
+        # config-file hooks off until hooks.enabled is true, so entries without it would never run.
+        servers = {"fleet": {"command": "python", "args": ["stdio.py"]}}
+        self.write_hooks(None)
+        doc = json.load(open(self.config))
+        doc["mcpServers"] = servers
+        with open(self.config, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        code, out = self.install("--location", "aws", "--registry-ssh", "jay@server.example")
+        self.assertEqual(code, 0, out)
+        answer = self.answer(out)
+        self.assertEqual(answer["changed"], ["SessionStart", "UserPromptSubmit", "Stop", "enabled"])
+        self.assertIs(answer["enabled"], True)
+        doc = json.load(open(self.config))
+        self.assertIs(doc["hooks"]["enabled"], True)
+        self.assertEqual(doc["mcpServers"], servers)  # untouched beside the hooks
+        backup = json.load(open(answer["backup"]))
+        self.assertNotIn("hooks", backup)  # the backup is the file as it was, switch included
+
+    def test_a_switch_that_is_there_is_never_changed(self) -> None:
+        for value in (True, False):
+            self.write_hooks({"enabled": value, "events": {}})
+            code, out = self.install("--location", "server")
+            self.assertEqual(code, 0, out)
+            answer = self.answer(out)
+            self.assertEqual(answer["changed"], ["SessionStart", "UserPromptSubmit", "Stop"])
+            self.assertIs(answer["enabled"], value)
+            self.assertIs(json.load(open(self.config))["hooks"]["enabled"], value)
+            self.assertEqual(self.install("--remove")[0], 0)
+
+    def test_unrelated_disabled_hooks_are_preserved(self) -> None:
+        quiet = {"matcher": None, "hooks": [{"type": "command", "command": "/opt/quiet/hook", "disabled": True}]}
+        same = lambda: json.loads(json.dumps(quiet))  # noqa: E731
+        self.write_hooks({"enabled": False, "events": {"SessionStart": [same()], "Stop": [same()]}})
+        self.install("--location", "server")
+        hooks = json.load(open(self.config))["hooks"]
+        self.assertIs(hooks["enabled"], False)  # the person's or the platform's word stands
+        for name in ("SessionStart", "Stop"):
+            self.assertIn(quiet, hooks["events"][name])  # the other tool's disabled hook is there as it was
+
+    def test_the_check_fails_while_the_switch_is_off(self) -> None:
+        self.write_hooks({"enabled": False, "events": {}})
+        self.install("--location", "server")
+        code, out = self.install("--location", "server", "--check")
+        self.assertEqual(code, 1)
+        answer = self.answer(out)
+        self.assertTrue(all(answer["installed"].values()))  # the entries are all there
+        self.assertIs(answer["enabled"], False)
+        self.assertIn("enabled is not true", answer["hooks_off"])
+        # A file an earlier install left without the switch: the check fails the same way, and the next
+        # install turns it on although the entries themselves change nothing.
+        doc = json.load(open(self.config))
+        doc["hooks"].pop("enabled")
+        with open(self.config, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        code, out = self.install("--location", "server", "--check")
+        self.assertEqual(code, 1)
+        self.assertIsNone(self.answer(out)["enabled"])
+        code, out = self.install("--location", "server")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.answer(out)["changed"], ["enabled"])
+        code, out = self.install("--location", "server", "--check")
+        self.assertEqual(code, 0, out)
+        self.assertIs(self.answer(out)["enabled"], True)
+
+    def test_a_removal_leaves_the_switch_alone(self) -> None:
+        self.write_hooks({"events": {}})
+        self.install("--location", "server")
+        self.assertIs(json.load(open(self.config))["hooks"]["enabled"], True)
+        code, out = self.install("--remove")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("enabled", self.answer(out)["changed"])
+        hooks = json.load(open(self.config))["hooks"]
+        self.assertNotIn("SessionStart", hooks["events"])
+        self.assertIs(hooks["enabled"], True)
+
+    def test_an_unnamed_switch_is_never_turned_on_over_another_tools_hook(self) -> None:
+        # The case the review found (AFC-1068): no global switch, so nothing in the file runs, and a Stop handler
+        # another tool left there. Turning the switch on would start that handler, so nothing is written.
+        other = {"matcher": None, "hooks": [{"type": "command", "command": "/opt/other/stop-hook"}]}
+        self.write_hooks({"events": {"Stop": [other]}})
+        before = open(self.config, encoding="utf-8").read()
+        code, out = self.install("--location", "server")
+        self.assertEqual(code, 1)
+        answer = self.answer(out)
+        self.assertEqual(answer["refused"], "switch_unnamed_with_other_hooks")
+        self.assertEqual(answer["other_hooks"], {"Stop": 1})
+        self.assertIsNone(answer["enabled"])
+        self.assertEqual(open(self.config, encoding="utf-8").read(), before)
+        # the check names the same hooks, and a removal is never refused
+        code, out = self.install("--location", "server", "--check")
+        self.assertEqual(code, 1)
+        answer = self.answer(out)
+        self.assertEqual(answer["other_hooks"], {"Stop": 1})
+        self.assertIn("left it alone", answer["hooks_off"])
+        self.assertEqual(self.install("--remove")[0], 0)
+        # once the owner names the switch, the install goes through and the other hook is there as it was
+        doc = json.load(open(self.config))
+        doc["hooks"]["enabled"] = True
+        with open(self.config, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        code, out = self.install("--location", "server")
+        self.assertEqual(code, 0, out)
+        hooks = json.load(open(self.config))["hooks"]
+        self.assertIs(hooks["enabled"], True)
+        self.assertIn(other, hooks["events"]["Stop"])
+        self.assertEqual(self.install("--location", "server", "--check")[0], 0)
+
+    def test_a_hook_under_a_nonstandard_event_counts_as_well(self) -> None:
+        guard = {"matcher": "Bash", "hooks": [{"type": "command", "command": "/opt/other/guard"}]}
+        note = {"hooks": [{"type": "command", "command": "/opt/other/notify"}]}
+        self.write_hooks({"events": {"PreToolUse": [guard], "Notification": [note]}})
+        code, out = self.install("--location", "server")
+        self.assertEqual(code, 1)
+        self.assertEqual(self.answer(out)["other_hooks"], {"PreToolUse": 1, "Notification": 1})
+
+    def test_a_retired_hook_of_this_platform_is_no_other_tools_hook(self) -> None:
+        old = os.path.join(self.home, ".local/bin/zc-letter/platform-letter") + " hook --platform zcode --location server"
+        self.write_hooks({"events": {"Stop": [{"hooks": [{"type": "command", "command": old}]}]}})
+        code, out = self.install("--location", "server")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.answer(out)["changed"], ["SessionStart", "UserPromptSubmit", "Stop", "enabled"])
+        self.assertIs(json.load(open(self.config))["hooks"]["enabled"], True)
+
+    def test_a_global_false_stays_false_beside_another_tools_hook(self) -> None:
+        other = {"hooks": [{"type": "command", "command": "/opt/other/stop-hook"}]}
+        self.write_hooks({"enabled": False, "events": {"Stop": [other]}})
+        code, out = self.install("--location", "server")
+        self.assertEqual(code, 0, out)
+        self.assertIs(self.answer(out)["enabled"], False)
+        hooks = json.load(open(self.config))["hooks"]
+        self.assertIs(hooks["enabled"], False)
+        self.assertIn(other, hooks["events"]["Stop"])
+        code, out = self.install("--location", "server", "--check")
+        self.assertEqual(code, 1)
+        self.assertIs(self.answer(out)["enabled"], False)
+
+    def test_the_reconcile_never_turns_the_switch_on_over_another_tools_hook(self) -> None:
+        other = {"hooks": [{"type": "command", "command": "/opt/other/stop-hook"}]}
+        self.write_hooks({"events": {"Stop": [other]}})
+        before = open(self.config, encoding="utf-8").read()
+        done = PL.reconcile_hooks("zcode", self.env())
+        self.assertEqual(done.get("missing"), ["SessionStart", "UserPromptSubmit", "Stop"])
+        self.assertEqual(done["installed"].get("refused"), "switch_unnamed_with_other_hooks")
+        self.assertEqual(open(self.config, encoding="utf-8").read(), before)
+        # with no other hook in the file, the same reconcile adds the entries and turns the switch on
+        self.write_hooks({"events": {}})
+        done = PL.reconcile_hooks("zcode", self.env())
+        self.assertEqual(done["installed"]["changed"], ["SessionStart", "UserPromptSubmit", "Stop", "enabled"])
+        self.assertIs(json.load(open(self.config))["hooks"]["enabled"], True)
+
 
 class TitleAdvice(Base):
     """The chat list mirrors the runtime's memory of each chat, which reads the store before a start hook runs, so
@@ -889,7 +1141,7 @@ class TitleAdvice(Base):
         return json.loads(lines[-1])["hookSpecificOutput"]["additionalContext"]
 
     def label_of(self, sid: str) -> str:
-        return OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", sid)["label"]
+        return self.registry().lookup("zcode", "mac", "default", sid)["label"]
 
     def test_a_new_chat_is_told_to_rename_first_with_its_exact_title(self) -> None:
         sid = sess(160)
@@ -1134,7 +1386,7 @@ class NoLetterTitles(Base):
         self.assertEqual(self.title(sid), ("??: New Chat", "custom"))
         self.run_hook({"session_id": sid, "hook_event_name": "UserPromptSubmit", "prompt": "fix the login bug"},
                       now=t0 + PL.RETRY_SECONDS + 1)
-        label = OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", sid)["label"]
+        label = self.registry().lookup("zcode", "mac", "default", sid)["label"]
         self.assertEqual(self.title(sid), ("%sFix the Login Bug" % lead(label), "custom"))
 
     def test_a_turn_end_asks_again_and_letters_the_chat(self) -> None:
@@ -1144,14 +1396,14 @@ class NoLetterTitles(Base):
                       env=self.down(), now=t0)
         self.assertEqual(self.title(sid), ("??: Mutex semantics", "custom"))
         self.run_hook({"session_id": sid, "hook_event_name": "Stop"}, now=t0 + PL.RETRY_SECONDS + 1)
-        label = OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", sid)["label"]
+        label = self.registry().lookup("zcode", "mac", "default", sid)["label"]
         self.assertEqual(self.title(sid), ("%sMutex semantics" % lead(label), "custom"))
 
     def test_a_lettered_chat_keeps_its_letter_through_one_failed_resume(self) -> None:
         sid, t0 = sess(62), time.time()
         self.add_session(sid, title="Fix the login bug")
         self.run_hook({"session_id": sid, "hook_event_name": "SessionStart", "source": "startup"}, now=t0)
-        label = OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", sid)["label"]
+        label = self.registry().lookup("zcode", "mac", "default", sid)["label"]
         self.assertEqual(self.title(sid)[0], "%sFix the login bug" % lead(label))
         _, out = self.run_hook({"session_id": sid, "hook_event_name": "SessionStart", "source": "resume"},
                                env=self.down(), now=t0 + 60)
@@ -1164,7 +1416,7 @@ class NoLetterTitles(Base):
         sid, t0 = sess(63), time.time()
         self.add_session(sid, title="Fix the login bug")
         self.run_hook({"session_id": sid, "hook_event_name": "SessionStart", "source": "startup"}, now=t0)
-        label = OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", sid)["label"]
+        label = self.registry().lookup("zcode", "mac", "default", sid)["label"]
         conn = sqlite3.connect(self.store)
         with conn:
             conn.execute("UPDATE session SET title = 'Merge Draft PRs', title_source = 'generated' WHERE id = ?",
@@ -1345,7 +1597,7 @@ class RetiredTitle(Base):
         return shown
 
     def registered(self, sid: str) -> bool:
-        return OR.SessionRegistry(self.db).lookup("zcode", "server", "default", sid) is not None
+        return self.registry().lookup("zcode", "server", "default", sid) is not None
 
     def test_the_repair_pass_puts_the_identity_back_and_never_registers_the_chat(self) -> None:
         sid = sess(140)
@@ -1462,6 +1714,372 @@ class ServerShapedHome(Base):
             env={"HOME": self.home, "PATH": "/usr/bin:/bin", "SIMPLE_TOOLS_STATE_DIR": self.state, **bootstrap},
         )
         self.assertEqual(done.returncode, 0, done.stderr)
-        record = OR.SessionRegistry(self.db).lookup("zcode", "server", "default", sid)
+        record = self.registry().lookup("zcode", "server", "default", sid)
         self.assertTrue(record)
         self.assertRegex(record["label"], PAIR)
+
+
+class WindowsHome(Base):
+    """A Windows host (AFC-1068):  the app keeps its store under the profile folder, and a `HOME` some POSIX layer
+    set there names another folder with a store of its own.  The shape is the environment's (`OS=Windows_NT`,
+    `USERPROFILE`), so every test here runs on any test host."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.posix_home = os.path.join(self.tmp.name, "posix-home")
+        self.decoy = self._store_under(self.posix_home)
+        self.profile = os.path.join(self.tmp.name, "profile")
+        self.windows_store = self._store_under(self.profile)
+
+    @staticmethod
+    def _store_under(home: str) -> str:
+        path = os.path.join(home, ".zcode", "cli", "db", "db.sqlite")
+        os.makedirs(os.path.dirname(path))
+        conn = sqlite3.connect(path)
+        with conn:
+            conn.execute(SESSION_DDL)
+        conn.close()
+        return path
+
+    def windows_env(self, **extra: str) -> dict[str, str]:
+        env = self.env(USERPROFILE=self.profile, OS="Windows_NT")
+        env["HOME"] = self.posix_home
+        env.update(extra)
+        return env
+
+    def add_to(self, store: str, sid: str, title: str = "") -> None:
+        conn = sqlite3.connect(store)
+        with conn:
+            conn.execute(
+                "INSERT INTO session (id, parent_id, task_type, title, title_source, directory,"
+                " time_created, time_updated) VALUES (?, NULL, 'interactive', ?, 'first_input', 'C:/work', 1, 1)",
+                (sid, title),
+            )
+        conn.close()
+
+    def count(self, store: str) -> int:
+        conn = sqlite3.connect(store)
+        try:
+            return conn.execute("SELECT count(*) FROM session").fetchone()[0]
+        finally:
+            conn.close()
+
+    def test_the_store_is_the_one_under_the_profile_folder(self) -> None:
+        self.assertEqual(Z.store_file(self.windows_env()), self.windows_store)
+        # a read-only URI is a URI whatever the path is written with:  a space is escaped, not left to split it
+        spaced = os.path.join(self.tmp.name, "a b", "db.sqlite")
+        self.assertEqual(Z._read_uri(spaced), Path(spaced).as_uri() + "?mode=ro")
+        self.assertIn("%20", Z._read_uri(spaced))
+
+    def test_the_hook_reads_and_titles_the_store_under_the_profile_folder(self) -> None:
+        sid = sess(60)
+        self.add_to(self.windows_store, sid, "Set up the fleet on Windows")
+        code, out = self.run_hook(
+            {"sessionId": sid, "hook_event_name": "SessionStart", "source": "startup"},
+            location="aws",
+            env=self.windows_env(),
+        )
+        self.assertEqual(code, 0)
+        conn = sqlite3.connect(self.windows_store)
+        title, source = conn.execute("SELECT title, title_source FROM session WHERE id = ?", (sid,)).fetchone()
+        conn.close()
+        self.assertRegex(title, r"^[A-Z]{2}\.1\.A: Set up the fleet on Windows$")
+        self.assertEqual(source, "custom")
+        record = self.registry().lookup("zcode", "aws", "default", sid)
+        self.assertTrue(record, out)
+        # the stores under either HOME were neither read nor written
+        self.assertEqual(self.count(self.decoy), 0)
+        self.assertEqual(self.count(self.store), 0)
+
+    def test_a_stored_title_is_read_through_the_same_home(self) -> None:
+        sid = sess(61)
+        self.add_to(self.windows_store, sid, "AA.1.A: Kept words")
+        payload = {"session_id": sid}
+        self.assertEqual(Z.zcode_stored_title(payload, self.windows_env()), "AA.1.A: Kept words")
+        self.assertEqual(Z.zcode_kind(payload, self.windows_env()), "chat")
+        # no profile folder to name, or one that is not an absolute path: HOME is the fallback, the shared
+        # installer's own rule for the hook file, and the store under HOME does not know the chat
+        self.assertEqual(Z.zcode_stored_title(payload, self.windows_env(USERPROFILE="")), "")
+        self.assertEqual(Z.zcode_stored_title(payload, self.windows_env(USERPROFILE="relative/profile")), "")
+        self.assertEqual(Z._home(self.windows_env()), self.profile)
+
+    def test_where_the_platform_has_a_home_the_home_still_rules(self) -> None:
+        self.assertEqual(Z.store_file(self.env()), self.store)
+        self.assertEqual(Z.store_file(self.env(OS="Windows_NT")), self.store)
+
+
+class PayloadSpellings(Base):
+    """The installed CLI names the chat `session_id` or `sessionId`;  either finds the same store row."""
+
+    def test_either_spelling_finds_the_store_row(self) -> None:
+        sid = sess(62)
+        self.add_session(sid, title="Words")
+        for payload in ({"session_id": sid}, {"sessionId": sid}, {"sessionId": sid, "session_id": sid}):
+            self.assertEqual(Z.zcode_session_id(payload, self.env()), sid)
+            self.assertEqual(Z.zcode_stored_title(payload, self.env()), "Words")
+            self.assertEqual(Z.zcode_kind(payload, self.env()), "chat")
+
+    def test_the_hook_takes_a_letter_for_either_spelling(self) -> None:
+        registry = self.registry()
+        for sid, payload in ((sess(63), {"session_id": sess(63)}), (sess(64), {"sessionId": sess(64)})):
+            self.add_session(sid, title="Words")
+            code, out = self.run_hook({**payload, "hook_event_name": "SessionStart", "source": "startup"})
+            self.assertEqual(code, 0)
+            record = registry.lookup("zcode", "mac", "default", sid)
+            self.assertTrue(record, out)
+            self.assertRegex(record["label"], PAIR)
+
+
+class AwsHost(Base):
+    """The intermittent Windows host (AFC-1068):  a hook installed `--location aws` registers the chat there,
+    titles it with the `A` host code and records its thread link, and nowhere else."""
+
+    def env_with_link(self) -> dict[str, str]:
+        return self.env(
+            SESSION_LETTER_LOCATION="aws",
+            SIMPLE_TOOLS_OPERATOR_REGISTRY_INFISICAL_TOKEN="fake.bootstrap",
+            INFISICAL_TOKEN="fake.project", INFISICAL_AI_FLEET_COORDINATOR_TOKEN="fake.afc",
+            FLEET_RECALL_INFISICAL_TOKEN="fake.recall",
+        )
+
+    def test_a_hook_on_aws_registers_there_and_titles_with_the_host_code(self) -> None:
+        sid = sess(65)
+        self.add_session(sid, title="AWS Fleet Setup")
+        code, out = self.run_hook(
+            {"session_id": sid, "hook_event_name": "SessionStart", "source": "startup"},
+            location="aws",
+            env=self.env_with_link(),
+        )
+        self.assertEqual(code, 0)
+        rows = dict((r[0], (r[1], r[2])) for r in self.rows())
+        self.assertRegex(rows[sid][0], r"^[A-Z]{2}\.1\.A: AWS Fleet Setup$")
+        self.assertEqual(rows[sid][1], "custom")
+        registry = self.registry()
+        record = registry.lookup("zcode", "aws", "default", sid)
+        self.assertTrue(record, out)
+        self.assertIsNone(registry.lookup("zcode", "server", "default", sid))
+        self.assertIsNone(registry.lookup("zcode", "mac", "default", sid))
+        connection = sqlite3.connect(self.db)
+        try:
+            row = connection.execute(
+                "SELECT thread_link FROM sessions WHERE native_session_id = ?", (sid,)
+            ).fetchone()
+        finally:
+            connection.close()
+        self.assertEqual(row[0], "zcode://session/%s" % sid)
+
+
+class RenameReadback(Base):
+    """A rename counts only when a reader of its own finds the new title in the store after the write (AFC-1068)."""
+
+    def request(self, sid: str, env: dict[str, str] | None = None, **fields) -> PL.TitleRequest:
+        values = dict(
+            platform=Z.PLATFORM,
+            session_id=sid,
+            label="AA",
+            title="AA.1.M: Words",
+            words="Words",
+            current="Words",
+            reason="start",
+            data={},
+            env=env if env is not None else self.env(),
+        )
+        values.update(fields)
+        return PL.TitleRequest(**values)
+
+    def test_a_rename_counts_once_a_reader_of_its_own_finds_the_title(self) -> None:
+        sid = sess(67)
+        self.add_session(sid, title="Words")
+        self.assertTrue(Z.zcode_rename(self.request(sid)))
+        rows = dict((r[0], (r[1], r[2])) for r in self.rows())
+        self.assertEqual(rows[sid], ("AA.1.M: Words", "custom"))
+
+    def test_a_title_replaced_before_the_readback_is_not_reported_saved(self) -> None:
+        sid = sess(68)
+        self.add_session(sid, title="Words")
+        looked = []
+
+        def replaced(path: str, who: str, **left: float) -> str:
+            looked.append((path, who))  # the app put its own title back between the write and the read
+            return "Words"
+
+        with mock.patch.object(Z, "_saved_title", replaced):
+            self.assertFalse(Z.zcode_rename(self.request(sid)))
+        self.assertEqual(looked, [(self.store, sid)])
+
+    def test_no_link_is_recorded_for_a_title_that_did_not_stick(self) -> None:
+        sid = sess(69)
+        self.add_session(sid, title="Words")
+        record = mock.Mock(return_value={})
+        request = self.request(sid, record_thread_link=record)
+        with mock.patch.object(Z, "_saved_title", lambda path, who, **left: ""):
+            self.assertFalse(Z.zcode_rename(request))
+        record.assert_not_called()
+
+    def test_a_readback_that_cannot_open_the_store_is_not_proof(self) -> None:
+        self.assertEqual(Z._saved_title(os.path.join(self.tmp.name, "nowhere.sqlite"), sess(70)), "")
+
+    def test_the_readback_waits_only_for_what_is_left_of_the_rename_deadline(self) -> None:
+        sid = sess(70)
+        self.add_session(sid, title="Words")
+        clock = [1000.0]
+        waits = []
+        connect = sqlite3.connect
+
+        def timed(database, *args, **options):
+            waits.append(options.get("timeout"))
+            if "mode=ro" not in str(database):
+                clock[0] += 6.0  # the write took six of the rename's eight seconds
+            return connect(database, *args, **options)
+
+        with mock.patch.object(Z.time, "monotonic", lambda: clock[0]), mock.patch.object(
+            Z.sqlite3, "connect", timed
+        ):
+            self.assertTrue(Z.zcode_rename(self.request(sid)))
+        self.assertEqual(waits, [5, 4.0, 2.0])  # the look-up read, the write, then a two-second read-back
+        rows = dict((r[0], (r[1], r[2])) for r in self.rows())
+        self.assertEqual(rows[sid], ("AA.1.M: Words", "custom"))
+
+    def test_no_second_write_starts_once_the_deadline_is_spent(self) -> None:
+        sid = sess(71)
+        self.add_session(sid, title="Words")
+        clock = [1000.0]
+        waits = []
+        connect = sqlite3.connect
+
+        def busy(database, *args, **options):
+            if "mode=ro" in str(database):
+                return connect(database, *args, **options)
+            waits.append(options.get("timeout"))
+            clock[0] += Z.RENAME_SECONDS  # the first write waited out the whole rename on a busy store
+            raise sqlite3.OperationalError("database is locked")
+
+        with mock.patch.object(Z.time, "monotonic", lambda: clock[0]), mock.patch.object(
+            Z.sqlite3, "connect", busy
+        ):
+            self.assertFalse(Z.zcode_rename(self.request(sid)))
+        self.assertEqual(waits, [Z.RENAME_ATTEMPT_SECONDS])  # one write, and none once the deadline is spent
+
+    def test_a_first_attempt_that_spends_its_share_still_leaves_the_retry(self) -> None:
+        sid = sess(72)
+        self.add_session(sid, title="Words")
+        clock = [1000.0]
+        waits = []
+        connect = sqlite3.connect
+        calls = [0]
+
+        def busy_then_clear(database, *args, **options):
+            if "mode=ro" in str(database):
+                return connect(database, *args, **options)
+            calls[0] += 1
+            waits.append(options.get("timeout"))
+            if calls[0] == 1:
+                clock[0] += Z.RENAME_SECONDS / 2  # the first attempt waited out its whole share
+                raise sqlite3.OperationalError("database is locked")
+            return connect(database, *args, **options)
+
+        with mock.patch.object(Z.time, "monotonic", lambda: clock[0]), mock.patch.object(
+            Z.sqlite3, "connect", busy_then_clear
+        ):
+            self.assertTrue(Z.zcode_rename(self.request(sid)))
+        self.assertEqual(calls[0], 2)  # the retry ran on the half the first attempt could not spend
+        self.assertEqual(waits, [Z.RENAME_ATTEMPT_SECONDS, Z.RENAME_ATTEMPT_SECONDS])
+
+    def test_the_commit_wait_is_cut_to_what_is_left_of_the_attempts_share(self) -> None:
+        sid = sess(73)
+        self.add_session(sid, title="Words")
+        clock = [1000.0]
+        pragmas = []
+        connect = sqlite3.connect
+
+        class Recording:
+            def __init__(self, conn):
+                self._conn = conn
+
+            def execute(self, sql, *args):
+                if str(sql).startswith("PRAGMA busy_timeout"):
+                    pragmas.append(int(str(sql).rsplit("=", 1)[1]))
+                return self._conn.execute(sql, *args)
+
+            def commit(self):
+                return self._conn.commit()
+
+            def close(self):
+                return self._conn.close()
+
+        def timed(database, *args, **options):
+            conn = connect(database, *args, **options)
+            if "mode=ro" in str(database):
+                return conn
+            clock[0] += 3.0  # the write's own wait took three of its four-second share
+            return Recording(conn)
+
+        with mock.patch.object(Z.time, "monotonic", lambda: clock[0]), mock.patch.object(
+            Z.sqlite3, "connect", timed
+        ):
+            self.assertTrue(Z.zcode_rename(self.request(sid)))
+        self.assertEqual(pragmas, [1000])  # one second of the share left for the commit's wait
+
+
+class StandaloneThreadLink(Base):
+    """A caller that builds its own `TitleRequest` has no identity-bound recorder, so it names the location itself
+    (`_standalone_location`):  the environment's word, then the host code on the title, and never a guess on
+    Windows."""
+
+    def request(self, sid: str, prefix: str = "", env: dict[str, str] | None = None) -> PL.TitleRequest:
+        return PL.TitleRequest(
+            platform=Z.PLATFORM,
+            session_id=sid,
+            label="AA",
+            title=prefix + "Words",
+            words="Words",
+            current="Words",
+            reason="start",
+            data={},
+            env=env if env is not None else self.env(),
+            prefix=prefix,
+        )
+
+    def test_the_environment_names_the_location(self) -> None:
+        env = self.env(SESSION_LETTER_LOCATION="aws")
+        self.assertEqual(Z._standalone_location(env, self.request(sess(71), env=env)), "aws")
+
+    def test_the_titles_own_host_code_names_the_location(self) -> None:
+        env = self.env(OS="Windows_NT")
+        for prefix, place in (
+            ("AA.1.A: ", "aws"), ("BB.2.S: ", "server"), ("AA.1.M: ", "mac"), ("CC.1.C: ", "cloud"),
+        ):
+            self.assertEqual(Z._standalone_location(env, self.request(sess(71), prefix, env)), place)
+
+    def test_nothing_is_guessed_on_windows(self) -> None:
+        env = self.env(OS="Windows_NT", SESSION_LETTER_LOCATION="")
+        for prefix in ("", "AA: ", "AA.4: ", "??: "):
+            self.assertEqual(Z._standalone_location(env, self.request(sess(71), prefix, env)), "")
+
+    def test_an_aws_title_sends_its_update_with_the_aws_location(self) -> None:
+        from simple_tools import registry_api as RA
+
+        sid = sess(72)
+        self.add_session(sid, title="Words")
+        env = self.env(OS="Windows_NT", SESSION_LETTER_LOCATION="")
+        with mock.patch.object(RA, "base_url", return_value="http://127.0.0.1:1"), mock.patch.object(
+            RA, "call", return_value={}
+        ) as call:
+            self.assertTrue(Z.zcode_rename(self.request(sid, "AA.1.A: ", env)))
+        self.assertEqual(call.call_args.args[1], "update")
+        self.assertEqual(call.call_args.args[2]["location"], "aws")
+        self.assertEqual(call.call_args.args[2]["thread_link"], "zcode://session/%s" % sid)
+
+    def test_an_unstated_location_on_windows_sends_nothing(self) -> None:
+        from simple_tools import registry_api as RA
+
+        sid = sess(73)
+        self.add_session(sid, title="Words")
+        env = self.env(OS="Windows_NT", SESSION_LETTER_LOCATION="")
+        said = io.StringIO()
+        with mock.patch.object(RA, "base_url", return_value="http://127.0.0.1:1"), mock.patch.object(
+            RA, "call", return_value={}
+        ) as call, mock.patch("sys.stderr", said):
+            self.assertTrue(Z.zcode_rename(self.request(sid, "", env)))
+        call.assert_not_called()
+        self.assertIn("thread-link update skipped", said.getvalue())

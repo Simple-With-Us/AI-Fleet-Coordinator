@@ -6,6 +6,10 @@ The shared picker checks the platform's routes before inferring a chat.  A wake
 
 From `scripts`, `python3 -B -m unittest simple_tools.tests.test_wake_held simple_tools.tests.test_zcode_startup_refusals` ran 108 tests locally with zero failures.  The restart test reproduced an unreachable fallback after a missing letter before the fix.  [PR checks](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3341/checks) track CI separately.  Live verification requires fresh receipts after the controlled upgrade.
 
+### 2026-12-21 AWS Z Code Host (AFC-1068)
+
+`platform_letter_zcode.py` registers Z Code chats on the AWS Windows host (`--location aws --registry-ssh`): the store under the profile folder, a read-only store URI, a rename that counts only after a read-back, the session id under either spelling, and the `hooks.enabled` switch an install turns on when the file does not name it.  The ZC rules source gains the host's own section.  Install and verify with the [rollout steps](docs/rollouts/2026-12-21-aws-zcode-host.md).
+
 ## 2026-12-21 ZC — The Mac's Tool Updater On A Loaded Mac ([AFC-1070](https://linear.app/simple-with-us/issue/AFC-1070))
 
 `simple-tools-runtime-sync` failed every tick for two hours on a Mac at a load of about 220, because the job launchd starts receives about 1% of a core and its first step, a local copy of about 62,000 objects, needs 14 seconds of CPU.  The public-source stage now starts from one alternates entry and one ref instead of that copy, and a smoke test that runs out of time is tried again instead of being remembered as a bad revision.  Next: the owner decides whether the job should receive more CPU, and a checkout killed by its alarm can still leave the runtime half moved.

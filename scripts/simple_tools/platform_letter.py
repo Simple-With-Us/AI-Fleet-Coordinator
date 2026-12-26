@@ -6791,6 +6791,34 @@ def installed_command(entry: object, platform: str) -> list[str] | None:
 _GONE = object()
 
 
+def _hook_objects(entries: Iterable[Any]) -> list[dict[str, Any]]:
+    """Every hook-level dict under one event's entries:  each hook of a group, and an entry that is a hook itself."""
+    found: list[dict[str, Any]] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        if isinstance(entry.get("hooks"), list):
+            found.extend(hook for hook in entry["hooks"] if isinstance(hook, dict))
+        else:
+            found.append(entry)
+    return found
+
+
+def _other_hooks(events: Mapping[str, Any], platform: str) -> dict[str, int]:
+    """The hooks a hook file holds that are neither this platform's command nor its retired one, counted by event,
+    under every event the file names, a nonstandard one too:  what no install of this platform may start running."""
+    found: dict[str, int] = {}
+    for event, entries in events.items():
+        count = sum(
+            1
+            for hook in _hook_objects(entries if isinstance(entries, list) else [])
+            if not installed_command(hook, platform) and not _is_retired(hook, platform)
+        )
+        if count:
+            found[str(event)] = count
+    return found
+
+
 def _is_retired(node: dict[str, Any], platform: str) -> bool:
     """The dict's own `command` is a `hook-...` command of the retired program this platform's row replaced
     (RETIRED_HOOKS), as a string or in a list of strings.  Such an entry is the retired client's under ANY event, also one
@@ -6964,6 +6992,13 @@ class JsonHookInstaller:
                  the limit is not known):  a runtime that refuses a longer timeout never runs that hook, so an
                  entry over the cap is a hook that looks installed and does nothing.  The installer refuses to
                  write one and `--check` reports a longer installed one as not current
+    enable_flag  the switch a runtime keeps off until it is true, beside the events (ZCode's `enabled`, whose
+                 default is off):  an install that leaves this adapter's entries in the file turns it on when
+                 the file does not name it, never changes a value that is there (a person's or a platform's
+                 `false` stays), and `--check` answers `enabled` and fails while the entries sit in a file
+                 whose switch is not true
+    enable_in    finds the object that holds that switch, the one `locate` found the events in;  given with
+                 enable_flag
     """
 
     path: str
@@ -6973,6 +7008,8 @@ class JsonHookInstaller:
     whole_file: bool = False
     trust: str = ""
     timeout_cap: int = 0
+    enable_flag: str = ""
+    enable_in: Callable[[dict[str, Any]], dict[str, Any] | None] | None = None
 
     def for_host(self, platform: str, location: str) -> JsonHookInstaller:
         """Reserve time for local title writes after a slow registry hop."""
@@ -7086,7 +7123,10 @@ def install_json_hooks(
     row hooks nothing on, by an install and by a remove.  The wrappers that client left on the host (the spec's `retired_files`)
     are named in the answer and never deleted here, and `--check` answers exit 1 while either is still there.  With
     the Mac's ssh destination on the command, the answer carries the authorized_keys line for the Mac's owner to
-    add (`parent_key_line`)."""
+    add (`parent_key_line`).  A runtime whose config-file hooks stay off until a switch is true (`enable_flag`)
+    gets that switch turned on, in the same write, when an install leaves entries in a file that does not name
+    it and holds no hook that is not this platform's;  a value that is there is never changed, and an install
+    that finds another tool's hook in a file without the switch writes nothing and names them."""
     home = profile_home(env)
     path = installer.path if os.path.isabs(installer.path) else os.path.join(home, installer.path)
     if opts.location and opts.location not in LOCATIONS:
@@ -7158,6 +7198,44 @@ def install_json_hooks(
         command = "" if opts.remove else command_for(home, platform, where, mac, registry)
     except ValueError as exc:
         return _emit(stdout, {"error": str(exc)}, 2)
+    # A runtime that keeps its hooks off until a switch is true (ZCode's `enabled`, off by default):  an install
+    # that leaves this adapter's entries in the file turns the switch on when the file does not name it, in the
+    # same write as the entries, and never changes a value that is there.  It is never turned on over hooks that
+    # are not this platform's:  while the switch is unnamed the runtime runs none of them, so an install that
+    # finds one writes nothing and names them (`other_hooks`), and the owner names the switch or takes them out.
+    # A check and a removal only read the switch.
+    switch = installer.enable_in(doc) if installer.enable_flag and installer.enable_in else None
+    switch = switch if isinstance(switch, dict) else None
+    unnamed = switch is not None and installer.enable_flag not in switch
+    others = _other_hooks(events, platform) if unnamed else {}
+    if others and not opts.check and not opts.remove:
+        held = sum(others.values())
+        return _emit(
+            stdout,
+            {
+                "platform": platform,
+                "path": path,
+                "refused": "switch_unnamed_with_other_hooks",
+                "enabled": None,
+                "other_hooks": others,
+                "switch_note": (
+                    "%s is not named in this file, and it holds %d hook%s that are not this platform's, which that"
+                    " switch would start running with ours:  nothing was written.  Name it true in the file yourself"
+                    " when those hooks should run too, or take them out, then install again;  the check answers"
+                    " hooks_off until then."
+                    % (installer.enable_flag, held, "" if held == 1 else "s")
+                ),
+            },
+            1,
+        )
+    turned_on = ""
+    if unnamed and not opts.check and not opts.remove:
+        switch[installer.enable_flag] = True
+        turned_on = installer.enable_flag
+    enabled = (
+        switch.get(installer.enable_flag) if switch is not None and installer.enable_flag else None
+    )
+    off = bool(installer.enable_flag) and enabled is not True
     have = {
         ev: any(installed_command(e, platform) for e in events.get(ev) or [])
         for ev in installer.events
@@ -7222,9 +7300,24 @@ def install_json_hooks(
         if stray or files:
             # Not current:  an install takes the retired hooks out, and the owner retires the files.
             answer["retired"] = {"hooks": sorted(stray), "files": files}
-        # Exit 0 only when every hook is installed AND current (an install would change nothing), and no retired hook or
-        # wrapper is left:  an entry that is there but outdated is not a pass.
-        ok = all(have.values()) and all(current.values()) and not (stray or files)
+        if installer.enable_flag:
+            # What the file says about the switch, and why an entry that is there may still never run.
+            answer["enabled"] = enabled
+            if others:
+                answer["other_hooks"] = others
+            if off:
+                answer["hooks_off"] = (
+                    "%s is not named in this file, and it holds hooks that are not this platform's, which the"
+                    " switch would start as well:  the installer left it alone, so these entries never run until"
+                    " the owner names it" % installer.enable_flag
+                    if others
+                    else "%s is not true in this file, so these entries never run"
+                    % installer.enable_flag
+                )
+        # Exit 0 only when every hook is installed AND current (an install would change nothing), no retired hook or
+        # wrapper is left, and the runtime's switch is on:  an entry that is there but outdated, or one in a file
+        # whose hooks are off, is not a pass.
+        ok = all(have.values()) and all(current.values()) and not (stray or files) and not off
         return _emit(stdout, answer, 0 if ok else 1)
     changed = []
     for ev, kept in stray.items():
@@ -7243,6 +7336,8 @@ def install_json_hooks(
             events.pop(ev, None)
     drop = installer.whole_file and opts.remove and _vacant(doc)
     left = {"retired_files": files} if files else {}
+    if turned_on:
+        changed.append(turned_on)
     if not changed:
         return _emit(stdout, {"platform": platform, "changed": [], "path": path, **left, **key}, 0)
     backup = ""
@@ -7281,6 +7376,7 @@ def install_json_hooks(
         "backup": backup,
         **left,
         **key,
+        **({"enabled": enabled} if installer.enable_flag else {}),
     }
     if drop:
         answer["removed_file"] = True
