@@ -1,0 +1,106 @@
+#!/bin/bash
+# fleet-extra-autoprune - Jay directive 2026-11-01: when /mnt/fleet-extra reaches 80% used
+# or grows >=10 GB within 4 hours, investigate and prune without waiting for a reply.
+# Scope is deliberately mechanical and safe:
+#   1) stale git transfer garbage (tmp_* under any .git/objects on the volume, >60 min old)
+#   2) superseded local backups: keep only the newest COMPLETE dump per app in /data/backups
+#      (complete = .sha256 present, no -journal sidecar); in-flight dumps are never touched.
+#   3) superseded Qdrant snapshots: keep the newest PROVEN one per collection dir and everything
+#      newer.  Proven = its .sha256 is written and the snapshot job's log records its off-box copy.
+#      Until 2026-12-25 this kept the newest file by name alone, and the job publishes that name
+#      before either step, so the previous good copy went about 9 minutes too early (HH-295).
+# Anything else (lanes, scratch, working trees) is never deleted by this script.
+# Alerts post as the Operator bot (credential /root/.zuliprc-operator), stream alerts,
+# topic fleet-extra-autoprune.  Every action is logged to /var/log/fleet-extra-autoprune.log.
+# Installed at /usr/local/sbin/fleet-extra-autoprune.sh, run by /etc/cron.d/fleet-extra-autoprune every
+# 5 minutes.  Test: scripts/test-fleet-extra-autoprune.sh, which is what the AUTOPRUNE_* paths are for.
+set -u
+MOUNT=${AUTOPRUNE_MOUNT:-/mnt/fleet-extra}
+BACKUPS=${AUTOPRUNE_BACKUPS:-/data/backups}
+SNAPLOG=${AUTOPRUNE_SNAPLOG:-/var/log/fleet-backup/cron-qdrant.log}
+STATE=${AUTOPRUNE_STATE:-/root/.fleet-extra-autoprune}
+mkdir -p "$STATE"
+LOG=${AUTOPRUNE_LOG:-/var/log/fleet-extra-autoprune.log}
+ZRC=${AUTOPRUNE_ZRC:-/root/.zuliprc-operator}
+NOW=$(date +%s)
+USED_BYTES=$(df -B1 --output=used "$MOUNT" | tail -1 | tr -dc '0-9'); USED_BYTES=${USED_BYTES:-0}
+PCT=$(df --output=pcent "$MOUNT" | tail -1 | tr -dc '0-9'); PCT=${PCT:-0}
+echo "$NOW $USED_BYTES" >> "$STATE/samples"
+awk -v cut=$((NOW-28800)) '$1 >= cut' "$STATE/samples" > "$STATE/samples.tmp" && mv "$STATE/samples.tmp" "$STATE/samples"
+BASE=$(awk -v lim=$((NOW-12600)) '$1 <= lim {v=$2} END {print v}' "$STATE/samples")
+GROWTH_GB=0
+if [ -n "$BASE" ]; then GROWTH_GB=$(( (USED_BYTES - BASE) / 1073741824 )); fi
+TRIGGER=""
+[ "$PCT" -ge 80 ] && TRIGGER="pct"
+[ "$GROWTH_GB" -ge 10 ] && TRIGGER="${TRIGGER:+$TRIGGER+}growth"
+if [ -z "$TRIGGER" ]; then
+  printf '{"generated_at":"%s","pct":%s,"growth_gb_4h":%s,"triggered":false}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PCT" "$GROWTH_GB" > "$STATE/status.json"
+  exit 0
+fi
+exec 9>"${AUTOPRUNE_LOCK:-/var/lock/fleet-extra-autoprune.lock}"
+flock -n 9 || exit 0
+log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >> "$LOG"; }
+zpost() {
+  curl -sS -m 15 -u "$(grep '^email=' $ZRC | cut -d= -f2-):$(grep '^key=' $ZRC | cut -d= -f2-)" \
+    "$(grep '^site=' $ZRC | cut -d= -f2-)/api/v1/messages" "$@" >/dev/null 2>&1 || true
+}
+# 1) stale git transfer garbage anywhere on the volume
+GIT_TMP_BYTES=$(find "$MOUNT" -xdev -path '*/.git/objects/*' -name 'tmp_*' -type f -mmin +60 -printf '%s\n' 2>/dev/null | awk '{s+=$1} END {print s+0}')
+if [ "${GIT_TMP_BYTES:-0}" -gt 0 ]; then
+  find "$MOUNT" -xdev -path '*/.git/objects/*' -name 'tmp_*' -type f -mmin +60 -delete 2>/dev/null
+  log "pruned stale git tmp files bytes=$GIT_TMP_BYTES"
+fi
+# 2) superseded local backups: keep newest COMPLETE dump per app
+for dir in "$BACKUPS"/socratic "$BACKUPS"/congress "$BACKUPS"/usage-monitor; do
+  [ -d "$dir" ] || continue
+  mapfile -t dumps < <(ls -1 "$dir"/*.db 2>/dev/null | sort -r)
+  kept=0
+  for f in "${dumps[@]}"; do
+    # -s, not -f: sha256sum creates the file empty and fills it only when it has read the whole dump.
+    if [ -s "${f}.sha256" ] && [ ! -e "${f}-journal" ]; then
+      if [ "$kept" -eq 0 ]; then kept=1; continue; fi
+      sz=$(stat -c %s "$f")
+      rm -f "$f" "${f}.sha256"
+      log "pruned superseded backup $f bytes=$sz"
+    fi
+  done
+done
+# 3) superseded Qdrant snapshots: keep the newest proven one per collection, and everything newer
+snapshot_proven() {  # collection, snapshot path.  Anything missing or unreadable means not proven.
+  local stamp
+  stamp=$(basename "$2" .snapshot)
+  stamp=${stamp#"$1"-}
+  [ -n "$stamp" ] && [ -s "$2.sha256" ] || return 1
+  grep -qF -- "OK $1 off-box copy set=$stamp " "$SNAPLOG" 2>/dev/null
+}
+for dir in "$BACKUPS"/qdrant/*/; do
+  [ -d "$dir" ] || continue
+  coll=$(basename "$dir")
+  mapfile -t snaps < <(ls -1 "$dir"*.snapshot 2>/dev/null | sort -r)
+  proven=""
+  for f in "${snaps[@]}"; do
+    if [ -z "$proven" ]; then
+      if snapshot_proven "$coll" "$f"; then proven=$f; fi
+      continue
+    fi
+    sz=$(stat -c %s "$f")
+    rm -f "$f" "$f.sha256"
+    log "pruned superseded qdrant snapshot $f bytes=$sz proven=$(basename "$proven")"
+  done
+  if [ -z "$proven" ] && [ "${#snaps[@]}" -gt 1 ]; then
+    log "kept all ${#snaps[@]} $coll snapshots: none has both a checksum and a recorded off-box copy"
+  fi
+done
+sync
+USED_AFTER=$(df -B1 --output=used "$MOUNT" | tail -1 | tr -dc '0-9'); USED_AFTER=${USED_AFTER:-$USED_BYTES}
+FREED=$((USED_BYTES - USED_AFTER)); [ "$FREED" -lt 0 ] && FREED=0
+PCT_AFTER=$(df --output=pcent "$MOUNT" | tail -1 | tr -dc '0-9'); PCT_AFTER=${PCT_AFTER:-$PCT}
+log "trigger=$TRIGGER pct_before=$PCT growth_gb_4h=$GROWTH_GB freed_bytes=$FREED pct_after=$PCT_AFTER"
+LAST_ALERT=$(cat "$STATE/last-alert" 2>/dev/null || echo 0)
+if [ -f "$ZRC" ] && [ $((NOW-LAST_ALERT)) -gt 1800 ]; then
+  date +%s > "$STATE/last-alert"
+  zpost --data-urlencode "type=stream" --data-urlencode "to=alerts" --data-urlencode "topic=fleet-extra-autoprune" \
+    --data-urlencode "content=**fleet-extra auto-prune** - trigger: ${TRIGGER} (${PCT}% used, +${GROWTH_GB} GB in 4h).  Pruned $((FREED/1073741824)) GB of stale git transfer garbage and superseded local backups (newest complete copy always kept; in-flight backups untouched; log: /var/log/fleet-extra-autoprune.log on the host).  Volume now at ${PCT_AFTER}% used.  Acting on Jay's 2026-11-01 standing rule: 10 GB growth in 4 hours, or 80% used. @**Jay Wedgeworth|1211974**"
+fi
+printf '{"generated_at":"%s","pct":%s,"growth_gb_4h":%s,"triggered":true,"freed_bytes":%s,"pct_after":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PCT" "$GROWTH_GB" "$FREED" "$PCT_AFTER" > "$STATE/status.json"
+exit 0

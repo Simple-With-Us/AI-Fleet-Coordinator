@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Offline tests for what fleet-extra-autoprune.sh may delete (HH-295).  Temp folders and a fake df only.
+#   bash scripts/test-fleet-extra-autoprune.sh
+set -euo pipefail
+[ "$(uname -s)" = Linux ] || { echo "skip: fleet-extra-autoprune.sh runs only on the Linux host"; exit 0; }
+SCRIPT="${AUTOPRUNE_SCRIPT:-$(cd "$(dirname "$0")/.." && pwd)/scripts/hetzner/fleet-extra-autoprune.sh}"
+bash -n "$SCRIPT"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/bin"
+cat > "$work/bin/df" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in *pcent*) printf 'Use%%\n %s%%\n' "${FAKE_PCT:-85}" ;; *) printf 'Used\n1000000\n' ;; esac
+EOF
+printf '#!/usr/bin/env bash\necho "a test tried to post" >&2\nexit 1\n' > "$work/bin/curl"
+chmod +x "$work/bin/df" "$work/bin/curl"
+fail=0
+C=socratic-trade
+OLD=$C-20261224T042001Z NEW=$C-20261225T042001Z NEXT=$C-20261226T042001Z
+
+fresh() { rm -rf "$work/m"; mkdir -p "$work/m/qdrant/$C" "$work/m/qdrant/fleet-agents" "$work/m/socratic"; : > "$work/m/snap.log"; }
+snap() { echo data > "$work/m/qdrant/$C/$1.snapshot"; }
+sum() { echo "abc  $1" > "$work/m/qdrant/$C/$1.snapshot.sha256"; }
+offbox() { echo "[qdrant-snapshot] OK ${2:-$C} off-box copy set=${1##*-} (10:20pm CST, -06:00) at 20261225T043422Z (10:34pm CST, -06:00)" >> "$work/m/snap.log"; }
+run() {
+  PATH="$work/bin:$PATH" AUTOPRUNE_MOUNT="$work/m" AUTOPRUNE_BACKUPS="$work/m" AUTOPRUNE_SNAPLOG="${SNAPLOG:-$work/m/snap.log}" \
+    AUTOPRUNE_STATE="$work/m/state" AUTOPRUNE_LOG="$work/m/prune.log" AUTOPRUNE_ZRC="$work/none" AUTOPRUNE_LOCK="$work/lock" bash "$SCRIPT"
+}
+left() {  # what is left in the collection folder, against what should be
+  local got; got=$(cd "$work/m/${2:-qdrant/$C}" && ls -1 | tr '\n' ' ')
+  if [ "$got" = "$1" ]; then echo "ok   $3"; else echo "FAIL $3: left '$got' want '$1'"; fail=1; fi
+}
+O="$OLD.snapshot $OLD.snapshot.sha256 " N="$NEW.snapshot $NEW.snapshot.sha256 "
+
+fresh; snap $OLD; sum $OLD; offbox $OLD; snap $NEW; run
+left "$O$NEW.snapshot " "" "a new snapshot with no checksum keeps the old one"
+fresh; snap $OLD; sum $OLD; offbox $OLD; snap $NEW; : > "$work/m/qdrant/$C/$NEW.snapshot.sha256"; offbox $NEW; run
+left "$O$N" "" "a checksum still being written keeps the old one"
+fresh; snap $OLD; sum $OLD; offbox $OLD; snap $NEW; sum $NEW; run
+left "$O$N" "" "no off-box copy yet keeps the old one"
+echo "[qdrant-snapshot] FAIL $C off-box copy set=${NEW##*-} (10:20pm CST, -06:00) at x" >> "$work/m/snap.log"; run
+left "$O$N" "" "a failed off-box copy keeps the old one"
+offbox $NEW fleet-agents; run
+left "$O$N" "" "another collection's off-box copy proves nothing"
+offbox $NEW; run
+left "$N" "" "checksum and off-box copy: the old one goes, with its checksum"
+fresh; snap $OLD; sum $OLD; snap $NEW; sum $NEW; SNAPLOG="$work/gone.log" run
+left "$O$N" "" "an unreadable snapshot log keeps both"
+grep -q "kept all 2 $C snapshots" "$work/m/prune.log" || { echo "FAIL it does not log why it kept them"; fail=1; }
+fresh; for s in $OLD $NEW $NEXT; do snap $s; sum $s; done; offbox $OLD; offbox $NEW; run
+left "$N$NEXT.snapshot $NEXT.snapshot.sha256 " "" "an unproven newest keeps itself and the newest proven one only"
+fresh; snap $OLD; sum $OLD; snap $NEW; sum $NEW; offbox $NEW; FAKE_PCT=50 run
+left "$O$N" "" "nothing is deleted below the trigger"
+
+fresh; for s in a-1 a-2; do echo db > "$work/m/socratic/$s.db"; done; echo x > "$work/m/socratic/a-1.db.sha256"; : > "$work/m/socratic/a-2.db.sha256"; run
+left "a-1.db a-1.db.sha256 a-2.db a-2.db.sha256 " socratic "a database dump still being checksummed keeps the older one"
+echo x > "$work/m/socratic/a-2.db.sha256"; run
+left "a-2.db a-2.db.sha256 " socratic "a finished database dump replaces the older one"
+
+[ "$fail" -eq 0 ] && echo "all passed"
+exit "$fail"
