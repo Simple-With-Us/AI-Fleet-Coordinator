@@ -6,7 +6,7 @@ set -euo pipefail
 SCRIPT="${AUTOPRUNE_SCRIPT:-$(cd "$(dirname "$0")/.." && pwd)/scripts/hetzner/fleet-extra-autoprune.sh}"
 bash -n "$SCRIPT"
 # These steer run() below.  One set in the caller's shell could point the script at real files.
-unset VOLUME ROOTS BACKUPS SNAPLOGS ZRC FAKE_PCT FAKE_USED FAKE_HTTP FAKE_UNMOUNTED
+unset STAMPS VOLUME ROOTS BACKUPS SNAPLOGS ZRC FAKE_PCT FAKE_USED FAKE_HTTP FAKE_UNMOUNTED
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin"
@@ -37,7 +37,7 @@ sum() { echo "$HASH  /data/backups/qdrant/$C/${2:-$1}.snapshot" > "$work/m/qdran
 offbox() { echo "[qdrant-snapshot] OK ${2:-$C} off-box copy set=${1##*-} (10:20pm CST, -06:00) at 20261225T043422Z (10:34pm CST, -06:00)" >> "$work/m/logs/qdrant-${1##*-}.log"; }
 run() {
   env -u FLEET_SERVER_VOLUME PATH="$work/bin:$PATH" AUTOPRUNE_MOUNT="${VOLUME-$work/m}" AUTOPRUNE_ROOTS="${ROOTS:-$work/none}" CURL_SEEN="$work/curl" AUTOPRUNE_BACKUPS="${BACKUPS:-$work/m}" AUTOPRUNE_SNAPLOGS="${SNAPLOGS:-$work/m/logs}" \
-    AUTOPRUNE_STATE="$work/m/state" AUTOPRUNE_LOG="$work/m/prune.log" AUTOPRUNE_ZRC="${ZRC:-$work/none}" AUTOPRUNE_LOCK="$work/lock" bash "$SCRIPT"
+    AUTOPRUNE_STATE="$work/m/state" AUTOPRUNE_STAMPS="${STAMPS:-$work/m/stamps}" AUTOPRUNE_LOG="$work/m/prune.log" AUTOPRUNE_ZRC="${ZRC:-$work/none}" AUTOPRUNE_LOCK="$work/lock" bash "$SCRIPT"
 }
 left() {  # what is left in the collection folder, against what should be
   local got; got=$(cd "$work/m/${2:-qdrant/$C}" && ls -1 | tr '\n' ' ')
@@ -77,10 +77,22 @@ left "$N$NEXT.snapshot $NEXT.snapshot.sha256 " "" "an unproven newest keeps itse
 fresh; snap $OLD; sum $OLD; snap $NEW; sum $NEW; offbox $NEW; FAKE_PCT=50 run
 left "$O$N" "" "nothing is deleted below the trigger"
 
-fresh; for s in a-1 a-2; do echo db > "$work/m/socratic/$s.db"; done; echo x > "$work/m/socratic/a-1.db.sha256"; : > "$work/m/socratic/a-2.db.sha256"; run
-left "a-1.db a-1.db.sha256 a-2.db a-2.db.sha256 " socratic "a database dump still being checksummed keeps the older one"
-echo x > "$work/m/socratic/a-2.db.sha256"; run
-left "a-2.db a-2.db.sha256 " socratic "a finished database dump replaces the older one"
+D1=20261224T013001Z D2=20261225T013001Z D3=20261226T013001Z
+dump() { echo db > "$work/m/$1/$2.db"; if [ "${3-hash}" = hash ]; then echo x > "$work/m/$1/$2.db.sha256"; else : > "$work/m/$1/$2.db.sha256"; fi; }
+fresh; dump socratic a-$D1; dump socratic a-$D2 empty; run
+left "a-$D1.db a-$D1.db.sha256 a-$D2.db a-$D2.db.sha256 " socratic "a database dump still being checksummed keeps the older one"
+dump socratic a-$D2; run
+left "a-$D2.db a-$D2.db.sha256 " socratic "a finished database dump replaces the older one"
+fresh; mkdir -p "$work/m/usage-monitor"; dump usage-monitor um-$D1; dump usage-monitor um-$D3; dump usage-monitor um-vol-$D2; run
+left "um-$D3.db um-$D3.db.sha256 um-vol-$D2.db um-vol-$D2.db.sha256 " usage-monitor "two databases in one folder each keep their own newest"
+fresh; dump socratic a-$D1; dump socratic a-$D2; dump socratic a-by-eye; dump socratic a-by-hand; dump socratic z-keep; run
+left "a-$D2.db a-$D2.db.sha256 a-by-eye.db a-by-eye.db.sha256 a-by-hand.db a-by-hand.db.sha256 z-keep.db z-keep.db.sha256 " socratic "dumps named by hand are neither deleted nor taken for the newest"
+fresh; dump socratic a-$D1; echo z > "$work/m/socratic/a-$D1.db.zst"; dump socratic a-$D2; run
+left "a-$D1.db.sha256 a-$D1.db.zst a-$D2.db a-$D2.db.sha256 " socratic "a compressed copy keeps the hash it is checked against"
+fresh; dump socratic a-$D1; echo z > "$work/m/socratic/a-$D1.db.zst.partial"; dump socratic a-$D2; run
+left "a-$D1.db a-$D1.db.sha256 a-$D1.db.zst.partial a-$D2.db a-$D2.db.sha256 " socratic "a dump still being compressed stays"
+fresh; snap $OLD; sum $OLD; snap $NEW; sum $NEW; offbox $NEW; echo hand > "$work/m/qdrant/$C/$C-1234567890-2026-12-26.snapshot"; echo hand > "$work/m/qdrant/$C/20261201T000000Z.snapshot"; run
+left "20261201T000000Z.snapshot $C-1234567890-2026-12-26.snapshot $N" "" "a snapshot named by hand stays"
 
 # What it counts, and when it starts.
 fresh; mkdir -p "$work/m/repo/.git/objects/pack"; for f in tmp_old tmp_new; do echo 1234567 > "$work/m/repo/.git/objects/pack/$f"; done
@@ -106,13 +118,16 @@ if grep -q "alert not posted: HTTP 500" "$work/m/prune.log"; then echo "ok   a r
 fresh; run
 if grep -q "alert not posted: no credential file" "$work/m/prune.log"; then echo "ok   a missing credential file is logged"; else echo "FAIL a missing credential file is not logged"; fail=1; fi
 
+fresh; rm -f "$work/curl.args"; STAMPS="$work/zrc/no" ZRC="$work/zrc" run
+if [ -e "$work/curl.args" ] && grep -q "so it may repeat" "$work/m/prune.log"; then echo "ok   an alert still goes out when its time cannot be written down"; else echo "FAIL no alert when its time cannot be written down"; fail=1; fi
+
 # Where the volume is:  the host's own settings say, and with no answer nothing is deleted.
 fresh; snap $OLD; sum $OLD; snap $NEW; sum $NEW; offbox $NEW
 if VOLUME="" run; then echo "FAIL no volume should stop it"; fail=1; fi
 left "$O$N" "" "no volume named anywhere deletes nothing"
 grep -q "stopped: no volume" "$work/m/prune.log" || { echo "FAIL it does not log that it stopped"; fail=1; }
 grep -q '"stopped":"no volume"' "$work/m/state/status.json" || { echo "FAIL its status file does not say it stopped"; fail=1; }
-rm -rf "$work/m/state" "$work/curl.args"; VOLUME="" ZRC="$work/zrc" run || true
+rm -rf "$work/m/stamps" "$work/curl.args"; VOLUME="" ZRC="$work/zrc" run || true
 if grep -q "auto-prune has stopped" "$work/curl.args"; then echo "ok   a missing volume posts an alert"; else echo "FAIL a missing volume posts no alert"; fail=1; fi
 rm -f "$work/curl.args"; VOLUME="" ZRC="$work/zrc" run || true
 if [ -e "$work/curl.args" ]; then echo "FAIL the stopped alert repeats every run"; fail=1; else echo "ok   the stopped alert does not repeat every run"; fi

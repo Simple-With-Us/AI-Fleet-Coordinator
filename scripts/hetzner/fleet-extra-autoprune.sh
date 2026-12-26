@@ -3,12 +3,13 @@
 # or grows >=10 GB within 4 hours, investigate and prune without waiting for a reply.
 # Scope is deliberately mechanical and safe:
 #   1) stale git transfer garbage (tmp_* under any .git/objects on the volume, >60 min old)
-#   2) superseded local backups: keep only the newest COMPLETE dump per app in /data/backups
+#   2) superseded local backups: keep only the newest COMPLETE dump of each database in /data/backups
 #      (complete = its .sha256 is written, not empty, and no -journal sidecar); in-flight dumps are never touched.
 #   3) superseded Qdrant snapshots: keep the newest PROVEN one per collection dir and everything
 #      newer.  Proven = its .sha256 holds its hash and that run's own log records its off-box copy.
 #      Until 2026-12-25 this kept the newest file by name alone, and the job publishes that name
 #      before either step, so the previous good copy went about 9 minutes too early (HH-295).
+# In 2 and 3 only a name the backup jobs make counts, <what>-<UTC stamp>.  A file named any other way stays.
 # Anything else (lanes, scratch, working trees) is never deleted by this script.
 # Alerts post as the Operator bot (credential /root/.zuliprc-operator), stream alerts,
 # topic fleet-extra-autoprune.  Every action is logged to /var/log/fleet-extra-autoprune.log.
@@ -23,6 +24,10 @@ BACKUPS=${AUTOPRUNE_BACKUPS:-/data/backups}
 SNAPLOGS=${AUTOPRUNE_SNAPLOGS:-/var/log/fleet-backup}
 STATE=${AUTOPRUNE_STATE:-/root/.fleet-extra-autoprune}
 mkdir -p "$STATE"
+# When each alert last went out.  In memory, because a full root disk is just when an alert must still go out.
+STAMPS=${AUTOPRUNE_STAMPS:-/run/fleet-extra-autoprune}
+mkdir -p "$STAMPS" 2>/dev/null
+TAKEN='[0-9]{8}T[0-9]{6}Z'  # the UTC stamp the backup jobs put in every name
 LOG=${AUTOPRUNE_LOG:-/var/log/fleet-extra-autoprune.log}
 ZRC=${AUTOPRUNE_ZRC:-/root/.zuliprc-operator}
 NOW=$(date +%s)
@@ -41,8 +46,10 @@ zpost() {  # curl --data-urlencode fields
 }
 due() {  # stamp file, seconds.  True, and stamped now, when the last alert of that kind is older than that.
   local last
-  last=$(cat "$STATE/$1" 2>/dev/null || echo 0)
-  [ $((NOW-last)) -gt "$2" ] && date +%s > "$STATE/$1"
+  last=$(cat "$STAMPS/$1" 2>/dev/null)
+  [ $((NOW-${last:-0})) -gt "$2" ] || return 1
+  echo "$NOW" 2>/dev/null > "$STAMPS/$1" || log "could not note when the alert went out, so it may repeat"
+  return 0
 }
 # An unmounted volume leaves its empty folder on the root disk, and df would then measure the root disk.
 if ! mountpoint -q -- "$MOUNT" 2>/dev/null; then
@@ -97,29 +104,40 @@ prune_git_tmp() {  # 1) stale git transfer garbage anywhere on the volume, in on
   done < <(find "$MOUNT" -xdev -name node_modules -prune -o -path '*/.git/objects/*' -name 'tmp_*' -type f -mmin +60 -print0 2>/dev/null)
   if [ "$total" -gt 0 ]; then log "pruned stale git tmp files bytes=$total"; fi
 }
-prune_dumps() {  # 2) superseded local backups: keep newest COMPLETE dump per app
-  local dir f kept dumps
+prune_dumps() {  # 2) superseded local backups: keep the newest COMPLETE dump of each database
+  local dir f name db dumps
+  local -A kept
   for dir in "$BACKUPS"/socratic "$BACKUPS"/congress "$BACKUPS"/usage-monitor; do
     [ -d "$dir" ] || continue
     mapfile -t dumps < <(ls -1 "$dir"/*.db 2>/dev/null | sort -r)
-    kept=0
+    kept=()
     for f in "${dumps[@]}"; do
+      name=${f##*/}
+      # One folder can hold two databases (usage-monitor-<stamp> and usage-monitor-vol-<stamp>).
+      [[ $name =~ ^(.+)-$TAKEN\.db$ ]] || continue
+      db=${BASH_REMATCH[1]}
       # -s, not -f: sha256sum creates the file empty and fills it only when it has read the whole dump.
-      if [ -s "${f}.sha256" ] && [ ! -e "${f}-journal" ]; then
-        if [ "$kept" -eq 0 ]; then kept=1; continue; fi
-        if drop "$f"; then rm -f -- "${f}.sha256"; log "pruned superseded backup $f bytes=$SZ"; fi
+      if [ ! -s "$f.sha256" ] || [ -e "$f-journal" ]; then continue; fi
+      if [ -z "${kept[$db]:-}" ]; then kept[$db]=1; continue; fi
+      if [ -e "$f.zst.partial" ]; then continue; fi  # still being compressed
+      if drop "$f"; then
+        # A finished compressed copy is checked against this same hash.
+        [ -e "$f.zst" ] || rm -f -- "$f.sha256"
+        log "pruned superseded backup $f bytes=$SZ"
       fi
     done
   done
 }
 prune_snapshots() {  # 3) superseded Qdrant snapshots: keep the newest proven one per collection, and everything newer
-  local dir coll f proven snaps
+  local dir coll f rest proven snaps
   for dir in "$BACKUPS"/qdrant/*/; do
     [ -d "$dir" ] || continue
     coll=$(basename "$dir")
     mapfile -t snaps < <(ls -1 "$dir"*.snapshot 2>/dev/null | sort -r)
     proven=""
     for f in "${snaps[@]}"; do
+      rest=${f##*/}; rest=${rest#"$coll"-}
+      if [ "$rest" = "${f##*/}" ] || ! [[ $rest =~ ^$TAKEN\.snapshot$ ]]; then continue; fi
       if [ -z "$proven" ]; then
         if snapshot_proven "$coll" "$f"; then proven=$f; fi
         continue
