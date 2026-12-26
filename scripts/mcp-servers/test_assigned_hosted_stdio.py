@@ -1409,6 +1409,15 @@ class OutageTests(unittest.TestCase):
         self.assertNotIn("unavailable: ping", self.log.getvalue())
         self.assertIn("The request got no usable answer in 1 attempt", self.log.getvalue())
 
+    def test_a_method_carrying_the_bearer_is_never_shown(self):
+        def failing(request, timeout):
+            raise OSError("private provider prose")
+
+        reply = mod.Adapter(TOKEN, failing).call({"jsonrpc": "2.0", "id": 9, "method": TOKEN})
+        self.assertEqual(reply["error"]["code"], -32000)
+        self.assertIn("The request got no usable answer in 1 attempt", self.log.getvalue())
+        self.assert_no_bearer(json.dumps(reply), self.log.getvalue())
+
 
 class StandIn:
     """A hosted server on 127.0.0.1 that answers real HTTP:  each POST takes the next status from

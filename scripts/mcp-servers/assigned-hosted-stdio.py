@@ -599,6 +599,27 @@ SAFE_METHODS = frozenset(
         "resources/templates/list",
     }
 )
+#: The methods a log line or an unavailable answer may name.  A request's method is
+#: untrusted text:  a printable string of the bearer's own shape passes METHOD_RE, so
+#: reflecting any method that is not on this fixed list could write the assigned bearer
+#: into the host's log or the client's answer.  Anything else is shown as "The request".
+SHOWN_METHODS = SAFE_METHODS | frozenset(
+    {
+        "tools/call",
+        "prompts/get",
+        "resources/read",
+        "resources/subscribe",
+        "resources/unsubscribe",
+        "tasks/list",
+        "tasks/get",
+        "tasks/result",
+        "tasks/update",
+        "tasks/cancel",
+        "completion/complete",
+        "logging/setLevel",
+        "roots/list",
+    }
+)
 #: Sent to learn whether the hosted server answers again before a request that may act is sent.
 PROBE = {"jsonrpc": "2.0", "id": "assigned-hosted-stdio-ping", "method": "ping"}
 #: The hosted endpoint's own authentication refusals.  Another attempt would get the same answer.
@@ -983,10 +1004,11 @@ def bearer_refused(message):
 
 
 def shown_method(message):
-    """The request's method, or a plain word for one that is not a clean name.  It goes into a
-    message and a log line, so nothing else from the request does."""
+    """The request's method when it is a known method, or a plain word for any other.  It goes
+    into a message and a log line, so nothing else from the request does, and an unlisted
+    method is never reflected:  its text is untrusted and could be a credential."""
     method = message.get("method")
-    return method if isinstance(method, str) and METHOD_RE.fullmatch(method) else "The request"
+    return method if isinstance(method, str) and method in SHOWN_METHODS else "The request"
 
 
 def failure(message, code="outcome_unknown", why=None, attempts=None, sent=None):
