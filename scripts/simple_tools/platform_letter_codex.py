@@ -283,8 +283,10 @@ def thread_absent(env: Mapping[str, str], sid: str) -> bool:
     ephemeral run, or a thread deleted since it was lettered), while a store that could not be
     read may answer on the next try, and a thread whose rollout file is written but whose row is
     not yet may be indexed in a moment.  So this is True only when the store was read and has no
-    row and no rollout file of the thread is under the Codex home's `sessions` folder, and False
-    for every failure.  Read-only, and it never raises."""
+    row and no file whose name carries the thread's id is anywhere under the Codex home's
+    `sessions` or `archived_sessions` folder (at any depth, so a rollout filed anywhere there, or
+    named `<id>.jsonl`, proves the thread is there), and False for every failure.  Read-only,
+    and it never raises."""
     path = store_file(env)
     if not path or not _ROLLOUT_ID.fullmatch(sid or ""):
         return False
@@ -292,7 +294,7 @@ def thread_absent(env: Mapping[str, str], sid: str) -> bool:
         conn = sqlite3.connect(
             Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=STORE_WAIT
         )
-    except (sqlite3.Error, OSError, ValueError):
+    except (sqlite3.Error, OSError, ValueError, RuntimeError):  # RuntimeError:  a symlink loop
         return False
     try:
         row = conn.execute("SELECT 1 FROM threads WHERE id = ?", (sid,)).fetchone()
@@ -302,14 +304,14 @@ def thread_absent(env: Mapping[str, str], sid: str) -> bool:
         conn.close()
     if row is not None:
         return False
-    sessions = Path(codex_home(env)) / "sessions"
+    home = Path(codex_home(env))
     try:
-        if not sessions.is_dir():
-            return True
-        # Codex files each rollout under sessions/<year>/<month>/<day>/.
-        return next(sessions.glob("*/*/*/rollout-*-%s.jsonl" % sid), None) is None
-    except OSError:
+        for folder in (home / "sessions", home / "archived_sessions"):
+            if folder.is_dir() and next(folder.rglob("*%s*.jsonl" % sid), None) is not None:
+                return False
+    except (OSError, RuntimeError):
         return False
+    return True
 
 
 def own_originator(originator: str) -> bool:

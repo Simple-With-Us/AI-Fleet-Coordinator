@@ -276,7 +276,11 @@ class CodexDelivery:
             # AFC-1115:  a store that was read and has no such thread is an answer about the
             # chat, not an outage:  it can never be woken here, so the router moves an
             # unaddressed wake on at once (TARGET_INELIGIBLE) instead of retrying it for days.
-            if PLC.thread_absent(self.env, sid):
+            try:
+                absent = PLC.thread_absent(self.env, sid)
+            except Exception:  # noqa: BLE001 - plugin errors must keep a safe delivery outcome
+                absent = False
+            if absent:
                 return WR.Delivery("refused", route=self.route, code=THREAD_NOT_FOUND)
             return WR.Delivery("busy", route=self.route, code="store-unavailable")
         try:

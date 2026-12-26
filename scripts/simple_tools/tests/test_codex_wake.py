@@ -311,6 +311,12 @@ class CodexWakeTests(unittest.TestCase):
         ):
             result = self.adapter(self.target, self.wake)
         self.assertEqual((result.outcome, result.code), ("busy", "store-unavailable"))
+        # A probe that raises (a symlink loop on an older Python) keeps the safe answer.
+        with patch.object(PLC, "thread_row", return_value=None), patch.object(
+            PLC, "thread_absent", side_effect=RuntimeError("symlink loop")
+        ):
+            result = self.adapter(self.target, self.wake)
+        self.assertEqual((result.outcome, result.code), ("busy", "store-unavailable"))
 
     def test_hostname_lookup_failure_is_retryable_without_transport_calls(self):
         for exc in (OSError("private hostname detail"), RuntimeError("hostname plugin failed")):
@@ -1217,6 +1223,23 @@ class ThreadAbsentTests(unittest.TestCase):
         self.store()
         self.rollout(SID)
         self.assertFalse(PLC.thread_absent(self.env, SID))
+
+    def test_a_file_carrying_the_id_at_any_depth_or_archived_is_not_absent(self):
+        self.store()
+        for parts in (
+            ("sessions", "%s.jsonl" % SID),
+            ("sessions", "2026", "rollout-x-%s.jsonl" % SID),
+            ("sessions", "2026", "12", "25", "deeper", "rollout-x-%s.jsonl" % SID),
+            ("archived_sessions", "rollout-2026-12-25T14-59-07-%s.jsonl" % SID),
+        ):
+            with self.subTest(parts=parts):
+                folder = private_dir(os.path.join(self.home, *parts[:-1]))
+                path = os.path.join(folder, parts[-1])
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write("{}\n")
+                self.assertFalse(PLC.thread_absent(self.env, SID))
+                os.unlink(path)
+        self.assertTrue(PLC.thread_absent(self.env, SID))
 
     def test_no_store_or_an_unreadable_one_is_not_absent(self):
         self.assertFalse(PLC.thread_absent(self.env, SID))

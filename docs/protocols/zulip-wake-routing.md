@@ -484,11 +484,11 @@ message.
   (Reading And Taking Held Wakes, above).
 - Ineligible targets:  each platform module may declare `TARGET_INELIGIBLE`, the subset of its
   own `NEVER_RAN` that says the picked chat can never take a wake (Codex:  `not-interactive-chat`,
-  `archived`;  Muse Code:  `session-cwd-gone`, `subagent-session`;  Antigravity:
+  `archived`, `thread-not-found`;  Muse Code:  `session-cwd-gone`, `subagent-session`;  Antigravity:
   `conversation-data-missing`, `conversation-subagent`, `conversation-app-only`, `session-cwd-gone`;  MiniMax:  `session-not-a-chat`,
   `session-archived`, `session-cwd-gone`), alongside the router's own `session-subagent`.  A
   code a chat that has just started could also give (MiniMax `session-not-found`, Muse Code
-  `no-such-session`) is left out.  The service refuses a declaration outside the module's
+  `no-such-session`) is left out.  Codex's `thread-not-found` is declared because it is given only when this host keeps no trace of the thread at all, neither a store row nor a rollout file:  a chat that has just started has its rollout written, and is answered as before.  The service refuses a declaration outside the module's
   `NEVER_RAN` or one that names a host or route code, the router's shared `HOST_ROUTE_CODES` or
   the module's own `HOST_CODES` (its binary not found, its sign-in, its secret), and that seat is
   down as `bad-target-ineligible`;  it refuses an `OCCUPIED` that names an outage code, or a
