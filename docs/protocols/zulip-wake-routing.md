@@ -178,8 +178,9 @@ These never address a chat:  a silent mention in the body (`@_**Claude** AA`, th
   queue until someone assigns them"):  when no rule and no decider picks a chat, the wake is
   never delivered to a default inbox but waits, named `held-for-review`, in the router's own
   pending queue.  It spends none of the wake's attempts and its age is paused, so it waits
-  until a person routes it, a topic binding names its chat, or the router stops.  The wake's own
+  until a person routes it, a topic binding names its chat (inside 12 hours only), or the router stops.  The wake's own
   answer carries the code, and `GET /pending/<SEAT>` counts the held ones under `held`.
+- A held wake more than 12 hours past the router's acceptance is released by a person only (AFC-1140):  a take, a person's post that names a chat in its topic, or the wake's own tag when a person wrote it (the wake body's `owner`, the owner from a human Zulip app).  No topic binding, issue, title, decider or recency step gives it a chat, its own tag does nothing when an agent wrote it, an agent's post or any reply link assigns it nothing, and a sign-in hold stops being tried and becomes a plain hold.  A person who names a chat gets that chat or a hold, never an inferred one.  It stays held and listed until then.  Inside 12 hours nothing differs, an agent's tag included.
 - How a person assigns a held wake (AFC-988):  by posting in that topic and naming a chat.
   The addressed post is delivered to the chat it names as usual, and the assignment is
   remembered ON THE WAKE, in its own pending file, so the wake goes to that chat ahead of the
@@ -224,7 +225,7 @@ longer records such a try as delivered and confirmed.
   age is paused.  The chat's later wakes are held behind it the same way, so they cannot expire there, and a post in its topic does not
   restart it, so a new tag adds no prompt to the chat.  It is tried again an hour after the
   refusal, then after two, four and eight hours, at most twelve, and each try is the platform's
-  retry line.  Only that chat is held:  a live chat on the same host takes its wakes another
+  retry line.  The tries stop 12 hours after the router accepted the wake unless a person released it (AFC-1140):  it then waits as a plain hold.  Only that chat is held:  a live chat on the same host takes its wakes another
   way.  `simple-chat wake-router held` lists the host, and the server doctor names it in a
   `wakes:<SEAT>:sign-in:<host>` notice.  The count is on the wake, so a restart keeps it.
 - A resume that ends before it reaches the chat's record has no reply to read.  It keeps

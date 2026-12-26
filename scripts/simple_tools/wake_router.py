@@ -217,6 +217,12 @@ A wake the router never started is replayed and delivered, and its receipt says 
 stops new work and waits up to `shutdown_wait_seconds` for running deliveries, so a normal restart
 interrupts none of them.
 
+Held wakes and age (AFC-1140).  A held wake more than RELEASED_INFER_MAX_AGE_SECONDS past its
+acceptance is released by a person only:  a take, a person's post that names a chat, or the wake's
+own tag when a person wrote it (the body's `owner`).  No topic binding, issue, title, decider or
+recency step gives it a chat, no agent's post or reply link assigns it, and a sign-in hold stops
+being tried.  It stays held, listed, for as long as it takes.  Inside the window nothing differs.
+
 A pick can go stale while its wake waits, so the registry is asked again immediately before the
 delivery, ahead of the in-flight mark.  If the letter no longer names that session at the generation
 picked, nothing is delivered:  a wake addressed to a letter ends in a `dead` receipt with the code
@@ -724,8 +730,9 @@ HELD_CHAT_CLOSED = "chat-closed"
 HELD_REASONS = frozenset(
     {HELD_APP_ONLY, HELD_INELIGIBLE, HELD_SIGN_IN, HELD_NO_ROUTE, HELD_CHAT_CLOSED}
 )
-#: AFC-1139.  The oldest a wake may be, counted from its acceptance, and still be inferred a new
-#: chat after the chat it waited for closed.  It is the listener's wake window (`[daemon]`
+#: AFC-1139, AFC-1140.  The oldest a wake may be, counted from its acceptance, and still be
+#: inferred a new chat after the chat it waited for closed, or released from a hold without a
+#: person (`Router._held_past_window`).  It is the listener's wake window (`[daemon]`
 #: `stale_after_minutes`;  owner, Dec 24, 2026:  a message up to 12 hours old still wakes after an
 #: outage), and a test keeps the two equal.
 RELEASED_INFER_MAX_AGE_SECONDS = 12 * 3600
@@ -737,7 +744,8 @@ RELEASED_INFER_MAX_AGE_SECONDS = 12 * 3600
 #: SIGN_IN_PROBE_SECONDS after the first refusal, then twice as long after each one, up to
 #: SIGN_IN_PROBE_MAX_SECONDS:  a few tries a day while nobody signs in, each one the platform's retry
 #: line, since the chat already holds the prompt.  The count lives on the wake, so a restart keeps
-#: it.  Only the chat is held:  a live chat on the same host is reached another way and still takes
+#: it.  The tries stop at the wake window unless a person released the wake (AFC-1140).  Only the
+#: chat is held:  a live chat on the same host is reached another way and still takes
 #: its wakes.
 SIGN_IN_PROBE_SECONDS = 3600
 SIGN_IN_PROBE_MAX_SECONDS = 12 * 3600
@@ -3450,6 +3458,10 @@ class Router:
         do, but it writes nothing.  No topic is bound, no held wake is assigned, and nothing is
         reserved or delivered.
 
+        A held wake past the wake window that no person released (AFC-1140, `_lapsed`) takes no
+        step at all, its own address included:  it stays held.  One a person released takes only
+        the steps that name a chat.
+
         `assigned_session` asks what the pick would be if the wake were assigned to that chat
         (AFC-1071):  `take_held` asks it, dry, before it assigns anything, so a take is refused
         for exactly the chats the assigned step itself would pass over.
@@ -3477,6 +3489,11 @@ class Router:
             # bound it in the body or both versions' reads of the post agree.
             return Pick(reason=OWN_SEAT_LETTER_UNBOUND)
 
+        # AFC-1140.  `past`:  held, and older than the wake window.  `lapsed`:  past, and no
+        # person released it.  A take's dry question (`assigned_session`) is a person's.
+        past, lapsed, kept_reason = self._age_of(wake)
+        lapsed = lapsed and not assigned_session
+
         def reachable(target: Target) -> bool:
             # Use the same host snapshot as delivery.  A platform without a host resolver
             # decides for itself at delivery, as it does for held-wake takes.
@@ -3499,7 +3516,9 @@ class Router:
                     # A person named this chat in this topic, so the wakes this topic holds are
                     # assigned to it (AFC-988):  a held wake waits for someone to assign it,
                     # and the assignment is remembered on the wake itself.
-                    self._assign_held(_topic_key(wake.topic), target.session_id)
+                    # A reply link is the listener's reading, not a tag (AFC-1140).
+                    own_tag = picked != "reply" and self._from_person(wake)
+                    self._assign_held(_topic_key(wake.topic), target.session_id, own_tag=own_tag)
             return Pick(
                 target=target,
                 picked=picked,
@@ -3510,7 +3529,7 @@ class Router:
                 letter_other_seat=letter_other_seat,
             )
 
-        if wake.letter and not wake.required_session:
+        if wake.letter and not wake.required_session and not lapsed:
             answer = registry_read(
                 self.env,
                 "resolve",
@@ -3573,7 +3592,7 @@ class Router:
                 if letter_held:
                     return held(letter_held)
                 return Pick(reason="no-live-session", retry=True, letter_live=letter_live)
-        if wake.sender_letter:
+        if wake.sender_letter and not lapsed:
             # One chat's tag of another chat of its own seat (AFC-949), as the listener marked it,
             # wakes the chat it named and nobody else:  the letter step alone.  A pair no chat holds
             # (`@**Claude** CI is green`, a chat since closed) and a holder that cannot take the
@@ -3632,6 +3651,10 @@ class Router:
             and not _is_sender(t, wake)
             and not any(_same_target_binding(t, rejected) for rejected in rejected_targets)
         ]
+        stranded = self._stranded(wake, live)
+        if lapsed:
+            # AFC-1140:  only a person moves it.  It keeps the name of why it is held.
+            return held(HELD_CHAT_CLOSED if stranded else kept_reason, candidates)
         if wake.required_session:
             # An exact-origin wake names one chat by full session id.  Like an
             # addressed letter it is that chat or a hold:  falling through
@@ -3678,7 +3701,6 @@ class Router:
                 candidates=tuple(t.letter for t in fits),
             )
 
-        stranded = self._stranded(wake, live)
         if not candidates:
             why = self._why_none(live, excluded, rejected_targets, wake) or letter_held
             why = why or (HELD_CHAT_CLOSED if stranded else "")
@@ -3729,6 +3751,10 @@ class Router:
         # waits for a person instead.
         if stranded:
             return held(HELD_CHAT_CLOSED, candidates)
+        # AFC-1140:  the same for a held wake past the window that a person released.  Their
+        # choice is taken above;  a chat they did not name is never inferred for it.
+        if past:
+            return held(kept_reason, candidates)
 
         # AFC-1116.  Only infer chats the platform can actually reach.  Do this before
         # short-term skips, so an unreachable chat cannot crowd out a reachable one.
@@ -4039,7 +4065,8 @@ class Router:
         A wake the rules could not route waits, named `held-for-review`, until someone assigns
         it.  A topic that has a chat of its own answers for the wakes that wait in it:  they
         are that topic's work, so they go to the chat that serves it.  This brings those tries
-        forward, so nobody waits out the backoff for a topic that is already routed."""
+        forward, so nobody waits out the backoff for a topic that is already routed.  One past
+        the wake window is tried and held again (AFC-1140)."""
         now = self.clock()
         with self._cond:
             for entry in self._held_entries(key):
@@ -4051,8 +4078,15 @@ class Router:
                 self._save(entry)
             self._cond.notify_all()
 
-    def _assign_held(self, key: str, session_id: str, *, by_person: bool = True) -> None:
+    def _assign_held(
+        self, key: str, session_id: str, *, by_person: bool = True, own_tag: bool = True
+    ) -> None:
         """Assign the wakes this topic holds to the chat a person named in it.
+
+        `own_tag` is False when the post that names the chat is not a person's tag:  an agent's
+        post, or a reply link.  It still assigns a wake inside the wake window, but leaves one
+        past it alone (AFC-1140).  A person's tag or a take marks the wake `person_released`,
+        which is what lets it be routed once it is past the window (`_person_released`).
 
         A person who posts in a topic, naming a chat, is assigning that topic's work to it,
         and that is how a wake the rules could not route is assigned, by a person, in that
@@ -4070,10 +4104,15 @@ class Router:
         now = self.clock()
         with self._cond:
             for entry in self._held_entries(key):
+                if by_person and not own_tag and self._held_past_window(entry):
+                    continue  # AFC-1140:  only a person releases it
                 if str(entry.get("assigned_session") or "") == session_id:
                     # The same assignment again:  the wait is not restarted, so two posts
                     # naming one chat cannot keep a waiting wake waiting.
-                    if by_person and entry.pop("taken_by", None) is not None:
+                    changed = by_person and entry.pop("taken_by", None) is not None
+                    if by_person and own_tag and not entry.get("person_released"):
+                        entry["person_released"] = changed = True
+                    if changed:
                         self._save(entry)
                     continue
                 if entry.get("held_reason") == HELD_SIGN_IN:
@@ -4081,6 +4120,10 @@ class Router:
                     # topic is no reason to try that chat again (a new prompt), so only a chat that
                     # takes it (`take_held`) moves it, and then it is picked again.
                     if by_person or _session_of(entry) == session_id:
+                        if by_person and own_tag and _session_of(entry) == session_id:
+                            # The person named the chat it waits for:  its probes go on.
+                            entry["person_released"] = True
+                            self._save(entry)
                         continue
                     # Another chat takes it:  it no longer waits for that host, so the hold and
                     # its count go with the old pick.
@@ -4089,6 +4132,10 @@ class Router:
                         entry.pop(mark, None)
                 if by_person:
                     entry.pop("taken_by", None)
+                if own_tag or not by_person:
+                    entry["person_released"] = True
+                else:
+                    entry.pop("person_released", None)  # the assignment is an agent's now
                 entry["assigned_session"] = session_id
                 entry["next_at"] = now
                 entry["holds"] = 0
@@ -4139,6 +4186,51 @@ class Router:
             and type(accepted) in (int, float)
             and self.clock() - accepted > RELEASED_INFER_MAX_AGE_SECONDS
         )
+
+    def _held_past_window(self, entry: Mapping[str, Any]) -> bool:
+        """Whether this wake is held, or was held and has no chat yet, and is more than the wake
+        window past its acceptance (AFC-1140).  Nothing automatic releases such a wake.
+        `was_held` keeps the fact while an outage or a restart waits under another code."""
+        accepted = entry.get("accepted_at")
+        return (
+            (entry.get("waiting_code") == HELD_FOR_REVIEW or entry.get("was_held") is True)
+            and type(accepted) in (int, float)
+            and self.clock() - accepted > RELEASED_INFER_MAX_AGE_SECONDS
+        )
+
+    def _person_released(self, entry: Mapping[str, Any]) -> bool:
+        """Whether a person said where this wake goes (AFC-1140):  a take, a person's tag in its
+        topic (`person_released`, `taken_by`), or the wake's own tag when a person wrote it."""
+        if entry.get("person_released") is True or entry.get("taken_by"):
+            return True
+        wake = entry.get("wake") or {}
+        return (
+            entry.get("from_person") is True
+            and wake.get("linked_by") != "reply"
+            and bool(wake.get("letter") or wake.get("session_fragments"))
+        )
+
+    def _lapsed(self, entry: Mapping[str, Any]) -> bool:
+        return self._held_past_window(entry) and not self._person_released(entry)
+
+    def _age_of(self, wake: Wake) -> tuple[bool, bool, str]:
+        """(`_held_past_window`, `_lapsed`, the hold's name) for the wake being picked.  A
+        sign-in's name is not kept:  a wake with no chat no longer waits for one."""
+        with self._cond:
+            entry = self._entries.get(wake.wake_id)
+            if not isinstance(entry, Mapping):
+                return False, False, ""
+            reason = entry.get("held_reason")
+            return (
+                self._held_past_window(entry),
+                self._lapsed(entry),
+                reason if reason in HELD_REASONS and reason != HELD_SIGN_IN else "",
+            )
+
+    def _from_person(self, wake: Wake) -> bool:
+        with self._cond:
+            entry = self._entries.get(wake.wake_id)
+            return isinstance(entry, Mapping) and entry.get("from_person") is True
 
     def _taken_by(self, wake: Wake) -> str:
         """The chat that took this wake itself (`take_held`), or "".  It says how the wake came
@@ -4277,6 +4369,7 @@ class Router:
             for taken in mine:
                 if any(taken is e for e in newly):
                     taken["taken_by"] = session_id
+                taken["person_released"] = True
                 taken["next_at"] = now  # tried now, whatever backoff it was waiting out
                 taken["holds"] = 0
                 self._save(taken)
@@ -4534,9 +4627,12 @@ class Router:
     def _done(self, wake_id: str) -> Path:
         return self.state / "done" / (wake_id + ".json")
 
-    def accept(self, wake: Wake) -> tuple[int, dict[str, Any]]:
+    def accept(self, wake: Wake, *, from_person: bool = False) -> tuple[int, dict[str, Any]]:
         """Reserve one wake durably and answer.  A failure to write is a 503, so the listener
-        retries it;  a 202 is only ever sent for a wake that is on disk."""
+        retries it;  a 202 is only ever sent for a wake that is on disk.
+
+        `from_person` is the body's `owner`:  the owner wrote it from a human Zulip app.  It is
+        kept on the queued entry, never on the wake, so nothing on the wire changes."""
         with self._cond:
             record = _read_json(self._done(wake.wake_id))
             if isinstance(record, dict):
@@ -4557,6 +4653,7 @@ class Router:
                 "failures": 0,
                 "pick": None,
                 "rejected_targets": [],
+                **({"from_person": True} if from_person else {}),
             }
             try:
                 atomic_write(self._pending(wake.wake_id), entry)
@@ -4955,6 +5052,7 @@ class Router:
             entry["pick"] = asdict(pick)
             if pick.target is not None:
                 entry.pop("left_chat", None)  # it has a chat again
+                entry.pop("was_held", None)
             self._save(entry)
         pick = _pick_from(entry["pick"])
         if pick.target is None:
@@ -5007,6 +5105,14 @@ class Router:
                 )
                 return
             if entry.get("held_reason") == HELD_SIGN_IN:
+                if self._lapsed(entry):
+                    # AFC-1140:  past the wake window a probe would release it by itself, so it
+                    # waits for a person now, with no chat, and holds no later wake behind it.
+                    for mark in ("held_reason", "sign_in_host", "sign_in_refusals"):
+                        entry.pop(mark, None)
+                    entry["pick"] = None
+                    self._hold_for_review(entry)
+                    return
                 # Tried again (AFC-1115):  no longer waiting for the sign-in, whatever this answers.
                 entry.pop("held_reason", None)
                 entry.pop("sign_in_host", None)
@@ -5352,7 +5458,8 @@ class Router:
         attempt, its age is paused, its pick is kept, and the held listing and the doctor name
         the host.  It is tried again at the next probe step, or at once with a new pick when another
         chat takes it (`take_held`);  a person's post in its topic does not restart it, since the
-        chat cannot answer until its host is signed in."""
+        chat cannot answer until its host is signed in.  Past the wake window the probe does not
+        run unless a person released the wake (AFC-1140, `_lapsed`):  it becomes a plain hold."""
         refusals = entry.get("sign_in_refusals", 0)
         refusals = (refusals if type(refusals) is int and refusals >= 0 else 0) + 1
         entry["sign_in_refusals"] = refusals
@@ -5408,8 +5515,8 @@ class Router:
         An unmatched wake is not a failed delivery (owner, Dec 10, 2026:  "Keep unmatched wakes
         in a held queue until someone assigns them"):  it spends none of the wake's attempts and
         its age is paused, so it waits in the queue, named `held-for-review`, until a person
-        routes it, a topic binding names its chat, or the router stops.  It is never delivered to
-        a default inbox.
+        routes it, a topic binding names its chat (inside the wake window only, AFC-1140), or the
+        router stops.  It is never delivered to a default inbox.
 
         The delivery it records says "unreachable" because no chat could be reached for it:  no
         chat was ever picked.  The code is what names the wait, and the wake's own answer carries
@@ -5470,6 +5577,8 @@ class Router:
         ceiling = self._ceiling_wait(entry)
         since = entry.pop("availability_since", None)
         code = entry.pop("waiting_code", None)
+        if code == HELD_FOR_REVIEW:
+            entry["was_held"] = True  # AFC-1140, `_held_past_window`
         entry.pop("waiting_busy", None)
         if type(since) not in (int, float):
             return
@@ -5789,6 +5898,8 @@ class Router:
             return False
         if any(mark in other for mark in ("in_flight", "ride", "turn")):
             return False
+        if other.get("held_reason") == HELD_SIGN_IN and self._lapsed(other):
+            return False  # AFC-1140:  no turn carries it either
         pick = _pick_from(other["pick"])
         return (
             certain(pick)
@@ -7177,7 +7288,7 @@ def make_handler(target: Router | Seats) -> type[BaseHTTPRequestHandler]:
             if payload.get("test") is True:
                 self._answer(200, router.test_answer(wake))
                 return
-            status, answer = router.accept(wake)
+            status, answer = router.accept(wake, from_person=payload.get("owner") is True)
             self._answer(status, answer)
 
     return Handler
