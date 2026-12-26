@@ -3474,6 +3474,10 @@ class Daemon:
         runner.ledger.append(pending.row("dropped", now, reason=reason))
         self.log.write("wake-dropped", seat=runner.seat, wake_id=pending.wake_id, reason=reason)
         if reason == "stale":
+            if pending.unsent_since is not None:
+                # A re-armed wake whose next send came late (the listener was stopped or held up
+                # past the stale limit):  nothing received it, so this is not silent (AFC-1113).
+                self._notify_unsent(runner, pending, "too old to send")
             return
         self.notifier.notify(
             runner.seat,
@@ -5945,16 +5949,21 @@ class Daemon:
         elif unsent:
             # Nothing received it in all the time it was kept (AFC-1113):  say so whoever sent it,
             # since no later step looks at a failed wake again.
-            self.notifier.notify(
-                runner.seat,
-                "simple-chat %s" % runner.seat,
-                "wakes are not reaching the %s routine (%s); one was given up, and its message is "
-                "in the seat inbox" % (runner.seat, A.clean_banner(reason, 60)),
-                kind="wake-unsent",
-                key="wake-unsent:%s" % runner.seat,
-                once_per=3600,
-                trigger_ids=pending.trigger_ids,
-            )
+            self._notify_unsent(runner, pending, reason)
+
+    def _notify_unsent(self, runner: SeatRunner, pending: W.Pending, reason: str) -> None:
+        """The notice for a wake that nothing received and that is now given up (AFC-1113), at
+        most once per seat an hour."""
+        self.notifier.notify(
+            runner.seat,
+            "simple-chat %s" % runner.seat,
+            "wakes are not reaching the %s routine (%s); one was given up, and its message is "
+            "in the seat inbox" % (runner.seat, A.clean_banner(reason, 60)),
+            kind="wake-unsent",
+            key="wake-unsent:%s" % runner.seat,
+            once_per=3600,
+            trigger_ids=pending.trigger_ids,
+        )
 
     def _rearm_unsent(
         self, runner: SeatRunner, pending: W.Pending, reason: str, now: float
