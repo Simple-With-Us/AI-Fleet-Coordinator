@@ -709,6 +709,33 @@ class TakeAcrossHosts(_Held):
         self.drain(router)
         self.assertEqual(self.delivered, [(SID_B, "w-1")])
 
+    def test_followers_picked_before_a_model_refusal_honor_the_skip(self) -> None:
+        router = self.on("server")
+        self.registry.rows[1]["issues"] = [issue("AFC-9")]
+        self.results = [
+            WR.Delivery("busy", code="session-busy"),
+            WR.Delivery("refused", code=WR.NO_MODEL_SELECTED),
+        ]
+        router.accept(self.wake("w-first", topic=TOPIC, letter="AA"))
+        self.drain(router)
+        self.clock.now += 1
+        router.accept(self.wake("w-1", topic=TOPIC, issue_ids=("AFC-9",)))
+        self.drain(router)
+        self.assertEqual(self.saved()["pick"]["picked"], "topic-bound")
+        self.clock.now += 1
+        router.accept(self.wake("w-2", topic=TOPIC, letter="AA"))
+        self.drain(router)
+        self.clock.now = self.saved("w-first")["next_at"]
+        self.drain(router)
+        # The refused wake stays final.  Only the unsent inferred follower changes
+        # destinations.  The lettered follower still goes exactly where addressed.
+        self.assertEqual(self.done("w-first")["code"], WR.NO_MODEL_SELECTED)
+        self.assertEqual(self.done("w-1")["picked"], "linear-issue")
+        self.assertEqual(
+            self.delivered,
+            [(SID_A, "w-first"), (SID_A, "w-first"), (SID_B, "w-1"), (SID_A, "w-2")],
+        )
+
     def test_registry_outage_logs_the_stage_without_echoing_an_error(self) -> None:
         router = self.on("server")
         self.registry.down = True

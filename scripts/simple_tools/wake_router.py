@@ -4717,16 +4717,20 @@ class Router:
         # One host for this wake:  the exclusion and the delivery of it name the same one,
         # even when the setting changes between the pick and the delivery (One Host).
         host = str(entry.get("host") or "")
-        # A previous release may have saved an inferred pick before stopping.  A
-        # never-attempted wake can still use the current route rules.  Preserve
-        # explicit addresses and anything a last mile could already have received.
-        if host and entry["pick"] and not entry["attempts"] and not entry.get("parked"):
+        # A previous release may have saved an unreachable pick, or the head may
+        # have just proved its chat unusable while followers waited.  Apply the
+        # normal rules again only to unsent, inferred followers.  Preserve explicit
+        # addresses and anything a last mile could already have received.
+        if entry["pick"] and not entry["attempts"] and not entry.get("parked"):
             saved = _pick_from(entry["pick"])
             if (
                 saved.target is not None
-                and saved.picked
-                in {"topic-bound", "linear-issue", "topic-match", "consultant", "most-recent"}
-                and not has_route(saved.target.host, host, self.platform.cloud_hosts)
+                and not self._addressed(wake, saved)
+                and (
+                    (host and not has_route(saved.target.host, host, self.platform.cloud_hosts))
+                    or _binding_key(saved.target) in self._skipped_chats()
+                    or _binding_key(saved.target) in self._remembered_ineligible()
+                )
             ):
                 entry["pick"] = None
         if entry["pick"] is None:

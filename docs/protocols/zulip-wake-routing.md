@@ -523,7 +523,9 @@ message.
   never reached the chat, so moving it could run one wake twice.  It ends `dead` with the code, and
   a platform that declares the code in `TARGET_INELIGIBLE` does not change that.  A wake that names
   the chat (a letter, a reply, a session) or that was assigned to it still goes to it, and when it
-  is the only chat left the skip is ignored.
+  is the only chat left the skip is ignored.  A follower picked before the refusal runs the
+  same rules again if it was inferred and has never been attempted.  A parked wake, a
+  previous attempt or an explicit address prevents this change of destination.
 - Rolling back:  a router from before AFC-977 checks a rejected binding's code against
   `session-subagent` alone, so it leaves a pending wake whose exclusions carry `busy-ceiling`,
   `busy-ceiling-head` or a platform's ineligible code in `pending/`, unloaded (`pending-unreadable`
