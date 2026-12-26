@@ -15,7 +15,7 @@ import os
 import stat
 import time
 import unittest
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from unittest import mock
 
@@ -91,6 +91,32 @@ class _Held(_RouterBase):
 
 
 class Acceptance(_Held):
+    def test_a_picked_wake_queued_behind_a_busy_chat_is_no_longer_up_for_take(self) -> None:
+        router = self.taking()
+        self.results = [WR.Delivery("busy", code="session-busy")]
+        router.accept(self.wake("w-first", topic="One", letter="AA"))
+        self.drain(router)
+        self.clock.now += 1
+        self.hold(router)
+        self.assertTrue(router.take_held("w-1", SID_A)["taken"])
+        self.drain(router)
+        queued = self.saved()
+        self.assertEqual(queued["pick"]["target"]["session_id"], SID_A)
+        self.assertNotIn("waiting_code", queued)
+        # Older pending files retain the hold code even after picking the chat.
+        queued["waiting_code"] = WR.HELD_FOR_REVIEW
+        self.pending().write_text(json.dumps(queued), encoding="utf-8")
+        router = self.taking()
+        router.replay()
+        self.assertEqual(router.pending_health()["held"], 0)
+        self.assertNotIn("waiting_code", router.receipt("w-1"))
+        self.assertEqual(WR.read_held(self.state, self.clock.now), [])
+        self.assertEqual(router.held_wakes(), [])
+        self.assertEqual(router.take_held("w-1", SID_B)["code"], WR.TAKE_NOT_HELD)
+        self.clock.now = self.saved("w-first")["next_at"]
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_A, "w-first"), (SID_A, "w-first"), (SID_A, "w-1")])
+
     def test_a_held_wake_is_listed_with_its_age_taken_delivered_and_ends_terminal(self) -> None:
         router = self.taking()
         self.hold(router, message_id=4242, sender="CODEX", zulip_link=LINK)
@@ -604,6 +630,116 @@ class TakeAcrossHosts(_Held):
             router.platform, resolve_host=lambda: host, cloud_hosts=cloud_hosts
         )
         return router
+
+    def test_unreachable_binding_waits_then_an_issue_match_reclaims_the_topic(self) -> None:
+        router = self.on("server")
+        self.registry.rows[1]["verified_host"] = "aws"
+        # A binding written by the previous version, still live in the registry.
+        router._bind_topic(TOPIC, WR.Target(SID_B, letter="BB", host="aws", generation=1))
+        before = (self.state / WR.TOPIC_BINDINGS_FILE).read_bytes()
+        wake = self.wake(topic=TOPIC, issue_ids=("AFC-9",))
+        dry = router.pick(wake, host="server", dry=True)
+        self.assertEqual((dry.reason, dry.note), (WR.HELD_FOR_REVIEW, WR.HELD_NO_ROUTE))
+        self.assertEqual((self.state / WR.TOPIC_BINDINGS_FILE).read_bytes(), before)
+        router.accept(wake)
+        self.drain(router)
+        saved = self.saved()
+        self.assertEqual((saved["attempts"], saved["failures"]), (0, 0))
+        self.assertEqual(router.held_wakes()[0]["reason"], WR.HELD_NO_ROUTE)
+        self.assertEqual(self.delivered, [])
+        self.registry.rows[0]["issues"] = [issue("AFC-9")]
+        self.clock.now = saved["next_at"]
+        self.drain(router)
+        self.assertEqual(self.done()["picked"], "linear-issue")
+        # A fresh router can follow the replacement without an issue or a title match.
+        router = self.on("server")
+        router.accept(self.wake("w-2", topic=TOPIC))
+        self.drain(router)
+        self.assertEqual(self.done("w-2")["picked"], "topic-bound")
+        self.assertEqual(self.delivered, [(SID_A, "w-1"), (SID_A, "w-2")])
+
+    def test_no_route_cannot_claim_a_topic_or_assign_its_held_wakes(self) -> None:
+        self.registry.rows[1]["verified_host"] = "aws"
+        router = self.on("server")
+        self.hold(router)
+        exact = router.pick(self.wake("w-2", topic=TOPIC, letter="BB"), host="server")
+        self.assertEqual((exact.picked, exact.target.session_id), ("letter", SID_B))
+        self.assertFalse((self.state / WR.TOPIC_BINDINGS_FILE).exists())
+        self.assertFalse(router.held_wakes()[0]["assigned"])
+        self.assertEqual(router.take_held("w-1", SID_A), {"taken": True, "also": 0})
+
+    def test_restart_rechecks_an_unsent_inferred_pick_from_an_older_router(self) -> None:
+        router = self.on("server")
+        self.registry.rows[1]["verified_host"] = "aws"
+        wake = self.wake(topic="Two")
+        router.accept(wake)
+        # Simulate the old picker which had no host constraint.
+        old = router.pick(wake)
+        self.assertEqual(old.target.session_id, SID_B)
+        queued = dict(self.saved(), pick=asdict(old), host="server")
+        self.pending().write_text(json.dumps(queued), encoding="utf-8")
+        router = self.on("server")
+        router.replay()
+        self.drain(router)
+        self.assertEqual(self.delivered, [])
+        self.assertEqual(self.saved()["held_reason"], WR.HELD_NO_ROUTE)
+        self.assertIsNone(self.saved()["pick"])
+
+    def test_only_unroutable_candidates_wait_even_on_a_repick(self) -> None:
+        self.registry.rows = [row(SID_B, "BB", TOPIC, host="cloud")]
+        router = self.on("server")
+        wake = self.wake(topic=TOPIC)
+        answer = router.pick(wake, host="server", rejected_targets=[{"session_id": SID_A}])
+        self.assertEqual((answer.reason, answer.note), (WR.HELD_FOR_REVIEW, WR.HELD_NO_ROUTE))
+        self.assertFalse((self.state / WR.TOPIC_BINDINGS_FILE).exists())
+        router = self.on("server", self.CLOUD)
+        self.assertEqual(router.pick(wake, host="server").picked, "topic-match")
+
+    def test_an_existing_assignment_waits_for_its_host_without_switching_chats(self) -> None:
+        router = self.on("server")
+        self.hold(router)
+        router._assign_held(WR._topic_key(TOPIC), SID_B)
+        self.registry.rows[1]["verified_host"] = "aws"
+        self.registry.rows[0]["title"] = TOPIC
+        self.drain(router)
+        self.assertEqual(self.delivered, [])
+        self.assertEqual(self.saved()["held_reason"], WR.HELD_NO_ROUTE)
+        self.registry.rows[1]["verified_host"] = "server"
+        self.clock.now = self.saved()["next_at"]
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_B, "w-1")])
+
+    def test_registry_outage_logs_the_stage_without_echoing_an_error(self) -> None:
+        router = self.on("server")
+        self.registry.down = True
+        router.accept(self.wake(topic="One", letter="AA"))
+        self.drain(router)
+        self.assertIn("registry-unavailable:pick", self.stderr.getvalue())
+        self.registry.down = False
+        self.clock.now = self.saved()["next_at"]
+        with mock.patch.object(
+            router, "_stale", return_value=(WR.REGISTRY_UNAVAILABLE, "private", None)
+        ):
+            self.drain(router)
+        self.assertIn("registry-unavailable:recheck", self.stderr.getvalue())
+        self.clock.now = self.saved()["next_at"]
+        self.results = [WR.Delivery("busy", code=WR.REGISTRY_UNAVAILABLE, note="private")]
+        self.drain(router)
+        self.assertIn("registry-unavailable:delivery", self.stderr.getvalue())
+        self.assertNotIn("private", self.stderr.getvalue())
+        self.assertEqual(self.saved()["failures"], 0)
+
+    def test_no_route_does_not_win_an_issue_or_a_title_match(self) -> None:
+        router = self.on("server")
+        self.registry.rows = [
+            row(SID_A, "AA", "reader", host="mac", issues=[issue("AFC-9")]),
+            row(SID_B, "BB", TOPIC, host="aws", issues=[issue("AFC-9")]),
+        ]
+        for topic in (TOPIC, "AFC-9"):
+            with self.subTest(topic=topic):
+                pick = router.pick(self.wake(topic=topic), host="server", dry=True)
+                self.assertEqual(pick.target.session_id, SID_A)
+                self.assertEqual(pick.candidates, ())
 
     def refuses_far_chats(self, local: str) -> None:
         self.registry.rows = [
