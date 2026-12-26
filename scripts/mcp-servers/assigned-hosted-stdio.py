@@ -656,6 +656,10 @@ NOT_SENT_MESSAGE = (
     "The hosted fleet tools transport was unavailable (last failure: {why}), so this request was "
     "not sent and nothing ran. Retry it; a later call succeeds once the transport is back."
 )
+SENT_SAFE_MESSAGE = (
+    "The hosted server did not answer this request (last failure: {why}). The request was "
+    "sent, but it cannot act, so a repeat is expected to change nothing; retry it."
+)
 READ_ONLY_MESSAGE = (
     "The hosted server did not answer this call (last failure: {why}). The last hosted catalog "
     "marks this tool read-only, so a repeat is expected to change nothing; retry it."
@@ -687,18 +691,34 @@ class HostedDown(Exception):
     """The hosted server could not be reached or gave no usable answer.  `why` is one fixed phrase
     from failure_word(), never an error's own text."""
 
-    def __init__(self, why):
+    def __init__(self, why, retry_after=None):
         Exception.__init__(self, why)
         self.why = why
+        self.retry_after = retry_after
 
 
 class NotAnswered(Exception):
     """An answer another attempt would only repeat:  a 3xx or 4xx the endpoint chose for this
     request, or a response this adapter refuses to pass on."""
 
-    def __init__(self, why):
+    def __init__(self, why, retry_after=None):
         Exception.__init__(self, why)
         self.why = why
+        self.retry_after = retry_after
+
+
+def retry_after_seconds(headers):
+    """The endpoint's Retry-After delay in whole seconds, or None.  Only a plain non-negative
+    integer is carried, capped at a day; a date form or anything else is dropped, and no header
+    text reaches a message or a log."""
+    try:
+        value = headers.get("Retry-After") if headers is not None else None
+    except (AttributeError, TypeError):
+        return None
+    if isinstance(value, str) and value.strip().isdigit():
+        seconds = int(value.strip())
+        return seconds if seconds <= 86400 else None
+    return None
 
 
 def close_response(error):
@@ -748,13 +768,13 @@ def status_word(status):
     return f"http {status}" if type(status) is int else "status"
 
 
-def status_failure(status):
+def status_failure(status, retry_after=None):
     """The exception for an HTTP status that is not 200."""
     if type(status) is int and status in AUTH_REFUSAL_STATUSES:
         return Refused(status)
     if not status_is_transient(status):
-        return NotAnswered(status_word(status))
-    return HostedDown(status_word(status))
+        return NotAnswered(status_word(status), retry_after)
+    return HostedDown(status_word(status), retry_after)
 
 
 def is_safe(method):
@@ -1011,7 +1031,7 @@ def shown_method(message):
     return method if isinstance(method, str) and method in SHOWN_METHODS else "The request"
 
 
-def failure(message, code="outcome_unknown", why=None, attempts=None, sent=None):
+def failure(message, code="outcome_unknown", why=None, attempts=None, sent=None, retry_after=None):
     """The client's answer for a request the hosted server did not serve.
 
     A tool call gets a tool error and any other request a JSON-RPC error, both carrying `code`,
@@ -1029,7 +1049,13 @@ def failure(message, code="outcome_unknown", why=None, attempts=None, sent=None)
         body["message"] = REFUSED_MESSAGE.format(why=why)
     elif code == "transport_unavailable":
         body["retryable"] = True
-        body["message"] = (READ_ONLY_MESSAGE if sent else NOT_SENT_MESSAGE).format(why=why)
+        if sent and message.get("method") == "tools/call":
+            shown = READ_ONLY_MESSAGE
+        elif sent:
+            shown = SENT_SAFE_MESSAGE
+        else:
+            shown = NOT_SENT_MESSAGE
+        body["message"] = shown.format(why=why)
         body["attempts"] = attempts
         if sent is not None:
             body["sent"] = sent
@@ -1039,6 +1065,8 @@ def failure(message, code="outcome_unknown", why=None, attempts=None, sent=None)
         )
     if why:
         body["detail"] = why
+    if retry_after is not None:
+        body["retry_after_s"] = retry_after
     request_id = message["id"]
     if message.get("method") == "tools/call":
         return {
@@ -1070,13 +1098,18 @@ def failure(message, code="outcome_unknown", why=None, attempts=None, sent=None)
             "id": request_id,
             "error": {"code": -32000, "message": body["message"], "data": body},
         }
+    data = {}
+    if why:
+        data["detail"] = why
+    if retry_after is not None:
+        data["retry_after_s"] = retry_after
     return {
         "jsonrpc": "2.0",
         "id": request_id,
         "error": {
             "code": -32000,
             "message": LEGACY_UNAVAILABLE_MESSAGE,
-            **({"data": {"detail": why}} if why else {}),
+            **({"data": data} if data else {}),
         },
     }
 
@@ -1204,6 +1237,7 @@ class Adapter:
             self.cache is None
             or "id" not in message
             or self.session
+            or message.get("method") != "tools/list"
             or not first_page_of_tools(message)
         ):
             return None
@@ -1233,7 +1267,10 @@ class Adapter:
         version = self.request_version(message)
         if self.cache is None or not isinstance(name, str) or not version:
             return False
-        catalog = self.last_known_good(tools_key(version))
+        # Only a catalog inside the normal cache window can mark a tool read-only:  an older
+        # one may predate the tool becoming a write, and a sent write must never be made
+        # replayable on a stale hint.
+        catalog = self.cache.load(tools_key(version), max_age=CACHE_TTL_S)
         tools = catalog.get("tools") if isinstance(catalog, dict) else None
         if not isinstance(tools, list):
             return False
@@ -1282,7 +1319,7 @@ class Adapter:
             return failure(message, "outcome_unknown", refusal.why)
         return failure(message, "hosted_refused", refusal.why)
 
-    def unserved(self, message, attempts, why):
+    def unserved(self, message, attempts, why, retry_after=None):
         """No usable answer after every attempt.  The connection stays up:  the handshake and the
         catalog are answered from this host, and each other request gets an error that says whether
         it ran."""
@@ -1300,10 +1337,14 @@ class Adapter:
                 # The client is asking whether this stdio server is alive.  It is:  the hosted
                 # server is the part that is down, and every call says so.
                 return {"jsonrpc": "2.0", "id": message["id"], "result": {}}
-            return failure(message, "transport_unavailable", why, attempts)
+            return failure(
+                message, "transport_unavailable", why, attempts, sent=True, retry_after=retry_after
+            )
         if method == "tools/call" and self.declared_read_only(message):
-            return failure(message, "transport_unavailable", why, attempts, sent=True)
-        return failure(message, "outcome_unknown", why)
+            return failure(
+                message, "transport_unavailable", why, attempts, sent=True, retry_after=retry_after
+            )
+        return failure(message, "outcome_unknown", why, retry_after=retry_after)
 
     def hosted(self, message):
         """Everything that needs the hosted server:  a short bounded retry for a request that
@@ -1326,21 +1367,30 @@ class Adapter:
             self.recovered("ping")
         attempts = FIRST_USE_ATTEMPTS if safe and not self.down else 1
         timeout = FIRST_USE_TIMEOUT_S if safe else REQUEST_TIMEOUT_S
+        retry_after = None
+        made = attempts
         for attempt in range(1, attempts + 1):
             try:
                 result = self.send(message, timeout)
             except Refused as refusal:
                 return self.refused(message, refusal)
             except NotAnswered as final:
-                return failure(message, why=final.why)
+                return failure(message, why=final.why, retry_after=final.retry_after)
             except HostedDown as down:
                 why = down.why
+                retry_after = down.retry_after
+                if retry_after is not None:
+                    # The endpoint named its own delay (a 429's Retry-After):  re-POSTing
+                    # inside it only spends more of the exhausted budget, so this request
+                    # stops here and the delay is carried to the client instead.
+                    made = attempt
+                    break
                 if attempt < attempts:
                     time.sleep(FIRST_USE_BACKOFF_S[min(attempt - 1, len(FIRST_USE_BACKOFF_S) - 1)])
                 continue
             self.recovered(method)
             return result
-        return self.unserved(message, attempts, why)
+        return self.unserved(message, made, why, retry_after)
 
     def send(self, message, timeout):
         """One POST to the hosted server.  Returns the server's own reply that carries this
@@ -1381,7 +1431,7 @@ class Adapter:
                 if status == 202 and "id" not in message:
                     return None
                 if status != 200:
-                    raise status_failure(status)
+                    raise status_failure(status, retry_after_seconds(response.headers))
                 session = response.headers.get("Mcp-Session-Id")
                 if session:
                     if len(session) > 256 or not re.fullmatch(r"[!-~]+", session):
@@ -1443,10 +1493,13 @@ class Adapter:
             if error.code in AUTH_REFUSAL_STATUSES:
                 raise Refused(error)
             why = failure_word(error)
+            retry_after = retry_after_seconds(
+                getattr(error, "headers", None) or getattr(error, "hdrs", None)
+            )
             close_response(error)
             if not status_is_transient(error.code):
-                raise NotAnswered(why)
-            raise HostedDown(why)
+                raise NotAnswered(why, retry_after)
+            raise HostedDown(why, retry_after)
         except (OSError, ValueError, http.client.HTTPException) as error:
             # Never reflect provider prose, headers, credentials or redirect locations.
             # An accepted write can lose its response even on a non-JSON 4xx/5xx.
