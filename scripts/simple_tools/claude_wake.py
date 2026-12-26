@@ -761,7 +761,8 @@ def _via_resume(
     binary = shutil.which(str(config["claude_bin"]), path=child_env["PATH"])
     if not binary:
         return WR.Delivery("failed", "resume", code="claude-not-found")
-    argv = [binary, "--resume", session_id, "-p", text]
+    limit = int(config["resume_timeout_seconds"])
+    argv = [binary, "--resume", session_id, "-p", WR.with_turn_limit(text, limit)]
     offset = _size(transcript)
     try:
         lines = WR.ChildStderr(WR.CHILD_LINE_CAP, _child_says)
@@ -776,7 +777,7 @@ def _via_resume(
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=lines.write_fd,
-            timeout=int(config["resume_timeout_seconds"]),
+            timeout=limit,
             check=False,
         )
     except subprocess.TimeoutExpired:

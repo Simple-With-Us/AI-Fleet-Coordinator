@@ -648,7 +648,8 @@ class ResumeTruth(_Chat):
         self.exit_code = 0
         result = self.deliver(self.headless(reply()))
         self.assertEqual(result, WR.Delivery("completed", "resume", ack="confirmed"))
-        self.assertEqual(self.sent, [CW.wake_text(self.w), CW.retry_text(self.w)])
+        texts = (CW.wake_text(self.w), CW.retry_text(self.w))
+        self.assertEqual(self.sent, [WR.with_turn_limit(t, 900) for t in texts])
         self.assertEqual([run[0][-2] for run in self.runs], ["-p", "-p"])
         self.assertEqual(self.full_prompts(), 1)
 
@@ -659,7 +660,9 @@ class ResumeTruth(_Chat):
         self.no_holder()
         result = self.deliver(self.headless(reply()))
         self.assertEqual(result, WR.Delivery("completed", "resume", ack="confirmed"))
-        self.assertEqual(self.sent, [CW.wake_text(self.w), CW.retry_text(self.w)])
+        # The socket's turn has no limit to tell;  the resume's has.
+        said = WR.with_turn_limit(CW.retry_text(self.w), 900)
+        self.assertEqual(self.sent, [CW.wake_text(self.w), said])
         self.assertEqual(self.full_prompts(), 1)
 
     def test_a_chat_that_ran_the_prompt_is_not_resumed_again(self) -> None:

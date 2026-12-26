@@ -929,7 +929,8 @@ class TestAntigravityResumeHeadless(ResumeBase):
     def assert_headless(self, calls: list, text: str) -> None:
         self.assertEqual(len(calls), 1)
         argv, kwargs, is_pipe = calls[0]
-        self.assertEqual(argv, ["/bin/agy", "--conversation", SID_VALID, "-p", text])
+        said = WR.with_turn_limit(text, 900)
+        self.assertEqual(argv, ["/bin/agy", "--conversation", SID_VALID, "-p", said])
         self.assertEqual(kwargs.get("input"), b"")
         self.assertNotIn("stdin", kwargs)
         self.assertIs(kwargs.get("start_new_session"), True)

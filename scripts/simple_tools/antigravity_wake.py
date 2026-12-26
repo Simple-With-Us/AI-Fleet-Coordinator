@@ -1015,8 +1015,9 @@ def deliver_local(
             if not binary:
                 return WR.Delivery("failed", "resume", code="agy-not-found")
 
-            argv = [binary, "--conversation", session_id, "-p", wake_text(wake)]
             timeout_seconds = int(config.get("resume_timeout_seconds") or 900)
+            prompt = WR.with_turn_limit(wake_text(wake), timeout_seconds)
+            argv = [binary, "--conversation", session_id, "-p", prompt]
             # agy's stderr goes into a pipe read in memory, a line at a time.  Nothing has run
             # yet, so failing to make the pipe or its thread is safe to retry.
             try:

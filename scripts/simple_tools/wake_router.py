@@ -878,6 +878,14 @@ TURN_TEXT = (
     "seat's rules."
 )
 TURN_LINE = "- wake id {wake_id}:  message_id {message_id}.  {note}"
+# What a resumed chat is told about its turn's limit (AFC-1124):  one text for every platform,
+# added where a route starts a child that it stops at the limit, and nowhere else.  A detached
+# command needs its own session, because a route may signal the child's whole process group.
+TURN_LIMIT_TEXT = (
+    "\nWake router:\u00a0 this turn is stopped after {limit}, and work still in flight then is "
+    "lost.\u00a0 Run anything longer detached in its own session (setsid on Linux) with output to "
+    "a file, note where, and end the turn;\u00a0 nothing wakes you when it finishes."
+)
 
 # A review alert with no Zulip message (AFC-976, owner ruling Dec 10, 2026:  review alerts never
 # post to Zulip;  they reach the exact chat that opened the pull request the way mention wakes
@@ -2866,6 +2874,14 @@ def turn_text(prefix: str, head: Wake, riders: Sequence[Wake], turn_id: str) -> 
         for wake in members
     ]
     return prefix + TURN_TEXT.format(count=len(members), turn_id=turn_id) + "\n" + "\n".join(lines)
+
+
+def with_turn_limit(prompt: str, seconds: int) -> str:
+    """`prompt` followed by the limit of the turn it starts, given as the seconds the route really
+    runs that child:  whole minutes, rounded down, and seconds under one minute."""
+    count, unit = (seconds // 60, "minute") if seconds >= 60 else (seconds, "second")
+    limit = "%d %s%s" % (count, unit, "" if count == 1 else "s")
+    return prompt + TURN_LIMIT_TEXT.format(limit=limit)
 
 
 def turn_member(wake: Wake) -> dict[str, Any]:

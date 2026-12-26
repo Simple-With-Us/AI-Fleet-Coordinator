@@ -145,6 +145,14 @@ These never address a chat:  a silent mention in the body (`@_**Claude** AA`, th
   (`zcode_wake.FAILURE_SIGNATURES`).  Claude types the first reply after the wake's prompt
   (What A Turn Did, below).
 - Dedupe:  one receipt per wake id, under a lock;  a repeated id answers the record.
+- The turn limit is said (AFC-1124):  where a route starts a child that it stops at the limit
+  (`WAKE_ROUTER_RESUME_TIMEOUT_SECONDS`), the child's prompt ends with one shared line
+  (`wake_router.with_turn_limit`):  the minutes that child is really given, that work in flight is
+  then lost, and that longer work runs detached.  Those routes are the Claude Code headless resume,
+  the Z Code resume, MiniMax `mcode exec` (30 seconds under the limit), the OpenCode and
+  Antigravity CLI children and Muse `muse exec`.  A batched turn names its whole limit.  A route
+  that hands the prompt to a chat or a service it does not stop (a socket, an app or plugin inbox,
+  a cloud thread, Grok, Cursor) adds nothing.
 - Delivery reserve (decided for AFC-655, recorded by AFC-836):  the server router keeps the durable reserve and the in-flight mark, and a wake is delivered at most once after that mark.  The Mac last mile holds no cursor and no dedupe state of its own: it delivers what the router hands it and answers with the wake's own receipt, so a retry is answered from the server's record, never re-decided on the Mac.
 - One work chat per topic (AFC-988;  owner, Dec 10, 2026:  "Each topic gets exactly one
   dedicated work chat; follow-ups reuse the same chat"):  the router keeps the chat each topic
@@ -436,6 +444,7 @@ message.
   restart during one closes its members as above and never runs one twice.
 - Caps:  at most 8 wakes per turn, and a prompt of at most 3,500 characters (one fixed core
   text, pointer-only:  ids and the router's own notes, never a topic, a sender or the message).
+  The turn-limit line a killing route adds (AFC-1124) comes after that and is outside the cap.
   Over the ssh route the whole request stays 1 KiB under the Mac's 16 KiB stdin limit, or the
   head goes alone.  The woken chat reads each message with `zulip_get_message`, at the default
   length first, and with full: true to consume all of it when it needs the rest, so a turn
