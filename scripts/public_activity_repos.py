@@ -42,6 +42,9 @@ PUBLIC_REPOS = (
 # repo from PUBLIC_REPOS without recording the exclusion here fails the
 # registry check.
 NON_PUBLIC_REGISTRY_REPOS = {
+    "PiP-Portal": (
+        "new fleet app; repository registration does not opt it in to the public activity feeds"
+    ),
     "Fleet-OPS": (
         "private operations repo; the fleet keeps it private, so its activity "
         "is never published to the public feeds"

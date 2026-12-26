@@ -1666,6 +1666,9 @@ TEAM_EXTRA_REPOS = {
 #  in a note title ([ST, Claude]).
 AMBIGUOUS_TEAM_KEYS = {"ST", "CT", "UM", "DD", "PS", "AR", "CL", "CC", "FL", "C", "OPS"}
 
+# GitHub-only app acronyms must not turn into Linear issue keys.
+GITHUB_ONLY_ALIASES = {"PP": "PiP-Portal"}
+
 TOKEN_TO_REPO = {
     #  The repositories themselves.
     "ai-fleet-coordinator": "AI-Fleet-Coordinator",
@@ -1679,6 +1682,7 @@ TOKEN_TO_REPO = {
     "fleetlink": "FleetLink",
     "hoghunter": "HogHunter",
     "personal-site": "Personal-Site",
+    "pip-portal": "PiP-Portal",
     "socratic-trade": "Socratic-Trade",
     "usage-monitor": "Usage-Monitor",
     "congress-trading-shared": "congress-trading-shared",
@@ -2189,7 +2193,7 @@ def _process_unit(unit_html, is_row, title_repo):
                 if qual:
                     repo = TOKEN_TO_REPO.get(qual.lower())
                     if repo is None:
-                        repo = TEAM_TO_REPO.get(qual.upper())
+                        repo = GITHUB_ONLY_ALIASES.get(qual.upper()) or TEAM_TO_REPO.get(qual.upper())
                     if repo:
                         _counts["prs"] += 1
                         #  A pound sign names a pull request, so the link is the pull request and
@@ -2277,7 +2281,8 @@ UNIT_RE = re.compile(
 
 def linkify(s, title=""):
     m = re.match(r"\[\s*([A-Za-z0-9]{1,6})\b", title)
-    title_repo = TEAM_TO_REPO.get(m.group(1).upper()) if m else None
+    title_key = m.group(1).upper() if m else ""
+    title_repo = GITHUB_ONLY_ALIASES.get(title_key) or TEAM_TO_REPO.get(title_key)
     out = []
     last = 0
     for um in UNIT_RE.finditer(s):
