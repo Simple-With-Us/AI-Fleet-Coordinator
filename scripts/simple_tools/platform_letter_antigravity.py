@@ -64,7 +64,9 @@ import sys
 import tempfile
 import time
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
+from functools import cache
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -165,7 +167,7 @@ def process_row(pid: int) -> tuple[int, list[str]]:
     return int(words[0]), words[1:]
 
 
-def _windows_agy_arguments(pid: int, hops: int) -> list[str]:
+def _windows_agy_arguments(pid: int, hops: int, stderr: TextIO | None) -> list[str]:
     """Only ask about this hook's ancestors.  Return mode flags, never the prompt."""
     root = os.environ.get("SystemRoot", "")
     if not os.path.isabs(root) or pid <= 1 or hops < 1:
@@ -202,18 +204,32 @@ for ($i = 0; $i -lt %d -and $id -gt 1; ++$i) {
             timeout=PS_WAIT,
             env={"SystemRoot": root, "PATH": os.path.join(root, "System32")},
         )
+    except subprocess.TimeoutExpired:
+        failure = "timed out (124)"
+    except FileNotFoundError:
+        failure = "PowerShell executable missing (127)"
     except (OSError, subprocess.SubprocessError, UnicodeError):
-        return []
-    words = proc.stdout.split() if proc.returncode == 0 else []
-    return words if words[:1] == ["agy"] else []
+        failure = "could not run"
+    else:
+        if proc.returncode == 0:
+            words = proc.stdout.split()
+            return words if words[:1] == ["agy"] else []
+        failure = "failed (exit %d)" % proc.returncode
+    try:
+        (stderr if stderr is not None else sys.stderr).write(
+            "platform-letter: Antigravity Windows ancestor probe %s\n" % failure
+        )
+    except (OSError, ValueError):
+        pass
+    return []
 
 
-def agy_arguments(pid: int | None = None, hops: int = PROCESS_HOPS) -> list[str]:
+def agy_arguments(pid: int | None = None, hops: int = PROCESS_HOPS, *, stderr: TextIO | None = None) -> list[str]:
     """The arguments of the `agy` process that runs this hook, or [] when none is found within `hops` parents (the
     app and the IDE run hooks from a language server, not from `agy`)."""
     pid = os.getppid() if pid is None else pid
     if sys.platform == "win32":
-        return _windows_agy_arguments(pid, hops)
+        return _windows_agy_arguments(pid, hops, stderr)
     for _ in range(hops):
         if pid <= 1:
             return []
@@ -247,8 +263,15 @@ def one_shot(words: list[str]) -> bool:
 def antigravity_kind(payload: Mapping[str, Any], env: Mapping[str, str]) -> str:
     """ "headless" for a one-shot `agy -p` run (and the sub-agents inside it), "subagent" for a conversation another
     one started, else "chat".  Windows supports verified CLI sessions only."""
-    words = agy_arguments()
-    if (sys.platform == "win32" and not words) or one_shot(words):
+    return _kind(payload, env, _is_headless(agy_arguments()))
+
+
+def _is_headless(words: list[str]) -> bool:
+    return (sys.platform == "win32" and not words) or one_shot(words)
+
+
+def _kind(payload: Mapping[str, Any], env: Mapping[str, str], headless: bool) -> str:
+    if headless:
         return "headless"
     return "subagent" if antigravity_parent(payload, env) else "chat"
 
@@ -751,9 +774,17 @@ def hook_main(
     try:
         data = normalize(PL.read_hook_input(stdin))
         if data is not None:
+            @cache
+            def hook_is_headless() -> bool:
+                # The live process is shared by the scope check and any parent enrollment.
+                return _is_headless(agy_arguments(stderr=stderr))
+
+            def hook_kind(payload: Mapping[str, Any], context: Mapping[str, str]) -> str:
+                return _kind(payload, context, hook_is_headless())
+
             printed = io.StringIO()
             PL.hook(
-                SPEC,
+                replace(SPEC, kind=hook_kind),
                 env,
                 io.StringIO(json.dumps(data)),
                 printed,

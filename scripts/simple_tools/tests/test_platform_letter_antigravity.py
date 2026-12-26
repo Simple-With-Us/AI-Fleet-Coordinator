@@ -291,8 +291,14 @@ class KindTests(Base):
             self.assertIn("$id = 900", command[-1])
             self.assertIn("ProcessId=$id", command[-1])
             self.assertNotIn("HOME", run.call_args.kwargs["env"])
-            run.side_effect = subprocess.TimeoutExpired("powershell", 2)
-            self.assertEqual(REAL_AGY_ARGUMENTS(900), [])
+            for error, expected in (
+                (subprocess.TimeoutExpired("synthetic process arguments", 2), "timed out (124)"),
+                (FileNotFoundError("synthetic executable path"), "PowerShell executable missing (127)"),
+            ):
+                run.side_effect = error
+                err = io.StringIO()
+                self.assertEqual(REAL_AGY_ARGUMENTS(900, stderr=err), [])
+                self.assertEqual(err.getvalue(), "platform-letter: Antigravity Windows ancestor probe " + expected + "\n")
             self.agy = []
             self.assertEqual(PA.antigravity_kind(start_payload(), self.env()), "headless")
 
@@ -839,9 +845,13 @@ class HookTests(Base):
         self.assertEqual((record["label"], record["seat"]), (label, "AG"))
 
     def test_an_unregistered_parent_is_enrolled_before_its_sub_agent(self) -> None:
-        answer = self.hook(start_payload(CID, parentConversationId=PARENT, agentName="self"))
+        with mock.patch.object(PA, "agy_arguments", return_value=self.agy) as probe:
+            answer = self.hook(start_payload(CID, parentConversationId=PARENT, agentName="self"))
+            probe.assert_called_once()
+            self.assertEqual(self.ops(), ["register", "register"])
+            self.hook(pre_payload(CID, parentConversationId=PARENT, agentName="self"))
+            self.assertEqual(probe.call_count, 2)
         self.assertIn("injectSteps", answer)
-        self.assertEqual(self.ops(), ["register", "register"])
         parent_label = self.note(PARENT)["label"]
         child_label = self.note(CID)["label"]
         self.assertRegex(parent_label, PAIR)
@@ -1243,10 +1253,10 @@ class InstallTests(Base):
             self.assertEqual(doc[name], group)
         group = doc[PA.GROUP]
         self.assertIs(group["enabled"], True)
-        for event, posix_timeout in (("SessionStart", 20), ("PreInvocation", 15), ("Stop", 15)):
+        for event, timeout in (("SessionStart", 20), ("PreInvocation", 15), ("Stop", 15)):
             (handler,) = group[event]
             self.assertEqual(handler["type"], "command")
-            self.assertEqual(handler["timeout"], 25 if sys.platform == "win32" else posix_timeout)
+            self.assertEqual(handler["timeout"], timeout)
             self.assertEqual(PL.installed_command(handler, PA.PLATFORM), [self.command(), "hook", "--platform", "antigravity"])
 
     def test_install_is_idempotent_and_checkable(self) -> None:
@@ -1269,7 +1279,7 @@ class InstallTests(Base):
         doc[PA.GROUP]["SessionStart"][0]["timeout"] = 1
         self.seed(doc)
         self.assertEqual(self.install()[1]["changed"], ["SessionStart"])
-        self.assertEqual(self.load()[PA.GROUP]["SessionStart"][0]["timeout"], 25 if sys.platform == "win32" else 20)
+        self.assertEqual(self.load()[PA.GROUP]["SessionStart"][0]["timeout"], 20)
 
     def test_a_hook_of_the_owners_in_the_same_group_is_never_touched(self) -> None:
         self.seed()
