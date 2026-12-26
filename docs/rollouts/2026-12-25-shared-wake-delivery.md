@@ -4,6 +4,8 @@ Three follow-ups inherited a topic binding to a live chat on a host the platform
 
 ## Verification
 
+From `scripts`, `python3 -B -m unittest simple_tools.tests.test_wake_held simple_tools.tests.test_zcode_startup_refusals` ran 108 tests locally with zero failures.  The restart test reproduced an unreachable fallback after a missing letter before the fix.  [PR checks](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3341/checks) track CI separately.  Live verification requires fresh receipts after the controlled upgrade.
+
 From `scripts`, run `python3 -B -m unittest discover -s simple_tools/tests -t . -p 'test_*wake*.py' -q`.  The regressions in `test_wake_held.py` exercise an existing binding, restart, exact addresses, manual assignment, cloud routes, issue and title matches, and a wake queued behind a busy chat.
 
 ## Controlled Upgrade

@@ -4727,17 +4727,16 @@ class Router:
                 no_route = host and not has_route(
                     saved.target.host, host, self.platform.cloud_hosts
                 )
-                if saved.picked == "assigned" and no_route:
-                    # Preserve the assignment itself.  The live registry row will
-                    # either restore its route or hold it for reassignment.
+                if no_route and (
+                    saved.picked == "assigned" or saved.picked in REJECTED_TARGET_PICK_KINDS
+                ):
+                    # Check the actual pick.  An unmatched letter can fall through
+                    # to an inferred chat.  A manual assignment stays on the entry
+                    # and is checked against its own live registry row.
                     entry["pick"] = None
                 elif not self._addressed(wake, saved):
                     key = _binding_key(saved.target)
-                    if (
-                        no_route
-                        or key in self._skipped_chats()
-                        or key in self._remembered_ineligible()
-                    ):
+                    if key in self._skipped_chats() or key in self._remembered_ineligible():
                         entry["pick"] = None
         if entry["pick"] is None:
             host = self._host()

@@ -685,6 +685,22 @@ class TakeAcrossHosts(_Held):
         self.assertEqual(self.saved()["held_reason"], WR.HELD_NO_ROUTE)
         self.assertIsNone(self.saved()["pick"])
 
+    def test_restart_rechecks_an_inferred_fallback_after_an_unmatched_letter(self) -> None:
+        router = self.on("server")
+        self.registry.rows[1]["verified_host"] = "aws"
+        wake = self.wake(topic="Two", letter="ZZ")
+        router.accept(wake)
+        old = router.pick(wake)
+        self.assertEqual((old.picked, old.target.session_id), ("topic-match", SID_B))
+        queued = dict(self.saved(), pick=asdict(old), host="server")
+        self.pending().write_text(json.dumps(queued), encoding="utf-8")
+        router = self.on("server")
+        router.replay()
+        self.drain(router)
+        self.assertEqual(self.delivered, [])
+        self.assertEqual(self.saved()["held_reason"], WR.HELD_NO_ROUTE)
+        self.assertEqual(self.saved()["attempts"], 0)
+
     def test_only_unroutable_candidates_wait_even_on_a_repick(self) -> None:
         self.registry.rows = [row(SID_B, "BB", TOPIC, host="cloud")]
         router = self.on("server")
@@ -735,6 +751,8 @@ class TakeAcrossHosts(_Held):
 
     def test_followers_picked_before_a_model_refusal_honor_the_skip(self) -> None:
         router = self.on("server")
+        # Model the platform's proof that this startup refusal preceded admission.
+        router.never_ran |= {WR.NO_MODEL_SELECTED}
         self.registry.rows[1]["issues"] = [issue("AFC-9")]
         self.results = [
             WR.Delivery("busy", code="session-busy"),
@@ -753,7 +771,10 @@ class TakeAcrossHosts(_Held):
         self.drain(router)
         # The refused wake stays final.  Only the unsent inferred follower changes
         # destinations.  The lettered follower still goes exactly where addressed.
-        self.assertEqual(self.done("w-first")["code"], WR.NO_MODEL_SELECTED)
+        refusal = self.done("w-first")
+        self.assertEqual(refusal["code"], WR.NO_MODEL_SELECTED)
+        self.assertEqual(refusal["status"], "dead")
+        self.assertIs(refusal["delivered"], False)
         self.assertEqual(self.done("w-1")["picked"], "linear-issue")
         self.assertEqual(
             self.delivered,
