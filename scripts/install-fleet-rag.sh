@@ -16,6 +16,10 @@
 #        {command: "python3", args: ["<install root>/fleet-recall-mcp.py"]}
 #      in ~/.claude.json, ~/.cursor/mcp.json, ~/.gemini/config/mcp_config.json,
 #      ~/.codex/config.toml and ~/.grok/config.toml.  Never writes a token anywhere.
+#      Where a seat's assigned connection is installed ($HOME/.local/libexec/<seat>-simple-tools,
+#      see assigned_adapter below) that launcher serves the five recall tools with the seat's own
+#      bearer and the local server has no route to the corpus, so the entry this script wrote
+#      there is removed and none is added (AFC-1126).
 #      The harnesses with a different config format (OpenCode, Kimi Code, Copilot CLI, Muse Code, MiniMax, fx)
 #      go through `python3 -m fleet_lanes.install_mcp`, which this script calls with --home "$HOME"; it writes
 #      each tool's native shape, skips a tool that is not installed, and leaves a hand-registered entry alone.
@@ -395,6 +399,34 @@ print("added" if action == "add" else "removed")
 PY
 }
 
+# ---------------------------------------------------------------- step 3: where the assigned connection serves recall
+
+# assigned_adapter <SEAT>: true when this host holds the seat's assigned stdio launcher,
+# "$HOME_DIR/.local/libexec/<seat in lower case>-simple-tools", which
+# scripts/simple_tools/stdio_launcher/install.py writes.  There the launcher serves the five recall
+# tools on the hosted connection with the seat's own bearer.  The local fleet-recall server finds
+# the seat and its bearer file there and still has no route to the corpus:  its credentials come
+# only from an explicit binding in its own environment, never from a client registration.  So it is
+# not registered on such a host.  fleet_lanes.install_mcp applies the same rule to the configs it
+# owns (assigned_launcher) and keeps the reason.
+assigned_adapter() {
+  local lower
+  lower="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+  [[ -f "$HOME_DIR/.local/libexec/$lower-simple-tools" ]]
+}
+
+# recall_action <SEAT> <add|remove>: what this script does with one harness's fleet-recall entry.
+# `add` turns into `remove` where the seat's assigned connection is installed, so the entry this
+# script wrote for it goes (the same ownership rule as --uninstall) and nothing is added.  `remove`
+# is never turned back, and an entry this script did not write is left alone either way.
+recall_action() {
+  if [[ "$2" == add ]] && assigned_adapter "$1"; then
+    printf 'remove'
+  else
+    printf '%s' "$2"
+  fi
+}
+
 register_all() {
   local action="$1" r gemini_create=1
   # The installer creates ~/.gemini/config when run on its own.  The reconciler sets
@@ -402,14 +434,15 @@ register_all() {
   if [[ "${FLEET_RAG_SKIP_ABSENT_GEMINI:-}" == "1" && ! -d "$HOME_DIR/.gemini" ]]; then
     gemini_create=0
   fi
-  r="$(json_cfg "$CLAUDE_JSON" "$action" 0)";  say "$CLAUDE_JSON: $r";  note "$CLAUDE_JSON" "$r"
-  r="$(json_cfg "$CURSOR_JSON" "$action" 0)";  say "$CURSOR_JSON: $r";  note "$CURSOR_JSON" "$r"
-  r="$(json_cfg "$GEMINI_JSON" "$action" "$gemini_create")";  say "$GEMINI_JSON: $r";  note "$GEMINI_JSON" "$r"
-  r="$(toml_cfg "$CODEX_TOML" "$action" "")";  say "$CODEX_TOML: $r";  note "$CODEX_TOML" "$r"
+  # Each harness config belongs to one seat (the registry's seat for that harness).
+  r="$(json_cfg "$CLAUDE_JSON" "$(recall_action CLAUDE "$action")" 0)";  say "$CLAUDE_JSON: $r";  note "$CLAUDE_JSON" "$r"
+  r="$(json_cfg "$CURSOR_JSON" "$(recall_action CURSOR "$action")" 0)";  say "$CURSOR_JSON: $r";  note "$CURSOR_JSON" "$r"
+  r="$(json_cfg "$GEMINI_JSON" "$(recall_action AG "$action")" "$gemini_create")";  say "$GEMINI_JSON: $r";  note "$GEMINI_JSON" "$r"
+  r="$(toml_cfg "$CODEX_TOML" "$(recall_action CODEX "$action")" "")";  say "$CODEX_TOML: $r";  note "$CODEX_TOML" "$r"
   # Grok's existing [mcp_servers.X] blocks use command / args / enabled.
-  r="$(toml_cfg "$GROK_TOML" "$action" "enabled = true")"; say "$GROK_TOML: $r"; note "$GROK_TOML" "$r"
+  r="$(toml_cfg "$GROK_TOML" "$(recall_action GROK "$action")" "enabled = true")"; say "$GROK_TOML: $r"; note "$GROK_TOML" "$r"
   # Leave any legacy grok-acp config untouched unless present during cleanup.
-  r="$(toml_cfg "$ACP_TOML" "$action" "enabled = true")"; say "$ACP_TOML: $r"; note "$ACP_TOML" "$r"
+  r="$(toml_cfg "$ACP_TOML" "$(recall_action GROK "$action")" "enabled = true")"; say "$ACP_TOML: $r"; note "$ACP_TOML" "$r"
 }
 
 # The harnesses whose MCP config is not the flat mcpServers JSON or an [mcp_servers.X] TOML table above.

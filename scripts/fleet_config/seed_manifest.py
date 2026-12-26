@@ -648,7 +648,11 @@ def _mcp_rule(seat: str, platform: str, target: str, names: Sequence[str]) -> di
         },
         seat,
         "The comparison is a subset:  the harness may hold servers of its own, and "
-        "only a missing fleet server is drift.",
+        "only a missing fleet server is drift.  fleet-recall is the one a seat's assigned "
+        "connection serves:  where that connection is installed on the host "
+        "(~/.local/libexec/<seat>-simple-tools), the installer registers no local corpus "
+        "server there and a missing fleet-recall passes, because the server finds the seat "
+        "and its bearer and then has no route to the corpus (AFC-1126).",
     )
 
 
@@ -859,6 +863,13 @@ def _mcp_servers(platform: str) -> tuple[str, ...]:
     ``fleet-recall`` is registered everywhere.  ``simple-chat`` is registered only for
     the platforms with a fixed seat, and the installer's own note holds it back for
     OpenCode, whose seat is shared with a Conductor session that has no default.
+
+    ``fleet-recall`` stays in the expected set of every platform, also where a seat's
+    assigned connection serves it.  The check decides per host:  where that connection is
+    installed (``<seat>-simple-tools`` under ``~/.local/libexec``) the installer registers
+    no local corpus server, and ``mcp_servers_registered`` passes the rule without the name
+    (AFC-1126).  A manifest that dropped the name could not ask for the server on a host
+    that has no such connection, where it is the only registered recall route.
     """
     fixed_seat = ("muse-code", "minimax", "fx", "kimi", "zcode")
     if platform == "muse":
