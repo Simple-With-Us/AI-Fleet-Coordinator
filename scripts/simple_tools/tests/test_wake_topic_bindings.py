@@ -1,7 +1,7 @@
 """AFC-1132:  a chat that a wake names takes over a topic binding the router only guessed.
 
 A topic has one work chat (AFC-988).  The first pick that served it claimed it, a guess included,
-so on Dec 26, 2026 a Linear issue tie bound a topic to a chat that was not doing its work, and
+so a Linear issue tie could bind a topic to a chat that was not doing its work, and
 later wakes naming the right chat were delivered to it without moving the topic.  The registry is
 the router tests' fake, and no test reaches a live chat."""
 
@@ -22,7 +22,7 @@ from simple_tools.tests.test_wake_router import (
     row,
 )
 
-TOPIC = "UM-1714 Mac transcript pull has no lock"
+TOPIC = "FIXTURE-7 transcript pull has no lock"
 
 
 class GuessedBindings(Base):
@@ -32,8 +32,8 @@ class GuessedBindings(Base):
     def setUp(self) -> None:
         super().setUp()
         self.registry.rows = [
-            row(SID_A, "DD", "One", issues=[issue("UM-1714", OLDER)]),
-            row(SID_B, "ZZ", "Two", issues=[issue("UM-1714", NEWER)]),
+            row(SID_A, "DD", "One", issues=[issue("FIXTURE-7", OLDER)]),
+            row(SID_B, "ZZ", "Two", issues=[issue("FIXTURE-7", NEWER)]),
         ]
         self.sent = 0
 
