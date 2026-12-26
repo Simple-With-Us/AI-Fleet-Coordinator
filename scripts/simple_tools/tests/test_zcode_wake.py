@@ -918,7 +918,7 @@ class ReviewAlertTests(Base):
         self.assertEqual((delivery.outcome, delivery.note), ("sent", "zcode-exit-0"))
         argv = self.calls[0]
         self.assertEqual(argv[argv.index("--resume") + 1], SID)
-        self.assertEqual(argv[-1], "[ZC wake] " + WR.direct_text(wake))
+        self.assertEqual(argv[-1], WR.with_turn_limit("[ZC wake] " + WR.direct_text(wake), 900))
         self.assertIn("Fixture-Org/Fixture-Repo#7", argv[-1])
         self.assertNotIn("the producer wrote", argv[-1])
 
