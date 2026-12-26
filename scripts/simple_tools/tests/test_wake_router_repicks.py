@@ -465,5 +465,52 @@ class NoModelSelected(_RouterBase):
             self.ended(wake_id, None)
         self.assertEqual(self.delivered, [(SID_A, "w-1"), (SID_A, "w-2")])
 
+    def test_a_restart_keeps_the_skip_until_it_expires(self) -> None:
+        """AFC-1122:  the next router on the same state folder does not send the chat the next wake,
+        and the expiry is the one the first router wrote."""
+        self.send(self.router(deliver=self.refuses), "w-1", topic="parser")
+        stored = json.loads((self.state / WR.SKIPPED_TARGETS_FILE).read_text(encoding="utf-8"))
+        ends = self.clock.now + WR.SKIPPED_TARGET_SECONDS[WR.NO_MODEL_SELECTED]
+        self.assertEqual([(r["session_id"], r["until"]) for r in stored], [(SID_A, ends)])
+        self.clock.now = ends - 1
+        self.send(self.router(deliver=self.refuses), "w-2", topic="other parser things")
+        self.clock.now = ends
+        self.send(self.router(deliver=self.refuses), "w-3", topic="parser work")
+        self.assertEqual(self.delivered, [(SID_A, "w-1"), (SID_B, "w-2"), (SID_A, "w-3")])
+
+    def test_a_wake_the_chat_takes_ends_the_skip_for_the_next_router_too(self) -> None:
+        router = self.router(deliver=self.refuses)
+        self.send(router, "w-1", topic="parser")
+        self.results = [WR.Delivery("completed", "resume", ack="confirmed")]
+        self.send(router, "w-2", letter="AA")
+        after = self.router(deliver=self.refuses)
+        self.send(after, "w-3", topic="parser")
+        self.assertEqual(self.delivered[-1], (SID_A, "w-3"))
+
+    def test_a_skip_file_that_cannot_be_read_skips_nothing(self) -> None:
+        whole = {"host": "", "session_id": SID_A, "letter": "AA", "generation": 1}
+        for number, text in enumerate(
+            (
+                "not json",
+                '{"session_id": "x"}',
+                json.dumps(["x", {**whole}, {**whole, "until": "soon"}, {**whole, "until": 1}]),
+            )
+        ):
+            with self.subTest(text=text):
+                (self.state / WR.SKIPPED_TARGETS_FILE).write_text(text, encoding="utf-8")
+                router = self.router(deliver=self.refuses)
+                self.assertEqual(router._skipped_chats(), set())
+
+    def test_a_stored_skip_never_outlasts_the_longest_one(self) -> None:
+        key = ("", SID_A, "AA", 1)
+        row_ = {"host": key[0], "session_id": key[1], "letter": key[2], "generation": key[3]}
+        (self.state / WR.SKIPPED_TARGETS_FILE).write_text(
+            json.dumps([{**row_, "until": 10**12}]), encoding="utf-8"
+        )
+        router = self.router(deliver=self.refuses)
+        self.assertEqual(router._skipped_chats(), {key})
+        self.clock.now += max(WR.SKIPPED_TARGET_SECONDS.values())
+        self.assertEqual(router._skipped_chats(), set())
+
 
 del _RouterBase
