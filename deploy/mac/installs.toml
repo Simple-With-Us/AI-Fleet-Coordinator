@@ -99,6 +99,29 @@ backup = ["$HOME/.local/bin/simple-git", "$HOME/.local/share/simple-git/previous
 smoke = ["$HOME/.local/bin/simple-git", "--help"]
 stamp_file = "$HOME/.local/share/simple-git/.installed-commit"
 
+# The shared transport that every seat's launcher execs (scripts/simple_tools/stdio_launcher/launcher.py).
+# A copy of it never followed main: until AFC-1127 it was replaced by hand, so a merged fix reached
+# no seat until someone ran the installer. This is an exact file map, so on every tick mac-deploy
+# compares the installed bytes with the checkout and, when they differ or main moved the file, backs
+# the copy up, replaces it, loads it and stamps it; a copy that does not load is rolled back. The
+# smoke reads no bearer and names no seat: it loads the installed file as a module under a name
+# other than __main__, so the server does not start. It loads under the system interpreter, the
+# oldest one a launcher execs the transport with; CI tests the file only on a current Python, so a
+# file that would stop that launcher at its next session start is refused here instead. The
+# per-seat launchers beside it are not managed: replacing the hand-made ones changes a seat's tool
+# route, which is a separate decision.
+[[unit]]
+id = "assigned-hosted-stdio"
+description = "the assigned hosted stdio transport every seat's launcher execs (~/.local/libexec/assigned-hosted-stdio.py)"
+watch = ["scripts/mcp-servers/assigned-hosted-stdio.py"]
+files = [
+  { src = "scripts/mcp-servers/assigned-hosted-stdio.py", dst = "$HOME/.local/libexec/assigned-hosted-stdio.py", mode = "0o700" },
+]
+smoke = ["/usr/bin/python3", "-I", "-B", "-c",
+         "import runpy, sys; runpy.run_path(sys.argv[1], run_name='mac-deploy-smoke')",
+         "$HOME/.local/libexec/assigned-hosted-stdio.py"]
+stamp_file = "$HOME/.local/share/fleet-tools/.assigned-hosted-stdio.installed-commit"
+
 # Installer-owned route, enabled by the separately reviewed owner-approved cutover
 # that qualified every writer and pinned the independent before-record and admission
 # evidence (the two digests in scripts/ios-fleet/publish_freshness_revision.py).

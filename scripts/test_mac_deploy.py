@@ -5,19 +5,31 @@ Run:  python3 -m unittest scripts/test_mac_deploy.py   (from the repo root, Pyth
 
 from __future__ import annotations
 
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import json
+import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parent / "mac-deploy.py"
+REPO = SCRIPT.parents[1]
 _loader = importlib.machinery.SourceFileLoader("mac_deploy_under_test", str(SCRIPT))
 _spec = importlib.util.spec_from_loader(_loader.name, _loader)
 md = importlib.util.module_from_spec(_spec)
 _loader.exec_module(md)
+
+MANIFEST_PATH = Path("deploy/mac/installs.toml")
+# The unit that keeps the shared transport every seat's launcher execs equal to main (AFC-1127).
+TRANSPORT_UNIT = "assigned-hosted-stdio"
+TRANSPORT_SOURCE = Path("scripts/mcp-servers/assigned-hosted-stdio.py")
+SYSTEM_PYTHON = "/usr/bin/python3"
 
 MANIFEST = """
 [[unit]]
@@ -372,6 +384,199 @@ class RealManifest(unittest.TestCase):
                 self.assertTrue(src.is_file(), src)
             for w in unit["watch"]:
                 self.assertTrue((repo / w).exists(), w)
+
+
+def system_python_version() -> tuple[int, int]:
+    out = subprocess.run(
+        [SYSTEM_PYTHON, "-c", "import sys; print(*sys.version_info[:2])"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    ).stdout.split()
+    return int(out[0]), int(out[1])
+
+
+class AssignedTransportUnit(unittest.TestCase):
+    """The real manifest's unit for the shared transport every seat's launcher execs (AFC-1127).
+
+    The first group runs the unit the way the runtime sync does, against the real checkout and a
+    temporary HOME. The second group copies the real manifest into a throwaway repository, so the
+    transport itself can be made to fail.
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.home = Path(self._tmp.name) / "home"
+        self.installed = self.home / ".local/libexec/assigned-hosted-stdio.py"
+        self.stamp = self.home / ".local/share/fleet-tools/.assigned-hosted-stdio.installed-commit"
+        self.state_file = self.home / ".fleet-deploy/state.json"
+        self.unit = next(u for u in md.load_manifest(REPO) if u["id"] == TRANSPORT_UNIT)
+        if not os.access(SYSTEM_PYTHON, os.X_OK):
+            self.skipTest(f"no {SYSTEM_PYTHON} on this host")
+
+    def run_unit(self, repo: Path, *extra: str) -> int:
+        # The unit gets nothing from this process but HOME: no bearer and no seat reach it.
+        with mock.patch.dict(os.environ, {}, clear=True):
+            return md.main(
+                ["run", "--repo", str(repo), "--home", str(self.home), "--only", TRANSPORT_UNIT]
+                + list(extra)
+            )
+
+    def state(self) -> dict:
+        return json.loads(self.state_file.read_text())["units"][TRANSPORT_UNIT]
+
+    def use_head(self) -> None:
+        patcher = mock.patch.object(md, "git", return_value="a" * 40)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def fixture_repo(self, transport: str) -> Path:
+        """A throwaway repository holding the real manifest and a stand-in transport."""
+        repo = Path(self._tmp.name) / "repo"
+        (repo / "deploy/mac").mkdir(parents=True)
+        (repo / TRANSPORT_SOURCE).parent.mkdir(parents=True)
+        (repo / MANIFEST_PATH).write_text((REPO / MANIFEST_PATH).read_text())
+        (repo / TRANSPORT_SOURCE).write_text(transport)
+        sh(repo, "init", "-q")
+        self.commit_transport(repo, transport)
+        return repo
+
+    def commit_transport(self, repo: Path, transport: str) -> str:
+        (repo / TRANSPORT_SOURCE).write_text(transport)
+        sh(repo, "add", "-A")
+        sh(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "transport moved")
+        return sh(repo, "rev-parse", "HEAD")
+
+    def test_it_installs_the_transport_equal_to_the_checkout(self):
+        self.use_head()
+        self.assertEqual(self.run_unit(REPO), 0)
+        self.assertEqual(self.installed.read_bytes(), (REPO / TRANSPORT_SOURCE).read_bytes())
+        self.assertEqual(self.installed.stat().st_mode & 0o777, 0o700)
+        stamp = json.loads(self.stamp.read_text())
+        self.assertEqual((stamp["unit"], stamp["commit"]), (TRANSPORT_UNIT, "a" * 40))
+        self.assertTrue(self.state()["ok"])
+
+    def test_a_copy_edited_by_hand_is_repaired_on_the_next_tick(self):
+        self.use_head()
+        self.assertEqual(self.run_unit(REPO), 0)
+        self.installed.write_bytes(b"# edited by hand\n" + self.installed.read_bytes())
+        self.assertEqual(self.run_unit(REPO), 0)
+        self.assertEqual(self.installed.read_bytes(), (REPO / TRANSPORT_SOURCE).read_bytes())
+
+    def test_a_dry_run_writes_nothing_and_names_the_unit(self):
+        self.use_head()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(self.run_unit(REPO, "--dry-run"), 0)
+        self.assertIn(f"would install {TRANSPORT_UNIT} at aaaaaaaa", out.getvalue())
+        self.assertFalse(self.installed.exists())
+        self.assertFalse(self.stamp.exists())
+        self.assertFalse(self.state_file.exists())
+
+    def test_the_load_passes_with_no_bearer_and_no_seat_and_starts_no_server(self):
+        self.use_head()
+        self.assertEqual(self.run_unit(REPO), 0)
+        # The smoke gets an empty environment except HOME, and a stdin that stays open: a server
+        # would sit on it instead of exiting.
+        argv = [md.expand(a, self.home, REPO) for a in self.unit["smoke"]]
+        self.assertEqual(argv[0], SYSTEM_PYTHON)
+        child = subprocess.Popen(
+            argv,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env={"HOME": str(self.home)},
+        )
+        self.addCleanup(child.kill)
+        try:
+            self.assertEqual(child.wait(timeout=60), 0)
+            self.assertEqual(child.stdout.read(), b"")
+            self.assertEqual(child.stderr.read(), b"")
+        finally:
+            for stream in (child.stdin, child.stdout, child.stderr):
+                stream.close()
+        # Loading the copy writes nothing beside it.
+        self.assertEqual(
+            [p.name for p in self.installed.parent.iterdir()], ["assigned-hosted-stdio.py"]
+        )
+
+    def test_the_installer_dry_run_reports_no_difference_after_the_unit(self):
+        # The installer a seat runs by hand writes the same path from the same source, so once the
+        # unit has run there is nothing left for it to do to the transport.
+        self.use_head()
+        self.assertEqual(self.run_unit(REPO), 0)
+        scripts = str(REPO / "scripts")
+        sys.path.insert(0, scripts)
+        self.addCleanup(sys.path.remove, scripts)
+        from simple_tools.stdio_launcher import install
+
+        args = [
+            "--seat",
+            "TEST",
+            "--secrets-dir",
+            os.path.join(self._tmp.name, "secrets"),
+            "--python",
+            sys.executable,
+        ]
+        out = io.StringIO()
+        # Its default destination is ~/.local/libexec, read from HOME.
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}, clear=True):
+            self.assertEqual(install.main(args, out=out), 0)
+        unchanged = [
+            line.split()[1] for line in out.getvalue().splitlines() if line.startswith("unchanged")
+        ]
+        self.assertEqual(unchanged, [str(self.installed)])
+        self.assertNotIn("replace", out.getvalue())
+        self.assertEqual(
+            self.unit["files"][0]["src"], os.path.relpath(install.TRANSPORT_SOURCE, REPO)
+        )
+        self.assertEqual(
+            [p.name for p in self.installed.parent.iterdir()], ["assigned-hosted-stdio.py"]
+        )
+
+    def test_it_manages_only_the_shared_transport(self):
+        self.assertEqual(
+            set(self.unit), {"id", "description", "watch", "files", "smoke", "stamp_file"}
+        )
+        self.assertEqual(
+            md.file_pairs(self.unit, self.home, REPO),
+            [(REPO / TRANSPORT_SOURCE, self.installed, 0o700)],
+        )
+        self.assertEqual(
+            [p for p, _ in md.backup_targets(self.unit, self.home, REPO)], [self.installed]
+        )
+        # No command or path of the unit names a seat, a bearer or a secrets folder.
+        named = [*self.unit["watch"], *self.unit["smoke"], self.unit["stamp_file"]]
+        named += [value for entry in self.unit["files"] for value in entry.values()]
+        for word in ("seat", "bearer", "secret"):
+            self.assertEqual([value for value in named if word in value.lower()], [], word)
+
+    def test_a_transport_that_does_not_load_leaves_the_previous_copy_in_place(self):
+        repo = self.fixture_repo('MARK = "v1"\n')
+        self.assertEqual(self.run_unit(repo), 0)
+        before = self.installed.read_bytes()
+        head = self.commit_transport(repo, "import no_interpreter_has_this_module\n")
+        self.assertEqual(self.run_unit(repo), 1)
+        self.assertEqual(self.installed.read_bytes(), before)
+        state = self.state()
+        self.assertEqual((state["ok"], state["bad"]), (False, head))
+        # The same commit is left alone until main moves.
+        self.assertEqual(self.run_unit(repo), 0)
+        self.assertEqual(self.installed.read_bytes(), before)
+
+    def test_a_transport_too_new_for_the_system_interpreter_is_refused(self):
+        # A launcher on the Mac execs the transport under the system interpreter, and CI tests the
+        # file on a newer one, so this can merge; the smoke is what keeps it off the Mac.
+        if system_python_version() >= (3, 10):
+            self.skipTest("the system interpreter is 3.10 or newer")
+        repo = self.fixture_repo('MARK = "v1"\n')
+        self.assertEqual(self.run_unit(repo), 0)
+        head = self.commit_transport(repo, "match 1:\n    case 1:\n        MARK = 'v2'\n")
+        self.assertEqual(self.run_unit(repo), 1)
+        self.assertEqual(self.installed.read_bytes(), b'MARK = "v1"\n')
+        self.assertEqual(self.state()["bad"], head)
 
 
 if __name__ == "__main__":
