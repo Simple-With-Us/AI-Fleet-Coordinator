@@ -4631,6 +4631,11 @@ class Router:
         """Reserve one wake durably and answer.  A failure to write is a 503, so the listener
         retries it;  a 202 is only ever sent for a wake that is on disk.
 
+        A wake id is taken once (AFC-1138):  the listener sends one again after a dropped
+        connection, which may come after this router stored the wake, ran it or was killed.  A
+        repeat answers from the finished record or from the queued one, and a record that is on
+        disk and cannot be read is a 503, never a second wake.
+
         `from_person` is the body's `owner`:  the owner wrote it from a human Zulip app.  It is
         kept on the queued entry, never on the wake, so nothing on the wire changes."""
         with self._cond:
@@ -4644,6 +4649,14 @@ class Router:
                 if held["wake"].get("credential_scope", "") != wake.credential_scope:
                     return 403, {"error": "wake scope mismatch"}
                 return 202, self._accepted(held)
+            if self._done(wake.wake_id).exists() or self._pending(wake.wake_id).exists():
+                # A damaged file, or one a newer release wrote before a rollback:  that wake may
+                # already have run.
+                self._log("accept-record-unreadable", wake.wake_id)
+                return 503, {
+                    "error": "the wake's record could not be read",
+                    "wake_id": wake.wake_id,
+                }
             entry = {
                 "wake": stored_wake(wake),
                 "receipt_id": secrets.token_hex(8),
@@ -4659,6 +4672,12 @@ class Router:
                 atomic_write(self._pending(wake.wake_id), entry)
             except OSError as exc:
                 self._log("accept-write-failed-%s" % type(exc).__name__, wake.wake_id)
+                # The file may be in place (only the folder's fsync failed).  A 503 says the wake
+                # was not stored, so take it back out and the next send is taken.
+                try:
+                    self._pending(wake.wake_id).unlink(missing_ok=True)
+                except OSError:
+                    pass
                 return 503, {"error": "the wake could not be recorded", "wake_id": wake.wake_id}
             self._entries[wake.wake_id] = entry
             self._cond.notify_all()
