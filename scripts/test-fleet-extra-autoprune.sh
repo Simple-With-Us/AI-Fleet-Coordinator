@@ -123,6 +123,11 @@ printf '[api]\nemail=bot@example.invalid\nkey=not-a-real-key\nsite=https://chat.
 fresh; ZRC="$work/zrc" run
 if grep -q 'not-a-real-key' "$work/curl.stdin" && ! grep -q 'not-a-real-key' "$work/curl.args" && grep -qx 'https://chat.example.invalid/api/v1/messages' "$work/curl.args"; then echo "ok   the key is not in curl's arguments"; else echo "FAIL the key must reach curl on stdin only"; fail=1; fi
 if grep -q "alert not posted" "$work/m/prune.log"; then echo "FAIL a posted alert was logged as failed"; fail=1; fi
+# The alert says whether anything was deleted (HH-296).
+fresh; ZRC="$work/zrc" run
+if grep -q 'found nothing it is allowed to delete' "$work/curl.args"; then echo "ok   an empty run says it found nothing to delete"; else echo "FAIL an empty run must not claim a prune"; fail=1; fi
+fresh; snap $OLD; sum $OLD; snap $NEW; sum $NEW; offbox $NEW; ZRC="$work/zrc" run
+if grep -q 'It deleted 0 MB' "$work/curl.args"; then echo "ok   a run that deleted says so"; else echo "FAIL a run that deleted does not say so"; fail=1; fi
 fresh; ZRC="$work/zrc" FAKE_HTTP=500 run
 if grep -q "alert not posted: HTTP 500" "$work/m/prune.log"; then echo "ok   a refused alert is logged"; else echo "FAIL a refused alert is not logged"; fail=1; fi
 fresh; run
@@ -148,22 +153,6 @@ if VOLUME="" ROOTS="$work/roots.sh" run; then echo "FAIL a missing volume should
 left "$O$N" "" "a volume that is not there deletes nothing"
 echo "export FLEET_SERVER_VOLUME=$work/m" > "$work/roots.sh"; VOLUME="" ROOTS="$work/roots.sh" run
 left "$N" "" "the volume is read from the host's settings"
-
-# Rule 4:  older snapshots in Qdrant's own folder.
-S1=$C-111-2026-12-23-08-00-00 S2=$C-111-2026-12-24-08-00-00 S3=$C-111-2026-12-26-08-00-00
-q="$work/m/qdrant/snapshots/$C"
-server() { mkdir -p "$q"; for s in "$@"; do echo data > "$q/$s.snapshot"; echo x > "$q/$s.snapshot.checksum"; done; }
-kept() { local s; for s in "$@"; do printf '%s.snapshot %s.snapshot.checksum ' "$s" "$s"; done; }
-fresh; server $S1 $S2 $S3; AUTOPRUNE_QSNAPS="$work/m/qdrant/snapshots" run
-left "$(kept $S1 $S2 $S3)" "qdrant/snapshots/$C" "with no proven backup every server snapshot stays"
-snap $NEW; sum $NEW; offbox $NEW; AUTOPRUNE_QSNAPS="$work/m/qdrant/snapshots" run
-left "$(kept $S3)" "qdrant/snapshots/$C" "server snapshots older than a proven backup go, the newest stays"
-fresh; snap $NEW; sum $NEW; offbox $NEW; server $S1; AUTOPRUNE_QSNAPS="$work/m/qdrant/snapshots" run
-left "$(kept $S1)" "qdrant/snapshots/$C" "the only server snapshot stays"
-fresh; snap $OLD; sum $OLD; offbox $OLD; server $S2 $S3; AUTOPRUNE_QSNAPS="$work/m/qdrant/snapshots" run
-left "$(kept $S2 $S3)" "qdrant/snapshots/$C" "a server snapshot newer than the proven backup stays"
-fresh; snap $NEW; sum $NEW; offbox $NEW; server $S1 $S3 by-hand; rm "$q/$S1.snapshot.checksum"; AUTOPRUNE_QSNAPS="$work/m/qdrant/snapshots" run
-left "by-hand.snapshot by-hand.snapshot.checksum $S1.snapshot $(kept $S3)" "qdrant/snapshots/$C" "no checksum or a hand-made name stays"
 
 [ "$fail" -eq 0 ] && echo "all passed"
 exit "$fail"

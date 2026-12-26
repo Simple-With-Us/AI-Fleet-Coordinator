@@ -9,9 +9,6 @@
 #      newer.  Proven = its .sha256 holds its hash and that run's own log records its off-box copy.
 #      Until 2026-12-25 this kept the newest file by name alone, and the job publishes that name
 #      before either step, so the previous good copy went about 9 minutes too early (HH-295).
-#   4) older pre-prune snapshots that the nightly RAG job leaves in Qdrant's own snapshots folder
-#      (it keeps 3).  The newest of each collection stays.  An older one goes only when Qdrant has
-#      written its .checksum and a PROVEN backup of that collection (rule 3) was taken after it.
 # In 2 and 3 only a name the backup jobs make counts, <what>-<UTC stamp>, with a stamp that is a real time in
 # the past.  A file named any other way stays, and never counts as the newest.
 # Anything else (lanes, scratch, working trees) is never deleted by this script.
@@ -28,7 +25,6 @@ BACKUPS=${AUTOPRUNE_BACKUPS:-/data/backups}
 # Every folder/database that fleet-sqlite-backup.sh dumps.  A new one is kept in full until it is added here.
 DUMPS=${AUTOPRUNE_DUMPS:-socratic/socratic-app congress/congress-trade usage-monitor/usage-monitor usage-monitor/usage-monitor-vol}
 SNAPLOGS=${AUTOPRUNE_SNAPLOGS:-/var/log/fleet-backup}
-QSNAPS=${AUTOPRUNE_QSNAPS:-$MOUNT/qdrant/snapshots}
 STATE=${AUTOPRUNE_STATE:-/root/.fleet-extra-autoprune}
 mkdir -p "$STATE"
 # When each alert last went out.  In memory, because a full root disk is just when an alert must still go out.
@@ -159,42 +155,6 @@ prune_snapshots() {  # 3) superseded Qdrant snapshots: keep the newest proven on
     fi
   done
 }
-newest_proven_stamp() {  # collection.  Prints the UTC stamp of its newest proven backup, or nothing.
-  local f
-  while IFS= read -r f; do
-    made_by_job "${f##*/}" "$1" .snapshot || continue
-    snapshot_proven "$1" "$f" || continue
-    f=${f##*/}; f=${f#"$1"-}; printf '%s' "${f%.snapshot}"
-    return 0
-  done < <(ls -1 "$BACKUPS/qdrant/$1"/*.snapshot 2>/dev/null | sort -r)
-}
-prune_server_snapshots() {  # 4) older snapshots left in Qdrant's own folder, once a later backup is proven
-  local dir coll f name when proven newest snaps
-  for dir in "$QSNAPS"/*/; do
-    [ -d "$dir" ] || continue
-    coll=$(basename "$dir")
-    proven=$(newest_proven_stamp "$coll")
-    [ -n "$proven" ] || continue
-    mapfile -t snaps < <(ls -1 "$dir"*.snapshot 2>/dev/null)
-    # Order by the time in the name, not by the whole name, which starts with a number Qdrant chooses.
-    newest=""
-    local -a dated=()
-    for f in "${snaps[@]}"; do
-      name=${f##*/}
-      [[ $name =~ ^"$coll"-[0-9]+-([0-9]{4})-([0-9]{2})-([0-9]{2})-([0-9]{2})-([0-9]{2})-([0-9]{2})\.snapshot$ ]] || continue
-      when="${BASH_REMATCH[1]}${BASH_REMATCH[2]}${BASH_REMATCH[3]}T${BASH_REMATCH[4]}${BASH_REMATCH[5]}${BASH_REMATCH[6]}Z"
-      dated+=("$when $f")
-      [[ $when > $newest ]] && newest=$when
-    done
-    for f in "${dated[@]}"; do
-      when=${f%% *}; f=${f#* }
-      [[ $when < $newest && $when < $proven ]] || continue
-      # No checksum means Qdrant may still be writing it.
-      [ -s "$f.checksum" ] || continue
-      if drop "$f"; then rm -f -- "$f.checksum"; log "pruned older server-side qdrant snapshot $f bytes=$SZ proven_backup=$proven"; fi
-    done
-  done
-}
 prune_git_tmp
 # The trigger measures the volume, so it may only delete backups that are on it.
 if [ "$(stat -Lc %d -- "$BACKUPS" 2>/dev/null)" = "$(stat -Lc %d -- "$MOUNT")" ]; then
@@ -203,8 +163,6 @@ if [ "$(stat -Lc %d -- "$BACKUPS" 2>/dev/null)" = "$(stat -Lc %d -- "$MOUNT")" ]
 else
   log "left the backups alone: $BACKUPS is missing or on another disk"
 fi
-# Rule 4 deletes only from the volume.  The backup it relies on as proof may be anywhere.
-prune_server_snapshots
 sync
 USED_AFTER=$(df -B1 --output=used "$MOUNT" | tail -1 | tr -dc '0-9'); USED_AFTER=${USED_AFTER:-$USED_BYTES}
 PCT_AFTER=$(df --output=pcent "$MOUNT" | tail -1 | tr -dc '0-9'); PCT_AFTER=${PCT_AFTER:-$PCT}
