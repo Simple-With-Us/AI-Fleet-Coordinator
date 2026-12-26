@@ -18,12 +18,13 @@ fail=0
 C=socratic-trade
 OLD=$C-20261224T042001Z NEW=$C-20261225T042001Z NEXT=$C-20261226T042001Z
 
-fresh() { rm -rf "$work/m"; mkdir -p "$work/m/qdrant/$C" "$work/m/qdrant/fleet-agents" "$work/m/socratic"; : > "$work/m/snap.log"; }
+fresh() { rm -rf "$work/m"; mkdir -p "$work/m/qdrant/$C" "$work/m/qdrant/fleet-agents" "$work/m/socratic" "$work/m/logs"; }
 snap() { echo data > "$work/m/qdrant/$C/$1.snapshot"; }
-sum() { echo "abc  $1" > "$work/m/qdrant/$C/$1.snapshot.sha256"; }
-offbox() { echo "[qdrant-snapshot] OK ${2:-$C} off-box copy set=${1##*-} (10:20pm CST, -06:00) at 20261225T043422Z (10:34pm CST, -06:00)" >> "$work/m/snap.log"; }
+HASH=$(printf '%064d' 7)
+sum() { echo "$HASH  /data/backups/qdrant/$C/${2:-$1}.snapshot" > "$work/m/qdrant/$C/$1.snapshot.sha256"; }
+offbox() { echo "[qdrant-snapshot] OK ${2:-$C} off-box copy set=${1##*-} (10:20pm CST, -06:00) at 20261225T043422Z (10:34pm CST, -06:00)" >> "$work/m/logs/qdrant-${1##*-}.log"; }
 run() {
-  PATH="$work/bin:$PATH" AUTOPRUNE_MOUNT="$work/m" AUTOPRUNE_BACKUPS="$work/m" AUTOPRUNE_SNAPLOG="${SNAPLOG:-$work/m/snap.log}" \
+  PATH="$work/bin:$PATH" AUTOPRUNE_MOUNT="$work/m" AUTOPRUNE_BACKUPS="$work/m" AUTOPRUNE_SNAPLOGS="${SNAPLOGS:-$work/m/logs}" \
     AUTOPRUNE_STATE="$work/m/state" AUTOPRUNE_LOG="$work/m/prune.log" AUTOPRUNE_ZRC="$work/none" AUTOPRUNE_LOCK="$work/lock" bash "$SCRIPT"
 }
 left() {  # what is left in the collection folder, against what should be
@@ -36,15 +37,19 @@ fresh; snap $OLD; sum $OLD; offbox $OLD; snap $NEW; run
 left "$O$NEW.snapshot " "" "a new snapshot with no checksum keeps the old one"
 fresh; snap $OLD; sum $OLD; offbox $OLD; snap $NEW; : > "$work/m/qdrant/$C/$NEW.snapshot.sha256"; offbox $NEW; run
 left "$O$N" "" "a checksum still being written keeps the old one"
+fresh; snap $OLD; sum $OLD; offbox $OLD; snap $NEW; offbox $NEW; echo "sha256sum: read error" > "$work/m/qdrant/$C/$NEW.snapshot.sha256"; run
+left "$O$N" "" "a checksum file with no hash in it keeps the old one"
+sum $NEW $OLD; run
+left "$O$N" "" "another file's hash proves nothing"
 fresh; snap $OLD; sum $OLD; offbox $OLD; snap $NEW; sum $NEW; run
 left "$O$N" "" "no off-box copy yet keeps the old one"
-echo "[qdrant-snapshot] FAIL $C off-box copy set=${NEW##*-} (10:20pm CST, -06:00) at x" >> "$work/m/snap.log"; run
+echo "[qdrant-snapshot] FAIL $C off-box copy set=${NEW##*-} (10:20pm CST, -06:00) at x" >> "$work/m/logs/qdrant-${NEW##*-}.log"; run
 left "$O$N" "" "a failed off-box copy keeps the old one"
 offbox $NEW fleet-agents; run
 left "$O$N" "" "another collection's off-box copy proves nothing"
 offbox $NEW; run
 left "$N" "" "checksum and off-box copy: the old one goes, with its checksum"
-fresh; snap $OLD; sum $OLD; snap $NEW; sum $NEW; SNAPLOG="$work/gone.log" run
+fresh; snap $OLD; sum $OLD; snap $NEW; sum $NEW; SNAPLOGS="$work/gone" run
 left "$O$N" "" "an unreadable snapshot log keeps both"
 grep -q "kept all 2 $C snapshots" "$work/m/prune.log" || { echo "FAIL it does not log why it kept them"; fail=1; }
 fresh; for s in $OLD $NEW $NEXT; do snap $s; sum $s; done; offbox $OLD; offbox $NEW; run

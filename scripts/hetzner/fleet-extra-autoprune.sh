@@ -6,7 +6,7 @@
 #   2) superseded local backups: keep only the newest COMPLETE dump per app in /data/backups
 #      (complete = .sha256 present, no -journal sidecar); in-flight dumps are never touched.
 #   3) superseded Qdrant snapshots: keep the newest PROVEN one per collection dir and everything
-#      newer.  Proven = its .sha256 is written and the snapshot job's log records its off-box copy.
+#      newer.  Proven = its .sha256 holds its hash and that run's own log records its off-box copy.
 #      Until 2026-12-25 this kept the newest file by name alone, and the job publishes that name
 #      before either step, so the previous good copy went about 9 minutes too early (HH-295).
 # Anything else (lanes, scratch, working trees) is never deleted by this script.
@@ -17,7 +17,7 @@
 set -u
 MOUNT=${AUTOPRUNE_MOUNT:-/mnt/fleet-extra}
 BACKUPS=${AUTOPRUNE_BACKUPS:-/data/backups}
-SNAPLOG=${AUTOPRUNE_SNAPLOG:-/var/log/fleet-backup/cron-qdrant.log}
+SNAPLOGS=${AUTOPRUNE_SNAPLOGS:-/var/log/fleet-backup}
 STATE=${AUTOPRUNE_STATE:-/root/.fleet-extra-autoprune}
 mkdir -p "$STATE"
 LOG=${AUTOPRUNE_LOG:-/var/log/fleet-extra-autoprune.log}
@@ -67,11 +67,14 @@ for dir in "$BACKUPS"/socratic "$BACKUPS"/congress "$BACKUPS"/usage-monitor; do
 done
 # 3) superseded Qdrant snapshots: keep the newest proven one per collection, and everything newer
 snapshot_proven() {  # collection, snapshot path.  Anything missing or unreadable means not proven.
-  local stamp
-  stamp=$(basename "$2" .snapshot)
-  stamp=${stamp#"$1"-}
-  [ -n "$stamp" ] && [ -s "$2.sha256" ] || return 1
-  grep -qF -- "OK $1 off-box copy set=$stamp " "$SNAPLOG" 2>/dev/null
+  local base stamp
+  base=$(basename "$2")
+  stamp=${base#"$1"-}
+  [ "$stamp" != "$base" ] || return 1
+  stamp=${stamp%.snapshot}
+  grep -E '^[0-9a-f]{64} ' "$2.sha256" 2>/dev/null | grep -qF -- "/$base" || return 1
+  # The job writes this log itself on every run, by cron or by hand.
+  grep -qF -- "[qdrant-snapshot] OK $1 off-box copy set=$stamp " "$SNAPLOGS/qdrant-$stamp.log" 2>/dev/null
 }
 for dir in "$BACKUPS"/qdrant/*/; do
   [ -d "$dir" ] || continue
