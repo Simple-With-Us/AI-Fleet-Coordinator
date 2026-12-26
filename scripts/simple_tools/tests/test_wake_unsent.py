@@ -209,6 +209,17 @@ class RearmTests(ReceiptHarness):
         self.assertEqual(len(self.notices()), 1)
         self.assertNotIn("dropped", [r["state"] for r in self.rows(wake_id)])
 
+    def test_a_re_armed_wake_that_turns_stale_while_held_up_is_told_not_dropped_silently(
+        self,
+    ) -> None:
+        daemon = self.down_daemon()
+        wake_id = self.send(daemon)
+        self.step(daemon, daemon.config.stale_after + 60)  # the listener ran nothing for hours
+        row = self.last(wake_id)
+        self.assertEqual((row["state"], row["reason"]), ("dropped", "stale"))
+        self.assertEqual(len(self.notices()), 1)
+        self.assertEqual(self.attempts(wake_id), 1)
+
     def test_a_restart_while_armed_reloads_the_wake_once_and_keeps_its_limit(self) -> None:
         daemon = self.down_daemon()
         wake_id = self.send(daemon)
