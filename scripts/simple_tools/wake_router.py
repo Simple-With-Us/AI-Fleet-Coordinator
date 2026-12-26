@@ -4404,9 +4404,8 @@ class Router:
                     "waiting_code": entry.get("waiting_code", ""),
                     "next_check_at": entry["next_at"],
                 }
-                if "waiting_code" in entry and (
-                    entry["waiting_code"] != HELD_FOR_REVIEW or is_held(entry)
-                )
+                if "waiting_code" in entry
+                and (entry["waiting_code"] != HELD_FOR_REVIEW or is_held(entry))
                 else {}
             ),
             **(
@@ -4725,9 +4724,8 @@ class Router:
             saved = _pick_from(entry["pick"])
             if (
                 saved.target is not None
-                and saved.picked in {
-                    "topic-bound", "linear-issue", "topic-match", "consultant", "most-recent"
-                }
+                and saved.picked
+                in {"topic-bound", "linear-issue", "topic-match", "consultant", "most-recent"}
                 and not has_route(saved.target.host, host, self.platform.cloud_hosts)
             ):
                 entry["pick"] = None
