@@ -273,6 +273,10 @@ DEFAULT_EVENTS = {"SessionStart": "start", "UserPromptSubmit": "prompt", "Sessio
 #: update) of _API_TIMEOUT each, and a SessionEnd budget is often 1.5 seconds, too short for that, so every entry
 #: names its own.
 HOOK_TIMEOUTS = {"SessionStart": 20, "UserPromptSubmit": 15, "SessionEnd": 15, "PreToolUse": 15}
+#: The most parked-wake text one hook call hands over, in characters (AFC-1136).  Muse Code 1.5.5 cuts some
+#: hook text at 10,000 characters, and a wake cut off after it was consumed would be lost, so what does not
+#: fit stays parked for the next call.
+PARKED_CONTEXT_MAX = 8000
 #: The `source` values of a start event after which a hook-output title is applied.
 TITLE_SOURCES = ("startup", "resume", "fork")
 #: The `source` values of a start event for a chat made from another chat: its title is the other chat's, letter and
@@ -3915,7 +3919,14 @@ def peek_wakes(chat: Chat, data: Mapping[str, Any]) -> tuple[str, list[str]]:
         pending = WP.peek(WP.state_dir(_wake_home(chat)), chat.session_id)
     except Exception:
         return "", []
-    return "\n\n".join(text for _, text in pending), [wake_id for wake_id, _ in pending]
+    taken: list[tuple[str, str]] = []
+    size = 0
+    for wake_id, text in pending:  # oldest first, whole wakes only, always at least one
+        size += len(text) + 2
+        if taken and size > PARKED_CONTEXT_MAX:
+            break
+        taken.append((wake_id, text))
+    return "\n\n".join(text for _, text in taken), [wake_id for wake_id, _ in taken]
 
 
 def consume_wakes(chat: Chat, wake_ids: list[str]) -> None:
