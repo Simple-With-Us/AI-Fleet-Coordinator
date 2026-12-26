@@ -1184,7 +1184,6 @@ if [ "$FREE_KNOWN" = 1 ] && [ "$free" -lt "$LOW_FREE" ]; then
   fi
   janitor_purge_contents "$HOME_DIR/Library/Caches/ms-playwright"
   janitor_purge "$HOME_DIR/.cache/chrome-devtools-mcp"
-  janitor_purge_contents "$HOME_DIR/Library/Developer/CoreSimulator/Caches"
   janitor_purge /Users/jay/apps/trading-live/.next/cache
   janitor_purge /Users/jay/apps/trading-codex/.next/cache
   actions="${actions}caches "

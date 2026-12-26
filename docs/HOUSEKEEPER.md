@@ -17,7 +17,7 @@ Also ask Jay before: Documents/photos, secrets, live dirty worktrees, in-session
 
 ## Never
 
-Never run CleanMyMac, in any mode.  On December 25, 2026 the iOS simulator was deleted while it ran (HH-304).  Never delete a simulator device or runtime, `xcrun simctl delete unavailable` included.
+Never run CleanMyMac, in any mode.  On December 25, 2026 the iOS simulator was deleted while it ran (HH-304).  Never delete a simulator device, runtime or cache, `xcrun simctl delete unavailable` included.
 
 ## Auto without asking (regenerable)
 

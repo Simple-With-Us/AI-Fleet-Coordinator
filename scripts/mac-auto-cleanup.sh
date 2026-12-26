@@ -853,7 +853,7 @@ fi
 
 echo "[$(date)] Starting Mac automated cleanup${PRESSURE:+ (pressure)}..."
 
-# 1. Clean Xcode iOS DeviceSupport symbols, DerivedData, and simulator caches
+# 1. Clean Xcode iOS DeviceSupport symbols and DerivedData
 if [ -d "$HOME/Library/Developer/Xcode/iOS DeviceSupport" ]; then
     echo "Pruning Xcode iOS DeviceSupport..."
     rm -rf "$HOME/Library/Developer/Xcode/iOS DeviceSupport"/* 2>/dev/null || true
@@ -864,15 +864,10 @@ if [ -d "$HOME/Library/Developer/Xcode/DerivedData" ]; then
     rm -rf "$HOME/Library/Developer/Xcode/DerivedData"/* 2>/dev/null || true
 fi
 
-if [ -d "$HOME/Library/Developer/CoreSimulator/Caches" ]; then
-    echo "Pruning CoreSimulator Caches..."
-    rm -rf "$HOME/Library/Developer/CoreSimulator/Caches"/* 2>/dev/null || true
-fi
-
 # Never delete simulators here (HH-304;  owner, December 25, 2026):  not
 # `Devices/*`, not `simctl delete` (`unavailable` included:  it removes every
-# device whose runtime is missing, so all of them when the runtime is gone), and
-# not a runtime.  Never `simctl shutdown all` either:  this job runs every 4 hours
+# device whose runtime is missing, so all of them when the runtime is gone), not
+# a runtime, and not the simulator caches.  Never `simctl shutdown all` either:  this job runs every 4 hours
 # and would kill booted simulators.
 
 # 2. Package Managers Caches

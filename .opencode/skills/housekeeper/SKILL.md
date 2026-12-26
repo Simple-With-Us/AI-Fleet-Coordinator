@@ -94,13 +94,13 @@ bash "<the janitor script path>"   # exact path: the operator's private inventor
 
 **Do not pass `--clean`** in a routine.  It means "clean even without a hit", not "ignore the cooldown"; `--force` is the only bypass and is for manual use.
 
-`mac-auto-cleanup` runs the Hog Hunter reclaim engine itself.  **Hog Hunter's robotic vacuum** owns idle/merged worktree retirement now that the older disk-janitor daemon is retired; its janitor script can still be run by hand from the operator's private inventory.  Never `rm -rf` `CoreSimulator/Devices`, never delete a simulator device or runtime, never `simctl shutdown all`, never wipe the Grok worktree directory.
+`mac-auto-cleanup` runs the Hog Hunter reclaim engine itself.  **Hog Hunter's robotic vacuum** owns idle/merged worktree retirement now that the older disk-janitor daemon is retired; its janitor script can still be run by hand from the operator's private inventory.  Never `rm -rf` `CoreSimulator/Devices`, never delete a simulator device, runtime or cache, never `simctl shutdown all`, never wipe the Grok worktree directory.
 
 ## Mac Script Reference (Mac Only)
 
 `mac-auto-cleanup.sh` (tracked as `scripts/mac-auto-cleanup.sh`, installed as `~/apps/mac-auto-cleanup.sh`) is the Mac's cleanup sweep.  The `com.jay.mac-cleanup` launchd job runs it every 4 hours, and the resource watch runs it with `--pressure` on a hit.  It takes the shared lock above.  `--pressure` (or `MAC_CLEANUP_PRESSURE=1`) selects the pressure path.  One run does this:
 
-- **Xcode.**  Empties `iOS DeviceSupport`, `DerivedData` and the CoreSimulator caches.  It never deletes a simulator device or runtime and never runs `simctl shutdown all`.
+- **Xcode.**  Empties `iOS DeviceSupport` and `DerivedData`.  It never deletes a simulator device, runtime or cache and never runs `simctl shutdown all`.
 - **Package caches.**  `npm cache clean --force` and `pnpm store prune` (each skipped while an install is running), `yarn cache clean`, `brew cleanup -s`, and `~/.npm/_npx`.
 - **The Hog Hunter reclaim engine.**  `hoghunter-clean --clean --band=cheap`, or `--band=full` on a `--pressure` run.  The engine reads swap, load and disk itself and drops to its safe tier when the host is tight.
 - **Logs and temp files.**  Caps pm2 logs over 50 MB on every run and removes vitest temp databases (`agentic-*` in the user temp folder) older than 6 hours.
