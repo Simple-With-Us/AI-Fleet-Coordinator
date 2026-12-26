@@ -557,6 +557,7 @@ def _stored_seconds(value: object) -> float | None:
         stamp /= 1000.0
     return stamp if stamp > 0 else None
 
+
 #: Seconds one rename may take in all, its read-back included.  The Windows installer reserves ten seconds for a
 #: title write after the registry hop, and the hook's own budget is fifteen:  a write that waits out its busy
 #: timeout raises, so the read-back runs only after a write that went through, and the two share this deadline
@@ -644,10 +645,14 @@ def _saved_title(path: str, sid: str, *, timeout: float = RENAME_ATTEMPT_SECONDS
     the write and this read is reported unsaved and the hook's next event tries again.  A store or a row that
     cannot be read answers ""."""
     if timeout <= 0:
-        return ""  # nothing is left of the rename's deadline:  unsaved, like a row that cannot be read
+        return (
+            ""  # nothing is left of the rename's deadline:  unsaved, like a row that cannot be read
+        )
     row = None
     try:
-        conn = sqlite3.connect(_read_uri(path), uri=True, timeout=min(RENAME_ATTEMPT_SECONDS, timeout))
+        conn = sqlite3.connect(
+            _read_uri(path), uri=True, timeout=min(RENAME_ATTEMPT_SECONDS, timeout)
+        )
         try:
             row = conn.execute("SELECT title FROM session WHERE id = ?", (sid,)).fetchone()
         finally:
