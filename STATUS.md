@@ -12,6 +12,10 @@ From `scripts`, `python3 -B -m unittest simple_tools.tests.test_wake_held simple
 
 Rollout: `docs/rollouts/2026-12-21-mac-runtime-updater-starved.md`.
 
+## 2026-12-25 Issue IDs and Wake Addresses (AFC-1118)
+
+The shared address reader keeps two-letter issue prefixes available for issue routing.  Verify the [listener and router](docs/rollouts/2026-12-25-wake-issue-addresses.md) after their respective releases.
+
 ### 2026-12-21 AWS Codex Host (AFC-1067)
 
 The shared Operator recognizes AWS as `.A` and uses the existing CODEX sequence.  A Windows session registered and saved its title through the staged client.  After the server update, verify the installed hooks against the managed command using the [rollout steps](docs/rollouts/2026-12-21-aws-codex-host.md).

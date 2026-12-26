@@ -89,6 +89,14 @@ not sure.  Nobody is ever asked to clarify.
 
 ## Addressing A Chat
 
+Keep the seat and the chat together in one recipient item, for example
+`@**Codex** OO.3.S`.  A comma separates recipients, so `OO.3.S, CODEX` does
+not bind that pair to a seat.  A Linear ID directly after a mention, such as
+`@**Codex** PS-151`, identifies work.  The two-letter team code cannot select
+chat PS or hide a later real address (AFC-1118).  If a pair or issue number
+touches the listener's cut marker, the router cannot tell where the token
+ends and ignores it.  An earlier complete issue still counts.
+
 A chat is written as its platform's name and its letter, and a letter is exactly two capitals:  "Claude AA" for a main chat, "Claude DE" for a child thread.  The one router reads which chat a message addresses in one function for every platform (`letter_of` in `scripts/simple_tools/wake_router.py`), with no rule of its own for any seat.  The body's `letter` field wins.  Otherwise the first of these that names a letter for the seat gives it, in this order:
 
 1. **A real mention and the letter**, anywhere:  `@**Claude** AA`, the letter on the mention's line or the next.  The name may be said again after the mention (`@**Claude** Claude AA`).  A real mention is the platform's mention name as Zulip writes it, so `@**CLAUDE** AA` is not one.  Where the bot's Zulip full name differs from the mention name, a real mention of the full name counts too, here and as a mention item in the header's list (`wake_router.ZULIP_NAMES`, AFC-972):  `@**Grok  (Build)** AA` is AA for Grok, and `@**Grok  (Web/iOS)** AA`, another seat's bot, names no Grok chat.

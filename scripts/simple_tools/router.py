@@ -953,10 +953,11 @@ def _lettered_mentions(text: str, me: SeatIdentity, *, silent: bool = False) -> 
     the mention's line or the next.  `silent` also reads `@_**Name** XY`.  The seat's own tag is
     never a pair (`ZC`), as there."""
     names = "(?:%s)" % "|".join(re.escape(n) for n in dict.fromkeys((me.full_name, me.seat)) if n)
-    pattern = r"@%s\*\*%s(?:\|\d+)?\*\*\s*(?:%s[ \t]+)?([A-Z]{2})(?:\.[1-9][0-9]*)?\b" % (
+    pattern = r"@%s\*\*%s(?:\|\d+)?\*\*\s*(?:%s[ \t]+)?%s(?:\.[1-9][0-9]*)?\b" % (
         "_?" if silent else "",
         re.escape(me.full_name),
         names,
+        WR.ADDRESS_PAIR,
     )
     return [pair for pair in re.findall(pattern, text) if pair != me.seat]
 
