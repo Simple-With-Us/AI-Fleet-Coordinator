@@ -100,6 +100,8 @@ AGENTS_CACHE_SECONDS = 30.0
 LEASE_HEARTBEAT_LIMIT = 15 * 60.0
 POST_SPACING = 3.0
 HELD_TICK_SECONDS = 30.0  # held-back upkeep:  expiry, the owner digest and the catch-up check
+# A wake is not re-armed (AFC-1113) when its next send would fall this close to the stale limit.
+UNSENT_STALE_MARGIN_SECONDS = 60.0
 # The wake router's receipts (AFC-824, receipt_pass):  a pass starts at most this often, and only
 # while some wake is waiting on one;  it makes at most this many reads, oldest due first, and starts
 # no read once it has spent this long.  It runs on its own thread, so a router that hangs costs that
@@ -871,9 +873,9 @@ class Daemon:
         self._broadcast_wakes: queue.SimpleQueue[tuple[Mapping[str, Any], frozenset[str]]] = (
             queue.SimpleQueue()
         )
-        # Drain-deferred wakes a worker thread hands back;  only tick() drains this queue too,
-        # for the same reason (AFC-652 review fix:  run_wake must not mutate the coalescer
-        # from a per-seat worker thread).
+        # Drain-deferred and re-armed (AFC-1113) wakes a worker thread hands back;  only tick()
+        # drains this queue too, for the same reason (AFC-652 review fix:  run_wake must not
+        # mutate the coalescer from a per-seat worker thread).
         self._deferred_restores: queue.SimpleQueue[W.Pending] = queue.SimpleQueue()
         # The peer-broadcast audits (owner, Oct 27 2026, broadcast_audit.py):  one pending audit
         # per fleet bot's `@all`, keyed by message id, with the time it comes due.  They live in
@@ -3472,6 +3474,10 @@ class Daemon:
         runner.ledger.append(pending.row("dropped", now, reason=reason))
         self.log.write("wake-dropped", seat=runner.seat, wake_id=pending.wake_id, reason=reason)
         if reason == "stale":
+            if pending.unsent_since is not None:
+                # A re-armed wake whose next send came late (the listener was stopped or held up
+                # past the stale limit):  nothing received it, so this is not silent (AFC-1113).
+                self._notify_unsent(runner, pending, "too old to send")
             return
         self.notifier.notify(
             runner.seat,
@@ -5478,7 +5484,8 @@ class Daemon:
         return result
 
     def _drain_deferred_restores(self) -> None:
-        """Event thread only (tick):  drain-deferred wakes handed back by worker threads."""
+        """Event thread only (tick):  drain-deferred and re-armed wakes handed back by worker
+        threads."""
         while True:
             try:
                 pending = self._deferred_restores.get_nowait()
@@ -5897,6 +5904,12 @@ class Daemon:
                 HELD.mark_no_primary(runner.paths, pending.trigger_ids[-1], "own_cross_chat_sent")
             return
         reason = self.scrub(result.error or "not accepted")
+        # A catch-up has its own way back:  its record stays held back and is offered again.
+        unsent = not pending.catch_up and A.never_received(
+            result, router=C.routes_to_router(runner.cfg.routine)
+        )
+        if unsent and self._rearm_unsent(runner, pending, reason, done):
+            return
         runner.ledger.append(
             pending.row(
                 "failed",
@@ -5933,6 +5946,59 @@ class Daemon:
                 key="wake-failed:%s" % pending.wake_id,
                 once_per=0,
             )
+        elif unsent:
+            # Nothing received it in all the time it was kept (AFC-1113):  say so whoever sent it,
+            # since no later step looks at a failed wake again.
+            self._notify_unsent(runner, pending, reason)
+
+    def _notify_unsent(self, runner: SeatRunner, pending: W.Pending, reason: str) -> None:
+        """The notice for a wake that nothing received and that is now given up (AFC-1113), at
+        most once per seat an hour."""
+        self.notifier.notify(
+            runner.seat,
+            "simple-chat %s" % runner.seat,
+            "wakes are not reaching the %s routine (%s); one was given up, and its message is "
+            "in the seat inbox" % (runner.seat, A.clean_banner(reason, 60)),
+            kind="wake-unsent",
+            key="wake-unsent:%s" % runner.seat,
+            once_per=3600,
+            trigger_ids=pending.trigger_ids,
+        )
+
+    def _rearm_unsent(
+        self, runner: SeatRunner, pending: W.Pending, reason: str, now: float
+    ) -> bool:
+        """Keep a wake that nothing received (adapters.never_received) and send it again later with
+        the same wake id (AFC-1113):  a `queued` ledger row, so a restart reloads it, and its own
+        coalescer slot.  False once it has been kept UNSENT_CAP_SECONDS, or when its next send
+        would come too late for the stale rule to let it run;  the caller then records it failed
+        and tells the owner."""
+        since = now if pending.unsent_since is None else pending.unsent_since
+        deadline = since + A.UNSENT_CAP_SECONDS
+        due = min(now + A.unsent_delay(pending.unsent_tries), deadline)
+        if now >= deadline:
+            return False
+        if (
+            not pending.owner
+            and pending.trigger_ts is not None
+            and due + UNSENT_STALE_MARGIN_SECONDS - pending.trigger_ts > self.config.stale_after
+        ):
+            return False  # `_wake_block` would drop it as stale, which tells nobody
+        pending.unsent_since = since
+        pending.unsent_tries += 1
+        pending.due = due
+        runner.ledger.append(pending.row("queued", now, unsent_error=reason))
+        # A worker thread never touches the coalescer:  tick() takes the wake back.
+        self._deferred_restores.put(pending)
+        self.log.write(
+            "wake-rearmed",
+            seat=runner.seat,
+            wake_id=pending.wake_id,
+            tries=pending.unsent_tries,
+            wait=round(due - now, 1),
+            error=reason,
+        )
+        return True
 
     # ---- how a seat hears a page (the `@all` path) ---------------------------------------------
     def route_mode(self, seat: str) -> tuple[str | None, str | None]:
