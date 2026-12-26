@@ -182,6 +182,9 @@ class Fixture:
         (stub / "__init__.py").write_text("")
         (stub / "knobs.py").write_text(KNOBS_STUB)
         (stub / "registry.py").write_text(REGISTRY_STUB)
+        # The knob check's retry is the router's own start (wake_settings.preflight), tested with it.
+        (server.parent / "__init__.py").write_text("")
+        (server.parent / "wake_settings.py").write_text("def preflight():\n    pass\n")
         git(self.root, "init", "--bare", "-q", "origin.git")
         git(self.src, "init", "-q")
         git(self.src, "add", "-A")

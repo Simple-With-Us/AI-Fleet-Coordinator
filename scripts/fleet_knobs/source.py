@@ -51,11 +51,13 @@ _MAX_HELPER_BYTES = 2 * 1024 * 1024
 
 
 class FetchFailed(Exception):
-    """The fetch did not produce a usable answer.  `reason` is a short token, never output."""
+    """The fetch did not produce a usable answer.  `reason` is a short token, never output.  `retry_after` is the
+    whole seconds a rate-limited provider asked for, already bounded by the reader, or None."""
 
-    def __init__(self, reason: str) -> None:
+    def __init__(self, reason: str, retry_after: int | None = None) -> None:
         super().__init__(reason)
         self.reason = reason
+        self.retry_after = retry_after if type(retry_after) is int and retry_after > 0 else None
 
 
 def environment_refusal() -> str | None:
@@ -165,7 +167,7 @@ def _scoped_fetch(
     except Exception as exc:
         if getattr(exc, "reason", None) == "token-expired-or-invalid":
             raise FetchFailed("token-expired-or-invalid") from None
-        raise FetchFailed(_failure_reason(exc)) from None
+        raise FetchFailed(_failure_reason(exc), getattr(exc, "retry_after", None)) from None
     return _pick(result, wanted)
 
 
