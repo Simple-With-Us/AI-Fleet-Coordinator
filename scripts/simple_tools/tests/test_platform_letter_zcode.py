@@ -20,6 +20,7 @@ import sys
 import tempfile
 import time
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest import mock
 
@@ -119,6 +120,16 @@ class Base(unittest.TestCase):
         conn.close()
         return rows
 
+    def registry(self) -> OR.SessionRegistry:
+        """A handle on the fake registry that closes before the temporary folder goes.
+
+        A handle left open keeps its file in use on Windows, so the folder's own cleanup fails after a test whose
+        body passed.  Every handle this file opens comes from here;  the cleanups run last in, first out, so each
+        one closes before the folder's."""
+        handle = OR.SessionRegistry(self.db)
+        self.addCleanup(handle.close_db)
+        return handle
+
 
 class Spec(Base):
     def test_spec_fields(self) -> None:
@@ -181,7 +192,7 @@ class HookFlow(Base):
             {"session_id": sid, "hook_event_name": "SessionStart", "source": "startup"}
         )
         self.assertEqual(code, 0)
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         record = registry.lookup("zcode", "mac", "default", sid)
         self.assertTrue(record)
         self.assertRegex(record["label"], PAIR)
@@ -197,7 +208,7 @@ class HookFlow(Base):
         self.run_hook(
             {"session_id": child, "hook_event_name": "SessionStart", "source": "startup"}
         )
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         mom = registry.lookup("zcode", "mac", "default", parent)
         kid = registry.lookup("zcode", "mac", "default", child)
         row = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".index(mom["label"][0])
@@ -215,7 +226,7 @@ class HookFlow(Base):
         )
         code, out = self.run_hook({"session_id": sid, "hook_event_name": "Stop"})
         self.assertEqual(code, 0)
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         record = registry.lookup("zcode", "mac", "default", sid)
         self.assertTrue(record)  # a live label after Stop: the registration was not closed
 
@@ -226,7 +237,7 @@ class HookFlow(Base):
             {"session_id": sid, "hook_event_name": "SessionStart", "source": "startup"},
             env=self.env(SESSION_LETTER="0"),
         )
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         self.assertIsNone(registry.lookup("zcode", "mac", "default", sid))
 
     def test_hook_never_fails_the_chat(self) -> None:
@@ -244,7 +255,7 @@ class ChildEnrollment(Base):
             return json.load(fh)
 
     def child_labels(self, sids: list[str]) -> dict[str, str | None]:
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         return {sid: (registry.lookup("zcode", "mac", "default", sid) or {}).get("label") for sid in sids}
 
     def test_a_parents_stop_enrolls_its_child_in_the_parents_row(self) -> None:
@@ -254,7 +265,7 @@ class ChildEnrollment(Base):
         self.run_hook({"session_id": parent, "hook_event_name": "SessionStart", "source": "startup"})
         code, _ = self.run_hook({"session_id": parent, "hook_event_name": "Stop"})
         self.assertEqual(code, 0)
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         mom = registry.lookup("zcode", "mac", "default", parent)
         kid = registry.lookup("zcode", "mac", "default", child)
         self.assertTrue(kid)
@@ -270,7 +281,7 @@ class ChildEnrollment(Base):
         self.run_hook({"session_id": parent, "hook_event_name": "SessionStart", "source": "startup"})
         code, _ = self.run_hook({"session_id": parent, "hook_event_name": "Stop"})
         self.assertEqual(code, 0)
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         mom = registry.lookup("zcode", "mac", "default", parent)
         kid = registry.lookup("zcode", "mac", "default", side)
         self.assertTrue(kid)
@@ -284,7 +295,7 @@ class ChildEnrollment(Base):
         self.add_session(child, parent=parent, task="subagent_child", title="Child work")
         code, _ = self.run_hook({"session_id": parent, "hook_event_name": "Stop"})
         self.assertEqual(code, 0)
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         self.assertIsNone(registry.lookup("zcode", "mac", "default", parent))
         self.assertIsNone(registry.lookup("zcode", "mac", "default", child))
 
@@ -299,11 +310,11 @@ class ChildEnrollment(Base):
             {"session_id": parent, "hook_event_name": "SessionStart", "source": "startup"},
             env=down, now=t0,
         )
-        self.assertIsNone(OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", child))
+        self.assertIsNone(self.registry().lookup("zcode", "mac", "default", child))
         code, _ = self.run_hook({"session_id": parent, "hook_event_name": "Stop"},
                                 now=t0 + PL.RETRY_SECONDS + 1)
         self.assertEqual(code, 0)
-        kid = OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", child)
+        kid = self.registry().lookup("zcode", "mac", "default", child)
         self.assertTrue(kid)
         self.assertTrue(self.note(child).get("label"))
 
@@ -338,7 +349,7 @@ class ChildEnrollment(Base):
         # (the parent's row is full, which the client words as the pairs being live).
         self.assertIn("main-chat pairs", str(note.get("error") or ""))
         self.assertIn(PL.REFUSED_TAIL, str(note.get("error") or ""))
-        self.assertIsNone(OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", extra))
+        self.assertIsNone(self.registry().lookup("zcode", "mac", "default", extra))
         self.run_hook({"session_id": parent, "hook_event_name": "Stop"}, now=t0 + 60)
         self.assertEqual(self.note(extra), note)  # inside the retry window:  not asked again
 
@@ -364,7 +375,7 @@ class ChildEnrollment(Base):
         self.add_session(grand, parent=child, task="subagent_child", title="Grandchild work")
         self.run_hook({"session_id": parent, "hook_event_name": "SessionStart", "source": "startup"})
         self.run_hook({"session_id": parent, "hook_event_name": "Stop"}, now=time.time() + 1)
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         self.assertTrue(registry.lookup("zcode", "mac", "default", child))
         self.assertIsNone(registry.lookup("zcode", "mac", "default", grand))
 
@@ -380,7 +391,7 @@ class ChildEnrollment(Base):
             fh.write("{ not json")  # a note no reader can parse:  one child's problem
         code, _ = self.run_hook({"session_id": parent, "hook_event_name": "Stop"})
         self.assertEqual(code, 0)  # the corrupt note neither fails the hook nor starves the sibling
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         # A note no reader can parse holds nothing, so the child is treated as one that never had
         # a note:  its start is replayed, it takes a letter, and a fresh note replaces the corrupt
         # file.  The failure stays inside that one child's own try, never the pass or the chat.
@@ -402,7 +413,7 @@ class ChildEnrollment(Base):
         self.assertEqual(code, 0)
         self.assertEqual(sorted(os.listdir(os.path.join(self.state, "ZC", "letters"))),
                          sorted([parent + ".json", child + ".json"]))
-        self.assertTrue(OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", child))
+        self.assertTrue(self.registry().lookup("zcode", "mac", "default", child))
 
     def test_a_store_of_lettered_children_costs_bounded_reads(self) -> None:
         parent, late = sess(105), sess(106)
@@ -443,7 +454,7 @@ class ChildEnrollment(Base):
         code, _ = self.run_hook({"session_id": parent, "hook_event_name": "Stop"})
         self.assertEqual(code, 0)
         self.assertTrue(self.note(child).get("label"))
-        self.assertTrue(OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", child))
+        self.assertTrue(self.registry().lookup("zcode", "mac", "default", child))
 
     def test_a_string_failed_at_never_aborts_a_scan(self) -> None:
         parent, child = sess(107), sess(108)
@@ -477,7 +488,7 @@ class RepairChildren(Base):
         done = PL.repair_unlettered(Z.SPEC, self.env(), "ZC", "mac", now=time.time(), force=True)
         self.assertIn(child, done["asked"], done)
         self.assertNotIn(orphan, done["asked"], done)
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         mom = registry.lookup("zcode", "mac", "default", parent)
         kid = registry.lookup("zcode", "mac", "default", child)
         self.assertTrue(kid)
@@ -497,7 +508,7 @@ class RepairChildren(Base):
         self.assertNotIn(present, done["asked"], done)  # its parent holds no letter
         self.assertNotIn(ancient, done["asked"], done)  # older than the pass's own window
         self.assertIn(quiet, done["asked"], done)  # the "??" chat of the same pass still repairs
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         self.assertIsNone(registry.lookup("zcode", "mac", "default", present))
         self.assertIsNone(registry.lookup("zcode", "mac", "default", ancient))
 
@@ -512,7 +523,7 @@ class RepairChildren(Base):
         done = PL.repair_unlettered(Z.SPEC, self.env(), "ZC", "mac", now=time.time(), force=True)
         self.assertNotIn(refused, done["asked"], done)  # inside its retry window:  no replay slot
         self.assertIn(quiet, done["asked"], done)  # the slot goes to the healthy candidate
-        self.assertIsNone(OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", refused))
+        self.assertIsNone(self.registry().lookup("zcode", "mac", "default", refused))
 
 
 class ServerLocation(Base):
@@ -527,7 +538,7 @@ class ServerLocation(Base):
         )
         self.assertEqual(code, 0)
         self.assertIn("No Operator letter yet", out)
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         self.assertIsNone(registry.lookup("zcode", "server", "default", sid))
 
 
@@ -566,7 +577,7 @@ class ApiTransport(Base):
             env=self.api_env,
         )
         self.assertEqual(code, 0)
-        record = OR.SessionRegistry(self.db).lookup("zcode", "server", "default", sid)
+        record = self.registry().lookup("zcode", "server", "default", sid)
         self.assertTrue(record, out)
         self.assertRegex(record["label"], PAIR)
 
@@ -617,7 +628,7 @@ class TitleWriter(Base):
             self.assertNotIn(name, request.env)
         self.assertTrue(callable(request.record_thread_link))
         self.assertEqual(env, original)
-        with sqlite3.connect(self.db) as connection:
+        with closing(sqlite3.connect(self.db)) as connection:
             row = connection.execute("SELECT thread_link FROM sessions WHERE native_session_id = ?", (sid,)).fetchone()
         self.assertEqual(row[0], "zcode://session/%s" % sid)
 
@@ -1130,7 +1141,7 @@ class TitleAdvice(Base):
         return json.loads(lines[-1])["hookSpecificOutput"]["additionalContext"]
 
     def label_of(self, sid: str) -> str:
-        return OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", sid)["label"]
+        return self.registry().lookup("zcode", "mac", "default", sid)["label"]
 
     def test_a_new_chat_is_told_to_rename_first_with_its_exact_title(self) -> None:
         sid = sess(160)
@@ -1375,7 +1386,7 @@ class NoLetterTitles(Base):
         self.assertEqual(self.title(sid), ("??: New Chat", "custom"))
         self.run_hook({"session_id": sid, "hook_event_name": "UserPromptSubmit", "prompt": "fix the login bug"},
                       now=t0 + PL.RETRY_SECONDS + 1)
-        label = OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", sid)["label"]
+        label = self.registry().lookup("zcode", "mac", "default", sid)["label"]
         self.assertEqual(self.title(sid), ("%sFix the Login Bug" % lead(label), "custom"))
 
     def test_a_turn_end_asks_again_and_letters_the_chat(self) -> None:
@@ -1385,14 +1396,14 @@ class NoLetterTitles(Base):
                       env=self.down(), now=t0)
         self.assertEqual(self.title(sid), ("??: Mutex semantics", "custom"))
         self.run_hook({"session_id": sid, "hook_event_name": "Stop"}, now=t0 + PL.RETRY_SECONDS + 1)
-        label = OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", sid)["label"]
+        label = self.registry().lookup("zcode", "mac", "default", sid)["label"]
         self.assertEqual(self.title(sid), ("%sMutex semantics" % lead(label), "custom"))
 
     def test_a_lettered_chat_keeps_its_letter_through_one_failed_resume(self) -> None:
         sid, t0 = sess(62), time.time()
         self.add_session(sid, title="Fix the login bug")
         self.run_hook({"session_id": sid, "hook_event_name": "SessionStart", "source": "startup"}, now=t0)
-        label = OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", sid)["label"]
+        label = self.registry().lookup("zcode", "mac", "default", sid)["label"]
         self.assertEqual(self.title(sid)[0], "%sFix the login bug" % lead(label))
         _, out = self.run_hook({"session_id": sid, "hook_event_name": "SessionStart", "source": "resume"},
                                env=self.down(), now=t0 + 60)
@@ -1405,7 +1416,7 @@ class NoLetterTitles(Base):
         sid, t0 = sess(63), time.time()
         self.add_session(sid, title="Fix the login bug")
         self.run_hook({"session_id": sid, "hook_event_name": "SessionStart", "source": "startup"}, now=t0)
-        label = OR.SessionRegistry(self.db).lookup("zcode", "mac", "default", sid)["label"]
+        label = self.registry().lookup("zcode", "mac", "default", sid)["label"]
         conn = sqlite3.connect(self.store)
         with conn:
             conn.execute("UPDATE session SET title = 'Merge Draft PRs', title_source = 'generated' WHERE id = ?",
@@ -1586,7 +1597,7 @@ class RetiredTitle(Base):
         return shown
 
     def registered(self, sid: str) -> bool:
-        return OR.SessionRegistry(self.db).lookup("zcode", "server", "default", sid) is not None
+        return self.registry().lookup("zcode", "server", "default", sid) is not None
 
     def test_the_repair_pass_puts_the_identity_back_and_never_registers_the_chat(self) -> None:
         sid = sess(140)
@@ -1703,7 +1714,7 @@ class ServerShapedHome(Base):
             env={"HOME": self.home, "PATH": "/usr/bin:/bin", "SIMPLE_TOOLS_STATE_DIR": self.state, **bootstrap},
         )
         self.assertEqual(done.returncode, 0, done.stderr)
-        record = OR.SessionRegistry(self.db).lookup("zcode", "server", "default", sid)
+        record = self.registry().lookup("zcode", "server", "default", sid)
         self.assertTrue(record)
         self.assertRegex(record["label"], PAIR)
 
@@ -1774,7 +1785,7 @@ class WindowsHome(Base):
         conn.close()
         self.assertRegex(title, r"^[A-Z]{2}\.1\.A: Set up the fleet on Windows$")
         self.assertEqual(source, "custom")
-        record = OR.SessionRegistry(self.db).lookup("zcode", "aws", "default", sid)
+        record = self.registry().lookup("zcode", "aws", "default", sid)
         self.assertTrue(record, out)
         # the stores under either HOME were neither read nor written
         self.assertEqual(self.count(self.decoy), 0)
@@ -1809,7 +1820,7 @@ class PayloadSpellings(Base):
             self.assertEqual(Z.zcode_kind(payload, self.env()), "chat")
 
     def test_the_hook_takes_a_letter_for_either_spelling(self) -> None:
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         for sid, payload in ((sess(63), {"session_id": sess(63)}), (sess(64), {"sessionId": sess(64)})):
             self.add_session(sid, title="Words")
             code, out = self.run_hook({**payload, "hook_event_name": "SessionStart", "source": "startup"})
@@ -1843,7 +1854,7 @@ class AwsHost(Base):
         rows = dict((r[0], (r[1], r[2])) for r in self.rows())
         self.assertRegex(rows[sid][0], r"^[A-Z]{2}\.1\.A: AWS Fleet Setup$")
         self.assertEqual(rows[sid][1], "custom")
-        registry = OR.SessionRegistry(self.db)
+        registry = self.registry()
         record = registry.lookup("zcode", "aws", "default", sid)
         self.assertTrue(record, out)
         self.assertIsNone(registry.lookup("zcode", "server", "default", sid))

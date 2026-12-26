@@ -39,6 +39,6 @@ cd scripts
 python3 -B -m unittest simple_tools.tests.test_platform_letter_zcode simple_tools.tests.test_platform_letter
 ```
 
-A Windows host is shaped by its environment in the tests (`OS=Windows_NT`, `USERPROFILE`), so they run on any test host.
+A Windows host is shaped by its environment in the tests (`OS=Windows_NT`, `USERPROFILE`), so they run on any test host.  Every registry handle a test opens is closed before its temporary folder goes, so the suite also cleans up on Windows, where an open file cannot be removed.
 
 The rules source is one of the files the installer renders, and the seeded manifest `fleet-seats.json` records the hash of the block it writes, so a change to `scripts/fleet_lanes/rules/seat-identity.zcode.md` goes stale there until the manifest is reseeded from `scripts/`:  `python3 -m fleet_config.seed_manifest` writes it, `python3 -m fleet_config.seed_manifest --check` confirms it, and `fleet_config.tests.test_manifest` and `fleet_config.tests.test_compliance` fail until then.
