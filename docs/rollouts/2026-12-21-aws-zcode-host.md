@@ -6,7 +6,7 @@ Z Code on the AWS Windows host is an ordinary ZC seat whose chats carry the `A` 
 
 - The session store is `%USERPROFILE%\.zcode\cli\db\db.sqlite`: on Windows the adapter takes the profile folder as the app's home, never a `HOME` some POSIX layer set.
 - The hook reaches the registry through `--registry-ssh`: one bounded, scanned request on standard input to the server's own client.  No seat credential and no registry secret is on the host.
-- A rename counts only when a reader of its own finds the new title in the store after the write.
+- A rename counts only when a reader of its own finds the new title in the store after the write.  The write and that read share one deadline of eight seconds, so a busy store cannot spend more of the hook's budget than the installer reserves.
 - The session id is read under either spelling the app sends, `session_id` or `sessionId`.
 - An install turns on `hooks.enabled` when the file does not name it, in the same write as the entries: Z Code keeps config-file hooks off until it is true and its default is off.
 - An install refuses (`switch_unnamed_with_other_hooks`) and changes nothing when that file already holds another tool's hook: the switch stays off and that hook keeps its state.

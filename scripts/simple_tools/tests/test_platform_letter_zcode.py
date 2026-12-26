@@ -1899,7 +1899,7 @@ class RenameReadback(Base):
         self.add_session(sid, title="Words")
         looked = []
 
-        def replaced(path: str, who: str) -> str:
+        def replaced(path: str, who: str, **left: float) -> str:
             looked.append((path, who))  # the app put its own title back between the write and the read
             return "Words"
 
@@ -1912,12 +1912,53 @@ class RenameReadback(Base):
         self.add_session(sid, title="Words")
         record = mock.Mock(return_value={})
         request = self.request(sid, record_thread_link=record)
-        with mock.patch.object(Z, "_saved_title", lambda path, who: ""):
+        with mock.patch.object(Z, "_saved_title", lambda path, who, **left: ""):
             self.assertFalse(Z.zcode_rename(request))
         record.assert_not_called()
 
     def test_a_readback_that_cannot_open_the_store_is_not_proof(self) -> None:
         self.assertEqual(Z._saved_title(os.path.join(self.tmp.name, "nowhere.sqlite"), sess(70)), "")
+
+    def test_the_readback_waits_only_for_what_is_left_of_the_rename_deadline(self) -> None:
+        sid = sess(70)
+        self.add_session(sid, title="Words")
+        clock = [1000.0]
+        waits = []
+        connect = sqlite3.connect
+
+        def timed(database, *args, **options):
+            waits.append(options.get("timeout"))
+            if "mode=ro" not in str(database):
+                clock[0] += 6.0  # the write took six of the rename's eight seconds
+            return connect(database, *args, **options)
+
+        with mock.patch.object(Z.time, "monotonic", lambda: clock[0]), mock.patch.object(
+            Z.sqlite3, "connect", timed
+        ):
+            self.assertTrue(Z.zcode_rename(self.request(sid)))
+        self.assertEqual(waits, [5, 4.0, 2.0])  # the look-up read, the write, then a two-second read-back
+        rows = dict((r[0], (r[1], r[2])) for r in self.rows())
+        self.assertEqual(rows[sid], ("AA.1.M: Words", "custom"))
+
+    def test_no_second_write_starts_once_the_deadline_is_spent(self) -> None:
+        sid = sess(71)
+        self.add_session(sid, title="Words")
+        clock = [1000.0]
+        waits = []
+        connect = sqlite3.connect
+
+        def busy(database, *args, **options):
+            if "mode=ro" in str(database):
+                return connect(database, *args, **options)
+            waits.append(options.get("timeout"))
+            clock[0] += Z.RENAME_SECONDS  # the first write waited out the whole rename on a busy store
+            raise sqlite3.OperationalError("database is locked")
+
+        with mock.patch.object(Z.time, "monotonic", lambda: clock[0]), mock.patch.object(
+            Z.sqlite3, "connect", busy
+        ):
+            self.assertFalse(Z.zcode_rename(self.request(sid)))
+        self.assertEqual(waits, [Z.RENAME_ATTEMPT_SECONDS])  # one write, and none once the deadline is spent
 
 
 class StandaloneThreadLink(Base):

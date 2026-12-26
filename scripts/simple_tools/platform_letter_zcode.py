@@ -557,6 +557,15 @@ def _stored_seconds(value: object) -> float | None:
         stamp /= 1000.0
     return stamp if stamp > 0 else None
 
+#: Seconds one rename may take in all, its read-back included.  The Windows installer reserves ten seconds for a
+#: title write after the registry hop, and the hook's own budget is fifteen:  a write that waits out its busy
+#: timeout raises, so the read-back runs only after a write that went through, and the two share this deadline
+#: instead of each waiting for a timeout of its own (Kody, PR 3235).
+RENAME_SECONDS = 8.0
+
+#: The longest one write waits for a busy store.
+RENAME_ATTEMPT_SECONDS = 4.0
+
 
 def zcode_rename(request: Any) -> bool:
     """Put the lettered title on the chat:  one UPDATE in the store, `title_source` `custom`.
@@ -571,9 +580,11 @@ def zcode_rename(request: Any) -> bool:
     a person chose stay either way (owner ruling, AFC-1009, December 16, 2026).
 
     The write stays inside the hook's own budget while still beating a busy store:  two
-    short attempts (4 s each, a quarter second apart), not one long one — a busy timeout
-    alone was seen losing title writes under the live app (titles landed hours late, on a
-    much later event's retry)."""
+    short attempts (4 s each at most, a quarter second apart), not one long one — a busy
+    timeout alone was seen losing title writes under the live app (titles landed hours late,
+    on a much later event's retry).  The attempts and the read-back share one deadline
+    (`RENAME_SECONDS`), so a store that stays busy cannot spend more of the budget than the
+    installer reserves for the title."""
     env = request.env
     sid = request.session_id
     title = str(request.title or "").strip()
@@ -594,9 +605,13 @@ def zcode_rename(request: Any) -> bool:
             if record is not None:
                 record(True)
             return True  # a person's whole-identity naming:  the words stay
+    deadline = time.monotonic() + RENAME_SECONDS
     for attempt in range(2):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return False  # the deadline is spent:  the chat's next event tries again
         try:
-            conn = sqlite3.connect(path, timeout=4)
+            conn = sqlite3.connect(path, timeout=min(RENAME_ATTEMPT_SECONDS, left))
             try:
                 with conn:
                     cur = conn.execute(
@@ -607,7 +622,7 @@ def zcode_rename(request: Any) -> bool:
                     done = cur.rowcount == 1
             finally:
                 conn.close()
-            if done and _saved_title(path, sid) == title:
+            if done and _saved_title(path, sid, timeout=deadline - time.monotonic()) == title:
                 _record_thread_link(
                     env,
                     sid,
@@ -623,14 +638,16 @@ def zcode_rename(request: Any) -> bool:
     return False
 
 
-def _saved_title(path: str, sid: str) -> str:
+def _saved_title(path: str, sid: str, *, timeout: float = RENAME_ATTEMPT_SECONDS) -> str:
     """The title the store shows a reader now, through a connection of its own opened after the write was
     committed:  the proof a rename needs before it counts (AFC-1068), so a title something else put back between
     the write and this read is reported unsaved and the hook's next event tries again.  A store or a row that
     cannot be read answers ""."""
+    if timeout <= 0:
+        return ""  # nothing is left of the rename's deadline:  unsaved, like a row that cannot be read
     row = None
     try:
-        conn = sqlite3.connect(_read_uri(path), uri=True, timeout=4)
+        conn = sqlite3.connect(_read_uri(path), uri=True, timeout=min(RENAME_ATTEMPT_SECONDS, timeout))
         try:
             row = conn.execute("SELECT title FROM session WHERE id = ?", (sid,)).fetchone()
         finally:
