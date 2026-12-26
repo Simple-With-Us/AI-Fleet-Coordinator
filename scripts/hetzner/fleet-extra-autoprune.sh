@@ -167,9 +167,15 @@ sync
 USED_AFTER=$(df -B1 --output=used "$MOUNT" | tail -1 | tr -dc '0-9'); USED_AFTER=${USED_AFTER:-$USED_BYTES}
 PCT_AFTER=$(df --output=pcent "$MOUNT" | tail -1 | tr -dc '0-9'); PCT_AFTER=${PCT_AFTER:-$PCT}
 log "trigger=$TRIGGER pct_before=$PCT growth_gb_4h=$GROWTH_GB pruned_bytes=$PRUNED volume_change_bytes=$((USED_AFTER - USED_BYTES)) pct_after=$PCT_AFTER"
+# Say plainly when there was nothing to delete (HH-296):  the space is then held by something this script may not touch.
+if [ "$PRUNED" -gt 0 ]; then
+  DID="It deleted $((PRUNED/1048576)) MB of files that newer copies replace"
+else
+  DID="It found nothing it is allowed to delete, so freeing space needs someone to look"
+fi
 if due last-alert 1800; then
   zpost --data-urlencode "type=stream" --data-urlencode "to=alerts" --data-urlencode "topic=fleet-extra-autoprune" \
-    --data-urlencode "content=**fleet-extra auto-prune** - trigger: ${TRIGGER} (${PCT}% used, +${GROWTH_GB} GB in 4h).  This script pruned $((PRUNED/1073741824)) GB of stale git transfer garbage and superseded local backups (newest complete copy always kept; in-flight backups untouched; log: /var/log/fleet-extra-autoprune.log on the host).  Volume now at ${PCT_AFTER}% used.  Acting on Jay's 2026-11-01 standing rule: 10 GB growth in 4 hours, or 80% used. @**Jay Wedgeworth|1211974**"
+    --data-urlencode "content=**fleet-extra auto-prune** - trigger: ${TRIGGER} (${PCT}% used, +${GROWTH_GB} GB in 4h).  ${DID} (backups:  newest complete copy always kept;  log: /var/log/fleet-extra-autoprune.log on the host).  Volume now at ${PCT_AFTER}% used.  Acting on Jay's 2026-11-01 standing rule: 10 GB growth in 4 hours, or 80% used. @**Jay Wedgeworth|1211974**"
 fi
 printf '{"generated_at":"%s","pct":%s,"growth_gb_4h":%s,"triggered":true,"pruned_bytes":%s,"pct_after":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PCT" "$GROWTH_GB" "$PRUNED" "$PCT_AFTER" > "$STATE/status.json"
 exit 0

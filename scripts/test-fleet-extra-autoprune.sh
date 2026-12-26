@@ -123,6 +123,11 @@ printf '[api]\nemail=bot@example.invalid\nkey=not-a-real-key\nsite=https://chat.
 fresh; ZRC="$work/zrc" run
 if grep -q 'not-a-real-key' "$work/curl.stdin" && ! grep -q 'not-a-real-key' "$work/curl.args" && grep -qx 'https://chat.example.invalid/api/v1/messages' "$work/curl.args"; then echo "ok   the key is not in curl's arguments"; else echo "FAIL the key must reach curl on stdin only"; fail=1; fi
 if grep -q "alert not posted" "$work/m/prune.log"; then echo "FAIL a posted alert was logged as failed"; fail=1; fi
+# The alert says whether anything was deleted (HH-296).
+fresh; ZRC="$work/zrc" run
+if grep -q 'found nothing it is allowed to delete' "$work/curl.args"; then echo "ok   an empty run says it found nothing to delete"; else echo "FAIL an empty run must not claim a prune"; fail=1; fi
+fresh; snap $OLD; sum $OLD; snap $NEW; sum $NEW; offbox $NEW; ZRC="$work/zrc" run
+if grep -q 'It deleted 0 MB' "$work/curl.args"; then echo "ok   a run that deleted says so"; else echo "FAIL a run that deleted does not say so"; fail=1; fi
 fresh; ZRC="$work/zrc" FAKE_HTTP=500 run
 if grep -q "alert not posted: HTTP 500" "$work/m/prune.log"; then echo "ok   a refused alert is logged"; else echo "FAIL a refused alert is not logged"; fail=1; fi
 fresh; run
