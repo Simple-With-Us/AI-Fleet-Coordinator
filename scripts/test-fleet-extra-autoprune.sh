@@ -28,19 +28,19 @@ chmod +x "$work/bin/df" "$work/bin/curl" "$work/bin/mountpoint"
 fail=0
 C=fixture-collection
 OTHER=fixture-other
-OLD=$C-20261224T042001Z NEW=$C-20261225T042001Z NEXT=$C-20261226T042001Z
+OLD=$C-20261224T042001Z NEW=$C-20261225T042001Z NEXT=$C-20261225T162001Z
 
-fresh() { rm -rf "$work/m"; mkdir -p "$work/m/qdrant/$C" "$work/m/qdrant/$OTHER" "$work/m/socratic" "$work/m/logs"; }
+fresh() { rm -rf "$work/m"; mkdir -p "$work/m/qdrant/$C" "$work/m/qdrant/$OTHER" "$work/m/fixture-app" "$work/m/logs"; }
 snap() { echo data > "$work/m/qdrant/$C/$1.snapshot"; }
 HASH=$(printf '%064d' 7)
 sum() { echo "$HASH  /data/backups/qdrant/$C/${2:-$1}.snapshot" > "$work/m/qdrant/$C/$1.snapshot.sha256"; }
 offbox() { echo "[qdrant-snapshot] OK ${2:-$C} off-box copy set=${1##*-} (10:20pm CST, -06:00) at 20261225T043422Z (10:34pm CST, -06:00)" >> "$work/m/logs/qdrant-${1##*-}.log"; }
 run() {
-  env -u FLEET_SERVER_VOLUME PATH="$work/bin:$PATH" AUTOPRUNE_MOUNT="${VOLUME-$work/m}" AUTOPRUNE_ROOTS="${ROOTS:-$work/none}" CURL_SEEN="$work/curl" AUTOPRUNE_BACKUPS="${BACKUPS:-$work/m}" AUTOPRUNE_SNAPLOGS="${SNAPLOGS:-$work/m/logs}" \
+  env -u FLEET_SERVER_VOLUME PATH="$work/bin:$PATH" AUTOPRUNE_MOUNT="${VOLUME-$work/m}" AUTOPRUNE_ROOTS="${ROOTS:-$work/none}" CURL_SEEN="$work/curl" AUTOPRUNE_BACKUPS="${BACKUPS:-$work/m}" AUTOPRUNE_DUMPS="fixture-app/fixture-db fixture-app/fixture-db-vol" AUTOPRUNE_SNAPLOGS="${SNAPLOGS:-$work/m/logs}" \
     AUTOPRUNE_STATE="$work/m/state" AUTOPRUNE_STAMPS="${STAMPS:-$work/m/stamps}" AUTOPRUNE_LOG="$work/m/prune.log" AUTOPRUNE_ZRC="${ZRC:-$work/none}" AUTOPRUNE_LOCK="$work/lock" bash "$SCRIPT"
 }
 left() {  # what is left in the collection folder, against what should be
-  local got; got=$(cd "$work/m/${2:-qdrant/$C}" && ls -1 | tr '\n' ' ')
+  local got; got=$(cd "$work/m/${2:-qdrant/$C}" && LC_ALL=C ls -1 | tr '\n' ' ')
   if [ "$got" = "$1" ]; then echo "ok   $3"; else echo "FAIL $3: left '$got' want '$1'"; fail=1; fi
 }
 O="$OLD.snapshot $OLD.snapshot.sha256 " N="$NEW.snapshot $NEW.snapshot.sha256 "
@@ -77,20 +77,30 @@ left "$N$NEXT.snapshot $NEXT.snapshot.sha256 " "" "an unproven newest keeps itse
 fresh; snap $OLD; sum $OLD; snap $NEW; sum $NEW; offbox $NEW; FAKE_PCT=50 run
 left "$O$N" "" "nothing is deleted below the trigger"
 
-D1=20261224T013001Z D2=20261225T013001Z D3=20261226T013001Z
-dump() { echo db > "$work/m/$1/$2.db"; if [ "${3-hash}" = hash ]; then echo x > "$work/m/$1/$2.db.sha256"; else : > "$work/m/$1/$2.db.sha256"; fi; }
-fresh; dump socratic a-$D1; dump socratic a-$D2 empty; run
-left "a-$D1.db a-$D1.db.sha256 a-$D2.db a-$D2.db.sha256 " socratic "a database dump still being checksummed keeps the older one"
-dump socratic a-$D2; run
-left "a-$D2.db a-$D2.db.sha256 " socratic "a finished database dump replaces the older one"
-fresh; mkdir -p "$work/m/usage-monitor"; dump usage-monitor um-$D1; dump usage-monitor um-$D3; dump usage-monitor um-vol-$D2; run
-left "um-$D3.db um-$D3.db.sha256 um-vol-$D2.db um-vol-$D2.db.sha256 " usage-monitor "two databases in one folder each keep their own newest"
-fresh; dump socratic a-$D1; dump socratic a-$D2; dump socratic a-by-eye; dump socratic a-by-hand; dump socratic z-keep; run
-left "a-$D2.db a-$D2.db.sha256 a-by-eye.db a-by-eye.db.sha256 a-by-hand.db a-by-hand.db.sha256 z-keep.db z-keep.db.sha256 " socratic "dumps named by hand are neither deleted nor taken for the newest"
-fresh; dump socratic a-$D1; echo z > "$work/m/socratic/a-$D1.db.zst"; dump socratic a-$D2; run
-left "a-$D1.db.sha256 a-$D1.db.zst a-$D2.db a-$D2.db.sha256 " socratic "a compressed copy keeps the hash it is checked against"
-fresh; dump socratic a-$D1; echo z > "$work/m/socratic/a-$D1.db.zst.partial"; dump socratic a-$D2; run
-left "a-$D1.db a-$D1.db.sha256 a-$D1.db.zst.partial a-$D2.db a-$D2.db.sha256 " socratic "a dump still being compressed stays"
+A=fixture-app
+D1=fixture-db-20261224T013001Z D2=fixture-db-20261225T013001Z D3=fixture-db-20261225T133001Z V2=fixture-db-vol-20261225T013001Z
+dump() { for d in "$@"; do echo db > "$work/m/$A/$d.db"; echo x > "$work/m/$A/$d.db.sha256"; done; }
+both() { for d in "$@"; do printf '%s.db %s.db.sha256 ' "$d" "$d"; done; }
+fresh; dump $D1 $D2; : > "$work/m/$A/$D2.db.sha256"; run
+left "$(both $D1 $D2)" $A "a database dump still being checksummed keeps the older one"
+dump $D2; run
+left "$(both $D2)" $A "a finished database dump replaces the older one"
+fresh; dump $D1 $D3 $V2; run
+left "$(both $D3 $V2)" $A "two databases in one folder each keep their own newest"
+fresh; dump $D1 $D2 $D2.old fixture-db-by-eye fixture-db-by-hand; run
+left "$(both $D2 $D2.old fixture-db-by-eye fixture-db-by-hand)" $A "dumps named by hand are neither deleted nor taken for the newest"
+fresh; dump handmade-20261224T013001Z handmade-20261225T013001Z; run
+left "$(both handmade-20261224T013001Z handmade-20261225T013001Z)" $A "dumps of a database the job does not make stay"
+for bad in 99999999T999999Z 20260230T013001Z 20261225T250000Z 29991225T013001Z; do
+  fresh; dump $D1 $D2 fixture-db-$bad; run
+  left "$( (both $D2 fixture-db-$bad) | tr ' ' '\n' | LC_ALL=C sort | sed '/^$/d' | tr '\n' ' ')" $A "a dump stamped $bad is not taken for the newest"
+  fresh; snap $OLD; sum $OLD; offbox $OLD; snap $NEW; sum $NEW; offbox $NEW; snap $C-$bad; sum $C-$bad; offbox $C-$bad; run
+  left "$(printf '%s\n' $N $C-$bad.snapshot $C-$bad.snapshot.sha256 | LC_ALL=C sort | tr '\n' ' ')" "" "a snapshot stamped $bad is not taken for the newest"
+done
+fresh; dump $D1 $D2; echo z > "$work/m/$A/$D1.db.zst"; run
+left "$D1.db.sha256 $D1.db.zst $(both $D2)" $A "a compressed copy keeps the hash it is checked against"
+fresh; dump $D1 $D2; echo z > "$work/m/$A/$D1.db.zst.partial"; run
+left "$(both $D1)$D1.db.zst.partial $(both $D2)" $A "a dump still being compressed stays"
 fresh; snap $OLD; sum $OLD; snap $NEW; sum $NEW; offbox $NEW; echo hand > "$work/m/qdrant/$C/$C-1234567890-2026-12-26.snapshot"; echo hand > "$work/m/qdrant/$C/20261201T000000Z.snapshot"; run
 left "20261201T000000Z.snapshot $C-1234567890-2026-12-26.snapshot $N" "" "a snapshot named by hand stays"
 
