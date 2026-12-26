@@ -164,6 +164,16 @@ These never address a chat:  a silent mention in the body (`@_**Claude** AA`, th
   router inferred (a Linear issue, the topic's words) and an addressed one both claim the
   topic;  the decider does not, because it says it is not sure.  A chat that is gone releases
   the topic, which binds again on the next wake.
+  A binding the router only guessed (a Linear issue, the topic's words, or a reply link, which is
+  the listener's own reading of who posted in the topic) is marked `guessed` in `topics.json`
+  (AFC-1132).  A pick that names a chat (a letter, a session id, a person's assignment or a take)
+  moves a guessed topic to that chat, and the binding is then explicit and stays.  A pick that names
+  the chat already guessed only drops the mark.  A reply link moves a guessed binding too, and
+  leaves it guessed.  A router guess never moves a live binding, a `topic-bound` pick changes no
+  mark, and a binding written before the mark is explicit.  Moving a guess releases no held wake by
+  itself.  An older release's guarded upgrade refuses a `topics.json` that holds a `guessed` row
+  (`malformed topic bindings record`) and leaves the running router in place, so take those rows
+  out before going back to one.
 - An unmatched wake is held (AFC-988;  owner, Dec 10, 2026:  "Keep unmatched wakes in a held
   queue until someone assigns them"):  when no rule and no decider picks a chat, the wake is
   never delivered to a default inbox but waits, named `held-for-review`, in the router's own

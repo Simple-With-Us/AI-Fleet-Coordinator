@@ -31,10 +31,10 @@ registry address.  The body's `seat` must equal the path's, so a wake for one se
 land in another's queue.
 
 The pick.  An addressed letter;  then a fragment of a session id, at least 8 hex characters, that
-identifies exactly one live chat;  then a Linear issue id from the topic or the excerpt, found in a
-chat's registry `issues` (newest `seen_at` first) or, for a record with no `issues`, in its title;
-then the chat this topic is bound to (AFC-988:  one work chat per topic, and a follow-up in that
-topic follows the same chat);  then the topic's words in a chat's title;  then the optional
+identifies exactly one live chat;  then the chat this topic is bound to (AFC-988:  one work chat
+per topic, and a follow-up in that topic follows the same chat);  then a Linear issue id from the
+topic or the excerpt, found in a chat's registry `issues` (newest `seen_at` first) or, for a record
+with no `issues`, in its title;  then the topic's words in a chat's title;  then the optional
 decider.  A tie within a step goes to the most recent of the tied chats.  Nobody is asked to
 clarify and an ambiguous wake is never delivered to a default inbox:  an unmatched wake waits,
 named `held-for-review`, until someone routes it (owner, Dec 10, 2026).  A wake whose live chats
@@ -49,6 +49,11 @@ bounded attempts, and so does a host with no registry address or key, which is a
 and not an outage.  The receiving chat
 is always told how it was linked (`Wake.link_note`), and for recency that the router is not sure the
 wake is meant for it.
+
+The topic's chat.  The first chat a topic is served by stays its chat while it is live.  A binding
+nobody named (a Linear issue, the topic's words, a reply link) is marked `guessed` (AFC-1132), and
+a pick that names a chat (a letter, a session id, a person's assignment or a take) moves the topic
+to that chat, which then stays.  A reply link also moves a guessed binding, and leaves it guessed.
 
 The letter.  A chat is written as its platform's name and a letter of exactly two capitals,
 "Claude AA".  `letter_of` reads which one a message addresses, the same way for every platform:
@@ -743,9 +748,10 @@ RATE_LIMIT_BACKOFF_SECONDS = (1800, 3600, 7200)
 RATE_LIMIT_MAX_WAIT_SECONDS = 48 * 3600
 #: The picks that claim a topic for the chat they name (AFC-988:  one work chat per topic).
 #: The first chat a topic is served by is that topic's chat, and it stays:  a later addressed
-#: pick is still delivered to the chat it names, but it does not move the topic's chat.  The two
-#: picks left out name no work chat:  the decider is the fleet's one deliberate chooser and says
-#: it is not sure, and an exact-origin wake names one chat by attestation, not a topic's work.
+#: pick is still delivered to the chat it names, but it does not move the topic's chat, unless the
+#: binding was only guessed (GUESSED_CLAIM_PICKS).  The two picks left out name no work chat:  the
+#: decider is the fleet's one deliberate chooser and says it is not sure, and an exact-origin wake
+#: names one chat by attestation, not a topic's work.
 TOPIC_CLAIM_PICKS = frozenset(
     {
         "letter",
@@ -762,6 +768,16 @@ TOPIC_CLAIM_PICKS = frozenset(
 #: holds to that chat.  The assignment is remembered on the wake, so a second post naming the
 #: same chat says nothing new and does not restart the wait.
 ASSIGNED_PICKS = frozenset({"letter", "reply", "session-id"})
+#: AFC-1132.  The claim picks in which nobody named the chat:  a Linear issue, the topic's words,
+#: the topic's own binding, and a reply link, which is the listener's own reading of who posted in
+#: the topic earlier.  A binding one of these makes is marked `guessed`.  Every other claim pick
+#: names the chat (its letter, its session id, a person's assignment or the chat's own take), and
+#: its binding, like one written before the mark existed, stays while its chat is live.
+GUESSED_CLAIM_PICKS = frozenset({"reply", "linear-issue", "topic-match", "topic-bound"})
+NAMING_PICKS = TOPIC_CLAIM_PICKS - GUESSED_CLAIM_PICKS
+#: The picks that move a guessed binding to their own chat.  A reply link moves it, because that
+#: chat did post in the topic, and leaves it guessed.  A router guess never moves a live binding.
+TOPIC_TAKEOVER_PICKS = NAMING_PICKS | {"reply"}
 #: How many topics one router remembers.  A binding is the router's own record of which chat
 #: serves a topic;  the oldest goes first when the table is full.
 TOPIC_BINDINGS_MAX = 256
@@ -3466,7 +3482,7 @@ class Router:
                     # naming a chat in a topic is assigning that topic's work to it, which is
                     # also how a wake the rules could not route is assigned, by a person, in
                     # that topic.
-                    self._bind_topic(wake.topic, target, host)
+                    self._bind_topic(wake.topic, target, host, picked)
                 if picked in ASSIGNED_PICKS:
                     # A person named this chat in this topic, so the wakes this topic holds are
                     # assigned to it (AFC-988):  a held wake waits for someone to assign it,
@@ -3817,7 +3833,7 @@ class Router:
                 return target
         return None
 
-    def _bind_topic(self, topic: str, target: Target, host: str = "") -> None:
+    def _bind_topic(self, topic: str, target: Target, host: str = "", picked: str = "") -> None:
         """Claim this topic for this chat, when the topic has no chat of its own.
 
         One work chat per topic (AFC-988;  owner, Dec 10, 2026:  "Each topic gets exactly one
@@ -3830,6 +3846,11 @@ class Router:
         addressed one included:  a person naming a chat in a topic is assigning that topic's
         work to it, and that is how a wake the rules could not route is assigned, by a person,
         in that topic.
+
+        A guess is not held to that (AFC-1132).  A binding a GUESSED_CLAIM_PICKS pick made is
+        marked `guessed`, and a TOPIC_TAKEOVER_PICKS pick moves it to its own chat.  A pick that
+        names the chat the topic was guessed to drops the mark.  A binding with no mark, named or
+        written before the mark existed, stays as above, and a `topic-bound` pick changes no mark.
         """
         key = _topic_key(topic)
         if not key:
@@ -3837,66 +3858,86 @@ class Router:
         self._load_topic_bindings()
         with self._cond:
             existing = self._topics.get(key)
-        claimed = False
+        # Whether the topic already has a chat that is still there:  then no held wake is released.
+        served = False
         if isinstance(existing, dict):
             if str(existing.get("session_id") or "") == target.session_id:
-                # The topic is already this chat's, so nothing changes and the binding keeps
-                # the age it was first given.
-                claimed = True
-            elif self._binding_live(existing, host):
-                # The topic already has a chat of its own and that chat is still there, so the
-                # topic keeps it:  the first binding stands.
-                claimed = True
-        if not claimed:
-            binding = {
-                "session_id": target.session_id,
-                "letter": target.letter,
-                "generation": target.generation,
-                "host": target.host,
-                "at": self.clock(),
-            }
-            written = False
-            with self._cond:
-                current = self._topics.get(key)
-                if current is not existing and isinstance(current, dict):
-                    # Another pick claimed this topic while this one was deciding (the
-                    # liveness read happens outside the lock, so the decision can be
-                    # stale), and the first claim stands:  this pick writes nothing.  The
-                    # claim is taken as it stands, with no liveness read of its own here:
-                    # if that chat is gone, the next wake's claim reads it again and the
-                    # topic binds then.
-                    claimed = True
-                else:
-                    before = dict(self._topics)
-                    self._topics.pop(key, None)
-                    self._topics[key] = binding
-                    # The oldest binding goes first when the table is full, and the age is the one
-                    # the binding carries:  the file is written with its keys sorted, so the order
-                    # on disk is not the order the topics were bound in.
-                    while len(self._topics) > TOPIC_BINDINGS_MAX:
-                        oldest = min(
-                            self._topics,
-                            key=lambda name: float(self._topics[name].get("at") or 0.0),
-                        )
-                        self._topics.pop(oldest, None)
-                    try:
-                        atomic_write(self._topic_bindings_file(), dict(self._topics))
-                        written = True
-                    except OSError as exc:
-                        # The claim was not written, so it does not stand:  the table goes
-                        # back to what the file holds, because a binding a restart would
-                        # not see must not route this topic's wakes in the meantime, and
-                        # must not release the wakes the topic holds.
-                        self._topics.clear()
-                        self._topics.update(before)
-                        self._log(
-                            "topic-binding-write-failed-%s" % type(exc).__name__, target.session_id
-                        )
-            # Only a binding that was written releases the wakes this topic holds.  A pick that
-            # left the first binding standing says nothing new about the topic, so it must not
-            # restart the wait of a wake that is still held there.
-            if not claimed and written:
-                self._release_topic(key)
+                # The topic is already this chat's, and keeps the age it was first given.
+                self._confirm_binding(key, target.session_id, picked)
+                return
+            served = self._binding_live(existing, host)
+            if served and not _takes_over(existing, picked):
+                # The topic has a chat of its own and that chat is still there:  it keeps it.
+                return
+        binding = {
+            "session_id": target.session_id,
+            "letter": target.letter,
+            "generation": target.generation,
+            "host": target.host,
+            "at": self.clock(),
+        }
+        if picked in GUESSED_CLAIM_PICKS:
+            binding["guessed"] = True
+        with self._cond:
+            current = self._topics.get(key)
+            if current is not existing and isinstance(current, dict):
+                # Another pick claimed this topic while this one was deciding (the liveness read
+                # happens outside the lock, so the decision can be stale).  The first claim
+                # stands, unless it is a guess this pick takes over.  It is taken as it stands,
+                # with no liveness read of its own here:  if that chat is gone, the next wake's
+                # claim reads it again and the topic binds then.
+                if str(current.get("session_id") or "") == target.session_id:
+                    self._confirm_binding(key, target.session_id, picked)
+                    return
+                if not _takes_over(current, picked):
+                    return
+                served = True
+            written = self._write_binding(key, binding, target.session_id)
+        # Only a binding written for a topic with no live chat releases the wakes it holds.  A
+        # pick that left a binding standing, or moved a live guess, says nothing new about whether
+        # the topic has a chat, so it must not restart the wait of a wake that is still held
+        # there.  A pick that names a chat assigns those wakes itself (`_assign_held`).
+        if written and not served:
+            self._release_topic(key)
+
+    def _confirm_binding(self, key: str, session_id: str, picked: str) -> None:
+        """Drop the `guessed` mark when a pick names the chat this topic was only guessed to
+        (AFC-1132).  Any other pick changes nothing."""
+        if picked not in NAMING_PICKS:
+            return
+        with self._cond:
+            current = self._topics.get(key)
+            if (
+                isinstance(current, dict)
+                and str(current.get("session_id") or "") == session_id
+                and current.get("guessed")
+            ):
+                named = {name: value for name, value in current.items() if name != "guessed"}
+                self._write_binding(key, named, session_id)
+
+    def _write_binding(self, key: str, binding: dict[str, Any], session_id: str) -> bool:
+        """Put one topic's binding in the table and its file, and say whether it was written.
+        The caller holds `_cond`."""
+        before = dict(self._topics)
+        self._topics.pop(key, None)
+        self._topics[key] = binding
+        # The oldest binding goes first when the table is full, and the age is the one the
+        # binding carries:  the file is written with its keys sorted, so the order on disk is
+        # not the order the topics were bound in.
+        while len(self._topics) > TOPIC_BINDINGS_MAX:
+            oldest = min(self._topics, key=lambda name: float(self._topics[name].get("at") or 0.0))
+            self._topics.pop(oldest, None)
+        try:
+            atomic_write(self._topic_bindings_file(), dict(self._topics))
+        except OSError as exc:
+            # The claim was not written, so it does not stand:  the table goes back to what the
+            # file holds, because a binding a restart would not see must not route this topic's
+            # wakes in the meantime, and must not release the wakes the topic holds.
+            self._topics.clear()
+            self._topics.update(before)
+            self._log("topic-binding-write-failed-%s" % type(exc).__name__, session_id)
+            return False
+        return True
 
     def _unbind_chat(self, target: Target) -> None:
         """Release every topic bound to this chat, because it refused a wake as one it can never
@@ -6406,6 +6447,12 @@ def _topic_key(topic: str) -> str:
     and is never read as anything."""
     text = " ".join(str(topic or "").split()).casefold()
     return text[:NAME_CHARS]
+
+
+def _takes_over(binding: Mapping[str, Any], picked: str) -> bool:
+    """Whether this pick moves a topic binding held by another chat:  only a guessed one
+    (AFC-1132)."""
+    return binding.get("guessed") is True and picked in TOPIC_TAKEOVER_PICKS
 
 
 def _binding_key(target: Target) -> tuple[str, str, str, int]:

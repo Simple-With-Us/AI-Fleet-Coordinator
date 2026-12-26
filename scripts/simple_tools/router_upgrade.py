@@ -42,6 +42,8 @@ SPARE_WOKEN_WORK_DROP_IN = "zz-upgrade-spare-woken-work.conf"
 # The live router keeps at most 256 bindings with bounded keys and identities.
 TOPIC_BINDINGS_BYTES = 1024 * 1024
 TOPIC_BINDING_FIELDS = frozenset({"session_id", "letter", "generation", "host", "at"})
+# A binding the router only guessed also carries `guessed`, always true (AFC-1132).
+TOPIC_BINDING_OPTIONAL = frozenset({"guessed"})
 
 READONLY_BOOTSTRAP = 'import sys,os\ndef readonly_audit(event, args):\n    if event == "open":\n        _path, mode, flags = args\n        writing = (\n            bool(\n                flags\n                & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND)\n            )\n            if isinstance(flags, int)\n            else any(c in str(mode) for c in "wax+")\n        )\n        if writing:\n            raise RuntimeError("candidate attempted write outside isolated state")\n    if event in (\n        "os.remove",\n        "os.rename",\n        "os.replace",\n        "os.rmdir",\n        "os.mkdir",\n        "os.chmod",\n        "os.chown",\n        "os.link",\n        "os.symlink",\n        "os.truncate",\n        "os.utime",\n        "os.fork",\n        "subprocess.Popen",\n        "os.system",\n        "os.exec",\n        "os.posix_spawn",\n    ):\n        raise RuntimeError("readonly candidate attempted mutation or subprocess")\n\nsys.dont_write_bytecode = True\nsys.addaudithook(readonly_audit)\n'
 
@@ -176,7 +178,8 @@ def _validate_topic_bindings(bindings):
             or not topic.strip()
             or len(topic) > NAME_CHARS
             or not isinstance(binding, dict)
-            or binding.keys() != TOPIC_BINDING_FIELDS
+            or binding.keys() - TOPIC_BINDING_OPTIONAL != TOPIC_BINDING_FIELDS
+            or binding.get("guessed", True) is not True
         ):
             raise UpgradeRefused("malformed topic bindings record")
         session, letter = binding["session_id"], binding["letter"]
