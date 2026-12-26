@@ -67,12 +67,16 @@ for dir in "$BACKUPS"/socratic "$BACKUPS"/congress "$BACKUPS"/usage-monitor; do
 done
 # 3) superseded Qdrant snapshots: keep the newest proven one per collection, and everything newer
 snapshot_proven() {  # collection, snapshot path.  Anything missing or unreadable means not proven.
-  local base stamp
+  local base stamp hash name
   base=$(basename "$2")
   stamp=${base#"$1"-}
   [ "$stamp" != "$base" ] || return 1
   stamp=${stamp%.snapshot}
-  grep -E '^[0-9a-f]{64} ' "$2.sha256" 2>/dev/null | grep -qF -- "/$base" || return 1
+  [ -r "$2.sha256" ] || return 1
+  read -r hash name 2>/dev/null < "$2.sha256" || return 1
+  [[ $hash =~ ^[0-9a-f]{64}$ ]] || return 1
+  # The whole name:  a record for <base>.partial is not one for <base>.
+  [ "${name##*/}" = "$base" ] || return 1
   # The job writes this log itself on every run, by cron or by hand.
   grep -qF -- "[qdrant-snapshot] OK $1 off-box copy set=$stamp " "$SNAPLOGS/qdrant-$stamp.log" 2>/dev/null
 }

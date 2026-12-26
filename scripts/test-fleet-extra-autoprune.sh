@@ -39,8 +39,16 @@ fresh; snap $OLD; sum $OLD; offbox $OLD; snap $NEW; : > "$work/m/qdrant/$C/$NEW.
 left "$O$N" "" "a checksum still being written keeps the old one"
 fresh; snap $OLD; sum $OLD; offbox $OLD; snap $NEW; offbox $NEW; echo "sha256sum: read error" > "$work/m/qdrant/$C/$NEW.snapshot.sha256"; run
 left "$O$N" "" "a checksum file with no hash in it keeps the old one"
+echo "${HASH:1}  /data/backups/qdrant/$C/$NEW.snapshot" > "$work/m/qdrant/$C/$NEW.snapshot.sha256"; run
+left "$O$N" "" "a hash that is too short keeps the old one"
 sum $NEW $OLD; run
 left "$O$N" "" "another file's hash proves nothing"
+echo "$HASH  /data/backups/qdrant/$C/$NEW.snapshot.partial" > "$work/m/qdrant/$C/$NEW.snapshot.sha256"; run
+left "$O$N" "" "a hash for a longer name that starts the same proves nothing"
+echo "$HASH  /data/backups/qdrant/$C/old-$NEW.snapshot" > "$work/m/qdrant/$C/$NEW.snapshot.sha256"; run
+left "$O$N" "" "a hash for a longer name that ends the same proves nothing"
+printf '%s  /data/%s.snapshot' "$HASH" "$NEW" > "$work/m/qdrant/$C/$NEW.snapshot.sha256"; run
+left "$O$N" "" "a checksum line that was cut off proves nothing"
 fresh; snap $OLD; sum $OLD; offbox $OLD; snap $NEW; sum $NEW; run
 left "$O$N" "" "no off-box copy yet keeps the old one"
 echo "[qdrant-snapshot] FAIL $C off-box copy set=${NEW##*-} (10:20pm CST, -06:00) at x" >> "$work/m/logs/qdrant-${NEW##*-}.log"; run
