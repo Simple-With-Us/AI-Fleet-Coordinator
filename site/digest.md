@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-26 01:25 CST · timezone America/Chicago_
+_Generated 2026-12-26 12:13 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,22 +11,76 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-26
 
-*4 PRs merged · 1 issues opened · 1 issues closed*
+*27 PRs merged · 19 issues opened · 14 issues closed*
 
 ### Merged PRs
 
+- **AFC** `Z Code` [#3235](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3235): Register Z Code Chats On The AWS Windows Host _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3343](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3343): HH-295: Delete a Backup Only by the Name Its Job Gave It _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3344](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3344): Keep Fleet Tools When The Hosted Transport Is Down At Session Start _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#3345](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3345): AFC-1081: Register PiP-Portal As PP In The Fleet Registry And Zulip Alias _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3346](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3346): AFC-1122: Keep Woken Work Alive Across Router Restarts _(by jaywedgeworth22)_
 - **AFC** `OpenCode` [#3347](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3347): Add An Append-Only Verb For The Secret Consumers Tab _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3348](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3348): AFC-1121: Keep Queued Wakes When The Head Hits The Busy Ceiling _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3349](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3349): AFC-1124: Tell A Woken Chat Its Turn Limit _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3350](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3350): Harden The Secret Consumers Verb's Inputs And Receipts _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3351](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3351): Keep The Assigned Transport On The Mac At Main _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3352](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3352): AFC-1129: Ride Out A Short Infisical Rate Limit In A Router Upgrade _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3353](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3353): AFC-1132: Let A Named Chat Take Over A Guessed Topic Binding _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3354](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3354): AFC-1133: Auto-prune alert says when there is nothing it can delete _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3355](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3355): AFC-1134: Keep A Sub-Agent From Taking A Chat's Parked Wakes _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3356](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3356): AFC-1113: Keep A Wake Nothing Received And Send It Again _(by jaywedgeworth22)_
+- **CT** `Instinct` [#3313](https://github.com/Simple-With-Us/Congress.Trade/pull/3313): Add CT-1632 trends breakdowns _(by swu-bf-publisher[bot])_
+- **CT** [#3340](https://github.com/Simple-With-Us/Congress.Trade/pull/3340): [ROB] Fix screenshot pipeline TEST_RUNNER env propagation _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3341](https://github.com/Simple-With-Us/Congress.Trade/pull/3341): Skip US market holidays in peer price freshness _(by jaywedgeworth22)_
 - **PS** `Claude` [#383](https://github.com/Simple-With-Us/Personal-Site/pull/383): PS-157 Lift the Phone Sheet With a Tab and Return to the Right Button on Back _(by jaywedgeworth22)_
+- **PS** `Claude` [#384](https://github.com/Simple-With-Us/Personal-Site/pull/384): PS-157 Pull the Phone Sheet, Refit a Turned Map and Fade the Land Photo's Edge _(by jaywedgeworth22)_
+- **PS** `Claude` [#385](https://github.com/Simple-With-Us/Personal-Site/pull/385): PS-157 Fit Map Layers, Ruler and Key at Large Text and Keep Back in Place in Safari _(by jaywedgeworth22)_
+- **PS** `Claude` [#386](https://github.com/Simple-With-Us/Personal-Site/pull/386): PS-157 Keep Tract Labels and Map Buttons Clear on Narrow and Short Phones _(by jaywedgeworth22)_
+- **PS** `Claude` [#387](https://github.com/Simple-With-Us/Personal-Site/pull/387): PS-157 Return to the Whole Farm After Zooming, and Label the Tracts List at Large Text _(by jaywedgeworth22)_
+- **PS** `Claude` [#388](https://github.com/Simple-With-Us/Personal-Site/pull/388): PS-157 Sharpen the December Photo Close In, and Fit the Farm Larger on Very Narrow Phones _(by jaywedgeworth22)_
+- **PS** `Claude` [#389](https://github.com/Simple-With-Us/Personal-Site/pull/389): PS-157 Name the Likely Cause of the Dead Pines Again _(by jaywedgeworth22)_
+- **PS** `Claude` [#390](https://github.com/Simple-With-Us/Personal-Site/pull/390): PS-157 Show the Rainfall Behind the Likely Cause _(by jaywedgeworth22)_
+- **UM** `Claude` [#2186](https://github.com/Simple-With-Us/Usage-Monitor/pull/2186): UM-1714: One Mac transcript pull at a time _(by jaywedgeworth22)_
 
 ### Issues closed
 
+- **AFC** `Z Code` [AFC-1068](https://linear.app/simple-with-us/issue/AFC-1068/zc-ll5m-afc-z-code-seat-on-the-aws-windows-host): Z Code Seat On The AWS Windows Host
+- **AFC** `Claude` [AFC-1113](https://linear.app/simple-with-us/issue/AFC-1113/listener-drops-a-wake-when-the-wake-router-is-down-longer-than-about): Listener Drops A Wake When The Wake Router Is Down Longer Than About 17 Seconds
+- **AFC** `OpenCode` [AFC-1120](https://linear.app/simple-with-us/issue/AFC-1120/opencode-starts-a-session-without-fleet-tools-when-the-hosted): OpenCode Starts A Session Without Fleet Tools When The Hosted Transport Is Unavailable
+- **AFC** `Antigravity` `Claude` [AFC-1121](https://linear.app/simple-with-us/issue/AFC-1121/investigate-antigravity-ll3s-reporting-idle-while-blocking-its): Investigate — LL.3.S Reporting Idle While Blocking Its Assigned Wakes
+- **AFC** `Claude` [AFC-1122](https://linear.app/simple-with-us/issue/AFC-1122/a-router-restart-kills-work-a-woken-chat-left-running-and-forgets-the): A Router Restart Kills Work A Woken Chat Left Running, And Forgets The No-Model Skip
+- **AFC** `Claude` [AFC-1124](https://linear.app/simple-with-us/issue/AFC-1124/tell-a-woken-chat-how-long-its-resumed-turn-may-run): Tell A Woken Chat How Long Its Resumed Turn May Run
+- **AFC** `OpenCode` [AFC-1126](https://linear.app/simple-with-us/issue/AFC-1126/the-opencode-fleet-recall-registration-cannot-find-its-seat-bearer): The OpenCode fleet-recall Registration Cannot Find Its Seat Bearer
+- **AFC** `OpenCode` [AFC-1127](https://linear.app/simple-with-us/issue/AFC-1127/no-scheduled-job-refreshes-the-assigned-hosted-transport-on-the-mac): No Scheduled Job Refreshes The Assigned Hosted Transport On The Mac
+- **AFC** `Claude` [AFC-1129](https://linear.app/simple-with-us/issue/AFC-1129/wake-router-upgrade-fails-when-infisical-rate-limits-the-new-routers): Wake Router Upgrade Fails When Infisical Rate-Limits The New Router's Key Reads
+- **AFC** `Instinct` [AFC-1133](https://linear.app/simple-with-us/issue/AFC-1133/auto-prune-frees-nothing-add-older-server-side-qdrant-snapshots-and): Auto-prune frees nothing: add older server-side Qdrant snapshots, and say so when nothing is removable
+- **AFC** `Claude` [AFC-1134](https://linear.app/simple-with-us/issue/AFC-1134/a-sub-agents-tool-call-takes-the-chats-parked-wakes): A Sub-Agent's Tool Call Takes The Chat's Parked Wakes
+- **CT** [CT-1632](https://linear.app/simple-with-us/issue/CT-1632/ios-trends-fetches-party-split-but-never-renders-it-sector-breakdown): iOS Trends fetches Party Split but never renders it; Sector Breakdown (asset-type) and Buy Pressure tile still missing
 - **HH** `Claude` [HH-304](https://linear.app/simple-with-us/issue/HH-304/hog-hunters-cleanmymac-step-deleted-the-ios-simulator-never-delete-a): Hog Hunter's CleanMyMac step deleted the iOS simulator: never delete a simulator again
+- **UM** `Claude` [UM-1714](https://linear.app/simple-with-us/issue/UM-1714/the-mac-transcript-pull-has-no-lock-36-copies-were-running-at-once-and): The Mac transcript pull has no lock: 36 copies were running at once and filling the server's backup drive
 
 ### Issues opened
 
 - **AFC** `OpenCode` [AFC-1123](https://linear.app/simple-with-us/issue/AFC-1123/a-once-only-marker-claim-can-be-won-twice-on-this-mac): A Once-Only Marker Claim Can Be Won Twice On This Mac
+- **AFC** `Claude` [AFC-1124](https://linear.app/simple-with-us/issue/AFC-1124/tell-a-woken-chat-how-long-its-resumed-turn-may-run): Tell A Woken Chat How Long Its Resumed Turn May Run
+- **AFC** `OpenCode` [AFC-1125](https://linear.app/simple-with-us/issue/AFC-1125/two-private-sheet-ids-are-committed-in-source): Two Private Sheet IDs Are Committed In Source
+- **AFC** `OpenCode` [AFC-1126](https://linear.app/simple-with-us/issue/AFC-1126/the-opencode-fleet-recall-registration-cannot-find-its-seat-bearer): The OpenCode fleet-recall Registration Cannot Find Its Seat Bearer
+- **AFC** `OpenCode` [AFC-1127](https://linear.app/simple-with-us/issue/AFC-1127/no-scheduled-job-refreshes-the-assigned-hosted-transport-on-the-mac): No Scheduled Job Refreshes The Assigned Hosted Transport On The Mac
+- **AFC** `OpenCode` [AFC-1128](https://linear.app/simple-with-us/issue/AFC-1128/two-mac-deploy-test-modules-run-only-by-hand): Two mac-deploy Test Modules Run Only By Hand
+- **AFC** `Claude` [AFC-1129](https://linear.app/simple-with-us/issue/AFC-1129/wake-router-upgrade-fails-when-infisical-rate-limits-the-new-routers): Wake Router Upgrade Fails When Infisical Rate-Limits The New Router's Key Reads
+- **AFC** `OpenCode` [AFC-1130](https://linear.app/simple-with-us/issue/AFC-1130/kodys-idempotency-rule-names-states-the-code-does-not-use): Kody's Idempotency Rule Names States The Code Does Not Use
+- **AFC** `Muse Code` `Muse Assist` [AFC-1131](https://linear.app/simple-with-us/issue/AFC-1131/mc-hh2s-afc-muse-on-the-server-has-no-letter-hook-so-chats-get-no-hh2s): on the server has no letter hook, so chats get no HH.2.S title prefix
+- **AFC** `Claude` [AFC-1132](https://linear.app/simple-with-us/issue/AFC-1132/let-a-named-chat-take-over-a-topic-binding-the-router-only-guessed): Let A Named Chat Take Over A Topic Binding The Router Only Guessed
+- **AFC** `Instinct` [AFC-1133](https://linear.app/simple-with-us/issue/AFC-1133/auto-prune-frees-nothing-add-older-server-side-qdrant-snapshots-and): Auto-prune frees nothing: add older server-side Qdrant snapshots, and say so when nothing is removable
+- **AFC** `Claude` [AFC-1134](https://linear.app/simple-with-us/issue/AFC-1134/a-sub-agents-tool-call-takes-the-chats-parked-wakes): A Sub-Agent's Tool Call Takes The Chat's Parked Wakes
+- **AFC** `Muse Code` `Claude` [AFC-1135](https://linear.app/simple-with-us/issue/AFC-1135/an-open-but-idle-muse-code-chat-gets-no-wake-until-someone-types): An Open But Idle — Chat Gets No Wake Until Someone Types
+- **AFC** `Claude` [AFC-1136](https://linear.app/simple-with-us/issue/AFC-1136/wakes-behind-a-parked-head-are-not-parked-so-a-short-turn-picks-up-one): Wakes Behind A Parked Head Are Not Parked, So A Short Turn Picks Up One
+- **AFC** `Sentry` `Claude` [AFC-1137](https://linear.app/simple-with-us/issue/AFC-1137/correct-the-zulip-link-list-patterns-zulip-refuses-a-mangled-sentry): Correct The Zulip Link List: Patterns Zulip Refuses, A Mangled — Slug, And A Silent Login Lookup Failure
+- **AFC** `Claude` [AFC-1138](https://linear.app/simple-with-us/issue/AFC-1138/a-wake-is-still-lost-when-the-router-drops-the-connection-mid-send): A Wake Is Still Lost When The Router Drops The Connection Mid-Send
+- **CT** `Claude` [CT-2530](https://linear.app/simple-with-us/issue/CT-2530/the-database-backup-job-writes-a-raw-copy-of-up-to-about-30-gb-without): The database backup job writes a raw copy of up to about 30 GB without checking for room first
+- **UM** `Claude` [UM-1714](https://linear.app/simple-with-us/issue/UM-1714/the-mac-transcript-pull-has-no-lock-36-copies-were-running-at-once-and): The Mac transcript pull has no lock: 36 copies were running at once and filling the server's backup drive
+- **UM** `Claude` [UM-1715](https://linear.app/simple-with-us/issue/UM-1715/claude-collector-cannot-read-a-transcript-over-512-mb-its-calls-are): collector cannot read a transcript over 512 MB: its calls are never counted, and every pass re-sends five days
 
 ## 2026-12-25
 
