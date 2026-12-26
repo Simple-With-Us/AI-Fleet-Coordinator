@@ -643,6 +643,28 @@ class ToolTests(unittest.TestCase):
         self.assertIs(again["structuredContent"]["duplicate"], True)
         self.assertEqual(len(self.google.posts()), 1)
 
+    def test_arguments_beyond_the_size_limits_are_invalid_before_any_is_read(self):
+        """Byte, depth and node caps on the whole argument object, counted before anything
+        traverses it:  an oversized, deeply nested or sprawling value is refused by its size
+        alone, and nothing is requested."""
+        deep = {}
+        for _ in range(10):
+            deep = {"a": deep}
+        cases = [
+            ({"fields": {"Consumer": deep}}, "arguments must be nested at most 8 levels deep"),
+            ({"fields": {"Consumer": ["x"] * 600}}, "arguments must contain at most 512 values"),
+            ({"idempotency_key": "x" * (2 * 1024 * 1024 + 1)}, "arguments must be at most 2097152 bytes"),
+        ]
+        for args, message in cases:
+            with self.subTest(message=message):
+                seat = self.harness.seat()
+                result, error = run(seat, args)
+                self.assertIsNone(result)
+                self.assertEqual(error.code, "invalid_argument")
+                self.assertEqual(error.message, message)
+                self.assertEqual(seat.rows(), {}, "no idempotency row was claimed")
+        self.assertEqual(self.google.calls, [], "no request at all for any of them")
+
     def test_a_table_with_a_row_or_a_cell_that_is_not_one_is_not_a_table(self):
         """Each row and each cell is checked where the answer arrives, before any row is mapped or
         counted:  the same retryable failure as a body with no table, on the hosted transport too."""

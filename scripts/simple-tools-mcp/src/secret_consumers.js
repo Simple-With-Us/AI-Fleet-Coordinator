@@ -28,6 +28,13 @@ const TEXT_MAX = 4000;
 const NAME_MAX = 120;
 const SHOWN_MAX = 60;
 const FIELDS_MAX = 64;
+// The whole argument object is bounded before the schema walks it:  total UTF-8 bytes, nesting
+// depth, and value count, counted iteratively in checkArgsLimits.  The caps sit above anything
+// the content rules accept (64 fields of a 120-character name and a 4000-character value, in the
+// widest encoding), so they refuse only what no valid call could contain.
+const ARGS_BYTES_MAX = 2 * 1024 * 1024;
+const ARGS_DEPTH_MAX = 8;
+const ARGS_NODES_MAX = 512;
 // Only HTTP 429 is retried.  A refused request wrote nothing, so asking again is safe;  any other
 // failure of an append is reported, never retried.
 const MAX_ATTEMPTS = 5;
@@ -145,10 +152,49 @@ export function scanFields(entries, known) {
 /**
  * The caller's whole argument object, validated first:  nothing is read from `args` before this
  * runs, nothing of it is read once the schema has refused it, and every value the tool uses comes
- * from what it returns.  A refusal is `invalid_argument` naming the argument or the position,
- * never the value.
+ * from what it returns.  The size limits of checkArgsLimits run before the schema walks anything.
+ * A refusal is `invalid_argument` naming the argument or the position, never the value.
  */
+/**
+ * The argument object within its size limits, counted iteratively and before the schema walks
+ * anything:  an oversized, deeply nested or sprawling value is refused by its size alone.  A
+ * `fields` map over FIELDS_MAX is refused by its key count first, so none of its values is read.
+ * A value that appears again (a cycle) is counted again each time, so a cycle runs into the caps
+ * instead of looping.
+ */
+function checkArgsLimits(args) {
+  if (args !== null && typeof args === "object" && !Array.isArray(args)) {
+    const fields = args.fields;
+    if (fields !== null && typeof fields === "object" && !Array.isArray(fields) && Object.keys(fields).length > FIELDS_MAX) {
+      throw new ToolError("invalid_argument", `argument 'fields' must have at most ${FIELDS_MAX} properties`);
+    }
+  }
+  const encoder = new TextEncoder();
+  let bytes = 0;
+  let nodes = 0;
+  const stack = [[args, 1]];
+  while (stack.length) {
+    const [value, depth] = stack.pop();
+    if (depth > ARGS_DEPTH_MAX) throw new ToolError("invalid_argument", `arguments must be nested at most ${ARGS_DEPTH_MAX} levels deep`);
+    nodes += 1;
+    if (nodes > ARGS_NODES_MAX) throw new ToolError("invalid_argument", `arguments must contain at most ${ARGS_NODES_MAX} values`);
+    if (typeof value === "string") {
+      bytes += encoder.encode(value).length;
+      if (bytes > ARGS_BYTES_MAX) throw new ToolError("invalid_argument", `arguments must be at most ${ARGS_BYTES_MAX} bytes`);
+    } else if (Array.isArray(value)) {
+      for (const item of value) stack.push([item, depth + 1]);
+    } else if (value !== null && typeof value === "object") {
+      for (const key of Object.keys(value)) {
+        bytes += encoder.encode(key).length;
+        if (bytes > ARGS_BYTES_MAX) throw new ToolError("invalid_argument", `arguments must be at most ${ARGS_BYTES_MAX} bytes`);
+        stack.push([value[key], depth + 1]);
+      }
+    }
+  }
+}
+
 export function checkedArgs(args) {
+  checkArgsLimits(args);
   const parsed = ArgsSchema.safeParse(args);
   if (parsed.success) return parsed.data;
   const issue = parsed.error.issues[0];

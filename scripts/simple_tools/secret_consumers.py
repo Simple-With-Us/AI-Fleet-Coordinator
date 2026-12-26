@@ -44,6 +44,13 @@ TEXT_MAX = 4000
 NAME_MAX = 120
 SHOWN_MAX = 60
 FIELDS_MAX = 64
+# The whole argument object is bounded before it is traversed:  total UTF-8 bytes, nesting depth,
+# and value count, counted iteratively in _check_args_limits.  The caps sit above anything the
+# content rules accept (64 fields of a 120-character name and a 4000-character value, in the
+# widest encoding), so they refuse only what no valid call could contain.
+ARGS_BYTES_MAX = 2 * 1024 * 1024
+ARGS_DEPTH_MAX = 8
+ARGS_NODES_MAX = 512
 # The arguments the tool takes, and the type of each.  The inputs are closed, as the served schema
 # says (additionalProperties false).
 ARGUMENT_TYPES = {"fields": "object", "dry_run": "boolean", "idempotency_key": "string"}
@@ -153,15 +160,57 @@ def _field_types(fields: Mapping[Any, Any]) -> None:
             )
 
 
+def _check_args_limits(args: Any) -> None:
+    """The argument object within its size limits, counted iteratively and before anything
+    traverses it:  an oversized, deeply nested or sprawling value is refused by its size alone.
+    A value that appears again (a cycle) is counted again each time, so a cycle runs into the
+    caps instead of looping.
+    """
+    total_bytes = 0
+    nodes = 0
+    stack = [(args, 1)]
+    while stack:
+        value, depth = stack.pop()
+        if depth > ARGS_DEPTH_MAX:
+            raise SecretConsumersError(
+                "invalid_argument", "arguments must be nested at most %d levels deep" % ARGS_DEPTH_MAX
+            )
+        nodes += 1
+        if nodes > ARGS_NODES_MAX:
+            raise SecretConsumersError(
+                "invalid_argument", "arguments must contain at most %d values" % ARGS_NODES_MAX
+            )
+        if isinstance(value, str):
+            total_bytes += len(value.encode("utf-8"))
+            if total_bytes > ARGS_BYTES_MAX:
+                raise SecretConsumersError(
+                    "invalid_argument", "arguments must be at most %d bytes" % ARGS_BYTES_MAX
+                )
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                if isinstance(key, str):
+                    total_bytes += len(key.encode("utf-8"))
+                    if total_bytes > ARGS_BYTES_MAX:
+                        raise SecretConsumersError(
+                            "invalid_argument", "arguments must be at most %d bytes" % ARGS_BYTES_MAX
+                        )
+                stack.append((item, depth + 1))
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                stack.append((item, depth + 1))
+
+
 def checked_args(args: Any) -> dict[str, Any]:
     """The caller's whole argument object, validated before any value of it is read.
 
     Nothing is read from ``args`` before this runs, and every value the tool uses comes from what it
-    returns.  The inputs are closed, as the served schema says:  a value of the wrong type, or a name
+    returns.  The size limits of _check_args_limits run before anything traverses the object.  The
+    inputs are closed, as the served schema says:  a value of the wrong type, or a name
     the tool does not take, is ``invalid_argument`` naming the argument or the position, never the
     value.  ``fields`` is a dict of strings here;  its content rules (one line, the length, the
     names, the secret scan) follow in checked_fields, on what this returns.
     """
+    _check_args_limits(args)
     if not isinstance(args, dict):
         raise SecretConsumersError("invalid_argument", "arguments must be of type object")
     unknown = [name for name in args if name not in ARGUMENT_TYPES]

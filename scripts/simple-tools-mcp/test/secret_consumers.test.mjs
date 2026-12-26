@@ -666,6 +666,28 @@ test("an oversized fields map is refused by its count before any value is read: 
   });
 });
 
+test("arguments beyond the size limits are refused by their size, before the schema walks them", async () => {
+  await withGoogle({}, async (fake) => {
+    let deep = {};
+    for (let index = 0; index < 10; index += 1) deep = { a: deep };
+    const cases = [
+      [{ fields: { Consumer: deep } }, "arguments must be nested at most 8 levels deep"],
+      [{ fields: { Consumer: Array.from({ length: 600 }, () => "x") } }, "arguments must contain at most 512 values"],
+      [{ idempotency_key: "x".repeat(2 * 1024 * 1024 + 1) }, "arguments must be at most 2097152 bytes"],
+    ];
+    for (const [args, message] of cases) {
+      const ctx = context();
+      const { ok, error } = await outcome(ctx, args);
+      assert.equal(ok, false, message);
+      assert.equal(error.code, "invalid_argument", message);
+      assert.equal(error.message, message);
+      assert.deepEqual(ctx.reserves, [], "no slot was taken");
+      assert.deepEqual(await idemRows(ctx), [], "no idempotency row was claimed");
+    }
+    assert.equal(fake.calls.length, 0, "nothing was requested");
+  });
+});
+
 test("the mapping helpers:  keys, columns, duplicate headers and a tab with no header", () => {
   assert.equal(headerKey("  Secure\u00a0  Storage\nReference\t"), "secure storage reference");
   assert.equal(headerKey("\ufeffName\ufeff"), "name");
