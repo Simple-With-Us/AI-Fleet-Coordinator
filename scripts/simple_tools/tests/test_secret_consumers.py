@@ -593,6 +593,85 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(result["structuredContent"]["row"], ["line", "", ""], "a value is trimmed")
         self.assertEqual(self.google.posts(), [])
 
+    def test_every_argument_is_validated_before_any_is_read(self):
+        """A wrong type, or a name the tool does not take, is refused before any request:  a text
+        `dry_run` is never read as a flag, and a key is never stringified into the idempotency key."""
+        takes = "this tool takes dry_run, fields, idempotency_key"
+        cases = [
+            ({"fields": FIELDS, "dry_run": "true"}, "argument 'dry_run' must be of type boolean"),
+            ({"fields": FIELDS, "dry_run": ""}, "argument 'dry_run' must be of type boolean"),
+            ({"fields": FIELDS, "dry_run": 1}, "argument 'dry_run' must be of type boolean"),
+            ({"fields": FIELDS, "idempotency_key": 7}, "argument 'idempotency_key' must be of type string"),
+            ({"fields": FIELDS, "idempotency_key": {"key": 1}}, "argument 'idempotency_key' must be of type string"),
+            ({"fields": FIELDS, "seat": "OTHER-SEAT", "as": "OTHER"}, "unknown argument 'seat', 'as'; %s" % takes),
+            ({"fields": FIELDS, "a key with spaces": 1}, "unknown argument (name not shown); %s" % takes),
+            (["fields"], "arguments must be of type object"),
+            (None, "arguments must be of type object"),
+            # A JSON null is a value of the wrong type, not an absent argument, as the served schema reads it.
+            ({"fields": FIELDS, "dry_run": None}, "argument 'dry_run' must be of type boolean"),
+            ({"fields": FIELDS, "idempotency_key": None}, "argument 'idempotency_key' must be of type string"),
+            ({"fields": None}, "argument 'fields' must be of type object"),
+            # A bad field is still refused by the position it has, as before.
+            ({"fields": {"Consumer": 7}}, "argument 'fields[0]' must be of type string"),
+            ({"fields": []}, "argument 'fields' must be of type object"),
+        ]
+        for args, message in cases:
+            with self.subTest(message=message):
+                seat = self.harness.seat()
+                result, error = run(seat, args)
+                self.assertIsNone(result)
+                self.assertEqual(error.code, "invalid_argument")
+                self.assertEqual(error.message, message)
+                self.assertEqual(seat.rows(), {}, "no idempotency row was claimed")
+        self.assertEqual(self.google.calls, [], "no request at all for any of them")
+        # Every value comes from the validated object:  the three arguments behave as before.
+        seat = self.harness.seat()
+        key = "validate-args-key-0001"
+        run(seat, {"fields": FIELDS, "idempotency_key": key})
+        again, error = run(seat, {"fields": FIELDS, "idempotency_key": key})
+        self.assertIsNone(error)
+        self.assertIs(again["structuredContent"]["duplicate"], True)
+        self.assertEqual(len(self.google.posts()), 1)
+
+    def test_a_table_with_a_row_or_a_cell_that_is_not_one_is_not_a_table(self):
+        """Each row and each cell is checked where the answer arrives, before any row is mapped or
+        counted:  the same retryable failure as a body with no table, on the hosted transport too."""
+        message = "Google Sheets answered without a table reading the Secret Consumers tab"
+        for payload in [
+            {"values": [["a", "b"], "not a row"]},
+            {"values": [["a", ["nested"]]]},
+            {"values": [["a", {"cell": "an object"}]]},
+            {"values": [None]},
+        ]:
+            with self.subTest(payload=payload):
+                self.google.read_hook = lambda: body(payload)
+                seat = self.harness.seat()
+                result, error = run(seat, {"fields": FIELDS})
+                self.assertIsNone(result)
+                self.assertEqual(error.code, "sheets_read_failed", "a read that fails wrote nothing, so it is a plain failure")
+                self.assertIs(error.retryable, True)
+                self.assertEqual(error.message, message)
+                self.assertEqual(self.google.posts(), [], "nothing is mapped from a malformed table, so nothing is appended")
+                self.assertEqual(seat.rows(), {})
+                # The client refuses it at its own boundary, before the handler sees a row.
+                client = SC.SheetsClient(spreadsheet_id=ID, token_provider=lambda: TOKEN, opener=self.google)
+                self.google.calls.clear()
+                with self.assertRaises(SC.SecretConsumersError) as caught:
+                    client.read(SC.TAB_RANGE)
+                self.assertEqual(
+                    (caught.exception.code, caught.exception.retryable, caught.exception.message),
+                    ("sheets_read_failed", True, message),
+                )
+                self.assertEqual(len(self.google.gets()), 1, "only HTTP 429 is asked again, and this was a 200")
+        # A number is header text;  an empty or a boolean cell is no header, as on the hosted transport.
+        self.google.read_hook = lambda: body({"range": "'Secret Consumers'!A1:Z1", "majorDimension": "ROWS", "values": [["Consumer", "Owner Seat", 3, None, True, ""]]})
+        client = SC.SheetsClient(spreadsheet_id=ID, token_provider=lambda: TOKEN, opener=self.google)
+        self.assertEqual(client.read(SC.HEADER_RANGE), [["Consumer", "Owner Seat", 3, None, True, ""]])
+        result, error = run(self.harness.seat(), {"fields": {"Consumer": "x", "Owner Seat": "OPENCODE", "3": "three"}})
+        self.assertIsNone(error)
+        self.assertEqual(result["structuredContent"]["headers"], ["Consumer", "Owner Seat", "3"])
+        self.assertEqual(json.loads(self.google.posts()[0]["body"]), {"values": [["x", "OPENCODE", "three"]]})
+
 
 class HelperTests(unittest.TestCase):
     def test_the_route_is_the_peer_actions_registry_s(self):

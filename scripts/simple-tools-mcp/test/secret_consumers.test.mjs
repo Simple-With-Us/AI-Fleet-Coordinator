@@ -501,6 +501,67 @@ test("a tab that cannot be read is sheets_read_failed, and nothing is appended",
   });
 });
 
+test("a table with a row or a cell that is not one is sheets_read_failed and retryable:  every row and cell is checked before it is used", async () => {
+  const notATable = [
+    { values: [["a", "b"], "not a row"] },
+    { values: [["a", ["nested"]]] },
+    { values: [["a", { cell: "an object" }]] },
+    { values: [null] },
+  ];
+  for (const answer of notATable) {
+    const read = () => Response.json(answer);
+    await withGoogle({ read }, async (fake) => {
+      const ctx = context();
+      const { ok, error } = await outcome(ctx, { fields: FIELDS });
+      assert.equal(ok, false, JSON.stringify(answer));
+      assert.equal(error.code, "sheets_read_failed", "a read that fails wrote nothing, so it is a plain failure");
+      assert.equal(error.retryable, true);
+      assert.equal(error.message, "Google Sheets answered without a table reading the Secret Consumers tab", "the stdio transport's own error");
+      assert.equal(posts(fake).length, 0, "nothing is mapped from a malformed table, so nothing is appended");
+      assert.deepEqual(await idemRows(ctx), []);
+    });
+    await withGoogle({ read }, async (fake) => {
+      // The no-fields call reads the whole tab through the same boundary.
+      const { ok, error } = await outcome(context(), {});
+      assert.equal(ok, false, JSON.stringify(answer));
+      assert.equal(error.code, "sheets_read_failed");
+      assert.equal(posts(fake).length, 0);
+    });
+  }
+});
+
+test("a table of text, numbers, booleans and empty cells reads as before, and the append's receipt is parsed the same way", async () => {
+  // A number is header text;  an empty or a boolean cell is no header, as before.
+  const header = ["Consumer", "Owner Seat", 3, null, true, ""];
+  await withGoogle({ read: (url) => (url === headerUrl ? Response.json({ range: "'Secret Consumers'!A1:Z1", majorDimension: "ROWS", values: [header] }) : null) }, async (fake) => {
+    const { ok, result, error } = await outcome(context(), { fields: { Consumer: "x", "Owner Seat": "OPENCODE", "3": "three" } });
+    assert.equal(ok, true, error?.message);
+    assert.deepEqual(result.structuredContent.headers, ["Consumer", "Owner Seat", "3"]);
+    assert.deepEqual(JSON.parse(posts(fake)[0].body), { values: [["x", "OPENCODE", "three"]] });
+  });
+  // A number, a blank and an absent count are all a receipt;  the count is an integer or nothing.
+  for (const [updates, rows] of [[{ updatedRange: "'Secret Consumers'!A9:C9", updatedRows: 1, updatedCells: 3, updatedColumns: 3 }, 1], [{ updatedRange: "'Secret Consumers'!A9:C9" }, null], [{ updatedRange: "'Secret Consumers'!A9:C9", updatedRows: "1" }, null]]) {
+    await withGoogle({ append: () => Response.json({ updates }) }, async () => {
+      const { result } = await outcome(context(), { fields: FIELDS });
+      assert.equal(result.structuredContent.updated_range, "'Secret Consumers'!A9:C9");
+      assert.equal(result.structuredContent.updated_rows, rows);
+    });
+  }
+  // A 2xx whose body is not that receipt says nothing about what was written.
+  for (const receipt of [{ updates: "A9:C9" }, { updates: { updatedRange: 7 } }, { updates: { updatedRange: "" } }, { updates: [] }]) {
+    await withGoogle({ append: () => Response.json(receipt) }, async (fake) => {
+      const ctx = context();
+      const { ok, error } = await outcome(ctx, { fields: FIELDS });
+      assert.equal(ok, false, JSON.stringify(receipt));
+      assert.equal(error.code, "outcome_unknown");
+      assert.equal(error.retryable, false);
+      assert.match(error.message, /answered without a receipt for the append/);
+      assert.equal(posts(fake).length, 1, "it was sent once");
+      assert.deepEqual(Object.values((await ctx.store.get("idem")) ?? {}).map((row) => row.state), ["unknown"], "the row is kept as unknown, so the key is never sent again");
+    });
+  }
+});
+
 test("nothing is bound:  no Worker environment, no scan list or no service-account reader answers not_configured", async () => {
   await withGoogle({}, async (fake) => {
     for (const [ctx, expected] of [
@@ -541,6 +602,48 @@ test("fields that are not an object of single-line strings are invalid_argument,
     const { result } = await outcome(context(), { fields: { Consumer: " line " }, dry_run: true });
     assert.deepEqual(result.structuredContent.row, ["line", "", ""]);
     assert.equal(posts(fake).length, 0);
+  });
+});
+
+test("every argument is validated before any of it is read:  a wrong type or an unknown name is invalid_argument, and nothing is requested", async () => {
+  await withGoogle({}, async (fake) => {
+    const takes = "this tool takes dry_run, fields, idempotency_key";
+    const cases = [
+      // A text "true" is not a flag:  it is refused, never read as a dry run or as a real append.
+      [{ fields: FIELDS, dry_run: "true" }, "argument 'dry_run' must be of type boolean"],
+      [{ fields: FIELDS, dry_run: 1 }, "argument 'dry_run' must be of type boolean"],
+      [{ fields: FIELDS, idempotency_key: 7 }, "argument 'idempotency_key' must be of type string"],
+      [{ fields: FIELDS, idempotency_key: { key: 1 } }, "argument 'idempotency_key' must be of type string"],
+      [{ fields: FIELDS, seat: "OTHER-SEAT", as: "OTHER" }, `unknown argument 'seat', 'as'; ${takes}`],
+      [{ fields: FIELDS, "a key with spaces": 1 }, `unknown argument (name not shown); ${takes}`],
+      [["fields"], "arguments must be of type object"],
+      [null, "arguments must be of type object"],
+      // A JSON null is a value of the wrong type, not an absent argument, as the served schema reads it.
+      [{ fields: FIELDS, dry_run: null }, "argument 'dry_run' must be of type boolean"],
+      [{ fields: FIELDS, idempotency_key: null }, "argument 'idempotency_key' must be of type string"],
+      [{ fields: null }, "argument 'fields' must be of type object"],
+      // A bad field is still refused by the position it has, as before.
+      [{ fields: { Consumer: 7 } }, "argument 'fields[0]' must be of type string"],
+      [{ fields: [] }, "argument 'fields' must be of type object"],
+    ];
+    for (const [args, message] of cases) {
+      const ctx = context();
+      const { ok, error } = await outcome(ctx, args);
+      assert.equal(ok, false, message);
+      assert.equal(error.code, "invalid_argument", message);
+      assert.equal(error.message, message);
+      assert.deepEqual(ctx.reserves, [], "no slot was taken");
+      assert.deepEqual(await idemRows(ctx), [], "no idempotency row was claimed");
+    }
+    assert.equal(fake.calls.length, 0, "no Infisical, OAuth or Sheets request for any of them");
+    assert.equal(posts(fake).length, 0, "and nothing was appended");
+    // Every value comes from the validated object:  the three arguments behave as before.
+    const ctx = context();
+    const key = "validate-args-key-0001";
+    await run(ctx, { fields: FIELDS, idempotency_key: key });
+    const again = await outcome(ctx, { fields: FIELDS, idempotency_key: key });
+    assert.equal(again.result.structuredContent.duplicate, true);
+    assert.equal(posts(fake).length, 1);
   });
 });
 

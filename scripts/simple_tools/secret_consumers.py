@@ -44,6 +44,11 @@ TEXT_MAX = 4000
 NAME_MAX = 120
 SHOWN_MAX = 60
 FIELDS_MAX = 64
+# The arguments the tool takes, and the type of each.  The inputs are closed, as the served schema
+# says (additionalProperties false).
+ARGUMENT_TYPES = {"fields": "object", "dry_run": "boolean", "idempotency_key": "string"}
+# The rule the served schema's own check uses for a name that is safe to repeat to the caller.
+_SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9_]{1,40}$")
 # Only HTTP 429 is retried.  A refused request wrote nothing, so asking again is safe;  any other
 # failure of an append is reported, never retried.
 MAX_ATTEMPTS = PEER.MAX_RETRY_ATTEMPTS
@@ -88,7 +93,9 @@ def header_key(text: Any) -> str:
 
 def header_text(cell: Any) -> str:
     """A header cell as a caller may see it:  one line, bounded, never a control character."""
-    if not isinstance(cell, (str, int, float)):
+    # Text or a number only:  a boolean is no header, as on the hosted transport (and in Python it
+    # would otherwise pass as an int).
+    if isinstance(cell, bool) or not isinstance(cell, (str, int, float)):
         return ""
     text = _SPACE_RE.sub(" ", _CONTROL_RE.sub(" ", str(cell))).strip()
     return text[:NAME_MAX]
@@ -128,6 +135,46 @@ def scan_fields(entries: Iterable[Mapping[str, str]], known: Iterable[str]) -> N
                 "refused_secret",
                 "refusing to append:  %s looks like it contains %s" % (entry["at"], kind),
             )
+
+
+def checked_args(args: Any) -> dict[str, Any]:
+    """The caller's whole argument object, validated before any value of it is read.
+
+    Nothing is read from ``args`` before this runs, and every value the tool uses comes from what it
+    returns.  The inputs are closed, as the served schema says:  a value of the wrong type, or a name
+    the tool does not take, is ``invalid_argument`` naming the argument, never the value.  The content
+    rules of ``fields`` (one line, the length, the names, the secret scan) follow in checked_fields,
+    on what this returns.
+    """
+    if not isinstance(args, dict):
+        raise SecretConsumersError("invalid_argument", "arguments must be of type object")
+    unknown = [name for name in args if name not in ARGUMENT_TYPES]
+    if unknown:
+        shown = ", ".join(
+            "'%s'" % name
+            if isinstance(name, str) and _SAFE_NAME_RE.match(name)
+            else "(name not shown)"
+            for name in unknown
+        )
+        raise SecretConsumersError(
+            "invalid_argument",
+            "unknown argument %s; this tool takes %s" % (shown, ", ".join(sorted(ARGUMENT_TYPES))),
+        )
+    # A JSON null is a value of the wrong type, not an absent argument, as the served schema reads it.
+    if "fields" in args and not isinstance(args["fields"], dict):
+        raise SecretConsumersError("invalid_argument", "argument 'fields' must be of type object")
+    # Exact:  1 and "true" are not a flag, and bool is an int in Python.
+    if "dry_run" in args and type(args["dry_run"]) is not bool:
+        raise SecretConsumersError("invalid_argument", "argument 'dry_run' must be of type boolean")
+    if "idempotency_key" in args and not isinstance(args["idempotency_key"], str):
+        raise SecretConsumersError(
+            "invalid_argument", "argument 'idempotency_key' must be of type string"
+        )
+    return {
+        "fields": args.get("fields"),
+        "dry_run": args.get("dry_run"),
+        "idempotency_key": args.get("idempotency_key"),
+    }
 
 
 def checked_fields(fields: Any, known: Iterable[str] = ()) -> list[dict[str, str]]:
@@ -288,6 +335,21 @@ def _uncertain(what: str, status: int | None = None) -> SecretConsumersError:
     )
 
 
+def _is_cell(cell: Any) -> bool:
+    """One cell of a table Google Sheets answers with:  text, a number, a boolean, or empty."""
+    return cell is None or type(cell) in (str, int, float, bool)
+
+
+def _is_table(values: Any) -> bool:
+    """Whether ``values`` is a table as Google Sheets answers one:  rows, each an array of cells.
+
+    Checked at the response boundary, before any row is mapped or counted.
+    """
+    return isinstance(values, list) and all(
+        isinstance(row, list) and all(_is_cell(cell) for cell in row) for row in values
+    )
+
+
 def _opener() -> urllib.request.OpenerDirector:
     # The Peer-Actions Registry opener:  TLS verified, and a redirect is never followed.
     return PEER._http_opener()
@@ -369,10 +431,11 @@ class SheetsClient:
                 retryable=True,
             )
         values = data.get("values")
-        # An empty range comes back with no `values` at all;  anything else that is not a table is a failure.
+        # An empty range comes back with no `values` at all;  anything else that is not a table of
+        # rows, each an array of scalars and empty cells, is a failure.
         if values is None:
             return []
-        if not isinstance(values, list):
+        if not _is_table(values):
             raise SecretConsumersError(
                 failed,
                 "Google Sheets answered without a table reading the %s tab" % TAB_TITLE,
