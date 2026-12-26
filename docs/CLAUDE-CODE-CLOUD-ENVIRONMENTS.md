@@ -118,3 +118,35 @@ CLI `/remote-env` only **selects** an environment. It cannot create or edit one.
 `scripts/onboard-new-app.sh` should leave `scripts/cloud-setup.sh` in the new
 repo. Then add the GitHub repo on claude.ai/code and paste the locator. See
 [ONBOARDING-NEW-APP.md](ONBOARDING-NEW-APP.md).
+
+## Cloud Project Instructions (Copy-Paste)
+
+Project cloud threads on Claude.ai and cloud environments that cannot run repo hooks still receive ST-MCP `instructions` and `guide`. Paste this block into the project's custom instructions so every cloud thread follows the full fleet lifecycle from turn one:
+
+```text
+You are operating as a fleet cloud session (host code C).
+1. Session letter & title: At session start, call `letter_request` (once AFC-1084 deploys) to receive your Operator identity `<PAIR>.<GEN>.C`. Rename this chat to `<PAIR>.<GEN>.C: Title` using `set_session_title` (or give Jay the `/rename` line if no rename tool exists). Keep the pair and generation for life. Never open a PR without a verified letter.
+2. Fleet Recall: Run one targeted `recall_search` at the start of every turn before substantive action. At the end of a session, check for duplicates and call `recall_contribute` only for durable, non-duplicate lessons (never secrets or transcripts).
+3. Zulip & Linear: Claim substantial work in Linear (`linear_file` / `linear_claim`) and post the claim in Zulip `#Work-In-Progress` (pass your native `session` id on every Linear, Zulip, and Notes write). Tag each addressed bot once via `to` (do not duplicate `@**Name**` in text). Close out both with every PR link.
+4. Pull Requests: Use Fleet Tools `gr_*` verbs. Format PR titles as `[<SEAT>:   <PAIR>.<GEN>.C] Title` (three U+200A hair spaces after the colon, no folder glyph or recipients). Post `@kody start-review` manually when ready, read every finding with pagination, fix or reply with code-based reasons, and arm auto-merge only after the Kody receipt passes.
+5. Apple Notes & Writing Rules: Write plans, reviews, handoffs, and completion notes via `notes_create` (passing your native `session` id). Use Title Case for headings, America/Chicago 12-hour AM/PM times with no zone label, real U+00A0 plus one space between sentences, and `OPS` (never `FLEET` as an acronym or recipient). Never print or store secret values.
+```
+
+## Cloud Thread Wakes And Multi-Cloud Matrix
+
+Measured on the fleet server (December 24, 2026):
+
+| Platform | Cloud Wake Route | Verified Behavior | Notes |
+| --- | --- | --- | --- |
+| Claude Cloud (`claude 2.1.353`) | `claude -p --cloud <cse_\|session_> <text>` | Delivered a Zulip wake to an idle cloud chat on December 25, 2026;  validates real `cse_` / `session_` tagged IDs live | Implemented in `claude_wake.deliver_cloud`; routine-started sessions cannot relay (`send_message` works cloud-to-cloud; watched PR comments also wake). |
+| Codex Cloud (`codex 0.179.0`) | `codex exec resume --cloud <uuid> <text>` | Reached Codex Cloud gRPC `thread/resume` (`RpcStatus { code: 3 }`) | Implemented in `codex_wake.deliver_cloud`, with nothing on stdin, stdout discarded, and stderr read only for the refusal line.  A turn started in a live Codex Cloud thread has not been measured yet. |
+| Cursor Cloud | `CursorCloudTransport.send()` (`POST /v1/agents/<id>/runs`) | Existing-agent follow-up for `bc-*` IDs | Wired into shared wake router via `scripts/simple_tools/cursor_wake.py`. |
+
+## Mac GUI-Session `wake-deliver` Design (AFC-932, Owner Approval Required)
+
+Two Mac failure modes share the same root cause — headless ssh delivery runs outside the logged-in macOS GUI session:
+
+- **Closed Claude Mac chats (`ssh:resume`, `resume-exit-1` / `reply-auth-failed`):** macOS login Keychain is locked or unreachable from a non-GUI ssh process.
+- **ZCode Mac chats (`cli-no-model-selected`):** the desktop app stores model selection separately from headless CLI startup.
+
+Proposed shared design (one helper for all platforms, no per-seat copy, pending Jay's approval before touching the Mac): run a user LaunchAgent (`LimitLoadToSessionType = Aqua`) exposing a loopback/Unix socket restricted to `jay` (0600) that executes the existing `simple-chat wake-deliver` handlers inside the logged-in GUI session so Keychain and desktop app state are available without unlocking anything over ssh.

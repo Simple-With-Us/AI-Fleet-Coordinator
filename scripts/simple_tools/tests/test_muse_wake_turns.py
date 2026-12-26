@@ -269,7 +269,7 @@ class MuseTurns(base.MuseWakeDeliveryTest):
         }
 
     def test_turn_registry_outage_is_busy_runs_nothing_and_carries_no_echo(self) -> None:
-        def boom(_env, _letter):
+        def boom(_env, _letter, _generation=None):
             raise OSError("registry down")
 
         self.env = self.configured()
@@ -282,7 +282,7 @@ class MuseTurns(base.MuseWakeDeliveryTest):
         self.assertEqual(self.calls, [])
 
     def test_turn_on_a_host_with_no_registry_fails_closed_and_carries_no_echo(self) -> None:
-        def boom(_env, _letter):
+        def boom(_env, _letter, _generation=None):
             raise OSError("registry down")
 
         answer = self._deliver(self.turn_request(), resolve_row=boom)

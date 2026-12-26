@@ -306,8 +306,8 @@ surfaces now route every call through `public_fallback.call_with_fallback`, whic
    a scoped Infisical read of AGENTS_JAYS_SERVICES_ACCESS_SERVICE_TOKEN_CF_ACCESS_CLIENT_ID / ..._SECRET -- so the fallback works from the
    stock `python3 fleet-recall-mcp.py` MCP registration with no shell wrapper and no MCP config
    changes on any platform.  See *Credentials* and `docs/RECALL-ACCESS-CHECK.md`.  The request
-   also carries a real `User-Agent` (`fleet-recall-fallback/<version>`): `core.http_json` sends
-   none, and `urllib`'s default (`Python-urllib/3.x`) trips Cloudflare's bot management in
+   also carries a real `User-Agent` (`fleet-recall-fallback/<version>`), which replaces the
+   `fleet-rag/1` that `core.http_json` sends by itself.  `urllib`'s default (`Python-urllib/3.x`) trips Cloudflare's bot management in
    front of `recall.jays.services` (403, `error code: 1010` -- see *Reading the result* in
    `docs/RECALL-ACCESS-CHECK.md`).  A missing credential name, or a failure on the public path
    too (a rejected bearer, Access rejecting the service token, the box itself down), produces

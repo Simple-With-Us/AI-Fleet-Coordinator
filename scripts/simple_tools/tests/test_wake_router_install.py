@@ -19,6 +19,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -88,6 +89,10 @@ def resolve(name):
 
 def folder_status(path):
     return {"fetch": _STATUS.get("fetch", "not-attempted")}
+
+
+def refresh():
+    _STATUS.clear()
 '''
 REGISTRY_STUB = '''
 class Spec:
@@ -192,7 +197,15 @@ class Fixture:
         self.units = self.home / ".config" / "systemd" / "user"
         self.env_file = self.home / ".config" / "afc-wake-router" / "env"
         self.base = self.home / ".local" / "share" / "afc-wake-router"
+        # The copy older installs made;  the front now reads the root timer's folder below.
         self.tls = self.home / ".local" / "state" / "afc-wake-router" / "tls"
+        # The renewal job's folder (root:jay 0750 on the server).  The test user owns it, so
+        # mode 0550 stands in for "this user cannot write it".
+        self.system_tls = self.root / "etc" / "afc-wake-router" / "tls"
+        self.write(self.system_tls / "cert.pem", "synthetic certificate\n", 0o644)
+        self.write(self.system_tls / "key.pem", "synthetic key\n", 0o640)
+        self.system_tls.chmod(0o550)
+        case.addCleanup(lambda: self.system_tls.exists() and self.system_tls.chmod(0o750))
 
     @staticmethod
     def write(path: Path, text: str, mode: int = 0o600) -> None:
@@ -203,7 +216,8 @@ class Fixture:
     def knobs(self, values: dict) -> None:
         (self.home / "knobs.json").write_text(json.dumps({"token": FAKE_TOKEN, "values": values}))
 
-    def install(self, *args: str, tls: bool = True) -> subprocess.CompletedProcess:
+    def install(self, *args: str, tls: bool = False) -> subprocess.CompletedProcess:
+        """tls=True passes the retired --tls-cert and --tls-key, which are refused."""
         argv = ["bash", str(INSTALL), "--repo", str(self.src), "--tailnet-addr", TAILNET, *args]
         if tls:
             argv += ["--tls-cert", str(self.cert), "--tls-key", str(self.key)]
@@ -347,7 +361,8 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(body, ["FLEET_KNOBS_INFISICAL_TOKEN=" + FAKE_TOKEN])
         self.assertFalse(self.fx.staged.exists())
         self.assertTrue((self.fx.base / "current" / "scripts" / "simple-chat").is_file())
-        self.assertEqual((self.fx.tls / "key.pem").stat().st_mode & 0o777, 0o600)
+        self.assertIn("cert=/etc/afc-wake-router/tls/cert.pem,key=/etc/afc-wake-router/tls/key.pem,", front)
+        self.assertFalse(self.fx.tls.exists(), "the installer no longer copies a key into the home")
         log = self.fx.systemctl_log()
         self.assertIn("systemctl --user daemon-reload", log)
         self.assertIn("systemctl --user enable afc-wake-router.service afc-wake-tls.service", log)
@@ -448,6 +463,57 @@ class InstallerTest(unittest.TestCase):
             self.assertTrue(path.exists(), path)
         self.assertIn("systemctl --user disable --now afc-wake-router.service", self.fx.systemctl_log())
 
+    def test_uninstall_removes_a_legacy_home_key_and_never_the_root_folder(self) -> None:
+        self.assertEqual(self.fx.install().returncode, 0)
+        self.fx.write(self.fx.tls / "key.pem", "old copy\n")
+        result = self.fx.install("--uninstall")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(self.fx.tls.exists())
+        self.assertTrue((self.fx.system_tls / "key.pem").exists())
+
+    def test_retired_tls_flags_are_refused(self) -> None:
+        result = self.fx.install("--dry-run", tls=True)
+        self.assertEqual(result.returncode, 3, result.stdout)
+        self.assertIn("--tls-cert and --tls-key are retired", result.stdout)
+
+    def test_missing_renewed_certificate_is_refused(self) -> None:
+        self.fx.system_tls.chmod(0o750)
+        (self.fx.system_tls / "key.pem").unlink()
+        result = self.fx.install("--dry-run")
+        self.assertEqual(result.returncode, 3, result.stdout)
+        self.assertIn("key.pem is missing or cannot be read", result.stdout)
+        shutil.rmtree(self.fx.system_tls)
+        result = self.fx.install()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("install the root timer afc-wake-tls-renew first", result.stdout)
+        self.assertFalse(self.fx.units.exists(), "nothing is written before the certificate exists")
+
+    def test_writable_or_linked_certificate_folder_is_refused(self) -> None:
+        self.fx.system_tls.chmod(0o750)
+        result = self.fx.install("--dry-run")
+        self.assertEqual(result.returncode, 3, result.stdout)
+        self.assertIn("must not be writable by this user", result.stdout)
+        (self.fx.system_tls / "key.pem").chmod(0o644)
+        self.fx.system_tls.chmod(0o550)
+        result = self.fx.install("--dry-run")
+        self.assertEqual(result.returncode, 3, result.stdout)
+        self.assertIn("must not be readable by others", result.stdout)
+        # The renewer's own modes:  anything it would refuse later is refused here first.
+        (self.fx.system_tls / "key.pem").chmod(0o640)
+        (self.fx.system_tls / "cert.pem").chmod(0o600)
+        self.fx.system_tls.chmod(0o555)
+        result = self.fx.install("--dry-run")
+        self.assertEqual(result.returncode, 3, result.stdout)
+        self.assertIn("tls must have mode 0750", result.stdout)
+        self.assertIn("cert.pem must have mode 0644", result.stdout)
+        self.fx.system_tls.chmod(0o750)
+        moved = self.fx.root / "elsewhere"
+        self.fx.system_tls.rename(moved)
+        self.fx.system_tls.symlink_to(moved)
+        result = self.fx.install("--dry-run")
+        self.assertEqual(result.returncode, 3, result.stdout)
+        self.assertIn("must be a real folder, not a link", result.stdout)
+
     def test_systemctl_gets_the_user_runtime_dir(self) -> None:
         result = self.fx.install()  # the test env carries no XDG_RUNTIME_DIR
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -460,7 +526,7 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("nothing was removed", result.stdout)
         for path in (self.fx.units / "afc-wake-router.service", self.fx.units / "afc-wake-tls.service",
-                     self.fx.env_file, self.fx.base / "current", self.fx.tls / "key.pem"):
+                     self.fx.env_file, self.fx.base / "current", self.fx.system_tls / "key.pem"):
             self.assertTrue(path.exists(), path)
         self.assertFalse(self.fx.staged.exists())
 
@@ -624,7 +690,7 @@ class InstallerTest(unittest.TestCase):
                 self.assertIn("nothing was removed", result.stdout)
                 for path in (self.fx.units / "afc-wake-router.service",
                              self.fx.units / "afc-wake-tls.service", self.fx.env_file,
-                             self.fx.base / "current", self.fx.tls / "key.pem"):
+                             self.fx.base / "current", self.fx.system_tls / "key.pem"):
                     self.assertTrue(path.exists(), path)
                 self.assertFalse(self.fx.staged.exists())
         # systemctl's own answer for a unit it no longer knows (exit 4, "inactive") is stopped.
@@ -655,6 +721,43 @@ class InstallerTest(unittest.TestCase):
             self.assertIn("Run it on the server" if script == INSTALL else "--seat SEAT", out)
             self.assertNotIn("set -euo", out)
             self.assertNotIn("import ", out)
+
+
+class KnobCheckMarker(unittest.TestCase):
+    """AFC-1107:  a router whose reads fail rewrites the /wake-router failure marker every 30 s, and it lasts a
+    minute.  The installer's check of the staged token is a deliberate read, so it must not be skipped for it."""
+
+    def test_the_check_reads_past_the_marker_a_failing_router_keeps_fresh(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        # The installer's own child program over the real fleet_knobs, in a temporary home, with the one
+        # network read faked and the marker already there.
+        values = {"WAKE_ROUTER_DELIVERY_ENABLED": "false", "WAKE_ROUTER_KEY": FAKE_KEY,
+                  "WAKE_ROUTER_MAC_SSH": "mac-wake"}
+        prelude = (
+            "import sys\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "from fleet_knobs import lkg, source\n"
+            "source._load_helper = lambda: None  # no real read can be made\n"
+            "source.fetch_named = lambda names, **kwargs: %r\n"
+            "lkg.record_failure('scoped-read-failed-refused-http-401', folder='/wake-router')\n" % values
+        )
+
+        class Host:
+            def run(self, argv, stdin=None):
+                argv = [*argv[:3], prelude + argv[3], *argv[4:]]
+                done = subprocess.run(
+                    argv, input=stdin, capture_output=True, text=True, timeout=60,
+                    env={"HOME": temporary.name, "PATH": os.environ.get("PATH", "/usr/bin:/bin")},
+                )
+                return done.returncode, done.stdout, done.stderr
+
+        ns = program(INSTALL)
+        plan = ns["Plan"](False)
+        with contextlib.redirect_stdout(io.StringIO()):
+            report = ns["check_knobs"](Host(), sys.executable, SERVER.parents[1], FAKE_TOKEN, plan, True)
+        self.assertEqual(plan.refusals, [])
+        self.assertEqual((report["fetch"], report["armed"]), ("ok", False))
 
 
 class InstallerRulesTest(unittest.TestCase):

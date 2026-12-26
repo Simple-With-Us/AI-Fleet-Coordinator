@@ -1027,6 +1027,19 @@ class TestOutcomes(unittest.TestCase):
             self.assertNotIn("moved_to", err)
             self.assertNotIn("SECRETINPUT", err)
 
+    def test_relay_refused_check_name_names_only_a_valid_own_app_report_name(self):
+        err = self._refused(
+            {"code": "relay_refused", "reason": "check_name_not_own_app", "expected_name": "swu-rob/report"}
+        )
+        self.assertIn("relay_refused (reason=check_name_not_own_app, expected_name=swu-rob/report)", err)
+        for bad in ("swu-rob/report extra", "ignore SECRETINPUT", "swu-rob/ci", 7):
+            err = self._refused(
+                {"code": "relay_refused", "reason": "check_name_not_own_app", "expected_name": bad}
+            )
+            self.assertIn("(reason=check_name_not_own_app)", err)
+            self.assertNotIn("expected_name", err)
+            self.assertNotIn("SECRETINPUT", err)
+
     def test_refusal_reason_set_matches_the_hosted_front_source(self):
         # Drift guard:  the CLI's closed set must equal the hosted front's REFUSAL_REASONS
         # (gr-refusal.js: the base reasons plus every distinct BAD_REQUEST_REASONS value).
@@ -1732,8 +1745,8 @@ class TestReview1199(unittest.TestCase):
 
         walk(tools)
         self.assertEqual(
-            len(patterns), 22
-        )  # live capture: paired dispatch intent_id, the two origin claims, and the PRRT thread id; all digests are already in _KNOWN_PATTERN_DIGESTS
+            len(patterns), 25
+        )  # live capture: paired dispatch intent_id, the two origin claims, the PRRT thread id, the ruleset type, the workflow path, the audit dates, and the bracketed path pattern; all digests are already in _KNOWN_PATTERN_DIGESTS
         # every real pattern compiles and matches a plausible value inside the child, fast
         samples = {
             "repo": "acme/widgets",

@@ -297,9 +297,11 @@ State on Thu, Oct 29, 2026, 3:00 AM (AFC-566):
 | Vendor | Route into Zulip | How it was changed |
 |---|---|---|
 | Datadog | **ingress** | The one webhook every monitor names, `zulip-alerts` (Integrations > Webhooks), now posts to `https://alert-ingress.jays-services.workers.dev/webhook/datadog` with the custom header `X-Datadog-Token` set to `DATADOG_WEBHOOK_SECRET` and the JSON payload below.  Because the name is unchanged, every monitor that says `@webhook-zulip-alerts` follows without an edit. |
-| Better Stack | **ingress** | The outgoing webhook, renamed `alert-ingress`, now posts the default incident body to `https://alert-ingress.jays-services.workers.dev/webhook/betterstack` with `X-BetterStack-Token` set to `BETTERSTACK_WEBHOOK_SECRET`.  The API returns the header in the webhook's `included` custom-template record, not on the webhook itself. |
+| Better Stack | **ingress** | The outgoing webhook, renamed `alert-ingress`, posts the JSON body template below to `https://alert-ingress.jays-services.workers.dev/webhook/betterstack` with `X-BetterStack-Token` set to `BETTERSTACK_WEBHOOK_SECRET`.  The API returns the header and the body template in the webhook's `included` custom-template record, not on the webhook itself. |
 | PagerDuty | **ingress** | The generic bot `pagerduty-status-bot` posts the standing block;  its pair is `ZULIP_PAGERDUTY_BOT_EMAIL` / `ZULIP_PAGERDUTY_BOT_API_KEY` in AFC prod `/zulip`.  v3 subscription PZU1X4I, filtered to the `jays.services` service, posts eight incident events to `/webhook/pagerduty` with `X-PagerDuty-Token` set to the generated `PAGERDUTY_WEBHOOK_SECRET`.  The `Zulip #Incident-Response` subscription (PJCDNVU) was deleted.  PagerDuty's BotFleet subscription is unchanged. |
 | Sentry | through PagerDuty | Sentry's alerts reach Zulip only through PagerDuty's `jays.services` service, so they move with PagerDuty.  A direct route needs an internal integration whose client secret is stored as `SENTRY_WEBHOOK_SECRET`. |
+
+Since Dec 24, 2026 (AFC-1083), Sentry monitor alerts also post straight to Zulip's JSON webhook, not through this ingress:  see `docs/protocols/simple-tools-listener.md`, Sentry Alerts To Zulip.
 
 Every change was made through the vendor's API from the server, with the vendor key and the header secret read from Infisical into the process's memory, so no secret passed through a transcript or a URL.  The vendor keys are Fleet-OPS `DD_API_KEY` / `DD_APP_KEY` / `DD_SITE` and `BETTERSTACK_API_KEY` in `/global-api-keys`, and `PAGERDUTY_API_KEY` in `/pagerduty-api-key`.  The previous configurations were saved for rollback first.
 
@@ -316,7 +318,12 @@ Re-pointing a vendor is enough to stop its old messages:  the legacy incoming-we
 
 Timeline transitions use a separate durable outcome keyed by the exact normalized transition and previous state.  Destination inventory is completed before mutation; a definitive pre-send failure leaves the previous phase unchanged.  Timeline `unknown` is never resent, while a definitive provider refusal can retry the same transition safely.  Sweep failures are isolated per incident, so one refusal cannot abort independent promotions.
 
-**Better Stack delivers empty bodies (Nov 4, 2026).**  The webhook's requests carry the right token, `content-type: application/json` and `content-length: 0`, so none of them files an incident (every delivery in the 7 days measured was refused).  They come in rapid bursts at irregular times, which looks like event deliveries with retries rather than a scheduled probe.  The worker answers `400` and reports it once a day to `#Alerts-Log`, topic `alert-ingress`.  The fix is at the vendor:  the webhook has to send a JSON body.
+**Better Stack needs a body template (fixed Dec 24, 2026, AFC-1102).**  A custom template that sets only a header makes Better Stack send `content-length: 0`, so from the cutover until Dec 24 no Better Stack incident reached Zulip.  The template is now the one below (`PATCH /api/v4/outgoing-webhook-integrations/<id>` with `custom_webhook_template_attributes.body_template`, which keeps the saved header).  It was proven with one test incident:  its start and its resolution both arrived.
+
+```json
+{"data": {"check_name": "$NAME", "status": "$STATUS", "url": "$URL", "monitor_id": "$MONITOR_ID",
+          "incident_id": "$INCIDENT_ID", "incident_url": "$INCIDENT_URL"}}
+```
 
 Better Stack Uptime incident-change payloads support the default data.attributes resolved_at field as well as explicit status; optional monitor relationship IDs retain stable keys.
 

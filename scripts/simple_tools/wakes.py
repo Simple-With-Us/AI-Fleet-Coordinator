@@ -55,6 +55,25 @@ SPENT_STATES = ("started", "done", "failed")
 # The router's terminal outcome of a `done` wake it accepted (AFC-824):  one more row, after `done`.
 DELIVERED = "delivered"
 OUTCOME_STATES = (DELIVERED, "undelivered", "unknown")
+# AFC-971:  the router holds a `done` wake for review (its receipt answers `accepted` with
+# waiting_code `held-for-review`).  The listener records each change of that hold as one row of
+# this state.  It is a note on the wake, not a step:  it moves neither the merged `state` (which
+# stays `done`, so every reader of a wake awaiting its receipt still sees it) nor `ts`
+# (Ledger.wakes).  The row names its wake in NOTE_WAKE_KEY, never in `wake_id`:  code from before
+# AFC-971 merges only rows with a `wake_id`, so after a rollback it skips these rows and every
+# held wake stays `done` and awaited there.
+ROUTER_HELD = "router_held"
+NOTE_STATES = (ROUTER_HELD,)
+NOTE_WAKE_KEY = "note_wake_id"
+
+
+def row_wake_id(row: Mapping[str, Any]) -> Any:
+    """The wake a ledger row belongs to:  its `wake_id`, or for a note row NOTE_WAKE_KEY."""
+    if row.get("state") in NOTE_STATES and "wake_id" not in row:
+        return row.get(NOTE_WAKE_KEY)
+    return row.get("wake_id")
+
+
 FINAL_STATES = (
     "done",
     "failed",
@@ -117,6 +136,12 @@ class Ledger:
         never from a field an earlier row of the wake carried."""
         merged: dict[str, dict[str, Any]] = {}
         for row in self.rows():
+            if row.get("state") in NOTE_STATES:
+                noted_id = row_wake_id(row)
+                noted = merged.get(noted_id) if isinstance(noted_id, str) else None
+                if noted is not None:
+                    _note_router_held(noted, row)
+                continue
             wake_id = row.get("wake_id")
             if not isinstance(wake_id, str):
                 continue
@@ -136,9 +161,9 @@ class Ledger:
             first: dict[str, float] = {}
             for row in rows:
                 if isinstance(row.get("ts"), (int, float)):
-                    first.setdefault(str(row.get("wake_id")), float(row["ts"]))
+                    first.setdefault(str(row_wake_id(row)), float(row["ts"]))
             keep = [
-                r for r in rows if now - first.get(str(r.get("wake_id")), now) < LEDGER_KEEP_SECONDS
+                r for r in rows if now - first.get(str(row_wake_id(r)), now) < LEDGER_KEEP_SECONDS
             ]
             if len(keep) != len(rows):
                 tmp = self.path + ".prune"
@@ -170,6 +195,49 @@ class Ledger:
                     }
                 )
         return reload, crashed
+
+
+def _note_router_held(view: dict[str, Any], row: Mapping[str, Any]) -> None:
+    """Fold one `router_held` row into a merged view (AFC-971):  `router_held` (bool, the last
+    row's word) and `router_held_since`, the time of the FIRST row that found the wake held:  a
+    router that switches between `held-for-review` and another waiting code does not reset the
+    hold's age.  Nothing else of the row is copied, and `state`, `ts` and `outcome_row` are left
+    as they were."""
+    at = _gate_number(row.get("ts"))
+    held = row.get("router_held") is True
+    if held and at is not None and "router_held_since" not in view:
+        view["router_held_since"] = at
+    view["router_held"] = held
+    if at is not None:
+        view["times"].setdefault(ROUTER_HELD, at)
+
+
+def router_held_view(view: Mapping[str, Any], now: float) -> bool:
+    """Whether a merged view is a wake the router holds for review now (AFC-971):  its last
+    `router_held` row says held, it has no settled outcome (it is `done`, or `unknown` only by the
+    listener's own deadline, which a late read replaces), and it ran less than RECEIPT_BACKFILL
+    ago, so a hold whose reads ended without an outcome (a seat removed by a reload, an inferred
+    wait that ran out) leaves the list once the router keeps no receipt for it."""
+    if view.get("router_held") is not True:
+        return False
+    if view.get("state") != "done" and not deadline_unknown(view):
+        return False
+    done_at = _gate_number((view.get("times") or {}).get("done"))
+    return done_at is not None and now - done_at < RECEIPT_BACKFILL
+
+
+def router_held_wakes(views: Mapping[str, Mapping[str, Any]], now: float) -> list[dict[str, Any]]:
+    """The wakes the router holds for review right now (router_held_view), oldest hold first,
+    each {"wake_id", "held_seconds"}:  the age since the hold was first seen."""
+    out: list[tuple[float, str]] = []
+    for wake_id, view in views.items():
+        if not router_held_view(view, now):
+            continue
+        since = _gate_number(view.get("router_held_since"))
+        if since is not None:
+            out.append((since, wake_id))
+    out.sort()
+    return [{"wake_id": w, "held_seconds": max(0, int(now - since))} for since, w in out]
 
 
 def at_cap(count: float, budget: Mapping[str, float], name: str) -> bool:
@@ -281,6 +349,7 @@ class Pending:
         # it answers carried none).  The wake row says so (`linked_by`, `reply_target_letter`), so a wrong
         # pick can be read back.
         self.reply_links: dict[int, str] = {}
+        self.reply_generations: dict[int, int] = {}
         # A catch-up wake (daemon._catch_up):  built from a held-back record, with no trigger_ts, because
         # the record's TTL bounds its age instead of the stale rule.
         self.catch_up = False
@@ -336,6 +405,9 @@ class Pending:
             self.own_cross_chat = True
         if isinstance(message_id, int) and "reply" in (item.get("classes") or []):
             self.reply_links[message_id] = str(item.get("reply_target_letter") or "")
+            gen = item.get("reply_target_generation")
+            if type(gen) is int and gen > 0:
+                self.reply_generations[message_id] = gen
         sender = item.get("sender_id")
         if isinstance(sender, int) and not isinstance(sender, bool) and self.sender_id is None:
             # The FIRST trigger's sender, which is the one whose question this wake answers.  Kept on
@@ -382,6 +454,8 @@ class Pending:
         self.route_tagged = self.route_tagged or other.route_tagged
         for message_id, letter in other.reply_links.items():
             self.reply_links.setdefault(message_id, letter)
+        for message_id, gen in other.reply_generations.items():
+            self.reply_generations.setdefault(message_id, gen)
         self.stale = self.stale or other.stale
         self.owner = self.owner or other.owner
         if self.sender_id is None:
@@ -398,6 +472,13 @@ class Pending:
         ids = self.owner_ids or self.trigger_ids
         letter = self.reply_links.get(ids[-1]) if ids else None
         return None if letter is None else ("reply", letter)
+
+    def reply_generation(self) -> int | None:
+        """The positive generation of the post this wake answers when recorded, else None."""
+        if self.reply_link() is None:
+            return None
+        ids = self.owner_ids or self.trigger_ids
+        return self.reply_generations.get(ids[-1]) if ids else None
 
     def row(self, state: str, now: float, **extra: Any) -> dict[str, Any]:
         row = {
@@ -430,6 +511,9 @@ class Pending:
         link = self.reply_link()
         if link is not None:
             row["linked_by"], row["reply_target_letter"] = link
+            gen = self.reply_generation()
+            if gen is not None:
+                row["reply_target_generation"] = gen
         # The model gate's record, on every row written after the start was decided (a row from before
         # it, or from a daemon that predates it, has none of these keys).
         if self.gate is not None:
@@ -479,6 +563,9 @@ class Pending:
             ids = pending.owner_ids or pending.trigger_ids
             if ids:
                 pending.reply_links[ids[-1]] = str(view.get("reply_target_letter") or "")
+                gen = view.get("reply_target_generation")
+                if type(gen) is int and gen > 0:
+                    pending.reply_generations[ids[-1]] = gen
         pending.catch_up = view.get("catch_up") is True
         # A restored own-seat tag keeps its own coalescer slot, so a restart never merges it.
         pending.own_cross_chat = view.get("own_cross_chat") is True
@@ -985,7 +1072,7 @@ RECEIPT_TERMINAL = {
 #: hours past the router's default max_age_seconds (24 hours).  A wake can outlive it:  time spent
 #: on an occupied chat (up to busy_ceiling_seconds per chat, AFC-977) or in a router outage does
 #: not age it.  A wake with no terminal receipt by the deadline is recorded `unknown`, never
-#: delivered, whatever the router does with it later.
+#: delivered;  a later terminal receipt may still replace it (RECEIPT_LATE_EVERY below).
 RECEIPT_BACKOFF = (30.0, 120.0, 600.0)
 RECEIPT_EVERY = 1800.0
 RECEIPT_DEADLINE = 26 * HOUR
@@ -993,6 +1080,23 @@ RECEIPT_DEADLINE = 26 * HOUR
 #: before the listener read receipts is still read once while the router can answer it
 #: (awaiting_receipts with `backfill`).
 RECEIPT_BACKFILL = 30 * DAY
+#: AFC-971:  two exceptions to the deadline.  A wake whose last read says the router holds it for
+#: review (`held_for_review`, receipt_read_word) is not written `unknown` at the deadline:  the
+#: router pauses its age while it holds it, so it is read on every RECEIPT_EVERY until a terminal
+#: receipt or RECEIPT_BACKFILL after the 2xx.  And a wake the deadline did write `unknown` (the
+#: daemon's own `receipt_last`, no `receipt_status`) is read again every RECEIPT_LATE_EVERY for as
+#: long as the router keeps receipts (RECEIPT_BACKFILL):  a terminal receipt then appends its own
+#: outcome row, which replaces the `unknown` in the merged view.  An `unknown` the router itself
+#: wrote is final and never read again.
+RECEIPT_LATE_EVERY = 6 * HOUR
+#: The router's waiting code for a wake it holds for review (wake_router.HELD_FOR_REVIEW).
+RECEIPT_HELD_CODE = "held-for-review"
+RECEIPT_HELD_WORD = "held_for_review"
+#: The router's waiting code while it cannot read the chat registry (wake_router.
+#: REGISTRY_UNAVAILABLE), as after a router restart.  It replaces `held-for-review` on a held
+#: wake until the registry answers, so it says nothing about the hold (AFC-1077).
+RECEIPT_OUTAGE_CODE = "registry-unavailable"
+RECEIPT_OUTAGE_WORD = "registry_unavailable"
 
 _RECEIPT_CODE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}")
 _RECEIPT_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}")
@@ -1109,7 +1213,8 @@ def receipt_outcome(
 
 def receipt_read_word(status: int | None, body: Any, error: str | None) -> str:
     """What one read that settled nothing answered, as a RECEIPT_LAST_RE word from a fixed set:
-    `accepted` (the router still holds the wake), `other` (a 200 with any other status that is not
+    `accepted` (the router still has the wake), RECEIPT_HELD_WORD and RECEIPT_OUTAGE_WORD (the same,
+    waiting for review or for its registry), `other` (a 200 with any other status that is not
     terminal), `mismatched` (a terminal receipt that names another wake or seat, or a test one),
     `malformed` (a 200 that is no receipt), `http_<code>`, `no_answer`, or the read's own error
     word (A.ReceiptRead).  Nothing the router wrote is copied:  the word reaches the ledger, the
@@ -1123,7 +1228,12 @@ def receipt_read_word(status: int | None, body: Any, error: str | None) -> str:
         elif found in RECEIPT_TERMINAL:
             word = "mismatched"
         elif found == "accepted":
-            word = "accepted"
+            if receipt_held(body):
+                word = RECEIPT_HELD_WORD
+            elif body.get("waiting_code") == RECEIPT_OUTAGE_CODE:
+                word = RECEIPT_OUTAGE_WORD
+            else:
+                word = "accepted"
         else:
             word = "other"
     elif status is None:
@@ -1131,6 +1241,30 @@ def receipt_read_word(status: int | None, body: Any, error: str | None) -> str:
     else:
         word = "http_%d" % status
     return word if RECEIPT_LAST_RE.fullmatch(word) else "malformed"
+
+
+def receipt_held(body: Any) -> bool:
+    """Whether a pending receipt says the router holds the wake for review (AFC-971):  status
+    `accepted` with waiting_code `held-for-review`.  Read from the body alone, so a router that
+    later also drops `waiting_for_platform` reads the same."""
+    return (
+        isinstance(body, Mapping)
+        and body.get("status") == "accepted"
+        and body.get("waiting_code") == RECEIPT_HELD_CODE
+    )
+
+
+def deadline_unknown(view: Mapping[str, Any]) -> bool:
+    """Whether a merged view's outcome is an `unknown` the listener's own deadline wrote (its
+    outcome row holds `receipt_last` and no router `receipt_status`), which a later terminal
+    receipt may replace (AFC-971).  An `unknown` the router wrote is final."""
+    row = view.get("outcome_row")
+    return (
+        view.get("state") == "unknown"
+        and isinstance(row, Mapping)
+        and isinstance(row.get("receipt_last"), str)
+        and "receipt_status" not in row
+    )
 
 
 def receipt_next_read(done_at: float, read_at: float | None) -> float:
@@ -1171,10 +1305,20 @@ def awaiting_receipts(
     that names it, which the router writes only for a wake it stored (Daemon._receipt_final)."""
     out: dict[str, float] = {}
     for wake_id, view in views.items():
-        if view.get("state") != "done":
-            continue
         at = _gate_number((view.get("times") or {}).get("done"))
         if at is None:
+            continue
+        if deadline_unknown(view):
+            # AFC-971:  an `unknown` the deadline wrote is read on (late) while the router keeps
+            # receipts, so a terminal receipt can still replace it after a restart.
+            if (
+                view.get("receipt_awaited") is True
+                and now is not None
+                and now - at < RECEIPT_BACKFILL
+            ):
+                out[wake_id] = at
+            continue
+        if view.get("state") != "done":
             continue
         if view.get("receipt_awaited") is True or (
             backfill and now is not None and now - at < RECEIPT_BACKFILL and _router_stored(view)

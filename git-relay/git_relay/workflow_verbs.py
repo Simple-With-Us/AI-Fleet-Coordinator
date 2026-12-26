@@ -37,7 +37,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from urllib.parse import quote, urlsplit
 
 from .app_tokens import AppTokenError
-from .github_client import MAX_DOWNLOAD_CHUNK, RelayGitHubError
+from .github_client import MAX_DOWNLOAD_CHUNK, RangeNotSatisfiable, RelayGitHubError
 from .patch_secretscan import provider_token_text
 from .provider_scan import PROVIDER_PATTERN, provider_token_unallowed
 from .reviewed_fixtures import unreviewed_file_secret
@@ -47,6 +47,18 @@ from .server import PreReadUnavailable, _perm_within_ceiling
 
 class Refused(ValueError):
     """Fixed public refusal; never wraps upstream text."""
+
+
+class ReportNameRefused(Refused):
+    """A check name or status context outside the seat's own App report namespace.
+
+    A marker only:  it carries no value.  The relay's request handler, which
+    holds the authenticated seat, adds the one name that would be accepted (that
+    seat's own App slug plus ``/report``).  The syntax probe that runs first has
+    no seat, so the exception cannot build the name itself, and nothing the
+    caller sent is ever part of the answer."""
+
+    report_name_refusal = True
 
 
 class CeilingDenied(Refused):
@@ -136,6 +148,31 @@ _AUTO_MERGE_REFUSAL_REASONS = (
 )
 
 
+_MERGE_QUEUE_STATES = ("AWAITING_CHECKS", "LOCKED", "MERGEABLE", "QUEUED", "UNMERGEABLE")
+
+
+def _queue_entry_receipt(entry):
+    """The cleaned merge-queue entry, or None when the shape is not one.
+
+    Mirrors the field validation wf_merge_queue_entry applies, so an answer
+    built from an entry carries the same fields that verb returns.
+    """
+    if not isinstance(entry, dict):
+        return None
+    if (
+        not isinstance(entry.get("id"), str)
+        or not entry["id"]
+        or entry.get("state") not in _MERGE_QUEUE_STATES
+        or isinstance(entry.get("position"), bool)
+        or not isinstance(entry.get("position"), int)
+        or entry["position"] < 1
+        or type(entry.get("jump")) is not bool
+        or not isinstance(entry.get("enqueuedAt"), str)
+    ):
+        return None
+    return {k: entry[k] for k in ("id", "state", "position", "jump", "enqueuedAt")}
+
+
 def _auto_merge_refusal(message):
     """The fixed reason for GitHub's refusal, classified from its own message.
 
@@ -156,6 +193,13 @@ _NODE_ID = re.compile(r"[A-Za-z0-9_/=+-]{1,200}")
 
 
 _SHA = re.compile(r"[0-9a-f]{40}")
+# The front receipt schema (historyActor in gr-workflow-v1.js) refuses logins matching its
+# metadataCredential shapes;  find_secret has no sk- shapes, so the actor login is also
+# checked against them here - one shared credential-shape policy in both layers, or the
+# relay could emit an actor the front then rejects for the whole history page.
+_ACTOR_CREDENTIAL_SHAPE = re.compile(
+    r"\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}|\bsk_(?:live|test)_[A-Za-z0-9]{16,}"
+)
 _REF = re.compile(r"[A-Za-z0-9._/-]{1,200}")
 _PATH = re.compile(r"[A-Za-z0-9._/+@~\[\]-]{1,1024}")
 _REPO = re.compile(r"[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}")
@@ -3573,7 +3617,28 @@ class WorkflowVerbs(
             or (commit is not None and (not isinstance(commit, str) or not _SHA.fullmatch(commit)))
         ):
             raise RelayGitHubError(502, "issue event metadata unverifiable")
-        return {"id": event_id, "event": data["event"], "created_at": created, "commit_id": commit}
+        actor = data.get("actor")
+        actor_out = None
+        if actor is not None:
+            if (
+                not isinstance(actor, dict)
+                or not isinstance(actor.get("login"), str)
+                or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}(?:\[bot\])?", actor["login"])
+                or find_secret(actor["login"])
+                or _ACTOR_CREDENTIAL_SHAPE.search(actor["login"])
+                or type(actor.get("id")) is not int
+                or actor["id"] < 1
+                or actor.get("type") not in ("User", "Bot", "Organization", "Mannequin")
+            ):
+                raise RelayGitHubError(502, "issue event metadata unverifiable")
+            actor_out = {"login": actor["login"], "id": actor["id"], "type": actor["type"]}
+        return {
+            "id": event_id,
+            "event": data["event"],
+            "created_at": created,
+            "commit_id": commit,
+            "actor": actor_out,
+        }
 
     def _issue_history(self, repo, args, timeline=False):
         _only(args, ("repo", "number", "per_page", "page"))
@@ -3977,7 +4042,7 @@ class WorkflowVerbs(
         offset, length = self._range(args)
         path = f"/repos/{repo}/actions/jobs/{job_id}/logs"
         span = min(length + 3, MAX_DOWNLOAD_CHUNK)
-        data, total = self.client.download_chunk(path, self.bearer, offset, span)
+        data, total = self._log_chunk(path, offset, span)
         meta = self._text_range(job_id, offset, length, data, total)
         if not meta["complete"]:
             return meta
@@ -3990,7 +4055,7 @@ class WorkflowVerbs(
         # The job has finished.  It may have finished between the download and the job read, so
         # the bytes on offer may have grown since: read once more from where this page stopped
         # before saying the log ended here.
-        more, total_now = self.client.download_chunk(path, self.bearer, meta["next_offset"], span)
+        more, total_now = self._log_chunk(path, meta["next_offset"], span)
         if total_now is not None:
             meta["total"] = total_now
         if not more and (total_now is None or meta["next_offset"] >= total_now):
@@ -4000,6 +4065,18 @@ class WorkflowVerbs(
             meta = self._text_range(job_id, offset, length, more, total_now)
             meta.update(job_status=status, job_conclusion=conclusion, complete=False)
         return meta
+
+    def _log_chunk(self, path, offset, length):
+        """One ranged read of a job log.
+
+        The download host refuses a range that starts at the end of the bytes on offer (416).
+        For a log that only says there is nothing more to read yet, which is where a poll of a
+        running job and the confirming read of a finished one both start, and where an empty
+        log starts too (AFC-1105)."""
+        try:
+            return self.client.download_chunk(path, self.bearer, offset, length)
+        except RangeNotSatisfiable as exc:
+            return b"", exc.total
 
     def _text_range(self, job_id, offset, length, data, total):
         """One page of a job log: at most `length` bytes from `offset`, cut on a UTF-8 boundary.
@@ -4179,7 +4256,7 @@ class WorkflowVerbs(
         if not re.fullmatch(r"swu-[a-z0-9-]+/report", context) or (
             self.seat != "probe" and context != self.seat + "/report"
         ):
-            raise Refused("status context must be own App report namespace")
+            raise ReportNameRefused("status context must be own App report namespace")
         result = self._status_summary(
             self.client._call(
                 "POST",
@@ -4296,7 +4373,7 @@ class WorkflowVerbs(
         if not re.fullmatch(r"swu-[a-z0-9-]+/report", name) or (
             self.seat != "probe" and name != self.seat + "/report"
         ):
-            raise Refused("check name must be own App report namespace")
+            raise ReportNameRefused("check name must be own App report namespace")
         title = self._text(args, "title", 255)
         summary = self._text(args, "summary", 32768)
         status = _enum(args, "status", ("queued", "in_progress", "completed"))
@@ -5652,14 +5729,17 @@ class WorkflowVerbs(
         """Read auto-merge after an uncertain enable.  None means still unreadable.
 
         False means a matching read showed it off.  "mismatch" means it is armed
-        with a different method.  A dict is the confirmed receipt for `method`.
+        with a different method.  A dict is the confirmed receipt for `method`,
+        or, on a merge-queue branch, the queue entry GitHub put the pull
+        request into instead of arming auto-merge (OPS-1166).
         The read is GraphQL: the REST auto_merge field can stay stale.
         """
         owner, name = repo.split("/", 1)
         query = (
             "query($owner:String!,$name:String!,$number:Int!){"
             "repository(owner:$owner,name:$name){pullRequest(number:$number){"
-            "id autoMergeRequest{enabledAt mergeMethod}}}}"
+            "id autoMergeRequest{enabledAt mergeMethod} "
+            "mergeQueueEntry{id state position jump enqueuedAt}}}}"
         )
         try:
             result = self._fixed_graph(
@@ -5675,6 +5755,14 @@ class WorkflowVerbs(
             return None
         arm = pull.get("autoMergeRequest")
         if arm is None:
+            # On a merge-queue branch GitHub enqueues an already-mergeable
+            # pull request directly and leaves autoMergeRequest null, so a
+            # queued entry is a successful enable, not a refusal (OPS-1166).
+            entry = _queue_entry_receipt(pull.get("mergeQueueEntry"))
+            if entry is not None:
+                return {"id": node, "mergeQueueEntry": entry}
+            if "mergeQueueEntry" in pull and pull["mergeQueueEntry"] is not None:
+                return None
             return False
         if not isinstance(arm, dict):
             return None
@@ -5694,7 +5782,8 @@ class WorkflowVerbs(
         query = (
             "mutation($id: ID!, $method: PullRequestMergeMethod!) { "
             "enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:$method}) { "
-            "pullRequest { id autoMergeRequest { enabledAt mergeMethod } } } }"
+            "pullRequest { id autoMergeRequest { enabledAt mergeMethod } "
+            "mergeQueueEntry { id state position jump enqueuedAt } } } }"
         )
         try:
             result = self._fixed_graph(
@@ -5706,6 +5795,12 @@ class WorkflowVerbs(
             pull = _sub(result, "pullRequest")
             arm = pull.get("autoMergeRequest")
             if pull.get("id") != node or not isinstance(arm, dict):
+                # A merge-queue branch can take the pull request straight
+                # into the queue:  the mutation succeeded, autoMergeRequest
+                # stays null, and the queue entry is the receipt (OPS-1166).
+                entry = _queue_entry_receipt(pull.get("mergeQueueEntry"))
+                if pull.get("id") == node and entry is not None:
+                    return {"pull": {"id": node, "mergeQueueEntry": entry}}
                 raise RelayGitHubError(502, "auto-merge outcome unverifiable")
             seen = arm.get("mergeMethod")
             if seen is not None and seen != method:

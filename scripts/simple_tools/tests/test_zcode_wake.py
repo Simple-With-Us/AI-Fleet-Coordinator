@@ -11,6 +11,8 @@ from __future__ import annotations
 import io
 import json
 import os
+import sys
+import time
 import sqlite3
 import subprocess
 import tempfile
@@ -875,6 +877,238 @@ class TasksIndexConfigTests(Base):
                 self._request(), env=self.env, runner=self._runner(0)
             )
         self.assertEqual(answer["delivery"]["outcome"], "sent")
+
+
+class ReviewAlertTests(Base):
+    """AFC-1071:  a review alert reaches the chat that opened the pull request by the same resume,
+    behind the same checks, as every other wake.  An alert's Side-Chats post wakes nobody by
+    itself:  this wake is what points the chat at it."""
+
+    HEAD = "0123456789abcdef0123456789abcdef01234567"
+
+    def alert(self, **over) -> WR.Wake:
+        base = {
+            "wake_id": "ra-0123456789abcdef",
+            "seat": "ZC",
+            "message_id": 0,
+            "channel": "review-alerts",
+            "topic": "words the producer wrote",
+            "required_session": SID,
+            "require_letter": "BB",
+            "require_generation": 3,
+            "require_pr": "Fixture-Org/Fixture-Repo#7",
+            "credential_scope": WR.REVIEW_ALERT_SCOPE,
+            "alert_kind": "ci_failed",
+            "alert_head": self.HEAD,
+        }
+        return WR.Wake(**{**base, **over})
+
+    def deliver(self, wake=None, session_id=SID):
+        return zcode_wake.deliver_local(
+            self.env,
+            {"workspace": str(self.workspace), "local_host": "server"},
+            session_id,
+            wake or self.alert(),
+            runner=self._runner(),
+        )
+
+    def test_the_owning_chat_gets_the_routers_own_text(self):
+        wake = self.alert()
+        delivery = self.deliver(wake)
+        self.assertEqual((delivery.outcome, delivery.note), ("sent", "zcode-exit-0"))
+        argv = self.calls[0]
+        self.assertEqual(argv[argv.index("--resume") + 1], SID)
+        self.assertEqual(argv[-1], "[ZC wake] " + WR.direct_text(wake))
+        self.assertIn("Fixture-Org/Fixture-Repo#7", argv[-1])
+        self.assertNotIn("the producer wrote", argv[-1])
+
+    def test_an_alert_that_has_a_zulip_message_keeps_its_pointer(self):
+        delivery = self.deliver(self.alert(message_id=42, alert_kind="", alert_head=""))
+        self.assertEqual(delivery.outcome, "sent")
+        self.assertIn("message_id 42", self.calls[0][-1])
+
+    def test_every_check_of_an_ordinary_wake_still_comes_first(self):
+        con = sqlite3.connect(self.index)
+        con.execute("UPDATE tasks SET task_status = 'running' WHERE task_id = ?", (SID,))
+        con.commit()
+        con.close()
+        self.assertEqual(self.deliver().code, "session-busy")
+        self._session_directory(SID_OTHER, str(self.tmp))
+        self.assertEqual(self.deliver(session_id=SID_OTHER).code, "workspace-mismatch")
+        self.assertEqual(self.deliver(session_id=SID_SUB).code, "session-not-found")
+        self.assertEqual(self.calls, [])
+
+    def test_an_alert_is_a_turn_of_its_own(self):
+        target = WR.Target(session_id=SID, letter="BB", host="server", generation=3)
+        config = {"workspace": str(self.workspace), "local_host": "server"}
+        turn = zcode_wake.deliver_turn_local(
+            self.env, config, target, self.alert(), (), "t-" + "0" * 16, runner=self._runner()
+        )
+        self.assertEqual((turn.delivery.outcome, turn.carried), ("sent", ()))
+        rider = WR.Wake(wake_id="w2-abcdef", seat="ZC", message_id=2)
+        refused = zcode_wake.deliver_turn_local(
+            self.env, config, target, self.alert(), (rider,), "t-" + "0" * 16, runner=self._runner()
+        )
+        self.assertEqual(refused.delivery.code, "review-riders-refused")
+        self.assertEqual(len(self.calls), 1)
+
+    def test_an_older_macs_refusal_still_says_nothing_ran(self):
+        self.assertIn("review-bridge-removed", zcode_wake.NEVER_RAN)
+
+
+class MidTurnHoldTests(Base):
+    """A chat in a turn holds new wakes and gets no second copy (owner ruling, December 24, 2026);  a chat
+    that is only open is woken (AFC-1096)."""
+
+    def setUp(self):
+        super().setUp()
+        # A live process whose command line names zcode, as the app's own runtime does, so a presence row
+        # read as "busy" (the #3292 behaviour) would fail these tests.
+        self.holder = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(60)", "zcode-app-server"]
+        )
+        self.addCleanup(self.holder.wait, 10)
+        self.addCleanup(self.holder.kill)
+
+    def store(self, messages=(), ended_ago=None, holder=None, written_ago=1.0):
+        """The chat's store:  a presence row, the last ended turn and the messages, ages in seconds."""
+        now = time.time() * 1000
+        con = sqlite3.connect(zcode_wake.cli_db_path(self.env))
+        for table in ("session_runtime_presence", "turn_usage", "message", "part"):
+            con.execute("DROP TABLE IF EXISTS " + table)
+        con.execute("CREATE TABLE session_runtime_presence (session_id TEXT, owner_id TEXT, process_id INTEGER)")
+        con.execute("CREATE TABLE turn_usage (session_id TEXT, user_message_id TEXT, status TEXT, "
+                    "started_at INTEGER, completed_at INTEGER)")
+        con.execute("CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, data TEXT)")
+        con.execute("CREATE TABLE part (id TEXT, message_id TEXT, session_id TEXT, time_created INTEGER, "
+                    "time_updated INTEGER, data TEXT)")
+        con.execute("INSERT INTO session_runtime_presence VALUES (?, ?, ?)",
+                    (SID, "open:owner", self.holder.pid if holder is None else holder))
+        if ended_ago is not None:
+            con.execute("INSERT INTO turn_usage VALUES (?, 'm0', 'completed', ?, ?)",
+                        (SID, int(now - (ended_ago + 5) * 1000), int(now - ended_ago * 1000)))
+        for number, (ago, meta) in enumerate(messages):
+            con.execute("INSERT INTO message VALUES (?, ?, ?, ?)",
+                        ("m%d" % number, SID, int(now - ago * 1000), json.dumps(meta)))
+        con.execute("INSERT INTO part VALUES ('p', 'm0', ?, 0, ?, '{}')", (SID, int(now - written_ago * 1000)))
+        con.commit()
+        con.close()
+
+    def deliver(self, resume=False):
+        wake = WR.Wake(wake_id="w-turn-1", seat="ZC", message_id=42, letter="BB")
+        with patch.object(zcode_wake, "_resume_process_active", return_value=resume):
+            return zcode_wake.deliver_local(
+                self.env,
+                {"workspace": str(self.workspace), "local_host": "server"},
+                SID,
+                wake,
+                runner=self._runner(),
+            )
+
+    def assert_held(self, resume=False):
+        delivery = self.deliver(resume)
+        self.assertEqual((delivery.outcome, delivery.code), ("busy", "session-busy"))
+        self.assertEqual(self.calls, [])
+
+    def assert_woken(self, resume=False):
+        self.assertEqual(self.deliver(resume).outcome, "sent")
+        self.assertEqual(len(self.calls), 1)
+
+    def test_a_turn_under_way_holds_the_wake(self):
+        self.store([(30, {"role": "user"}), (20, {"role": "assistant"})], ended_ago=600)
+        self.assert_held()
+
+    def test_a_turn_the_runtime_started_holds_the_wake(self):
+        self.store([(30, {"role": "user", "synthetic": True}), (20, {"role": "assistant"})], ended_ago=600)
+        self.assert_held()
+
+    def test_a_first_turn_with_no_ended_turn_holds_the_wake(self):
+        self.store([(30, {"role": "user"})])
+        self.assert_held()
+
+    def test_an_idle_chat_the_app_holds_open_is_woken(self):
+        self.store([(700, {"role": "user"}), (650, {"role": "assistant"})], ended_ago=600)
+        self.assert_woken()
+
+    def test_a_message_the_runtime_added_after_the_turn_holds_nothing(self):
+        self.store([(10, {"role": "user", "synthetic": True})], ended_ago=600)
+        self.assert_woken()
+
+    def test_a_turn_whose_process_died_holds_nothing(self):
+        dead = subprocess.Popen([sys.executable, "-c", "pass"])
+        try:
+            dead.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            dead.kill()
+            self.fail("the dead-process fixture did not exit within 10 seconds")
+        self.store([(30, {"role": "user"})], ended_ago=600, holder=dead.pid)
+        self.assert_woken()
+
+    def test_a_holder_that_is_not_the_zcode_runtime_holds_nothing(self):
+        if not Path("/proc").is_dir():
+            self.skipTest("process identity is read from /proc, which this host has not got")
+        other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        self.addCleanup(other.kill)
+        self.store([(30, {"role": "user"})], ended_ago=600, holder=other.pid)
+        self.assert_woken()
+
+    def test_a_store_that_cannot_answer_lets_the_wake_go_ahead(self):
+        self.store([(30, {"role": "user"})], ended_ago=600)
+        real = sqlite3.connect
+
+        def locked(target, *args, **kwargs):
+            conn = real(target, *args, **kwargs)
+            conn.set_authorizer(
+                lambda action, table, *rest: sqlite3.SQLITE_DENY if table == "turn_usage" else sqlite3.SQLITE_OK
+            )
+            return conn
+
+        with patch.object(zcode_wake.sqlite3, "connect", side_effect=locked):
+            self.assertFalse(zcode_wake._mid_turn(self.env, SID))
+
+    def test_a_store_without_the_turn_columns_lets_the_wake_go_ahead(self):
+        self.store([(30, {"role": "user"})], ended_ago=600)
+        con = sqlite3.connect(zcode_wake.cli_db_path(self.env))
+        con.execute("DROP TABLE turn_usage")
+        con.execute("CREATE TABLE turn_usage (session_id TEXT)")
+        con.commit()
+        con.close()
+        self.assertFalse(zcode_wake._mid_turn(self.env, SID))
+
+    def test_an_unreadable_message_row_does_not_hide_a_running_turn(self):
+        self.store([(30, {"role": "user"})], ended_ago=600)
+        con = sqlite3.connect(zcode_wake.cli_db_path(self.env))
+        con.execute(
+            "INSERT INTO message VALUES ('mx', ?, ?, 'not json')",
+            (SID, int(time.time() * 1000)),
+        )
+        con.commit()
+        con.close()
+        self.assert_held()
+
+    def test_a_runtime_reply_marked_synthetic_holds_nothing(self):
+        self.store([(10, {"role": "assistant", "synthetic": True})], ended_ago=600)
+        self.assert_woken()
+
+    def test_the_ended_turns_own_last_message_holds_nothing(self):
+        self.store([(598, {"role": "assistant"})], ended_ago=600)
+        self.assert_woken()
+
+    def test_a_chat_silent_for_ten_minutes_holds_nothing(self):
+        silent = zcode_wake.MID_TURN_SILENCE_SECONDS + 60
+        self.assertEqual(zcode_wake.MID_TURN_SILENCE_SECONDS, 600)
+        self.store([(silent, {"role": "user"})], ended_ago=silent + 600, written_ago=silent)
+        self.assert_woken()
+
+    def test_a_live_resume_holds_the_chat_whose_turn_is_open(self):
+        dead = subprocess.Popen([sys.executable, "-c", "pass"])
+        dead.wait(timeout=10)
+        self.store([(30, {"role": "user"})], ended_ago=600, holder=dead.pid)
+        self.assert_held(resume=True)
+
+    def test_a_live_resume_with_no_open_turn_holds_nothing(self):
+        self.store([(700, {"role": "user"}), (650, {"role": "assistant"})], ended_ago=600)
+        self.assert_woken(resume=True)
 
 
 if __name__ == "__main__":

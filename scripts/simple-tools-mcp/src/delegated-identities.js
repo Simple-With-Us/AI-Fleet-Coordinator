@@ -13,7 +13,8 @@
 // would stop the whole Worker (kody 4367022121).
 import { GB_ENABLED_IDENTITIES } from "./infisical-manifest.js";
 import RENAMED from "../../simple_tools/mcp/renamed-tools.json" with { type: "json" };
-import { HOSTED_TOOL_LIST, HOSTED_TOOLS_BY_NAME, HOSTED_WRITE_TOOLS, UnknownTool } from "./hosted-tools.js";
+import { HOSTED_TOOL_LIST, HOSTED_TOOLS_BY_NAME, HOSTED_READ_TOOLS, HOSTED_WRITE_TOOLS, UnknownTool } from "./hosted-tools.js";
+import { withToolHints } from "./tool-hints.js";
 import { resolveSecret, infisicalMode } from "./infisical.js";
 import { ToolError, errorResult, okResult, scanSecret, schemaProblem } from "./contract.js";
 import { EVENTS_ONLY_SEATS, SHARED_IDENTITY_SEATS, SHARED_CLAUDE_SEATS } from "./config.js";
@@ -234,9 +235,24 @@ export function toolListCacheKey(seat, config = {}) {
   return `${seat}:${config.whatsappEnabled === true}:${config.grTypedEnabled === true}:${config.grWorkflowEnabled === true}:${config.eventsOnlySeats ? config.eventsOnlySeats.join(",") : ""}`;
 }
 
+/**
+ * Which identity a Claude client names, for a connection shared by CLAUDE and DUET (owner, December 24, 2026).
+ * The grant's own seat is only the read default, and either app may hold the grant, so the rule is stated by
+ * where the client runs.  The connector name and prefix are the client's, so tools are named bare.
+ */
+export const SHARED_CLAUDE_IDENTITY_RULE =
+  "Name the identity by where you run, never by this connection's default:  in Claude Duet name DUET;  in every " +
+  "other Claude chat or session (claude.ai on the web, the Desktop and mobile apps, Cowork, and Claude Code on a Mac, " +
+  "the server or cloud) name CLAUDE, on every call, reads included (only identities takes no arguments).  In Claude " +
+  "this connector is named Fleet Tools;  its tools are the bare names (whoami, zulip_post), which a client lists under " +
+  "its own prefix, so call each by the name your client lists, and a session that still lists an older connector name " +
+  "started before it was replaced, so restart it.  ";
+
 /** The identity rule for the MCP `instructions`. */
 export function identityInstructions(seat, allowed) {
+  const shared = allowed.includes("CLAUDE") && allowed.includes("DUET") ? SHARED_CLAUDE_IDENTITY_RULE : "";
   return `  Each call names the bot it acts as in its identity argument:  writes must name it;  reads without it act as ${seat}.  ` +
+    shared +
     `This connection may act as ${allowed.join(", ")};  identities lists them with their status.  catalog pages this connection's tool catalog (names and descriptions);  tools/list accepts a cursor for paged schemas.  Tools are named by family:  ` +
     "zulip_*, linear_*, recall_*, notes_*, fleetlink_* and eavesdropper_*;  whoami, identities and guide stand alone.  " +
     `Call guide for the full tools guide (or one section), also at ${GUIDE_URL}.`;
@@ -304,7 +320,7 @@ export function toolListFor(seat, config = {}) {
   const allowed = allowedIdentities(seat);
   const decorated = HOSTED_TOOL_LIST.filter(spec => (!spec.name.startsWith("whatsapp_") || (seat === "JET-CHAT" && config.whatsappEnabled === true)) && (!spec.name.startsWith("gr_v1_pr_") || config.grTypedEnabled === true) && (!spec.name.startsWith("gr_wf_") || config.grWorkflowEnabled === true)).map((spec) => decorate(spec, allowed, seat));
   const at = decorated.findIndex((spec) => spec.name === "whoami") + 1;
-  const list = Object.freeze([...decorated.slice(0, at), IDENTITIES_SPEC, decorate(GUIDE_SPEC, allowed, seat), decorate(CATALOG_SPEC, allowed, seat), ...decorated.slice(at)]);
+  const list = Object.freeze([...decorated.slice(0, at), ...[IDENTITIES_SPEC, decorate(GUIDE_SPEC, allowed, seat), decorate(CATALOG_SPEC, allowed, seat)].map((spec) => withToolHints(spec, HOSTED_READ_TOOLS)), ...decorated.slice(at)]);
   const byName = Object.freeze(Object.fromEntries(list.map((spec) => [spec.name, spec])));
   const entry = Object.freeze({ list, byName });
   LIST_CACHE.set(cacheKey, entry);

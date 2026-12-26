@@ -47,9 +47,9 @@ class SystemdRelayHostAdapter:
         self.candidate = candidate
         self.command = command or self._default_command
         self.sleep = sleep
-        self.health_probe = health_probe or (lambda generation: 200)
-        self.authenticated_read_probe = authenticated_read_probe or (lambda generation: True)
-        self.ledger_probe = ledger_probe or (lambda: {"inFlightWrites": 0, "unverifiedWrites": 0})
+        self.health_probe = health_probe
+        self.authenticated_read_probe = authenticated_read_probe
+        self.ledger_probe = ledger_probe
         self.armed = armed
         self.command_timeout = command_timeout
         self.start_timeout = start_timeout
@@ -63,9 +63,15 @@ class SystemdRelayHostAdapter:
             timeout=self.command_timeout,
         )
 
-    def _systemctl(self, *args):
+    def _require_qualified_probes(self):
         if self.armed is not True:
             raise Refused("systemd-adapter-not-armed")
+        for probe in (self.health_probe, self.authenticated_read_probe, self.ledger_probe):
+            if not callable(probe):
+                raise Refused("systemd-live-probes-required")
+
+    def _systemctl(self, *args):
+        self._require_qualified_probes()
         return self.command(("systemctl", *args))
 
     def _properties(self):
@@ -121,6 +127,7 @@ class SystemdRelayHostAdapter:
                 self.sleep(0.2)
 
     def preflight(self, plan):
+        self._require_qualified_probes()
         self.guard.verify_generation("baseline")
         self.guard.verify_generation("candidate")
         self._require_active("baseline")
@@ -130,6 +137,7 @@ class SystemdRelayHostAdapter:
         self.trace.append(("preflight", self.unit, plan["sourceCommit"]))
 
     def stage_candidate(self, plan):
+        self._require_qualified_probes()
         ticket = self.guard.prepare()
         self.trace.append(("stage-candidate", self.unit, plan["candidateInventorySha256"]))
         return ticket
@@ -160,10 +168,12 @@ class SystemdRelayHostAdapter:
         }
 
     def commit_candidate(self, ticket, qualified):
+        self._require_qualified_probes()
         self.guard.commit_start(ticket, started=True)
         self.trace.append(("commit", self.unit, qualified["serviceGeneration"]))
 
     def restore_baseline(self, plan):
+        self._require_qualified_probes()
         selected = self.guard.recover()
         if selected != "baseline":
             raise Refused("baseline-restore-not-selected")

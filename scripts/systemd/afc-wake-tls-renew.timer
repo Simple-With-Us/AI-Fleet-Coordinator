@@ -1,0 +1,12 @@
+[Unit]
+Description=Check the wake router's TLS certificate every day (afc-wake-tls-renew.service)
+
+[Timer]
+# Daily is plenty:  Tailscale renews a certificate about a third of its lifetime before it
+# expires, and the job only restarts the front on the day the certificate actually changes.
+OnCalendar=*-*-* 04:41:00
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

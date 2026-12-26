@@ -770,7 +770,7 @@ class NotesQueue:
             return None
         if action in N.WRITE_ACTIONS:
             out: dict[str, Any] = {"status": "done"}
-            for key in ("note_id", "pin_skipped"):
+            for key in ("note_id", "pin_skipped", "tables_warning"):
                 if isinstance(raw.get(key), str) and raw[key]:
                     out[key] = raw[key][:200]
             return out

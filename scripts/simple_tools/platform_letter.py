@@ -449,9 +449,33 @@ class TitleRequest:
     record_thread_link: Callable[[str], dict[str, Any]] | None = field(
         default=None, repr=False, compare=False
     )
+    #: What the chat's note last saw its writer leave on the chat (AFC-922):  True a name the writer keeps in place
+    #: of the title, False the hook's own title, None until either happened in that note's life.  A platform whose
+    #: chat list lags behind its store has its model rename only while the store holds the hook's title.
+    kept: bool | None = None
+    #: How the writer, or an adapter's one read of the store, says what the chat carries (True a kept name), so the
+    #: note keeps it for later events.
+    record_kept: Callable[[bool], None] | None = field(default=None, repr=False, compare=False)
 
 
 TitleWriter = Callable[[TitleRequest], bool]
+
+
+def note_kept(note: Mapping[str, Any]) -> bool | None:
+    """What the chat's note last saw its writer leave on the chat (`kept`):  True or False, None when it never did."""
+    kept = note.get("kept")
+    return kept if isinstance(kept, bool) else None
+
+
+def _record_kept(note: dict[str, Any]) -> Callable[[bool], None]:
+    """How an adapter's advice records what it found the chat carries, the way a writer records a name it keeps."""
+
+    def record(kept: bool) -> None:
+        note["kept"] = bool(kept)
+
+    return record
+
+
 #: An adapter's `title_advice`:  from the title the hook wants on the chat (a TitleRequest, `reason` start or
 #: prompt), the line to give the chat's own model when the platform will not take that title from the hook, or "".
 TitleAdvice = Callable[[TitleRequest], str]
@@ -2496,6 +2520,8 @@ def advice(
         shown=str(note.get("shown") or ""),
         held=held(note),
         prefix=title_prefix(title),
+        kept=note_kept(note),
+        record_kept=_record_kept(note),
     )
     try:
         text = advise(request)
@@ -3426,18 +3452,29 @@ def record_issues_api(
 
 def _write_title(
     chat: Chat,
-    note: Mapping[str, Any],
+    note: dict[str, Any],
     title: str,
     current: str,
     data: Mapping[str, Any],
     reason: str,
 ) -> bool:
-    """Ask the adapter's writer to put `title` on the chat.  A writer that raises has failed, and a hook never
-    blocks a chat, so the exception is swallowed."""
+    """Ask the adapter's writer to put `title` on the chat.  A writer that raises has failed, and a hook never
+    blocks a chat, so the exception is swallowed.
+
+    The note keeps what the writer left (`kept`):  a writer that keeps a person's name says so through the request
+    (`record_kept`), and a write that succeeded leaves the hook's title on the chat, so the note says that.  A
+    failed write says nothing, because the chat still carries whatever it carried."""
     writer = chat.spec.title_writer
     if writer is None:
         return False
     label = str(note.get("label") or "")
+    kept_here = False
+
+    def record_kept(kept: bool) -> None:
+        nonlocal kept_here
+        kept_here = True
+        note["kept"] = bool(kept)
+
     request = TitleRequest(
         platform=chat.spec.platform,
         session_id=chat.session_id,
@@ -3452,11 +3489,16 @@ def _write_title(
         shown=str(note.get("shown") or ""),
         held=held(note),
         prefix=title_prefix(title),
+        kept=note_kept(note),
+        record_kept=record_kept,
     )
     try:
-        return bool(writer(request))
+        wrote = bool(writer(request))
     except Exception:  # noqa: BLE001 - a title writer never blocks a chat
         return False
+    if wrote and not kept_here:
+        note["kept"] = False
+    return wrote
 
 
 def present(
@@ -4453,6 +4495,19 @@ def _start_payload(spec: PlatformSpec, sid: str, own: bool = False) -> dict[str,
     return {"hook_event_name": event, "session_id": sid, "source": "resume"}
 
 
+def _asked_location(spec: PlatformSpec, env: Mapping[str, str], platform: str) -> str | None:
+    """Where a chat that asks by hand (`request`) is:  what the host states, else what this platform's retired client
+    read from its environment (`retired_env`), which a host's settings may still be the only place to say.  The hook
+    command lines name the location as a flag;  the chat's own shell has no such flag (AFC-1086)."""
+    old = ""
+    if not _text(env.get(ENV_LOCATION)):
+        candidate = _text(env.get(spec.retired_env.get("--location", "")))
+        # A stale value is ignored, as the legacy metadata path ignores it.
+        if candidate.lower() in LOCATIONS:
+            old = candidate
+    return location(env, platform, old)
+
+
 def request_new(
     spec: PlatformSpec,
     sid: str,
@@ -4470,7 +4525,7 @@ def request_new(
     one), so nothing about a chat that asks differs from one whose start hook ran.  The hook's own refusals hold:
     a launcher's session, a headless run, a host that does not say where it is, a platform that does not run there.
     `where` is the caller's `--location` (a server chat names it;  the fleet default fills the rest)."""
-    where = where or location(env, platform)
+    where = where or _asked_location(spec, env, platform)
     if where is None:
         stdout.write("no letter: %s\n" % NO_LOCATION)
         return 1
@@ -4570,7 +4625,7 @@ def request_main(
     chat = Chat(
         spec,
         env,
-        where_flag or location(env, platform) or "",
+        where_flag or _asked_location(spec, env, platform) or "",
         sid,
         now=time.time() if now is None else now,
         transport=transport,

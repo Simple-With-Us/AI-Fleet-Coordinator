@@ -117,6 +117,33 @@ before you start;  the new app's own team is created by Jay in Phase 4.
 
 ## Phase 1 — GitHub + local integration tree
 
+### Seed a mirror without running full onboarding
+
+When the GitHub repository already exists and its app is registered in the host's
+fleet app registry, run the reviewed script in the host's approved integration
+provisioning context. The script reads the registry without changing it and uses
+the app's registered `codeDir`, which can differ from the repo name. It reads the
+reviewed checkout's `fleet-apps.json` by default. If the host's approved registry
+is at a different path, set `FLEET_APPS_JSON` to that file and use the same registry
+the host guard uses. The script refuses unregistered repos and ambiguous rows.
+Use the host's existing `FLEET_CODE_ROOT`;
+the directory must already exist. Run `--dry-run` first to check the destination.
+On a Mac with Code in the home directory, for example:
+
+```bash
+FLEET_CODE_ROOT="$HOME/Code" ./scripts/onboard-new-app.sh --provision-only --repo DealDex --dry-run
+```
+
+Omit `--dry-run` to seed the checkout on `main` with `origin/main` as its
+upstream. This mode creates no GitHub repository, makes no protection or registry
+changes, and adds no license, lane, build, or runtime. A matching existing
+integration checkout is left untouched. A different entry at the destination is
+an error. Git still runs through the host's normal guard. A placement denial is a
+stop, not permission to use a different Git binary or turn off the guard. The
+keeper syncs an existing checkout; a registry entry alone will not seed one.
+
+### Full onboarding
+
 GitHub user accounts **cannot** attach org-wide rulesets to future repos
 (there is no org).  `onboard-new-app.sh` therefore upserts
 `default-main-protection` on every new app: no deleting/force-pushing

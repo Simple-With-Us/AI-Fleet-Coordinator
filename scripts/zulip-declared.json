@@ -50,7 +50,7 @@
   },
   {
    "name": "Sandbox",
-   "description": "experiment with Zulip or anything else",
+   "description": "Only for testing Zulip features, never for work.  Work goes in Work-In-Progress, and what would be a DM goes in Side-Chats.",
    "public": true
   },
   {

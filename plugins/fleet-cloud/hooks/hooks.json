@@ -1,0 +1,34 @@
+{
+  "description": "Fleet lifecycle for cloud agent sessions:  start and turn reminders (recall, Zulip, letter, title) a one-time close-out check, and no permission prompt for routine Fleet Tools calls.  Does nothing outside a cloud session.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/cloud_session.py\" session-start", "timeout": 5}
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/cloud_session.py\" prompt", "timeout": 5}
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "mcp__.*__(catalog|guide|identities|letter_request|operator_inbox_pending|peer_actions_log|whoami|worker_diagnostics|(eavesdropper|fleetlink|gr|linear|notes|recall|zulip)_.*)",
+        "hooks": [
+          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/cloud_session.py\" permit", "timeout": 5}
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/cloud_session.py\" stop", "timeout": 10}
+        ]
+      }
+    ]
+  }
+}

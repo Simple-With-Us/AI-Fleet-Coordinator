@@ -60,6 +60,11 @@ test('raw, args, envelope and legacy exact boundaries',async()=>{
  body.params.arguments.content_b64+='A'; assert.equal((await boundedMcpRequest(req(JSON.stringify(body)))).status,413);
  const padded=JSON.stringify(call())+' '.repeat(65536); assert.equal((await boundedMcpRequest(req(padded))).status,413);
 });
+test('a note body over 256 KiB reaches the notes tools',async()=>{
+ const note = name => JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:{identity:'CLAUDE',title:'t',markdown:'a'.repeat(800000),html:true}}});
+ for (const name of ['notes_create','notes_update']) assert.ok(await boundedMcpRequest(req(note(name))) instanceof Request);
+ for (const name of ['notes_read','notes_update_extra']) assert.equal((await boundedMcpRequest(req(note(name)))).status,413);
+});
 test('escaped duplicate name cannot admit a different tool',async()=>{
  const body=JSON.stringify(call()).replace('"name":"gr_wf_file_put"','"name":"gr_wf_file_put","na\\u006de":"zulip_post"');
  assert.equal((await boundedMcpRequest(req(body))).status,413);

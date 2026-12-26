@@ -1,0 +1,60 @@
+name: Muster External TestFlight Review
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_sha:
+        description: Full main commit to run this workflow from
+        required: true
+        type: string
+      build:
+        description: Previously uploaded Muster iOS build number (12 digits)
+        required: true
+        type: string
+      mode:
+        description: Read status or submit to private external Beta App Review
+        type: choice
+        options: [status, submit]
+        default: status
+        required: true
+      allow_empty_internal_prerequisite:
+        description: In submit mode, create an empty internal group only if this app has no groups
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: muster-ios-ship
+  cancel-in-progress: false
+
+jobs:
+  review:
+    if: github.event.repository.fork == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      REQUESTED_SHA: ${{ inputs.release_sha }}
+      RELEASE_BUILD: ${{ inputs.build }}
+      REVIEW_MODE: ${{ inputs.mode }}
+      ALLOW_EMPTY_INTERNAL_PREREQUISITE: ${{ inputs.allow_empty_internal_prerequisite }}
+    steps:
+      - name: Verify the Requested Main Revision and Build
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main && "$REQUESTED_SHA" =~ ^[0-9a-f]{40}$ && "$REQUESTED_SHA" == "$GITHUB_SHA" ]]
+          [[ "$RELEASE_BUILD" =~ ^[1-9][0-9]{11}$ && ( "$REVIEW_MODE" == status || "$REVIEW_MODE" == submit ) ]]
+      - name: Check Out the Exact Revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify External TestFlight Review
+        env:
+          INFISICAL_FLEET_OPS_PROJECT_ID: ${{ secrets.INFISICAL_FLEET_OPS_PROJECT_ID }}
+          INFISICAL_ASC_READ_TOKEN: ${{ secrets.INFISICAL_ASC_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          node scripts/ios-fleet/muster-external.mjs "$REVIEW_MODE" "$RELEASE_BUILD" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -4230,6 +4230,452 @@ class ServerStatusTests(HomeCase):
         self.assertEqual((row["state"], row["status"]), ("stale", "FAIL"))
 
 
+class SentryAlertRowTests(unittest.TestCase):
+    """AFC-1083:  a Sentry monitor with no alert route to Zulip is a failing row."""
+
+    def row(self, found=None, error=None, host="server", network=True):
+        def read(env):
+            if error:
+                raise error
+            return found
+
+        report = doctor.Report()
+        doctor.check_sentry_alerts(report, host, {}, network=network, read=read)
+        return next((r for r in report.rows if r["check"] == doctor.SENTRY_ALERTS_CHECK), None)
+
+    def found(self, uncovered=(), listener=""):
+        return mock.Mock(monitors=7, uncovered=tuple(uncovered), listener=listener)
+
+    def test_full_coverage_is_ok(self):
+        row = self.row(self.found())
+        self.assertEqual((row["status"], row["state"]), ("OK", "current"))
+
+    def test_an_uncovered_or_renamed_monitor_fails_by_name(self):
+        row = self.row(self.found(("a", "b", "c", "d", "e", "f"), "the listener's monitor is gone"))
+        self.assertEqual(row["status"], "FAIL")
+        self.assertIn("the listener's monitor is gone", row["reason"])
+        self.assertIn("a, b, c, d and 2 more", row["reason"])
+
+    def test_an_unread_sentry_is_unknown_and_quotes_no_foreign_message(self):
+        row = self.row(error=ValueError("response body text"))
+        self.assertEqual((row["status"], row["state"]), ("WARN", "unknown"))
+        self.assertNotIn("response body", row["reason"])
+        said = self.row(error=doctor.SentryReadUnavailable("the store is unavailable (no-token)"))
+        self.assertIn("no-token", said["reason"])
+
+    def test_a_refused_token_fails_so_it_is_posted(self):
+        for status in (401, 403):
+            row = self.row(error=doctor.SentryTokenRejected(status))
+            self.assertEqual((row["status"], row["state"]), ("FAIL", "missing"))
+            self.assertIn(
+                f"Sentry refused SENTRY_MONITOR_READ_TOKEN (HTTP {status})", row["reason"]
+            )
+
+    def test_the_read_turns_only_a_refusal_into_a_refused_token(self):
+        sys.path.insert(0, str(HERE / "cron-monitor-audit"))
+        self.addCleanup(sys.path.remove, str(HERE / "cron-monitor-audit"))
+        from cron_monitor_audit import coverage
+        from cron_monitor_audit.errors import AuditError, SentryForbidden, SentryRejected
+
+        client = mock.Mock(ENV_READ_PATHS="PATHS")
+        client.token_from_store.return_value = ("synthetic-service-token", "ok")
+        client.fetch_project.return_value = {doctor.SENTRY_READ_NAME: "synthetic-read-token"}
+        for raised, expected in (
+            (SentryRejected("refused"), doctor.SentryTokenRejected),
+            (SentryForbidden("refused"), doctor.SentryTokenRejected),
+            (AuditError("Sentry monitor list timed out"), AuditError),
+        ):
+            with (
+                mock.patch.object(doctor, "shared_client", return_value=client),
+                mock.patch.object(coverage, "read", side_effect=raised),
+                self.assertRaises(expected),
+            ):
+                doctor.sentry_monitor_coverage({})
+
+    def test_a_refused_token_is_posted_once_across_an_unread_run(self):
+        sent = []
+
+        def runner(argv, **kwargs):
+            sent.append((next(word for word in argv if word in ("post", "edit")), argv[-1]))
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 4101}), "")
+
+        def report(error=None):
+            made = doctor.Report()
+
+            def read(env):
+                if error:
+                    raise error
+                return self.found()
+
+            doctor.check_sentry_alerts(made, "server", {}, read=read)
+            return made
+
+        refused = doctor.SentryTokenRejected(401)
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(doctor, "STATE", Path(folder) / "state.json"),
+        ):
+            for run in (refused, refused, ValueError("no network"), refused, None):
+                doctor.post_changes(report(run), runner)
+        self.assertEqual([verb for verb, _ in sent], ["post", "edit", "edit", "post"])
+        self.assertIn("every check passes again", sent[-1][1])
+
+    def test_only_a_server_run_with_network_asks(self):
+        self.assertIsNone(self.row(self.found(), host="mac"))
+        self.assertIsNone(self.row(self.found(), network=False))
+
+    def test_the_watched_listener_monitor_is_the_one_the_listener_sends(self):
+        sys.path.insert(0, str(HERE / "cron-monitor-audit"))
+        self.addCleanup(sys.path.remove, str(HERE / "cron-monitor-audit"))
+        from cron_monitor_audit import coverage
+
+        heartbeat = (HERE / "simple_tools/heartbeat.py").read_text(encoding="utf-8")
+        prefix = heartbeat.split('MONITOR_PREFIX = "', 1)[1].split('"', 1)[0]
+        self.assertEqual(coverage.LISTENER_MONITOR, prefix + "server")
+
+
+class CredentialRenewalRowTests(unittest.TestCase):
+    """AFC-1089:  the renewal job's failures become FAIL rows with fixed words."""
+
+    def rows(self, doc, now=1_800_000_000, host="server"):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / doctor.RENEWAL_RELATIVE
+            path.parent.mkdir(parents=True)
+            if doc is not None:
+                path.write_text(json.dumps(doc))
+            report = doctor.Report()
+            with mock.patch.object(doctor, "HOME", Path(d)):
+                doctor.check_credential_renewal(report, host, now)
+        return {r["check"]: (r["status"], r["detail"]) for r in report.rows}
+
+    def test_no_status_is_a_warning_and_the_mac_has_no_rows(self):
+        self.assertEqual(self.rows(None)["credential-renewal:job"][0], "WARN")
+        self.assertEqual(self.rows(None, host="mac"), {})
+
+    def test_a_stale_status_fails(self):
+        rows = self.rows({"checked_at": 1_800_000_000 - 40 * 3600, "rows": []})
+        self.assertEqual(rows["credential-renewal:job"][0], "FAIL")
+
+    def test_failures_and_warnings_read_the_same_every_run(self):
+        doc = {
+            "checked_at": 1_800_000_000,
+            "rows": [
+                {"credential": "operator-linear-app-token", "renewable": True, "status": "failed"},
+                {
+                    "credential": "infisical-service-token:a",
+                    "renewable": False,
+                    "status": "failed",
+                    "outcome": "expires in 3 days",
+                },
+                {
+                    "credential": "infisical-service-token:b",
+                    "renewable": False,
+                    "status": "warning",
+                },
+                {"credential": "infisical-service-token:c", "renewable": False, "status": "ok"},
+            ],
+        }
+        rows = self.rows(doc)
+        self.assertEqual(rows["credential-renewal:job"][0], "OK")
+        self.assertEqual(rows["credential-renewal:operator-linear-app-token"][0], "FAIL")
+        self.assertEqual(rows["credential-renewal:infisical-service-token:a"][0], "FAIL")
+        self.assertNotIn("3", rows["credential-renewal:infisical-service-token:a"][1])
+        self.assertEqual(rows["credential-renewal:infisical-service-token:b"][0], "WARN")
+        self.assertNotIn("credential-renewal:infisical-service-token:c", rows)
+
+    def test_reasons_and_malformed_rows(self):
+        doc = {
+            "checked_at": 1_800_000_000,
+            "rows": [
+                {
+                    "credential": "signin:codex",
+                    "renewable": False,
+                    "status": "failed",
+                    "why": "signed_out",
+                },
+                {
+                    "credential": "registry-token:x:1",
+                    "renewable": False,
+                    "status": "warning",
+                    "why": "short_grant",
+                },
+                {
+                    "credential": "signin:claude",
+                    "renewable": False,
+                    "status": "warning",
+                    "why": "check_failed",
+                },
+                {
+                    "credential": "registry-token:y:2",
+                    "renewable": False,
+                    "status": "warning",
+                    "why": "unreadable_expiry",
+                },
+                {
+                    "credential": "own-token:a-ro",
+                    "renewable": False,
+                    "status": "failed",
+                    "why": "rejected",
+                },
+                {
+                    "credential": "own-token:b-ro",
+                    "renewable": False,
+                    "status": "warning",
+                    "why": "probe_unknown",
+                },
+                {"credential": "broken", "status": "failed"},
+                "not a row",
+            ],
+        }
+        rows = self.rows(doc)
+        self.assertEqual(
+            rows["credential-renewal:own-token:a-ro"],
+            ("FAIL", "its service rejects it, so it must be replaced"),
+        )
+        self.assertEqual(
+            rows["credential-renewal:own-token:b-ro"],
+            ("WARN", "its check with its service did not finish"),
+        )
+        self.assertEqual(
+            rows["credential-renewal:signin:claude"],
+            ("FAIL", "its sign-in status check did not finish"),
+        )
+        self.assertEqual(
+            rows["credential-renewal:registry-token:y:2"],
+            ("WARN", "the registry calls it live but states no readable expiry"),
+        )
+        self.assertEqual(rows["credential-renewal:signin:codex"][0], "FAIL")
+        self.assertIn("signed out", rows["credential-renewal:signin:codex"][1])
+        self.assertEqual(rows["credential-renewal:registry-token:x:1"][0], "WARN")
+        self.assertEqual(rows["credential-renewal:status-file"][0], "FAIL")
+        self.assertNotIn("credential-renewal:broken", rows)
+
+
+class ListenerRowTests(unittest.TestCase):
+    """AFC-1083:  a listener that is down is named, and the owner is tagged once."""
+
+    def row(self, *answers, host="server", confirm=True):
+        """The row for these docker answers, one per reading, and how many times it waited."""
+        left, waits = list(answers), []
+
+        def runner(argv, **kwargs):
+            self.assertEqual(argv[:3], ["docker", "ps", "--all"])
+            answer = left.pop(0)
+            if isinstance(answer, BaseException):
+                raise answer
+            code, out = answer
+            return subprocess.CompletedProcess(argv, code, out, "")
+
+        report = doctor.Report()
+        doctor.check_listener(report, host, runner, confirm=confirm, sleep=waits.append)
+        self.assertEqual(left, [], "every answer was read")
+        return report.row(doctor.LISTENER_CHECK), len(waits)
+
+    def test_a_healthy_listener_is_read_once(self):
+        row, waits = self.row((0, "running\tUp 3 hours (healthy)\n"))
+        self.assertEqual((row["status"], row["state"], waits), ("OK", "current", 0))
+
+    def test_a_crash_loop_fails_and_its_text_does_not_change(self):
+        first, waits = self.row(
+            (0, "restarting\tRestarting (3) 2 seconds ago\n"),
+            (0, "restarting\tRestarting (3) 47 seconds ago\n"),
+            (0, "restarting\tRestarting (3) 30 seconds ago\n"),
+        )
+        later, _ = self.row(
+            (0, "restarting\tRestarting (3) 9 seconds ago\n"),
+            (0, "restarting\tRestarting (3) 54 seconds ago\n"),
+            (0, "restarting\tRestarting (3) 41 seconds ago\n"),
+        )
+        self.assertEqual((first["status"], waits), ("FAIL", 2))
+        self.assertEqual(first["detail"], later["detail"])
+
+    def test_a_missing_or_unhealthy_container_fails(self):
+        self.assertEqual(self.row((0, ""), (0, ""), (0, ""))[0]["status"], "FAIL")
+        sick = (0, "running\tUp 2 minutes (unhealthy)\n")
+        self.assertEqual(self.row(sick, sick, sick)[0]["status"], "FAIL")
+
+    def test_only_a_healthy_reading_clears_a_failure(self):
+        down = (0, "exited\tExited (1) 4 seconds ago\n")
+        starting = (0, "running\tUp 2 seconds (health: starting)\n")
+        for later in ([(1, "")], [subprocess.TimeoutExpired("docker", 30)], [starting, starting]):
+            row, _ = self.row(down, *later)
+            self.assertEqual(
+                (row["status"], row["reason"]), ("FAIL", "its container is exited"), later
+            )
+        healthy = (0, "running\tUp 40 seconds (healthy)\n")
+        self.assertEqual(self.row(down, starting, healthy)[0]["status"], "OK")
+
+    def test_a_deploy_is_not_a_failure(self):
+        row, waits = self.row((0, ""), (0, "running\tUp 20 seconds (healthy)\n"))
+        self.assertEqual((row["status"], waits), ("OK", 1))
+        starting = (0, "running\tUp 5 seconds (health: starting)\n")
+        self.assertEqual(self.row(starting, starting, starting)[0]["status"], "WARN")
+
+    def test_docker_that_cannot_be_read_is_never_called_a_dead_listener(self):
+        for answer in (FileNotFoundError("docker"), (1, "")):
+            row, waits = self.row(answer)
+            self.assertEqual((row["status"], waits), ("WARN", 0), "a second reading cannot help")
+
+    def test_an_answer_of_another_shape_is_never_called_healthy(self):
+        for out in (
+            "running\n",
+            "running\t\n",
+            "running\tExited (1) 2 seconds ago\n",
+            "asleep\tUp 3 hours\n",
+            "running\tUp 3 hours (healthy)\nrunning\tUp 3 hours (healthy)\n",
+        ):
+            row, waits = self.row((0, out))
+            self.assertEqual((row["status"], waits), ("WARN", 0), out)
+
+    def test_a_run_that_does_not_post_never_waits(self):
+        row, waits = self.row((0, "restarting\tRestarting (3) 2 seconds ago\n"), confirm=False)
+        self.assertEqual((row["status"], waits), ("FAIL", 0))
+
+    def test_only_the_server_has_the_row(self):
+        self.assertEqual(self.row(host="mac"), (None, 0))
+
+    def test_the_owner_is_tagged_when_it_goes_down_and_not_again(self):
+        sent = []
+
+        def runner(argv, **kwargs):
+            sent.append(argv)
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 4101}), "")
+
+        down = doctor.Report()
+        down.add(doctor.LISTENER_CHECK, "FAIL", "the Zulip listener:  its container is restarting")
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(doctor, "STATE", Path(folder) / "state.json"),
+        ):
+            self.assertTrue(doctor.post_changes(down, runner))
+            self.assertFalse(doctor.post_changes(down, runner))
+            self.assertTrue(doctor.post_changes(doctor.Report(), runner))
+        bodies = [argv[-1] for argv in sent]
+        self.assertEqual(len(bodies), 2)
+        self.assertTrue(bodies[0].startswith(doctor.OWNER_MENTION))
+        self.assertNotIn(doctor.OWNER_MENTION, bodies[1])
+
+    def test_another_check_changing_during_the_outage_does_not_tag_again(self):
+        sent = []
+
+        def runner(argv, **kwargs):
+            sent.append(argv)
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 4101}), "")
+
+        def report(*others):
+            made = doctor.Report()
+            made.add(doctor.LISTENER_CHECK, "FAIL", "the Zulip listener:  its container is exited")
+            for name in others:
+                made.add(name, "FAIL", "behind")
+            return made
+
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(doctor, "STATE", Path(folder) / "state.json"),
+        ):
+            doctor.post_changes(report(), runner)
+            doctor.post_changes(report("tool:gh"), runner)
+            doctor.post_changes(doctor.Report(), runner)
+            doctor.post_changes(report(), runner)
+        bodies = [argv[-1] for argv in sent]
+        self.assertEqual(
+            [doctor.OWNER_MENTION in body for body in bodies], [True, False, False, True]
+        )
+        self.assertEqual(
+            [doctor.LISTENER_DOWN in body for body in bodies], [True, True, False, True]
+        )
+
+    def test_a_tagged_post_that_may_be_lost_is_sent_again(self):
+        down = doctor.Report()
+        down.add(doctor.LISTENER_CHECK, "FAIL", "the Zulip listener:  its container is exited")
+        sent = []
+
+        def runner(argv, **kwargs):
+            sent.append(argv[-1])
+            if len(sent) == 1:
+                raise subprocess.TimeoutExpired(argv, 60)
+            if len(sent) == 2:
+                return subprocess.CompletedProcess(argv, 6, "", "outcome unknown")
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 4101}), "")
+
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(doctor, "STATE", Path(folder) / "state.json"),
+        ):
+            told = [doctor.post_changes(down, runner) for _ in range(4)]
+        self.assertEqual(told, [False, False, True, False])
+        self.assertEqual([doctor.OWNER_MENTION in body for body in sent], [True, True, True])
+
+    def test_an_unreadable_docker_does_not_end_an_outage(self):
+        sent = []
+
+        def runner(argv, **kwargs):
+            sent.append(argv[-1])
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 4101}), "")
+
+        def report(status):
+            made = doctor.Report()
+            made.add(doctor.LISTENER_CHECK, status, f"the Zulip listener:  {status}")
+            return made
+
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(doctor, "STATE", Path(folder) / "state.json"),
+        ):
+            self.assertFalse(doctor.post_changes(report("WARN"), runner), "no outage yet")
+            for status in ("FAIL", "WARN", "OK", "WARN"):
+                doctor.post_changes(report(status), runner)
+        self.assertEqual(
+            ["every check passes again" in body for body in sent], [False, False, True]
+        )
+
+    def test_an_edit_leaves_the_tag_as_it_was(self):
+        sent = []
+
+        def runner(argv, **kwargs):
+            sent.append((next(word for word in argv if word in ("post", "edit")), argv[-1]))
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 4101}), "")
+
+        def report(words, *others):
+            made = doctor.Report()
+            made.add(
+                doctor.LISTENER_CHECK, "FAIL", f"the Zulip listener:  its container is {words}"
+            )
+            for name in others:
+                made.add(name, "FAIL", "behind")
+            return made
+
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(doctor, "STATE", Path(folder) / "state.json"),
+        ):
+            doctor.post_changes(report("restarting"), runner)
+            doctor.post_changes(report("exited"), runner)
+            doctor.post_changes(report("missing"), runner)
+            doctor.post_changes(report("missing", "tool:gh"), runner)
+            doctor.post_changes(report("exited", "tool:gh"), runner)
+        self.assertEqual(
+            [(verb, doctor.OWNER_MENTION in body) for verb, body in sent],
+            [("post", True), ("edit", True), ("edit", True), ("post", False), ("edit", False)],
+        )
+
+    def test_another_failure_tags_nobody(self):
+        sent = []
+
+        def runner(argv, **kwargs):
+            sent.append(argv)
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 4101}), "")
+
+        other = doctor.Report()
+        other.add("tool:gh", "FAIL", "behind")
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(doctor, "STATE", Path(folder) / "state.json"),
+        ):
+            doctor.post_changes(other, runner)
+        self.assertNotIn(doctor.OWNER_MENTION, sent[0][-1])
+
+
 class NotesServiceTests(unittest.TestCase):
     """AFC-486:  the Notes rows Muster shows (category `service`)."""
 
@@ -4673,6 +5119,398 @@ class PlacementWatchTests(unittest.TestCase):
             )
         )
         self.assertEqual(rows[0]["status"], "FAIL")
+
+
+class HoldUntilFixedTests(unittest.TestCase):
+    """AFC-1103:  alerts that hold, notices told once, wake rows, the listener run and crashes."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.dir = Path(self.folder.name)
+        for name, value in (
+            ("STATE", self.dir / "state.json"),
+            ("NOTICE_STATE", self.dir / "notices.json"),
+            ("UNKNOWN_STATE", self.dir / "unknown.json"),
+            ("CRASH_STATE", self.dir / "crash.json"),
+            ("LISTENER_CRASH_STATE", self.dir / "listener-crash.json"),
+        ):
+            patcher = mock.patch.object(doctor, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.sent = []
+
+    def runner(self, argv, **kwargs):
+        self.sent.append(argv[-1])
+        return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 4101}), "")
+
+    def renewal(self, rows):
+        path = self.dir / doctor.RENEWAL_RELATIVE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"checked_at": 1_800_000_000, "rows": rows}))
+        report = doctor.Report()
+        with mock.patch.object(doctor, "HOME", self.dir):
+            doctor.check_credential_renewal(report, "server", 1_800_000_000)
+        return report
+
+    def test_new_reasons_have_their_own_words(self):
+        report = self.renewal(
+            [
+                {
+                    "credential": "registry-token:a:1",
+                    "renewable": False,
+                    "status": "failed",
+                    "why": "expired_live",
+                },
+                {
+                    "credential": "linear-mirror",
+                    "renewable": False,
+                    "status": "failed",
+                    "why": "mirror_down",
+                },
+                {
+                    "credential": "renewal-run",
+                    "renewable": False,
+                    "status": "failed",
+                    "why": "crashed",
+                },
+                {
+                    "credential": "own-token:b",
+                    "renewable": False,
+                    "status": "failed",
+                    "why": "probe_unknown",
+                    "repeated": True,
+                },
+                {"credential": "certificate:front", "renewable": False, "status": "warning"},
+                {
+                    "credential": "linear-mirror-held",
+                    "renewable": False,
+                    "status": "failed",
+                    "why": "mirror_unreadable",
+                    "held": True,
+                },
+            ]
+        )
+        rows = {r["check"]: (r["status"], r["detail"]) for r in report.rows}
+        prefix = doctor.RENEWAL_PREFIX
+        self.assertEqual(rows[prefix + "registry-token:a:1"][0], "FAIL")
+        self.assertIn("expired", rows[prefix + "registry-token:a:1"][1])
+        self.assertIn("mirror is not running", rows[prefix + "linear-mirror"][1])
+        self.assertIn("crashed", rows[prefix + "renewal-run"][1])
+        self.assertEqual(rows[prefix + "own-token:b"][0], "FAIL")
+        self.assertEqual(rows[prefix + "certificate:front"][0], "WARN")
+        # A failure held through an unfinished reading is still a FAIL, never a warning.
+        self.assertEqual(rows[prefix + "linear-mirror-held"][0], "FAIL")
+        self.assertIn("failing before", rows[prefix + "linear-mirror-held"][1])
+        self.assertEqual(report.notices, {prefix + "certificate:front"})
+
+    def test_the_job_is_stale_after_two_missed_runs(self):
+        path = self.dir / doctor.RENEWAL_RELATIVE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"checked_at": 1_800_000_000 - 4 * 3600, "rows": []}))
+        report = doctor.Report()
+        with mock.patch.object(doctor, "HOME", self.dir):
+            doctor.check_credential_renewal(report, "server", 1_800_000_000)
+        self.assertEqual(report.row("credential-renewal:job")["status"], "FAIL")
+
+    def test_a_notice_is_told_once_and_again_only_after_it_went_away(self):
+        def report(*names):
+            made = doctor.Report()
+            for name in names:
+                made.add(name, "WARN", "expires within 30 days and code cannot renew it")
+                made.notices.add(name)
+            return made
+
+        self.assertTrue(doctor.post_notices(report("a"), self.runner))
+        self.assertFalse(doctor.post_notices(report("a"), self.runner))
+        self.assertTrue(doctor.post_notices(report("a", "b"), self.runner))
+        self.assertFalse(doctor.post_notices(report(), self.runner))
+        self.assertTrue(doctor.post_notices(report("a"), self.runner))
+        self.assertEqual(len(self.sent), 3)
+        self.assertNotIn(doctor.OWNER_MENTION, "".join(self.sent))
+        self.assertIn("- b:", self.sent[1])
+        self.assertNotIn("- a:", self.sent[1])
+
+    def test_an_unread_sentry_check_fails_after_hours(self):
+        def report():
+            made = doctor.Report()
+            made.add(
+                doctor.SENTRY_ALERTS_CHECK, "WARN", "Sentry alert routes could not be read:  X"
+            )
+            return made
+
+        now = 1_800_000_000
+        for hours, expected in ((0, "WARN"), (3, "WARN"), (6, "FAIL")):
+            made = report()
+            doctor.escalate_unknown(made, now + hours * 3600)
+            self.assertEqual(made.rows[0]["status"], expected, hours)
+        ok = doctor.Report()
+        ok.add(doctor.SENTRY_ALERTS_CHECK, "OK", "fine")
+        doctor.escalate_unknown(ok, now + 7 * 3600)
+        made = report()
+        doctor.escalate_unknown(made, now + 8 * 3600)
+        self.assertEqual(made.rows[0]["status"], "WARN")
+
+    def test_the_listener_run_keeps_the_other_standing_failures(self):
+        standing = doctor.Report()
+        standing.add("tool:gh", "FAIL", "behind: by 2")
+        standing.add("credential-renewal:registry-token:x:1", "FAIL", "expires within 7 days")
+        doctor.post_changes(standing, self.runner)
+        fresh = doctor.Report()
+        fresh.add(doctor.LISTENER_CHECK, "OK", "the Zulip listener:  its container is running")
+        merged = doctor.standing_report(fresh)
+        self.assertFalse(doctor.post_changes(merged, self.runner))  # nothing changed:  no post
+        self.assertEqual(len(self.sent), 1)
+        down = doctor.Report()
+        down.add(doctor.LISTENER_CHECK, "FAIL", "the Zulip listener:  its container is exited")
+        self.assertTrue(doctor.post_changes(doctor.standing_report(down), self.runner))
+        self.assertIn("tool:gh: behind: by 2", self.sent[-1])
+        self.assertTrue(self.sent[-1].startswith(doctor.OWNER_MENTION))
+
+    def test_wake_rows_name_failing_seats_and_old_holds(self):
+        state = self.dir / "cl"
+        (state / "pending").mkdir(parents=True)
+        now = 1_800_000_000
+        receipts = [{"at": now - 60 * i, "status": "dead", "delivered": False} for i in range(6)]
+        receipts.append({"at": now - 3 * 86400, "status": "delivered", "delivered": True})
+        (state / "wakes.jsonl").write_text("".join(json.dumps(r) + "\n" for r in receipts))
+        service = mock.Mock(BUILDERS={"CLAUDE": None, "CODEX": None})
+        service.seat_state = lambda seat, env: state if seat == "CLAUDE" else self.dir / "none"
+        router = mock.Mock()
+        router.read_held = lambda path, at: (
+            [{"age_seconds": 2 * 86400}, {"age_seconds": 60}] if path == state else []
+        )
+        report = doctor.Report()
+        with mock.patch.object(doctor, "_wake_tools", return_value=(service, router)):
+            doctor.check_wake_router(report, "server", now)
+            doctor.check_wake_router(doctor.Report(), "mac", now)
+        rows = {r["check"]: r for r in report.rows}
+        self.assertEqual(set(rows), {"wakes:CLAUDE:failing", "wakes:CLAUDE:held"})
+        self.assertIn("none delivered", rows["wakes:CLAUDE:failing"]["detail"])
+        self.assertEqual({r["status"] for r in rows.values()}, {"WARN"})
+        self.assertEqual(report.notices, set(rows))
+
+    def test_a_host_whose_sign_in_was_refused_is_named_at_once(self):
+        # AFC-1115:  wakes held for a host's model sign-in name that host, whatever their age.
+        state = self.dir / "cl"
+        (state / "pending").mkdir(parents=True)
+        (state / "wakes.jsonl").write_text("")
+        now = 1_800_000_000
+        service = mock.Mock(BUILDERS={"CLAUDE": None})
+        service.seat_state = lambda seat, env: state
+        held = [
+            {"age_seconds": 60, "reason": "host-sign-in-needed", "host": "mac"},
+            # Over a day old, and still only the sign-in row:  a person does not route it.
+            {"age_seconds": 2 * 86400, "reason": "host-sign-in-needed", "host": "mac"},
+            {"age_seconds": 60, "reason": "host-sign-in-needed", "host": "Not A Host"},
+            {"age_seconds": 60, "reason": "chat-only-in-app"},
+        ]
+        router = mock.Mock(HELD_SIGN_IN="host-sign-in-needed", read_held=lambda path, at: held)
+        report = doctor.Report()
+        with mock.patch.object(doctor, "_wake_tools", return_value=(service, router)):
+            doctor.check_wake_router(report, "server", now)
+        rows = {r["check"]: r for r in report.rows}
+        self.assertEqual(set(rows), {"wakes:CLAUDE:sign-in:mac", "wakes:CLAUDE:sign-in:unknown"})
+        self.assertIn("refused on the mac host", rows["wakes:CLAUDE:sign-in:mac"]["detail"])
+        self.assertEqual(report.notices, set(rows))
+
+    def test_receipts_are_read_back_to_the_window_start_past_one_block(self):
+        log = self.dir / "wakes.jsonl"
+        now = 1_800_000_000
+        pad = "x" * 200
+        rows = [{"at": now - 2 * 86400, "status": "dead"}]
+        rows += [{"at": now - 3600 + i, "status": "dead", "pad": pad} for i in range(400)]
+        log.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        with mock.patch.object(doctor, "WAKE_LOG_BLOCK", 4096):
+            got = doctor.recent_receipts(log, now - 86400)
+        self.assertEqual(len(got), 400)
+
+    def test_a_handover_without_proof_counts_as_delivered(self):
+        state = self.dir / "cl"
+        state.mkdir()
+        now = 1_800_000_000
+        receipts = [{"at": now - 60 * i, "status": "dead", "delivered": False} for i in range(6)]
+        receipts.append({"at": now - 30, "status": "delivered", "delivered": None})
+        (state / "wakes.jsonl").write_text("".join(json.dumps(r) + "\n" for r in receipts))
+        service = mock.Mock(BUILDERS={"CLAUDE": None})
+        service.seat_state = lambda seat, env: state
+        router = mock.Mock(read_held=lambda path, at: [])
+        report = doctor.Report()
+        with mock.patch.object(doctor, "_wake_tools", return_value=(service, router)):
+            doctor.check_wake_router(report, "server", now)
+        self.assertNotIn("none delivered", report.rows[0]["detail"])
+
+    def release(self, sha, at, unit_sha=None, made=None):
+        """A router install under self.dir:  releases/<sha> made at `made` (default `at`),
+        `current` pointed there at `at`, and the unit runs releases/<unit_sha or sha>."""
+        base = self.dir / ".local/share/afc-wake-router"
+        folder = base / "releases" / sha
+        folder.mkdir(parents=True, exist_ok=True)
+        os.utime(folder, (made or at, made or at))
+        link = base / "current"
+        if link.is_symlink():
+            link.unlink()
+        link.symlink_to(f"releases/{sha}")
+        os.utime(link, (at, at), follow_symlinks=False)
+        unit = self.dir / doctor.WAKE_ROUTER_UNIT
+        unit.parent.mkdir(parents=True, exist_ok=True)
+        unit.write_text(
+            f"ExecStart=%h/.local/share/afc-wake-router/releases/{unit_sha or sha}"
+            "/scripts/simple-chat wake-router serve\n"
+        )
+
+    def wake_rows(self, now, receipts):
+        state = self.dir / "cl"
+        state.mkdir(exist_ok=True)
+        (state / "wakes.jsonl").write_text("".join(json.dumps(r) + "\n" for r in receipts))
+        service = mock.Mock(BUILDERS={"CLAUDE": None})
+        service.seat_state = lambda seat, env: state
+        router = mock.Mock(read_held=lambda path, at: [])
+        report = doctor.Report()
+        with (
+            mock.patch.object(doctor, "_wake_tools", return_value=(service, router)),
+            mock.patch.object(doctor, "HOME", self.dir),
+        ):
+            doctor.check_wake_router(report, "server", now)
+        return {r["check"]: r for r in report.rows}
+
+    def test_dead_wakes_count_only_since_the_running_release_went_live(self):
+        now = 1_800_000_000
+        old_dead = [{"at": now - 7200 - 60 * i, "status": "dead"} for i in range(6)]
+        new_dead = [{"at": now - 60 * i, "status": "dead"} for i in range(6)]
+        sha, other = "a" * 40, "b" * 40
+        # A release that went live an hour ago:  the dead wakes before it are not counted.
+        self.release(sha, now - 3600)
+        self.assertEqual(self.wake_rows(now, old_dead), {})
+        rows = self.wake_rows(now, old_dead + new_dead)
+        self.assertIn(
+            "since the running wake router release went live",
+            rows["wakes:CLAUDE:failing"]["detail"],
+        )
+        # A release older than the window, or a link the unit does not run, keeps the whole day.
+        self.release(sha, now - 3 * 86400)
+        self.assertIn(
+            "in the last day", self.wake_rows(now, old_dead)["wakes:CLAUDE:failing"]["detail"]
+        )
+        self.release(sha, now - 3600, unit_sha=other)
+        self.assertIn("wakes:CLAUDE:failing", self.wake_rows(now, old_dead))
+
+    def test_a_restart_of_the_same_release_keeps_the_count(self):
+        # A restart rewrites nothing the doctor reads:  the link keeps the time it was pointed.
+        now = 1_800_000_000
+        self.release("c" * 40, now - 3 * 86400)
+        (self.dir / doctor.WAKE_ROUTER_UNIT).touch()  # a daemon-reload or a restart
+        dead = [{"at": now - 7200 - 60 * i, "status": "dead"} for i in range(6)]
+        self.assertIn("wakes:CLAUDE:failing", self.wake_rows(now, dead))
+        self.assertIsNone(doctor.wake_release_since(self.dir / "nowhere"))
+
+    def test_pointing_current_at_the_same_release_again_keeps_the_count(self):
+        # A failed upgrade's rollback points `current` back at the release it was running:  the
+        # link's time moves, the release folder's does not, so the count does not restart.
+        now = 1_800_000_000
+        self.release("d" * 40, at=now - 600, made=now - 3 * 86400)
+        self.assertEqual(doctor.wake_release_since(self.dir), now - 3 * 86400)
+        dead = [{"at": now - 7200 - 60 * i, "status": "dead"} for i in range(6)]
+        self.assertIn(
+            "in the last day", self.wake_rows(now, dead)["wakes:CLAUDE:failing"]["detail"]
+        )
+
+    def test_a_secret_shaped_notice_name_is_withheld_so_the_others_are_posted(self):
+        made = doctor.Report()
+        for name in ("credential-renewal:plain", "credential-renewal:SHAPEDLIKEASECRET"):
+            made.add(name, "WARN", "expires within 30 days and code cannot renew it")
+            made.notices.add(name)
+        with mock.patch.object(doctor, "_looks_secret", lambda text: "SHAPEDLIKEASECRET" in text):
+            self.assertTrue(doctor.post_notices(made, self.runner))
+        self.assertIn("- credential-renewal:plain:", self.sent[0])
+        self.assertNotIn("SHAPEDLIKEASECRET", self.sent[0])
+        self.assertIn(doctor.NOTICE_WITHHELD, self.sent[0])
+        told = json.loads(doctor.NOTICE_STATE.read_text())["told"]
+        self.assertEqual(len(told), 2)
+
+    def test_a_refused_post_is_sent_once_and_left_untold(self):
+        # The sender's exit 3 covers every refusal (binding, preflight, API, scan), so the doctor
+        # never guesses the cause:  one send, and the notices wait for the next run.
+        made = doctor.Report()
+        made.add(
+            "credential-renewal:plain", "WARN", "expires within 30 days and code cannot renew it"
+        )
+        made.notices.add("credential-renewal:plain")
+
+        def runner(argv, **kwargs):
+            self.sent.append(argv[-1])
+            return subprocess.CompletedProcess(argv, 3, "", "")
+
+        with mock.patch.object(doctor, "_looks_secret", lambda text: False):
+            self.assertFalse(doctor.post_notices(made, runner))
+        self.assertEqual(len(self.sent), 1)
+        self.assertFalse(doctor.NOTICE_STATE.exists())
+
+    def test_a_long_notice_list_stays_under_the_senders_limit(self):
+        names = [f"credential-renewal:token-{i:04d}" for i in range(400)]
+        rows = {
+            name: {"detail": "expires within 30 days and code cannot renew it"} for name in names
+        }
+        with mock.patch.object(doctor, "_looks_secret", lambda text: False):
+            lines = doctor.notice_lines(names, rows)
+        self.assertLess(len("\n".join(lines)), 10000 - 200)
+        self.assertTrue(lines[-1].startswith("- and "))
+
+    def test_the_real_scanner_is_what_judges_a_line(self):
+        self.assertFalse(
+            doctor._looks_secret("- wakes:CLAUDE:failing: has had repeated failed wake deliveries")
+        )
+
+    def test_an_unloadable_wake_router_escalates_like_other_unread_watches(self):
+        self.assertIn("wakes:router", doctor.UNKNOWN_ESCALATE)
+
+    def test_a_standing_line_with_no_known_check_is_kept(self):
+        doctor.STATE.parent.mkdir(parents=True, exist_ok=True)
+        doctor.STATE.write_text(json.dumps({"failing": ["tool:gh: behind: by 2"]}))
+        fresh = doctor.Report()
+        fresh.add(doctor.LISTENER_CHECK, "OK", "fine")
+        merged = doctor.standing_report(fresh)
+        self.assertIn(("tool:gh", "FAIL"), [(r["check"], r["status"]) for r in merged.rows])
+
+    def test_a_crash_is_posted_once_and_exits_70(self):
+        with (
+            mock.patch.object(doctor, "run", side_effect=KeyError("a value")),
+            mock.patch.object(doctor.subprocess, "run", side_effect=self.runner),
+        ):
+            self.assertEqual(doctor.main(["--post"]), doctor.CRASHED)
+            self.assertEqual(doctor.main(["--post"]), doctor.CRASHED)
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("crashed (KeyError)", self.sent[0])
+        self.assertNotIn("a value", self.sent[0])
+        # The 10-minute listener run never reaches the crashed checks, so it keeps the record.
+        with mock.patch.object(doctor, "run", return_value=(doctor.Report(), 0)):
+            doctor.main(["--listener-only", "--post"])
+        self.assertTrue(doctor.CRASH_STATE.exists())
+        # A listener-run crash of the same kind is told on its own record, never hidden.
+        with (
+            mock.patch.object(doctor, "run", side_effect=KeyError("a value")),
+            mock.patch.object(doctor.subprocess, "run", side_effect=self.runner),
+        ):
+            self.assertEqual(doctor.main(["--listener-only", "--post"]), doctor.CRASHED)
+        self.assertEqual(len(self.sent), 2)
+        self.assertIn("(listener run)", self.sent[1])
+        self.assertIn("(hourly run)", self.sent[0])
+        self.assertTrue(doctor.LISTENER_CRASH_STATE.exists())
+        with mock.patch.object(doctor, "run", return_value=(doctor.Report(), 0)):
+            doctor.main(["--post"])
+        self.assertFalse(doctor.CRASH_STATE.exists())
+        self.assertTrue(doctor.LISTENER_CRASH_STATE.exists())  # a full run leaves it alone
+        with mock.patch.object(doctor, "run", return_value=(doctor.Report(), 0)):
+            doctor.main(["--listener-only", "--post"])
+        self.assertFalse(doctor.LISTENER_CRASH_STATE.exists())
+        # Cleared, so the same listener crash is told again.
+        with (
+            mock.patch.object(doctor, "run", side_effect=KeyError("a value")),
+            mock.patch.object(doctor.subprocess, "run", side_effect=self.runner),
+        ):
+            doctor.main(["--listener-only", "--post"])
+            doctor.main(["--listener-only", "--post"])
+        self.assertEqual(len(self.sent), 3)
 
 
 if __name__ == "__main__":

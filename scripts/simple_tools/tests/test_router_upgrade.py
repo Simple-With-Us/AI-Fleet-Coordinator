@@ -1,10 +1,17 @@
 """Offline controlled-upgrade custody regressions. No real units, credentials or delivery."""
 
+import http.client
+import io
 import json
+import os
+import shutil
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
+from unittest import mock
 
+from simple_tools import router_upgrade as U
 from simple_tools import wake_pending, wake_router
 from simple_tools.router_upgrade import (
     TOPIC_BINDINGS_BYTES,
@@ -337,7 +344,7 @@ class ReadinessAndDurability(unittest.TestCase):
                     writes.append(path.name)
                     if path.name == failure: raise OSError("injected-artifact-write")
                     return actual(path, data, mode)
-                with mock.patch.object(U, "durable_write", side_effect=write), mock.patch.object(U, "census", return_value=upgrade.before), mock.patch.object(U, "stopped") as stop:
+                with mock.patch.object(U, "durable_write", side_effect=write), mock.patch.object(U, "census", return_value=upgrade.before), mock.patch.object(U, "stopped", side_effect=stop_runs) as stop:
                     if failure:
                         with self.assertRaises(OSError): upgrade.quiesce()
                     else:
@@ -350,6 +357,23 @@ class ReadinessAndDurability(unittest.TestCase):
                 if failure is None:
                     self.assertEqual(writes, ["front", "router", "custody.json", "stopped-census.json"])
                     for name, value in upgrade.units.items(): self.assertEqual((upgrade.snapshot / name).read_bytes(), value)
+
+
+def stop_runs(host, unit, proc_root, before_stop=lambda: None):
+    """A `stopped` that goes as far as its stop command."""
+    before_stop()
+
+
+class Dropped(io.StringIO):
+    """stdout after the ssh session has gone:  every write from the failure report on fails."""
+
+    gone = False
+
+    def write(self, text):
+        if self.gone or "controlled upgrade failed" in text:
+            self.gone = True
+            raise BrokenPipeError("fixture")
+        return super().write(text)
 
 
 class CompleteCensus(Custody):
@@ -400,8 +424,160 @@ class CompleteCensus(Custody):
             census(self.roots)
 
 
+class AddedSeats(unittest.TestCase):
+    """A release may add a seat;  it may never move or drop one (AFC-1096)."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.home = Path(temporary.name).resolve() / "home"
+        self.state = self.home / ".local" / "state"
+        self.root = self.state / "wake-router"
+        self.running = {
+            "CLAUDE": str(self.state / "claude-wake"),
+            "ZC": str(self.root / "zc"),
+        }
+        for path in self.running.values():
+            (Path(path) / "pending").mkdir(parents=True)
+        self.env = {"HOME": str(self.home)}
+
+    def added(self, path, **more):
+        from simple_tools.router_upgrade import added_seats
+
+        candidate = {**self.running, "NEWSEAT": str(path), **more}
+        return added_seats(self.running, candidate, self.env)
+
+    def test_an_unchanged_map_adds_nothing(self):
+        from simple_tools.router_upgrade import added_seats
+
+        self.assertEqual(added_seats(self.running, dict(self.running), self.env), frozenset())
+
+    def test_a_new_seat_with_its_own_folder_is_accepted(self):
+        self.assertEqual(self.added(self.root / "cursor"), {"NEWSEAT"})
+        (self.root / "cursor").mkdir()
+        self.assertEqual(self.added(self.root / "cursor"), {"NEWSEAT"})
+
+    def test_a_changed_or_removed_seat_is_refused(self):
+        from simple_tools.router_upgrade import added_seats
+
+        moved = {**self.running, "ZC": str(self.root / "zcode")}
+        removed = {"CLAUDE": self.running["CLAUDE"], "NEWSEAT": str(self.root / "new")}
+        for candidate in (moved, removed):
+            with self.assertRaisesRegex(UpgradeRefused, "changed or removed: ZC"):
+                added_seats(self.running, candidate, self.env)
+        with self.assertRaisesRegex(UpgradeRefused, "changes configured seat state"):
+            added_seats({}, self.running, self.env)
+
+    def test_an_unsafe_new_folder_is_refused(self):
+        (self.root / "afile").write_text("x")
+        (self.root / "link").symlink_to(self.root / "elsewhere")
+        for path, why in (
+            ("relative/cursor", "relative state location"),
+            (str(self.root) + "/cursor/../zc", "not a plain folder"),
+            (self.root / "afile", "not a plain folder"),
+            (self.root / "link", "not a plain folder"),
+            (self.home.parent / "outside", "outside the service home"),
+            (self.home, "outside the service home"),
+        ):
+            with self.subTest(path=str(path)), self.assertRaisesRegex(UpgradeRefused, why):
+                self.added(path)
+        self.env = {"HOME": "relative"}
+        with self.assertRaisesRegex(UpgradeRefused, "absolute service home"):
+            self.added(self.root / "cursor")
+
+    def test_a_new_folder_that_overlaps_a_router_folder_is_refused(self):
+        (self.state / "alias").symlink_to(self.root / "zc", target_is_directory=True)
+        for path in (
+            self.root / "zc",  # another seat's folder
+            self.root / "zc" / "cursor",  # inside it
+            self.state / "claude-wake" / "pending",
+            self.state / "alias" / "cursor",  # inside it through a link
+            self.state,  # around it
+            self.root,  # the service's own state root
+            self.root / "held-takes",
+            self.root / "held-takes" / "cursor",
+        ):
+            with self.subTest(path=str(path)), self.assertRaisesRegex(UpgradeRefused, "overlaps"):
+                self.added(path)
+
+    def test_the_folders_behind_the_takes_folder_and_the_native_spool_are_refused(self):
+        behind = self.state / "takes-target"
+        behind.mkdir()
+        (self.root / "held-takes").symlink_to(behind, target_is_directory=True)
+        with self.assertRaisesRegex(UpgradeRefused, "overlaps"):
+            self.added(behind / "cursor")
+        # Muse Code's queue may be set elsewhere;  its spool stays where its hook writes.
+        self.running = {**self.running, "MC": str(self.state / "moved-muse")}
+        spool = Path(wake_pending.state_dir(str(self.home)))
+        for path in (spool, spool / "cursor"):
+            with self.assertRaisesRegex(UpgradeRefused, "overlaps"):
+                self.added(path)
+
+    def test_muse_added_as_a_seat_keeps_its_spool_as_its_queue(self):
+        from simple_tools.router_upgrade import added_seats
+
+        spool = wake_pending.state_dir(str(self.home))
+        candidate = {**self.running, "MC": spool}
+        self.assertEqual(added_seats(self.running, candidate, self.env), {"MC"})
+
+    def test_a_file_or_broken_link_above_a_new_folder_is_refused(self):
+        (self.root / "afile").write_text("x")
+        (self.root / "broken").symlink_to(self.root / "nowhere", target_is_directory=True)
+        for parent in ("afile", "broken"):
+            with self.subTest(parent=parent), self.assertRaisesRegex(
+                UpgradeRefused, "not a plain folder"
+            ):
+                self.added(self.root / parent / "cursor")
+
+    def test_two_new_seats_may_not_share_a_folder(self):
+        shared = self.root / "shared"
+        for other in (shared, shared / "inner"):
+            with self.assertRaisesRegex(UpgradeRefused, "overlaps"):
+                self.added(shared, SECOND=str(other))
+        self.assertEqual(
+            self.added(shared, SECOND=str(self.root / "second")), {"NEWSEAT", "SECOND"}
+        )
+
+    def test_census_reads_an_absent_new_seat_as_empty(self):
+        roots = {**self.running, "NEWSEAT": str(self.root / "cursor")}
+        absent = census(roots, new_seats={"NEWSEAT"})
+        self.assertEqual(absent["logs"]["NEWSEAT"], [])
+        (self.root / "cursor").mkdir()
+        self.assertEqual(census(roots, new_seats={"NEWSEAT"}), absent)
+        # What a new seat's folder already holds is custody like any other seat's.
+        (self.root / "cursor" / "pending").mkdir()
+        (self.root / "cursor" / "pending" / "a.json").write_text("{broken")
+        with self.assertRaises(UpgradeRefused):
+            census(roots, new_seats={"NEWSEAT"})
+
+    def test_a_started_router_has_a_state_folder_the_next_upgrade_can_count(self):
+        import re
+
+        from simple_tools import wake_router as WR
+
+        folder = self.root / "cursor"
+        platform = WR.Platform("CURSOR", "cursor", "Cursor", re.compile(".*"), lambda *a: None)
+        router = WR.Router(platform, {}, {"workers": 0}, folder, lambda: ("x" * 48, ""))
+        router.start()
+        self.addCleanup(router.stop, 0.0)
+        self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+        # To the next upgrade it is a seat the running release already serves.
+        census({**self.running, "CURSOR": str(folder)})
+
+    def test_census_still_refuses_a_missing_or_redirected_seat(self):
+        roots = {**self.running, "NEWSEAT": str(self.root / "cursor")}
+        with self.assertRaisesRegex(UpgradeRefused, "missing or redirected"):
+            census(roots)
+        (self.root / "cursor").symlink_to(self.root / "zc", target_is_directory=True)
+        with self.assertRaisesRegex(UpgradeRefused, "missing or redirected"):
+            census(roots, new_seats={"NEWSEAT"})
+        missing = {**self.running, "ZC": str(self.root / "gone")}
+        with self.assertRaisesRegex(UpgradeRefused, "missing or redirected"):
+            census(missing, new_seats={"NEWSEAT"})
+
+
 class Orchestration(unittest.TestCase):
-    def run_flow(self, failure=None):
+    def run_flow(self, failure=None, *, add_seat=False, move_seat=False, swap_parent=None):
         from unittest import mock
 
         from simple_tools import router_upgrade as U
@@ -434,9 +610,17 @@ class Orchestration(unittest.TestCase):
             (process / "cmdline").write_bytes(
                 str(base / old / "scripts/simple-chat").encode() + b"\0"
             )
-            (process / "environ").write_bytes(b"HOME=/synthetic\0")
+            home = str(root.resolve()) if add_seat or move_seat else "/synthetic"
+            (process / "environ").write_bytes(b"HOME=" + home.encode() + b"\0")
             state = root / "state"
             state.mkdir()
+            new_state = root.resolve() / "wake-router" / "cursor"
+            running_seats = {"CLAUDE": str(state)}
+            candidate_seats = dict(running_seats)
+            if add_seat:
+                candidate_seats["CURSOR"] = str(new_state)
+            if move_seat:
+                candidate_seats["CLAUDE"] = str(new_state)
             events = []
 
             class Host:
@@ -458,7 +642,9 @@ class Orchestration(unittest.TestCase):
                             ),
                             "",
                         )
-                    return 0, json.dumps({"CLAUDE": str(state)}), ""
+                    tree = argv[4]
+                    seats = candidate_seats if "b" * 40 in tree else running_seats
+                    return 0, json.dumps(seats), ""
 
                 def systemctl(self, *args):
                     events.append(tuple(args))
@@ -515,13 +701,36 @@ class Orchestration(unittest.TestCase):
                     ],
                 ),
             ):
+                if move_seat:
+                    with self.assertRaisesRegex(UpgradeRefused, "changed or removed: CLAUDE"):
+                        U.ControlledUpgrade(
+                            host, base, units, proc, base / new / "scripts", "python", 8794
+                        )
+                    self.assertFalse(
+                        any(isinstance(x, tuple) and x[0] == "stop" for x in events)
+                    )
+                    return
                 upgrade = U.ControlledUpgrade(
                     host, base, units, proc, base / new / "scripts", "python", 8794
                 )
                 self.assertFalse(
                     any(isinstance(x, tuple) and x[0] == "stop" for x in events)
                 )
+                self.assertEqual(upgrade.new_seats, {"CURSOR"} if add_seat else set())
+                if swap_parent in ("before-stop", "before-start"):
+                    elsewhere = root / "elsewhere"
+                    elsewhere.mkdir()
+                if swap_parent == "before-stop":
+                    new_state.parent.symlink_to(elsewhere, target_is_directory=True)
+                    with self.assertRaisesRegex(UpgradeRefused, "new seat state location"):
+                        upgrade.quiesce()
+                    self.assertFalse(
+                        any(isinstance(x, tuple) and x[0] == "stop" for x in events)
+                    )
+                    return
                 upgrade.quiesce()
+                custody = json.loads((upgrade.snapshot / "custody.json").read_text())
+                self.assertEqual(custody["states"], candidate_seats)
                 self.assertTrue((upgrade.snapshot / "custody.json").is_file())
                 self.assertIn(
                     "baseline",
@@ -535,6 +744,13 @@ class Orchestration(unittest.TestCase):
                     + " wake-router serve --port 8794\n"
                 )
                 host.promotion = True
+                if swap_parent == "before-start":
+                    new_state.parent.symlink_to(elsewhere, target_is_directory=True)
+                    with self.assertRaisesRegex(UpgradeRefused, "new seat state location"):
+                        upgrade.promote()
+                    self.assertNotIn(("start", routerunit), events)
+                    self.assertFalse((elsewhere / "cursor").exists())
+                    return
                 if failure:
                     with self.assertRaises(UpgradeRefused):
                         upgrade.promote()
@@ -556,6 +772,8 @@ class Orchestration(unittest.TestCase):
                     )
                     return
                 upgrade.promote()
+                if add_seat:
+                    self.assertFalse(new_state.exists())  # the router makes it when it writes
                 self.assertNotIn("--start-quiesced", (units / routerunit).read_text())
                 self.assertLess(
                     events.index(("stop", frontunit)),
@@ -589,6 +807,21 @@ class Orchestration(unittest.TestCase):
     ):
         self.run_flow()
 
+    def test_an_added_seat_passes_preflight_and_promotes(self):
+        self.run_flow(add_seat=True)
+
+    def test_a_parent_swapped_after_the_preflight_is_refused_before_any_stop(self):
+        self.run_flow(add_seat=True, swap_parent="before-stop")
+
+    def test_a_parent_swapped_during_the_outage_is_refused_before_the_start(self):
+        self.run_flow(add_seat=True, swap_parent="before-start")
+
+    def test_an_added_seat_survives_a_recovered_start_failure(self):
+        self.run_flow("router-start", add_seat=True)
+
+    def test_a_moved_seat_is_refused_before_any_stop(self):
+        self.run_flow(move_seat=True)
+
     def test_injected_reload_failure_stops_without_activation(self):
         self.run_flow("reload")
 
@@ -597,6 +830,429 @@ class Orchestration(unittest.TestCase):
 
     def test_injected_front_start_failure_preserves_postactivation_census(self):
         self.run_flow("front-start")
+
+
+class RestoreOld(unittest.TestCase):
+    """AFC-1107:  a controlled upgrade that fails before activation starts the old service again itself.
+    The host, its units and its processes are fakes, and `health` is always mocked:  nothing here reaches
+    a real router or systemd."""
+
+    ROUTER, FRONT = "afc-wake-router.service", "afc-wake-tls.service"
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        self.base, self.units, self.proc = root / "release", root / "units", root / "proc"
+        self.state = root / "state"
+        (self.state / "done").mkdir(parents=True)
+        self.old, self.new = "releases/" + "a" * 40, "releases/" + "b" * 40
+        for name in (self.old, self.new):
+            (self.base / name / "scripts").mkdir(parents=True)
+            (self.base / name / "scripts" / "simple-chat").write_text("fixture")
+        (self.base / "current").symlink_to(self.old)
+        self.units.mkdir()
+        (self.units / self.ROUTER).write_text(self.unit_text(self.old))
+        (self.units / self.FRONT).write_text("fixture front")
+        self.proc.mkdir()
+        self.events = []
+        self.failing = set()  # ("start", unit) or ("daemon-reload",):  answered with exit 1
+        self.on_stop = None
+        self.argv_of_started_router = None
+        self.start_process(self.old_argv())
+        # `health` is mocked for every test in the class:  port 8794 may hold the live router.
+        patcher = mock.patch.object(U, "health", return_value={"healthy": True, "seats": {}})
+        self.health = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def unit_text(self, release):
+        return "ExecStart=python %s wake-router serve --port 8794\n" % (
+            self.base / release / "scripts/simple-chat"
+        )
+
+    def old_argv(self):
+        return ["python", str(self.base / self.old / "scripts/simple-chat"), "wake-router", "serve"]
+
+    def start_process(self, argv):
+        process = self.proc / "123"
+        process.mkdir(exist_ok=True)
+        (process / "cmdline").write_bytes(b"\0".join(a.encode() for a in argv) + b"\0")
+        (process / "environ").write_bytes(b"HOME=/synthetic\0")
+
+    def host(self):
+        test = self
+
+        class Host:
+            def run(self, argv, stdin=None, **kw):
+                if "qualify_candidate" in argv[3]:
+                    answer = {"qualified": True, "health": {"healthy": True, "seats": {}}}
+                    return 0, json.dumps(answer), ""
+                return 0, json.dumps({"CLAUDE": str(test.state)}), ""
+
+            def systemctl(self, *args):
+                test.events.append(args)
+                if args in test.failing:
+                    return 1, "", "fixture failure"
+                running = (test.proc / "123").exists()
+                if args[0] == "show":
+                    return 0, "123" if running and args[-1] == test.ROUTER else "0", ""
+                if args[0] == "is-active":
+                    return 3, "inactive", ""
+                if args[0] == "stop":
+                    if test.on_stop:
+                        test.on_stop(args[1])
+                    if args[1] == test.ROUTER:
+                        shutil.rmtree(test.proc / "123", ignore_errors=True)
+                if args == ("start", test.ROUTER):
+                    unit = (test.units / test.ROUTER).read_text()
+                    argv = unit.partition("ExecStart=")[2].split()
+                    test.start_process(test.argv_of_started_router or argv)
+                return 0, "", ""
+
+        return Host()
+
+    def upgrade(self):
+        return U.ControlledUpgrade(
+            self.host(), self.base, self.units, self.proc, self.base / self.new / "scripts", "python", 8794
+        )
+
+    def install_candidate(self):
+        """What the installer writes between the stop and the start of the candidate."""
+        (self.base / "current").unlink()
+        (self.base / "current").symlink_to(self.new)
+        (self.units / self.ROUTER).write_text(self.unit_text(self.new))
+        (self.units / self.FRONT).write_text("candidate front")
+
+    def failed_readiness(self, upgrade, meanwhile=None):
+        """The incident:  the candidate starts quiesced and never answers healthy."""
+        def never_ready(*_args):
+            if meanwhile:
+                meanwhile()
+            raise UpgradeRefused("candidate readiness/quiescence acknowledgement timed out")
+
+        with mock.patch.object(U, "wait_health", side_effect=never_ready):
+            with self.assertRaisesRegex(UpgradeRefused, "timed out"):
+                upgrade.promote()
+
+    def recovered_after_a_failed_readiness(self, meanwhile=None):
+        upgrade = self.upgrade()
+        upgrade.quiesce()
+        self.install_candidate()
+        self.failed_readiness(upgrade, meanwhile)
+        upgrade.recover_stopped()
+        self.events.clear()
+        return upgrade
+
+    def keyless_until_reloaded(self, port):
+        """An old router that skipped its own read because the failed candidate's marker was fresh."""
+        if ("reload", self.ROUTER) in self.events:
+            return {"healthy": True, "seats": {}}
+        raise self.unhealthy()
+
+    def unhealthy(self, *_args, reason="routine-key-unavailable:unreachable:recent-scoped-read-failed"):
+        body = {"healthy": False, "seats": {"CLAUDE": {"healthy": False, "reason": reason}}}
+        return urllib.error.HTTPError("u", 503, "x", {}, io.BytesIO(json.dumps(body).encode()))
+
+    def verbs(self):
+        return [event for event in self.events if event[0] in ("daemon-reload", "start", "reload", "kill")]
+
+    def assert_old_release_on_disk(self):
+        self.assertEqual(os.readlink(self.base / "current"), self.old)
+        self.assertEqual((self.units / self.ROUTER).read_text(), self.unit_text(self.old))
+        self.assertEqual((self.units / self.FRONT).read_text(), "fixture front")
+
+    def assert_refused_and_nothing_started(self, upgrade, words):
+        self.events.clear()
+        with self.assertRaisesRegex(UpgradeRefused, words):
+            upgrade.restore_old()
+        self.assertEqual(self.verbs(), [])
+
+    def test_a_readiness_timeout_ends_with_the_old_router_healthy_and_the_front_up(self):
+        upgrade = self.recovered_after_a_failed_readiness()
+        self.health.side_effect = self.keyless_until_reloaded
+        upgrade.restore_old()
+        self.assert_old_release_on_disk()
+        self.assertEqual(
+            self.verbs(),
+            [
+                ("daemon-reload",),
+                ("start", self.ROUTER),
+                ("reload", self.ROUTER),
+                ("start", self.FRONT),
+            ],
+        )
+        argv = (self.proc / "123/cmdline").read_bytes().split(b"\0")
+        self.assertNotIn(b"--start-quiesced", argv)
+
+    def test_a_stop_boundary_that_was_not_verified_stays_stopped(self):
+        # The recovery itself returns normally here, so only the unfinished quiesce holds it.
+        upgrade = self.upgrade()
+
+        def uncertain(unit):
+            if unit == self.ROUTER:
+                row = {"wake_id": "u", "status": "unknown", "delivered": None}
+                (self.state / "done/u.json").write_text(json.dumps(row))
+
+        self.on_stop = uncertain
+        with self.assertRaisesRegex(UpgradeRefused, "new delivery uncertainty"):
+            upgrade.quiesce()
+        upgrade.recover_stopped()
+        self.assert_refused_and_nothing_started(upgrade, "stop boundary was not fully verified")
+
+    def test_an_activation_request_is_never_rolled_back(self):
+        upgrade = self.upgrade()
+        upgrade.quiesce()
+        self.install_candidate()
+        self.failing = {("start", self.FRONT)}
+        ready = {"healthy": True, "seats": {}}
+        answers = [dict(ready, upgrade_quiesced=True), dict(ready, upgrade_quiesced=False)]
+        with mock.patch.object(U, "wait_health", side_effect=answers):
+            with self.assertRaisesRegex(UpgradeRefused, "TLS intake start failed"):
+                upgrade.promote()
+        with self.assertRaisesRegex(UpgradeRefused, "post-activation recovery"):
+            upgrade.recover_stopped()
+        self.assert_refused_and_nothing_started(upgrade, "activation was requested")
+
+    def test_custody_that_moved_while_the_candidate_was_up_stays_stopped(self):
+        # A test row is not intake, so the recovery passes;  custody is still not what it was at the stop.
+        def row():
+            (self.state / "wakes.jsonl").write_text('{"wake_id": "probe", "test": true}\n')
+
+        upgrade = self.recovered_after_a_failed_readiness(row)
+        self.assert_refused_and_nothing_started(upgrade, "not verified unchanged")
+
+    def test_a_unit_that_would_not_stop_leaves_everything_stopped(self):
+        upgrade = self.upgrade()
+        upgrade.quiesce()
+        self.install_candidate()
+        self.failed_readiness(upgrade)
+        self.failing = {("stop", self.ROUTER)}
+        with self.assertRaisesRegex(UpgradeRefused, "unverified"):
+            upgrade.recover_stopped()
+        self.assert_refused_and_nothing_started(upgrade, "not verified unchanged")
+
+    def test_a_failed_reload_of_the_units_starts_nothing(self):
+        upgrade = self.recovered_after_a_failed_readiness()
+        self.failing = {("daemon-reload",)}
+        with self.assertRaisesRegex(UpgradeRefused, "daemon-reload failed"):
+            upgrade.restore_old()
+        self.assertEqual(self.verbs(), [("daemon-reload",)])
+
+    def test_a_router_that_does_not_start_is_reported_and_the_front_stays_down(self):
+        upgrade = self.recovered_after_a_failed_readiness()
+        self.failing = {("start", self.ROUTER)}
+        with self.assertRaisesRegex(UpgradeRefused, "old router did not start"):
+            upgrade.restore_old()
+        self.assertNotIn(("start", self.FRONT), self.events)
+
+    def test_a_process_that_is_not_the_old_release_gets_no_front(self):
+        upgrade = self.recovered_after_a_failed_readiness()
+        self.argv_of_started_router = [*self.old_argv(), "--start-quiesced"]
+        with self.assertRaisesRegex(UpgradeRefused, "not proven to be the old release"):
+            upgrade.restore_old()
+        self.assertNotIn(("start", self.FRONT), self.events)
+
+    def stays_unhealthy(self, health):
+        """Run the restore on a fake clock against a router that never becomes healthy."""
+        upgrade = self.recovered_after_a_failed_readiness()
+        now = [0.0]
+
+        def sleep(seconds):
+            now[0] += seconds
+
+        self.health.side_effect = health
+        with (
+            mock.patch.object(U.time, "monotonic", lambda: now[0]),
+            mock.patch.object(U.time, "sleep", sleep),
+            self.assertRaises(UpgradeRefused) as refused,
+        ):
+            upgrade.restore_old()
+        self.assertGreaterEqual(now[0], U.RESTORE_WAIT_SECONDS)
+        return str(refused.exception)
+
+    def test_an_old_router_that_stays_unhealthy_is_left_running_and_reported(self):
+        def always(_port):
+            raise self.unhealthy()
+
+        words = self.stays_unhealthy(always)
+        self.assertIn("did not answer healthy", words)
+        self.assertIn("CLAUDE: routine-key-unavailable", words)
+        self.assert_old_release_on_disk()
+        # Keyless, the front waits for the key, and is opened when the wait ends:  nothing else would open it.
+        self.assertEqual(self.verbs()[-1], ("start", self.FRONT))
+        self.assertEqual(self.verbs().count(("start", self.FRONT)), 1)
+        self.assertNotIn("stop", [event[0] for event in self.events])
+        reloads = self.events.count(("reload", self.ROUTER))
+        most = U.RESTORE_WAIT_SECONDS // U.RESTORE_RELOAD_SECONDS + 1
+        self.assertTrue(1 < reloads <= most, reloads)
+
+    def test_a_router_that_never_answers_is_never_sent_a_reload(self):
+        # Before its handler is installed, SIGHUP ends the router.
+        words = self.stays_unhealthy(ConnectionRefusedError("fixture"))
+        self.assertIn("no health answer", words)
+        self.assertNotIn(("reload", self.ROUTER), self.events)
+
+    def test_a_seat_down_for_another_reason_does_not_keep_the_front_closed(self):
+        def always(_port):
+            raise self.unhealthy(reason="registry-not-configured")
+
+        words = self.stays_unhealthy(always)
+        self.assertIn("did not answer healthy (CLAUDE: registry-not-configured)", words)
+        verbs = self.verbs()
+        # Opened on the first answer, with the reloads going on behind it.
+        self.assertEqual(
+            verbs[:4],
+            [("daemon-reload",), ("start", self.ROUTER), ("start", self.FRONT), ("reload", self.ROUTER)],
+        )
+        self.assertEqual(verbs.count(("start", self.FRONT)), 1)
+        self.assertGreater(verbs.count(("reload", self.ROUTER)), 1)
+
+    def test_a_router_that_exits_during_the_wait_is_reported_as_not_running(self):
+        def exits(_port):
+            shutil.rmtree(self.proc / "123", ignore_errors=True)
+            raise ConnectionRefusedError("fixture")
+
+        words = self.stays_unhealthy(exits)
+        self.assertIn("the old router is not running", words)
+        self.assertIn("no health answer", words)
+        self.assertNotIn(("start", self.FRONT), self.events)
+
+    def test_an_interrupt_during_the_wait_still_opens_the_front(self):
+        upgrade = self.recovered_after_a_failed_readiness()
+        self.health.side_effect = KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            upgrade.restore_old()
+        self.assertIn(("start", self.FRONT), self.events)
+        self.assertTrue(upgrade.front_started)
+
+    def test_an_interrupt_is_not_replaced_by_the_refusal_to_open_the_front(self):
+        upgrade = self.recovered_after_a_failed_readiness()
+        self.argv_of_started_router = [*self.old_argv(), "--start-quiesced"]
+        self.health.side_effect = KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            upgrade.restore_old()
+        self.assertNotIn(("start", self.FRONT), self.events)
+        self.assertFalse(upgrade.front_started)
+
+    def test_a_reply_cut_short_is_waited_through(self):
+        class Cut(io.BytesIO):
+            def read(self, *_args):
+                raise http.client.IncompleteRead(b"")
+
+        upgrade = self.recovered_after_a_failed_readiness()
+        replies = [
+            http.client.IncompleteRead(b""),
+            http.client.BadStatusLine("fixture"),
+            urllib.error.HTTPError("u", 503, "x", {}, Cut()),
+            {"healthy": True, "seats": {}},
+        ]
+
+        def health(_port):
+            self.events.append(("health",))
+            reply = replies.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+        self.health.side_effect = health
+        upgrade.restore_old()
+        # A 503 whose body cannot be read names no seat, so it does not open the front early.
+        order = [e for e in self.events if e in (("health",), ("start", self.FRONT))]
+        self.assertEqual(order, [("health",)] * 4 + [("start", self.FRONT)])
+
+    def test_only_a_healthy_answer_out_of_quiescence_ends_the_wait(self):
+        upgrade = self.recovered_after_a_failed_readiness()
+        self.health.reset_mock()
+        self.health.side_effect = [
+            {"healthy": False, "seats": {}},
+            {"healthy": True, "upgrade_quiesced": True, "seats": {}},
+            {"healthy": True, "upgrade_quiesced": False, "seats": {}},
+        ]
+        upgrade.restore_old()
+        self.assertEqual(self.health.call_count, 3)
+
+    def test_a_leftover_candidate_gets_no_front(self):
+        upgrade = self.recovered_after_a_failed_readiness()
+        program = str(self.base / self.new / "scripts/simple-chat")
+        self.argv_of_started_router = ["python", program, "wake-router", "serve"]
+        with self.assertRaisesRegex(UpgradeRefused, "not proven to be the old release"):
+            upgrade.restore_old()
+        self.assertNotIn(("start", self.FRONT), self.events)
+
+    def test_a_front_that_does_not_start_is_reported(self):
+        upgrade = self.recovered_after_a_failed_readiness()
+        self.failing = {("start", self.FRONT)}
+        with self.assertRaisesRegex(UpgradeRefused, "TLS front did not start"):
+            upgrade.restore_old()
+        self.assertFalse(upgrade.front_started)
+
+    def test_old_release_bytes_that_changed_start_nothing(self):
+        upgrade = self.recovered_after_a_failed_readiness()
+        (self.base / self.old / "scripts" / "simple-chat").write_text("changed")
+        self.assert_refused_and_nothing_started(upgrade, "installed release changed")
+        self.assertEqual(os.readlink(self.base / "current"), self.new)
+
+    def test_a_process_read_that_fails_before_any_stop_leaves_the_units_alone(self):
+        upgrade = self.upgrade()
+        self.events.clear()
+        self.failing = {("show", "--property=MainPID", "--value", self.FRONT)}
+        with self.assertRaisesRegex(UpgradeRefused, "cannot establish prior unit process"):
+            upgrade.quiesce()
+        self.assertFalse(getattr(upgrade, "stop_attempted", False))
+        self.assertNotIn("stop", [event[0] for event in self.events])
+
+    def test_a_stop_command_that_fails_counts_as_attempted(self):
+        upgrade = self.upgrade()
+        self.failing = {("stop", self.FRONT)}
+        with self.assertRaisesRegex(UpgradeRefused, "unit stop failed"):
+            upgrade.quiesce()
+        self.assertTrue(upgrade.stop_attempted)
+
+    def test_the_failed_reads_marker_is_gone_before_the_old_router_starts(self):
+        home = self.base.parent / "home"
+        state = home / ".local" / "state" / "fleet-knobs"
+        state.mkdir(parents=True)
+        marker = state / "fetch-failed-wake-router.json"
+        marker.write_text("{}")
+        other = state / "fetch-failed.json"
+        other.write_text("{}")
+        upgrade = self.recovered_after_a_failed_readiness()
+        upgrade.service_home = home
+        seen = []
+        real = self.start_process
+
+        def start_process(argv):
+            seen.append(marker.exists())
+            real(argv)
+
+        self.start_process = start_process
+        upgrade.restore_old()
+        self.assertEqual(seen, [False])
+        self.assertTrue(other.exists(), "only the router's folder is forgotten")
+
+    def test_a_later_reload_that_works_is_not_reported_as_failed(self):
+        self.failing = {("reload", self.ROUTER)}
+
+        def fails_once(_port):
+            if ("reload", self.ROUTER) in self.events:
+                self.failing = set()
+            raise self.unhealthy()
+
+        words = self.stays_unhealthy(fails_once)
+        self.assertGreater(self.events.count(("reload", self.ROUTER)), 1)
+        self.assertNotIn("a reload, which reads", words)
+
+    def test_a_reload_that_fails_is_said(self):
+        upgrade = self.recovered_after_a_failed_readiness()
+        self.failing = {("reload", self.ROUTER)}
+
+        def never_healthy(port):
+            raise self.unhealthy()
+
+        self.health.side_effect = never_healthy
+        with mock.patch.object(U, "RESTORE_WAIT_SECONDS", 0):
+            with self.assertRaisesRegex(UpgradeRefused, "a reload, which reads"):
+                upgrade.restore_old()
 
 
 class CandidateStartup(unittest.TestCase):
@@ -758,10 +1414,33 @@ class InstallerRecovery(unittest.TestCase):
             with self.subTest(failure=failure):
                 self.run_installer_failure(failure)
 
+    # The upgrades that fail the candidate's readiness:  what the restore meets afterwards differs.
+    READINESS = (
+        "restored",
+        "unhealthy",
+        "interrupted",
+        "interrupted-restore",
+        "front-down",
+        "hung-up",
+        "dropped",
+        "older-release",
+    )
+
+    def test_actual_installer_starts_the_old_service_again_after_a_readiness_timeout(self):
+        # AFC-1107:  the incident.  `restored` is healthy, `unhealthy` is not, `interrupted` is Ctrl-C before
+        # the restore and `interrupted-restore` during it, `front-down` is Ctrl-C during it with the old
+        # router gone, so the front cannot be opened, `hung-up` gets SIGHUP and SIGTERM during the recovery
+        # and again during the restore, `dropped` cannot write its report, and `older-release` has no
+        # restore to call.
+        for failure in self.READINESS:
+            with self.subTest(failure=failure):
+                self.run_installer_failure(failure)
+
     def run_installer_failure(self, failure):
         import contextlib
         import io
         import os
+        import signal
         from unittest import mock
 
         from simple_tools import router_upgrade as U
@@ -775,6 +1454,13 @@ class InstallerRecovery(unittest.TestCase):
         f = Fixture(self)
         first = f.install("--start")
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        eligible = failure in self.READINESS
+        old_sha = f.current_sha()
+        old_units = {path.name: path.read_bytes() for path in f.units.glob("*.service")}
+        if eligible:
+            f.run_router_from(old_sha)  # what the restored unit's process is checked against
+            f.advance("next")
+        (f.root / "systemctl.log").unlink()  # only the upgrade's own calls are checked
         state = f.root / "custody-state"
         state.mkdir()
         (state / "done").mkdir()
@@ -783,6 +1469,14 @@ class InstallerRecovery(unittest.TestCase):
         real_census = U.census
         real_write = U.durable_write
         phase = {"stops": 0, "failed": False}
+        marker = f.home / ".local" / "state" / "fleet-knobs" / "fetch-failed-wake-router.json"
+        held = []  # what SIGHUP and SIGTERM meet while the failure is handled
+
+        def hang_up():
+            # A child started now inherits only SIG_IGN:  exec puts a Python handler back to the default.
+            held.extend(signal.getsignal(number) for number in (signal.SIGHUP, signal.SIGTERM))
+            os.kill(os.getpid(), signal.SIGHUP)
+            os.kill(os.getpid(), signal.SIGTERM)
 
         class Candidate(U.ControlledUpgrade):
             def __init__(
@@ -816,6 +1510,7 @@ class InstallerRecovery(unittest.TestCase):
                 self.before = real_census(self.roots)
                 self.qualified = {"qualified": True}
                 self.snapshot = base / "upgrade-fixture-snapshot"
+                self.port = port
 
             def verify_old(self):
                 if failure == "prestop-release":
@@ -824,9 +1519,19 @@ class InstallerRecovery(unittest.TestCase):
 
             def recover_stopped(self):
                 events.append("recovery")
+                if failure == "hung-up":
+                    hang_up()
                 return super().recover_stopped()
 
             def promote(self):
+                if eligible:
+                    events.append("candidate " + os.readlink(self.base / "current")[-40:])
+                    # The candidate's own failed read leaves this behind.
+                    marker.parent.mkdir(parents=True, exist_ok=True)
+                    marker.write_text("{}")
+                    if failure == "interrupted":
+                        raise KeyboardInterrupt
+                    raise U.UpgradeRefused("candidate readiness/quiescence acknowledgement timed out")
                 self.activation_requested = True
                 row = {
                     "wake_id": "one",
@@ -836,7 +1541,8 @@ class InstallerRecovery(unittest.TestCase):
                 (state / "done/one.json").write_text(json.dumps(row))
                 raise U.UpgradeRefused("injected original promotion failure")
 
-        def stop(host, unit, proc):
+        def stop(host, unit, proc, before_stop=lambda: None):
+            before_stop()
             phase["stops"] += 1
             if not phase["failed"] and (
                 (failure == "front-stop" and unit == "afc-wake-tls.service")
@@ -867,14 +1573,51 @@ class InstallerRecovery(unittest.TestCase):
                 raise OSError("injected original snapshot failure")
             return real_write(path, data, mode)
 
+        if failure == "older-release":
+            Candidate.restore_old = None
         ns = program(INSTALL)
-        output = io.StringIO()
+        output = Dropped() if failure == "dropped" else io.StringIO()
+        seen = []  # what had been reported when the restored router was first asked for its health
+        signalled = []  # signals the installer let through to its caller
+
+        def outer(number, _frame):
+            signalled.append(number)
+
+        # The test's own handlers first:  a signal the installer does not hold lands here, not on the runner.
+        for number in (signal.SIGHUP, signal.SIGTERM):
+            self.addCleanup(signal.signal, number, signal.signal(number, outer))
+
+        def answer(_port):
+            if not seen:
+                seen.append(output.getvalue())
+                if failure == "hung-up":
+                    hang_up()
+            if failure == "unhealthy":
+                raise ConnectionRefusedError("fixture")
+            if failure == "front-down":
+                (f.root / "mainpid-afc-wake-router.service").unlink()  # the old router has exited
+                raise KeyboardInterrupt
+            if failure == "interrupted-restore":
+                raise KeyboardInterrupt
+            return {"healthy": True, "seats": {}}
+
+        health = mock.Mock(side_effect=answer)
+        interrupted = (
+            self.assertRaises(KeyboardInterrupt)
+            if failure in ("interrupted", "interrupted-restore", "front-down")
+            else contextlib.nullcontext()
+        )
+        result = 1
         with (
             mock.patch.object(U, "ControlledUpgrade", Candidate),
             mock.patch.object(U, "stopped", stop),
             mock.patch.object(U, "census", census_fault),
             mock.patch.object(U, "durable_write", write_fault),
+            # Always mocked:  port 8794 may hold the live router.
+            mock.patch.object(U, "health", health),
+            mock.patch.object(U, "RESTORE_WAIT_SECONDS", 0),
             contextlib.redirect_stdout(output),
+            interrupted,
         ):
             result = ns["main"](
                 [
@@ -892,6 +1635,27 @@ class InstallerRecovery(unittest.TestCase):
                 os.getuid(),
             )
         self.assertEqual(result, 1, output.getvalue())
+        self.assertEqual(signalled, [])
+        if failure == "hung-up":
+            self.assertEqual(held, [signal.SIG_IGN] * 4)  # during the recovery and the restore
+        for number in (signal.SIGHUP, signal.SIGTERM):
+            self.assertIs(signal.getsignal(number), outer)  # put back afterwards
+        if failure == "older-release":
+            self.assertIn("old service: not started again: the fetched release cannot restore it", output.getvalue())
+            self.assertNotIn("--user start ", (f.root / "systemctl.log").read_text())
+            return
+        if eligible:
+            # The failure is said before the restore starts, so a session lost during it has been told.
+            if failure != "dropped":
+                self.assertIn("controlled upgrade failed", seen[0])
+                self.assertNotIn("old service:", seen[0])
+            self.assert_old_service_started(f, failure, events, output.getvalue(), old_sha, old_units)
+            return
+        health.assert_not_called()
+        if failure not in ("snapshot", "prestop-census", "prestop-release"):
+            self.assertIn("old service: not started again: UpgradeRefused", output.getvalue())
+            log = f.root / "systemctl.log"
+            self.assertNotIn("--user start ", log.read_text() if log.exists() else "")
         if failure in ("snapshot", "prestop-census", "prestop-release"):
             self.assertEqual(events, [], output.getvalue())
             self.assertEqual(phase["stops"], 0)
@@ -906,6 +1670,112 @@ class InstallerRecovery(unittest.TestCase):
             self.assertEqual(recovered["phase"], "post-activation")
             self.assertTrue(recovered["census"]["receipts"])
             self.assertIn("original promotion failure", output.getvalue())
+
+    def assert_old_service_started(self, f, failure, events, output, old_sha, old_units):
+        # The candidate really had been installed when it failed.
+        self.assertEqual(len(events), 2, output)
+        self.assertNotEqual(events[0], "candidate " + old_sha)
+        self.assertEqual(events[1], "recovery")
+        self.assertEqual(f.current_sha(), old_sha)
+        self.assertEqual({path.name: path.read_bytes() for path in f.units.glob("*.service")}, old_units)
+        # The installer told the upgrade whose home it is, so the failed read's marker is gone.
+        marker = f.home / ".local" / "state" / "fleet-knobs" / "fetch-failed-wake-router.json"
+        self.assertFalse(marker.exists(), output)
+        calls = (f.root / "systemctl.log").read_text().splitlines()
+        started = [call.split()[-1] for call in calls if call.startswith("systemctl --user start ")]
+        units = ["afc-wake-router.service", "afc-wake-tls.service"]
+        self.assertEqual(started, units[:1] if failure == "front-down" else units, output)
+        if failure == "dropped":
+            return
+        self.assertIn("controlled upgrade failed", output)
+        if failure == "unhealthy":
+            self.assertIn("old service: started, but not verified healthy: UpgradeRefused", output)
+            self.assertIn("did not answer healthy (no health answer)", output)
+            self.assertIn("the TLS front was started", output)
+        elif failure == "front-down":
+            self.assertIn(
+                "old service: started, but not verified healthy: KeyboardInterrupt;  the TLS front is not "
+                "confirmed started, so wakes from the tailnet may not get in",
+                output,
+            )
+            self.assertNotIn("the TLS front was started", output)
+        elif failure == "interrupted-restore":
+            self.assertIn(
+                "old service: started, but not verified healthy: KeyboardInterrupt;  the TLS front was started",
+                output,
+            )
+        else:
+            self.assertIn("old service: running again and healthy on release %s" % old_sha[:12], output)
+
+
+class PreflightReason(unittest.TestCase):
+    """The installer says why a preflight refused, not only the error's type (AFC-1096)."""
+
+    def output_for(self, error):
+        import contextlib
+        import io
+        import os
+        from unittest import mock
+
+        from simple_tools import router_upgrade as U
+        from simple_tools.tests.test_wake_router_install import (
+            INSTALL,
+            TAILNET,
+            Fixture,
+            program,
+        )
+
+        f = Fixture(self)
+        first = f.install("--start")
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        output = io.StringIO()
+        ns = program(INSTALL)
+        with (
+            mock.patch.object(U, "ControlledUpgrade", side_effect=error),
+            contextlib.redirect_stdout(output),
+        ):
+            ns["main"](
+                ["--repo", str(f.src), "--tailnet-addr", TAILNET, "--controlled-upgrade",
+                 "--start", "--dry-run"],
+                {"PATH": os.environ["PATH"], "WAKE_ROUTER_TEST_ROOT": str(f.root)},
+                os.getuid(),
+            )
+        return output.getvalue()
+
+    def test_an_activation_that_times_out_names_the_seat_that_could_not_start(self):
+        import io
+        import urllib.error
+        from unittest import mock
+
+        from simple_tools import router_upgrade as U
+
+        body = {"healthy": False, "seats": {
+            "AA": {"healthy": False, "reason": "not-installed"},
+            "ZC": {"healthy": False, "reason": "seat-not-served:start-error-OSError"},
+            "AG": {"healthy": True}}}
+        error = urllib.error.HTTPError("u", 503, "x", {}, io.BytesIO(json.dumps(body).encode()))
+        with (
+            mock.patch.object(U, "health", side_effect=error),
+            mock.patch.object(U.time, "monotonic", side_effect=[0.0, 31.0]),
+            self.assertRaisesRegex(UpgradeRefused, r"timed out \(ZC: seat-not-served:start-error-OSError\)"),
+        ):
+            U.wait_health(1, False)
+
+    def test_the_words_a_refusal_prints(self):
+        from simple_tools.tests.test_wake_router_install import INSTALL, program
+
+        words = program(INSTALL)["refusal_words"]
+        self.assertEqual(words(UpgradeRefused("fixed words")), "UpgradeRefused (fixed words)")
+        self.assertEqual(words(OSError("quoted value")), "OSError")
+
+    def test_a_refusal_names_its_reason(self):
+        text = self.output_for(UpgradeRefused("fixed refusal words"))
+        self.assertIn("preflight refused: UpgradeRefused (fixed refusal words)", text)
+
+    def test_another_error_shows_only_its_type(self):
+        text = self.output_for(ValueError("quoted value"))
+        self.assertIn("preflight refused: ValueError", text)
+        self.assertNotIn("quoted value", text)
 
 
 class ProcessIdentity(Custody):

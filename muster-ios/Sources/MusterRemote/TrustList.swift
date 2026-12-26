@@ -228,6 +228,11 @@ public struct TrustListBody: Equatable, Sendable {
         }
     }
 
+    /// Bytes the owner signs before a trust list can be submitted.
+    public func ownerSigningBytes() throws -> [UInt8] {
+        try MusterMessagePrefix.trustList + toCanonicalValue().canonicalBytes()
+    }
+
     func toCanonicalValue() -> CanonicalValue {
         .object([
             .init(key: "closed", value: .bool(closed)),

@@ -40,6 +40,7 @@ HEADERS = [
     "Screenshot comparison 2026-11-03",
     "Discrepancy / evidence limits",
     "Created By",
+    "All consumers (apps, scripts, machines; comma-separated)",
 ]
 METADATA = {
     "id": "fixture-token-id",
@@ -93,7 +94,7 @@ export async function api(path, init = {}) {
     await save(state);
     if (state.mode === 'commit_then_throw') throw privateError();
     const row = state.rows.length + 1;
-    return { updates: { updatedRows: 1, updatedRange: `'Infisical Service Tokens'!A${row}:S${row}` } };
+    return { updates: { updatedRows: 1, updatedRange: `'Infisical Service Tokens'!A${row}:T${row}` } };
   }
   if (method !== 'GET') throw new Error('unexpected fixture method');
   if (state.mode === 'read_failure') throw privateError();
@@ -108,12 +109,13 @@ export async function api(path, init = {}) {
     }
     return { values: [state.headers, ...state.rows] };
   }
-  const match = /^'Infisical Service Tokens'!A([0-9]+):S\1$/.exec(range);
+  const match = /^'Infisical Service Tokens'!A([0-9]+):T\1$/.exec(range);
   if (!match) throw new Error('unexpected fixture read range');
   const row = [...state.rows[Number(match[1]) - 2]];
   if (state.mode === 'readback_mismatch') row[0] = 'different fixture row';
+  state.trimmed = 0;
   if (state.mode === 'trim_readback') {
-    while (row[row.length - 1] === '') row.pop();
+    while (row[row.length - 1] === '') { row.pop(); state.trimmed += 1; }
   }
   state.readbackSeen = true;
   if (state.mode === 'duplicate_after_readback' && !state.duplicateInjected) {
@@ -143,7 +145,7 @@ def recipe_source() -> str:
 
 
 def expected_row(metadata: dict) -> list[str]:
-    """Independent fixture expectation for the existing 19-column sheet contract."""
+    """Independent fixture expectation for the 20-column sheet contract."""
     scope = metadata["scopes"][0]
     permission = "/".join(value for value in ("read", "write") if value in scope["permissions"])
     return [
@@ -166,6 +168,7 @@ def expected_row(metadata: dict) -> list[str]:
         metadata.get("screenshotComparison", ""),
         metadata.get("discrepancyEvidenceLimits", ""),
         metadata.get("createdBy", ""),
+        metadata.get("allConsumers", ""),
     ]
 
 
@@ -348,6 +351,7 @@ class ServiceTokenRecipeTests(unittest.TestCase):
         result = fixture.run()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(fixture.marker.read_text())["outcome"], "ok")
+        self.assertGreaterEqual(fixture.state()["trimmed"], 1)  # the sheet cut the row short
         self.assertEqual(fixture.state()["rows"], [expected_row(fixture.metadata)])
 
     def test_thrown_append_without_visible_commit_also_blocks_replay(self) -> None:
@@ -545,6 +549,46 @@ class ServiceTokenRecipeTests(unittest.TestCase):
                 self.assertIn("invalid_timestamp", result.stderr)
                 self.assertEqual(fixture.state()["calls"], [])
                 self.assert_no_mutation(fixture)
+
+    def test_a_tab_whose_headers_changed_is_refused_by_name(self) -> None:
+        """A changed tab is a refusal of its own, never an outage:  the nineteenth-column tab
+        the recipe was written for, a renamed column and a duplicated one each stop before any
+        marker or mutation, and the stderr line names the header check (AFC-1079)."""
+        old_tab = HEADERS[:-1]
+        renamed = [HEADERS[0]] + ["Changed fixture header"] + HEADERS[2:]
+        duplicated = HEADERS[:-1] + [HEADERS[1]]
+        for label, headers in (("old", old_tab), ("renamed", renamed), ("duplicated", duplicated)):
+            with self.subTest(tab=label):
+                fixture = self.fixture()
+                fixture.change_state(headers=headers)
+                result = fixture.run()
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(
+                    "header_mismatch phase=pre-append source=Infisical Service Tokens/header",
+                    result.stderr,
+                )
+                self.assertNotIn("source_unavailable", result.stderr)
+                self.assertEqual([call["method"] for call in fixture.state()["calls"]], ["GET"])
+                self.assert_no_mutation(fixture)
+
+    def test_the_twentieth_column_carries_all_consumers(self) -> None:
+        # Filled here and not in the shared fixture: a filled last cell leaves the readback-trim
+        # test a full row and nothing to trim (Kody, PR 3266).
+        fixture = self.fixture()
+        fixture.metadata["allConsumers"] = "fixture consumer script"
+        fixture.write_metadata()
+        result = fixture.run()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        row = fixture.state()["rows"][0]
+        self.assertEqual(len(row), len(HEADERS))
+        self.assertEqual(
+            row[HEADERS.index("All consumers (apps, scripts, machines; comma-separated)")],
+            "fixture consumer script",
+        )
+        fixture = self.fixture()  # the shared fixture omits it: an empty cell
+        result = fixture.run()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(fixture.state()["rows"][0][-1], "")
 
     def test_stable_content_collision_never_appends_a_different_id(self) -> None:
         fixture = self.fixture()

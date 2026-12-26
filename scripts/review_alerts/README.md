@@ -2,6 +2,24 @@
 
 The review-alert service watches the pull requests a chat opened and wakes that chat when a review, a finding, a check or a merge block needs it.  It runs inside the Operator listener on the server (`operator_loop.py`).
 
+## How An Alert Finds Its Chat (AFC-1078)
+
+Only open pull requests are bound, in this order:
+
+1. The claim on the relay's creation record.
+2. With no usable claim, the pull request's title:  its letters, else a chat with the same title (`title_origin.py`, and `docs/protocols/native-origin-projection.md` for the rule and the owner's words).
+3. Otherwise one Side-Chats mention of the seat's bot.  A claim whose chat is closed also goes here:  the chat keeps its letter, so no other chat is given its alert.
+
+The cycle line and `status.json` count each kind (`binding_kinds`), each mention's reason (`fallback_reasons`), why a title matched nothing (`title_misses`) and each hold (`hold_reasons`, in the cycle line).  `status.json` also lists every title match by pull request (`title_bindings`), and the alert's ledger row names the chat (`bound_by`, `target_*`).
+
+A chat holds at most 32 pull requests.  Each cycle frees the ones it read as closed (`slots_freed`).  A chat with no free slot is the hold `binding-limit`.
+
+An entry in `RA_SEAT_MAP_JSON` or `RA_PLATFORM_MAP_JSON` that is not text of the right shape is left out, and every other seat keeps its alerts.  `status.json` lists it by setting and key, never its value (`skipped_settings`), and the start logs one `review-alert-settings-skipped` line.  Until it is fixed, a seat with a bad platform entry gets Side-Chats mentions, and one with a bad seat entry has no known bot, so its alerts wait as `message-pending`.  A setting that is not a JSON object still stops the service from starting.  The standalone `python -m review_alerts.service` does the same for `RA_SEAT_MAP_JSON`, on standard output as `settings_skipped`;  it binds no chats, so it never reads `RA_PLATFORM_MAP_JSON`.
+
+Both maps may use any published name of a seat, such as ROB for MA (`identity.canonical_seat`).  If two names of one seat give two platforms, the first is kept and the second is listed as skipped.  Two bots may also share one seat:  each bot's pull requests, and the seat's bound issues, all keep their alerts.
+
+`issue_census_dropped` in `status.json` counts the bound issues the last finished read of the registry left out, by reason:  `seat-unmapped`, `platform-not-configured`, `platform-mismatch`, `identity-incomplete` or `issue-invalid`.  `row-invalid` counts registry rows instead, because a row that cannot be read has no issues to count.  If the last read failed, `issue_census_error` says why and the counts are from the last one that worked;  otherwise it is empty.
+
 ## RA_ZULIP_FALLBACK (AFC-976)
 
 Owner ruling, December 10, 2026:  review alerts wake the exact chat that opened the pull request the way a mention wake does, with no Zulip post.  `RA_ZULIP_FALLBACK` (Infisical, read through the RA config loader) picks the route:

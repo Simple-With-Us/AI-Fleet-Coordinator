@@ -1,0 +1,8 @@
+{
+  "name": "fleet-cloud",
+  "version": "1.2.1",
+  "description": "Fleet lifecycle hooks for Claude Code cloud sessions:  recall, Zulip, Operator letter and title at start and each turn, and a close-out check.",
+  "author": {"name": "Jay Wedgeworth"},
+  "homepage": "https://github.com/Simple-With-Us/AI-Fleet-Coordinator/blob/main/docs/protocols/claude-cloud-sessions.md",
+  "license": "Apache-2.0"
+}

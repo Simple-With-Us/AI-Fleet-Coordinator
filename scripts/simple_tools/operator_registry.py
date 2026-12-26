@@ -271,9 +271,9 @@ class LabelExhausted(RuntimeError):
     it takes the next generation of the least-issued pair, so several live generations of one pair coexist and the
     generation in the header tells them apart.  What raises this is a subthread whose parent's row is full (`limit`
     is that row's pairs) and a platform with no doubled pair configured (`limit` is 0).  A caller reports the
-    refusal and carries on, and never frees another chat's pair to make room:  a closed row is dormant for routing,
-    never a released identity, and a chat that comes back keeps the pair and generation it held (owner, Dec 17
-    2026)."""
+    refusal and carries on, and never frees another chat's pair to make room:  a closed row is dormant, never a
+    released identity (only its own letter wakes it, AFC-1097), and a chat that comes back keeps the pair and
+    generation it held (owner, Dec 17 2026)."""
 
     space = "double"
     limit = 26
@@ -361,6 +361,27 @@ def _utcnow() -> str:
 def display_title(label: str, title: str) -> str:
     """In-platform display form (owner 2026-10-20):  "H: Title"."""
     return f"{label}: {title}" if label else title
+
+
+#: The words a session with none yet carries, the letter client's own placeholder.
+UNTITLED = "New Chat"
+
+
+def identity_prefix(label: str, generation: int | None, location: object) -> str:
+    """A chat's whole identity as one token (AFC-1084):  the pair, the generation (1 when none is known) and the
+    host code, joined by periods:  "PP.2.C".  The form the letter client puts on a platform's own title
+    (platform_letter.label_prefix), kept here so the Operator answers a seat's request with it and this tree
+    imports no client module.  A location the fleet does not name adds no host code rather than a guessed one."""
+    known = isinstance(generation, int) and not isinstance(generation, bool) and generation >= 1
+    shown = f"{label}.{generation if known else 1}"
+    host = I.HOST_CODES.get(str(location or "").strip().lower(), "")
+    return f"{shown}.{host}" if host else shown
+
+
+def identity_title(label: str, generation: int | None, location: object, title: object) -> str:
+    """A chat's whole identity with its words, the fleet's form (AFC-1084):  "PP.2.C: Title"."""
+    words = " ".join(str(title or "").split())
+    return f"{identity_prefix(label, generation, location)}: {words or UNTITLED}"
 
 
 SECRET_DETECTED = "secret_detected"
@@ -1228,10 +1249,7 @@ class SessionRegistry:
                             identity["native_session_id"],
                             identity.get("parent_letter") or "",
                         )
-                        conn.execute(
-                            "DELETE FROM session_pr_bindings WHERE record_id = ?",
-                            (record_id,),
-                        )
+                        _clear_pr_bindings(conn, record_id)
                         conn.execute(
                             "DELETE FROM session_issue_bindings WHERE record_id = ?",
                             (record_id,),
@@ -1514,7 +1532,7 @@ class SessionRegistry:
         pair it held, as the same generation, always (owner, Dec 17 2026:  an idle chat keeps its existing letter
         pair and generation on every platform):  its own assignment row, the one with that exact (platform, letter,
         generation, record_id), is made live again and no other row is written, so AA.1 stays AA.1 and a return is
-        not a second issue of AA.  A closed row is dormant for routing, never a released identity, so the answer is
+        not a second issue of AA.  A closed row is dormant, never a released identity, so the answer is
         the same whether or not the pair has been issued since and whether or not a live chat holds it now:  several
         live generations of one pair are what the registry allows (AFC-925), and the generation tells them apart.
         A subthread keeps the rule it had:  it gets its pair back only while the pair has no newer generation and no
@@ -1576,7 +1594,7 @@ class SessionRegistry:
             # A closed-to-open transition never revives an old PR claim,
             # including rows closed by listener SQL or predating this feature.
             # Explicit binding after reopen rechecks current ownership.
-            conn.execute("DELETE FROM session_pr_bindings WHERE record_id = ?", (record_id,))
+            _clear_pr_bindings(conn, record_id)
             conn.execute("DELETE FROM session_issue_bindings WHERE record_id = ?", (record_id,))
             conn.execute(
                 "UPDATE sessions SET closed_at = NULL, state = 'active', last_seen_at = ?"
@@ -1664,7 +1682,7 @@ class SessionRegistry:
                     " WHERE record_id = ? AND retired_at IS NULL",
                     (now, record_id),
                 )
-            conn.execute("DELETE FROM session_pr_bindings WHERE record_id = ?", (record_id,))
+            _clear_pr_bindings(conn, record_id)
             conn.execute("DELETE FROM session_issue_bindings WHERE record_id = ?", (record_id,))
             letter, new_generation = self._allocate(
                 conn, row["platform"], record_id, now, after=parent_pair
@@ -1729,6 +1747,39 @@ def normalize_platform(platform: str) -> str:
     """
     text = str(platform or "").strip().lower()
     return PLATFORM_NAMESPACES.get(text, text)
+
+
+#: The two spellings of one cloud session's native id, by platform (AFC-1084).  Claude Code hands a cloud session
+#: its id as cse_<id> in CLAUDE_CODE_REMOTE_SESSION_ID and names the same session session_<id> in its transcript
+#: link (the vendor's cloud environments reference, December 24, 2026).  One session, so one row, whichever
+#: spelling a request arrives in.
+CLOUD_SESSION_ID_PREFIXES = {"claude": ("cse_", "session_")}
+
+
+def cloud_session_id(platform: object, native_session_id: object) -> str:
+    """A cloud session's native id in the one form the registry keeps it (`CLOUD_SESSION_ID_PREFIXES`).
+
+    A platform the table does not name, and an id in neither spelling, come back as given."""
+    swap = CLOUD_SESSION_ID_PREFIXES.get(
+        normalize_platform(platform if isinstance(platform, str) else "")
+    )
+    native = str(native_session_id or "")
+    if swap and native.startswith(swap[0]):
+        return swap[1] + native[len(swap[0]) :]
+    return native
+
+
+def cloud_session_spellings(platform: object, native_session_id: object) -> tuple[str, ...]:
+    """Every spelling of one cloud session's native id, the form the registry keeps first
+    (`cloud_session_id`).  A lookup that must not miss a row under either reads them all.  An id in neither
+    spelling, or one of a platform the table does not name, is the one form there is."""
+    native = str(native_session_id or "")
+    kept = cloud_session_id(platform, native)
+    swap = CLOUD_SESSION_ID_PREFIXES.get(
+        normalize_platform(platform if isinstance(platform, str) else "")
+    )
+    other = swap[0] + kept[len(swap[1]) :] if swap and kept.startswith(swap[1]) else kept
+    return (kept, other) if other != kept else (kept,)
 
 
 def seat_table_problem() -> str:
@@ -2748,7 +2799,7 @@ def sweep_stale(
                     "close",
                     "registry",
                     "closed",
-                    "stale_sweep",
+                    STALE_SWEEP_SOURCE,
                     "stale and replaced by a newer session",
                     now,
                 )
@@ -2864,8 +2915,9 @@ def resolve_label(
     Several live generations of one pair are allowed since AFC-925, and a chat that
     comes back after its row was closed keeps the pair and the generation it held
     (owner, Dec 17 2026:  an idle chat keeps its existing letter pair and generation on
-    every platform, and a closed row is dormant for routing, never a released
-    identity), so two live generations of one pair are an ordinary state now.  This
+    every platform, and a closed row is dormant, never a released identity;  since
+    AFC-1097 a chat the stale sweep closed is woken by its own letter, through
+    `resolve_dormant_label`), so two live generations of one pair are an ordinary state now.  This
     resolver does not look for it:  it returns the first live row it reads.  A caller
     that must not guess asks `resolve_active_label`, which answers an explicit
     `ambiguous` (the registry API's `resolve` op, and the local CLI's `resolve` for a
@@ -3013,6 +3065,128 @@ def resolve_active_label(
         str(found.get("label") or ""), str(found.get("title") or "")
     )
     found["found"] = True
+    if held_issues:
+        found["issues"] = held_issues
+    return found
+
+
+#: The close source the stale sweep writes, in both of its homes (sweep_stale here and the
+#: listener's quarter-hour pass).  Only a chat closed for idleness under this source is dormant.
+STALE_SWEEP_SOURCE = "stale_sweep"
+#: The key a `resolve` miss carries a dormant chat under (AFC-1097).  The wake router reads the
+#: same name (wake_router.DORMANT_KEY);  a test keeps the two equal.
+DORMANT_KEY = "dormant_chat"
+#: The key a `resolve` miss carries, True, when the dormant lookup itself failed, so the router does
+#: not read "could not look" as "no such chat".  Same name as wake_router.DORMANT_UNREAD_KEY.
+DORMANT_UNREAD_KEY = "dormant_unread"
+
+
+def resolve_dormant_label(
+    db_path: str,
+    platform: str,
+    letter: str,
+    generation: int | None = None,
+) -> dict[str, Any] | None:
+    """The chat a letter names when no live chat holds it and the stale sweep closed it for
+    idleness, or None (AFC-1097, owner, Dec 24, 2026:  "Naming an idle chat that was marked
+    closed should wake that chat").
+
+    Only an explicit letter reaches a dormant chat:  the caller asks this after
+    `resolve_active_label` found no live holder, and topic, issue, reply and recency routing
+    never ask it.  The answer is the chat `reopen` would hand the letter back to:
+
+    - Without a generation, the pair's newest generation only.  When that one is not a swept
+      chat (it ended, it was deleted, or it is not this record's last letter), the answer is
+      None:  an older generation is never dug up, because the pair was issued again since.
+    - With a generation, that exact (pair, generation).
+    - The record's own last alias is this one, the alias is retired and the record closed, and
+      the record's newest `close` event has the sweep's source.  A chat a person or its host
+      ended (`session ended`, a host report) is not dormant, and neither is an orphan retire.
+    - A main chat's doubled pair always comes back (AFC-1018);  a subthread's only while its
+      pair has no newer generation and no live holder, as `reopen` rules.  A single letter from
+      before the pair rule never does, since `reopen` gives it a new letter.
+
+    Read-only;  raises RegistryUnavailable and ValueError like `resolve_active_label`."""
+    if not isinstance(platform, str) or not platform.strip():
+        raise ValueError("platform is required")
+    if not isinstance(letter, str) or not letter.strip():
+        raise ValueError("letter is required")
+    want = letter.strip().upper()
+    if want not in ALL_LETTERS:
+        raise ValueError("letter must be A-Z, or two letters for a subthread")
+    _check_generation(generation)
+    if len(want) != 2:
+        return None
+    if not db_path or not os.path.isfile(str(db_path)):
+        raise RegistryUnavailable("the registry is not there")
+    namespace = normalize_platform(platform)
+    columns = (
+        "a.letter AS label, a.generation AS generation, a.record_id AS record_id,"
+        " a.retired_at AS retired_at, s.seat AS seat, s.native_session_id AS native_session_id,"
+        " s.title AS title, s.verified_host AS verified_host, s.profile_scope AS profile_scope,"
+        " s.state AS state, s.closed_at AS closed_at, s.last_seen_at AS last_seen_at"
+    )
+    try:
+        registry = SessionRegistry(str(db_path), read_only=True)
+    except Exception as exc:
+        raise RegistryUnavailable(type(exc).__name__) from exc
+    try:
+        conn = registry._conn
+        query = (
+            f"SELECT {columns} FROM alias_assignments a JOIN sessions s ON s.record_id = a.record_id"
+            " WHERE a.platform = ? AND a.letter = ?"
+        )
+        params: tuple[Any, ...] = (namespace, want)
+        if generation is not None:
+            query += " AND a.generation = ?"
+            params += (int(generation),)
+        query += " ORDER BY a.generation DESC, a.assigned_at DESC, a.rowid DESC LIMIT 1"
+        row = conn.execute(query, params).fetchone()
+        if row is None or not row["retired_at"] or not row["closed_at"]:
+            return None
+        last = conn.execute(
+            "SELECT letter, generation FROM alias_assignments WHERE record_id = ?"
+            " ORDER BY assigned_at DESC, rowid DESC LIMIT 1",
+            (row["record_id"],),
+        ).fetchone()
+        if last is None or (last["letter"], last["generation"]) != (want, row["generation"]):
+            return None  # the record moved to another letter since:  this one is not its own
+        if want not in PRIMARY_ORDER:
+            newest = conn.execute(
+                "SELECT MAX(generation) AS g FROM alias_assignments WHERE platform = ? AND letter = ?",
+                (namespace, want),
+            ).fetchone()["g"]
+            held = conn.execute(
+                "SELECT 1 FROM alias_assignments WHERE platform = ? AND letter = ?"
+                " AND retired_at IS NULL",
+                (namespace, want),
+            ).fetchone()
+            if newest != row["generation"] or held:
+                return None  # a subthread's pair went on without it, as `reopen` rules
+        ended = conn.execute(
+            "SELECT source FROM events WHERE session_record_id = ? AND event = 'close'"
+            " ORDER BY recorded_at DESC, event_id DESC LIMIT 1",
+            (row["record_id"],),
+        ).fetchone()
+        if ended is None or ended["source"] != STALE_SWEEP_SOURCE:
+            return None
+        held_issues = _stored_issues(conn, row["record_id"])
+    except Exception as exc:
+        raise RegistryUnavailable(type(exc).__name__) from exc
+    finally:
+        try:
+            registry.close_db()
+        except Exception:
+            pass  # a failed close never hides the answer or the error above
+    found = dict(row)
+    found["bound_prs"] = []  # a closed chat holds no PR claim (reopen clears them)
+    found["bound_issues"] = []
+    found["ref"] = cross_seat_ref(
+        str(found.get("seat") or ""), want, int(found.get("generation") or 0)
+    )
+    found["title_display"] = display_title(want, str(found.get("title") or ""))
+    found["found"] = True
+    found["dormant"] = True
     if held_issues:
         found["issues"] = held_issues
     return found
@@ -4171,9 +4345,67 @@ PR_BIND_REPOS = frozenset(
     }
 )
 MAX_BOUND_PRS = 32
+MAX_PR_NUMBER = 10**12
+
+#: How a PR binding was made, weakest first (AFC-1078).  On another chat, one made from a title is
+#: replaced by any kind as strong or stronger, and a claim by none.
+PR_BINDING_KINDS = ("title-match", "title-letter", "claim")
+CLAIM = "claim"
+
+
+class PrBindingRefused(ValueError):
+    """A PR binding the registry refuses, with a fixed `code` a caller can act on."""
+
+    code = "registry-bind-refused"
+
+
+class PrBindingLimit(PrBindingRefused):
+    code = "binding-limit"
+
+
+class PrBindingConflict(PrBindingRefused):
+    code = "binding-conflict"
+
+
+class PrBindingNotLive(PrBindingRefused):
+    code = "binding-not-live"
+
+
+def _binding_source(conn, record_id: str, repo: str, number: int) -> str:
+    row = conn.execute(
+        "SELECT bound_by FROM session_pr_binding_sources WHERE record_id=? AND repo=? AND number=?",
+        (record_id, repo, number),
+    ).fetchone()
+    return row["bound_by"] if row is not None and row["bound_by"] in PR_BINDING_KINDS else CLAIM
+
+
+def _set_binding_source(conn, record_id: str, repo: str, number: int, bound_by: str) -> None:
+    conn.execute(
+        "DELETE FROM session_pr_binding_sources WHERE record_id=? AND repo=? AND number=?",
+        (record_id, repo, number),
+    )
+    if bound_by != CLAIM:
+        conn.execute(
+            "INSERT INTO session_pr_binding_sources(record_id,repo,number,bound_by) VALUES(?,?,?,?)",
+            (record_id, repo, number, bound_by),
+        )
+
+
+def _clear_pr_bindings(conn, record_id: str) -> None:
+    conn.execute("DELETE FROM session_pr_bindings WHERE record_id = ?", (record_id,))
+    conn.execute("DELETE FROM session_pr_binding_sources WHERE record_id = ?", (record_id,))
+
+
+def _drop_pr_binding(conn, record_id: str, repo: str, number: int) -> None:
+    conn.execute(
+        "DELETE FROM session_pr_bindings WHERE record_id=? AND repo=? AND number=?",
+        (record_id, repo, number),
+    )
+    _set_binding_source(conn, record_id, repo, number, CLAIM)
 
 
 def _bound_prs(conn, record_id: str) -> list[dict[str, Any]]:
+    """A chat's PR bindings.  One made from a title says so in `bound_by`."""
     try:
         rows = conn.execute(
             "SELECT repo, number, generation, bound_at FROM session_pr_bindings WHERE record_id = ? ORDER BY bound_at, repo, number",
@@ -4181,15 +4413,123 @@ def _bound_prs(conn, record_id: str) -> list[dict[str, Any]]:
         ).fetchall()
     except sqlite3.OperationalError:
         return []  # Old read-only registry: absence never invents binding.
-    return [
-        {
+    try:
+        sources = {
+            (r["repo"], r["number"]): r["bound_by"]
+            for r in conn.execute(
+                "SELECT repo, number, bound_by FROM session_pr_binding_sources WHERE record_id = ?",
+                (record_id,),
+            )
+        }
+    except sqlite3.OperationalError:
+        sources = {}  # a registry from before AFC-1078:  every binding was a claim
+    out = []
+    for r in rows:
+        item = {
             "repo": r["repo"],
             "number": r["number"],
             "generation": r["generation"],
             "ts": r["bound_at"],
         }
-        for r in rows
-    ]
+        if (r["repo"], r["number"]) in sources:
+            item["bound_by"] = sources[(r["repo"], r["number"])]
+        out.append(item)
+    return out
+
+
+def live_chats(db_path: str, platform: str) -> list[dict[str, Any]]:
+    """Every open, lettered chat of one platform (AFC-1078):  no limit, so a caller that needs
+    exactly one match sees them all.  One query, without the chats' bindings or issues.
+    Read-only, in-process only:  not an operation, no route."""
+    if not os.path.isfile(str(db_path)):
+        raise RegistryUnavailable("the registry is not there")
+    try:
+        registry = SessionRegistry(str(db_path), read_only=True)
+    except sqlite3.Error as exc:
+        raise RegistryUnavailable(type(exc).__name__) from exc
+    try:
+        rows = registry._conn.execute(
+            "SELECT a.letter AS letter, a.generation AS generation, a.record_id AS record_id,"
+            " s.platform AS platform, s.seat AS seat, s.native_session_id AS native_session_id,"
+            " s.title AS title, s.verified_host AS verified_host, s.profile_scope AS profile_scope,"
+            " s.state AS state, s.last_seen_at AS last_seen_at"
+            " FROM alias_assignments a JOIN sessions s ON s.record_id = a.record_id"
+            " WHERE a.platform = ? AND a.retired_at IS NULL AND s.closed_at IS NULL"
+            " ORDER BY a.assigned_at DESC",
+            (normalize_platform(platform),),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    except sqlite3.Error as exc:
+        raise RegistryUnavailable(type(exc).__name__) from exc
+    finally:
+        registry.close_db()
+
+
+def _check_pr_key(repo: Any, number: Any) -> tuple[str, int]:
+    """One PR's (repo, number) as the bindings are matched, or a ValueError naming the field."""
+    if not isinstance(repo, str) or not repo.strip():
+        raise ValueError("repo must be a non-empty string")
+    if type(number) is not int or not 1 <= number <= MAX_PR_NUMBER:
+        raise ValueError("number must be an integer from 1 to %d" % MAX_PR_NUMBER)
+    return repo.casefold(), number
+
+
+def release_prs(db_path: str, prs: Iterable[tuple[str, int]]) -> int:
+    """Drop the bindings of these finished PRs, so they stop using their chats' slots
+    (AFC-1078).  The caller has read each PR as closed.  Returns how many bindings went;  nothing
+    is written when none of them is bound.  A malformed key raises ValueError before anything is
+    read, and a registry that cannot be read or written raises RegistryUnavailable:  0 always
+    means there was nothing to free.  In-process only, like `live_chats`."""
+    done = {_check_pr_key(repo, number) for repo, number in prs}
+    if not done:
+        return 0
+
+    def bound(conn):
+        return [
+            row
+            for row in conn.execute("SELECT record_id, repo, number FROM session_pr_bindings")
+            if (row["repo"].casefold(), row["number"]) in done
+        ]
+
+    try:
+        registry = SessionRegistry(str(db_path), read_only=True)
+        try:
+            if not bound(registry._conn):
+                return 0
+        finally:
+            registry.close_db()
+        registry = SessionRegistry(str(db_path))
+        try:
+            with registry._write_txn() as conn:
+                rows = bound(conn)
+                at = _utcnow()
+                for row in rows:
+                    rid = row["record_id"]
+                    _drop_pr_binding(conn, rid, row["repo"], row["number"])
+                    letter, _generation = registry._active_alias(conn, rid)
+                    registry._insert_event(
+                        conn,
+                        rid,
+                        letter,
+                        "release-pr",
+                        "registry",
+                        "released",
+                        "registry",
+                        row["repo"] + "#" + str(row["number"]),
+                        at,
+                    )
+                for rid in {row["record_id"] for row in rows}:
+                    if registry._active_alias(conn, rid)[0]:
+                        registry._enqueue_session_upsert(conn, rid, at)
+                return len(rows)
+        finally:
+            registry.close_db()
+    except sqlite3.Error as exc:
+        if str(exc) == "no such table: session_pr_bindings":
+            return 0  # a registry from before PR bindings holds none
+        raise RegistryUnavailable(
+            "the registry %s could not free PR slots: %s" % (db_path, exc)
+        ) from exc
 
 
 def bind_pr(
@@ -4202,16 +4542,23 @@ def bind_pr(
     repo: str,
     number: int,
     generation: int,
+    bound_by: str = CLAIM,
 ) -> dict[str, Any]:
     """Seat-authenticated self-registration, not cryptographic creator proof.
 
     Generation is checked inside the same write transaction as the binding.
-    Another live row already holding this PR makes a conflict, never a transfer.
+    Another live row already holding this PR makes a conflict, never a transfer, with one
+    exception (AFC-1078):  a binding made from the PR's title gives way to one as strong or
+    stronger (PR_BINDING_KINDS), so a claim always replaces a title match, and a title that now
+    names another chat moves its own binding.
     A letter re-issue invalidates an old binding without rewriting history.
     """
+    if bound_by not in PR_BINDING_KINDS:
+        raise ValueError("unknown PR binding kind")
+    rank = PR_BINDING_KINDS.index(bound_by)
     if repo not in PR_BIND_REPOS:
         raise ValueError("repository is not qualified for PR binding")
-    if type(number) is not int or not 1 <= number <= 10**12:
+    if type(number) is not int or not 1 <= number <= MAX_PR_NUMBER:
         raise ValueError("PR number out of range")
     if type(generation) is not int or not 1 <= generation <= 2147483647:
         raise ValueError("generation required")
@@ -4228,20 +4575,52 @@ def bind_pr(
             rid = row["record_id"]
             letter, actual = registry._active_alias(conn, rid)
             if row["closed_at"] or not letter or actual != generation:
-                raise ValueError("session is not live at required generation")
+                raise PrBindingNotLive("session is not live at required generation")
             conflicts = conn.execute(
                 "SELECT b.record_id FROM session_pr_bindings b JOIN sessions s ON s.record_id=b.record_id "
                 "JOIN alias_assignments a ON a.record_id=b.record_id AND a.retired_at IS NULL "
                 "WHERE b.repo=? AND b.number=? AND s.closed_at IS NULL AND b.generation=a.generation AND b.record_id<>?",
                 (repo, number, rid),
             ).fetchall()
-            if conflicts:
-                raise ValueError("PR is bound to another live session; explicit transfer required")
+            for other in conflicts:
+                held_by = _binding_source(conn, other["record_id"], repo, number)
+                if held_by == CLAIM or rank < PR_BINDING_KINDS.index(held_by):
+                    raise PrBindingConflict(
+                        "PR is bound to another live session; explicit transfer required"
+                    )
+            replaced = [other["record_id"] for other in conflicts]
             existing = conn.execute(
                 "SELECT generation FROM session_pr_bindings WHERE record_id=? AND repo=? AND number=?",
                 (rid, repo, number),
             ).fetchone()
             renewed = bool(existing and existing["generation"] != generation)
+            if not existing:
+                count = conn.execute(
+                    "SELECT count(*) FROM session_pr_bindings WHERE record_id=?", (rid,)
+                ).fetchone()[0]
+                if count >= MAX_BOUND_PRS:
+                    raise PrBindingLimit("session PR binding limit reached")
+            for other_id in replaced:
+                at = _utcnow()
+                _drop_pr_binding(conn, other_id, repo, number)
+                registry._insert_event(
+                    conn,
+                    other_id,
+                    registry._active_alias(conn, other_id)[0],
+                    "release-pr",
+                    "registry",
+                    "replaced",
+                    "registry",
+                    repo + "#" + str(number),
+                    at,
+                )
+                registry._enqueue_session_upsert(conn, other_id, at)
+            if (
+                not existing
+                or renewed
+                or rank > PR_BINDING_KINDS.index(_binding_source(conn, rid, repo, number))
+            ):
+                _set_binding_source(conn, rid, repo, number, bound_by)
             if renewed:
                 at = _utcnow()
                 conn.execute(
@@ -4261,11 +4640,6 @@ def bind_pr(
                 )
                 registry._enqueue_session_upsert(conn, rid, at)
             if not existing:
-                count = conn.execute(
-                    "SELECT count(*) FROM session_pr_bindings WHERE record_id=?", (rid,)
-                ).fetchone()[0]
-                if count >= MAX_BOUND_PRS:
-                    raise ValueError("session PR binding limit reached")
                 at = _utcnow()
                 conn.execute(
                     "INSERT INTO session_pr_bindings(record_id,repo,number,generation,bound_at) VALUES(?,?,?,?,?)",

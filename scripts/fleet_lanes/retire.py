@@ -504,11 +504,9 @@ def decide(f: Facts, *, prune: bool) -> tuple[str, str]:
             f"{f.dirty} uncommitted or untracked file{'s' if f.dirty != 1 else ''}",
         )
     if f.ignored_local:
-        shown = ", ".join(f.ignored_local[:3])
-        more = len(f.ignored_local) - 3
-        return "keep", "ignored local state: " + shown + (
-            f" (+{more} more)" if more > 0 else ""
-        )
+        # Every blocking path is named (OPS-1135):  a refusal that shows only the first few
+        # leaves the seat guessing which ignored files are safe to delete by hand.
+        return "keep", "ignored local state: " + ", ".join(f.ignored_local)
     if not f.pr.found:
         return "keep", "PR lookup failed (relay)"
     if f.kind == "review":

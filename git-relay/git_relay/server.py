@@ -40,7 +40,7 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import git_read, service_read
+from . import git_read, handbook_scope, service_read
 from .app_tokens import AppTokenError, missing_app_credential
 from .audit import AuditLog, BootstrapDenialAuditor, UnauthorizedAuditor
 from .github_client import (
@@ -68,6 +68,27 @@ from .secret_scan import MAX_SCAN_NODES, find_secret, reject_secrets, scan_args
 _REFUSAL_GITHUB_CODES = frozenset(
     {"graphql_forbidden", "graphql_not_found", "graphql_unprocessable"}
 )
+
+# The one name a refused check or status may carry back:  an own-App slug
+# (policy requires the swu- prefix) plus /report, no longer than the 100
+# characters the check and status verbs accept for a name, so no name we tell a
+# seat to use is one the verb then refuses.  A name too long for a front refusal
+# field still travels in the message text.
+_REPORT_NAME = re.compile(r"swu-[a-z0-9-]{1,89}/report")
+
+
+def _with_report_name(payload, exc, seat):
+    """Add the one name a refused check or status would have been accepted under.
+
+    Only the check-name and status-context refusal gets it, and only the
+    authenticated seat's own App slug plus /report, never any caller input.
+    Everything else keeps its flat answer."""
+    if getattr(exc, "report_name_refusal", False):
+        name = f"{seat}/report"
+        if isinstance(seat, str) and _REPORT_NAME.fullmatch(name):
+            payload["expected_report_name"] = name
+    return payload
+
 
 MAX_REQUEST_BYTES = 64 * 1024
 # Only the binary release-asset upload may exceed MAX_REQUEST_BYTES (base64 of 180 KiB).
@@ -601,6 +622,10 @@ class Relay:
                     if not isinstance(args.get("repo"), str) or not args["repo"]:
                         raise ValueError("repo is required")
                     canonical = dict(args)
+                    # The installed publisher's close call predates the explicit
+                    # base field. Its only permitted base is a Relay-owned constant.
+                    if seat == handbook_scope.SEAT and action == handbook_scope.CLOSE:
+                        canonical.setdefault("expected_base_ref", handbook_scope.BASE)
                     # Shape-check before any policy quota, outcome row or upstream call.
                     from .workflow_verbs import WorkflowVerbs
 
@@ -625,15 +650,13 @@ class Relay:
                         # The prefix itself may not push the field past the
                         # bound _validate_args enforced on the original.
                         raise ValueError("title exceeds the 32 KiB bound")
+                if seat == handbook_scope.SEAT and not handbook_scope.args_allowed(
+                    action, canonical
+                ):
+                    raise PolicyDenied(handbook_scope.DENIAL)
                 denial = self.policy.authorize(seat, action, canonical["repo"])
                 if denial:
                     raise PolicyDenied(denial)
-                if (
-                    action == "create_repo"
-                    and canonical.get("visibility") == "public"
-                    and not self.policy.public_repo_allowed(seat)
-                ):
-                    raise PolicyDenied("action 'create_repo_public' not allowed for this seat")
             except PolicyDenied as exc:
                 outcome = "denied"
                 detail = {"reason": str(exc)}
@@ -641,7 +664,7 @@ class Relay:
             except ValueError as exc:
                 outcome = "bad_request"
                 detail = {"reason": str(exc)}
-                return 400, {"error": str(exc)}
+                return 400, _with_report_name({"error": str(exc)}, exc, seat)
             if action != "mint_token" and not self._is_workflow_read(action):
                 # Idempotency gate for non-idempotent writes:  mint_token is exempt
                 # because it returns a credential (a replay could only be served
@@ -730,6 +753,33 @@ class Relay:
                         "retryable": False,
                     }
             try:
+                if seat == handbook_scope.SEAT and self.policy.is_write(action):
+                    if self.app_minter is None:
+                        raise ServerUnavailable("handbook publisher App minting unavailable")
+                    try:
+                        proof_bearer, _ = self.app_minter.token_for(
+                            handbook_scope.SEAT,
+                            handbook_scope.TARGET,
+                            {"contents": "read", "pull_requests": "read", "metadata": "read"},
+                        )
+                        if not proof_bearer:
+                            raise ServerUnavailable("handbook publisher proof_bearer unavailable")
+                        handbook_scope.Proof(
+                            lambda path: self.client._call("GET", path, bearer=proof_bearer)
+                        ).check(action, canonical)
+                    except handbook_scope.OutOfScope:
+                        raise PolicyDenied(handbook_scope.DENIAL) from None
+                    except RelayGitHubError as exc:
+                        # Missing targets and definite auth/rate/redirect refusals
+                        # keep their typed responses and release the reservation.
+                        if exc.status in (401, 403, 404, 429) or exc.code in {
+                            "invalid_grant",
+                            "repository_moved",
+                        }:
+                            raise
+                        # No mutation has happened yet, even after a transport
+                        # failure or 5xx. Do not hold the write key as unknown.
+                        raise PreReadUnavailable() from None
                 if action == "open_pr" and self.pr_owners is not None:
                     # The creation fence is durable BEFORE the upstream
                     # create, so even total disk failure after a known
@@ -793,7 +843,7 @@ class Relay:
                 code = getattr(exc, "code", None)
                 if code in _REFUSAL_GITHUB_CODES:
                     payload["github_code"] = detail["github_code"] = code
-                return 400, payload
+                return 400, _with_report_name(payload, exc, seat)
             except RelayGitHubError as exc:
                 # Audit only allow-listed scalar fields:  an upstream error message
                 # can carry response-body content, so it is never logged.
@@ -1096,8 +1146,35 @@ class Relay:
             return body, token
         if type(data.get("private")) is not bool or not data["private"]:
             return body, token
-        body, _tag_added = self.policy.apply_title_tag(seat, body)
+        body = self._tag_private_comment_body(seat, body)
         return body, getattr(self.client, "issues_fallback_token", None)
+
+    def _tag_private_comment_body(self, seat: str, body: str) -> str:
+        """Tag a private-repo comment body, keeping a leading Kody command first.
+
+        Kody reacts only to a comment whose first line is the command itself,
+        and the auto-merge gate's request pattern tests each line from its
+        start, so a seat tag prepended to "@kody ..." hides the request
+        (OPS-1193).  When the first line is the Kody command - bare, or
+        already carrying a bracketed tag - keep that line first and put the
+        seat's tag at the start of the next line instead.
+        """
+        first, sep, rest = body.partition("\n")
+        stripped = first.strip()
+        kody_line = None
+        if stripped == "@kody" or stripped.startswith("@kody "):
+            kody_line = stripped
+        else:
+            match = re.match(r"^\[[^\]]+\]\s+(@kody(?:\s.*)?)$", stripped)
+            if match is not None:
+                kody_line = match.group(1)
+        if kody_line is None:
+            tagged, _added = self.policy.apply_title_tag(seat, body)
+            return tagged
+        tag = self.policy.title_tag(seat)
+        if sep and rest:
+            return f"{kody_line}\n[{tag}] {rest}"
+        return f"{kody_line}\n[{tag}]"
 
     def _dispatch(
         self,
