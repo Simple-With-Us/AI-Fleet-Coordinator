@@ -893,6 +893,22 @@ def deliver_remote(
     return _remote(env, config, target, wake, request, platform=platform, runner=runner)[0]
 
 
+def park_remote(
+    env: Mapping[str, str],
+    config: Mapping[str, Any],
+    target: WR.Target,
+    wake: WR.Wake,
+    *,
+    platform: str,
+    runner: Runner = subprocess.run,
+) -> WR.Delivery:
+    """`deliver_remote` for a wake that is only to be parked behind another (AFC-1136).  A Mac
+    from before it refuses the request as `bad-request`, with nothing run."""
+    request = _envelope(platform, target, wake)
+    request["target"][WR.PARK_ONLY] = True
+    return _remote(env, config, target, wake, request, platform=platform, runner=runner)[0]
+
+
 def deliver_remote_turn(
     env: Mapping[str, str],
     config: Mapping[str, Any],

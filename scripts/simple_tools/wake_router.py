@@ -194,7 +194,9 @@ wakes queued behind it on that chat never waited the ceiling, so none of them en
 (AFC-1121):  an unaddressed one that another chat can take moves there as BUSY_CEILING_HEAD, and
 every other one stays queued, gets its own try and waits under its own ceiling and age.  A wake
 its chat's side holds (PARKED_CODES and the platform's own PARKED) never moves and ends
-`unknown`.  The busy wait doubles
+`unknown`.  A platform with `park` (Muse Code) also has the wakes queued behind a parked one
+parked, in arrival order and never run, so the chat's next tool call takes them all (AFC-1136,
+`_park_behind`).  The busy wait doubles
 from `busy_retry_seconds` with each answer of the same code, up to BUSY_BACKOFF_MAX_SECONDS, and
 starts over when the answer changes.  So an addressed wake lives at most `busy_ceiling_seconds`
 plus `max_age_seconds`, and an unaddressed one that ceiling once per chat it is picked for (each
@@ -501,6 +503,26 @@ OCCUPIED_CODES = frozenset({"session-busy", "session-locked", "chat-live", "chat
 # module's PARKED.  A wake that got one is never moved to another chat, and if it ends, it ends
 # `unknown` with `delivered` null (`Router._finish`).
 PARKED_CODES = frozenset({"chat-live-parked"})
+# A request to park a wake and never run it (`Platform.park`, AFC-1136) carries this key in its
+# target, and answers PARK_NOT_HELD when no chat holds the session.
+PARK_ONLY = "park_only"
+PARK_NOT_HELD = "park-not-held"
+# Answers that prove a park left nothing with the chat.  Any other may have, so the wake keeps its
+# `parked` mark and is never moved.  An `unreachable` outcome proves it too.
+PARK_LEFT_NOTHING = frozenset(
+    {
+        PARK_NOT_HELD,
+        "bad-request",
+        "remote-needs-update",
+        "holder-unknown",
+        "session-locked",
+        "unknown-host",
+        "no-ssh-destination",
+        "bad-session-id",
+        "no-such-session",
+        "subagent-session",
+    }
+)
 # The router's own dependencies being down (OUTAGE_CODES) are defined with their codes below.
 IN_FLIGHT_MARK_FAILED = "in-flight-mark-failed"
 # A wake that waited `busy_ceiling_seconds` on one chat's busy answers:  an addressed one ends dead
@@ -1761,6 +1783,9 @@ class Platform:
     # The registry hosts of cloud chats this platform's `deliver` has a way to (`has_route`).
     # Empty, the default, is a platform with no cloud route:  its last mile refuses them.
     cloud_hosts: frozenset[str] = frozenset()
+    # park(target, wake, host):  hand a held chat a wake behind the one it already holds, and
+    # never run it (AFC-1136).  None, the default, parks only the head, as `deliver` does.
+    park: Callable[[Target, Wake, str], Delivery] | None = None
 
 
 def route_answer(delivery: Delivery) -> str | None:
@@ -5065,25 +5090,32 @@ class Router:
         session = pick.target.session_id
         with self._cond:
             head = self._sign_in_head(entry, session)
-            if head is None and (
+            waits = head is None and (
                 self._stopping
                 or self._full()
                 or session in self._active
                 or self._behind(entry, session)
-            ):
+            )
+            if waits:
                 # Shutting down, at the cap, or another wake has this chat first:  go back with the
                 # pick recorded, using no attempt.  Its place in the order is kept by `_claim`.
                 entry["running"] = False
                 self._cond.notify_all()
-                return
-            if head is not None:
+            elif head is not None:
                 # An earlier wake for this chat waits for its host's sign-in (AFC-1115):  this one
                 # waits behind it the same way, named, with its age paused, so it cannot expire
                 # there.  Under the same lock as the look-up (the lock is re-entrant), so the head
                 # cannot change between them.
                 self._hold_behind_sign_in(entry, pick, head)
                 return
-            self._active.add(session)
+            else:
+                self._active.add(session)
+        if waits:
+            try:
+                self._park_queued(session)  # the wake ahead may be parked:  join it now
+            except Exception as exc:  # noqa: BLE001 - never a failed try of this released wake
+                self._log("park-behind-error-" + type(exc).__name__, wake.wake_id)
+            return
         # The chat stays held until the outcome is settled, so a later wake cannot start between
         # this delivery ending and its result being recorded.
         try:
@@ -5116,7 +5148,7 @@ class Router:
                 # Tried again (AFC-1115):  no longer waiting for the sign-in, whatever this answers.
                 entry.pop("held_reason", None)
                 entry.pop("sign_in_host", None)
-            if self._turn_cap() >= 2 and not entry.get("busy_seen"):
+            if self._turn_cap() >= 2 and not (entry.get("busy_seen") or entry.get("parked")):
                 # A platform that takes turns:  the riders this idle turn may carry, marked on
                 # disk before the head's commit (module docstring, Turns).  None, or a head
                 # whose chat has answered it busy, and the wake goes alone, exactly as below.
@@ -5145,6 +5177,10 @@ class Router:
             self._route_answered(result)
             self._settle(entry, pick, result)
         finally:
+            try:
+                self._park_behind(entry)
+            except Exception as exc:  # noqa: BLE001 - the queued wakes wait as before
+                self._log("park-behind-error-" + type(exc).__name__, wake.wake_id)
             with self._cond:
                 self._active.discard(session)
                 self._cond.notify_all()
@@ -5809,6 +5845,142 @@ class Router:
             return False
         return True
 
+    # ---- parking behind a parked wake (AFC-1136) --------------------------------------------
+
+    def _parked_waiting(self, entry: Mapping[str, Any]) -> bool:
+        """Whether this queued wake is waiting on a chat that holds it parked."""
+        return (
+            entry.get("receipt") is None
+            and not entry.get("running")
+            and entry.get("parked") is True
+            and entry.get("waiting_code") in self.parked
+        )
+
+    def _park_queued(self, session: str) -> None:
+        """Called for a wake that went back behind another for `session`:  when the first of them is
+        parked with the chat, park the ones behind it now, not at its next try."""
+        if self.platform.park is None:
+            return
+        with self._cond:
+            if self._stopping or self._full() or session in self._active:
+                return
+            queued = sorted(self._entries.values(), key=_order)
+            head = next(
+                (e for e in queued if e.get("receipt") is None and _session_of(e) == session), None
+            )
+            if head is None or not self._parked_waiting(head):
+                return
+            if self._next_to_park(head) is None:
+                return
+            self._active.add(session)
+        try:
+            self._give_up_slot()
+            self._park_behind(head)
+        finally:
+            with self._cond:
+                self._active.discard(session)
+                self._cond.notify_all()
+
+    def _park_behind(self, head: Mapping[str, Any]) -> None:
+        """Park the wakes queued behind a parked `head`, one at a time in arrival order, so its
+        chat's next tool call takes them all.  The caller holds the chat in `_active`, so one
+        worker parks for a chat at a time.  Nothing here runs or ends a wake:  each stays queued
+        and is settled in its own turn, as the head is.  The first one that cannot be parked ends
+        the walk, so none overtakes it."""
+        if (
+            self.platform.park is None
+            or not self.config["delivery_enabled"]
+            or not getattr(self.config, "confirmed", True)
+        ):
+            return
+        while True:
+            with self._cond:
+                if self._stopping or self._entries.get(head["wake"]["wake_id"]) is not head:
+                    return
+                if not self._parked_waiting(head):
+                    return
+                follower = self._next_to_park(head)
+                if follower is None:
+                    return
+                follower["running"] = True
+            try:
+                parked = self._park_one(follower)
+            finally:
+                with self._cond:
+                    follower["running"] = False
+                    self._cond.notify_all()
+            if not parked:
+                return
+
+    def _next_to_park(self, head: Mapping[str, Any]) -> dict[str, Any] | None:
+        """The first wake behind `head` that its chat does not hold yet and may, or None.  Under
+        the lock.  Only a wake that names its chat (`_addressed`) is parked:  a parked wake is
+        never moved, and one that names no chat still moves off a stuck one (AFC-1121).  A held or
+        lapsed wake is not parked (AFC-1140):  nothing automatic releases it.  One chat holds at
+        most TURN_MAX_WAKES at once."""
+        key = turn_key(_pick_from(head["pick"]).target)
+        session, mine, now, holds = _session_of(head), _order(head), self.clock(), 1
+        for other in sorted(self._entries.values(), key=_order):
+            if other is head or other.get("receipt") is not None or _order(other) <= mine:
+                continue
+            if other["pick"] is None:
+                # It may want this chat, unless it is addressed to another letter (`_gather`).
+                theirs, ours = other["wake"].get("letter"), head["wake"].get("letter")
+                if theirs and ours and theirs != ours:
+                    continue
+                return None
+            if _session_of(other) != session:
+                continue
+            if other.get("park_confirmed"):
+                holds += 1
+                continue
+            if (
+                holds >= TURN_MAX_WAKES
+                or other.get("running")
+                or any(mark in other for mark in ("in_flight", "ride", "turn", "held_reason"))
+                or other.get("waiting_code") == HELD_FOR_REVIEW
+                or self._lapsed(other)
+                or (other.get("was_held") and not self._person_released(other))
+                or self._active_age(other, now) >= int(self.config["max_age_seconds"])
+            ):
+                return None
+            pick = _pick_from(other["pick"])
+            if turn_key(pick.target) != key or not self._addressed(Wake(**other["wake"]), pick):
+                return None
+            return other
+        return None
+
+    def _park_one(self, entry: dict[str, Any]) -> bool:
+        """Park one claimed follower and answer whether its chat now holds it.  The `parked` mark is
+        saved before the call, so a router killed inside it never moves the wake;  it comes off
+        again only on an answer that proves nothing was left with the chat."""
+        pick, wake = _pick_from(entry["pick"]), Wake(**entry["wake"])
+        stale, _, _ = self._stale(pick.target, wake, pick.picked)
+        if stale:
+            return False  # its own try says why
+        had = entry.get("parked") is True
+        entry["parked"] = True
+        if not self._save(entry):
+            entry["parked"] = had
+            return False
+        try:
+            result = self.platform.park(
+                pick.target, self._told(entry), str(entry.get("host") or "")
+            )
+        except Exception as exc:  # noqa: BLE001 - it may have been parked
+            result = Delivery("unknown", code="park-error-" + type(exc).__name__)
+        held = result.outcome == "busy" and result.code in self.parked
+        if held or result.outcome in ("sent", "completed"):  # `sent`:  the hook already took it
+            entry["park_confirmed"] = True
+            self._save(entry)
+            self._log("parked-behind", wake.wake_id)
+            return True
+        if not had and (result.outcome == "unreachable" or result.code in PARK_LEFT_NOTHING):
+            entry.pop("parked", None)
+            self._save(entry)
+        self._log("park-behind-not-taken-" + (result.code or result.outcome), wake.wake_id)
+        return False
+
     # ---- turns (module docstring, Turns) ----------------------------------------------------
 
     def _turn_cap(self) -> int:
@@ -5900,6 +6072,8 @@ class Router:
             return False
         if other.get("held_reason") == HELD_SIGN_IN and self._lapsed(other):
             return False  # AFC-1140:  no turn carries it either
+        if other.get("parked"):
+            return False  # the chat's hook may already have it
         pick = _pick_from(other["pick"])
         return (
             certain(pick)

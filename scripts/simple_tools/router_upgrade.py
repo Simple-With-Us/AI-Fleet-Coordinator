@@ -1004,6 +1004,7 @@ def qualify_candidate(env):
                 original.platform,
                 deliver=forbidden,
                 deliver_turn=forbidden if original.platform.deliver_turn else None,
+                park=forbidden if original.platform.park else None,
             )
             clone = router_module.Router(
                 platform,

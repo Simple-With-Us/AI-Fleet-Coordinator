@@ -1187,6 +1187,25 @@ class HookFlowTests(Tree):
         self.assertTrue(WP.is_consumed(WP.state_dir(self.home), "w-hook-2"))
         self.assertEqual(self.transport.ops(), ["register"])  # the tool path makes no registry call
 
+    def test_many_parked_wakes_arrive_whole_once_and_in_order(self) -> None:
+        # AFC-1136, through the real hook (peek, join, emit, consume):  three short markers and eight long
+        # ones, one of them multibyte, a sub-agent's call first and then the chat's own calls.
+        self.start()
+        state = WP.state_dir(self.home)
+        bodies = ["short %d" % n for n in range(3)]
+        bodies += ["x" * 1200 for _ in range(7)] + ["\u00e9\u2014\U0001f600" * 400]
+        texts = ["[start-%02d] %s [end-%02d]" % (n, body, n) for n, body in enumerate(bodies)]
+        for n, text in enumerate(texts):
+            WP.park(state, SID, "w-many-%02d" % (len(texts) - n), text)  # names run backwards
+        self.assertIsNone(self.tool(agent_id="subagent-1", agent_type="general-purpose"))
+        seen: list[str] = []
+        while (out := self.tool()) is not None:
+            self.assertLessEqual(len(out["additionalContext"]), PL.PARKED_CONTEXT_MAX)
+            seen.append(out["additionalContext"])
+        self.assertGreater(len(seen), 1, "more than one call's worth")
+        self.assertEqual("\n\n".join(seen), "\n\n".join(texts))
+        self.assertEqual(WP.peek(state, SID), [])
+
     def test_a_tool_call_with_no_parked_wake_prints_nothing(self) -> None:
         self.start()
         self.assertIsNone(self.tool())
