@@ -681,10 +681,15 @@ class ControlledUpgrade:
         """
         if self._kill_mode() not in KILLS_WOKEN_WORK:
             return
-        self.spare_drop_in = self.unit_dir / (self.router + ".d") / SPARE_WOKEN_WORK_DROP_IN
+        path = self.unit_dir / (self.router + ".d") / SPARE_WOKEN_WORK_DROP_IN
+        text = "[Service]\nKillMode=process\n"
+        # One an interrupted upgrade left says the same.  Anything else under this name is a person's.
+        if os.path.lexists(path) and (path.is_symlink() or not path.is_file() or path.read_text() != text):
+            raise UpgradeRefused("a unit drop-in this upgrade did not write is in the way:  " + str(path))
+        self.spare_drop_in = path
         try:
-            self.spare_drop_in.parent.mkdir(exist_ok=True)
-            durable_write(self.spare_drop_in, "[Service]\nKillMode=process\n", 0o644)
+            path.parent.mkdir(exist_ok=True)
+            durable_write(path, text, 0o644)
             if self.host.systemctl("daemon-reload")[0] or self._kill_mode() != "process":
                 raise UpgradeRefused(
                     "stopping the running router would kill what its woken chats left running, and systemd did "
@@ -699,7 +704,9 @@ class ControlledUpgrade:
         will be:  the installed units say the rest."""
         if self.spare_drop_in is None:
             return
-        self.spare_drop_in.unlink(missing_ok=True)
+        # A drop-in that cannot be removed stays:  it only spares, and this must not hide why an upgrade failed.
+        with contextlib.suppress(OSError):
+            self.spare_drop_in.unlink(missing_ok=True)
         self.spare_drop_in = None
         self.host.systemctl("daemon-reload")
 

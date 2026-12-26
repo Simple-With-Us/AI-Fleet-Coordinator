@@ -369,6 +369,16 @@ class ReadinessAndDurability(unittest.TestCase):
                     for name, value in upgrade.units.items(): self.assertEqual((upgrade.snapshot / name).read_bytes(), value)
 
 
+_UNLINK = Path.unlink
+
+
+def refuse_drop_in_removal(path, *args, **kwargs):
+    """`Path.unlink`, refused for the upgrade's own drop-in alone:  durable_write unlinks too."""
+    if path.name == "zz-upgrade-spare-woken-work.conf":
+        raise PermissionError("fixture")
+    return _UNLINK(path, *args, **kwargs)
+
+
 def stop_runs(host, unit, proc_root, before_stop=lambda: None):
     """A `stopped` that goes as far as its stop command."""
     before_stop()
@@ -1010,6 +1020,34 @@ class RestoreOld(unittest.TestCase):
                 self.assertGreater(reloads[-1], stops[-1])
                 self.assertFalse(self.spare_drop_in().exists())
                 self.assertEqual(self.loaded_kill_mode, mode)
+
+    def test_a_drop_in_a_person_put_under_that_name_is_never_touched(self):
+        self.installed_unit_kills_the_group()
+        upgrade = self.upgrade()
+        self.spare_drop_in().parent.mkdir()
+        self.spare_drop_in().write_text("[Service]\nNice=10\n")
+        self.events.clear()
+        with self.assertRaisesRegex(UpgradeRefused, "did not write is in the way"):
+            upgrade.quiesce()
+        self.assertFalse([event for event in self.events if event[0] == "stop"])
+        self.assertEqual(self.spare_drop_in().read_text(), "[Service]\nNice=10\n")
+
+    def test_one_an_interrupted_upgrade_left_is_used_and_removed(self):
+        self.installed_unit_kills_the_group()
+        upgrade = self.upgrade()
+        self.spare_drop_in().parent.mkdir()
+        self.spare_drop_in().write_text("[Service]\nKillMode=process\n")
+        upgrade.quiesce()
+        self.assertEqual(self.kill_mode_at_stop, "process")
+        self.assertFalse(self.spare_drop_in().exists())
+
+    def test_a_drop_in_that_cannot_be_removed_does_not_hide_the_refusal(self):
+        self.installed_unit_kills_the_group()
+        self.drop_in_is_taken = False
+        upgrade = self.upgrade()
+        with mock.patch.object(Path, "unlink", autospec=True, side_effect=refuse_drop_in_removal):
+            with self.assertRaisesRegex(UpgradeRefused, "would kill what its woken chats"):
+                upgrade.quiesce()
 
     def test_a_failure_between_the_stops_still_spares_the_group_at_recovery(self):
         self.installed_unit_kills_the_group()
