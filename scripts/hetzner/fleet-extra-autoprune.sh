@@ -163,29 +163,28 @@ prune_snapshots() {  # 3) superseded Qdrant snapshots: keep the newest proven on
     fi
   done
 }
-file_sha1() {  # path.  SHA1 of the whole file, remembered by size and mtime so a refused file is not reread every run.
-  local key cache sum
-  key=$(stat -c '%s %Y' -- "$1" 2>/dev/null) || return 1
-  cache="$STATE/sha1-${1##*/}"
-  sum=$(sed -n "s/^$key //p" "$cache" 2>/dev/null)
-  if [ -z "$sum" ]; then
-    sum=$(nice sha1sum < "$1") || return 1
-    sum=${sum%% *}
-    echo "$key $sum" 2>/dev/null > "$cache"
-  fi
-  [[ $sum =~ ^[0-9a-f]{40}$ ]] || return 1
-  printf '%s' "$sum"
-}
 # True only when the remote answers and matches.  Backblaze checks each uploaded part, and holds the whole-file
-# SHA1 rclone recorded from the source, so the same name and size with other contents does not pass.
+# SHA1 rclone recorded from the source, so the same name and size with other contents does not pass.  A yes is
+# always hashed from the file's bytes as they are now.  Only a refusal is remembered, so it is not reread every run.
 offsite_holds() {  # snapshot path, rclone folder
-  local name size sum
+  local name size seen memo key sum
   name=${1##*/}
   size=$(stat -c %s -- "$1" 2>/dev/null) || return 1
   timeout 60 "$RCLONE" cat "$2/$name.sha256" 2>/dev/null | cmp -s - "$1.sha256" || return 1
-  sum=$(file_sha1 "$1") || return 1
-  # Asked after the hashing, which takes minutes, so the answer is current.
-  [ "$(timeout 60 "$RCLONE" lsf --files-only --format sh --hash SHA-1 --separator ' ' --include "/$name" "$2/" 2>/dev/null)" = "$size $sum" ]
+  seen=$(offsite_listing "$name" "$2")
+  [[ $seen =~ ^$size\ [0-9a-f]{40}$ ]] || return 1
+  memo="$STATE/refused-$name"
+  key="$(stat -c '%y %z' -- "$1") $seen"
+  [ "$(cat "$memo" 2>/dev/null)" != "$key" ] || return 1
+  sum=$(nice sha1sum < "$1") || return 1
+  # Asked again after the hashing, which takes minutes, so the answer is current.
+  seen=$(offsite_listing "$name" "$2")
+  [ "$seen" != "$size ${sum%% *}" ] || return 0
+  if [ -n "$seen" ]; then echo "$key" 2>/dev/null > "$memo"; fi
+  return 1
+}
+offsite_listing() {  # file name, rclone folder.  Prints "<size> <sha1>", or nothing.
+  timeout 60 "$RCLONE" lsf --files-only --format sh --hash SHA-1 --separator ' ' --include "/$1" "$2/" 2>/dev/null
 }
 prune_offsite() {  # 4) the server copy of a snapshot the off-box store holds, only while the volume is still full
   local pair coll remote dir f newest stamp pct old
@@ -211,7 +210,7 @@ prune_offsite() {  # 4) the server copy of a snapshot the off-box store holds, o
       continue
     fi
     drop "$newest" || continue
-    rm -f -- "$STATE/sha1-${newest##*/}"
+    rm -f -- "$STATE/refused-${newest##*/}"
     log "pruned server copy of qdrant snapshot $newest bytes=$SZ restore_from=$remote/${newest##*/}"
     OFFSITE_NOTE="${OFFSITE_NOTE}  It removed the server copy of the ${coll} snapshot ($((SZ/1073741824)) GB). Backblaze has it, so a restore means downloading it first."
     # Older checksum files whose snapshots are gone.  The newest one still dates the last backup.
