@@ -1024,10 +1024,11 @@ def _read_by(response: Any, deadline: float, clock: Callable[[], float]) -> byte
 def safe_to_resend(result: RoutineResult, *, router: bool) -> bool:
     """True only when sending this wake again cannot run it twice.  Every attempt must have been a
     refused connection (nothing was sent), or, for the one wake router (`router`), an HTTP 503 or a
-    dropped connection (AFC-1113, AFC-1138).  The router answers 503 only for a wake it did not
-    store or cannot vouch for, and it takes a wake id once:  a repeat of one it stored before the
-    connection dropped is answered from that record (Router.accept).  A timeout, any other status,
-    or another receiver's 503 or dropped connection does not count."""
+    dropped connection (AFC-1113, AFC-1138).  Neither of those two proves that the router stored
+    nothing.  Sending again is safe because the router takes a wake id once:  a repeat of one it
+    did store is answered from that record, or with another 503 while the record cannot be read
+    (Router.accept).  A timeout, any other status, or another receiver's 503 or dropped connection
+    does not count."""
     safe = (
         ("ConnectionRefusedError", 503, *DROPPED_CONNECTION)
         if router

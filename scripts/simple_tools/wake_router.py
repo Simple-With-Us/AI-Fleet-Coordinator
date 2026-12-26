@@ -4672,8 +4672,9 @@ class Router:
                 atomic_write(self._pending(wake.wake_id), entry)
             except OSError as exc:
                 self._log("accept-write-failed-%s" % type(exc).__name__, wake.wake_id)
-                # The file may be in place (only the folder's fsync failed).  A 503 says the wake
-                # was not stored, so take it back out and the next send is taken.
+                # The file may be in place (only the folder's fsync failed):  take it back out, so
+                # the next send is taken.  If that fails too the record stays:  this id answers 503
+                # until a restart loads it, and it runs once.
                 try:
                     self._pending(wake.wake_id).unlink(missing_ok=True)
                 except OSError:

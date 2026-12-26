@@ -353,7 +353,7 @@ class Pending:
         # A catch-up wake (daemon._catch_up):  built from a held-back record, with no trigger_ts, because
         # the record's TTL bounds its age instead of the stale rule.
         self.catch_up = False
-        # A wake no send got an answer for, waiting to be sent again with the same wake id (AFC-1113):  when
+        # A wake no send was accepted for, waiting to be sent again with the same wake id (AFC-1113):  when
         # a send first failed, and how often it has been re-armed.  None until one did.
         self.unsent_since: float | None = None
         self.unsent_tries = 0

@@ -194,6 +194,25 @@ class RepeatedIdTests(Base):
         self.settle(router)
         self.assertEqual(len(self.delivered), 1)
 
+    def test_a_503_that_left_a_record_behind_never_takes_the_id_twice(self) -> None:
+        # The folder sync fails after the rename, and so does the removal:  a 503 with the wake stored.
+        router = self.router()
+        with (
+            mock.patch.object(WR, "_fsync_dir", side_effect=OSError),
+            mock.patch.object(Path, "unlink", side_effect=OSError),
+        ):
+            self.assertEqual(router.accept(self.wake())[0], 503)
+        self.assertTrue(self.pending().exists())
+        self.assertEqual(router.accept(self.wake())[0], 503)
+        self.settle(router)
+        self.assertEqual(self.delivered, [])
+        fresh = self.restarted()
+        self.assertEqual(fresh.accept(self.wake())[0], 202)
+        self.settle(fresh)
+        self.assertEqual(fresh.accept(self.wake())[0], 200)
+        self.settle(fresh)
+        self.assertEqual(len(self.delivered), 1)
+
 
 class Front:
     """A TCP front like the router's:  it stays up while the router behind it is not.  `lose_next`

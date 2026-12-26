@@ -3476,7 +3476,7 @@ class Daemon:
         if reason == "stale":
             if pending.unsent_since is not None:
                 # A re-armed wake whose next send came late (the listener was stopped or held up
-                # past the stale limit):  no send of it was answered, so this is not silent (AFC-1113).
+                # past the stale limit):  no send of it was accepted, so this is not silent (AFC-1113).
                 self._notify_unsent(runner, pending, "too old to send")
             return
         self.notifier.notify(
@@ -5947,12 +5947,12 @@ class Daemon:
                 once_per=0,
             )
         elif unsent:
-            # No send was answered in all the time it was kept (AFC-1113):  say so whoever sent it,
+            # No send was accepted in all the time it was kept (AFC-1113):  say so whoever sent it,
             # since no later step looks at a failed wake again.
             self._notify_unsent(runner, pending, reason)
 
     def _notify_unsent(self, runner: SeatRunner, pending: W.Pending, reason: str) -> None:
-        """The notice for a wake that no send got an answer for and that is now given up (AFC-1113), at
+        """The notice for a wake that no send was accepted for and that is now given up (AFC-1113), at
         most once per seat an hour."""
         self.notifier.notify(
             runner.seat,
