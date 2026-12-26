@@ -158,7 +158,10 @@ left "$N" "" "the volume is read from the host's settings"
 cat > "$work/bin/rclone" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
-  lsf) f="${!#}"; inc=""; while [ $# -gt 0 ]; do [ "$1" = --include ] && inc="${2#/}"; shift; done; [ -f "$f$inc" ] && stat -c %s "$f$inc" ;;
+  lsf) f="${!#}"; inc=""; while [ $# -gt 0 ]; do [ "$1" = --include ] && inc="${2#/}"; shift; done
+    [ -f "$f$inc" ] || exit 0
+    sum=""; [ -n "${FAKE_NO_HASH:-}" ] || { sum=$(sha1sum < "$f$inc"); sum=${sum%% *}; }
+    echo "$(stat -c %s "$f$inc") $sum" ;;
   cat) cat "$2" ;;
   *) exit 1 ;;
 esac
@@ -171,6 +174,8 @@ held; r4; left "$NEW.snapshot.sha256 " "" "at 80% a snapshot the off-box store h
 held; FAKE_PCT=79 r4; left "$N" "" "below 80% the server copy stays"
 held; rm "$work/remote/$NEW.snapshot"; r4; left "$N" "" "missing off-box keeps it"
 held; echo short > "$work/remote/$NEW.snapshot"; echo more >> "$work/remote/$NEW.snapshot"; r4; left "$N" "" "a different size off-box keeps it"
+held; echo DATA > "$work/remote/$NEW.snapshot"; r4; left "$N" "" "the same size with other contents off-box keeps it"
+held; FAKE_NO_HASH=1 r4; left "$N" "" "no recorded hash off-box keeps it"
 held; echo other > "$work/remote/$NEW.snapshot.sha256"; r4; left "$N" "" "a different checksum off-box keeps it"
 held; sed -i '/ done /d' "$work/m/logs/qdrant-${NEW##*-}.log"; r4; left "$N" "" "a backup run still going keeps it"
 held; snap $NEXT; r4; left "$N$NEXT.snapshot " "" "a newer unproven snapshot keeps both"

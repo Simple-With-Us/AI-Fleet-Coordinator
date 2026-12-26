@@ -13,8 +13,9 @@
 # the past.  A file named any other way stays, and never counts as the newest.
 #   4) the server copy of a Qdrant snapshot that Backblaze holds, for the collections in AUTOPRUNE_OFFSITE only
 #      (Jay 2026-12-26: Socratic Trade, about 30 GB).  It goes only while the volume is at 80% or more, when
-#      it is the newest one and PROVEN (rule 3), the backup run has finished, and Backblaze lists it at the same
-#      size and holds the same checksum file.  The .sha256 stays.  A restore means downloading it first.
+#      it is the newest one and PROVEN (rule 3), the backup run has finished, Backblaze lists it at the same
+#      size with the same whole-file SHA1 as the file on this server, and holds the same checksum file.
+#      The .sha256 stays.  A restore means downloading it first.
 # Anything else (lanes, scratch, working trees) is never deleted by this script.
 # Alerts post as the Operator bot (credential /root/.zuliprc-operator), stream alerts,
 # topic fleet-extra-autoprune.  Every action is logged to /var/log/fleet-extra-autoprune.log.
@@ -162,12 +163,29 @@ prune_snapshots() {  # 3) superseded Qdrant snapshots: keep the newest proven on
     fi
   done
 }
-offsite_holds() {  # snapshot path, rclone folder.  True only when the remote answers and matches.
-  local name size
+file_sha1() {  # path.  SHA1 of the whole file, remembered by size and mtime so a refused file is not reread every run.
+  local key cache sum
+  key=$(stat -c '%s %Y' -- "$1" 2>/dev/null) || return 1
+  cache="$STATE/sha1-${1##*/}"
+  sum=$(sed -n "s/^$key //p" "$cache" 2>/dev/null)
+  if [ -z "$sum" ]; then
+    sum=$(nice sha1sum < "$1") || return 1
+    sum=${sum%% *}
+    echo "$key $sum" 2>/dev/null > "$cache"
+  fi
+  [[ $sum =~ ^[0-9a-f]{40}$ ]] || return 1
+  printf '%s' "$sum"
+}
+# True only when the remote answers and matches.  Backblaze checks each uploaded part, and holds the whole-file
+# SHA1 rclone recorded from the source, so the same name and size with other contents does not pass.
+offsite_holds() {  # snapshot path, rclone folder
+  local name size sum
   name=${1##*/}
   size=$(stat -c %s -- "$1" 2>/dev/null) || return 1
-  [ "$(timeout 60 "$RCLONE" lsf --files-only --format s --include "/$name" "$2/" 2>/dev/null)" = "$size" ] || return 1
-  timeout 60 "$RCLONE" cat "$2/$name.sha256" 2>/dev/null | cmp -s - "$1.sha256"
+  timeout 60 "$RCLONE" cat "$2/$name.sha256" 2>/dev/null | cmp -s - "$1.sha256" || return 1
+  sum=$(file_sha1 "$1") || return 1
+  # Asked after the hashing, which takes minutes, so the answer is current.
+  [ "$(timeout 60 "$RCLONE" lsf --files-only --format sh --hash SHA-1 --separator ' ' --include "/$name" "$2/" 2>/dev/null)" = "$size $sum" ]
 }
 prune_offsite() {  # 4) the server copy of a snapshot the off-box store holds, only while the volume is still full
   local pair coll remote dir f newest stamp pct old
@@ -193,6 +211,7 @@ prune_offsite() {  # 4) the server copy of a snapshot the off-box store holds, o
       continue
     fi
     drop "$newest" || continue
+    rm -f -- "$STATE/sha1-${newest##*/}"
     log "pruned server copy of qdrant snapshot $newest bytes=$SZ restore_from=$remote/${newest##*/}"
     OFFSITE_NOTE="${OFFSITE_NOTE}  It removed the server copy of the ${coll} snapshot ($((SZ/1073741824)) GB). Backblaze has it, so a restore means downloading it first."
     # Older checksum files whose snapshots are gone.  The newest one still dates the last backup.
