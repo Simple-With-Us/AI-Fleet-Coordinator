@@ -93,7 +93,8 @@ class MuseTurns(base.MuseWakeDeliveryTest):
         request = self.turn_request(dispatch=False)
         answer = self._deliver(request)
         self.assertEqual(len(self.calls), 1)
-        self.assertEqual(self.calls[0]["argv"][-1], MW.wake_text(MW._wake_from(request["wake"])))
+        said = WR.with_turn_limit(MW.wake_text(MW._wake_from(request["wake"])), 900)
+        self.assertEqual(self.calls[0]["argv"][-1], said)
         self.assertEqual(answer["delivery"]["outcome"], "sent")
         self.assertNotIn("turn", answer)
 
@@ -103,7 +104,7 @@ class MuseTurns(base.MuseWakeDeliveryTest):
         self.assertEqual(len(self.calls), 1)
         argv = self.calls[0]["argv"]
         self.assertEqual(argv[1:4], ["exec", "--session-id", base.SID])
-        self.assertEqual(argv[-1], self.expected(request))
+        self.assertEqual(argv[-1], WR.with_turn_limit(self.expected(request), 2700))
         self.assertTrue(argv[-1].startswith("[MC wake] "))
         for wake_id in (base.WAKE_ID, "w-rider-1", "w-rider-2"):
             self.assertIn(wake_id, argv[-1])
@@ -202,6 +203,7 @@ class MuseTurns(base.MuseWakeDeliveryTest):
         resume = MW.DEFAULTS["resume_timeout_seconds"]
         self._deliver(self.turn_request([rider(1), rider(2)]))
         self.assertEqual(self.calls[-1]["timeout"], resume * 3)
+        self.assertIn("stopped after 45 minutes", self.calls[-1]["argv"][-1])
         self._reset_delivery_state()
         self._deliver(self.turn_request([rider(1)]))
         self.assertEqual(self.calls[-1]["timeout"], resume * 2)
@@ -239,16 +241,16 @@ class MuseTurns(base.MuseWakeDeliveryTest):
                 answer = self._deliver(request)
                 kept = WR.turn_riders_from(request["turn"], base.WAKE_ID)
                 self.assertEqual([w.wake_id for w in kept], ["w-rider-1"])
-                self.assertEqual(self.calls[0]["argv"][-1], self.expected(request))
+                said = WR.with_turn_limit(self.expected(request), 1800)
+                self.assertEqual(self.calls[0]["argv"][-1], said)
                 self.assertEqual(answer["turn"]["carried"], ["w-rider-1"])
         with self.subTest("more than seven riders"):
             self.calls.clear()
             self._reset_delivery_state()
             request = self.turn_request([rider(n) for n in range(1, 9)])
             answer = self._deliver(request)
-            self.assertEqual(
-                self.calls[0]["argv"][-1], MW.wake_text(MW._wake_from(request["wake"]))
-            )
+            said = WR.with_turn_limit(MW.wake_text(MW._wake_from(request["wake"])), 900)
+            self.assertEqual(self.calls[0]["argv"][-1], said)
             self.assertNotIn("turn", answer)
 
     def test_turn_released_letter_refuses_and_carries_no_echo(self) -> None:
@@ -354,7 +356,8 @@ class MuseTurns(base.MuseWakeDeliveryTest):
         )
         both = ("w-rider-1", "w-rider-2")
         self.assertEqual((turn.carried, turn.confirmed, turn.unreadable), (both, both, False))
-        self.assertEqual(self.calls[0]["argv"][-1], WR.turn_text(MW.PREFIX, head, riders, TURN_ID))
+        said = WR.with_turn_limit(WR.turn_text(MW.PREFIX, head, riders, TURN_ID), 2700)
+        self.assertEqual(self.calls[0]["argv"][-1], said)
         with mock.patch.object(MW, "deliver_request", side_effect=RuntimeError("boom")):
             turn = platform.deliver_turn(target, head, riders, TURN_ID)
         self.assertEqual(
