@@ -1020,6 +1020,8 @@ def _deliver_prompt(
     """One `zcode --resume` child carrying `prompt`:  the per-session lock and every check."""
     if not isinstance(session_id, str) or not SESSION_RE.fullmatch(session_id):
         return WR.Delivery("refused", code="bad-session-id")
+    # Before anything reads it:  the store is searched for the prompt the child was given.
+    prompt = WR.with_turn_limit(prompt, timeout_seconds)
 
     workspace = str(config.get("workspace") or "")
     if not workspace:
