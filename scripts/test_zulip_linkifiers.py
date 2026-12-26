@@ -576,20 +576,26 @@ class CredentialTests(unittest.TestCase):
 
     def test_the_project_id_comes_from_its_file_when_the_environment_has_none(self):
         project = str(uuid.uuid4())
+        home = str(self.project_home(project))
         client = L._infisical_reader()
         reads = []
 
-        def read(project_id, folder, env, **options):
+        def read(project_id, folder, _env, **options):
             reads.append((project_id, folder))
             return {"ZULIP_OPERATOR_EMAIL": "admin@example.test"}
 
-        with (
-            mock.patch.dict(os.environ, {"HOME": str(self.project_home(project))}, clear=True),
-            mock.patch.object(L, "_own_token", return_value="public fixture"),
-            mock.patch.object(client, "bounded_fetch_project", side_effect=read),
-        ):
-            self.assertEqual(L._fleet_secret("ZULIP_OPERATOR_EMAIL"), "admin@example.test")
-        self.assertEqual(reads, [(project, "/zulip_operator")])
+        # Without HOME the account's own home folder is used, never `/`.
+        for env in ({"HOME": home}, {}):
+            reads.clear()
+            with (
+                self.subTest(env=sorted(env)),
+                mock.patch.dict(os.environ, env, clear=True),
+                mock.patch.object(os.path, "expanduser", return_value=home),
+                mock.patch.object(L, "_own_token", return_value="public fixture"),
+                mock.patch.object(client, "bounded_fetch_project", side_effect=read),
+            ):
+                self.assertEqual(L._fleet_secret("ZULIP_OPERATOR_EMAIL"), "admin@example.test")
+                self.assertEqual(reads, [(project, "/zulip_operator")])
 
     def test_a_missing_project_id_is_not_reported_as_a_missing_credential(self):
         with mock.patch.dict(

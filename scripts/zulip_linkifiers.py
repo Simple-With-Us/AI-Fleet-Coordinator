@@ -324,9 +324,8 @@ def _fleet_ops_project_id(client):
 
     Without an id nothing can be read, so the refusal says that and names both sources.  It must not
     look like a credential missing from Infisical.  The reader never echoes a malformed value."""
-    home = os.environ.get("HOME", "").strip()
     try:
-        return client.infisical_project_id(os.environ, Path(home) if home else Path("/"))
+        return client.infisical_project_id(os.environ, client.home_dir(os.environ))
     except client.SecretsError as exc:
         raise BindingRefused(getattr(exc, "message", "") or str(exc)) from None
 
