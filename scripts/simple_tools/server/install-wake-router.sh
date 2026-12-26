@@ -149,7 +149,9 @@ sys.path.insert(0, sys.argv[1])
 os.environ["FLEET_KNOBS_INFISICAL_TOKEN"] = sys.stdin.readline().strip()
 from fleet_knobs import knobs
 from fleet_knobs.registry import BY_NAME
+from simple_tools import wake_settings
 knobs.refresh()  # a deliberate read:  a running router's failed reads must not skip it (AFC-1107)
+wake_settings.preflight()  # a failed or rate-limited read is tried again, as at router start (AFC-1129)
 out = {"names": {}, "armed": None, "mac_ssh": "missing", "folder": "/wake-router"}
 for name in json.loads(sys.argv[2]):
     spec = BY_NAME.get(name)
