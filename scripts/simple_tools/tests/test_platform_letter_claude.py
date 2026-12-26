@@ -573,7 +573,10 @@ class WindowsHookTests(HookBase):
     def test_headless_windows_entrypoint_does_not_register(self) -> None:
         env = self.env(CLAUDE_CODE_ENTRYPOINT="sdk-py", SESSION_LETTER_LOCATION="aws")
         calls = mock.Mock()
-        self.assertEqual(self.begin(PARENT_CLI, env=env, transport=calls), {})
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.object(sys, "stderr", io.StringIO()) as err:
+            self.assertEqual(PC.claude_kind({"session_id": PARENT_CLI}, env), "headless")
+            self.assertEqual(self.begin(PARENT_CLI, env=env, transport=calls), {})
+            self.assertEqual(err.getvalue(), "")
         calls.assert_not_called()
 
 

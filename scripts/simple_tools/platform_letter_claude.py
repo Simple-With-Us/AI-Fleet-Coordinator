@@ -79,6 +79,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
@@ -668,7 +669,9 @@ def _remote_control_chat(env: Mapping[str, str], sid: str) -> bool:
     a run started inside the chat inherits its environment, so the record is what tells them apart (AFC-1086).  A
     record that is not written yet is no answer now:  the chat's next prompt asks again.  Any doubt is False."""
     sid = _session_id(sid)
-    if not sid:
+    # The Remote Control process checks require POSIX locks and process identity.
+    # Windows admits interactive CLI entrypoints directly in claude_kind.
+    if not sid or sys.platform == "win32":
         return False
     from . import claude_wake as CW  # here:  only a chat whose entrypoint does not say pays for it
 
