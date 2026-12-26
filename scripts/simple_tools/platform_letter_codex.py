@@ -280,6 +280,10 @@ _ROLLOUT_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 _ROLLOUT_WALK_MAX_DIRS = 5120
 
 
+def _raise_walk_error(error: OSError) -> None:
+    raise error
+
+
 def _rollout_present(folder: Path, sid: str) -> bool | None:
     """Whether a rollout file whose name carries `sid` lies under `folder`.
 
@@ -291,7 +295,9 @@ def _rollout_present(folder: Path, sid: str) -> bool | None:
     can neither take the probe outside the tree nor keep it walking."""
     visited = 0
     try:
-        for current, dirs, files in os.walk(folder, followlinks=False):
+        # `os.walk` swallows a directory it cannot list unless `onerror` raises, and a walk
+        # that skipped one proves nothing, so the error ends it as unknown.
+        for current, dirs, files in os.walk(folder, onerror=_raise_walk_error, followlinks=False):
             visited += 1
             if visited > _ROLLOUT_WALK_MAX_DIRS:
                 return None

@@ -1262,6 +1262,21 @@ class ThreadAbsentTests(unittest.TestCase):
         os.symlink(outside, os.path.join(sessions, "linked"))
         self.assertTrue(PLC.thread_absent(self.env, SID))
 
+    def test_a_directory_the_walk_cannot_list_is_not_absent(self):
+        # A walk that skipped an unreadable folder proves nothing:  the rollout may be in it.
+        self.store()
+        folder = private_dir(os.path.join(self.home, "sessions", "2026"))
+        real_scandir = os.scandir
+
+        def refuse(path):
+            if os.fspath(path) == folder:
+                raise PermissionError(13, "Permission denied", folder)
+            return real_scandir(path)
+
+        with patch("os.scandir", side_effect=refuse):
+            self.assertFalse(PLC.thread_absent(self.env, SID))
+        self.assertTrue(PLC.thread_absent(self.env, SID))
+
     def test_a_walk_that_hits_its_cap_is_not_absent(self):
         # A capped walk proves nothing:  with no rollout anywhere, the answer stays
         # "not absent" rather than a refusal built on a walk that never finished.
