@@ -3,8 +3,9 @@
 import os
 import socket
 import tempfile
+import threading
 import unittest
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -178,6 +179,132 @@ class ServerTransportTests(unittest.TestCase):
         self.assertFalse(transport._prerequisites())
 
 
+class ResumeTheClosedThreadTests(unittest.TestCase):
+    """A chat the owner closed is `notLoaded`;  a wake loads it at the last check (AFC-1115)."""
+
+    def setUp(self):
+        self.thread = {"id": "thread-1", "cwd": "/work", "path": "/home/test/.codex/sessions/a.jsonl"}
+        self.state = {"status": "notLoaded"}
+        self.calls = []
+        self.live = dict(self.thread)
+        self.resume_reply = {"thread": {"id": "thread-1"}}
+        self.open = 0  # daemon conversations open right now
+        self.most_open = 0
+
+        def call(method, params):
+            self.calls.append(method)
+            if method == "thread/read":
+                return {"thread": {**self.live, "status": {"type": self.state["status"]}}}
+            if method == "thread/resume":
+                self.assertEqual(params, {"threadId": "thread-1", "excludeTurns": True})
+                if isinstance(self.resume_reply, Exception):
+                    raise self.resume_reply
+                self.state["status"] = "idle"
+                return self.resume_reply
+            self.fail(method)
+
+        @contextmanager
+        def opener(*args, **kwargs):
+            # A conversation of its own each time, as `codex app-server proxy` is one per call.
+            daemon = Mock()
+            daemon.call.side_effect = call
+            self.open += 1
+            self.most_open = max(self.most_open, self.open)
+            try:
+                yield daemon
+            finally:
+                self.open -= 1
+
+        probe = CST.DaemonStatus({}, opener=opener)
+        with patch.object(PLC, "codex_binary", return_value="/bin/true"):
+            self.transport = CST.CodexServerChatTransport(env={"HOME": "/home/test"}, status=probe)
+        socket_patch = patch.object(PLC, "daemon_socket", return_value="/unused.sock")
+        socket_patch.start()
+        self.addCleanup(socket_patch.stop)
+
+    def test_a_check_counts_a_closed_thread_and_loads_nothing(self):
+        # preflight and the receipt read check this way, before the router's permit.
+        self.assertTrue(self.transport._is_loaded(self.thread))
+        self.assertNotIn("thread/resume", self.calls)
+
+    def test_the_last_check_loads_a_closed_thread_once(self):
+        self.assertTrue(self.transport._is_loaded(self.thread, fresh=True))
+        self.assertEqual(self.calls.count("thread/resume"), 1)
+        # Loaded now:  the next check asks the daemon and resumes nothing.
+        self.assertTrue(self.transport._is_loaded(self.thread, fresh=True))
+        self.assertEqual(self.calls.count("thread/resume"), 1)
+        self.assertEqual(self.most_open, 1, "never two daemon conversations at once")
+
+    def test_a_loaded_thread_is_never_resumed(self):
+        self.state["status"] = "idle"
+        self.assertTrue(self.transport._is_loaded(self.thread, fresh=True))
+        self.assertNotIn("thread/resume", self.calls)
+
+    def test_no_answer_from_the_daemon_never_starts_a_resume(self):
+        self.transport.status.status = lambda thread_id, fresh=False: ""
+        for fresh in (False, True):
+            self.assertFalse(self.transport._is_loaded(self.thread, fresh=fresh))
+        self.assertNotIn("thread/resume", self.calls)
+
+    def test_another_thread_or_rollout_in_the_daemon_is_not_loaded(self):
+        for key, value in (("cwd", "/elsewhere"), ("path", "/other.jsonl"), ("id", "thread-2")):
+            with self.subTest(key=key):
+                self.calls.clear()
+                self.live = {**self.thread, key: value}
+                # The resume's own guard, reached directly:  the status read would already
+                # refuse another id before it.
+                self.assertFalse(self.transport._resume(self.thread))
+                self.assertNotIn("thread/resume", self.calls)
+
+    def test_an_archived_or_read_only_thread_is_not_loaded(self):
+        for key in ("archived", "readOnly"):
+            with self.subTest(key=key):
+                self.calls.clear()
+                self.live = {**self.thread, key: True}
+                self.transport.status._cache.clear()
+                self.assertFalse(self.transport._is_loaded(self.thread, fresh=True))
+                self.assertNotIn("thread/resume", self.calls)
+
+    def test_a_refusal_the_daemon_repeats_holds_the_thread_instead(self):
+        for code in sorted(CST.PERMANENT_RESUME_REFUSALS):
+            with self.subTest(code=code):
+                self.state["status"] = "notLoaded"
+                self.transport.status._cache.clear()
+                self.resume_reply = PLC.RpcRejected("thread/resume", code)
+                with self.assertRaisesRegex(CST.CT.InvalidThread, str(code)):
+                    self.transport._is_loaded(self.thread, fresh=True)
+
+    def test_a_refused_or_mismatched_resume_leaves_it_unloaded(self):
+        for reply in (PLC.RpcRejected("thread/resume", -32603), {"thread": {"id": "thread-2"}}, {}):
+            with self.subTest(reply=reply):
+                self.state["status"] = "notLoaded"
+                self.transport.status._cache.clear()
+                self.resume_reply = reply
+                self.assertFalse(self.transport._is_loaded(self.thread, fresh=True))
+
+    def test_a_thread_someone_else_loaded_meanwhile_is_asked_after_the_conversation(self):
+        # The status read said notLoaded;  by the resume's own read the owner has opened it.
+        self.transport.status.status("thread-1")
+        self.state["status"] = "idle"
+        self.calls.clear()
+        self.assertTrue(self.transport._resume(self.thread))
+        self.assertNotIn("thread/resume", self.calls)
+        self.assertEqual(self.calls, ["thread/read", "thread/read"])
+        self.assertEqual(self.most_open, 1, "the second read waits for the first to close")
+
+    def test_a_closed_thread_takes_the_queue_path_not_a_steer(self):
+        submission = {"threadId": "thread-1", "input": [], "clientUserMessageId": "x"}
+        self.assertIsNone(self.transport._active_delivery(self.thread, submission, lambda: True))
+        self.assertEqual(self.calls, ["thread/read"])
+
+    def test_a_successful_resume_needs_no_second_answer(self):
+        def no_answer(thread_id, fresh=False):
+            raise AssertionError("asked again")
+
+        self.transport.status.loaded = no_answer
+        self.assertTrue(self.transport._resume(self.thread))
+
+
 class ActiveDeliveryTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -259,7 +386,56 @@ class ActiveDeliveryTests(unittest.TestCase):
         reply = self.replies[method]
         if isinstance(reply, Exception):
             raise reply
-        return reply
+        return reply(params) if callable(reply) else reply
+
+    def close_the_thread(self):
+        """The daemon holds the thread as `notLoaded` until `thread/resume` loads it."""
+        self.live["status"] = {"type": "notLoaded"}
+
+        def resume(params):
+            self.assertEqual(params, {"threadId": self.sid, "excludeTurns": True})
+            self.live["status"] = {"type": "idle"}
+            return {"thread": {"id": self.sid}}
+
+        self.replies["thread/resume"] = resume
+
+    def test_a_closed_thread_is_loaded_after_the_permit_then_queued(self):
+        self.close_the_thread()
+        permits = []
+
+        def permit():
+            permits.append(list(self.calls))
+            return True
+
+        self.assertEqual(self.send(permit), "accepted")
+        # The permit is asked twice (the steer check, then `send()` before the add):  nothing is
+        # loaded before either.
+        self.assertEqual(len(permits), 2)
+        for seen in permits:
+            self.assertNotIn("thread/resume", seen, "nothing is loaded before the permit")
+        self.assertLess(self.calls.index("thread/resume"), self.calls.index("thread/queue/add"))
+        self.assertEqual(self.calls.count("thread/resume"), 1)
+        self.assertNotIn("turn/steer", self.calls)
+
+    def test_a_refused_permit_never_loads_a_closed_thread(self):
+        self.close_the_thread()
+        self.assertEqual(self.send(lambda: False), "deferred")
+        self.assertNotIn("thread/resume", self.calls)
+        self.assertNotIn("thread/queue/add", self.calls)
+
+    def test_a_resume_the_daemon_always_refuses_holds_the_wake(self):
+        self.close_the_thread()
+        self.replies["thread/resume"] = PLC.RpcRejected("thread/resume", -32601)
+        self.assertEqual(self.send(), "held")
+        self.assertIn("-32601", self.transport.hold_reason)
+        self.assertNotIn("thread/queue/add", self.calls)
+        # The reason is this thread's:  another worker's delivery neither sees nor clears it.
+        other = []
+        worker = threading.Thread(target=lambda: other.append(self.transport.hold_reason))
+        worker.start()
+        worker.join()
+        self.assertEqual(other, [None])
+        self.assertIn("-32601", self.transport.hold_reason)
 
     def send(self, permit=lambda: True):
         return self.transport.send(self.binding, "test", permit=permit, prefer_active=True)

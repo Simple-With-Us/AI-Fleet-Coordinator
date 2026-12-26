@@ -27,6 +27,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # each is disabled unless listener.toml opts in.
 EXPOSE 8787 8788
 
+# curl is the Infisical boot loader's HTTP transport (server/infisical_env.py):  Infisical's edge
+# refuses Python-urllib clients, and the loader verifies its tokens at start.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl \
+ && rm -rf /var/lib/apt/lists/*
+
 RUN groupadd --system --gid 10001 simpletools \
  && useradd --system --uid 10001 --gid simpletools --home-dir /home/simpletools --create-home \
         --shell /usr/sbin/nologin simpletools \

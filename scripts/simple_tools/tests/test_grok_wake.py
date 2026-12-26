@@ -174,7 +174,7 @@ class GrokWake(unittest.TestCase):
         self.registry.assert_called_once()
         _env, op, params = self.registry.call_args.args
         self.assertEqual(op, "resolve")
-        self.assertEqual(params, {"platform": "grok-leader", "letter": "BB"})
+        self.assertEqual(params, {"platform": "grok-leader", "letter": "BB", "generation": 2})
         prompted = drive.prompted()
         self.assertIsNotNone(prompted)
         assert prompted is not None

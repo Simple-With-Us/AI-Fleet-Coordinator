@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import {
   IdentityRouter, allowedIdentities, toolListFor, GB_IDENTITIES, RENAMED_TOOLS, SHARED_IDENTITY_SEATS, canonicalIdentity,
+  identityInstructions, SHARED_CLAUDE_IDENTITY_RULE,
 } from "../src/delegated-identities.js";
 import { HOSTED_TOOL_LIST, HOSTED_READ_TOOLS, HOSTED_WRITE_TOOLS, UnknownTool } from "../src/hosted-tools.js";
 import { EVENTS_ONLY_SEATS, KNOWN_SEATS, GATE_LOG_NAME, SHARED_CLAUDE_SEATS } from "../src/config.js";
@@ -318,6 +319,20 @@ test("the instructions state the rule, the set and the families", () => {
   assert.match(text, /zulip_\*, linear_\*, recall_\*, notes_\*, fleetlink_\* and eavesdropper_\*/);
   assert.match(text, /Call guide for the full tools guide/);
   assert.match(text, /fleetlink\.online\/simple-tools-guide\//);
+});
+
+test("a connection shared by CLAUDE and DUET says which to name, whichever seat granted it", () => {
+  for (const seat of ["CLAUDE", "DUET"]) {
+    const text = identityInstructions(seat, allowedIdentities(seat));
+    assert.ok(text.includes(SHARED_CLAUDE_IDENTITY_RULE), seat);
+    assert.match(text, /in Claude Duet name DUET;  in every other Claude chat or session .* name CLAUDE, on every call, reads included/, seat);
+    assert.match(text, /reads included \(only identities takes no arguments\)/, seat);
+    assert.match(text, /this connector is named Fleet Tools/, seat);
+    assert.match(text, /call each by the name your client lists/, seat);
+  }
+  for (const seat of ["GROK-WEB", "JET"]) {
+    assert.ok(!identityInstructions(seat, allowedIdentities(seat)).includes(SHARED_CLAUDE_IDENTITY_RULE), seat);
+  }
 });
 
 // ---------------------------------------------------------------- the per-identity gate

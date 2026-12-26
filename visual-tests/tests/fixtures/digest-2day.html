@@ -4,18 +4,21 @@
   <base href="/" />
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Jay's Daily Log</title>
+  <meta name="color-scheme" content="light" />
+  <title>Activity | Jay Wedgeworth</title>
   <link rel="icon" type="image/png" href="agent-logos/app-afc.png" />
   <link rel="icon" type="image/webp" href="agent-logos/app-afc-dark.webp" media="(prefers-color-scheme: dark)" />
   <style>
     :root {
-      --bg: #f4f6f9;
+      color-scheme: only light;
+      --bg: #fafafa;
+      --subtle: #f1f1f3;
       --card: #ffffff;
-      --text: #1a2332;
-      --muted: #5b6b82;
-      --accent: #0f766e;
-      --link: #0369a1;
-      --border: #e2e8f0;
+      --text: #141417;
+      --muted: #52525b;
+      --accent: #18181b;
+      --link: #2563eb;
+      --border: #e4e4e7;
       --st: #2563eb;
       --ct: #7c3aed;
       --um: #c2410c;
@@ -35,15 +38,88 @@
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      font-family: "Lato", ui-sans-serif, system-ui, -apple-system, sans-serif;
       background: var(--bg);
       color: var(--text);
       line-height: 1.5;
-      padding: 1.5rem clamp(1rem, 4vw, 2.5rem) 3rem;
-      max-width: 54rem;
-      margin-inline: auto;
     }
-    h1 { font-size: 1.6rem; margin: 0 0 0.35rem; letter-spacing: -0.02em; color: #0f172a; }
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      border-bottom: 1px solid var(--border);
+      background: rgb(250 250 250 / 95%);
+      backdrop-filter: blur(12px);
+    }
+    .site-frame { max-width: 64rem; margin-inline: auto; padding-inline: 1rem; }
+    .site-header-inner { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 4rem; }
+    .site-brand {
+      color: var(--text);
+      font-size: clamp(1.35rem, 6vw, 2.05rem);
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .site-brand:not(:hover), .site-nav a:not(:hover) { text-decoration-color: transparent; }
+    .site-nav { display: flex; align-items: center; gap: 0.25rem; }
+    .site-nav a, .site-menu summary {
+      display: inline-flex;
+      min-height: 44px;
+      align-items: center;
+      padding: 0 0.75rem;
+      border-radius: 8px;
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+    .site-nav a:hover, .site-nav [aria-current], .site-menu summary:hover {
+      background: var(--subtle);
+      color: var(--text);
+    }
+    .site-nav [aria-current] { font-weight: 700; }
+    .site-nav a { gap: 0.35rem; white-space: nowrap; }
+    .site-nav svg { flex: none; }
+    .site-nav .nav-out { margin-left: -0.15rem; color: #71717a; }
+    .nav-divider { flex: none; width: 1px; height: 1.25rem; margin-inline: 0.25rem; background: #d4d4d8; }
+    .desktop-nav { display: none; }
+    .site-menu { position: relative; flex: none; }
+    .site-menu summary { cursor: pointer; list-style: none; }
+    .site-menu summary::-webkit-details-marker { display: none; }
+    .site-menu[open] .site-nav {
+      position: absolute;
+      top: calc(100% + 0.35rem);
+      right: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      width: min(14rem, calc(100vw - 2rem));
+      max-height: calc(100dvh - 5rem);
+      overflow-y: auto;
+      padding: 0.25rem;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgb(15 23 42 / 8%);
+    }
+    .site-menu .nav-divider { width: auto; height: 1px; margin: 0.25rem 0.75rem; }
+    .site-menu summary:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
+    .skip-link { position: absolute; clip-path: inset(50%); }
+    .skip-link:focus { z-index: 20; top: 0.5rem; left: 1rem; clip-path: none; background: var(--card); padding: 0.5rem; }
+    .activity-main { padding-block: 2rem 3rem; scroll-margin-top: 5rem; }
+    .eyebrow { color: #71717a; font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; margin: 0 0 0.5rem; }
+    @media (min-width: 768px) {
+      .site-frame { padding-inline: 1.5rem; }
+      .site-header-inner { min-height: 4.25rem; }
+      .site-brand { font-size: 2.35rem; }
+      .activity-main { padding-top: 2.5rem; }
+    }
+    /* The menu needs the full 64rem frame to stay on one row.  Narrower screens get the Menu button. */
+    @media (min-width: 1080px) {
+      .desktop-nav { display: flex; gap: 0; }
+      .desktop-nav a { padding-inline: 0.625rem; }
+      .site-menu { display: none; }
+    }
+    h1 { font-size: clamp(1.875rem, 4vw, 2.5rem); margin: 0 0 0.35rem; letter-spacing: -0.03em; line-height: 1.15; }
     h2 { font-size: 1.2rem; margin: 0 0 0.35rem; color: var(--accent); }
     h3 { font-size: 0.8rem; margin: 1rem 0 0.4rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
     .lede { color: var(--muted); margin: 0 0 2rem; }
@@ -51,15 +127,15 @@
     a { color: var(--link); text-decoration: underline; }
     a:hover { text-decoration-thickness: 2px; }
     a:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 2px; }
+    .site-pages { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0.75rem 0 0; font-size: 0.9rem; }
+    .site-pages [aria-current] { color: var(--text); font-weight: 700; text-decoration-color: transparent; }
     .day {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 16px;
       padding: 1rem 1.15rem 1.15rem;
       margin-bottom: 1rem;
       box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-      content-visibility: auto;
-      contain-intrinsic-size: auto 40rem;
     }
     details.day > summary { cursor: pointer; }
     .meta { color: var(--muted); font-size: 0.9rem; margin: 0 0 0.5rem; }
@@ -75,7 +151,7 @@
       gap: 0.35rem 0.55rem;
       line-height: 1.4;
     }
-    li:nth-child(even) { background: #f8fafc; }
+    li:nth-child(even) { background: var(--bg); }
     .item-lead {
       display: inline-flex;
       flex-direction: column;
@@ -205,48 +281,47 @@
     .legend-item .legend-label { color: var(--muted); }
     .legend .agent { width: 1.15rem; height: 1.15rem; }
     .agent.agent-text { width: auto; min-width: 1.15rem; padding: 0 0.3rem; font-size: 0.65rem; color: var(--text); }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #0f172a;
-        --card: #1e293b;
-        --text: #e2e8f0;
-        --muted: #94a3b8;
-        --link: #7dd3fc;
-        --border: #334155;
-      }
-      h1 { color: #f1f5f9; }
-      li:nth-child(even) { background: #0f172a; }
-      code { background: #334155; color: #e2e8f0; }
-      .repo.repo-with-icon { background: #0f172a; color: #e2e8f0; }
-      .repo-app-icon { background: #0f172a; }
-      .agent { background: #0f172a; }
-      .legend-heading { color: #cbd5e1; }
-    }
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#activity-main">Skip to Content</a>
+  <header class="site-header">
+    <div class="site-frame site-header-inner">
+      <a class="site-brand" href="https://jays.services/">Jay Wedgeworth</a>
+      <nav class="site-nav desktop-nav" aria-label="Primary"><a href="https://jays.services/">Home</a><a href="https://jays.services/#about">About</a><a href="https://jays.services/#work">Work</a><a href="https://jays.services/#apps">Apps</a><a href="https://activity.jays.services/" aria-current="page">Activity</a><a href="https://simple-with-us.github.io/AI-Fleet-Coordinator/fleet-operations/">Fleet Operations</a><span class="nav-divider" aria-hidden="true"></span><a href="https://github.com/Simple-With-Us" rel="noopener"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59 .4 .07 .55-.17 .55-.38 0-.19-.01-.82-.01-1.49-2.01 .37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53 .63-.01 1.08 .58 1.23 .82 .72 1.21 1.87 .87 2.33 .66 .07-.52 .28-.87 .51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87 .31-1.59 .82-2.15-.08-.2-.36-1.02 .08-2.12 0 0 .67-.21 2.2 .82 .64-.18 1.32-.27 2-.27 .68 0 1.36 .09 2 .27 1.53-1.04 2.2-.82 2.2-.82 .44 1.1 .16 1.92 .08 2.12 .51 .56 .82 1.27 .82 2.15 0 3.07-1.87 3.75-3.65 3.95 .29 .25 .54 .73 .54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21 .15 .46 .55 .38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub<svg class="nav-out" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10v10M7 17 17 7"/></svg></a><a href="https://simplewithus.com/" rel="noopener">Simple With Us<svg class="nav-out" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10v10M7 17 17 7"/></svg></a></nav>
+      <details class="site-menu">
+        <summary>Menu</summary>
+        <nav class="site-nav" aria-label="Primary"><a href="https://jays.services/">Home</a><a href="https://jays.services/#about">About</a><a href="https://jays.services/#work">Work</a><a href="https://jays.services/#apps">Apps</a><a href="https://activity.jays.services/" aria-current="page">Activity</a><a href="https://simple-with-us.github.io/AI-Fleet-Coordinator/fleet-operations/">Fleet Operations</a><span class="nav-divider" aria-hidden="true"></span><a href="https://github.com/Simple-With-Us" rel="noopener"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59 .4 .07 .55-.17 .55-.38 0-.19-.01-.82-.01-1.49-2.01 .37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53 .63-.01 1.08 .58 1.23 .82 .72 1.21 1.87 .87 2.33 .66 .07-.52 .28-.87 .51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87 .31-1.59 .82-2.15-.08-.2-.36-1.02 .08-2.12 0 0 .67-.21 2.2 .82 .64-.18 1.32-.27 2-.27 .68 0 1.36 .09 2 .27 1.53-1.04 2.2-.82 2.2-.82 .44 1.1 .16 1.92 .08 2.12 .51 .56 .82 1.27 .82 2.15 0 3.07-1.87 3.75-3.65 3.95 .29 .25 .54 .73 .54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21 .15 .46 .55 .38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub<svg class="nav-out" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10v10M7 17 17 7"/></svg></a><a href="https://simplewithus.com/" rel="noopener">Simple With Us<svg class="nav-out" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10v10M7 17 17 7"/></svg></a></nav>
+      </details>
+    </div>
+  </header>
+  <main class="site-frame activity-main" id="activity-main" tabindex="-1">
+  <p class="eyebrow">Activity</p>
   <h1>Jay's Daily Log</h1>
   <p class="lede">Created: Oct 28, 2026 at 1:00pm</p>
+  <nav class="links" aria-label="Where to go next, and downloads">
+    <a href="fleet-operations/">Fleet Operations</a>
+    <a href="https://github.com/Simple-With-Us">Code On GitHub</a>
+    <a href="https://simplewithus.com/">Simple With Us</a>
+    <a href="digest.md">Markdown</a>
+    <a href="https://example.com/calendar/daily-digest.ics">ICS - daily</a>
+    <a href="https://example.com/calendar/agent-activity.ics">ICS - per commit</a>
+  </nav>
   <div class="legend" aria-label="Legend">
     <div class="legend-section" aria-label="Repositories">
       <span class="legend-heading">Repos</span>
       <div class="legend-items">
-        <span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-st" title="Socratic.Trade"><img class="repo-app-icon" src="agent-logos/app-st.svg" alt="Socratic.Trade" width="14" height="14" /></span><span class="legend-label">Socratic.Trade</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-ct" title="Congress.Trade"><img class="repo-app-icon" src="agent-logos/app-ct.png" alt="Congress.Trade" width="14" height="14" /></span><span class="legend-label">Congress.Trade</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-um" title="Usage Monitor"><img class="repo-app-icon" src="agent-logos/app-um.png" alt="Usage Monitor" width="14" height="14" /></span><span class="legend-label">Usage Monitor</span></span><span class="legend-item"><span class="repo repo-shared">CTS</span><span class="legend-label">congress-trading-shared</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-dd" title="DealDex.net"><img class="repo-app-icon" src="agent-logos/app-dd.png" alt="DealDex.net" width="14" height="14" /></span><span class="legend-label">DealDex.net</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-ps" title="Personal Site"><img class="repo-app-icon" src="agent-logos/app-ps.png" alt="Personal Site" width="14" height="14" /></span><span class="legend-label">Personal Site</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-ar" title="Autorotate.Codes"><img class="repo-app-icon" src="agent-logos/app-ar.png" alt="Autorotate.Codes" width="14" height="14" /></span><span class="legend-label">Autorotate.Codes</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-cl" title="ContactLogo"><img class="repo-app-icon" src="agent-logos/app-cl.png" alt="ContactLogo" width="14" height="14" /></span><span class="legend-label">ContactLogo</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-fleet" title="Muster / AI Fleet Coordinator"><img class="repo-app-icon" src="agent-logos/app-afc.png" alt="Muster / AI Fleet Coordinator" width="14" height="14" /></span><span class="legend-label">Muster / AI Fleet Coordinator</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-bf" title="BotFleet.app"><img class="repo-app-icon" src="agent-logos/app-bf.png" alt="BotFleet.app" width="14" height="14" /></span><span class="legend-label">BotFleet.app</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-hh" title="Hog Hunter"><img class="repo-app-icon" src="agent-logos/app-hh.png" alt="Hog Hunter" width="14" height="14" /></span><span class="legend-label">Hog Hunter</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-clutch" title="Clutch"><img class="repo-app-icon" src="agent-logos/app-clutch.png" alt="Clutch" width="14" height="14" /></span><span class="legend-label">Clutch</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-cc" title="CodeCaps"><img class="repo-app-icon" src="agent-logos/app-cc.png" alt="CodeCaps" width="14" height="14" /></span><span class="legend-label">CodeCaps</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-fl" title="FleetLink"><img class="repo-app-icon" src="agent-logos/app-fl.png" alt="FleetLink" width="14" height="14" /></span><span class="legend-label">FleetLink</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-swu" title="Simple With Us"><img class="repo-app-icon" src="agent-logos/app-swu.png" alt="Simple With Us" width="14" height="14" /></span><span class="legend-label">Simple With Us</span></span>
+        <span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-st" title="Socratic.Trade"><img class="repo-app-icon" src="agent-logos/app-st.svg" alt="Socratic.Trade" width="14" height="14" /></span><span class="legend-label">Socratic.Trade</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-ct" title="Congress.Trade"><img class="repo-app-icon" src="agent-logos/app-ct.png" alt="Congress.Trade" width="14" height="14" /></span><span class="legend-label">Congress.Trade</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-um" title="Usage Monitor"><img class="repo-app-icon" src="agent-logos/app-um.png" alt="Usage Monitor" width="14" height="14" /></span><span class="legend-label">Usage Monitor</span></span><span class="legend-item"><span class="repo repo-shared">CTS</span><span class="legend-label">congress-trading-shared</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-dd" title="DealDex.net"><img class="repo-app-icon" src="agent-logos/app-dd.png" alt="DealDex.net" width="14" height="14" /></span><span class="legend-label">DealDex.net</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-ps" title="Personal Site"><img class="repo-app-icon" src="agent-logos/app-ps.png" alt="Personal Site" width="14" height="14" /></span><span class="legend-label">Personal Site</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-ar" title="Autorotate.Codes"><img class="repo-app-icon" src="agent-logos/app-ar.png" alt="Autorotate.Codes" width="14" height="14" /></span><span class="legend-label">Autorotate.Codes</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-cl" title="ContactLogo"><img class="repo-app-icon" src="agent-logos/app-cl.png" alt="ContactLogo" width="14" height="14" /></span><span class="legend-label">ContactLogo</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-fleet" title="Muster / AI Fleet Coordinator"><img class="repo-app-icon" src="agent-logos/app-afc.png" alt="Muster / AI Fleet Coordinator" width="14" height="14" /></span><span class="legend-label">Muster / AI Fleet Coordinator</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-bf" title="BotFleet.app"><img class="repo-app-icon" src="agent-logos/app-bf.png" alt="BotFleet.app" width="14" height="14" /></span><span class="legend-label">BotFleet.app</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-hh" title="Hog Hunter"><img class="repo-app-icon" src="agent-logos/app-hh.png" alt="Hog Hunter" width="14" height="14" /></span><span class="legend-label">Hog Hunter</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-clutch" title="Clutch"><img class="repo-app-icon" src="agent-logos/app-clutch.svg" alt="Clutch" width="14" height="14" /></span><span class="legend-label">Clutch</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-cc" title="CodeCaps"><img class="repo-app-icon" src="agent-logos/app-cc.png" alt="CodeCaps" width="14" height="14" /></span><span class="legend-label">CodeCaps</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-fl" title="FleetLink"><img class="repo-app-icon" src="agent-logos/app-fl.png" alt="FleetLink" width="14" height="14" /></span><span class="legend-label">FleetLink</span></span><span class="legend-item"><span class="repo repo-with-icon repo-icon-only repo-swu" title="Simple With Us"><img class="repo-app-icon" src="agent-logos/app-swu.png" alt="Simple With Us" width="14" height="14" /></span><span class="legend-label">Simple With Us</span></span>
       </div>
     </div>
     <div class="legend-section" aria-label="Agents">
       <span class="legend-heading">Agents</span>
       <div class="legend-items">
-        <span class="legend-item"><span class="agents" aria-label="Agents: Grok"><span class="agent" title="Grok"><img src="agent-logos/grok.svg" alt="Grok" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Grok</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Grok Bot"><span class="agent" title="Grok Bot"><img src="agent-logos/grok-bot.svg" alt="Grok Bot" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Grok Bot</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Codex"><span class="agent" title="Codex"><img src="agent-logos/codex.svg" alt="Codex" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Codex</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Claude"><span class="agent" title="Claude"><img src="agent-logos/claude.svg" alt="Claude" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Claude</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Cursor"><span class="agent" title="Cursor"><img src="agent-logos/cursor.png" alt="Cursor" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Cursor</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Antigravity"><span class="agent" title="Antigravity"><img src="agent-logos/ag.svg" alt="Antigravity" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Antigravity</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Gemini"><span class="agent" title="Gemini"><img src="agent-logos/gemini.svg" alt="Gemini" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Gemini</span></span><span class="legend-item"><span class="agents" aria-label="Agents: MiniMax"><span class="agent" title="MiniMax"><img src="agent-logos/minimax.png" alt="MiniMax" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">MiniMax</span></span><span class="legend-item"><span class="agents" aria-label="Agents: DeepSeek"><span class="agent" title="DeepSeek"><img src="agent-logos/deepseek.svg" alt="DeepSeek" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">DeepSeek</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Kimi"><span class="agent" title="Kimi"><img src="agent-logos/kimi.svg" alt="Kimi" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Kimi</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Muse Assist"><span class="agent" title="Muse Assist"><img src="agent-logos/muse-assist.svg" alt="Muse Assist" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Muse Assist</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Muse Code"><span class="agent" title="Muse Code"><img src="agent-logos/muse.svg" alt="Muse Code" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Muse Code</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Sentry"><span class="agent" title="Sentry"><img src="agent-logos/sentry.svg" alt="Sentry" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Sentry</span></span><span class="legend-item"><span class="agents" aria-label="Agents: OpenCode"><span class="agent agent-text" title="OpenCode">OpenCode</span></span></span><span class="legend-item"><span class="agents" aria-label="Agents: Instinct"><span class="agent" title="Instinct"><img src="agent-logos/instinct.png" alt="Instinct" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Instinct</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Z Code"><span class="agent agent-text" title="Z Code">Z Code</span></span></span><span class="legend-item"><span class="agents" aria-label="Agents: Fx"><span class="agent agent-text" title="Fx">Fx</span></span></span><span class="legend-item"><span class="agents" aria-label="Agents: Clutch"><span class="agent" title="Clutch"><img src="agent-logos/app-clutch.png" alt="Clutch" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Clutch</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Amp"><span class="agent" title="Amp"><img src="agent-logos/amp.svg" alt="Amp" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Amp</span></span><span class="legend-item"><span class="agents" aria-label="Agents: ChatGPT"><span class="agent" title="ChatGPT"><img src="agent-logos/chatgpt.svg" alt="ChatGPT" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">ChatGPT</span></span><span class="legend-item"><span class="agents" aria-label="Agents: BotFleet"><span class="agent" title="BotFleet"><img src="agent-logos/app-bf.png" alt="BotFleet" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">BotFleet</span></span>
+        <span class="legend-item"><span class="agents" aria-label="Agents: Grok"><span class="agent" title="Grok"><img src="agent-logos/grok.svg" alt="Grok" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Grok</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Grok Bot"><span class="agent" title="Grok Bot"><img src="agent-logos/grok-bot.svg" alt="Grok Bot" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Grok Bot</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Codex"><span class="agent" title="Codex"><img src="agent-logos/codex.svg" alt="Codex" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Codex</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Claude"><span class="agent" title="Claude"><img src="agent-logos/claude.svg" alt="Claude" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Claude</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Cursor"><span class="agent" title="Cursor"><img src="agent-logos/cursor.png" alt="Cursor" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Cursor</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Antigravity"><span class="agent" title="Antigravity"><img src="agent-logos/ag.svg" alt="Antigravity" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Antigravity</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Gemini"><span class="agent" title="Gemini"><img src="agent-logos/gemini.svg" alt="Gemini" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Gemini</span></span><span class="legend-item"><span class="agents" aria-label="Agents: MiniMax"><span class="agent" title="MiniMax"><img src="agent-logos/minimax.png" alt="MiniMax" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">MiniMax</span></span><span class="legend-item"><span class="agents" aria-label="Agents: DeepSeek"><span class="agent" title="DeepSeek"><img src="agent-logos/deepseek.svg" alt="DeepSeek" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">DeepSeek</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Kimi"><span class="agent" title="Kimi"><img src="agent-logos/kimi.svg" alt="Kimi" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Kimi</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Muse Assist"><span class="agent" title="Muse Assist"><img src="agent-logos/muse-assist.svg" alt="Muse Assist" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Muse Assist</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Muse Code"><span class="agent" title="Muse Code"><img src="agent-logos/muse.svg" alt="Muse Code" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Muse Code</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Sentry"><span class="agent" title="Sentry"><img src="agent-logos/sentry.svg" alt="Sentry" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Sentry</span></span><span class="legend-item"><span class="agents" aria-label="Agents: OpenCode"><span class="agent" title="OpenCode"><img src="agent-logos/opencode.svg" alt="OpenCode" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">OpenCode</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Instinct"><span class="agent" title="Instinct"><img src="agent-logos/instinct.png" alt="Instinct" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Instinct</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Z Code"><span class="agent" title="Z Code"><img src="agent-logos/zcode.svg" alt="Z Code" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Z Code</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Fx"><span class="agent" title="Fx"><img src="agent-logos/fx.svg" alt="Fx" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Fx</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Clutch"><span class="agent" title="Clutch"><img src="agent-logos/app-clutch.svg" alt="Clutch" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Clutch</span></span><span class="legend-item"><span class="agents" aria-label="Agents: Amp"><span class="agent" title="Amp"><img src="agent-logos/amp.svg" alt="Amp" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">Amp</span></span><span class="legend-item"><span class="agents" aria-label="Agents: ChatGPT"><span class="agent" title="ChatGPT"><img src="agent-logos/chatgpt.svg" alt="ChatGPT" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">ChatGPT</span></span><span class="legend-item"><span class="agents" aria-label="Agents: BotFleet"><span class="agent" title="BotFleet"><img src="agent-logos/app-bf.png" alt="BotFleet" width="14" height="14" loading="lazy" decoding="async" /></span></span><span class="legend-label">BotFleet</span></span>
       </div>
     </div>
   </div>
-  <nav class="links">
-    <a href="digest.md">Markdown</a>
-    <a href="https://example.com/calendar/daily-digest.ics">ICS - daily</a>
-    <a href="https://example.com/calendar/agent-activity.ics">ICS - per commit</a>
-  </nav>
-  <section class="day" id="2026-10-28"><h2>October 28, 2026</h2><p class="meta">4 PRs merged · 1 issues opened · 0 issues closed</p><h3>Merged PRs</h3><ul class="prs"><li><span class="item-lead"><span class="repo repo-with-icon repo-icon-only repo-bf" title="BotFleet"><img class="repo-app-icon" src="agent-logos/app-bf.png" alt="BotFleet" width="16" height="16" loading="lazy" decoding="async" /></span><span class="agents" aria-label="Agents: Codex"><span class="agent" title="Codex"><img src="agent-logos/codex.svg" alt="Codex" width="14" height="14" loading="lazy" decoding="async" /></span></span></span><span class="item-body"><a href="https://github.com/Simple-With-Us/BotFleet/pull/700">#700</a>: Fix composer paste</span></li><li><span class="item-lead"><span class="repo repo-with-icon repo-icon-only repo-clutch" title="Clutch"><img class="repo-app-icon" src="agent-logos/app-clutch.png" alt="Clutch" width="16" height="16" loading="lazy" decoding="async" /></span><span class="agents" aria-label="Agents: Antigravity"><span class="agent" title="Antigravity"><img src="agent-logos/ag.svg" alt="Antigravity" width="14" height="14" loading="lazy" decoding="async" /></span></span></span><span class="item-body"><a href="https://github.com/Simple-With-Us/Clutch/pull/31">#31</a>: Shellular path fix</span></li><li><span class="item-lead"><span class="repo repo-with-icon repo-icon-only repo-fl" title="FleetLink"><img class="repo-app-icon" src="agent-logos/app-fl.png" alt="FleetLink" width="16" height="16" loading="lazy" decoding="async" /></span><span class="agents" aria-label="Agents: OpenCode, Z Code"><span class="agent agent-text" title="OpenCode">OpenCode</span><span class="agent agent-text" title="Z Code">Z Code</span></span></span><span class="item-body"><a href="https://github.com/Simple-With-Us/FleetLink/pull/42">#42</a>: Refresh public sharing</span></li><li><span class="item-lead"><span class="repo repo-with-icon repo-icon-only repo-swu" title="Simple-With-Us"><img class="repo-app-icon" src="agent-logos/app-swu.png" alt="Simple-With-Us" width="16" height="16" loading="lazy" decoding="async" /></span><span class="agents" aria-label="Agents: Instinct, Fx"><span class="agent" title="Instinct"><img src="agent-logos/instinct.png" alt="Instinct" width="14" height="14" loading="lazy" decoding="async" /></span><span class="agent agent-text" title="Fx">Fx</span></span></span><span class="item-body"><a href="https://github.com/Simple-With-Us/Simple-With-Us/pull/43">#43</a>: Update product catalog</span></li></ul><h3>Issues opened</h3><ul class="opened"><li><span class="item-lead"><span class="repo repo-with-icon repo-icon-only repo-fleet" title="AI-Fleet-Coordinator"><img class="repo-app-icon" src="agent-logos/app-afc.png" alt="AI-Fleet-Coordinator" width="16" height="16" loading="lazy" decoding="async" /></span><span class="agents" aria-label="Agents: Instinct, ChatGPT"><span class="agent" title="Instinct"><img src="agent-logos/instinct.png" alt="Instinct" width="14" height="14" loading="lazy" decoding="async" /></span><span class="agent" title="ChatGPT"><img src="agent-logos/chatgpt.svg" alt="ChatGPT" width="14" height="14" loading="lazy" decoding="async" /></span></span></span><span class="item-body"><a href="https://github.com/Simple-With-Us/AI-Fleet-Coordinator/issues/600">#600</a>: Refresh digest pipeline</span></li></ul></section>
+  <section class="day" id="2026-10-28"><h2>October 28, 2026</h2><p class="meta">4 PRs merged · 1 issues opened · 0 issues closed</p><h3>Merged PRs</h3><ul class="prs"><li><span class="item-lead"><span class="repo repo-with-icon repo-icon-only repo-bf" title="BotFleet"><img class="repo-app-icon" src="agent-logos/app-bf.png" alt="BotFleet" width="16" height="16" loading="eager" decoding="async" /></span><span class="agents" aria-label="Agents: Codex"><span class="agent" title="Codex"><img src="agent-logos/codex.svg" alt="Codex" width="14" height="14" loading="eager" decoding="async" /></span></span></span><span class="item-body"><a href="https://github.com/Simple-With-Us/BotFleet/pull/700">#700</a>: Fix composer paste</span></li><li><span class="item-lead"><span class="repo repo-with-icon repo-icon-only repo-clutch" title="Clutch"><img class="repo-app-icon" src="agent-logos/app-clutch.svg" alt="Clutch" width="16" height="16" loading="eager" decoding="async" /></span><span class="agents" aria-label="Agents: Antigravity"><span class="agent" title="Antigravity"><img src="agent-logos/ag.svg" alt="Antigravity" width="14" height="14" loading="eager" decoding="async" /></span></span></span><span class="item-body"><a href="https://github.com/Simple-With-Us/Clutch/pull/31">#31</a>: Shellular path fix</span></li><li><span class="item-lead"><span class="repo repo-with-icon repo-icon-only repo-fl" title="FleetLink"><img class="repo-app-icon" src="agent-logos/app-fl.png" alt="FleetLink" width="16" height="16" loading="eager" decoding="async" /></span><span class="agents" aria-label="Agents: OpenCode, Z Code"><span class="agent" title="OpenCode"><img src="agent-logos/opencode.svg" alt="OpenCode" width="14" height="14" loading="eager" decoding="async" /></span><span class="agent" title="Z Code"><img src="agent-logos/zcode.svg" alt="Z Code" width="14" height="14" loading="eager" decoding="async" /></span></span></span><span class="item-body"><a href="https://github.com/Simple-With-Us/FleetLink/pull/42">#42</a>: Refresh public sharing</span></li><li><span class="item-lead"><span class="repo repo-with-icon repo-icon-only repo-swu" title="Simple-With-Us"><img class="repo-app-icon" src="agent-logos/app-swu.png" alt="Simple-With-Us" width="16" height="16" loading="eager" decoding="async" /></span><span class="agents" aria-label="Agents: Instinct, Fx"><span class="agent" title="Instinct"><img src="agent-logos/instinct.png" alt="Instinct" width="14" height="14" loading="eager" decoding="async" /></span><span class="agent" title="Fx"><img src="agent-logos/fx.svg" alt="Fx" width="14" height="14" loading="eager" decoding="async" /></span></span></span><span class="item-body"><a href="https://github.com/Simple-With-Us/Simple-With-Us/pull/43">#43</a>: Update product catalog</span></li></ul><h3>Issues opened</h3><ul class="opened"><li><span class="item-lead"><span class="repo repo-with-icon repo-icon-only repo-fleet" title="AI-Fleet-Coordinator"><img class="repo-app-icon" src="agent-logos/app-afc.png" alt="AI-Fleet-Coordinator" width="16" height="16" loading="eager" decoding="async" /></span><span class="agents" aria-label="Agents: Instinct, ChatGPT"><span class="agent" title="Instinct"><img src="agent-logos/instinct.png" alt="Instinct" width="14" height="14" loading="eager" decoding="async" /></span><span class="agent" title="ChatGPT"><img src="agent-logos/chatgpt.svg" alt="ChatGPT" width="14" height="14" loading="eager" decoding="async" /></span></span></span><span class="item-body"><a href="https://github.com/Simple-With-Us/AI-Fleet-Coordinator/issues/600">#600</a>: Refresh digest pipeline</span></li></ul></section>
 <details class="day" id="2026-10-27"><summary><h2>October 27, 2026</h2><p class="meta">0 PRs merged · 0 issues opened · 1 issues closed</p></summary><h3>Issues closed</h3><ul class="closed"><li><span class="item-lead"><span class="repo repo-with-icon repo-icon-only repo-st" title="Socratic-Trade"><img class="repo-app-icon" src="agent-logos/app-st.svg" alt="Socratic-Trade" width="16" height="16" loading="lazy" decoding="async" /></span></span><span class="item-body"><a href="https://github.com/Simple-With-Us/Socratic-Trade/issues/3900">#3900</a>: Tighten public links</span></li></ul></details>
   <footer>
     Built by <code>scripts/build-fleet-daily-digest.py</code> in
@@ -254,7 +329,8 @@
     shown with platform marks or text badges. Owner/Jay is not badged (not a coding seat). Subscribe
     to the daily ICS in Apple Calendar (Add Subscription Calendar) or Google
     Calendar (From URL).
-
+    <nav class="site-pages" aria-label="Site pages"><a href="./" aria-current="page">Activity</a><a href="fleet-operations/">Fleet Operations</a></nav>
   </footer>
+  </main>
 </body>
 </html>

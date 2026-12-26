@@ -118,7 +118,8 @@ test("the DM tools:  closed inputs, output schemas, no identity arguments, read 
   assert.deepEqual(TOOLS, file);
   const hostedInbox = HOSTED_TOOLS_BY_NAME.zulip_inbox;
   assert.equal(HOSTED_TOOLS_BY_NAME.inbox, undefined, "the old name is gone (AFC-331)");
-  assert.deepEqual({ ...hostedInbox, description: null }, { ...TOOLS_BY_NAME.zulip_inbox, title: "Zulip Inbox", description: null });
+  // The hosted list also states destructiveHint on every tool (src/tool-hints.js).
+  assert.deepEqual({ ...hostedInbox, description: null }, { ...TOOLS_BY_NAME.zulip_inbox, title: "Zulip Inbox", description: null, annotations: { ...TOOLS_BY_NAME.zulip_inbox.annotations, destructiveHint: false } });
   assert.notEqual(hostedInbox.description, TOOLS_BY_NAME.zulip_inbox.description);
   assert.match(hostedInbox.description, /direct messages sent to it/);
   assert.ok(!/left out/.test(hostedInbox.description));

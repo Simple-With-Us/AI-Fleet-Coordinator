@@ -642,7 +642,7 @@ def cmd_status(rt: Any, args: argparse.Namespace) -> int:
 
 
 def run_probe(rt: Any, args: argparse.Namespace, root: str, running: bool) -> dict[str, Any]:
-    """Post in #sandbox > listener probe and pass when the daemon routes that id within the timeout."""
+    """Post in #Work-In-Progress > listener probe and pass when the daemon routes that id within the timeout."""
     if not running:
         return {"ok": False, "reason": "the listener is not running"}
     try:
@@ -663,9 +663,9 @@ def run_probe(rt: Any, args: argparse.Namespace, root: str, running: bool) -> di
         "messages",
         {
             "type": "stream",
-            "to": "sandbox",
+            "to": Z.DEFAULT_CHANNEL,
             "topic": "listener probe",
-            "content": "[%s] listener probe %s" % (seat, os.urandom(3).hex()),
+            "content": "[%s] test: listener probe %s" % (seat, os.urandom(3).hex()),
         },
     )
     message_id = result.get("id")
@@ -866,7 +866,7 @@ def cmd_init(rt: Any, args: argparse.Namespace) -> int:
 #: The router's wake path and health path for one seat (wake_router.WAKE_PATH_RE, HEALTH_PATH_RE).
 TEST_WAKE_ROUTER_PATH = "/wake/%s"
 TEST_WAKE_HEALTH_PATH = "/health/%s"
-TEST_WAKE_CHANNEL = "sandbox"
+TEST_WAKE_CHANNEL = Z.DEFAULT_CHANNEL
 TEST_WAKE_TOPIC = "AFC listener test-wake"
 #: The router answer's fields `daemon test-wake` shows (wake_router.Router.test_answer).
 TEST_WAKE_ANSWER_FIELDS = (
@@ -950,7 +950,7 @@ def _router_health(target: A.RoutineTarget, seat: str) -> tuple[dict[str, Any] |
 def _test_wake_body(
     seat: str, wake_id: str, topic: str, letter: str | None, realm: str, now: float
 ) -> dict[str, Any]:
-    """The body the daemon would send for one mention of `seat` in #sandbox (adapters.routine_body,
+    """The body the daemon would send for one mention of `seat` in #Work-In-Progress (adapters.routine_body,
     the same builder `Daemon.run_routine` calls), with `"test": true`.  The message id is 0:  no
     Zulip message stands behind a test.  `letter` is the router's explicit letter field."""
     row = {
@@ -1515,6 +1515,18 @@ def cmd_listener(rt: Any, args: argparse.Namespace) -> int:
             "leases:       %d" % view["leases"],
             "chat nudges:  %d pending" % view["nudges_pending"],
         ]
+        # AFC-971:  the wakes the wake router holds for review, and the oldest hold's age.
+        router = view.get("router_held") or {}
+        if isinstance(router.get("count"), int):
+            oldest = router.get("oldest_seconds")
+            lines.insert(
+                5,
+                "router held:  %d for review%s"
+                % (
+                    router["count"],
+                    " (oldest %s)" % _age(oldest) if isinstance(oldest, int) else "",
+                ),
+            )
         return emit(view, "\n".join(lines) + "\n")
     if action == "inbox":
         view = LR.inbox_view(
@@ -1612,7 +1624,7 @@ def cmd_listener(rt: Any, args: argparse.Namespace) -> int:
     if action == "wakes":
         view = LR.wakes_view(root, seat, since_hours=args.since, state=args.state, limit=args.limit)
         lines = [
-            "%s  %-9s %s  triggers %s%s%s\n"
+            "%s  %-9s %s  triggers %s%s%s%s\n"
             % (
                 _when(w.get("ts")),
                 w.get("state"),
@@ -1626,6 +1638,10 @@ def cmd_listener(rt: Any, args: argparse.Namespace) -> int:
                 ",".join(str(i) for i in w.get("trigger_ids") or []),
                 " (owner)" if w.get("owner") else "",
                 "  (%s)" % L.escape_line(str(w["reason"])) if w.get("reason") else "",
+                # AFC-971:  a wake the router holds for review, with the hold's age.
+                "  [router held %s]" % _age(w.get("router_held_seconds"))
+                if w.get("router_held") is True
+                else "",
             )
             for w in view["items"]
         ]
@@ -1648,10 +1664,28 @@ def cmd_listener(rt: Any, args: argparse.Namespace) -> int:
             )
             for i in view["items"]
         ]
+        # AFC-971:  the wakes the router holds for review are listed apart:  they ran and wait at
+        # the router, and are not held-back messages.  A view with no list prints none.
+        router = view.get("router_held")
+        held = (
+            "router holds %d wake%s for review%s\n"
+            % (
+                len(router),
+                "" if len(router) == 1 else "s",
+                "".join(
+                    "\n  %s  held %s"
+                    % (L.escape_line(str(r.get("wake_id"))), _age(r.get("held_seconds")))
+                    for r in router
+                ),
+            )
+            if isinstance(router, list)
+            else ""
+        )
         return emit(
             view,
             "".join(lines)
-            + "%d held back, %d lost past the caps\n" % (view["count"], view["lost"]),
+            + "%d held back, %d lost past the caps\n" % (view["count"], view["lost"])
+            + held,
         )
     if action == "clear-held":
         cleared = LR.clear_held(root, seat, args.id)
@@ -1973,7 +2007,7 @@ def _status_args(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--probe",
         action="store_true",
-        help="post in #sandbox > listener probe and check it is routed",
+        help="post in #Work-In-Progress > listener probe and check it is routed",
     )
     p.add_argument("--seat", metavar="S", help="seat for --probe and the inbox count")
     p.add_argument(

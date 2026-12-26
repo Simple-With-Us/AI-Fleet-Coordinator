@@ -31,8 +31,15 @@ def alnum(n: int) -> str:
     return body + "Aa7"
 
 
+# A base64url-like run with no `k` in it.  With a `k` the run can spell `sk-` and twenty more
+# characters of itself, which reads as an OpenAI or Anthropic key:  secretscan names that kind
+# before a Sentry token or a Cloudflare token, the checker's local copy names those first, and
+# the parity test then failed about once in 23,000 runs (AFC-1073).
+B64_CHARS = "abcdefghijlmnopqrstuvwxyz0123456789-_"
+
+
 def b64(n: int) -> str:
-    return "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz0123456789-_") for _ in range(n))
+    return "".join(secrets.choice(B64_CHARS) for _ in range(n))
 
 
 def samples() -> list[tuple[str, str]]:
@@ -159,6 +166,8 @@ def clean_texts() -> list[str]:
         "NEEDS_OWNER_CAPS=5", "OWNER_LINEAR_USER_ID=0b1c2d3e", "GITHUB_TOKEN=${{ secrets.GITHUB_TOKEN }}",
         "the Cloudflare token is stored in Infisical", "Linear client secret is in Infisical",
         "eyJ is how a JWT header starts", "eyJhbGciOi.short", "AFC-280 F3 simple-tools safety helpers",
+        # A strict CamelCase identifier (a Swift test file name, built in parts) is not a Zulip key (OPS-1144).
+        "the file " + "Phase4" + "Direct" + "LLM" + "And" + "CUA" + "Socket" + "Tests" + " covers it",
         # An Authorization header naming the constant the value is read from is not a credential value
         # (the bearer carve-out, AFC#2635's twin):  the name is built at run time so this file stays clean.
         "Authorization: " + "Bearer " + "PROBE_" + "IMPORT_TOKEN_X",
@@ -171,6 +180,49 @@ class OrdinaryTextIsNotFlaggedTests(unittest.TestCase):
         for text in clean_texts():
             with self.subTest(text=text[:40]):
                 self.assertIsNone(scan(text))
+
+
+class CamelCaseIdentifierTests(unittest.TestCase):
+    """OPS-1144:  the Zulip-shape rule (32 mixed-case letters and digits) also matches a
+    CamelCase identifier, so a Swift test file or class name could not be written in a
+    Linear description or a Zulip post.  A strict CamelCase parse exempts it;  a token
+    with even one isolated letter segment is not an identifier and still flags."""
+
+    def test_camelcase_identifiers_are_not_flagged(self) -> None:
+        name = "Phase4" + "Direct" + "LLM" + "And" + "CUA" + "Socket" + "Tests"
+        self.assertEqual(len(name), 32)
+        self.assertIsNone(scan("the file " + name + " covers it"))
+        self.assertIsNone(scan("Bot" + "Native" + "Engine" + "Switch" + "Actor" + "Tests1"))
+
+    def test_random_shaped_tokens_still_flag(self) -> None:
+        token = "kX9" + "mQ2" + "wZ8" + "vN4" + "bR7" + "tY3" + "pL6" + "sD1" + "fG5" + "hJ0" + "cV"
+        self.assertEqual(len(token), 32)
+        self.assertEqual(scan("key " + token + " end"), "a Zulip-shaped API key")
+        pairs = "Ab12" + "Cd34" + "Ef56" + "Gh78" + "Ij90" + "Kl12" + "Mn34" + "Op56"
+        self.assertEqual(scan("see " + pairs + " end"), "a Zulip-shaped API key")
+        # One long repeated-letter run is one word, not an identifier (the whatsapp
+        # redaction fixtures in the Worker suite carry this shape as a key).
+        self.assertEqual(scan("before " + "Aa1" + "b" * 29 + " after"), "a Zulip-shaped API key")
+        # Kody's counterexample on PR #3254:  letter runs of three or more separated by
+        # single digits parse as words, but the seven digit segments give the key away.
+        counter = "Rt7" + "Wqmx2" + "Lmx9" + "Xvz3" + "Bpy6" + "Znw4" + "Cka1" + "Dyq8"
+        self.assertEqual(len(counter), 32)
+        self.assertEqual(scan("the key " + counter + " was posted"), "a Zulip-shaped API key")
+
+    def test_two_long_words_alone_do_not_exempt(self) -> None:
+        # Isolates the long_words >= 3 gate:  seven words, one digit segment, but only two
+        # words of three or more letters - exempt under the previous rule, flagged now.
+        token = "Abcdefghij" + "Klmnopqrst" + "12" + "Uv" + "Wx" + "Yz" + "Ab" + "Cd"
+        self.assertEqual(len(token), 32)
+        self.assertEqual(scan("the name " + token + " here"), "a Zulip-shaped API key")
+
+    def test_the_predicate_itself_exempts_identifiers(self) -> None:
+        # provenance_patch calls the predicate directly;  the exemption lives in the
+        # predicate itself, not only in scan() (Kody on PR #3254).
+        name = "Phase4" + "Direct" + "LLM" + "And" + "CUA" + "Socket" + "Tests"
+        self.assertFalse(secretscan._zulip_shaped(name))
+        counter = "Rt7" + "Wqmx2" + "Lmx9" + "Xvz3" + "Bpy6" + "Znw4" + "Cka1" + "Dyq8"
+        self.assertTrue(secretscan._zulip_shaped(counter))
 
 
 class RoutineCheckerParityTests(unittest.TestCase):
@@ -202,6 +254,10 @@ class RoutineCheckerParityTests(unittest.TestCase):
                     seen.add(label)
                     break
         self.assertGreaterEqual(len(seen), 8, "the samples should exercise most of the checker's copy")
+
+    def test_the_random_run_cannot_also_read_as_a_key(self) -> None:
+        # The parity test above is only sound while the fillers cannot spell another kind's prefix.
+        self.assertNotIn("k", B64_CHARS)
 
     def test_the_checker_loads_this_module_by_path(self) -> None:
         self.assertIsNotNone(self.module._SCAN)

@@ -465,6 +465,50 @@ class PrControls(unittest.TestCase):
                 self.assertEqual(body["error"], AUTO_MERGE_NOT_ARMED)
         self.assertEqual(len(mutations(definite)), 2)
 
+    def test_uncertain_enable_settled_by_a_merge_queue_entry(self):
+        # OPS-1166:  on a merge-queue branch GitHub enqueues an already
+        # mergeable pull request directly and leaves autoMergeRequest null.
+        # The follow-up read must answer queued, not AUTO_MERGE_NOT_ARMED.
+        entry = {
+            "id": "MQ_1",
+            "state": "AWAITING_CHECKS",
+            "position": 1,
+            "jump": False,
+            "enqueuedAt": "2026-12-03T02:40:04Z",
+        }
+
+        class Queued(Client):
+            def __init__(self):
+                super().__init__()
+
+            def _call(self, method, path, payload=None, bearer=None):
+                self.calls.append((method, path, payload, bearer))
+                if method == "GET":
+                    return {"node_id": "PR_abc", "number": 3037, "state": "open"}
+                query = "" if not isinstance(payload, dict) else str(payload.get("query") or "")
+                if query.startswith("mutation"):
+                    raise RelayGitHubError(502, "lost")
+                return {
+                    "data": {
+                        "repository": {
+                            "pullRequest": {
+                                "id": "PR_abc",
+                                "autoMergeRequest": None,
+                                "mergeQueueEntry": entry,
+                            }
+                        }
+                    }
+                }
+
+        c = Queued()
+        h = WorkflowVerbs(
+            c, Policy(), "swu-wise", "private", "swu-wise", "wf_automerge_enable", REPO
+        )
+        self.assertEqual(
+            h.run("wf_automerge_enable", {"repo": REPO, "number": 3037, "method": "SQUASH"}),
+            {"pull": {"id": "PR_abc", "mergeQueueEntry": entry}},
+        )
+
     def test_github_s_own_refusal_reason_is_classified_into_a_fixed_string(self):
         """GitHub says why it refused the enable;  the caller gets a fixed reason.
 

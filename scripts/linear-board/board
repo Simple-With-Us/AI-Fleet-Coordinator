@@ -138,6 +138,7 @@ SEAT_MINT_SCOPES = {
     "MA": "comments:create,issues:create,read,write",
     "BF-TRADER": "read,write,app:assignable",
     "DUET": "read,write,app:assignable",
+    "OPERATOR": "read,write",
 }
 
 
@@ -6333,6 +6334,20 @@ _REMOTE_CODES = frozenset(
         "invalid_secret",
         "sheets_auth_failed",
         "sheets_write_failed",
+        "unsupported_seat",
+        # The registry codes a letter_request refusal can carry (listener_registry request op).
+        "request_lettered_elsewhere",
+        "request_cloud_only",
+        "request_platform_not_allowed",
+        "platform_unknown",
+        "invalid_title",
+        "seat_platform_mismatch",
+        "seat_mismatch",
+        "labels_exhausted",
+        "principal_unknown",
+        "not_registered",
+        "closed_session",
+        "session_unknown",
     )
 )
 _REMOTE_HINTS = {

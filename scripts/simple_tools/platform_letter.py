@@ -449,9 +449,33 @@ class TitleRequest:
     record_thread_link: Callable[[str], dict[str, Any]] | None = field(
         default=None, repr=False, compare=False
     )
+    #: What the chat's note last saw its writer leave on the chat (AFC-922):  True a name the writer keeps in place
+    #: of the title, False the hook's own title, None until either happened in that note's life.  A platform whose
+    #: chat list lags behind its store has its model rename only while the store holds the hook's title.
+    kept: bool | None = None
+    #: How the writer, or an adapter's one read of the store, says what the chat carries (True a kept name), so the
+    #: note keeps it for later events.
+    record_kept: Callable[[bool], None] | None = field(default=None, repr=False, compare=False)
 
 
 TitleWriter = Callable[[TitleRequest], bool]
+
+
+def note_kept(note: Mapping[str, Any]) -> bool | None:
+    """What the chat's note last saw its writer leave on the chat (`kept`):  True or False, None when it never did."""
+    kept = note.get("kept")
+    return kept if isinstance(kept, bool) else None
+
+
+def _record_kept(note: dict[str, Any]) -> Callable[[bool], None]:
+    """How an adapter's advice records what it found the chat carries, the way a writer records a name it keeps."""
+
+    def record(kept: bool) -> None:
+        note["kept"] = bool(kept)
+
+    return record
+
+
 #: An adapter's `title_advice`:  from the title the hook wants on the chat (a TitleRequest, `reason` start or
 #: prompt), the line to give the chat's own model when the platform will not take that title from the hook, or "".
 TitleAdvice = Callable[[TitleRequest], str]
@@ -1813,15 +1837,60 @@ Transport = Callable[[list[str]], Mapping[str, Any]]
 # binds the signing credential.  Titles and other chat data never enter argv.
 _REGISTRY_SSH_COMMAND = "~/.local/bin/platform-letter registry-stdin"
 _REGISTRY_REQUEST_LIMIT = 16384
+_REGISTRY_MAX_ARGS = 64
+_REGISTRY_REPLY_LIMIT = 65536
+
+
+def _registry_json(raw: str | bytes, *, byte_limit: int, max_depth: int, max_nodes: int) -> Any:
+    """Bound the wire data before decoding JSON.  Only the JSON decoder interprets its values."""
+    if len(raw) > byte_limit or (isinstance(raw, str) and len(raw.encode("utf-8")) > byte_limit):
+        raise ValueError("registry message too large")
+    text = raw.decode("utf-8") if isinstance(raw, bytes) else raw
+    # In a valid document each container contributes at most one first child
+    # plus one child per comma.  Count even an empty container's first slot.
+    depth, nodes = 0, 1
+    quoted = escaped = False
+    for char in text:
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+        elif char == '"':
+            quoted = True
+        elif char in "[{,":
+            nodes += 1
+            if char != ",":
+                depth += 1
+            if nodes > max_nodes or depth > max_depth:
+                raise ValueError("registry message too complex")
+        elif char in "]}":
+            depth -= 1
+            if depth < 0:
+                raise ValueError("unbalanced registry message")
+    return json.loads(text)
 
 
 def _forwardable(argv: object) -> bool:
-    if not isinstance(argv, list) or not all(isinstance(s, str) and "\0" not in s for s in argv):
+    if not isinstance(argv, list) or len(argv) > _REGISTRY_MAX_ARGS:
+        return False
+    if not all(isinstance(s, str) and "\0" not in s for s in argv):
+        return False
+    if sum(map(len, argv)) > _REGISTRY_REQUEST_LIMIT:
         return False
     parser = _make_parser()
     try:
         args = parser.parse_args(argv)
-    except parser.refused:
+        if args.op == "issues":
+            # The issue list is itself JSON inside a single argument.
+            issues = _registry_json(
+                args.issues, byte_limit=_REGISTRY_REQUEST_LIMIT, max_depth=2, max_nodes=64
+            )
+            if not isinstance(issues, list):
+                return False
+    except (ValueError, RecursionError):
         return False
     spec = load_spec(args.platform)
     return bool(
@@ -1835,7 +1904,7 @@ def _forwardable(argv: object) -> bool:
             or (
                 args.op == "close"
                 and "end" in spec.events.values()
-                and args.end_reason in (spec.close_reasons or ())
+                and (spec.close_reasons is None or args.end_reason in spec.close_reasons)
             )
         )
         and args.session_id
@@ -1847,9 +1916,11 @@ def _forwardable(argv: object) -> bool:
 
 def registry_stdin(stdin: TextIO, stdout: TextIO, env: Mapping[str, str]) -> int:
     """Accept only a bounded request from an interactive host, through the regular registry parser."""
-    raw = stdin.read(_REGISTRY_REQUEST_LIMIT + 1)
     try:
-        argv = json.loads(raw) if len(raw) <= _REGISTRY_REQUEST_LIMIT else None
+        raw = getattr(stdin, "buffer", stdin).read(_REGISTRY_REQUEST_LIMIT + 1)
+        argv = _registry_json(
+            raw, byte_limit=_REGISTRY_REQUEST_LIMIT, max_depth=1, max_nodes=_REGISTRY_MAX_ARGS + 1
+        )
     except (ValueError, RecursionError):
         argv = None
     if not _forwardable(argv):
@@ -1871,8 +1942,10 @@ class _RegistrySSH:
         self.deadline = time.monotonic() + REGISTRY_SSH_SECONDS
 
     def __call__(self, argv: list[str], *, ancestor_timeout: int = 0) -> Mapping[str, Any]:
+        if not _forwardable(argv):
+            return {"error": "registry request refused"}
         payload = json.dumps(argv, ensure_ascii=True)
-        if len(payload) > _REGISTRY_REQUEST_LIMIT or not _forwardable(argv):
+        if len(payload) > _REGISTRY_REQUEST_LIMIT:
             return {"error": "registry request refused"}
         remaining = self.deadline - time.monotonic()
         if ancestor_timeout:
@@ -1898,7 +1971,9 @@ class _RegistrySSH:
                 timeout=remaining,
                 check=False,
             )
-            answer = json.loads(result.stdout)
+            answer = _registry_json(
+                result.stdout, byte_limit=_REGISTRY_REPLY_LIMIT, max_depth=16, max_nodes=1000
+            )
         except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
             return {"error": "registry SSH unavailable"}
         if not isinstance(answer, dict) or (result.returncode and "error" not in answer):
@@ -2445,6 +2520,8 @@ def advice(
         shown=str(note.get("shown") or ""),
         held=held(note),
         prefix=title_prefix(title),
+        kept=note_kept(note),
+        record_kept=_record_kept(note),
     )
     try:
         text = advise(request)
@@ -3375,18 +3452,29 @@ def record_issues_api(
 
 def _write_title(
     chat: Chat,
-    note: Mapping[str, Any],
+    note: dict[str, Any],
     title: str,
     current: str,
     data: Mapping[str, Any],
     reason: str,
 ) -> bool:
-    """Ask the adapter's writer to put `title` on the chat.  A writer that raises has failed, and a hook never
-    blocks a chat, so the exception is swallowed."""
+    """Ask the adapter's writer to put `title` on the chat.  A writer that raises has failed, and a hook never
+    blocks a chat, so the exception is swallowed.
+
+    The note keeps what the writer left (`kept`):  a writer that keeps a person's name says so through the request
+    (`record_kept`), and a write that succeeded leaves the hook's title on the chat, so the note says that.  A
+    failed write says nothing, because the chat still carries whatever it carried."""
     writer = chat.spec.title_writer
     if writer is None:
         return False
     label = str(note.get("label") or "")
+    kept_here = False
+
+    def record_kept(kept: bool) -> None:
+        nonlocal kept_here
+        kept_here = True
+        note["kept"] = bool(kept)
+
     request = TitleRequest(
         platform=chat.spec.platform,
         session_id=chat.session_id,
@@ -3401,11 +3489,16 @@ def _write_title(
         shown=str(note.get("shown") or ""),
         held=held(note),
         prefix=title_prefix(title),
+        kept=note_kept(note),
+        record_kept=record_kept,
     )
     try:
-        return bool(writer(request))
+        wrote = bool(writer(request))
     except Exception:  # noqa: BLE001 - a title writer never blocks a chat
         return False
+    if wrote and not kept_here:
+        note["kept"] = False
+    return wrote
 
 
 def present(
@@ -4048,7 +4141,7 @@ def on_end(chat: Chat, data: Mapping[str, Any]) -> int:
     )
     if isinstance(chat.transport, _RegistrySSH):
         # A local override cannot turn disconnection or shutdown into a close.
-        closing = chat.spec.close_reasons or ()
+        closing = chat.spec.close_reasons
     if (closing is None or reason in closing) and note.get("state") == "open":
         answer = chat.registry("close", end_reason=reason)
         if answer.get("closed") or _gone(answer):
@@ -4402,6 +4495,19 @@ def _start_payload(spec: PlatformSpec, sid: str, own: bool = False) -> dict[str,
     return {"hook_event_name": event, "session_id": sid, "source": "resume"}
 
 
+def _asked_location(spec: PlatformSpec, env: Mapping[str, str], platform: str) -> str | None:
+    """Where a chat that asks by hand (`request`) is:  what the host states, else what this platform's retired client
+    read from its environment (`retired_env`), which a host's settings may still be the only place to say.  The hook
+    command lines name the location as a flag;  the chat's own shell has no such flag (AFC-1086)."""
+    old = ""
+    if not _text(env.get(ENV_LOCATION)):
+        candidate = _text(env.get(spec.retired_env.get("--location", "")))
+        # A stale value is ignored, as the legacy metadata path ignores it.
+        if candidate.lower() in LOCATIONS:
+            old = candidate
+    return location(env, platform, old)
+
+
 def request_new(
     spec: PlatformSpec,
     sid: str,
@@ -4419,7 +4525,7 @@ def request_new(
     one), so nothing about a chat that asks differs from one whose start hook ran.  The hook's own refusals hold:
     a launcher's session, a headless run, a host that does not say where it is, a platform that does not run there.
     `where` is the caller's `--location` (a server chat names it;  the fleet default fills the rest)."""
-    where = where or location(env, platform)
+    where = where or _asked_location(spec, env, platform)
     if where is None:
         stdout.write("no letter: %s\n" % NO_LOCATION)
         return 1
@@ -4519,7 +4625,7 @@ def request_main(
     chat = Chat(
         spec,
         env,
-        where_flag or location(env, platform) or "",
+        where_flag or _asked_location(spec, env, platform) or "",
         sid,
         now=time.time() if now is None else now,
         transport=transport,
@@ -6905,14 +7011,16 @@ class JsonHookInstaller:
     enable_flag: str = ""
     enable_in: Callable[[dict[str, Any]], dict[str, Any] | None] | None = None
 
-    def for_host(self, platform: str) -> JsonHookInstaller:
+    def for_host(self, platform: str, location: str) -> JsonHookInstaller:
         """Reserve time for local title writes after a slow registry hop."""
-        if sys.platform != "win32":
+        if sys.platform != "win32" or location != "aws":
             return self
         spec = load_spec(platform)
         if not spec or "aws" not in spec.locations:
             return self
         minimum = REGISTRY_SSH_SECONDS + 10
+        if self.timeout_cap:
+            minimum = min(minimum, self.timeout_cap)
         return replace(self, events={k: max(t, minimum) for k, t in self.events.items()})
 
 
@@ -7019,7 +7127,6 @@ def install_json_hooks(
     gets that switch turned on, in the same write, when an install leaves entries in a file that does not name
     it and holds no hook that is not this platform's;  a value that is there is never changed, and an install
     that finds another tool's hook in a file without the switch writes nothing and names them."""
-    installer = installer.for_host(opts.platform)
     home = profile_home(env)
     path = installer.path if os.path.isabs(installer.path) else os.path.join(home, installer.path)
     if opts.location and opts.location not in LOCATIONS:
@@ -7079,6 +7186,9 @@ def install_json_hooks(
             where = old_where.strip()
         if not mac and isinstance(old_mac, str) and MAC_SSH_RE.fullmatch(old_mac.strip()):
             mac = old_mac.strip()
+    # Apply the reserve only after resolving explicit, inherited and retired locations.
+    # The cap check above still rejects adapters whose own declared timeout is invalid.
+    installer = installer.for_host(platform, where)
     registry = opts.registry_ssh or _flag(inherited, "--registry-ssh")
     if where == "aws" and not opts.remove and not registry:
         return _emit(stdout, {"error": "--location aws needs --registry-ssh"}, 2)
@@ -7304,7 +7414,6 @@ def reconcile_hooks(platform: str, env: Mapping[str, str]) -> dict[str, Any]:
     installer = getattr(adapter, "INSTALL", None)
     if not isinstance(installer, JsonHookInstaller):
         return {}
-    installer = installer.for_host(platform)
     home = profile_home(env)
     path = installer.path if os.path.isabs(installer.path) else os.path.join(home, installer.path)
     if os.path.islink(os.path.dirname(path)):
@@ -7329,6 +7438,7 @@ def reconcile_hooks(platform: str, env: Mapping[str, str]) -> dict[str, Any]:
         installed_command(e, platform) for ev in installer.events for e in events.get(ev) or []
     ]
     inherited = next((w for w in already if w), [])
+    installer = installer.for_host(platform, _flag(inherited, "--location"))
     try:
         command = command_for(
             home,

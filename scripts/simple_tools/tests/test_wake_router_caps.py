@@ -552,9 +552,14 @@ class Caps(_RouterBase):
         self.drain(router)
         self.assertEqual(self.done("w-3")["code"], DECLARED)
         self.clock.now += WR.INELIGIBLE_MEMORY_SECONDS + 1
-        router.accept(self.wake("w-4", topic="chat"))
+        # The topic "chat" now follows the chat that took its wakes (AFC-1115:  a refusal unbinds
+        # the refusing chat), so a new topic shows the memory has expired.
+        router.accept(self.wake("w-4", topic="another chat"))
         self.drain(router)
         self.assertEqual(self.delivered[-2:], [(SID_A, "w-4"), (SID_B, "w-4")])
+        router.accept(self.wake("w-5", topic="chat"))
+        self.drain(router)
+        self.assertEqual(self.delivered[-1], (SID_B, "w-5"))
 
     def test_a_new_chat_does_not_inherit_the_busy_time_of_an_ineligible_one(self) -> None:
         answers = ["busy"]
@@ -732,9 +737,9 @@ class TargetIneligibleValidator(unittest.TestCase):
             WSVC._target_ineligible(module, frozenset({"archived"}))
 
     def test_every_platform_declaration_passes_its_own_check(self) -> None:
-        from simple_tools import antigravity_wake, codex_wake, minimax_wake, muse_wake
+        from simple_tools import antigravity_wake, claude_wake, codex_wake, minimax_wake, muse_wake
 
-        for module in (codex_wake, muse_wake, antigravity_wake, minimax_wake):
+        for module in (claude_wake, codex_wake, muse_wake, antigravity_wake, minimax_wake):
             declared = WSVC._target_ineligible(module, WSVC._never_ran(module))
             self.assertTrue(declared, module.__name__)
             self.assertLessEqual(declared, module.NEVER_RAN)

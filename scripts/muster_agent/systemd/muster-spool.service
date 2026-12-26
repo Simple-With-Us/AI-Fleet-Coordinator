@@ -1,0 +1,9 @@
+[Unit]
+Description=Copy the existing server health report into the Muster read-only spool
+After=fleet-server-status.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B -m muster_agent.muster_spool_cli --server-status %h/.local/state/fleet-tools/server-status.json
+NoNewPrivileges=yes
+UMask=0077

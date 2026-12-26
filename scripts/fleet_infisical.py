@@ -75,13 +75,16 @@ WRITE_ALLOWLIST: tuple[tuple[str, str], ...] = (
     # the listener's key home (AFC prod /zulip for the base seats and the BF bots,  Fleet-OPS
     # prod /zulip for the GB bots),  so the write moves an existing per-seat credential to
     # the reader that needs it and never mints one.  Enumerated, so a writer can never mint
-    # an arbitrary WAKE_HMAC_KEY_* name (kody on #2610).  CLAUDE, CODEX and CURSOR are
-    # absent:  their keys were installed on Nov 10, 2026 and need no further write.  A name
-    # here is written once and never replaced (CREATE_ONLY_FOLDERS).
+    # an arbitrary WAKE_HMAC_KEY_* name (kody on #2610).  CLAUDE, CODEX and CURSOR are on
+    # the list too:  their keys were installed on Nov 10, 2026 as Worker secrets only,  the
+    # Worker secrets were deleted on Dec 12, 2026,  and since AFC-1001 the Worker resolves
+    # read keys from /wake alone,  so those three seats need the same one-time create as
+    # every other seat (AFC-1065).  A name here is written once and never replaced
+    # (CREATE_ONLY_FOLDERS).
     (
         r"/wake",
         r"^WAKE_HMAC_KEY_(MA|ECHO|ZC|AG|CLUTCH|FX|GROK|KIMI|MC|MM|OPENCODE|AMP"
-        r"|GB_[A-Z]+|BF_[A-Z]+)$",
+        r"|CLAUDE|CODEX|CURSOR|GB_[A-Z]+|BF_[A-Z]+)$",
     ),
 )
 

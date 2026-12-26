@@ -6,10 +6,12 @@ the router lives for weeks, so `WakeSettings` holds it to the service contract i
 Infisical sole source of truth), the one `fleet_rag/infisical_settings.py` implements for the recall
 service:
 
-  * Loaded at startup, before the port is bound.
+  * Loaded at startup, before the port is bound.  A startup read that fails is tried again a few times, within a
+    bound, before the service goes on without it (`preflight`, AFC-1107).
   * Never fetched per wake:  a read of `WakeSettings` touches memory only.
-  * Refreshed in the background (a daemon thread every WAKE_ROUTER_SETTINGS_REFRESH_SECONDS, and
-    SIGHUP at once), and a refresh that fails keeps what the router was already running on.
+  * Refreshed in the background (a daemon thread every WAKE_ROUTER_SETTINGS_REFRESH_SECONDS, sooner
+    while no read has worked yet, and SIGHUP at once), and a refresh that fails keeps what the router
+    was already running on.
 
 `infisical_settings` itself does not fit, for three reasons.  Its environment backfill would let a
 stray variable arm delivery, which is exactly what this may not do.  It has no notion of a local
@@ -33,7 +35,8 @@ works as a brake during an outage too, and taking it away restores them.  A file
 read at a refresh keeps the last narrowing that worked in force (none, if there never was one) and
 is logged, and the fetch still runs and is applied through that narrowing:  a broken file never
 widens anything and never freezes the settings.  `local_host` and `claude_bin`, and a
-platform's own `workspace`, `mcode_bin` and `mcode_model`, and ZC's `tasks_index`, are not
+platform's own `workspace`, `mcode_bin` and `mcode_model`, and ZC's `tasks_index` and
+`zcode_data_dir`, are not
 settings but facts about one
 host or one platform, which one Infisical value cannot hold, so they are still read from the file,
 by the seats that have them.  `seat_host_facts` maps canonical seat tags to host-fact
@@ -94,6 +97,7 @@ import os
 import select
 import sys
 import threading
+import time
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -122,10 +126,18 @@ INT_KNOBS = {
     "shutdown_wait_seconds": "WAKE_ROUTER_SHUTDOWN_WAIT_SECONDS",
     "resume_timeout_seconds": "WAKE_ROUTER_RESUME_TIMEOUT_SECONDS",
     "confirm_seconds": "WAKE_ROUTER_CONFIRM_SECONDS",
+    # AFC-1071:  how long a confirmed delivery waits for the chat's first reply.
+    "reply_seconds": "WAKE_ROUTER_REPLY_SECONDS",
     # AFC-831:  most wakes one idle turn may carry for one chat;  1 is off (wake_router, Turns).
     "turn_max_wakes": "WAKE_ROUTER_TURN_MAX_WAKES",
+    # AFC-1071:  unreachable answers in a row from the Mac route before health says degraded.
+    "mac_unreachable_degraded_after": "WAKE_ROUTER_MAC_UNREACHABLE_DEGRADED_AFTER",
 }
-NARROWABLE = {"delivery_enabled": DELIVERY_ENABLED, **INT_KNOBS}
+# AFC-1071:  whether a seat's own live chat may take one of its held wakes.  A switch like
+# delivery's:  on only after a fetch that worked, and a local file can only turn it off.
+HELD_TAKE_ENABLED = "WAKE_ROUTER_HELD_TAKE_ENABLED"
+BOOL_KNOBS = {"held_take_enabled": HELD_TAKE_ENABLED}
+NARROWABLE = {"delivery_enabled": DELIVERY_ENABLED, **BOOL_KNOBS, **INT_KNOBS}
 NOT_NARROWABLE = {"retry_backoff": RETRY_BACKOFF, "mac_ssh": MAC_SSH}
 #: The names the local file carries that are not settings:  facts about one host, or about one
 #: platform, which one Infisical value cannot hold.  A seat that does not have one of them
@@ -140,6 +152,7 @@ HOST_FACTS = (
     "opencode_bin",
     "zcode_bin",
     "tasks_index",
+    "zcode_data_dir",
     "pinned_profile",
     "pinned_owner_account",
 )
@@ -156,6 +169,7 @@ PLATFORM_DEFAULTS: dict[str, Any] = {
     "mac_ssh": BY_NAME[MAC_SSH].default,
     "resume_timeout_seconds": BY_NAME[INT_KNOBS["resume_timeout_seconds"]].default,
     "confirm_seconds": BY_NAME[INT_KNOBS["confirm_seconds"]].default,
+    "reply_seconds": BY_NAME[INT_KNOBS["reply_seconds"]].default,
 }
 # The local file's delivery filter: seat tags, and it can only remove seats.
 LOCAL_SEATS = "delivery_seats"
@@ -259,6 +273,11 @@ def from_knobs(seat: str, defaults: Mapping[str, Any]) -> dict[str, Any]:
     enabled = knobs.resolve(DELIVERY_ENABLED).value
     seats = knobs.resolve(DELIVERY_SEATS).value
     values["delivery_enabled"] = _fetched() and enabled and seat in seats
+    for name, knob in BOOL_KNOBS.items():
+        if name in defaults:
+            # A switch is on only when a fetch that worked says so:  a copy may predate the
+            # owner turning it off, exactly as for delivery.
+            values[name] = _fetched() and knobs.resolve(knob).value is True
     for name, knob in INT_KNOBS.items():
         if name in defaults:
             values[name] = knobs.resolve(knob).value
@@ -335,11 +354,51 @@ def read_once(seat: str, defaults: Mapping[str, Any], local_path: Path) -> dict[
     return narrowed(from_knobs(seat, defaults), local, seat)[0]
 
 
-def preflight() -> None:
+# AFC-1107:  a just-started release's first read of its folder failed while a read a minute later worked, and
+# the router came up with no routine key.  These are the waits before each further read, and no further read
+# starts once the budget would be passed.  The budget plus one bounded read stays inside the time a controlled
+# upgrade waits for the new router to answer (router_upgrade.HEALTH_WAIT_SECONDS), with room to build.
+STARTUP_RETRY_DELAYS = (1.0, 3.0, 6.0)
+STARTUP_RETRY_BUDGET_SECONDS = 14.0
+# Another read cannot change these:  this process has no usable reader, or its grant is over.
+NO_STARTUP_RETRY = knobs.PROCESS_LOCAL_REASONS | {"token-expired-or-invalid"}
+# While some seat has never had a read that worked, the background read does not wait for the knob's
+# interval:  an outage longer than the startup retry would leave the router keyless for all of it.
+UNCONFIRMED_REFRESH_SECONDS = 30.0
+
+
+def _worth_retrying(reason: str) -> bool:
+    """Whether reading the folder again could change the answer.  `recent-` means no read was made at all,
+    because another process's read had just failed;  `-refused` means Infisical answered no to the grant
+    when the token was verified.  A 401 or 403 on a named read is tried again:  that read only follows a
+    verification that had just passed, and the read that failed for AFC-1107 was of that kind."""
+    if reason.startswith("recent-"):
+        return True
+    return reason not in NO_STARTUP_RETRY and "-refused" not in reason
+
+
+def preflight(*, sleep=None, clock=None) -> None:
     """Stop the service when this process may not read the knobs at all, such as in a non-prod
-    environment.  That is true of every seat at once, so it is not one seat's fault to report."""
+    environment.  That is true of every seat at once, so it is not one seat's fault to report.
+
+    A read that merely failed is tried again, a few times and within a bound, before the service goes on
+    without what only a live read gives, the routine key first.  It still goes on when they all fail:  a
+    router that is up can hold wakes and be refreshed."""
+    sleep = sleep or time.sleep
+    clock = clock or time.monotonic
     try:
+        started = clock()
         knobs.resolve(REFRESH_SECONDS)
+        for delay in STARTUP_RETRY_DELAYS:
+            reason = _fetch_reason()
+            if _fetched() or not _worth_retrying(reason):
+                return
+            if clock() - started + delay > STARTUP_RETRY_BUDGET_SECONDS:
+                return
+            _log(f"startup-retry {reason}")
+            sleep(delay)
+            knobs.refresh()
+            knobs.resolve(REFRESH_SECONDS)
     except knobs.KnobError as exc:
         raise SystemExit("wake-router: %s" % exc) from None
 
@@ -582,7 +641,10 @@ class SettingsGroup(_Refresher):
 
     @property
     def interval(self) -> float:  # every member reads the same knob
-        return min((member.interval for member in self.members), default=300.0)
+        knob = min((member.interval for member in self.members), default=300.0)
+        if all(member.confirmed for member in self.members):
+            return knob
+        return min(knob, UNCONFIRMED_REFRESH_SECONDS)
 
     def refresh(self) -> bool:
         with self._refreshing:

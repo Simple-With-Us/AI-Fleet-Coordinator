@@ -18,10 +18,10 @@
 
 import { z } from "zod";
 import { callTypedV1 } from "./gr-typed-v1.js";
-import { ASSERTION_FAMILY_RE } from "./gr-assert.js";
+import { ASSERTION_FAMILY_RE, GR_SECRETS_RETRY_DELAY_MS, GR_SIGNER_UNREADABLE, grNoCredential } from "./gr-assert.js";
 import { WF_V1_READ_ACTIONS, WF_V1_ACTIONS, workflowInputLimit, validWfV1Args, boundedWorkflowInput, parseWfV1Args, validWfV1Response, utf8Bytes } from "./gr-workflow-v1.js";
 import { resolveSecret } from "./infisical.js";
-import { allowlistedGithubDiagnostics, classifyRelayRefusal, movedRepository, scanCategoryFromError } from "./gr-refusal.js";
+import { allowlistedGithubDiagnostics, classifyRelayRefusal, expectedReportName, movedRepository, scanCategoryFromError } from "./gr-refusal.js";
 
 /** The relay's response envelope (kody discussion_r4372745180):  every body
  * is decoded as UNKNOWN and validated with RelayResponseSchema.parse before
@@ -138,14 +138,31 @@ export function grUpstreamUrl(raw) {
   return url.origin;
 }
 
+export { GR_SECRETS_RETRY_DELAY_MS };
+
 /** The Access service-token pair, resolved from the Worker-only Fleet-OPS
  * folder /gr-front (never /tools:  the relay host reads /tools for its own
  * keys and must never gain this pair);  both absent reads as capability-off,
- * never a throw. */
-export async function resolveGrSecrets(env) {
-  const read = async (name) => (await resolveSecret(env, { name, path: "/gr-front", envName: name, optional: true })).trim();
-  const [accessId, accessSecret] = await Promise.all([read(GR_SECRETS.accessId), read(GR_SECRETS.accessSecret)]);
-  return { accessId, accessSecret };
+ * never a throw.  An empty first resolution is re-read exactly once, after
+ * a short delay and bypassing the negative caches:  a transient Infisical
+ * failure is indistinguishable from absence at this layer - in fallback
+ * mode a failed /gr-front listing or per-name read serves the legacy
+ * binding, which by design never holds this pair, and the negative caches
+ * can hold that answer for a whole isolate (a failed listing for 60
+ * seconds, a remembered 404 for the cache TTL) - so without the re-read
+ * one transient takes every gr tool on the connection down as
+ * not_configured.  A genuinely absent pair answers empty again and stays
+ * capability-off, exactly as before. */
+export async function resolveGrSecrets(env, { retryDelayMs = GR_SECRETS_RETRY_DELAY_MS } = {}) {
+  const read = async (name, options = {}) => (await resolveSecret(env, { name, path: "/gr-front", envName: name, optional: true, ...options })).trim();
+  const resolve = async (options) => {
+    const [accessId, accessSecret] = await Promise.all([read(GR_SECRETS.accessId, options), read(GR_SECRETS.accessSecret, options)]);
+    return { accessId, accessSecret };
+  };
+  const pair = await resolve();
+  if (pair.accessId && pair.accessSecret) return pair;
+  if (retryDelayMs > 0) await new Promise((done) => setTimeout(done, retryDelayMs));
+  return resolve({ bypassNegativeCache: true });
 }
 
 export class GrRelayClient {
@@ -177,14 +194,14 @@ export class GrRelayClient {
   }
 
   /** The credential for one call:  the static bearer, or a freshly minted
-   * assertion bound to this action and body.  A mint that fails closed
-   * (null) makes the call answer not_configured, never an unauthenticated
-   * shot at the relay. */
+   * assertion bound to this action and body.  A mint that fails closed (null,
+   * or GR_SIGNER_UNREADABLE) is answered here by grNoCredential, never with an
+   * unauthenticated shot at the relay. */
   async #credential(action, body) {
     if (this.#bearer) return this.#bearer;
     const token = await this.#minter({ action, body });
-    if (typeof token !== "string" || !token) return null;
-    return token;
+    if (token === GR_SIGNER_UNREADABLE) return token;
+    return typeof token === "string" && token ? token : null;
   }
 
   /** Echo guard for every response/error path:  REQUEST-SCOPED - the exact
@@ -229,7 +246,7 @@ export class GrRelayClient {
     const write = !WF_V1_READ_ACTIONS.includes(action);
     const unavailable = () => ({status:502,body:{error:"upstream_unavailable", ...(write ? {outcome:"unknown",retryable:false} : {retryable:true})}});
     const credential = await this.#credential(action, serialized);
-    if (credential === null) return {status:503,body:{error:"not_configured"},localFailure:true};
+    if (typeof credential !== "string") return grNoCredential(credential);
     try {
       const response = await this.fetch(`${this.#base}/v1/${action}`, {
         method:"POST", headers:{...this.#headers, "Authorization": `Bearer ${credential}`}, body:serialized,
@@ -314,8 +331,12 @@ export class GrRelayClient {
       // A moved repository carries only its validated details (a strict
       // owner/name and a numeric id), never the relay's prose.
       const moved=classified?.reason==="repository_moved"?movedRepository(body):{};
+      // A refused check name or status context names the one value the relay
+      // would have accepted (the authenticated seat's own App slug plus
+      // /report):  validated to that exact shape, never the relay's prose.
+      const reportName=classified?.reason==="check_name_not_own_app"?expectedReportName(body):{};
       const diagnostics=write?allowlistedGithubDiagnostics(body.github_diagnostics):null;
-      return {status:response.status,body:{error:"workflow_request_refused", ...(classified ? classified : {}), ...moved, ...(diagnostics ? {github_diagnostics:diagnostics} : {}), ...(githubCode ? {github_code:githubCode} : {}), ...(parsed.retryable===true ? {retryable:true} : {})}};
+      return {status:response.status,body:{error:"workflow_request_refused", ...(classified ? classified : {}), ...moved, ...reportName, ...(diagnostics ? {github_diagnostics:diagnostics} : {}), ...(githubCode ? {github_code:githubCode} : {}), ...(parsed.retryable===true ? {retryable:true} : {})}};
     } catch {return unavailable();}
   }
 
@@ -336,7 +357,7 @@ export class GrRelayClient {
     }
     const body = JSON.stringify(args ?? {});
     const credential = await this.#credential(action, body);
-    if (credential === null) return { status: 503, body: { error: "not_configured" }, localFailure: true };
+    if (typeof credential !== "string") return grNoCredential(credential);
     let response;
     try {
       response = await this.fetch(`${this.#base}/v1/${action}`, {
@@ -409,7 +430,7 @@ export const GR_TOOLS = Object.freeze([
   {
     name: "gr_open_pr",
     title: "Open Pull Request",
-    description: "Open a pull request through git-relay.  Runs under the owner's scoped PR-only token (the only action that token performs);  the title and body are scanned for credential-shaped text before anything is sent.",
+    description: "Open a pull request through git-relay.  Runs under the owner's scoped PR-only token (the only action that token performs);  the title and body are scanned for credential-shaped text before anything is sent.  After creating the pull request, the relay reads it back from the provider and confirms number, repository, base, head, draft state and url before answering;  a successful answer carries verified: true.  When the create appeared to succeed but the read-back fails or does not match, this hosted tool answers an outcome_unknown error (no number or url is reported, and no readback_status or other relay detail reaches the caller), and the idempotency key is held as unknown, so a retry does not create a duplicate pull request.",
     inputSchema: obj(["repo", "base", "head", "title", "body"], { repo: REPO, base: { type: "string" }, head: { type: "string" }, title: { type: "string" }, body: { type: "string" }, draft: { type: "boolean" },
       // Seat self-attestation from a native proxy, not per-chat authentication.
       // The relay fixes these in its protected first-confirmed receipt; only
@@ -463,7 +484,7 @@ export const GR_TOOLS = Object.freeze([
   {
     name: "gr_create_repo",
     title: "Create Repository",
-    description: "Create a repository through git-relay, as your own GitHub App. Denied unless the seat policy grants create_repo. Owners are Simple-With-Us and jaywedgeworth22. Visibility defaults to private; public also needs create_repo_public. An existing repository returns already_exists and is not created again.",
+    description: "Create a repository through git-relay, as your own GitHub App. Authenticated seats must get Jay's explicit permission for this specific repository before calling. Owners are Simple-With-Us and jaywedgeworth22. Visibility defaults to private; select public explicitly. An existing repository returns already_exists and is not created again.",
     inputSchema: obj(["repo"], {
       repo: REPO,
       visibility: { type: "string", enum: ["private", "public"] },

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import shutil
 import tempfile
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -19,6 +21,7 @@ from simple_tools import antigravity_wake as AGW
 from simple_tools import claude_wake as CW
 from simple_tools import codex_wake as CXW
 from simple_tools import grok_wake as GW
+from simple_tools import listener_api as LA
 from simple_tools import minimax_wake as MMW
 from simple_tools import muse_wake as MW
 from simple_tools import platform_letter as PL
@@ -62,12 +65,12 @@ class RegistryOutageAnswer(unittest.TestCase):
             def lookup(env, op, params=None, *, timeout=25):
                 return answer
 
-        def codex_lookup(env, letter):
+        def codex_lookup(env, letter, generation=None):
             if answer is None:
                 raise OSError("the registry did not answer")
             return answer
 
-        def muse_lookup(env, letter):
+        def muse_lookup(env, letter, generation=None):
             if answer is None:
                 raise OSError("the registry did not answer")
             return answer
@@ -282,6 +285,200 @@ class RegistryOutageAnswer(unittest.TestCase):
                     (delivery.outcome, delivery.code),
                     ("failed", WR.UNREADABLE_ANSWER),
                 )
+
+
+class RegistrySlots(unittest.TestCase):
+    """The router never opens more registry reads at once than REGISTRY_SLOTS (AFC-1071).
+
+    At a start every worker of every seat asks in the same instant.  The registry's front door
+    closes a connection over its own limit without an answer, so the router read its own burst as
+    a registry outage and held the wakes back for minutes."""
+
+    WORKERS = 32  # eight seats with the default four workers each
+
+    def burst(self, call) -> list:
+        """What WORKERS threads get when they all read at once through the router's reader."""
+        start = threading.Barrier(self.WORKERS)
+        answers: list = []
+        lock = threading.Lock()
+
+        def ask() -> None:
+            start.wait(timeout=10)
+            answer = call()
+            with lock:
+                answers.append(answer)
+
+        threads = [threading.Thread(target=ask) for _ in range(self.WORKERS)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=30)
+        self.assertEqual(len(answers), self.WORKERS)
+        return answers
+
+    def test_a_burst_of_workers_never_opens_more_than_the_slots(self) -> None:
+        lock = threading.Lock()
+        now, most = 0, 0
+
+        def slow(env, op, params=None, *, timeout=25):
+            nonlocal now, most
+            with lock:
+                now += 1
+                most = max(most, now)
+            time.sleep(0.01)
+            with lock:
+                now -= 1
+            return {"items": []}
+
+        with mock.patch.object(WR.registry_api, "call", slow):
+            answers = self.burst(lambda: WR.registry_read({}, "history", {}, timeout=15))
+        self.assertEqual(answers, [{"items": []}] * self.WORKERS)
+        self.assertEqual(most, WR.REGISTRY_SLOTS)
+
+    def test_the_real_front_door_answers_every_read_of_a_start(self) -> None:
+        """The listener's own HTTP server and the real client, over loopback."""
+
+        class Registry:
+            def handle(self, method, path, headers, body):
+                time.sleep(0.02)
+                return 200, {"items": []}
+
+        root = tempfile.mkdtemp(prefix="afc1071", dir="/tmp")
+        self.addCleanup(shutil.rmtree, root, True)
+        api = LA.ListenerReadApi("127.0.0.1", 0, root, {}, registry=Registry())
+        api.thread.start()
+        self.addCleanup(api.server.server_close)
+        self.addCleanup(api.server.shutdown)
+        env = {
+            WR.registry_api.URL_ENV: "http://127.0.0.1:%d" % api.address[1],
+            WR.registry_api.KEY_VAR: "registry-" + "0" * 32,
+        }
+        answers = self.burst(lambda: WR.registry_read(env, "history", {}, timeout=15))
+        self.assertEqual(answers, [{"items": []}] * self.WORKERS)
+        self.assertLess(WR.REGISTRY_SLOTS, 8)  # the door's own limit, with room for other callers
+
+    def test_the_platforms_that_deliver_in_this_process_share_the_same_slots(self) -> None:
+        """Review of PR 3257, finding 1:  Codex, Grok and Muse Code look at the registry again before
+        they deliver to a server chat, in the router's own process.  All of them and the router ask
+        at once here, through the listener's real front door, and the open connections are counted."""
+
+        class Registry:
+            def handle(self, method, path, headers, body):
+                time.sleep(0.02)
+                return 200, {"found": False}
+
+        root = tempfile.mkdtemp(prefix="afc1071", dir="/tmp")
+        self.addCleanup(shutil.rmtree, root, True)
+        api = LA.ListenerReadApi("127.0.0.1", 0, root, {}, registry=Registry())
+        api.thread.start()
+        self.addCleanup(api.server.server_close)
+        self.addCleanup(api.server.shutdown)
+        env = {
+            "HOME": root,
+            WR.registry_api.URL_ENV: "http://127.0.0.1:%d" % api.address[1],
+            WR.registry_api.KEY_VAR: "registry-" + "0" * 32,
+        }
+        target = WR.Target(session_id=SID, letter=LETTER, host="server", generation=1)
+        reads = {
+            "router": lambda: WR.registry_read(env, "resolve", {"letter": LETTER}, timeout=15),
+            "codex": lambda: CXW.resolve_registry_target(env, LETTER, target.generation),
+            "grok": lambda: GW._recheck(env, target),
+            "muse": lambda: MW._recheck(env, target, MW._resolve),
+        }
+        turns = list(reads) * (self.WORKERS // len(reads))
+        lock = threading.Lock()
+        now, most = 0, 0
+        real = WR.registry_api._open
+
+        def counted(request, timeout):
+            nonlocal now, most
+            with lock:
+                now += 1
+                most = max(most, now)
+            try:
+                return real(request, timeout)
+            finally:
+                with lock:
+                    now -= 1
+
+        def ask():
+            with lock:
+                name = turns.pop()
+            return name, reads[name]()
+
+        with mock.patch.object(WR.registry_api, "_open", counted):
+            answers = self.burst(ask)
+        self.assertEqual(most, WR.REGISTRY_SLOTS)
+        for name, answer in answers:
+            with self.subTest(reader=name):
+                if name in ("router", "codex"):
+                    self.assertEqual(answer, {"found": False})
+                else:  # a letter nobody holds:  the registry was read, and it is no outage
+                    self.assertEqual((answer.outcome, answer.code), ("refused", WR.RELEASED))
+
+    def test_a_read_with_no_budget_left_after_its_wait_is_never_sent(self) -> None:
+        """Review of PR 3257, finding 3:  a slot that comes once the time is spent is given back."""
+
+        class Late:
+            released = 0
+
+            def acquire(self, blocking=True, timeout=None):
+                if not blocking:
+                    return False
+                time.sleep(timeout + 0.01)
+                return True
+
+            def release(self):
+                self.released += 1
+
+        gate = Late()
+        with (
+            mock.patch.object(WR, "_REGISTRY_GATE", gate),
+            mock.patch.object(WR.registry_api, "call") as call,
+        ):
+            answer = WR.registry_read({}, "history", {}, timeout=0.05)
+        call.assert_not_called()
+        self.assertEqual(WR.registry_trouble(answer), WR.REGISTRY_UNAVAILABLE)
+        self.assertEqual(gate.released, 1)
+
+    def test_a_read_that_gets_no_slot_in_time_is_an_outage_and_is_never_sent(self) -> None:
+        gate = threading.BoundedSemaphore(1)
+        gate.acquire()
+        with (
+            mock.patch.object(WR, "_REGISTRY_GATE", gate),
+            mock.patch.object(WR.registry_api, "call") as call,
+        ):
+            answer = WR.registry_read({}, "history", {}, timeout=0.05)
+        call.assert_not_called()
+        self.assertEqual(WR.registry_trouble(answer), WR.REGISTRY_UNAVAILABLE)
+
+    def test_a_read_gives_its_slot_back_when_the_call_raises(self) -> None:
+        with mock.patch.object(WR.registry_api, "call", side_effect=OSError("down")):
+            for _ in range(WR.REGISTRY_SLOTS + 1):
+                with self.assertRaises(OSError):
+                    WR.registry_read({}, "history", {}, timeout=1)
+
+    def test_the_wait_for_a_slot_comes_out_of_the_reads_own_timeout(self) -> None:
+        gate = threading.BoundedSemaphore(1)
+        gate.acquire()
+        threading.Timer(0.2, gate.release).start()
+        with (
+            mock.patch.object(WR, "_REGISTRY_GATE", gate),
+            mock.patch.object(WR.registry_api, "call", return_value={}) as call,
+        ):
+            WR.registry_read({}, "history", {}, timeout=6)
+            WR.registry_read({}, "history", {}, timeout=6)
+        waited, free = (c.kwargs["timeout"] for c in call.call_args_list)
+        self.assertLess(waited, 5.9)
+        self.assertEqual(free, 6)
+
+    def test_the_router_reads_the_registry_only_through_the_slots(self) -> None:
+        source = pathlib.Path(WR.__file__).read_text(encoding="utf-8")
+        self.assertEqual(source.count("registry_api.call("), 1)
+        for module in (CXW, GW, MW):  # the platforms that read it in the router's process
+            with self.subTest(module=module.__name__):
+                text = pathlib.Path(module.__file__).read_text(encoding="utf-8")
+                self.assertNotIn("registry_api.call(", text)
 
 
 if __name__ == "__main__":

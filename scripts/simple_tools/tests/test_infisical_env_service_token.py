@@ -1,10 +1,17 @@
 from __future__ import annotations
 
+import http.server
 import importlib.util
+import os
 import re
 import secrets
+import shutil
+import tempfile
+import threading
 import unittest
+import urllib.error
 import urllib.parse
+import urllib.request
 from pathlib import Path
 from unittest.mock import patch
 from uuid import UUID
@@ -420,6 +427,115 @@ class InfisicalEnvironmentServiceTokenTests(unittest.TestCase):
                 "OPERATOR_SETTINGS_INFISICAL_WRITE_TOKEN",
             },
         )
+
+
+class CurlOpenerTests(unittest.TestCase):
+    """The real transport, exercised against a loopback server:  the suites
+    above replace _request wholesale, so without these nothing covers the
+    curl call itself.  curl is a stated dependency of the loader (the image
+    installs it for exactly this);  on a test host without it these skip,
+    naming why."""
+
+    def setUp(self):
+        if shutil.which("curl") is None:
+            self.skipTest("curl is required on the test host:  it is the loader's Infisical transport")
+
+    def serve(self, routes, hits):
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def _go(self):
+                hits.append(self.path)
+                length = int(self.headers.get("Content-Length") or 0)
+                body = self.rfile.read(length) if length else b""
+                status, payload, extra = routes.get(self.path, (404, b"{}", {}))
+                if self.path == "/echo":
+                    payload = str(len(body)).encode("ascii")
+                if self.path == "/ua":
+                    payload = (self.headers.get("User-Agent") or "").encode("ascii")
+                self.send_response(status)
+                for key, value in extra.items():
+                    self.send_header(key, value)
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            do_GET = _go
+            do_POST = _go
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        return "http://127.0.0.1:%d" % server.server_address[1]
+
+    def open_url(self, url, data=None):
+        request = urllib.request.Request(url, data=data, method="POST" if data is not None else "GET")
+        request.add_header("Authorization", "Bearer fixture")
+        request.add_header("Accept", "application/json")
+        return MODULE._OPENER.open(request, timeout=10)
+
+    def test_get_200_returns_the_body(self):
+        hits = []
+        base = self.serve({"/ok": (200, b'{"a": 1}', {})}, hits)
+        self.assertEqual(self.open_url(base + "/ok").read(), b'{"a": 1}')
+
+    def test_403_raises_an_http_error_with_its_code(self):
+        hits = []
+        base = self.serve({"/no": (403, b'{"error": "no"}', {})}, hits)
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.open_url(base + "/no")
+        self.assertEqual(caught.exception.code, 403)
+
+    def test_a_redirect_is_raised_not_followed(self):
+        hits = []
+        base = self.serve(
+            {"/redir": (302, b"", {"Location": "/ok"}), "/ok": (200, b'{"a": 1}', {})}, hits
+        )
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.open_url(base + "/redir")
+        self.assertEqual(caught.exception.code, 302)
+        self.assertNotIn("/ok", hits)
+
+    def test_a_post_body_larger_than_a_pipe_buffer_round_trips(self):
+        hits = []
+        base = self.serve({"/echo": (200, b"", {})}, hits)
+        body = b"x" * (200 * 1024)
+        self.assertEqual(self.open_url(base + "/echo", data=body).read(), b"204800")
+
+    def test_the_transport_sends_its_explicit_user_agent(self):
+        hits = []
+        base = self.serve({"/ua": (200, b"", {})}, hits)
+        self.assertEqual(self.open_url(base + "/ua").read(), b"Fleet-OPS/infisical-env/1.0")
+
+    def test_a_default_curlrc_cannot_reenable_redirects(self):
+        hits = []
+        base = self.serve(
+            {"/redir": (302, b"", {"Location": "/ok"}), "/ok": (200, b'{"a": 1}', {})}, hits
+        )
+        with tempfile.TemporaryDirectory() as home:
+            Path(home, ".curlrc").write_text("location\n")
+            with patch.dict(os.environ, {"HOME": home, "CURL_HOME": home}):
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    self.open_url(base + "/redir")
+        self.assertEqual(caught.exception.code, 302)
+        self.assertNotIn("/ok", hits)
+
+    def test_no_temp_file_carries_the_config_or_the_body(self):
+        hits = []
+        base = self.serve({"/echo": (200, b"", {})}, hits)
+        with patch(
+            "tempfile.NamedTemporaryFile", side_effect=AssertionError("a temp file was used")
+        ):
+            self.assertEqual(self.open_url(base + "/echo", data=b"hello").read(), b"5")
+
+    def test_a_missing_curl_is_named_as_such(self):
+        hits = []
+        base = self.serve({"/ok": (200, b'{"a": 1}', {})}, hits)
+        with patch.dict(os.environ, {"PATH": "/nonexistent"}):
+            with self.assertRaises(urllib.error.URLError) as caught:
+                self.open_url(base + "/ok")
+        self.assertIn("curl is not available", str(caught.exception))
 
 
 if __name__ == "__main__":

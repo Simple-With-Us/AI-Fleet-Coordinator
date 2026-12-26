@@ -1,6 +1,7 @@
 import { resolveNativeOriginClaims } from "./native-origin-context.js";
 import { nativeOriginResolverFromSecrets } from "./native-origin-client.js";
 import { withServiceTitle } from "./tool-titles.js";
+import { withToolHints } from "./tool-hints.js";
 import { isSingleThread } from "./session-ids.js";
 import { WA_TOOLS, replyArgs as waReplyArgs, statusArgs as waStatusArgs } from "./wa/contract.js";
 import { LINEAR_NAMED_BY_NAME } from "./linear-named-specs.js";
@@ -81,6 +82,7 @@ import {
   RECALL_MARKER_END,
 } from "./recall.js";
 import { PEER_ACTIONS_TOOLS, PEER_ACTIONS_WRITE_TOOLS, PEER_ACTIONS_METHODS } from "./peer_actions.js";
+import { LETTERS_TOOLS, LETTERS_WRITE_TOOLS, LETTERS_METHODS } from "./letters.js";
 import {
   GR_SECRETS,
   GR_TOOLS,
@@ -89,7 +91,7 @@ import {
   GR_UNAVAILABLE_REASON,
   grNotConfiguredMessage,
 } from "./gr-tools.js";
-import { REFUSAL_REASONS, allowlistedGithubDiagnostics, classifyRelayRefusal, githubRefusalStatus, isScanCategory, movedRepository, refusalReasonText, repositoryMovedText, scanCategoryFromError } from "./gr-refusal.js";
+import { REFUSAL_REASONS, REPORT_NAME_FIELD_MAX, allowlistedGithubDiagnostics, classifyRelayRefusal, expectedReportName, githubRefusalStatus, isScanCategory, movedRepository, refusalReasonText, reportNameText, repositoryMovedText, scanCategoryFromError } from "./gr-refusal.js";
 import { TYPED_V1_ACTIONS, TYPED_V1_TOOLS } from "./gr-typed-v1.js";
 import { WF_V1_ACTIONS, WF_V1_TOOLS, parseWfV1Args, boundedWorkflowInput, WF_V1_READ_ACTIONS, workflowInputLimit } from "./gr-workflow-v1.js";
 import {
@@ -200,9 +202,7 @@ export const RESOURCE_SCOPES = Object.freeze({ read: "zulip:read", write: "zulip
 // after those, so every earlier tool keeps its place.
 // AFC-722:  every hosted tool that persists GitHub or Linear prose takes `sentence_gap` (src/outbound-gap.js).
 export const GAP_OPTION_TOOLS = Object.freeze(new Set([...Object.keys(GITHUB_GAP_FIELDS).map(githubToolName), ...LINEAR_WRITE_TOOLS]));
-export const HOSTED_TOOL_LIST = Object.freeze([...ZULIP_PUBLIC_TOOLS, ...RECALL_TOOLS, ...LINEAR_TOOLS, ...FLEETLINK_TOOLS, ...ZULIP_FULL_PUBLIC_TOOLS, ...EAVESDROPPER_TOOLS, ...WORKER_DIAGNOSTICS_TOOLS, ...NOTES_TOOLS, ...PEER_ACTIONS_TOOLS, ...WA_TOOLS, ...GR_TOOLS, ...TYPED_V1_TOOLS, ...WF_V1_TOOLS].map(withServiceTitle).map((tool) => (GAP_OPTION_TOOLS.has(tool.name) ? withGapOption(tool) : tool)));
 const FLEETLINK_BY_NAME = Object.freeze(Object.fromEntries(FLEETLINK_TOOLS.map((tool) => [tool.name, tool])));
-export const HOSTED_TOOLS_BY_NAME = Object.freeze(Object.fromEntries(HOSTED_TOOL_LIST.map((tool) => [tool.name, tool])));
 // Every hosted tool is classified here, explicitly, as a read or a write (AFC-331:  a write must name its
 // identity, a read may use the grant's default;  the scope check uses the same split).  Zulip verbs come
 // from the contract's own sets and become their public zulip_<verb> names;  a test checks that the two
@@ -214,7 +214,10 @@ const FULL_NAMES = Object.keys(ZULIP_FULL_NAMES);
 const FULL_READ_NAMES = FULL_NAMES.filter((name) => !Object.hasOwn(FULL_WRITE_KIND, ZULIP_LEGACY_NAMES[name]));
 const FULL_WRITE_NAMES = FULL_NAMES.filter((name) => Object.hasOwn(FULL_WRITE_KIND, ZULIP_LEGACY_NAMES[name]));
 export const HOSTED_READ_TOOLS = Object.freeze(new Set(["identities", "guide", "catalog", ...ZULIP_READ_NAMES, ...RECALL_READ_TOOLS, ...LINEAR_READ_TOOLS, ...FLEETLINK_READ_TOOLS, ...FULL_READ_NAMES, ...EAVESDROPPER_READ_TOOLS, ...WORKER_DIAGNOSTICS_READ_TOOLS, ...NOTES_READ_TOOLS, "whatsapp_read", "gr_v1_pr_state", "gr_v1_pr_hold_state", ...WF_V1_TOOLS.filter((t) => WF_V1_READ_ACTIONS.includes(t.name.slice(3))).map((t) => t.name)]));
-export const HOSTED_WRITE_TOOLS = Object.freeze(new Set([...ZULIP_WRITE_NAMES, ...RECALL_WRITE_TOOLS, ...LINEAR_WRITE_TOOLS, ...FLEETLINK_WRITE_TOOLS, ...FULL_WRITE_NAMES, ...NOTES_WRITE_TOOLS, ...PEER_ACTIONS_WRITE_TOOLS, ...GR_TOOL_NAMES, "whatsapp_reply", "whatsapp_send_status", "gr_v1_pr_automerge_disable", ...WF_V1_TOOLS.filter((t) => !WF_V1_READ_ACTIONS.includes(t.name.slice(3))).map((t) => t.name)]));
+export const HOSTED_WRITE_TOOLS = Object.freeze(new Set([...ZULIP_WRITE_NAMES, ...RECALL_WRITE_TOOLS, ...LINEAR_WRITE_TOOLS, ...FLEETLINK_WRITE_TOOLS, ...FULL_WRITE_NAMES, ...NOTES_WRITE_TOOLS, ...PEER_ACTIONS_WRITE_TOOLS, ...LETTERS_WRITE_TOOLS, ...GR_TOOL_NAMES, "whatsapp_reply", "whatsapp_send_status", "gr_v1_pr_automerge_disable", ...WF_V1_TOOLS.filter((t) => !WF_V1_READ_ACTIONS.includes(t.name.slice(3))).map((t) => t.name)]));
+// Built after the two sets:  the annotations follow that classification (src/tool-hints.js).
+export const HOSTED_TOOL_LIST = Object.freeze([...ZULIP_PUBLIC_TOOLS, ...RECALL_TOOLS, ...LINEAR_TOOLS, ...FLEETLINK_TOOLS, ...ZULIP_FULL_PUBLIC_TOOLS, ...EAVESDROPPER_TOOLS, ...WORKER_DIAGNOSTICS_TOOLS, ...NOTES_TOOLS, ...PEER_ACTIONS_TOOLS, ...LETTERS_TOOLS, ...WA_TOOLS, ...GR_TOOLS, ...TYPED_V1_TOOLS, ...WF_V1_TOOLS].map(withServiceTitle).map((tool) => (GAP_OPTION_TOOLS.has(tool.name) ? withGapOption(tool) : tool)).map((tool) => withToolHints(tool, HOSTED_READ_TOOLS)));
+export const HOSTED_TOOLS_BY_NAME = Object.freeze(Object.fromEntries(HOSTED_TOOL_LIST.map((tool) => [tool.name, tool])));
 /**
  * Whether a finished call writes a spec-3.9 audit row (owner ruling
  * 2026-11-06:  successful reads leave the audit log).  A call audits unless
@@ -1502,7 +1505,7 @@ export class HostedTools {
     const guidance = kind === "seat"
       ? `Seat-to-seat work happens in a #Side-Chats topic (stream ${SIDE_CHATS_STREAM_ID}):  one topic per discussion, mentioning only the participants, never a direct message.`
       : kind === "owner"
-        ? `Jay is reached through the Pending-for-Jay post in #Side-Chats (stream ${SIDE_CHATS_STREAM_ID}) or a topic there, not a new direct message.`
+        ? "Tell Jay in your chat thread with him, not in a new direct message.  A session he has no chat thread with updates its own post in the #Pending-for-Jay channel.  Anything private there is only the message id, with no quoted text."
         : `Direct messages are Operator's to open.  Put this in a #Side-Chats topic (stream ${SIDE_CHATS_STREAM_ID}) instead.`;
     if (this.seat === "OPERATOR") {
       throw new ToolError(
@@ -1644,6 +1647,13 @@ export class HostedTools {
     if (status === 502) throw new ToolError("unavailable", "git-relay answered in a way this server could not read.  The call did not complete.");
     // Only the transport's own root marker proves this failed before send.
     // Upstream status/body content can never supply that marker.
+    if (localFailure === true && status === 503 && body?.error === "signer_unreadable") {
+      throw new ToolError(
+        "unavailable",
+        "GR-MCP could not read the hosted-OAuth signing key just now.  Nothing was sent to git-relay;  try again in a minute or two.",
+        { retryable: true, extra: { reason: GR_UNAVAILABLE_REASON.RELAY_SIGNER_UNAVAILABLE } },
+      );
+    }
     if (localFailure === true && status === 503 && body?.error === "not_configured") {
       const reason = GR_UNAVAILABLE_REASON.RELAY_SIGNER_UNAVAILABLE;
       throw new ToolError(
@@ -1699,6 +1709,10 @@ export class HostedTools {
         // when it is in GRAPHQL_ERROR_CODES below.
         github_code: z.string().max(60).optional(),
         github_status: z.unknown().optional(),
+        // The seat's own App report name on a refused check name or status
+        // context:  read as a bounded string here, trusted only when
+        // expectedReportName accepts its exact shape below.
+        expected_report_name: z.string().max(110).optional(),
       }).safeParse(body);
       if (!refusalShape.success) throw new ToolError("relay_refused", "refused");
       const refusalError = refusalShape.data.error;
@@ -1757,6 +1771,16 @@ export class HostedTools {
         // owner/name travels in the message only, never as a clipped field.
         const fields = { ...moved, ...(moved.moved_to && moved.moved_to.length > 60 ? { moved_to: undefined } : {}) };
         throw new ToolError("relay_refused", repositoryMovedText(moved), { extra: { reason: "repository_moved", ...fields, ...(diagnostics ? { github_diagnostics: diagnostics } : {}) } });
+      }
+      // A refused check name or status context says what to send instead:  the
+      // seat's own App slug plus /report, from the validated field only (the
+      // relay builds it from the authenticated seat), never caller input.  The
+      // name rides as a field too, so a CLI that prints codes shows it.
+      if (classified?.reason === "check_name_not_own_app") {
+        const named = expectedReportName(refusalShape.data);
+        throw new ToolError("relay_refused", reportNameText(named), {
+          extra: { reason: "check_name_not_own_app", ...(named.expected_report_name && named.expected_report_name.length <= REPORT_NAME_FIELD_MAX ? { expected_name: named.expected_report_name } : {}), ...(diagnostics ? { github_diagnostics: diagnostics } : {}) },
+        });
       }
       const extra = {
         ...(classified ? { reason: classified.reason, ...(classified.github_status !== undefined ? { github_status: classified.github_status } : {}) } : {}),
@@ -2691,7 +2715,7 @@ export class HostedTools {
 }
 
 // AFC-330:  the rest of Zulip (src/zulip-full.js) and the eavesdropper's records (src/listener.js).
-Object.assign(HostedTools.prototype, ZULIP_FULL_METHODS, EAVESDROPPER_METHODS, WORKER_DIAGNOSTICS_METHODS, NOTES_METHODS, PEER_ACTIONS_METHODS);
+Object.assign(HostedTools.prototype, ZULIP_FULL_METHODS, EAVESDROPPER_METHODS, WORKER_DIAGNOSTICS_METHODS, NOTES_METHODS, PEER_ACTIONS_METHODS, LETTERS_METHODS);
 
 /** Why `me` cannot serve `seat`, or null (spec 3.6). */
 export function seatProblem(me, { seat, email, ownerUserId = null }) {

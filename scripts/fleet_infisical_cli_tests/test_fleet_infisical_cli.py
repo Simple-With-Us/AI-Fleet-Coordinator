@@ -987,10 +987,29 @@ class SetTests(Base):
                 (
                     r"/wake",
                     r"^WAKE_HMAC_KEY_(MA|ECHO|ZC|AG|CLUTCH|FX|GROK|KIMI|MC|MM|OPENCODE|AMP"
-                    r"|GB_[A-Z]+|BF_[A-Z]+)$",
+                    r"|CLAUDE|CODEX|CURSOR|GB_[A-Z]+|BF_[A-Z]+)$",
                 ),
             ),
         )
+
+    def test_wake_read_keys_for_claude_codex_and_cursor_are_writable_and_nothing_wider(self):
+        # AFC-1065:  those three seats' Worker-secret keys were deleted on Dec 12, 2026
+        # and the Worker reads /wake alone, so the writer must be able to create them.
+        # The list stays enumerated:  an unlisted name, another folder and a lookalike
+        # are all refused, and /wake stays create-only.
+        for seat in ("CLAUDE", "CODEX", "CURSOR"):
+            with self.subTest(seat=seat):
+                core.check_writable("WAKE_HMAC_KEY_" + seat, "/wake")
+        for name, path in (
+            ("WAKE_HMAC_KEY_NOBODY", "/wake"),
+            ("WAKE_HMAC_KEY_CLAUDE_X", "/wake"),
+            ("WAKE_HMAC_KEY_CLAUDE", "/zulip"),
+        ):
+            with self.subTest(name=name, path=path):
+                with self.assertRaises(core.SecretsError) as caught:
+                    core.check_writable(name, path)
+                self.assertEqual(caught.exception.code, 2)
+        self.assertTrue(core.create_only("/wake"))
 
     def test_folder_probe_accepts_existing_path_without_creating_anything(self):
         self.use(World(keychain=KEYCHAIN_FULL))

@@ -27,10 +27,16 @@ is `sent` with an unknown ack (the hand-over happened;  only the turn's own outc
 unknown);  without that evidence the exit stays a `refused`.  Both are terminal, so the rule
 never decides what happens next, only what the receipt says about a delivery that already
 happened.  Exit 0 is only `sent`, because the runtime's own log shows a failed turn exiting
-0.  A timeout is neither of those:  the child was running the wake when the deadline passed,
-so the turn may have started.  It is a refusal whose code is outside `NEVER_RAN`, which the
-receipt records as nobody knows, and it is not retried, because a retry could run the turn
-twice.
+0.
+
+A turn that was cut (AFC-1071).  Two limits end a turn that is still working:  the time limit
+(`resume_timeout_seconds`, given to the CLI as `--timeout` a little early, so the CLI closes the
+turn itself) and the step cap (`MCODE_MAX_STEPS`), which only stops a loop.  When the transcript
+shows the prompt, the receipt says `turn-cut-at-time-limit` or `turn-cut-at-step-limit`, and the
+ack is confirmed only when it also shows a reply of the model in the prompt's own turn:  the
+wake was read and worked on.  It never says the wake was answered.  A timeout with no prompt in
+the transcript is a refusal whose code (`wake-timeout`) is outside `NEVER_RAN`, which the receipt
+records as nobody knows.  None of these is retried, because a retry could run the turn twice.
 
 The one seam.  Every child in the fleet is run through a runner, and this module runs its
 `mcode` child through one too:  the default runner stops the child and reaps it before it
@@ -154,9 +160,21 @@ REQUEST_FIELDS = frozenset({"platform", "target", "wake"})
 #: The permission posture a woken chat runs under:  `off`.  mcode's own local config defaults to
 #: bypassing permissions, and a headless run cannot answer a prompt for one.
 MCODE_PERMISSION = "off"
-#: The step cap `mcode exec` runs under:  at 8 a woken turn does not fit, and 16 is the cap the
-#: fleet measured.
-MCODE_MAX_STEPS = 16
+#: The step cap `mcode exec` runs under, one step per model reply.  It only stops a loop:  the time
+#: limit is the bound on a turn (AFC-1071).  It was 16, measured for the listener's retired mcode
+#: fallback on a four-message prompt (PR 1097), and here it cut turns that were still working.  Of
+#: 243 turns on the server that ended inside the time limit, the longest took 128 steps.
+MCODE_MAX_STEPS = 128
+#: How long before this module's own deadline the CLI is told to stop (`--timeout`).  The CLI then
+#: closes the turn in its own store and says so in its exit code;  this module's stop is the
+#: backstop.
+CLI_STOP_SECONDS = 30
+#: The CLI's exit codes for a turn it cut at one of its limits, and the receipt's note for each.
+#: They are from the CLI's own exit table (0.7.4):  `exec` ends with 6 only for a run whose status is
+#: `timeout`, and with 7 only for `limit_exceeded`.  The number names how the turn ended and proves
+#: nothing about reading:  that is the reply row's to show.
+CUT_AT_TIME_LIMIT = "turn-cut-at-time-limit"
+CUT_EXITS = {6: CUT_AT_TIME_LIMIT, 7: "turn-cut-at-step-limit"}
 #: The bound on the child's own error text the receipt may be read from:  a child's output can
 #: quote the prompt, the session or a token, and a receipt is a durable record.
 OUTPUT_SCAN_CAP = 8192
@@ -165,6 +183,12 @@ OUTPUT_SCAN_CAP = 8192
 #: own schema before the query runs, so a store shaped differently is never guessed at.
 EVIDENCE_TABLE = "local_runtime_message_rows"
 EVIDENCE_COLUMNS = ("id", "session_id", "role", "data_json")
+#: The column that ties a reply to the prompt it answers.  A store without it can still show the
+#: prompt, and never a reply.
+TURN_COLUMN = "turn_id"
+#: What the transcript shows of a wake:  its prompt, or also a reply of the model in that turn.
+PROMPT_SEEN = "prompt"
+REPLY_SEEN = "reply"
 #: How many candidate message rows the transport evidence may read for one wake.  The read
 #: is bounded twice:  by the floor taken before the attempt started, and by this cap.
 EVIDENCE_CANDIDATES = 64
@@ -455,13 +479,16 @@ def exclude_non_interactive(
 
 def _recheck(env: Mapping[str, str], target: WR.Target) -> WR.Delivery | None:
     """Verify registry still holds this session at this generation before running."""
+    params: dict[str, Any] = {"platform": PLATFORM, "letter": target.letter}
+    if type(target.generation) is int and target.generation > 0:
+        params["generation"] = target.generation
     try:
         from . import registry_api as RA
 
         answer = RA.call(
             env,
             "resolve",
-            {"platform": PLATFORM, "letter": target.letter},
+            params,
             timeout=WR.REGISTRY_TIMEOUT,
         )
     except Exception:  # noqa: BLE001 - no delivery without a readable answer
@@ -470,6 +497,9 @@ def _recheck(env: Mapping[str, str], target: WR.Target) -> WR.Delivery | None:
     if not isinstance(answer, Mapping) or "error" in answer:
         # A host with no registry address or key is not an outage, and the house code says so.
         return WR.registry_delivery(answer)
+    # The swept chat could not be looked up:  an outage, not a bad row.
+    if WR.dormant_unread(answer):
+        return WR.registry_outage()
     held = WR.holds(answer, target, SEAT, SESSION_RE)
     if held is None:
         return WR.Delivery("failed", code=WR.UNREADABLE_ROW)
@@ -1036,8 +1066,17 @@ def _evidence_floor(env: Mapping[str, str], session_id: str) -> int | None:
 def _evidence_query() -> str:
     """The evidence query, one statement, built in one place so a test can read its plan."""
     return (
-        "SELECT data_json FROM %s WHERE session_id = ? AND role = 'user' AND id >= ? "
+        "SELECT id, data_json FROM %s WHERE session_id = ? AND role = 'user' AND id >= ? "
         "ORDER BY id DESC LIMIT %d" % (EVIDENCE_TABLE, EVIDENCE_CANDIDATES)
+    )
+
+
+def _reply_query() -> str:
+    """Is there a model reply after this prompt row, in the prompt's own turn?"""
+    return (
+        f"SELECT 1 FROM {EVIDENCE_TABLE} WHERE session_id = ? AND role = 'assistant' AND id > ? "
+        f"AND turn_id != '' AND turn_id = (SELECT turn_id FROM {EVIDENCE_TABLE} WHERE id = ?) "
+        "LIMIT 1"
     )
 
 
@@ -1086,12 +1125,12 @@ def _carries_both(content: str, wake: WR.Wake) -> bool:
     return _has_token(content, message_id, "[0-9]")
 
 
-def _wake_prompt_evidence(
+def _wake_evidence(
     env: Mapping[str, str], session_id: str, wake: WR.Wake, *, floor_id: int | None
-) -> bool | None:
-    """Is this wake's prompt in the session's own transcript as a user turn?  `True` or `None`.
+) -> str:
+    """What the session's own transcript shows of this wake:  `PROMPT_SEEN`, `REPLY_SEEN` or "".
 
-    `True` only on exact identity:  a message row of this session whose role is `user`,
+    `PROMPT_SEEN` only on exact identity:  a message row of this session whose role is `user`,
     whose id is at or above the floor read before the attempt started, and whose content
     carries BOTH this wake's id and the Zulip message id the prompt names, each at its own
     boundary.  An assistant message that merely quotes a wake id, a prefix, or a part of
@@ -1099,9 +1138,13 @@ def _wake_prompt_evidence(
     It is transport evidence only:  the prompt reached the session, never that anyone read
     or handled it.
 
-    There is no `False`.  Absence from the tables read proves nothing about a child that may
-    have started (the store may be partial, lagging, or shaped differently), so no caller may
-    repeat a try on it.  `None` covers no store, an unreadable table, a store without the
+    `REPLY_SEEN` is that and a model reply after the prompt in the prompt's own turn, so the model
+    had read the prompt.  It says nothing about an answer in Zulip.  A turn that fails before the
+    model replies leaves no such row.
+
+    There is no "it is not there".  Absence from the tables read proves nothing about a child that
+    may have started (the store may be partial, lagging, or shaped differently), so no caller may
+    repeat a try on it.  "" covers no store, an unreadable table, a store without the
     columns this reads, or no exact match.
 
     Read only, and bounded twice:  by the floor (the rows written since the attempt
@@ -1109,25 +1152,38 @@ def _wake_prompt_evidence(
     identity check happens here, on the rows the index already served, so the store never
     parses a row of the session to look for an identity in it."""
     if floor_id is None:
-        return None
+        return ""
     conn = _open_store(env)
     if conn is None:
-        return None
+        return ""
+    seen = ""
     try:
-        if not set(EVIDENCE_COLUMNS) <= _evidence_columns(conn):
-            return None
+        columns = _evidence_columns(conn)
+        if not set(EVIDENCE_COLUMNS) <= columns:
+            return ""
         rows = conn.execute(_evidence_query(), (session_id, int(floor_id))).fetchall()
+        for row_id, raw in rows:
+            content = _row_content(raw)
+            if content is None or not _carries_both(content, wake):
+                continue
+            seen = PROMPT_SEEN
+            if (
+                TURN_COLUMN in columns
+                and conn.execute(_reply_query(), (session_id, row_id, row_id)).fetchone()
+            ):
+                seen = REPLY_SEEN
+            break
     except sqlite3.Error:
-        return None
+        return seen  # a prompt already found stays found
     finally:
         conn.close()
-    for row in rows:
-        content = _row_content(row[0])
-        if content is None:
-            continue
-        if _carries_both(content, wake):
-            return True
-    return None
+    return seen
+
+
+def _cli_timeout(limit: int) -> str:
+    """The CLI's own time limit, inside this module's:  `CLI_STOP_SECONDS` earlier, and never less
+    than half of a short limit."""
+    return f"{max(1, limit - min(CLI_STOP_SECONDS, limit // 2))}s"
 
 
 def deliver_local(
@@ -1224,6 +1280,7 @@ def deliver_local(
             if not binary:
                 return WR.Delivery("failed", "wake", code="mcode-not-found")
 
+            timeout_seconds = int(config.get("resume_timeout_seconds") or 900)
             # Every flag is its own element and every value is the element after it, which is the
             # form the `mcode exec` help shows.  A value that could be read as an option of its own is
             # refused before it reaches the command line:  the session id and the model have
@@ -1241,11 +1298,12 @@ def deliver_local(
                 MCODE_PERMISSION,
                 "--max-steps",
                 str(MCODE_MAX_STEPS),
+                "--timeout",
+                _cli_timeout(timeout_seconds),
                 "--input",
                 "-",
             ]
             text = wake_text(wake)
-            timeout_seconds = int(config.get("resume_timeout_seconds") or 900)
             # The floor of the evidence read, taken before the child runs:  the runtime
             # writes the prompt row after this read, so the evidence query walks only the
             # rows this attempt could have written.  It cannot raise:  a store this module
@@ -1275,13 +1333,21 @@ def deliver_local(
                 # after the router has given up on it.
                 proc = runner(argv, **child_kwargs)
             except subprocess.TimeoutExpired:
-                # The child was running the wake when the deadline passed, so the turn may have
-                # started:  the house outcome for that is a refusal whose code is outside
-                # NEVER_RAN, which the receipt records as "nobody knows" (delivered: null).
-                # A `busy` outcome would be a retry, and the house reserves a retry for a try
-                # that could not have run the wake;  `refused` is what a possibly-started turn
-                # gets, and it is what the sibling platforms return for a resume timeout.
-                return WR.Delivery("refused", "wake", code="wake-timeout")
+                # The CLI did not stop at its own limit, so this module stopped it.  The
+                # transcript says whether the turn had started, exactly as after an exit.
+                # With nothing there the turn may still have started:  the house outcome for
+                # that is a refusal whose code is outside NEVER_RAN, which the receipt records
+                # as "nobody knows" (delivered: null).  A `busy` outcome would be a retry, and
+                # the house reserves a retry for a try that could not have run the wake;
+                # `refused` is what a possibly-started turn gets, and it is what the sibling
+                # platforms return for a resume timeout.
+                seen = _wake_evidence(env, session_id, wake, floor_id=floor_id)
+                return WR.delivery_after_nonzero_exit(
+                    "wake-timeout",
+                    landed=bool(seen),
+                    landed_note=CUT_AT_TIME_LIMIT,
+                    read=seen == REPLY_SEEN,
+                )
             except OSError as exc:
                 return WR.Delivery("failed", "wake", code="wake-%s" % type(exc).__name__)
             except Exception as exc:  # noqa: BLE001 - may have started, so it is final
@@ -1295,11 +1361,15 @@ def deliver_local(
             # happened are both final, so this decides what the receipt says and never what
             # happens next.
             code = _exit_category(_child_output(proc)) or "wake-exit-%d" % proc.returncode
-            landed = _wake_prompt_evidence(env, session_id, wake, floor_id=floor_id)
+            seen = _wake_evidence(env, session_id, wake, floor_id=floor_id)
+            # Only a cut turn is said to have been read:  its exit names how it ended.  Any other
+            # exit (130 is a cancelled run) keeps the unknown ack.
+            cut = CUT_EXITS.get(proc.returncode)
             return WR.delivery_after_nonzero_exit(
                 code,
-                landed=landed is True,
-                landed_note="minimax-prompt-persisted",
+                landed=bool(seen),
+                landed_note=cut or "minimax-prompt-persisted",
+                read=cut is not None and seen == REPLY_SEEN,
             )
         except OSError as exc:
             return WR.Delivery("failed", "wake", code="wake-%s" % type(exc).__name__)

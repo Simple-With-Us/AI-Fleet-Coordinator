@@ -1,4 +1,10 @@
 FROM python:3.15-slim
+# curl is the Infisical boot loader's HTTP transport (infisical_env.py):  Infisical's edge
+# refuses Python-urllib clients, and the loader verifies its tokens at start.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl \
+ && rm -rf /var/lib/apt/lists/*
+
 RUN useradd --uid 10001 --create-home relay && mkdir /data && chown relay:relay /data
 WORKDIR /app
 COPY scripts/wake-mail-relay/relay.py /app/relay.py
