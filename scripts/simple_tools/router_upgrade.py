@@ -27,8 +27,10 @@ from simple_tools.wake_router import (
 )
 
 # How long a controlled upgrade waits for the new router to answer.  The router's startup retry of its settings
-# read has to fit inside it, a rate-limited one included (wake_settings.preflight, AFC-1129).
-HEALTH_WAIT_SECONDS = 120
+# read has to fit inside it (wake_settings.preflight).  A rate-limited read retries for longer, so a router
+# that has not answered yet, or names a rate limit, is waited for longer (AFC-1129).
+HEALTH_WAIT_SECONDS = 30
+RATE_LIMIT_HEALTH_WAIT_SECONDS = 120
 # AFC-1107:  how long a restored old router has to answer healthy, and how often an unhealthy one is told to
 # read its settings again.
 RESTORE_WAIT_SECONDS = 120
@@ -1083,19 +1085,27 @@ def _unhealthy_seats(response):
 
 
 def wait_health(port, quiesced):
-    deadline = time.monotonic() + HEALTH_WAIT_SECONDS
+    started = time.monotonic()
     down = ""
+    # No answer yet, or a rate-limited one, may still come good.  Intake is closed while this waits, so any
+    # other answer is waited on no longer than before (AFC-1129).
+    may_take_longer = True
     while True:
         try:
             answer = health(port)
+            may_take_longer = False
             if answer.get("upgrade_quiesced") is quiesced and answer.get("healthy") is True:
                 return answer
         except urllib.error.HTTPError as exc:
             # A seat that could not start answers 503 with its reason:  keep it for the refusal.
-            down = _unhealthy_seats(exc) or down
+            seats = _unhealthy_seats(exc)
+            may_take_longer = "-http-429" in seats
+            down = seats or down
         except (OSError, ValueError, UpgradeRefused):
             pass
-        if time.monotonic() >= deadline:
+        waited = time.monotonic() - started
+        limit = RATE_LIMIT_HEALTH_WAIT_SECONDS if may_take_longer else HEALTH_WAIT_SECONDS
+        if waited >= limit:
             why = f" ({down})" if down else ""
             raise UpgradeRefused("candidate readiness/quiescence acknowledgement timed out" + why)
         time.sleep(0.2)

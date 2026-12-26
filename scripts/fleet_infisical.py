@@ -1757,9 +1757,12 @@ def _retry_after_header(headers: object) -> int | None:
         text = str(headers.get("Retry-After") or "").strip()
     except (AttributeError, TypeError):
         return None
-    if not text.isascii() or not text.isdigit() or len(text) > 9:
+    if not text.isascii() or not text.isdigit():
         return None
-    return min(int(text), RETRY_AFTER_MAX_SECONDS) or None
+    text = text.lstrip("0")
+    if len(text) > 9:  # far past the bound, and too long to be worth converting
+        return RETRY_AFTER_MAX_SECONDS
+    return min(int(text or "0"), RETRY_AFTER_MAX_SECONDS) or None
 
 
 def _retry_after_of(status: int, body: object) -> int | None:
