@@ -47,6 +47,8 @@ NEVER_RAN = frozenset(
         "archived",
         "bad-session-id",
         "codex-not-found",
+        # The transport's own hold:  every one is raised before `thread/queue/add` (AFC-1115).
+        "held",
         "invalid-binding",
         "invalid-generation",
         "invalid-message-id",
@@ -368,7 +370,12 @@ class CodexDelivery:
         if outcome == "failed":
             return WR.Delivery("failed", route=self.route, code="rejected")
         if outcome == "held":
-            return WR.Delivery("refused", route=self.route, code="held")
+            # Named with the transport's reason (an identity, archive or read-only refusal, or a
+            # resume the daemon always refuses), so the receipt says why.
+            reason = getattr(self.transport, "hold_reason", None)
+            return WR.Delivery(
+                "refused", route=self.route, code="held", note=str(reason or "")[: WR.NOTE_CHARS]
+            )
         # Unknown acknowledgments are final: the native write may have succeeded.
         return WR.Delivery("refused", route=self.route, code="delivery-unknown")
 
