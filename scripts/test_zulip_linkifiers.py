@@ -56,6 +56,13 @@ class TargetTest(unittest.TestCase):
             with self.subTest(project=project):
                 self.assertIn("sentry.io", linkify(f"{project}-1A"))
 
+    def test_patterns_use_no_lookaround(self):
+        # Zulip compiles with RE2 and answers HTTP 400 to `(?<!`, `(?<=`, `(?!` and `(?=`, which stops
+        # --apply part way.  Python's `re` accepts them, so the render tests above cannot notice.
+        for _, pattern, _ in L.TARGET:
+            with self.subTest(pattern=pattern):
+                self.assertNotRegex(pattern, r"\(\?(?!P<|:)")
+
     def test_existing_ids_are_unique(self):
         ids = [rule_id for rule_id, _, _ in L.TARGET if rule_id is not None]
         self.assertEqual(len(ids), len(set(ids)))
@@ -556,6 +563,46 @@ class CredentialTests(unittest.TestCase):
                 api.requests.clear()
                 self.assertEqual(L._fleet_secret("ZULIP_OPERATOR_API_KEY"), "")
                 self.assertEqual(api.requests, ["/api/v2/service-token"])
+
+    def project_home(self, project=None):
+        home = pathlib.Path(tempfile.mkdtemp(prefix="linkifiers-project-"))
+        self.addCleanup(shutil.rmtree, home, True)
+        if project:
+            (home / ".simple-tools").mkdir()
+            (home / ".simple-tools" / "fleet-ops-project-id").write_text(
+                project + "\n", encoding="utf-8"
+            )
+        return home
+
+    def test_the_project_id_comes_from_its_file_when_the_environment_has_none(self):
+        project = str(uuid.uuid4())
+        client = L._infisical_reader()
+        reads = []
+
+        def read(project_id, folder, env, **options):
+            reads.append((project_id, folder))
+            return {"ZULIP_OPERATOR_EMAIL": "admin@example.test"}
+
+        with (
+            mock.patch.dict(os.environ, {"HOME": str(self.project_home(project))}, clear=True),
+            mock.patch.object(L, "_own_token", return_value="public fixture"),
+            mock.patch.object(client, "bounded_fetch_project", side_effect=read),
+        ):
+            self.assertEqual(L._fleet_secret("ZULIP_OPERATOR_EMAIL"), "admin@example.test")
+        self.assertEqual(reads, [(project, "/zulip_operator")])
+
+    def test_a_missing_project_id_is_not_reported_as_a_missing_credential(self):
+        with mock.patch.dict(
+            os.environ, {"HOME": str(self.project_home()), "AGENT_SEAT": "CODEX"}, clear=True
+        ):
+            for admin in (True, False):
+                with self.subTest(admin=admin), self.assertRaises(SystemExit) as cm:
+                    L.credentials(None, admin=admin)
+                message = str(cm.exception.code)
+                self.assertEqual(message.count("fleet-ops-project-id"), 1)
+                self.assertIn("INFISICAL_FLEET_OPS_PROJECT_ID", message)
+                self.assertNotIn("_ZULIP_EMAIL", message)
+                self.assertNotIn("ZULIP_OPERATOR_EMAIL", message)
 
     def test_admin_without_credentials_exits_naming_the_folder(self):
         env = {

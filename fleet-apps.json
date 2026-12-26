@@ -87,7 +87,7 @@
       "acronym": "PS",
       "displayName": "Personal Site",
       "codeDir": "Personal-Site",
-      "liveBoard": "BOTL-SITE-EFFORT-LOG.md",
+      "liveBoard": "PERSONAL-SITE-EFFORT-LOG.md",
       "worktreePrefix": "personal",
       "badgeClass": "repo-ps",
       "digestColor": "#be123c",
