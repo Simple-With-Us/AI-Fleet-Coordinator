@@ -395,7 +395,10 @@ NAME_CHARS = 200
 # `afc` and the id must not depend on the topic's words.  The edges keep `P-BF-6` from reading as
 # `BF-6`.
 ISSUE_ID = r"[A-Z][A-Z0-9]{1,9}-[0-9]{1,7}"
-ISSUE_RE = re.compile(r"(?<![A-Za-z0-9_-])%s(?![A-Za-z0-9_-])" % ISSUE_ID)
+# live.escape_body appends this note immediately after the last visible
+# character.  An issue touching it could be the start of a longer number.
+EXCERPT_CUT = r" \[\.\.\. cut, [0-9]+ chars\]"
+ISSUE_RE = re.compile(rf"(?<![A-Za-z0-9_-]){ISSUE_ID}(?![A-Za-z0-9_-]|{EXCERPT_CUT})")
 MAX_WAKE_ISSUES = 8
 MAX_ROW_ISSUES = 8
 # A piece of a session id:  lower-case hex, hyphens allowed where the id has them, after an optional
@@ -413,7 +416,7 @@ HEADER_SESSION_RE = re.compile(r":\s*[A-Z]{1,2}[.-][0-9]+[.-][A-Z]\b")
 # A two-letter team code at the start of a Linear issue (PS-151) is never an
 # address.  Keep the guard next to the pair in every free-text reader, including
 # the listener's same-seat check, even when the issue number is cut mid-excerpt.
-ADDRESS_PAIR = r"([A-Z]{2})(?!-[0-9])"
+ADDRESS_PAIR = rf"([A-Z]{{2}})(?!-(?:[0-9]|$)|-?{EXCERPT_CUT})"
 PLAIN_LETTER = r"%s[ \t]+" + ADDRESS_PAIR + r"\b"
 #: A plain pair on its own:  a pair with a generation after it names that generation, and the bare
 #: form does not read it as the pair alone, which would deliver the wake to whichever generation
