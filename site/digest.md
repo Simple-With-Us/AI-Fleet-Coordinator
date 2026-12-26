@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-26 00:34 CST · timezone America/Chicago_
+_Generated 2026-12-26 01:25 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,12 +11,22 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-26
 
-*2 PRs merged · 0 issues opened · 0 issues closed*
+*4 PRs merged · 1 issues opened · 1 issues closed*
 
 ### Merged PRs
 
+- **AFC** `Claude` [#3343](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3343): HH-295: Delete a Backup Only by the Name Its Job Gave It _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#3345](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3345): AFC-1081: Register PiP-Portal As PP In The Fleet Registry And Zulip Alias _(by jaywedgeworth22)_
+- **AFC** `OpenCode` [#3347](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3347): Add An Append-Only Verb For The Secret Consumers Tab _(by jaywedgeworth22)_
 - **PS** `Claude` [#383](https://github.com/Simple-With-Us/Personal-Site/pull/383): PS-157 Lift the Phone Sheet With a Tab and Return to the Right Button on Back _(by jaywedgeworth22)_
+
+### Issues closed
+
+- **HH** `Claude` [HH-304](https://linear.app/simple-with-us/issue/HH-304/hog-hunters-cleanmymac-step-deleted-the-ios-simulator-never-delete-a): Hog Hunter's CleanMyMac step deleted the iOS simulator: never delete a simulator again
+
+### Issues opened
+
+- **AFC** `OpenCode` [AFC-1123](https://linear.app/simple-with-us/issue/AFC-1123/a-once-only-marker-claim-can-be-won-twice-on-this-mac): A Once-Only Marker Claim Can Be Won Twice On This Mac
 
 ## 2026-12-25
 
