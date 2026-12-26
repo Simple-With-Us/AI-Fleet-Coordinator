@@ -9,6 +9,7 @@ no token, and the status must say which refusal it was.
 
 from __future__ import annotations
 
+import io
 import os
 import socket
 import sys
@@ -227,6 +228,42 @@ class TimeoutTests(unittest.TestCase):
                 self.assertEqual(
                     fi.fetch_scoped("NAME", "/folder", "consumer-ro", {}), ("", "forbidden")
                 )
+
+
+class RetryAfterTests(unittest.TestCase):
+    """AFC-1129:  a rate limit says how long to wait, and the reader carries it, bounded."""
+
+    def refused(self, status: int, headers: dict) -> fi.SecretsError:
+        error = urllib.error.HTTPError(
+            "https://example.invalid", status, "no", headers, io.BytesIO(b"{}")
+        )
+        opener = mock.Mock()
+        opener.open.side_effect = error
+        with (
+            mock.patch.object(fi, "_opener", return_value=opener),
+            self.assertRaises(fi.SecretsError) as caught,
+        ):
+            fi.verify_service_token(synthetic_token(), "project", "/folder", {})
+        return caught.exception
+
+    def test_a_429_carries_the_wait_it_asked_for(self) -> None:
+        refusal = self.refused(429, {"Retry-After": "7"})
+        self.assertEqual((refusal.provider_status, refusal.retry_after), (429, 7))
+
+    def test_the_wait_is_bounded(self) -> None:
+        refusal = self.refused(429, {"Retry-After": "86400"})
+        self.assertEqual(refusal.retry_after, fi.RETRY_AFTER_MAX_SECONDS)
+
+    def test_only_whole_seconds_on_a_429_are_taken(self) -> None:
+        for status, headers in (
+            (429, {}),
+            (429, {"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}),
+            (429, {"Retry-After": "-5"}),
+            (429, {"Retry-After": "0"}),
+            (503, {"Retry-After": "7"}),
+        ):
+            with self.subTest(status=status, headers=headers):
+                self.assertIsNone(self.refused(status, headers).retry_after)
 
 
 class FetchVerifiedGrantTests(unittest.TestCase):

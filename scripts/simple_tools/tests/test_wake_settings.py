@@ -933,7 +933,7 @@ class StartupRead(Settings):
             return 0
 
         with (
-            mock.patch.object(WS, "STARTUP_RETRY_DELAYS", ()),
+            mock.patch.object(WS, "RATE_LIMIT_RETRY_DELAYS", ()),
             mock.patch.object(self.fake, "fetch_project", side_effect=Refused("fake")),
             mock.patch.object(CW, "state_dir", return_value=self.state),
             mock.patch.object(WR, "serve", side_effect=serve),
@@ -1020,6 +1020,61 @@ class StartupRead(Settings):
             WS.STARTUP_RETRY_BUDGET_SECONDS + source.TIMEOUT_SECONDS, U.HEALTH_WAIT_SECONDS - 5
         )
         self.assertLessEqual(now[0], U.HEALTH_WAIT_SECONDS - 5)
+
+
+class RateLimitedStartupRead(Settings):
+    """AFC-1129:  a controlled upgrade rolled back because the new router's reads were rate limited for longer
+    than the startup retry lasted.  The clock here is the sum of the waits, so nothing sleeps."""
+
+    class Limited(RuntimeError):
+        provider_status = 429
+
+        def __init__(self, retry_after=None) -> None:
+            super().__init__("fake rate limit")
+            self.retry_after = retry_after
+
+    def startup(self) -> list:
+        waited: list = []
+        WS.preflight(sleep=waited.append, clock=lambda: sum(waited))
+        return waited
+
+    def limited_once(self, error) -> list:
+        self.fake.set(secrets=ARMED)
+        read = self.fake.fetch_project
+        failed = []
+
+        def first_one_fails(*args, **kwargs):
+            if not failed:
+                failed.append(True)
+                raise error
+            return read(*args, **kwargs)
+
+        with mock.patch.object(self.fake, "fetch_project", side_effect=first_one_fails):
+            waited = self.startup()
+        self.assertEqual(knobs.folder_status(WS.FOLDER)["fetch"], "ok")
+        return waited
+
+    def test_the_wait_the_answer_asked_for_is_honoured(self) -> None:
+        self.assertEqual(self.limited_once(self.Limited(30)), [30.0])
+        self.assertNotIn("retry_after", knobs.folder_status(WS.FOLDER))
+
+    def test_a_short_wait_asked_for_does_not_shorten_the_backoff(self) -> None:
+        self.assertEqual(self.limited_once(self.Limited(1)), [WS.RATE_LIMIT_RETRY_DELAYS[0]])
+
+    def test_a_rate_limit_that_lasts_is_retried_a_few_times_and_no_more(self) -> None:
+        with mock.patch.object(self.fake, "fetch_project", side_effect=self.Limited()) as read:
+            self.assertEqual(self.startup(), list(WS.RATE_LIMIT_RETRY_DELAYS))
+        self.assertEqual(read.call_count, 1 + len(WS.RATE_LIMIT_RETRY_DELAYS))
+        self.assertEqual(knobs.folder_status(WS.FOLDER)["fetch"], "failed")
+
+    def test_long_waits_asked_for_stay_inside_the_budget(self) -> None:
+        with mock.patch.object(self.fake, "fetch_project", side_effect=self.Limited(60)):
+            self.assertEqual(self.startup(), [60.0])
+
+    def test_the_upgrades_readiness_wait_outlasts_the_rate_limit_budget(self) -> None:
+        self.assertLessEqual(
+            WS.RATE_LIMIT_RETRY_BUDGET_SECONDS + source.TIMEOUT_SECONDS, U.HEALTH_WAIT_SECONDS - 5
+        )
 
 
 class Wiring(Settings):

@@ -93,6 +93,7 @@ Python 3.11+, standard library only (fleet_knobs is too).
 
 from __future__ import annotations
 
+import itertools
 import os
 import select
 import sys
@@ -356,10 +357,14 @@ def read_once(seat: str, defaults: Mapping[str, Any], local_path: Path) -> dict[
 
 # AFC-1107:  a just-started release's first read of its folder failed while a read a minute later worked, and
 # the router came up with no routine key.  These are the waits before each further read, and no further read
-# starts once the budget would be passed.  The budget plus one bounded read stays inside the time a controlled
+# starts once the budget would be passed.  Each budget plus one bounded read stays inside the time a controlled
 # upgrade waits for the new router to answer (router_upgrade.HEALTH_WAIT_SECONDS), with room to build.
 STARTUP_RETRY_DELAYS = (1.0, 3.0, 6.0)
 STARTUP_RETRY_BUDGET_SECONDS = 14.0
+# AFC-1129:  a rate limit (HTTP 429) lasts longer than that, so its waits and its budget are longer.  A
+# Retry-After the answer carried lengthens a wait (bounded by the reader, fleet_infisical), never the budget.
+RATE_LIMIT_RETRY_DELAYS = (5.0, 10.0, 20.0, 40.0)
+RATE_LIMIT_RETRY_BUDGET_SECONDS = 90.0
 # Another read cannot change these:  this process has no usable reader, or its grant is over.
 NO_STARTUP_RETRY = knobs.PROCESS_LOCAL_REASONS | {"token-expired-or-invalid"}
 # While some seat has never had a read that worked, the background read does not wait for the knob's
@@ -382,18 +387,26 @@ def preflight(*, sleep=None, clock=None) -> None:
     environment.  That is true of every seat at once, so it is not one seat's fault to report.
 
     A read that merely failed is tried again, a few times and within a bound, before the service goes on
-    without what only a live read gives, the routine key first.  It still goes on when they all fail:  a
-    router that is up can hold wakes and be refreshed."""
+    without what only a live read gives, the routine key first.  A rate-limited one waits longer (AFC-1129).
+    It still goes on when they all fail:  a router that is up can hold wakes and be refreshed."""
     sleep = sleep or time.sleep
     clock = clock or time.monotonic
     try:
         started = clock()
         knobs.resolve(REFRESH_SECONDS)
-        for delay in STARTUP_RETRY_DELAYS:
-            reason = _fetch_reason()
-            if _fetched() or not _worth_retrying(reason):
+        for attempt in itertools.count():
+            status = knobs.folder_status(FOLDER)
+            reason = status.get("fetch_reason", "")
+            if status["fetch"] == "ok" or not _worth_retrying(reason):
                 return
-            if clock() - started + delay > STARTUP_RETRY_BUDGET_SECONDS:
+            limited = "-http-429" in reason
+            delays = RATE_LIMIT_RETRY_DELAYS if limited else STARTUP_RETRY_DELAYS
+            budget = RATE_LIMIT_RETRY_BUDGET_SECONDS if limited else STARTUP_RETRY_BUDGET_SECONDS
+            if attempt >= len(delays):
+                return
+            asked = float(status.get("retry_after", 0)) if limited else 0.0
+            delay = max(delays[attempt], asked)
+            if clock() - started + delay > budget:
                 return
             _log(f"startup-retry {reason}")
             sleep(delay)

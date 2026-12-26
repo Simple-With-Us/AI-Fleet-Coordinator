@@ -304,7 +304,7 @@ class ReadinessAndDurability(unittest.TestCase):
             self.assertIs(U.wait_health(1, True), ready)
         for response in (UpgradeRefused("not-ready"), {"healthy": 1, "upgrade_quiesced": True}, {"healthy": True, "upgrade_quiesced": 1}):
             options = {"side_effect": response} if isinstance(response, Exception) else {"return_value": response}
-            with mock.patch.object(U, "health", **options), mock.patch.object(U.time, "monotonic", side_effect=[0, 31]):
+            with mock.patch.object(U, "health", **options), mock.patch.object(U.time, "monotonic", side_effect=[0, U.HEALTH_WAIT_SECONDS + 1]):
                 with self.assertRaisesRegex(UpgradeRefused, "timed out"): U.wait_health(1, True)
 
     def test_atomic_binary_write_mode_cleanup_and_failed_replace(self):
@@ -1895,7 +1895,7 @@ class PreflightReason(unittest.TestCase):
         error = urllib.error.HTTPError("u", 503, "x", {}, io.BytesIO(json.dumps(body).encode()))
         with (
             mock.patch.object(U, "health", side_effect=error),
-            mock.patch.object(U.time, "monotonic", side_effect=[0.0, 31.0]),
+            mock.patch.object(U.time, "monotonic", side_effect=[0.0, U.HEALTH_WAIT_SECONDS + 1.0]),
             self.assertRaisesRegex(UpgradeRefused, r"timed out \(ZC: seat-not-served:start-error-OSError\)"),
         ):
             U.wait_health(1, False)
