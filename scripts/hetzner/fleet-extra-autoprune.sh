@@ -4,7 +4,7 @@
 # Scope is deliberately mechanical and safe:
 #   1) stale git transfer garbage (tmp_* under any .git/objects on the volume, >60 min old)
 #   2) superseded local backups: keep only the newest COMPLETE dump per app in /data/backups
-#      (complete = .sha256 present, no -journal sidecar); in-flight dumps are never touched.
+#      (complete = its .sha256 is written, not empty, and no -journal sidecar); in-flight dumps are never touched.
 #   3) superseded Qdrant snapshots: keep the newest PROVEN one per collection dir and everything
 #      newer.  Proven = its .sha256 holds its hash and that run's own log records its off-box copy.
 #      Until 2026-12-25 this kept the newest file by name alone, and the job publishes that name
@@ -34,7 +34,7 @@ USED_BYTES=$(df -B1 --output=used "$MOUNT" | tail -1 | tr -dc '0-9'); USED_BYTES
 PCT=$(df --output=pcent "$MOUNT" | tail -1 | tr -dc '0-9'); PCT=${PCT:-0}
 echo "$NOW $USED_BYTES" >> "$STATE/samples"
 awk -v cut=$((NOW-28800)) '$1 >= cut' "$STATE/samples" > "$STATE/samples.tmp" && mv "$STATE/samples.tmp" "$STATE/samples"
-BASE=$(awk -v lim=$((NOW-12600)) '$1 <= lim {v=$2} END {print v}' "$STATE/samples")
+BASE=$(awk -v lim=$((NOW-14400)) '$1 <= lim {v=$2} END {print v}' "$STATE/samples")
 GROWTH_GB=0
 if [ -n "$BASE" ]; then GROWTH_GB=$(( (USED_BYTES - BASE) / 1073741824 )); fi
 TRIGGER=""
@@ -47,32 +47,24 @@ fi
 exec 9>"${AUTOPRUNE_LOCK:-/var/lock/fleet-extra-autoprune.lock}"
 flock -n 9 || exit 0
 log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >> "$LOG"; }
-zpost() {
-  curl -sS -m 15 -u "$(grep '^email=' $ZRC | cut -d= -f2-):$(grep '^key=' $ZRC | cut -d= -f2-)" \
-    "$(grep '^site=' $ZRC | cut -d= -f2-)/api/v1/messages" "$@" >/dev/null 2>&1 || true
+zfield() { sed -n "s/^$1=//p" "$ZRC" | head -n 1; }
+# The key reaches curl on stdin, never in its arguments, which any local user can read.  A post that fails is
+# logged and not sent again until the next alert is due, because a timed-out post may have arrived.
+zpost() {  # curl --data-urlencode fields
+  local code
+  if [ ! -r "$ZRC" ]; then log "alert not posted: no credential file at $ZRC"; return 1; fi
+  code=$(printf 'user = "%s:%s"\n' "$(zfield email)" "$(zfield key)" |
+    curl -sS -m 15 -K - -o /dev/null -w '%{http_code}' "$(zfield site)/api/v1/messages" "$@" 2>/dev/null)
+  case "$code" in 2??) return 0 ;; esac
+  log "alert not posted: HTTP ${code:-none}"
+  return 1
 }
-# 1) stale git transfer garbage anywhere on the volume
-GIT_TMP_BYTES=$(find "$MOUNT" -xdev -path '*/.git/objects/*' -name 'tmp_*' -type f -mmin +60 -printf '%s\n' 2>/dev/null | awk '{s+=$1} END {print s+0}')
-if [ "${GIT_TMP_BYTES:-0}" -gt 0 ]; then
-  find "$MOUNT" -xdev -path '*/.git/objects/*' -name 'tmp_*' -type f -mmin +60 -delete 2>/dev/null
-  log "pruned stale git tmp files bytes=$GIT_TMP_BYTES"
-fi
-# 2) superseded local backups: keep newest COMPLETE dump per app
-for dir in "$BACKUPS"/socratic "$BACKUPS"/congress "$BACKUPS"/usage-monitor; do
-  [ -d "$dir" ] || continue
-  mapfile -t dumps < <(ls -1 "$dir"/*.db 2>/dev/null | sort -r)
-  kept=0
-  for f in "${dumps[@]}"; do
-    # -s, not -f: sha256sum creates the file empty and fills it only when it has read the whole dump.
-    if [ -s "${f}.sha256" ] && [ ! -e "${f}-journal" ]; then
-      if [ "$kept" -eq 0 ]; then kept=1; continue; fi
-      sz=$(stat -c %s "$f")
-      rm -f "$f" "${f}.sha256"
-      log "pruned superseded backup $f bytes=$sz"
-    fi
-  done
-done
-# 3) superseded Qdrant snapshots: keep the newest proven one per collection, and everything newer
+PRUNED=0  # bytes this run deleted.  The volume's own change is reported apart, because other writers move it too.
+SZ=0
+drop() {  # delete one file, set SZ to its size and add it to PRUNED
+  SZ=$(stat -c %s -- "$1" 2>/dev/null) || return 1
+  rm -f -- "$1" && PRUNED=$((PRUNED + SZ))
+}
 snapshot_proven() {  # collection, snapshot path.  Anything missing or unreadable means not proven.
   local base stamp hash name
   base=$(basename "$2")
@@ -87,34 +79,64 @@ snapshot_proven() {  # collection, snapshot path.  Anything missing or unreadabl
   # The job writes this log itself on every run, by cron or by hand.
   grep -qF -- "[qdrant-snapshot] OK $1 off-box copy set=$stamp " "$SNAPLOGS/qdrant-$stamp.log" 2>/dev/null
 }
-for dir in "$BACKUPS"/qdrant/*/; do
-  [ -d "$dir" ] || continue
-  coll=$(basename "$dir")
-  mapfile -t snaps < <(ls -1 "$dir"*.snapshot 2>/dev/null | sort -r)
-  proven=""
-  for f in "${snaps[@]}"; do
-    if [ -z "$proven" ]; then
-      if snapshot_proven "$coll" "$f"; then proven=$f; fi
-      continue
-    fi
-    sz=$(stat -c %s "$f")
-    rm -f "$f" "$f.sha256"
-    log "pruned superseded qdrant snapshot $f bytes=$sz proven=$(basename "$proven")"
+prune_git_tmp() {  # 1) stale git transfer garbage anywhere on the volume, in one walk
+  local f total=0
+  while IFS= read -r -d '' f; do
+    if drop "$f"; then total=$((total + SZ)); fi
+  done < <(find "$MOUNT" -xdev -name node_modules -prune -o -path '*/.git/objects/*' -name 'tmp_*' -type f -mmin +60 -print0 2>/dev/null)
+  if [ "$total" -gt 0 ]; then log "pruned stale git tmp files bytes=$total"; fi
+}
+prune_dumps() {  # 2) superseded local backups: keep newest COMPLETE dump per app
+  local dir f kept dumps
+  for dir in "$BACKUPS"/socratic "$BACKUPS"/congress "$BACKUPS"/usage-monitor; do
+    [ -d "$dir" ] || continue
+    mapfile -t dumps < <(ls -1 "$dir"/*.db 2>/dev/null | sort -r)
+    kept=0
+    for f in "${dumps[@]}"; do
+      # -s, not -f: sha256sum creates the file empty and fills it only when it has read the whole dump.
+      if [ -s "${f}.sha256" ] && [ ! -e "${f}-journal" ]; then
+        if [ "$kept" -eq 0 ]; then kept=1; continue; fi
+        if drop "$f"; then rm -f -- "${f}.sha256"; log "pruned superseded backup $f bytes=$SZ"; fi
+      fi
+    done
   done
-  if [ -z "$proven" ] && [ "${#snaps[@]}" -gt 1 ]; then
-    log "kept all ${#snaps[@]} $coll snapshots: none has both a checksum and a recorded off-box copy"
-  fi
-done
+}
+prune_snapshots() {  # 3) superseded Qdrant snapshots: keep the newest proven one per collection, and everything newer
+  local dir coll f proven snaps
+  for dir in "$BACKUPS"/qdrant/*/; do
+    [ -d "$dir" ] || continue
+    coll=$(basename "$dir")
+    mapfile -t snaps < <(ls -1 "$dir"*.snapshot 2>/dev/null | sort -r)
+    proven=""
+    for f in "${snaps[@]}"; do
+      if [ -z "$proven" ]; then
+        if snapshot_proven "$coll" "$f"; then proven=$f; fi
+        continue
+      fi
+      if drop "$f"; then rm -f -- "$f.sha256"; log "pruned superseded qdrant snapshot $f bytes=$SZ proven=$(basename "$proven")"; fi
+    done
+    if [ -z "$proven" ] && [ "${#snaps[@]}" -gt 1 ]; then
+      log "kept all ${#snaps[@]} $coll snapshots: none has both a checksum and a recorded off-box copy"
+    fi
+  done
+}
+prune_git_tmp
+# The trigger measures the volume, so it may only delete backups that are on it.
+if [ "$(stat -Lc %d -- "$BACKUPS" 2>/dev/null)" = "$(stat -Lc %d -- "$MOUNT")" ]; then
+  prune_dumps
+  prune_snapshots
+else
+  log "left the backups alone: $BACKUPS is missing or on another disk"
+fi
 sync
 USED_AFTER=$(df -B1 --output=used "$MOUNT" | tail -1 | tr -dc '0-9'); USED_AFTER=${USED_AFTER:-$USED_BYTES}
-FREED=$((USED_BYTES - USED_AFTER)); [ "$FREED" -lt 0 ] && FREED=0
 PCT_AFTER=$(df --output=pcent "$MOUNT" | tail -1 | tr -dc '0-9'); PCT_AFTER=${PCT_AFTER:-$PCT}
-log "trigger=$TRIGGER pct_before=$PCT growth_gb_4h=$GROWTH_GB freed_bytes=$FREED pct_after=$PCT_AFTER"
+log "trigger=$TRIGGER pct_before=$PCT growth_gb_4h=$GROWTH_GB pruned_bytes=$PRUNED volume_change_bytes=$((USED_AFTER - USED_BYTES)) pct_after=$PCT_AFTER"
 LAST_ALERT=$(cat "$STATE/last-alert" 2>/dev/null || echo 0)
-if [ -f "$ZRC" ] && [ $((NOW-LAST_ALERT)) -gt 1800 ]; then
+if [ $((NOW-LAST_ALERT)) -gt 1800 ]; then
   date +%s > "$STATE/last-alert"
   zpost --data-urlencode "type=stream" --data-urlencode "to=alerts" --data-urlencode "topic=fleet-extra-autoprune" \
-    --data-urlencode "content=**fleet-extra auto-prune** - trigger: ${TRIGGER} (${PCT}% used, +${GROWTH_GB} GB in 4h).  Pruned $((FREED/1073741824)) GB of stale git transfer garbage and superseded local backups (newest complete copy always kept; in-flight backups untouched; log: /var/log/fleet-extra-autoprune.log on the host).  Volume now at ${PCT_AFTER}% used.  Acting on Jay's 2026-11-01 standing rule: 10 GB growth in 4 hours, or 80% used. @**Jay Wedgeworth|1211974**"
+    --data-urlencode "content=**fleet-extra auto-prune** - trigger: ${TRIGGER} (${PCT}% used, +${GROWTH_GB} GB in 4h).  This script pruned $((PRUNED/1073741824)) GB of stale git transfer garbage and superseded local backups (newest complete copy always kept; in-flight backups untouched; log: /var/log/fleet-extra-autoprune.log on the host).  Volume now at ${PCT_AFTER}% used.  Acting on Jay's 2026-11-01 standing rule: 10 GB growth in 4 hours, or 80% used. @**Jay Wedgeworth|1211974**"
 fi
-printf '{"generated_at":"%s","pct":%s,"growth_gb_4h":%s,"triggered":true,"freed_bytes":%s,"pct_after":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PCT" "$GROWTH_GB" "$FREED" "$PCT_AFTER" > "$STATE/status.json"
+printf '{"generated_at":"%s","pct":%s,"growth_gb_4h":%s,"triggered":true,"pruned_bytes":%s,"pct_after":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PCT" "$GROWTH_GB" "$PRUNED" "$PCT_AFTER" > "$STATE/status.json"
 exit 0
