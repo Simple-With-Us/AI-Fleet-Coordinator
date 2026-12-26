@@ -1,5 +1,11 @@
 #!/usr/bin/env -S python3 -I
-"""Assigned-bearer stdio transport. No secret reader, token minting or retries."""
+"""Assigned-bearer stdio transport.
+
+No secret reader, token minting or replay of a request that may act.  A short outage of the hosted
+server at session start must not leave the client without its tools (AFC-1120):  the handshake is
+answered without the network, a request that cannot act gets a short bounded retry, and a request
+that may act is sent only while the hosted server is not known to be down.
+"""
 
 import base64
 import hashlib
@@ -7,6 +13,7 @@ import http.client
 import json
 import os
 import re
+import socket
 import stat
 import sys
 import tempfile
@@ -569,6 +576,54 @@ CACHE_TTL_S = 600
 # Sent when this process has no negotiated version, as simple-chat-remote does.
 DEFAULT_PROTOCOL = "2025-06-18"
 PROTOCOL_RE = re.compile(r"[!-~]{1,128}")
+# A tool call can wait minutes for a slow answer.  The handshake, a catalog and the liveness check
+# are small, and a client gives the start of a connection a limited time (OpenCode 2.0.31 about
+# 30 seconds for initialize and tools/list together), so an attempt at one of them gives up after
+# this long without a byte:  three such attempts and their pauses stay well inside that window even
+# on a network that drops every packet.
+REQUEST_TIMEOUT_S = 120
+FIRST_USE_TIMEOUT_S = 5
+#: A request that cannot act is tried this many times while the hosted server is not known to be
+#: down:  the first attempt and two retries, this far apart.  Each one counts as a Worker request.
+FIRST_USE_ATTEMPTS = 3
+FIRST_USE_BACKOFF_S = (0.5, 1.5)
+#: The requests another attempt can only repeat and never repeat an effect of.  Everything else a
+#: client sends, tools/call included, is sent once per request.
+SAFE_METHODS = frozenset(
+    {
+        "initialize",
+        "ping",
+        "tools/list",
+        "prompts/list",
+        "resources/list",
+        "resources/templates/list",
+    }
+)
+#: The methods a log line or an unavailable answer may name.  A request's method is
+#: untrusted text:  a printable string of the bearer's own shape passes METHOD_RE, so
+#: reflecting any method that is not on this fixed list could write the assigned bearer
+#: into the host's log or the client's answer.  Anything else is shown as "The request".
+SHOWN_METHODS = SAFE_METHODS | frozenset(
+    {
+        "tools/call",
+        "prompts/get",
+        "resources/read",
+        "resources/subscribe",
+        "resources/unsubscribe",
+        "tasks/list",
+        "tasks/get",
+        "tasks/result",
+        "tasks/update",
+        "tasks/cancel",
+        "completion/complete",
+        "logging/setLevel",
+        "roots/list",
+    }
+)
+#: Sent to learn whether the hosted server answers again before a request that may act is sent.
+PROBE = {"jsonrpc": "2.0", "id": "assigned-hosted-stdio-ping", "method": "ping"}
+#: The hosted endpoint's own authentication refusals.  Another attempt would get the same answer.
+AUTH_REFUSAL_STATUSES = (401, 403)
 # A modern request names its own version here and needs no handshake.  The server refuses
 # a header that disagrees with it, so it outranks both of the versions above.
 META_VERSION = "io.modelcontextprotocol/protocolVersion"
@@ -596,6 +651,31 @@ BEARER_REFUSED_MESSAGE = (
 TOKEN_RE = re.compile(
     r"^(?:sbt_([a-z][a-z0-9-]{1,19})|gbb_([a-z][a-z0-9]{1,19}))_[A-Za-z0-9_-]{43}$"
 )
+LEGACY_UNAVAILABLE_MESSAGE = "Assigned hosted transport unavailable; no automatic retry."
+NOT_SENT_MESSAGE = (
+    "The hosted fleet tools transport was unavailable (last failure: {why}), so this request was "
+    "not sent and nothing ran. Retry it; a later call succeeds once the transport is back."
+)
+SENT_SAFE_MESSAGE = (
+    "The hosted server did not answer this request (last failure: {why}). The request was "
+    "sent, but it cannot act, so a repeat is expected to change nothing; retry it."
+)
+READ_ONLY_MESSAGE = (
+    "The hosted server did not answer this call (last failure: {why}). The last hosted catalog "
+    "marks this tool read-only, so a repeat is expected to change nothing; retry it."
+)
+UNAVAILABLE_MESSAGE = (
+    "Assigned hosted transport unavailable: {method} got no usable answer in {attempts} attempt"
+    "{plural} (last failure: {why}) and did not run. Retry the request; a later one succeeds once "
+    "the transport is back."
+)
+REFUSED_MESSAGE = (
+    "The hosted endpoint answered this connection's request with {why}. An authentication refusal "
+    "is not retried and the request did not run; ask the host owner to check this seat's bearer."
+)
+INTERNAL_MESSAGE = (
+    "Assigned hosted transport: internal error on one request; its outcome is unknown."
+)
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -605,6 +685,116 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 class TransportFailure(Exception):
     pass
+
+
+class HostedDown(Exception):
+    """The hosted server could not be reached or gave no usable answer.  `why` is one fixed phrase
+    from failure_word(), never an error's own text."""
+
+    def __init__(self, why, retry_after=None):
+        Exception.__init__(self, why)
+        self.why = why
+        self.retry_after = retry_after
+
+
+class NotAnswered(Exception):
+    """An answer another attempt would only repeat:  a 3xx or 4xx the endpoint chose for this
+    request, or a response this adapter refuses to pass on."""
+
+    def __init__(self, why, retry_after=None):
+        Exception.__init__(self, why)
+        self.why = why
+        self.retry_after = retry_after
+
+
+def retry_after_seconds(headers):
+    """The endpoint's Retry-After delay in whole seconds, or None.  Only a plain non-negative
+    integer is carried, capped at a day; a date form or anything else is dropped, and no header
+    text reaches a message or a log."""
+    try:
+        value = headers.get("Retry-After") if headers is not None else None
+    except (AttributeError, TypeError):
+        return None
+    if isinstance(value, str) and value.strip().isdigit():
+        seconds = int(value.strip())
+        return seconds if seconds <= 86400 else None
+    return None
+
+
+def close_response(error):
+    """Release the connection an HTTP error holds.  Nothing of the error is kept."""
+    close = getattr(error, "close", None)
+    if close is not None:
+        try:
+            close()
+        except (OSError, ValueError):  # A response already gone changes nothing.
+            pass
+
+
+class Refused(Exception):
+    """The hosted endpoint answered 401 or 403.  `bearer` is true only for its own invalid_token
+    answer, which it sends before any tool runs.  The response is closed:  nothing more is read."""
+
+    def __init__(self, error):
+        Exception.__init__(self)
+        self.error = error
+        self.bearer = is_bearer_refusal(error)
+        self.why = status_word(error) if type(error) is int else failure_word(error)
+        close_response(error)
+
+
+def failure_word(error):
+    """One fixed phrase for what failed on the wire.  Never the error's own text:  it can hold a
+    URL, a provider's prose or this connection's credential."""
+    code = getattr(error, "code", None)
+    if type(code) is int:
+        return f"http {code}"
+    if isinstance(error, urllib.error.URLError) and error.reason is not None:
+        error = error.reason  # What the socket raised, before or after the request went out.
+    if isinstance(error, socket.gaierror):
+        return "dns"
+    if isinstance(error, ConnectionRefusedError):
+        return "refused"
+    if isinstance(error, (TimeoutError, socket.timeout)):
+        return "timeout"
+    if isinstance(error, http.client.HTTPException):
+        return "connection"
+    if isinstance(error, OSError):
+        return "network"
+    return "response"
+
+
+def status_word(status):
+    return f"http {status}" if type(status) is int else "status"
+
+
+def status_failure(status, retry_after=None):
+    """The exception for an HTTP status that is not 200."""
+    if type(status) is int and status in AUTH_REFUSAL_STATUSES:
+        return Refused(status)
+    if not status_is_transient(status):
+        return NotAnswered(status_word(status), retry_after)
+    return HostedDown(status_word(status), retry_after)
+
+
+def is_safe(method):
+    """Whether another attempt at this request can repeat no effect."""
+    return isinstance(method, str) and method in SAFE_METHODS
+
+
+def status_is_transient(status):
+    """Whether another attempt can get a different answer:  the endpoint was too busy or failed.
+    Any other 3xx or 4xx is its own decision for this request."""
+    return type(status) is int and (status in (408, 425, 429) or status >= 500)
+
+
+def note(line):
+    """One line for the host's log.  It names a request by method only, never an argument, a
+    header or a credential, and a closed or broken stderr never takes the connection down."""
+    try:
+        print("assigned-hosted-stdio: " + line, file=sys.stderr)
+    except (OSError, ValueError):
+        pass
 
 
 def assigned_identity(token):
@@ -649,7 +839,10 @@ class DiskCache:
     def _path(self, name):
         return os.path.join(self.root, f"{self.prefix}.{name}.json")
 
-    def load(self, name):
+    def load(self, name, max_age=CACHE_TTL_S):
+        """A stored answer younger than `max_age` seconds, or None.  `max_age=None` asks for the
+        last one however old, for a hosted server that cannot be asked right now.  A timestamp from
+        the future is never trusted."""
         try:
             self._private_root()
             fd = os.open(self._path(name), os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
@@ -667,7 +860,9 @@ class DiskCache:
             entry = json.loads(raw)
             age = time.time() - entry["at"]
             result = entry["result"]
-            return result if 0 <= age < CACHE_TTL_S and isinstance(result, dict) else None
+            if not isinstance(result, dict) or age < 0:
+                return None
+            return result if max_age is None or age < max_age else None
         except (OSError, ValueError, KeyError, TypeError, ArithmeticError, RecursionError):
             return None
 
@@ -722,6 +917,37 @@ def usable_initialize(result):
     )
 
 
+def local_initialize(message, stale=None):
+    """What a client needs to start, with no hosted server to ask.
+
+    With `stale`, the last hosted answer to the same request, its capabilities, server info and
+    instructions are kept.  A legacy request is answered the version that answer negotiated, or
+    else the one it asked for;  a modern request is answered the version it names.  No session is
+    issued:  the first request that needs the hosted server goes to it.
+    """
+    legacy = not names_envelope(message)
+    params = message.get("params")
+    asked = params.get("protocolVersion") if isinstance(params, dict) else None
+    if not legacy:
+        asked = params["_meta"][META_VERSION]
+    version = asked if isinstance(asked, str) and PROTOCOL_RE.fullmatch(asked) else DEFAULT_PROTOCOL
+    if usable_initialize(stale):
+        result = {
+            key: stale[key]
+            for key in ("capabilities", "serverInfo", "instructions")
+            if key in stale
+        }
+        if legacy:
+            version = stale["protocolVersion"]
+    else:
+        result = {
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "assigned-hosted-stdio", "version": "1.0"},
+        }
+    result["protocolVersion"] = version
+    return result
+
+
 def tools_key(version):
     """A modern answer has a different shape, and its decoder refuses a legacy one."""
     return "tools-" + hashlib.sha256(version.encode()).hexdigest()[:16]
@@ -770,7 +996,7 @@ def name_header(message):
 
 def is_bearer_refusal(error):
     """Only the hosted server's own invalid_token answer, which it sends before any tool runs."""
-    if error.code != 401:
+    if getattr(error, "code", None) != 401:
         return False
     try:
         return json.loads(error.read(4096)).get("error") == "invalid_token"
@@ -797,37 +1023,93 @@ def bearer_refused(message):
     }
 
 
-def failure(message, code="outcome_unknown"):
+def shown_method(message):
+    """The request's method when it is a known method, or a plain word for any other.  It goes
+    into a message and a log line, so nothing else from the request does, and an unlisted
+    method is never reflected:  its text is untrusted and could be a credential."""
+    method = message.get("method")
+    return method if isinstance(method, str) and method in SHOWN_METHODS else "The request"
+
+
+def failure(message, code="outcome_unknown", why=None, attempts=None, sent=None, retry_after=None):
+    """The client's answer for a request the hosted server did not serve.
+
+    A tool call gets a tool error and any other request a JSON-RPC error, both carrying `code`,
+    `retryable`, `message` and, when known, `detail`.  `outcome_unknown` was sent and not answered,
+    `identity_not_allowed` names another seat, `hosted_refused` is the endpoint's own 401 or 403,
+    and `transport_unavailable` did not run and can be retried.  `sent` says whether a tool call
+    reached the wire.  `why` is one fixed phrase from failure_word().
+    """
     if "id" not in message:
         return None
+    body = {"code": code, "retryable": False}
+    if code == "identity_not_allowed":
+        body["message"] = "That identity is not assigned to this connection."
+    elif code == "hosted_refused":
+        body["message"] = REFUSED_MESSAGE.format(why=why)
+    elif code == "transport_unavailable":
+        body["retryable"] = True
+        if sent and message.get("method") == "tools/call":
+            shown = READ_ONLY_MESSAGE
+        elif sent:
+            shown = SENT_SAFE_MESSAGE
+        else:
+            shown = NOT_SENT_MESSAGE
+        body["message"] = shown.format(why=why)
+        body["attempts"] = attempts
+        if sent is not None:
+            body["sent"] = sent
+    else:
+        body["message"] = (
+            "The write outcome is unknown. Do not retry blindly; check target state first."
+        )
+    if why:
+        body["detail"] = why
+    if retry_after is not None:
+        body["retry_after_s"] = retry_after
+    request_id = message["id"]
     if message.get("method") == "tools/call":
         return {
             "jsonrpc": "2.0",
-            "id": message["id"],
+            "id": request_id,
             "result": {
                 "isError": True,
-                "content": [
-                    {
-                        "type": "text",
-                        "text": json.dumps(
-                            {
-                                "code": code,
-                                "retryable": False,
-                                "message": "The write outcome is unknown. Do not retry blindly; check target state first."
-                                if code == "outcome_unknown"
-                                else "That identity is not assigned to this connection.",
-                            }
-                        ),
-                    }
-                ],
+                "content": [{"type": "text", "text": json.dumps(body)}],
             },
         }
+    if code == "transport_unavailable":
+        return {
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "error": {
+                "code": -32000,
+                "message": UNAVAILABLE_MESSAGE.format(
+                    method=shown_method(message),
+                    attempts=attempts,
+                    plural="" if attempts == 1 else "s",
+                    why=why,
+                ),
+                "data": body,
+            },
+        }
+    if code == "hosted_refused":
+        return {
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "error": {"code": -32000, "message": body["message"], "data": body},
+        }
+    data = {}
+    if why:
+        data["detail"] = why
+    if retry_after is not None:
+        data["retry_after_s"] = retry_after
     return {
         "jsonrpc": "2.0",
-        "id": message["id"],
+        "id": request_id,
         "error": {
             "code": -32000,
-            "message": "Assigned hosted transport unavailable; no automatic retry.",
+            "message": LEGACY_UNAVAILABLE_MESSAGE,
+            **({"data": data} if data else {}),
         },
     }
 
@@ -841,6 +1123,10 @@ class Adapter:
         self.session = None
         self.protocol = None
         self.cache = DiskCache(cache_dir, token) if cache_dir else None
+        # Set when a hosted attempt gets no usable answer and cleared when one is answered.
+        # While it is set, a request that may act is sent only after the hosted server has
+        # just answered one that cannot act.
+        self.down = False
 
     def request_version(self, message):
         """The version this request speaks, or None for an envelope only the server can refuse."""
@@ -937,6 +1223,179 @@ class Adapter:
         if method == "tools/call":
             origin_shape_once(self.env, self.identity, message.get("params"))
             call_shape_once(self.env, self.identity, message.get("params"))
+        return self.hosted(message)
+
+    def last_known_good(self, name):
+        """The last hosted answer stored under `name`, however old, or None."""
+        return self.cache.load(name, max_age=None) if self.cache is not None else None
+
+    def stale_catalog(self, message):
+        """The last first page of the tool catalog the hosted server sent for this protocol
+        version, however old.  A tool added since then appears once the server answers again.  A
+        server that issues sessions has none:  its catalog belongs to a session."""
+        if (
+            self.cache is None
+            or "id" not in message
+            or self.session
+            or message.get("method") != "tools/list"
+            or not first_page_of_tools(message)
+        ):
+            return None
+        version = self.request_version(message)
+        result = self.last_known_good(tools_key(version)) if version else None
+        if result is None or not isinstance(result.get("tools"), list):
+            return None
+        return {"jsonrpc": "2.0", "id": message["id"], "result": result}
+
+    def local_handshake(self, message):
+        """The handshake with no hosted server to ask:  what it last said to the same request, or
+        the least a client needs to start.  The connection stays up, and the first tool call finds
+        the hosted server or says it could not."""
+        stale = self.last_known_good(initialize_key(message))
+        result = local_initialize(message, stale)
+        if not names_envelope(message):
+            # Later legacy frames send the version this handshake was answered with.
+            self.protocol = result["protocolVersion"]
+        return {"jsonrpc": "2.0", "id": message["id"], "result": result}
+
+    def declared_read_only(self, message):
+        """True when the last hosted catalog this seat received marks this tool read-only, so a
+        call the hosted server never answered changed nothing.  A tool missing from it, or a
+        catalog that says nothing, is not read-only."""
+        params = message.get("params")
+        name = params.get("name") if isinstance(params, dict) else None
+        version = self.request_version(message)
+        if self.cache is None or not isinstance(name, str) or not version:
+            return False
+        # Only a catalog inside the normal cache window can mark a tool read-only:  an older
+        # one may predate the tool becoming a write, and a sent write must never be made
+        # replayable on a stale hint.
+        catalog = self.cache.load(tools_key(version), max_age=CACHE_TTL_S)
+        tools = catalog.get("tools") if isinstance(catalog, dict) else None
+        if not isinstance(tools, list):
+            return False
+        for tool in tools:
+            if isinstance(tool, dict) and tool.get("name") == name:
+                annotations = tool.get("annotations")
+                return isinstance(annotations, dict) and annotations.get("readOnlyHint") is True
+        return False
+
+    def went_down(self, message, attempts, why):
+        """Mark the hosted server down, and say so once:  a client that reads the log can see why
+        its session started without the hosted server, and no later request repeats the line."""
+        if self.down:
+            return
+        self.down = True
+        plural = "" if attempts == 1 else "s"
+        if is_safe(message.get("method")):
+            consequence = (
+                "The handshake and the tool catalog are answered from this host until the hosted "
+                "server answers again."
+            )
+        else:
+            consequence = (
+                "A request that may act is not sent again until the hosted server answers one "
+                "that cannot act."
+            )
+        note(
+            f"hosted transport unavailable: {shown_method(message)} got no usable answer in "
+            f"{attempts} attempt{plural} (last failure: {why}). {consequence}"
+        )
+
+    def recovered(self, method):
+        if self.down:
+            self.down = False
+            note(f"hosted transport available again ({shown_method({'method': method})} answered)")
+
+    def refused(self, message, refusal):
+        """An authentication refusal is final for the request that got it:  never retried, never
+        answered from this host.  A tool call keeps its outcome-unknown shape, since the endpoint
+        that refused it need not be the one that would have run it."""
+        if refusal.bearer:
+            if self.cache is not None:
+                self.cache.clear()
+            return bearer_refused(message)
+        if message.get("method") == "tools/call":
+            return failure(message, "outcome_unknown", refusal.why)
+        return failure(message, "hosted_refused", refusal.why)
+
+    def unserved(self, message, attempts, why, retry_after=None):
+        """No usable answer after every attempt.  The connection stays up:  the handshake and the
+        catalog are answered from this host, and each other request gets an error that says whether
+        it ran."""
+        self.went_down(message, attempts, why)
+        if "id" not in message:
+            return None
+        method = message.get("method")
+        if is_safe(method):
+            if method == "initialize" and not self.session:
+                return self.local_handshake(message)
+            stale = self.stale_catalog(message)
+            if stale is not None:
+                return stale
+            if method == "ping":
+                # The client is asking whether this stdio server is alive.  It is:  the hosted
+                # server is the part that is down, and every call says so.
+                return {"jsonrpc": "2.0", "id": message["id"], "result": {}}
+            return failure(
+                message, "transport_unavailable", why, attempts, sent=True, retry_after=retry_after
+            )
+        if method == "tools/call" and self.declared_read_only(message):
+            return failure(
+                message, "transport_unavailable", why, attempts, sent=True, retry_after=retry_after
+            )
+        return failure(message, "outcome_unknown", why, retry_after=retry_after)
+
+    def hosted(self, message):
+        """Everything that needs the hosted server:  a short bounded retry for a request that
+        cannot act, one attempt and never a replay for one that may act, and a local answer in
+        place of a dead connection."""
+        method = message.get("method")
+        safe = is_safe(method)
+        if self.down and not safe:
+            # The hosted server failed the last attempt.  A request that may act is sent only
+            # after the hosted server has just answered one that cannot act, so if this fails the
+            # request was never sent.
+            try:
+                self.send(PROBE, FIRST_USE_TIMEOUT_S)
+            except Refused as refusal:
+                return self.refused(message, refusal)
+            except NotAnswered:
+                pass  # The endpoint is answering HTTP.  What it does with this request is its answer.
+            except HostedDown as down:
+                return failure(message, "transport_unavailable", down.why, 1, sent=False)
+            self.recovered("ping")
+        attempts = FIRST_USE_ATTEMPTS if safe and not self.down else 1
+        timeout = FIRST_USE_TIMEOUT_S if safe else REQUEST_TIMEOUT_S
+        retry_after = None
+        made = attempts
+        for attempt in range(1, attempts + 1):
+            try:
+                result = self.send(message, timeout)
+            except Refused as refusal:
+                return self.refused(message, refusal)
+            except NotAnswered as final:
+                return failure(message, why=final.why, retry_after=final.retry_after)
+            except HostedDown as down:
+                why = down.why
+                retry_after = down.retry_after
+                if retry_after is not None:
+                    # The endpoint named its own delay (a 429's Retry-After):  re-POSTing
+                    # inside it only spends more of the exhausted budget, so this request
+                    # stops here and the delay is carried to the client instead.
+                    made = attempt
+                    break
+                if attempt < attempts:
+                    time.sleep(FIRST_USE_BACKOFF_S[min(attempt - 1, len(FIRST_USE_BACKOFF_S) - 1)])
+                continue
+            self.recovered(method)
+            return result
+        return self.unserved(message, made, why, retry_after)
+
+    def send(self, message, timeout):
+        """One POST to the hosted server.  Returns the server's own reply that carries this
+        request's id (its result or its error), or None for a message with no id.  Raises Refused
+        (401 or 403), NotAnswered (an answer another attempt would only repeat) or HostedDown."""
         headers = {
             "Authorization": "Bearer " + self.token,
             "Content-Type": "application/json",
@@ -951,10 +1410,14 @@ class Adapter:
         # envelope's own version outranks everything, an initialize included.
         modern = "id" in message and names_envelope(message) and version is not None
         # An initialize that names no version is what negotiates one, so it sends none.
-        if modern or (method != "initialize" and version):
+        if modern or (message.get("method") != "initialize" and version):
             headers["MCP-Protocol-Version"] = version
-        if modern and isinstance(method, str) and METHOD_RE.fullmatch(method):
-            headers["Mcp-Method"] = method
+        if (
+            modern
+            and isinstance(message.get("method"), str)
+            and METHOD_RE.fullmatch(message["method"])
+        ):
+            headers["Mcp-Method"] = message["method"]
             name = name_header(message)
             if name is not None:
                 headers["Mcp-Name"] = name
@@ -963,25 +1426,29 @@ class Adapter:
             raise TransportFailure("Input frame too large.")
         request = urllib.request.Request(ENDPOINT, data=encoded, headers=headers, method="POST")
         try:
-            with self.opener(request, timeout=120) as response:
+            with self.opener(request, timeout=timeout) as response:
                 status = response.status
                 if status == 202 and "id" not in message:
                     return None
                 if status != 200:
-                    return failure(message)
+                    raise status_failure(status, retry_after_seconds(response.headers))
                 session = response.headers.get("Mcp-Session-Id")
                 if session:
                     if len(session) > 256 or not re.fullmatch(r"[!-~]+", session):
-                        return failure(message)
+                        raise NotAnswered("session")
                     if (
                         self.session
                         and session != self.session
                         and message.get("method") != "initialize"
                     ):
-                        return failure(message)
+                        raise NotAnswered("session")
                 raw = response.read(MAX_BYTES + 1)
-                if len(raw) > MAX_BYTES or self.token.encode() in raw:
-                    return failure(message)
+                # A reply that carries this connection's credential is neither passed on nor
+                # described.
+                if len(raw) > MAX_BYTES:
+                    raise NotAnswered("oversized")
+                if self.token.encode() in raw:
+                    raise NotAnswered("response")
                 content_type = response.headers.get("Content-Type", "").split(";")[0].strip()
                 if content_type == "text/event-stream":
                     payloads = []
@@ -996,7 +1463,7 @@ class Adapter:
                 elif content_type == "application/json":
                     payloads = [json.loads(raw)]
                 else:
-                    return failure(message)
+                    raise HostedDown("response")
                 matching = [
                     p
                     for p in payloads
@@ -1009,12 +1476,12 @@ class Adapter:
                 if "id" not in message:
                     return None
                 if len(matching) != 1:
-                    return failure(message)
+                    raise HostedDown("response")
                 result = matching[0]
                 if message.get("method") == "initialize" and isinstance(result.get("result"), dict):
                     protocol = result["result"].get("protocolVersion")
                     if not isinstance(protocol, str) or not re.fullmatch(r"[!-~]{1,128}", protocol):
-                        return failure(message)
+                        raise NotAnswered("handshake")
                     # Only a legacy initialize negotiates the version that later legacy
                     # frames send.  A modern one names its own version in every request.
                     if not names_envelope(message):
@@ -1023,15 +1490,20 @@ class Adapter:
                 self.remember(message, result, session)
                 return result
         except urllib.error.HTTPError as error:
-            if is_bearer_refusal(error):
-                if self.cache is not None:
-                    self.cache.clear()
-                return bearer_refused(message)
-            return failure(message)
-        except (OSError, ValueError, http.client.HTTPException):
+            if error.code in AUTH_REFUSAL_STATUSES:
+                raise Refused(error)
+            why = failure_word(error)
+            retry_after = retry_after_seconds(
+                getattr(error, "headers", None) or getattr(error, "hdrs", None)
+            )
+            close_response(error)
+            if not status_is_transient(error.code):
+                raise NotAnswered(why, retry_after)
+            raise HostedDown(why, retry_after)
+        except (OSError, ValueError, http.client.HTTPException) as error:
             # Never reflect provider prose, headers, credentials or redirect locations.
             # An accepted write can lose its response even on a non-JSON 4xx/5xx.
-            return failure(message)
+            raise HostedDown(failure_word(error))
 
 
 def file_frame_allowed(message, frame_bytes):
@@ -1080,6 +1552,7 @@ def main():
                 flush=True,
             )
             continue
+        message = None  # A frame that cannot be parsed still gets an answer with no id.
         try:
             message = json.loads(raw)
             if not file_frame_allowed(message, len(raw)):
@@ -1096,6 +1569,21 @@ def main():
                 ),
                 flush=True,
             )
+            continue
+        except Exception as error:  # noqa: BLE001 - one bad request must not end the connection
+            # The error's own text is not repeated: it can quote a request or a header.
+            print(
+                json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": message.get("id") if isinstance(message, dict) else None,
+                        "error": {"code": -32603, "message": INTERNAL_MESSAGE},
+                    }
+                ),
+                flush=True,
+            )
+            kind = type(error).__name__
+            note(f"internal error ({kind}) on one request; the connection stays up")
             continue
         if result is not None:
             print(json.dumps(result), flush=True)
