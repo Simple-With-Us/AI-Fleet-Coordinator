@@ -709,6 +709,30 @@ class TakeAcrossHosts(_Held):
         self.drain(router)
         self.assertEqual(self.delivered, [(SID_B, "w-1")])
 
+    def test_restart_preserves_an_unsent_assignment_to_an_unreachable_host(self) -> None:
+        router = self.on("server")
+        self.hold(router)
+        router._assign_held(WR._topic_key(TOPIC), SID_B)
+        self.registry.rows[1]["verified_host"] = "aws"
+        self.registry.rows[0]["title"] = TOPIC
+        # A previous release had picked the assignment and queued it behind a head.
+        old = router.pick(self.wake(topic=TOPIC))
+        self.assertEqual(old.picked, "assigned")
+        queued = dict(self.saved(), pick=asdict(old), host="server")
+        self.pending().write_text(json.dumps(queued), encoding="utf-8")
+        router = self.on("server")
+        router.replay()
+        self.drain(router)
+        self.assertEqual(self.delivered, [])
+        self.assertEqual(self.saved()["attempts"], 0)
+        self.assertEqual(self.saved()["held_reason"], WR.HELD_NO_ROUTE)
+        self.assertEqual(self.saved()["assigned_session"], SID_B)
+        self.assertTrue(router.held_wakes()[0]["assigned"])
+        self.registry.rows[1]["verified_host"] = "server"
+        self.clock.now = self.saved()["next_at"]
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_B, "w-1")])
+
     def test_followers_picked_before_a_model_refusal_honor_the_skip(self) -> None:
         router = self.on("server")
         self.registry.rows[1]["issues"] = [issue("AFC-9")]

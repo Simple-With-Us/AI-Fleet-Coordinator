@@ -4719,20 +4719,26 @@ class Router:
         host = str(entry.get("host") or "")
         # A previous release may have saved an unreachable pick, or the head may
         # have just proved its chat unusable while followers waited.  Apply the
-        # normal rules again only to unsent, inferred followers.  Preserve explicit
-        # addresses and anything a last mile could already have received.
+        # normal rules again only to unsent followers.  Preserve explicit addresses
+        # and anything a last mile could already have received.
         if entry["pick"] and not entry["attempts"] and not entry.get("parked"):
             saved = _pick_from(entry["pick"])
-            if (
-                saved.target is not None
-                and not self._addressed(wake, saved)
-                and (
-                    (host and not has_route(saved.target.host, host, self.platform.cloud_hosts))
-                    or _binding_key(saved.target) in self._skipped_chats()
-                    or _binding_key(saved.target) in self._remembered_ineligible()
+            if saved.target is not None:
+                no_route = host and not has_route(
+                    saved.target.host, host, self.platform.cloud_hosts
                 )
-            ):
-                entry["pick"] = None
+                if saved.picked == "assigned" and no_route:
+                    # Preserve the assignment itself.  The live registry row will
+                    # either restore its route or hold it for reassignment.
+                    entry["pick"] = None
+                elif not self._addressed(wake, saved):
+                    key = _binding_key(saved.target)
+                    if (
+                        no_route
+                        or key in self._skipped_chats()
+                        or key in self._remembered_ineligible()
+                    ):
+                        entry["pick"] = None
         if entry["pick"] is None:
             host = self._host()
             entry["host"] = host
