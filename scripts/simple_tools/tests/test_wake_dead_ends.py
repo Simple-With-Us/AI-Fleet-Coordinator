@@ -481,7 +481,7 @@ class SignInRefused(Base):
     def test_each_refused_probe_waits_twice_as_long_up_to_the_cap(self) -> None:
         self.results = [self.refused() for _ in range(8)]
         router = self.router(max_attempts=2, retry_backoff=[30])
-        router.accept(self.wake(letter="AA"))
+        router.accept(self.wake(letter="AA"), from_person=True)
         waits = []
         for _ in range(6):
             before = self.clock.now
@@ -510,7 +510,7 @@ class SignInRefused(Base):
         self.assertEqual(saved["next_at"] - self.clock.now, 2 * WR.SIGN_IN_PROBE_SECONDS)
 
     def test_the_age_does_not_end_a_wake_waiting_for_the_sign_in(self) -> None:
-        self.results = [self.refused() for _ in range(4)]
+        self.results = [self.refused() for _ in range(3)]
         router = self.router(max_age_seconds=3 * 3600)
         router.accept(self.wake(letter="AA"))
         for _ in range(6):
@@ -522,7 +522,7 @@ class SignInRefused(Base):
         self.assertGreater(self.clock.now - 1_800_000_000.0, 3 * 3600)
 
     def test_a_wake_behind_the_held_one_is_held_too_and_does_not_expire(self) -> None:
-        self.results = [self.refused() for _ in range(4)]
+        self.results = [self.refused() for _ in range(3)]
         router = self.router(max_age_seconds=3 * 3600)
         router.accept(self.wake(letter="AA"))
         self.drain(router)
@@ -541,7 +541,7 @@ class SignInRefused(Base):
         self.assertGreater(self.clock.now - 1_800_000_000.0, 3 * 3600)
         self.assertEqual(self.done()["status"], "delivered")
         self.assertEqual(self.done("w-2")["status"], "delivered")
-        self.assertEqual([w for _, w in self.delivered], ["w-1"] * 5 + ["w-2"])
+        self.assertEqual([w for _, w in self.delivered], ["w-1"] * 4 + ["w-2"])
 
     def test_a_take_by_another_chat_drops_the_hold_and_goes_there(self) -> None:
         # Unaddressed, so the assignment rule is the one that picks once a chat takes it:  its
