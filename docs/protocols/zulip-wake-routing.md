@@ -496,6 +496,7 @@ message.
   may still run there, so it is never moved, not even when its chat is released:  if it ends, at
   the ceiling, the age limit or a release, it ends `unknown` with `delivered` null.  An outage has
   no ceiling and never ages a wake, so it alone can hold a wake without bound.
+- Parked behind (AFC-1136):  while a chat's first queued wake waits parked for it, the wakes queued behind it are parked too, in arrival order, so the chat's next tool call takes them all.  Parking never runs anything, and each wake keeps its own place in the queue and its own receipt.  Only a wake that names its chat is parked, since a parked wake is never moved, and a held or lapsed one is not (AFC-1140).  The first wake that cannot be parked ends the walk, so none overtakes it, and one chat holds at most 8.  Only Muse Code parks;  a Mac from before this refuses the request with nothing run, and its wakes are picked up one at a time as before.
 - Longest life:  an addressed wake lives at most the ceiling plus the age limit, and an unaddressed
   one at most the ceiling once for each chat it is picked for plus the age limit, apart from time
   spent in an outage.
