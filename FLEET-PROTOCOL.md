@@ -1,4 +1,4 @@
-<!-- GENERATED from Simple-With-Us/Fleet-OPS handbook/.  Do not edit here; open a PR to handbook/.  body-sha256:bfa096e2f8050290668c711926e8dbbd1b5a97ba506ce9435e8d4076785f5fac -->
+<!-- GENERATED from Simple-With-Us/Fleet-OPS handbook/.  Do not edit here; open a PR to handbook/.  body-sha256:60220398b76900a88526e2e86873b0e9b33863bb1ab4c57551776555ff8fa9ea -->
 # FLEET-PROTOCOL — Fleet Tools Manual
 
 This is the manual every AI agent seat uses to reach the owner's tools: the command line CLIs, the MCP servers, and the shared bearer token that carries a seat's identity on every route.  It says what each tool is for, where it runs, how a seat is authenticated, and what the tools refuse.
@@ -284,7 +284,7 @@ The full old-to-new list is in the guide's Old Names and New Names section.  Th
 
 The fleet writes links in short forms that stay stable while the pages behind them move.  This page is the one place the schemes are explained, so every other page and standing line can use the short form and link instead of carrying the detail with it.
 
-## The Schemes
+### The Schemes
 
 | Short form | Resolves to |
 | --- | --- |
@@ -296,13 +296,13 @@ The fleet writes links in short forms that stay stable while the pages behind th
 | `P-KEY-n` | The Linear project; its URL carries a slug, so take it from Linear — it cannot be built from the code |
 | `GH@<user>/<repo>` | `https://github.com/<user>/<repo>` |
 
-## How They Resolve
+### How They Resolve
 
-- On Zulip, the realm's linkifiers rewrite the short forms server-side: write the bare short form and it arrives as a link.
+- On Zulip, the realm's linkifiers rewrite the short forms they cover: write the bare short form and it arrives as a link.  The rules are in `scripts/zulip_linkifiers.py`.  A Linear team key or project code that is not listed there stays plain text.  An acronym that is not listed there still becomes a link, but usually a broken one, because `X#n` is then read as a repository named `X`.  Write the full URL for any of these.
 - Anywhere else, expand the short form yourself using the table above.  When you cannot see how your surface renders, write the full URL — it stays readable even when it is not clickable, while a short form on a surface with no linkifier is just text.
 - The source of truth for the schemes is `scripts/zulip_linkifiers.py` in AI-Fleet-Coordinator, and the fleet-id-links skill carries the per-surface format table for messages to the owner.  A prefix that appears in neither place is not a scheme: leave it plain and say so.
 
-## The Fleet Guide
+### The Fleet Guide
 
 One combined guide to the fleet's tools and policies is kept at `fl/fleet-tools` (https://fleetlink.online/fleet-tools).  Standing lines in prompts and pages link there instead of repeating it.  The guide's sections point onward to the canonical detail: the simple-tools guide in AI-Fleet-Coordinator for the tools themselves, and this handbook for policy.
 ## The Command Line
@@ -575,10 +575,12 @@ The rules above still hold while the move is in flight.  A bearer that covers se
 Source: Jay, iMessages to Instinct, November 29, 2026, 2:28 to 3:05 AM CST (the bullets are his own wording).
 
 - Know your seat: if your instructions say you run in Claude Duet, you are DUET.  Otherwise (Claude Code, web or terminal) you are CLAUDE.
-- Pass your identity on every fleet tool call, reads included (except `identities`, which takes no arguments): {"identity": "DUET"} or {"identity": "CLAUDE"}.  A write without it is refused (identity_required), and a read without it acts as the connection's default identity: on hosted the grant's own seat (CLAUDE or DUET), on stdio the launcher's seat.
+- Pass your identity on every fleet tool call, reads included (except `identities`, which takes no arguments): {"identity": "DUET"} or {"identity": "CLAUDE"}.  A write without it is refused (identity_required), and a read without it acts as DUET.
 - The hosted connector (agents.simplewithus.com/mcp) serves both CLAUDE and DUET.
 - Claude Code in the Mac terminal only: the local fleet-tools MCP always acts as CLAUDE, and the local CLIs in ~/.local/bin are simple-git, simple-board, simple-chat, simple-notes, simple-peer-actions, recall and lane.  DUET never uses them.
-- Do all git work with the hosted git-relay tools (`gr_open_pr`, `gr_edit_pr`, `gr_comment_pr`, `gr_reply_thread`, `gr_resolve_thread`, `gr_merge_pr` and `gr_workflow_dispatch`) plus the `gr_wf_*` workflow subset, or local simple-git from the Mac terminal.  Never use the gh CLI or personal gh writes, never copy a bearer token, and never use another seat's tools.
+- Do all git work with the hosted gr_wf_* tools, or local simple-git from the Mac terminal.  Never use the gh CLI or personal gh writes, never copy a bearer token, and never use another seat's tools.
+
+Note, not part of the quoted bullets:  "acts as DUET" was the default on November 29 and is no longer the rule.  A read without `identity` now acts as the connection's own default, which is the grant's seat on hosted and the launcher's seat on stdio, and a connection with no default refuses it with `identity_required`.  So pass `identity` on every call.  The last bullet's `gh` rule binds every seat, not only Claude sessions (owner ruling, December 10, 2026):  when the relay has no verb for a step or fails, log the gap in the Fleet GitOPS deficiencies document and hold that step.  The hosted git tools also include `gr_open_pr`, `gr_edit_pr`, `gr_comment_pr`, `gr_reply_thread`, `gr_resolve_thread`, `gr_merge_pr` and `gr_workflow_dispatch`.
 
 Connector name and Claude identity (owner, December 24, 2026):  in Claude the connector for agents.simplewithus.com/mcp is named **Fleet Tools**;  it was replaced (deleted and re-added) so its widgets work.  Its tools are the bare names (`whoami`, `zulip_post`), which a client lists under a prefix that carries the connector name (`mcp__<client-prefix>__whoami` in Claude Code, where the middle segment is the connector key and changes when the connector is replaced):  call each by the fully qualified name your client lists, and never hardcode a connector name or prefix in a file.  A session that still lists the old `Fleet Tools (ST-MCP) for Claude AND Duet (MUST Identify Self)` connector started before the swap, so restart it.  Only Claude Duet passes `{"identity": "DUET"}`;  every other Claude chat or session passes `{"identity": "CLAUDE"}` on every call, reads included (except `identities`, which takes no arguments):  claude.ai on the web, the Desktop and mobile apps, Cowork, and Claude Code on the Mac, the server and cloud.
 
@@ -989,11 +991,11 @@ Check screenshot paths against the repository's ignore rules.  A broad rule suc
 
 ### Audit And Additive Scaffold
 
-`scripts/repository-layout/repository_layout.py` provides a read-only audit by default.  It reports expected paths, the selected stack mapping and whether a representative screenshot path is ignored.  Review its output as a checklist; the audit does not prove that product copy is accurate or that a screenshot is approved.
+`scripts/repository-layout/repository_layout.py`, in the Fleet-OPS repository, provides a read-only audit by default.  Run it from a Fleet-OPS checkout and pass the path of the repository to audit as `--root`.  It reports expected paths, the selected stack mapping and whether a representative screenshot path is ignored.  Review its output as a checklist; the audit does not prove that product copy is accurate or that a screenshot is approved.
 
 ```sh
-python3 scripts/repository-layout/repository_layout.py --root . --json
-python3 scripts/repository-layout/repository_layout.py --root . --stack macos
+python3 scripts/repository-layout/repository_layout.py --root /absolute/path/to/repository --json
+python3 scripts/repository-layout/repository_layout.py --root /absolute/path/to/repository --stack macos
 ```
 
 The scaffold plans by default.  To apply it, pass an explicit repository root and `--apply` from a clean, namespaced branch in the caller's own lane under `~/apps/lanes/`.  It requires the caller's pre-set `AGENT_SEAT` and checks that seat against the canonical branch-prefix and lane-folder mapping; it does not infer ownership from the branch.  Unsupported seats, ignored candidate files, dirty or mismatched lanes, non-root paths and symlink targets are refused before writes.  Directory-relative no-follow file creation prevents a symlink swap from redirecting a write.  It only creates missing README placeholders and never overwrites existing files.  Review the diff before committing.
