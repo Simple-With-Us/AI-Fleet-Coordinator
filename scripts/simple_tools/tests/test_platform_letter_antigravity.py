@@ -301,7 +301,9 @@ class KindTests(Base):
             800: (700, ["/Users/x/.local/bin/agy", "-p", "go"]),
             700: (1, ["-zsh"]),
         }
-        with mock.patch.object(PA, "process_row", side_effect=lambda pid: rows.get(pid, (0, []))):
+        with mock.patch.object(PA.sys, "platform", "darwin"), mock.patch.object(
+            PA, "process_row", side_effect=lambda pid: rows.get(pid, (0, []))
+        ):
             self.assertEqual(REAL_AGY_ARGUMENTS(900), ["/Users/x/.local/bin/agy", "-p", "go"])
             self.assertEqual(REAL_AGY_ARGUMENTS(700), [])  # a shell with no agy above it
             self.assertEqual(REAL_AGY_ARGUMENTS(900, hops=1), [])  # not far enough
@@ -328,7 +330,9 @@ class KindTests(Base):
         self.assertEqual(PA.antigravity_kind(start_payload(), {}), "headless")
         self.assertEqual(PA.antigravity_kind(start_payload(parentConversationId=PARENT), {}), "headless")
         self.agy = []  # the app and the IDE run hooks from a language server
-        self.assertEqual(PA.antigravity_kind(start_payload(), {}), "chat")
+        for platform, expected in (("darwin", "chat"), ("win32", "headless")):
+            with mock.patch.object(PA.sys, "platform", platform):
+                self.assertEqual(PA.antigravity_kind(start_payload(), {}), expected)
 
 
 class StoredTitleTests(Base):
@@ -696,23 +700,23 @@ class HookTests(Base):
         self.assertEqual(PA._direct_root({"artifactDirectoryPath": valid_art}, self.env()), valid_root)
 
         outside = os.path.join(self.tmp.name, "outside", "antigravity-cli")
-        os.makedirs(os.path.join(outside, "brain"), exist_ok=True)
         outside_art = os.path.join(outside, "brain", CID)
+        os.makedirs(outside_art, exist_ok=True)
         self.assertEqual(PA._direct_root({"artifactDirectoryPath": outside_art}, self.env()), "")
 
         sym_art = os.path.join(valid_root, "brain", "sym-cid")
-        os.symlink(outside_art, sym_art)
+        os.symlink(outside_art, sym_art, target_is_directory=True)
         self.assertEqual(PA._direct_root({"artifactDirectoryPath": sym_art}, self.env()), "")
 
         sym_brain_root = os.path.join(self.home, ".gemini", "antigravity-symbrain")
         os.makedirs(sym_brain_root, exist_ok=True)
-        os.symlink(os.path.join(outside, "brain"), os.path.join(sym_brain_root, "brain"))
+        os.symlink(os.path.join(outside, "brain"), os.path.join(sym_brain_root, "brain"), target_is_directory=True)
         self.assertEqual(
             PA._direct_root({"artifactDirectoryPath": os.path.join(sym_brain_root, "brain", CID)}, self.env()), ""
         )
 
         sym_root = os.path.join(self.home, ".gemini", "antigravity-symroot")
-        os.symlink(outside, sym_root)
+        os.symlink(outside, sym_root, target_is_directory=True)
         self.assertEqual(PA._direct_root({"artifactDirectoryPath": os.path.join(sym_root, "brain", CID)}, self.env()), "")
 
         other_root = os.path.join(self.home, ".gemini", "other-tool")
@@ -868,11 +872,27 @@ class EntryScriptTests(Base):
     def test_the_installed_command_runs_end_to_end(self) -> None:
         """`platform-letter hook --platform antigravity`, as hooks.json runs it, with the payload on stdin."""
         env = dict(os.environ, **self.env(SIMPLE_TOOLS_OPERATOR_REGISTRY_URL=self.assigner.serve(self.state)))
+        if sys.platform == "win32":
+            env["USERPROFILE"] = self.home
         env.update(self.assigner.bootstrap_env(env["SIMPLE_TOOLS_OPERATOR_REGISTRY_URL"]))
         for name in ("AGENT_LAUNCHER", "AGENT_LAUNCH_SEAT", "SESSION_LETTER"):
             env.pop(name, None)
+        command = [sys.executable, "-Xutf8", str(ENTRY), "hook", "--platform", "antigravity"]
+        if sys.platform == "win32":
+            # This subprocess has no agy.exe ancestor. Supply the verified interactive mode
+            # at the process-detection seam, keeping the real entry script and registry transport.
+            launcher = (
+                "import runpy, sys\n"
+                "from pathlib import Path\n"
+                "sys.argv.pop(0)\n"
+                "sys.path.insert(0, str(Path(sys.argv[0]).parent))\n"
+                "from simple_tools import platform_letter_antigravity as adapter\n"
+                "adapter.agy_arguments = lambda: ['agy']\n"
+                "runpy.run_path(sys.argv[0], run_name='__main__')\n"
+            )
+            command[2:2] = ["-c", launcher]
         proc = subprocess.run(
-            [sys.executable, str(ENTRY), "hook", "--platform", "antigravity"],
+            command,
             input=json.dumps(start_payload()),
             capture_output=True,
             text=True,
@@ -918,7 +938,7 @@ import sys
 
 path = sys.argv[1]
 names = {"__name__": "hand_over", "__file__": path}
-exec(compile(open(path).read(), path, "exec"), names)
+exec(compile(open(path, "rb").read(), path, "exec"), names)
 sys.argv = [path, "hook", "--platform", "antigravity"]
 names["run_again_under"](sys.executable, sys.stdin.buffer.read())
 """
@@ -929,7 +949,7 @@ LONG_WORDS = "é語 " * 120000  # about 720 KB of UTF-8, far more than a pipe ho
 def load_entry() -> dict:
     """The entry script's own names (its functions), without running it."""
     names = {"__name__": "platform_letter_entry", "__file__": str(ENTRY)}
-    exec(compile(ENTRY.read_text(), str(ENTRY), "exec"), names)
+    exec(compile(ENTRY.read_bytes(), str(ENTRY), "exec"), names)
     return names
 
 
@@ -962,12 +982,16 @@ class QuickAnswerTests(Base):
         self.imported = os.path.join(self.checkout, "imported")
 
     def child_env(self) -> dict[str, str]:
-        return {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONUTF8": "1", "HOME": self.tmp.name}
+        return {
+            **{name: os.environ[name] for name in ("PATH", "SystemRoot") if name in os.environ},
+            "HOME": self.tmp.name,
+            "PYTHONUTF8": "1",  # The POSIX interpreter handover does not preserve -X flags.
+        }
 
     def run_entry(self, payload: str, *argv: str) -> subprocess.CompletedProcess:
         words = argv or ("--platform", "antigravity")
         return subprocess.run(
-            [sys.executable, "-I", "-B", self.entry, "hook", *words],
+            [sys.executable, "-I", "-B", "-Xutf8", self.entry, "hook", *words],
             input=payload.encode("utf-8"),
             capture_output=True,
             timeout=60,
@@ -984,7 +1008,7 @@ class QuickAnswerTests(Base):
     def test_a_later_model_call_is_answered_before_the_library_is_imported(self) -> None:
         for number in (1, 2, 40):
             proc = self.run_entry(json.dumps(pre_payload(number=number)))
-            self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, b"{}\n", b""), number)
+            self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, b"{}" + os.linesep.encode(), b""), number)
         self.assertFalse(os.path.exists(self.imported))
 
     def test_the_platform_flag_is_found_in_either_form_among_the_others(self) -> None:
@@ -994,7 +1018,7 @@ class QuickAnswerTests(Base):
             ["--location", "mac", "--platform", "antigravity"],
             ["--platform", "antigravity", "--remote", "mac"],
         ):
-            self.assertEqual(self.run_entry(later, *argv).stdout, b"{}\n", argv)
+            self.assertEqual(self.run_entry(later, *argv).stdout, b"{}" + os.linesep.encode(), argv)
         self.assertFalse(os.path.exists(self.imported))
 
     def test_every_other_payload_reaches_the_library_whole(self) -> None:
@@ -1022,24 +1046,30 @@ class QuickAnswerTests(Base):
         os.unlink(os.path.join(self.checkout, "simple_tools", "platform_letter.py"))
         first = json.dumps(pre_payload(number=0))
         proc = self.run_entry(first)
-        self.assertEqual((proc.returncode, proc.stdout), (0, b"{}\n"))  # agy reads an answer from every hook
+        self.assertEqual((proc.returncode, proc.stdout), (0, b"{}" + os.linesep.encode()))
         proc = self.run_entry(first, "--platform", "codex")
         self.assertEqual((proc.returncode, proc.stdout), (0, b""))  # and the others still say nothing
 
     def test_a_hook_with_no_standard_input_is_an_empty_payload(self) -> None:
+        launcher = (
+            "import runpy, sys\n"
+            "sys.stdin = None\n"
+            "sys.argv.pop(0)\n"
+            "runpy.run_path(sys.argv[0], run_name='__main__')\n"
+        )
         proc = subprocess.run(
-            [sys.executable, "-I", "-B", self.entry, "hook", "--platform", "antigravity"],
+            [sys.executable, "-I", "-B", "-Xutf8", "-c", launcher, self.entry, "hook", "--platform", "antigravity"],
             capture_output=True,
             timeout=60,
             env=self.child_env(),
-            preexec_fn=lambda: os.close(0),  # sys.stdin is None in the child
         )
         self.assertEqual(self.echoed(proc)["length"], 0)
 
+    @unittest.skipUnless(hasattr(os, "fork"), "The older Python handover uses POSIX fork")
     def test_the_hand_over_to_a_newer_python_feeds_the_payload_through_a_pipe(self) -> None:
         text = json.dumps(pre_payload(number=0, lastUserInput=LONG_WORDS), ensure_ascii=False)
         proc = subprocess.run(
-            [sys.executable, "-I", "-B", "-c", HAND_OVER, self.entry],
+            [sys.executable, "-I", "-B", "-Xutf8", "-c", HAND_OVER, self.entry],
             input=text.encode("utf-8"),
             capture_output=True,
             timeout=60,
@@ -1233,7 +1263,7 @@ class InstallTests(Base):
         doc[PA.GROUP]["SessionStart"][0]["timeout"] = 1
         self.seed(doc)
         self.assertEqual(self.install()[1]["changed"], ["SessionStart"])
-        self.assertEqual(self.load()[PA.GROUP]["SessionStart"][0]["timeout"], 20)
+        self.assertEqual(self.load()[PA.GROUP]["SessionStart"][0]["timeout"], 25 if sys.platform == "win32" else 20)
 
     def test_a_hook_of_the_owners_in_the_same_group_is_never_touched(self) -> None:
         self.seed()
@@ -1306,8 +1336,9 @@ class InstallTests(Base):
 
     def test_install_creates_no_file_when_the_command_is_not_there(self) -> None:
         os.unlink(self.command())
-        code, out = self.install()
-        self.assertEqual(code, 2)
+        with mock.patch.object(PL, "checkout_script", return_value=self.command()):
+            code, out = self.install()
+        self.assertEqual(code, 2, out)
         self.assertFalse(os.path.exists(os.path.dirname(self.hooks_path())))
 
     def test_check_reports_a_command_that_went_missing_after_the_install(self) -> None:
