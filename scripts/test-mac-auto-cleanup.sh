@@ -13,6 +13,7 @@ SCRIPT="${ROOT}/mac-auto-cleanup.sh"
 fail() { echo "FAIL $*" >&2; exit 1; }
 
 [ -f "$SCRIPT" ] || fail "missing $SCRIPT"
+bash "$ROOT/check-cleaner-sim-safety.sh" || fail "HH-304: no CleanMyMac, no simulator deletes"
 
 code_lines() { grep -nE "$1" "$SCRIPT" | grep -vE '^[^:]+:[[:space:]]*#' || true; }
 
@@ -38,10 +39,6 @@ fi
 
 if ! grep -q 'is_git_worktree' "$SCRIPT" || ! grep -q 'wt_has_blocking_dirt' "$SCRIPT" || ! grep -q 'wt_is_active' "$SCRIPT"; then
   fail "mac-auto-cleanup.sh must enforce worktree, dirt, and idle checks before reaping dependencies"
-fi
-
-if ! grep -q 'cleanmymac' "$SCRIPT"; then
-  fail "mac-auto-cleanup.sh must include cleanmymac CLI integration"
 fi
 
 if ! grep -q -- '--pressure' "$SCRIPT"; then
