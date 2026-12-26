@@ -280,6 +280,12 @@ TITLE_SOURCES = ("startup", "resume", "fork")
 CARRIED_SOURCES = ("fork", "branch", "copy")
 #: What a chat is, for the in-scope rule.
 KINDS = ("chat", "headless", "subagent")
+#: The payload keys that only an event from inside a sub-agent carries.  Muse Code (read from 1.5.5) sends a
+#: sub-agent's tool call with the CHAT's own `session_id` and names the sub-agent in `agent_id`, and Claude Code's
+#: hook reference documents `agent_id` for the same, so the session id alone cannot tell the two apart (AFC-1134).
+#: `subagent_id` is Muse's name for it on SubagentStart and SubagentStop.  `agent_type` is not one of these:  a
+#: main chat that was started with an agent of its own carries it too.
+SUBAGENT_KEYS = ("agent_id", "subagent_id")
 OUTPUT_STYLES = ("hook", "text", "json")
 _HOOK_NAMES = {"start": "SessionStart", "prompt": "UserPromptSubmit", "rename": "SessionRename"}
 
@@ -3748,7 +3754,7 @@ def on_start(chat: Chat, data: Mapping[str, Any], out: Out, home: str) -> int:
         chat.write(note)
     if source == "compact":
         if note.get("state") == "open" and note.get("label"):
-            parked, parked_ids = peek_wakes(chat)
+            parked, parked_ids = peek_wakes(chat, data)
             out.emit(
                 "start",
                 context=_join(reminder(spec, note), parked),
@@ -3813,7 +3819,7 @@ def on_start(chat: Chat, data: Mapping[str, Any], out: Out, home: str) -> int:
         chat, note, title, current, data, "start", settable=source in spec.title_sources
     )
     fix = advice(chat, note, current, data, "start")
-    parked, parked_ids = peek_wakes(chat)
+    parked, parked_ids = peek_wakes(chat, data)
     chat.write(note)
     out.emit(
         "start",
@@ -3890,11 +3896,18 @@ def _wake_home(chat: Chat) -> str:
     return _text(chat.env.get("HOME")) or os.path.expanduser("~")
 
 
-def peek_wakes(chat: Chat) -> tuple[str, list[str]]:
-    """Parked wakes for this chat as prompt context, plus their ids.  Never raises and never consumes:  the
-    caller emits first, then consumes, so a crash between the two cannot lose a wake.  A helper-spawned host
-    (MUSE_LETTER_HELPER, the mark the letter helper sets on its own runs) peeks at nothing:  it is not the chat."""
-    if _text(chat.env.get("MUSE_LETTER_HELPER")):
+def from_subagent(data: Mapping[str, Any]) -> bool:
+    """True when the event comes from inside a sub-agent of the chat (SUBAGENT_KEYS)."""
+    return any(data.get(key) not in (None, "") for key in SUBAGENT_KEYS)
+
+
+def peek_wakes(chat: Chat, data: Mapping[str, Any]) -> tuple[str, list[str]]:
+    """Parked wakes for this chat as prompt context, plus their ids.  Never raises and never consumes:  the
+    caller emits first, then consumes, so a crash between the two cannot lose a wake.  A helper-spawned host
+    (MUSE_LETTER_HELPER, the mark the letter helper sets on its own runs) peeks at nothing:  it is not the chat.
+    Neither does an event from inside a sub-agent (AFC-1134):  its context goes to the sub-agent's own transcript,
+    so the wake stays parked, unconsumed, for the chat's own next call."""
+    if _text(chat.env.get("MUSE_LETTER_HELPER")) or from_subagent(data):
         return "", []
     try:
         from . import wake_pending as WP
@@ -3920,11 +3933,12 @@ def consume_wakes(chat: Chat, wake_ids: list[str]) -> None:
 
 def on_tool(chat: Chat, data: Mapping[str, Any], out: Out) -> int:
     """A tool call inside a turn (AFC-1024):  hand parked wakes over, and nothing else.  No registry call runs
-    here, because this fires before every tool call.  A chat with no open letter takes none, as on a prompt."""
+    here, because this fires before every tool call.  A chat with no open letter takes none, as on a prompt, and a
+    sub-agent's call takes none either (`peek_wakes`)."""
     note = chat.read()
     if note.get("state") != "open" or not note.get("label"):
         return 0
-    parked, parked_ids = peek_wakes(chat)
+    parked, parked_ids = peek_wakes(chat, data)
     if parked:
         out.emit("tool", context=parked, label=str(note["label"]))
         consume_wakes(chat, parked_ids)
@@ -4044,7 +4058,7 @@ def on_prompt(chat: Chat, data: Mapping[str, Any], out: Out) -> int:
             lambda text: chat.registry("issues", issues=text),
         )
     fix = advice(chat, note, current, data, "prompt")
-    parked, parked_ids = peek_wakes(chat)
+    parked, parked_ids = peek_wakes(chat, data)
     chat.write(note)
     if announce or (shown and shown != current) or fix or parked:
         out.emit(
