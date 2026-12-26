@@ -234,10 +234,16 @@ class NativeSpoolCustody(unittest.TestCase):
         valid = {"session_id": self.session, "letter": "A", "generation": 1, "host": "", "at": 0}
         wake_router.atomic_write(path, {"topic": valid})
         self.assertIn("MC", self.read()["topic_bindings"])
+        # AFC-1132:  a binding the router only guessed carries `guessed`, always true.
+        wake_router.atomic_write(path, {"topic": {**valid, "guessed": True}})
+        self.assertIn("MC", self.read()["topic_bindings"])
         malformed = (
             [],
             {"topic": {"session_id": self.session}},
             {"topic": {**valid, "extra": True}},
+            {"topic": {**valid, "guessed": False}},
+            {"topic": {**valid, "guessed": 1}},
+            {"topic": {**valid, "guessed": True, "extra": True}},
             {"topic": {**valid, "generation": True}},
             {"topic": {**valid, "letter": "aaa"}},
             {"topic": {**valid, "session_id": "invalid session"}},
