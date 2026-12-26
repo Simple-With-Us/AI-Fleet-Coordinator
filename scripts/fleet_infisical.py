@@ -46,6 +46,10 @@ EXPORT_TIMEOUT = 30.0
 API_BASE = "https://app.infisical.com/api"
 ENV_API = "FLEET_SECRETS_API"
 API_TIMEOUT = 30.0
+# AFC-1129:  the longest wait a rate-limited answer's Retry-After may ask of anyone.
+RETRY_AFTER_MAX_SECONDS = 60
+# Where `_api_json` puts that wait in a 429's body, which no caller reads for anything else.
+RETRY_AFTER_FIELD = "retryAfterSeconds"
 MAX_VALUE_BYTES = 256 * 1024
 # What `set` may write:  (folder, name pattern) pairs, and nothing else.  This list is code on purpose:
 # widening it takes a reviewed change, never a flag, an environment variable or a config file.  A general
@@ -246,9 +250,21 @@ class SecretsError(Exception):
     """A failure with a short message that never holds a secret value.  `code` is the exit code."""
 
     def __init__(
-        self, message: str, code: int = 4, *, failure_kind=None, provider_status=None
+        self,
+        message: str,
+        code: int = 4,
+        *,
+        failure_kind=None,
+        provider_status=None,
+        retry_after=None,
     ) -> None:
         super().__init__(message)
+        # Seconds a rate-limited provider asked for, bounded, or None.
+        self.retry_after = (
+            min(retry_after, RETRY_AFTER_MAX_SECONDS)
+            if type(retry_after) is int and retry_after > 0
+            else None
+        )
         self.message = message
         self.code = code
         # Stable policy reason; exit status remains backwards compatible.
@@ -635,6 +651,7 @@ def verify_service_token(
             "token-verification-failed",
             failure_kind="unavailable" if unavailable else "refused",
             provider_status=status,
+            retry_after=_retry_after_of(status, metadata),
         )
     try:
         permissions = ("read", "write") if writer else ("read",)
@@ -815,7 +832,9 @@ def fetch_project(
         if name is not None and status == 404:
             return name, []
         if status != 200 or not isinstance(payload, dict):
-            raise SecretsError("fetch-failed", provider_status=status)
+            raise SecretsError(
+                "fetch-failed", provider_status=status, retry_after=_retry_after_of(status, payload)
+            )
         records = payload.get("secrets") if name is None else [payload.get("secret")]
         if not isinstance(records, list):
             raise SecretsError("fetch-failed: bad-output")
@@ -1732,6 +1751,21 @@ def _is_timeout(reason: object) -> bool:
     return isinstance(reason, (TimeoutError, socket.timeout))
 
 
+def _retry_after_header(headers: object) -> int | None:
+    """A Retry-After header given in whole seconds, bounded;  None for anything else, the date form included."""
+    try:
+        text = str(headers.get("Retry-After") or "").strip()
+    except (AttributeError, TypeError):
+        return None
+    if not text.isascii() or not text.isdigit() or len(text) > 9:
+        return None
+    return min(int(text), RETRY_AFTER_MAX_SECONDS) or None
+
+
+def _retry_after_of(status: int, body: object) -> int | None:
+    return body.get(RETRY_AFTER_FIELD) if status == 429 and isinstance(body, dict) else None
+
+
 def _api_json(
     method: str,
     path: str,
@@ -1786,6 +1820,10 @@ def _api_json(
         status = exc.code
         if on_status is not None:
             on_status(status)
+        if status == 429:
+            wait = _retry_after_header(exc.headers)
+            if wait is not None:
+                return status, {RETRY_AFTER_FIELD: wait}
         raw = exc.read(limit)
     except urllib.error.URLError as exc:
         # A connect timeout arrives wrapped in a URLError.  It is transient,  not a refusal.

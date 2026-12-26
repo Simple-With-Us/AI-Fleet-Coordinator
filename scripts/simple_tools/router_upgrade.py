@@ -27,8 +27,8 @@ from simple_tools.wake_router import (
 )
 
 # How long a controlled upgrade waits for the new router to answer.  The router's startup retry of its settings
-# read has to fit inside it (wake_settings.preflight).
-HEALTH_WAIT_SECONDS = 30
+# read has to fit inside it, a rate-limited one included (wake_settings.preflight, AFC-1129).
+HEALTH_WAIT_SECONDS = 120
 # AFC-1107:  how long a restored old router has to answer healthy, and how often an unhealthy one is told to
 # read its settings again.
 RESTORE_WAIT_SECONDS = 120
