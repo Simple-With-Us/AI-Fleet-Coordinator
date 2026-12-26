@@ -80,6 +80,8 @@ now=$(date +%s)
 
 for coll in socratic-trade fleet-agents; do
   latest=$(ls -1t "$ROOT/$coll"/*.snapshot 2>/dev/null | head -1 || true)
+  # fleet-extra-autoprune.sh may drop a snapshot that is safely off-box.  Its .sha256 stays and dates that backup.
+  [ -n "$latest" ] || latest=$(ls -1t "$ROOT/$coll"/*.snapshot.sha256 2>/dev/null | head -1 || true)
   if [ -z "$latest" ]; then
     echo "WARN qdrant_backup_$coll none_yet"
     continue
