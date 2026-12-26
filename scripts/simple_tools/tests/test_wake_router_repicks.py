@@ -494,14 +494,16 @@ class NoModelSelected(_RouterBase):
             ("not json", "skip-file-unreadable"),
             ('{"session_id": "x"}', "skip-file-unreadable"),
             (huge, "skip-file-unreadable"),
+            ("[" * 200_000, "skip-file-unreadable"),
             (json.dumps(["x", whole, {**whole, "until": "soon"}, {**whole, "until": 1}]),
              "skip-rows-ignored:3"),
         ):
             with self.subTest(text=text[:80]):
+                before = len(self.stderr.getvalue())
                 (self.state / WR.SKIPPED_TARGETS_FILE).write_text(text, encoding="utf-8")
                 router = self.router(deliver=self.refuses)
                 self.assertEqual(router._skipped_chats(), set())
-                self.assertIn(said, self.stderr.getvalue())
+                self.assertIn(said, self.stderr.getvalue()[before:])
 
     def test_a_stored_skip_never_outlasts_the_longest_one(self) -> None:
         key = ("", SID_A, "AA", 1)

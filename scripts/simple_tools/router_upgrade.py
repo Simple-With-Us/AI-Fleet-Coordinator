@@ -57,6 +57,18 @@ def _json(path):
         raise UpgradeRefused("unreadable custody record") from None
 
 
+def _holds(path, expected):
+    """Whether `path` is a plain file holding exactly `expected`.  Reads no more than that needs, and
+    anything that cannot be read is not it."""
+    try:
+        if path.is_symlink() or not path.is_file():
+            return False
+        with open(path, "rb") as stream:
+            return stream.read(len(expected) + 1) == expected
+    except OSError:
+        return False
+
+
 def _private_path(path, kind, permissions, label="native spool"):
     info = path.lstat()
     if not kind(info.st_mode) or stat.S_IMODE(info.st_mode) != permissions:
@@ -684,7 +696,7 @@ class ControlledUpgrade:
         path = self.unit_dir / (self.router + ".d") / SPARE_WOKEN_WORK_DROP_IN
         text = "[Service]\nKillMode=process\n"
         # One an interrupted upgrade left says the same.  Anything else under this name is a person's.
-        if os.path.lexists(path) and (path.is_symlink() or not path.is_file() or path.read_text() != text):
+        if os.path.lexists(path) and not _holds(path, text.encode()):
             raise UpgradeRefused("a unit drop-in this upgrade did not write is in the way:  " + str(path))
         self.spare_drop_in = path
         try:

@@ -1023,14 +1023,27 @@ class RestoreOld(unittest.TestCase):
 
     def test_a_drop_in_a_person_put_under_that_name_is_never_touched(self):
         self.installed_unit_kills_the_group()
-        upgrade = self.upgrade()
         self.spare_drop_in().parent.mkdir()
-        self.spare_drop_in().write_text("[Service]\nNice=10\n")
-        self.events.clear()
-        with self.assertRaisesRegex(UpgradeRefused, "did not write is in the way"):
-            upgrade.quiesce()
-        self.assertFalse([event for event in self.events if event[0] == "stop"])
-        self.assertEqual(self.spare_drop_in().read_text(), "[Service]\nNice=10\n")
+        ours = b"[Service]\nKillMode=process\n"
+        for label, content, mode in (
+            ("other settings", b"[Service]\nNice=10\n", 0o644),
+            ("ours and more", ours + b"Nice=10\n", 0o644),
+            ("not text", b"\xff\xfe", 0o644),
+            ("unreadable", ours, 0o000),
+        ):
+            with self.subTest(label):
+                self.spare_drop_in().write_bytes(content)
+                self.spare_drop_in().chmod(mode)
+                self.start_process(self.old_argv())
+                upgrade = self.upgrade()
+                self.events.clear()
+                if mode or os.geteuid():  # root reads a file of any mode
+                    with self.assertRaisesRegex(UpgradeRefused, "did not write is in the way"):
+                        upgrade.quiesce()
+                    self.assertFalse([event for event in self.events if event[0] == "stop"])
+                self.spare_drop_in().chmod(0o644)
+                self.assertEqual(self.spare_drop_in().read_bytes(), content)
+                self.spare_drop_in().unlink()
 
     def test_one_an_interrupted_upgrade_left_is_used_and_removed(self):
         self.installed_unit_kills_the_group()

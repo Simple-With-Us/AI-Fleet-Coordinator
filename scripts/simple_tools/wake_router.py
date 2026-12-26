@@ -4365,7 +4365,7 @@ class Router:
                 raw = json.loads(data)
         except FileNotFoundError:
             return
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):  # RecursionError:  deeply nested JSON
             raw = None
         if not isinstance(raw, list):
             self._log("skip-file-unreadable", "")
