@@ -44,6 +44,18 @@ TEXT_MAX = 4000
 NAME_MAX = 120
 SHOWN_MAX = 60
 FIELDS_MAX = 64
+# The whole argument object is bounded before it is traversed:  total UTF-8 bytes, nesting depth,
+# and value count, counted iteratively in _check_args_limits.  The caps sit above anything the
+# content rules accept (64 fields of a 120-character name and a 4000-character value, in the
+# widest encoding), so they refuse only what no valid call could contain.
+ARGS_BYTES_MAX = 2 * 1024 * 1024
+ARGS_DEPTH_MAX = 8
+ARGS_NODES_MAX = 512
+# The arguments the tool takes, and the type of each.  The inputs are closed, as the served schema
+# says (additionalProperties false).
+ARGUMENT_TYPES = {"fields": "object", "dry_run": "boolean", "idempotency_key": "string"}
+# The rule the served schema's own check uses for a name that is safe to repeat to the caller.
+_SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9_]{1,40}$")
 # Only HTTP 429 is retried.  A refused request wrote nothing, so asking again is safe;  any other
 # failure of an append is reported, never retried.
 MAX_ATTEMPTS = PEER.MAX_RETRY_ATTEMPTS
@@ -88,7 +100,9 @@ def header_key(text: Any) -> str:
 
 def header_text(cell: Any) -> str:
     """A header cell as a caller may see it:  one line, bounded, never a control character."""
-    if not isinstance(cell, (str, int, float)):
+    # Text or a number only:  a boolean is no header, as on the hosted transport (and in Python it
+    # would otherwise pass as an int).
+    if isinstance(cell, bool) or not isinstance(cell, (str, int, float)):
         return ""
     text = _SPACE_RE.sub(" ", _CONTROL_RE.sub(" ", str(cell))).strip()
     return text[:NAME_MAX]
@@ -130,6 +144,143 @@ def scan_fields(entries: Iterable[Mapping[str, str]], known: Iterable[str]) -> N
             )
 
 
+def _field_types(fields: Mapping[Any, Any]) -> None:
+    """Every name and every value of ``fields`` is text, before any content rule is applied.
+
+    A refusal names the position, never the name:  a name may be credential-shaped.
+    """
+    for index, (name, value) in enumerate(fields.items()):
+        if not isinstance(name, str):
+            raise SecretConsumersError(
+                "invalid_argument", "argument 'fields' has a name that is not of type string"
+            )
+        if not isinstance(value, str):
+            raise SecretConsumersError(
+                "invalid_argument", "argument 'fields[%d]' must be of type string" % index
+            )
+
+
+def _utf8_len(text: str) -> int:
+    """The UTF-8 length of a string, or an invalid_argument refusal for text that cannot be
+    encoded, such as an unpaired surrogate."""
+    try:
+        return len(text.encode("utf-8"))
+    except UnicodeEncodeError:
+        raise SecretConsumersError(
+            "invalid_argument", "arguments must be valid Unicode text"
+        ) from None
+
+
+def _check_args_limits(args: Any) -> None:
+    """The argument object within its size limits, counted iteratively and before anything
+    traverses it:  an oversized, deeply nested or sprawling value is refused by its size alone.
+    A container that is reached again (a cycle, or one reference used twice) is refused as a
+    cycle the moment it is seen again.
+    """
+    total_bytes = 0
+    nodes = 0
+    seen = set()
+    stack = [(args, 1)]
+    while stack:
+        value, depth = stack.pop()
+        if depth > ARGS_DEPTH_MAX:
+            raise SecretConsumersError(
+                "invalid_argument",
+                "arguments must be nested at most %d levels deep" % ARGS_DEPTH_MAX,
+            )
+        if isinstance(value, (dict, list)):
+            if id(value) in seen:
+                raise SecretConsumersError("invalid_argument", "arguments must not contain a cycle")
+            seen.add(id(value))
+        nodes += 1
+        if nodes > ARGS_NODES_MAX:
+            raise SecretConsumersError(
+                "invalid_argument", "arguments must contain at most %d values" % ARGS_NODES_MAX
+            )
+        if isinstance(value, str):
+            total_bytes += _utf8_len(value)
+            if total_bytes > ARGS_BYTES_MAX:
+                raise SecretConsumersError(
+                    "invalid_argument", "arguments must be at most %d bytes" % ARGS_BYTES_MAX
+                )
+        elif isinstance(value, dict):
+            # The budget is spent as children are queued, so a wide map never grows the
+            # pending stack past it.
+            queued = 0
+            for key, item in value.items():
+                queued += 1
+                if nodes + queued > ARGS_NODES_MAX:
+                    raise SecretConsumersError(
+                        "invalid_argument",
+                        "arguments must contain at most %d values" % ARGS_NODES_MAX,
+                    )
+                if isinstance(key, str):
+                    total_bytes += _utf8_len(key)
+                    if total_bytes > ARGS_BYTES_MAX:
+                        raise SecretConsumersError(
+                            "invalid_argument",
+                            "arguments must be at most %d bytes" % ARGS_BYTES_MAX,
+                        )
+                stack.append((item, depth + 1))
+        elif isinstance(value, (list, tuple)):
+            if nodes + len(value) > ARGS_NODES_MAX:
+                raise SecretConsumersError(
+                    "invalid_argument", "arguments must contain at most %d values" % ARGS_NODES_MAX
+                )
+            for item in value:
+                stack.append((item, depth + 1))
+
+
+def checked_args(args: Any) -> dict[str, Any]:
+    """The caller's whole argument object, validated before any value of it is read.
+
+    Nothing is read from ``args`` before this runs, and every value the tool uses comes from what it
+    returns.  The size limits of _check_args_limits run before anything traverses the object.  The
+    inputs are closed, as the served schema says:  a value of the wrong type, or a name
+    the tool does not take, is ``invalid_argument`` naming the argument or the position, never the
+    value.  ``fields`` is a dict of strings here;  its content rules (one line, the length, the
+    names, the secret scan) follow in checked_fields, on what this returns.
+    """
+    _check_args_limits(args)
+    if not isinstance(args, dict):
+        raise SecretConsumersError("invalid_argument", "arguments must be of type object")
+    unknown = [name for name in args if name not in ARGUMENT_TYPES]
+    if unknown:
+        shown = ", ".join(
+            "'%s'" % name
+            if isinstance(name, str) and _SAFE_NAME_RE.match(name)
+            else "(name not shown)"
+            for name in unknown
+        )
+        raise SecretConsumersError(
+            "invalid_argument",
+            "unknown argument %s; this tool takes %s" % (shown, ", ".join(sorted(ARGUMENT_TYPES))),
+        )
+    # A JSON null is a value of the wrong type, not an absent argument, as the served schema reads it.
+    if "fields" in args:
+        if not isinstance(args["fields"], dict):
+            raise SecretConsumersError(
+                "invalid_argument", "argument 'fields' must be of type object"
+            )
+        if len(args["fields"]) > FIELDS_MAX:
+            raise SecretConsumersError(
+                "invalid_argument", "argument 'fields' must have at most %d properties" % FIELDS_MAX
+            )
+        _field_types(args["fields"])
+    # Exact:  1 and "true" are not a flag, and bool is an int in Python.
+    if "dry_run" in args and type(args["dry_run"]) is not bool:
+        raise SecretConsumersError("invalid_argument", "argument 'dry_run' must be of type boolean")
+    if "idempotency_key" in args and not isinstance(args["idempotency_key"], str):
+        raise SecretConsumersError(
+            "invalid_argument", "argument 'idempotency_key' must be of type string"
+        )
+    return {
+        "fields": args.get("fields"),
+        "dry_run": args.get("dry_run"),
+        "idempotency_key": args.get("idempotency_key"),
+    }
+
+
 def checked_fields(fields: Any, known: Iterable[str] = ()) -> list[dict[str, str]]:
     """The caller's `fields` before any request:  an object of at most FIELDS_MAX single-line strings.
 
@@ -144,13 +295,10 @@ def checked_fields(fields: Any, known: Iterable[str] = ()) -> list[dict[str, str
         raise SecretConsumersError(
             "invalid_argument", "argument 'fields' must have at most %d properties" % FIELDS_MAX
         )
+    _field_types(fields)
     entries: list[dict[str, str]] = []
     for index, (name, value) in enumerate(fields.items()):
         at = "fields[%d]" % index
-        if not isinstance(value, str):
-            raise SecretConsumersError(
-                "invalid_argument", "argument '%s' must be of type string" % at
-            )
         text = value.replace("\r\n", "\n").replace("\r", "\n").strip(_TRIM)
         if len(text) > TEXT_MAX:
             raise SecretConsumersError(
@@ -288,6 +436,21 @@ def _uncertain(what: str, status: int | None = None) -> SecretConsumersError:
     )
 
 
+def _is_cell(cell: Any) -> bool:
+    """One cell of a table Google Sheets answers with:  text, a number, a boolean, or empty."""
+    return cell is None or type(cell) in (str, int, float, bool)
+
+
+def _is_table(values: Any) -> bool:
+    """Whether ``values`` is a table as Google Sheets answers one:  rows, each an array of cells.
+
+    Checked at the response boundary, before any row is mapped or counted.
+    """
+    return isinstance(values, list) and all(
+        isinstance(row, list) and all(_is_cell(cell) for cell in row) for row in values
+    )
+
+
 def _opener() -> urllib.request.OpenerDirector:
     # The Peer-Actions Registry opener:  TLS verified, and a redirect is never followed.
     return PEER._http_opener()
@@ -369,10 +532,11 @@ class SheetsClient:
                 retryable=True,
             )
         values = data.get("values")
-        # An empty range comes back with no `values` at all;  anything else that is not a table is a failure.
+        # An empty range comes back with no `values` at all;  anything else that is not a table of
+        # rows, each an array of scalars and empty cells, is a failure.
         if values is None:
             return []
-        if not isinstance(values, list):
+        if not _is_table(values):
             raise SecretConsumersError(
                 failed,
                 "Google Sheets answered without a table reading the %s tab" % TAB_TITLE,

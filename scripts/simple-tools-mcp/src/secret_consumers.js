@@ -9,6 +9,7 @@
 // The fleet Google service account is the one peer_actions.js resolves from Infisical Fleet-OPS
 // /google-sheets-sa.  Pure module — fetch and WebCrypto only.
 
+import { z } from "zod";
 import SECRET_CONSUMERS_JSON from "../../simple_tools/mcp/secret-consumers-tools.json" with { type: "json" };
 import { ToolError, okResult, scanSecret, sha256Hex, stableJson } from "./contract.js";
 import { SHEETS_SA_TOKEN_BINDING, googleAccessToken, loadServiceAccount, loadedServiceAccountSecrets, retryAfterMs } from "./peer_actions.js";
@@ -27,12 +28,60 @@ const TEXT_MAX = 4000;
 const NAME_MAX = 120;
 const SHOWN_MAX = 60;
 const FIELDS_MAX = 64;
+// The whole argument object is bounded before the schema walks it:  total UTF-8 bytes, nesting
+// depth, and value count, counted iteratively in checkArgsLimits.  The caps sit above anything
+// the content rules accept (64 fields of a 120-character name and a 4000-character value, in the
+// widest encoding), so they refuse only what no valid call could contain.
+const ARGS_BYTES_MAX = 2 * 1024 * 1024;
+const ARGS_DEPTH_MAX = 8;
+const ARGS_NODES_MAX = 512;
 // Only HTTP 429 is retried.  A refused request wrote nothing, so asking again is safe;  any other
 // failure of an append is reported, never retried.
 const MAX_ATTEMPTS = 5;
 const EXPLICIT_TTL_MS = 24 * 3600 * 1000;
 const IMPLICIT_TTL_MS = 10 * 60 * 1000;
 const SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets";
+
+/**
+ * `fields` is a record of strings.  The count is refused in a stage before the record is parsed, so
+ * an oversized map is rejected by its key count alone and the record never walks its entries:  the
+ * request limit otherwise lets a caller submit far more than FIELDS_MAX properties.  The value check
+ * is a refinement on the parsed record and names the position of a bad value:  a name may be
+ * credential-shaped, so it is never repeated.
+ */
+const FieldsRecordSchema = z.record(z.string(), z.unknown()).superRefine((fields, ctx) => {
+  Object.values(fields).forEach((value, index) => {
+    if (typeof value !== "string") ctx.addIssue({ code: "custom", message: `argument 'fields[${index}]' must be of type string` });
+  });
+});
+
+const FieldsSchema = z.unknown().superRefine((fields, ctx) => {
+  if (fields !== null && typeof fields === "object" && !Array.isArray(fields) && Object.keys(fields).length > FIELDS_MAX) {
+    ctx.addIssue({ code: "custom", message: `argument 'fields' must have at most ${FIELDS_MAX} properties` });
+  }
+}).pipe(FieldsRecordSchema);
+
+/**
+ * The whole argument object, validated before any value of it is read.  The inputs are closed, as
+ * the served schema says (additionalProperties false).  The content rules of `fields` (one line,
+ * the length, the names, the secret scan) follow in checkedFields, on the parsed object.
+ */
+const ArgsSchema = z.strictObject({
+  fields: FieldsSchema.optional(),
+  dry_run: z.boolean().optional(),
+  idempotency_key: z.string().optional(),
+});
+// The rule the served schema's own check uses for a name that is safe to repeat to the caller.
+const SAFE_NAME_RE = /^[A-Za-z0-9_]{1,40}$/;
+
+/** One cell of a table Google Sheets answers with:  text, a number, a boolean, or empty. */
+const CellSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+/** The answer to a values.get:  `values` is a table, each row an array of cells. */
+const ValuesSchema = z.object({ values: z.array(z.array(CellSchema)).optional() });
+/** The answer to values.append, which carries the receipt:  the range Google wrote. */
+const ReceiptSchema = z.object({
+  updates: z.object({ updatedRange: z.string().min(1), updatedRows: z.number().int().nullable().optional().catch(null) }),
+});
 
 class SheetsUnreachable extends Error {}
 
@@ -98,6 +147,83 @@ export function scanFields(entries, known) {
     const kind = scanSecret(name, known) ?? scanSecret(text, known);
     if (kind) throw new ToolError("refused_secret", `refusing to append:  ${at} looks like it contains ${kind}`);
   }
+}
+
+/**
+ * The caller's whole argument object, validated first:  nothing is read from `args` before this
+ * runs, nothing of it is read once the schema has refused it, and every value the tool uses comes
+ * from what it returns.  The size limits of checkArgsLimits run before the schema walks anything.
+ * A refusal is `invalid_argument` naming the argument or the position, never the value.
+ */
+/**
+ * The argument object within its size limits, counted iteratively and before the schema walks
+ * anything:  an oversized, deeply nested or sprawling value is refused by its size alone.  A
+ * `fields` map over FIELDS_MAX is refused by its key count first, so none of its values is read.
+ * A container that is reached again (a cycle, or one reference used twice) is refused as a cycle
+ * the moment it is seen again.
+ */
+function checkArgsLimits(args) {
+  if (args !== null && typeof args === "object" && !Array.isArray(args)) {
+    const fields = args.fields;
+    if (fields !== null && typeof fields === "object" && !Array.isArray(fields) && Object.keys(fields).length > FIELDS_MAX) {
+      throw new ToolError("invalid_argument", `argument 'fields' must have at most ${FIELDS_MAX} properties`);
+    }
+  }
+  const encoder = new TextEncoder();
+  let bytes = 0;
+  let nodes = 0;
+  const seen = new WeakSet();
+  const stack = [[args, 1]];
+  while (stack.length) {
+    const [value, depth] = stack.pop();
+    if (depth > ARGS_DEPTH_MAX) throw new ToolError("invalid_argument", `arguments must be nested at most ${ARGS_DEPTH_MAX} levels deep`);
+    if (Array.isArray(value) || (value !== null && typeof value === "object")) {
+      if (seen.has(value)) throw new ToolError("invalid_argument", "arguments must not contain a cycle");
+      seen.add(value);
+    }
+    nodes += 1;
+    if (nodes > ARGS_NODES_MAX) throw new ToolError("invalid_argument", `arguments must contain at most ${ARGS_NODES_MAX} values`);
+    if (typeof value === "string") {
+      bytes += encoder.encode(value).length;
+      if (bytes > ARGS_BYTES_MAX) throw new ToolError("invalid_argument", `arguments must be at most ${ARGS_BYTES_MAX} bytes`);
+    } else if (Array.isArray(value)) {
+      // The budget is spent before any child is queued, so a wide array never grows the pending stack past it.
+      if (nodes + value.length > ARGS_NODES_MAX) throw new ToolError("invalid_argument", `arguments must contain at most ${ARGS_NODES_MAX} values`);
+      for (const item of value) stack.push([item, depth + 1]);
+    } else if (value !== null && typeof value === "object") {
+      // Own keys are enumerated one at a time and the budget is spent as each child is queued,
+      // so a wide object is refused before most of its values are read.
+      let queued = 0;
+      for (const key in value) {
+        if (!Object.hasOwn(value, key)) continue;
+        if (nodes + queued + 1 > ARGS_NODES_MAX) throw new ToolError("invalid_argument", `arguments must contain at most ${ARGS_NODES_MAX} values`);
+        queued += 1;
+        bytes += encoder.encode(key).length;
+        if (bytes > ARGS_BYTES_MAX) throw new ToolError("invalid_argument", `arguments must be at most ${ARGS_BYTES_MAX} bytes`);
+        stack.push([value[key], depth + 1]);
+      }
+    }
+  }
+}
+
+export function checkedArgs(args) {
+  checkArgsLimits(args);
+  const parsed = ArgsSchema.safeParse(args);
+  if (parsed.success) return parsed.data;
+  const issue = parsed.error.issues[0];
+  // A field value the schema named carries its own message.
+  throw new ToolError("invalid_argument", issue.code === "custom" ? issue.message : argsProblem(issue));
+}
+
+/** A refused argument, in the words the served schema's own check uses. */
+function argsProblem(issue) {
+  if (issue.code === "unrecognized_keys") {
+    const shown = issue.keys.map((key) => (SAFE_NAME_RE.test(key) ? `'${key}'` : "(name not shown)")).join(", ");
+    return `unknown argument ${shown}; this tool takes ${Object.keys(ArgsSchema.shape).sort().join(", ")}`;
+  }
+  // Zod names the schema's `object` a `record`.
+  const expected = issue.expected === "record" ? "object" : (issue.expected ?? "a valid value");
+  return issue.path.length ? `argument '${issue.path.join(".")}' must be of type ${expected}` : "arguments must be of type object";
 }
 
 /** The first row of the tab, trailing empty cells dropped. */
@@ -206,12 +332,12 @@ async function readRange(fetchImpl, token, spreadsheetId, range, sleep) {
     throw error;
   }
   if (!reply.ok) throw failed(`Google Sheets answered HTTP ${reply.status}`, reply.status === 429 || reply.status >= 500);
-  const data = reply.data;
-  if (!data || typeof data !== "object" || Array.isArray(data)) throw failed("Google Sheets answered without a readable body", true);
-  // An empty range comes back with no `values` at all;  anything else that is not a table is a failure.
-  if (data.values === undefined) return [];
-  if (!Array.isArray(data.values)) throw failed("Google Sheets answered without a table", true);
-  return data.values;
+  if (!reply.data || typeof reply.data !== "object" || Array.isArray(reply.data)) throw failed("Google Sheets answered without a readable body", true);
+  const parsed = ValuesSchema.safeParse(reply.data);
+  // An empty range comes back with no `values` at all;  anything else that is not a table, each row
+  // an array of scalars and empty cells, is a failure:  the one the stdio transport raises too.
+  if (!parsed.success) throw failed("Google Sheets answered without a table", true);
+  return parsed.data.values ?? [];
 }
 
 /** The append URL:  the table's own width, from the live header. */
@@ -243,10 +369,11 @@ export async function appendRow(fetchImpl, token, spreadsheetId, row, sleep) {
   if (reply.status === 429) throw new ToolError("sheets_write_failed", "Google Sheets quota retries exhausted", { retryable: true });
   if (reply.status >= 500) throw uncertain(`answered HTTP ${reply.status}`, reply.status);
   if (!reply.ok) throw new ToolError("sheets_write_failed", `Google Sheets answered HTTP ${reply.status}`, { retryable: false });
-  const updatedRange = reply.data?.updates?.updatedRange;
-  if (typeof updatedRange !== "string" || !updatedRange) throw uncertain("answered without a receipt for the append", reply.status);
-  const updatedRows = reply.data?.updates?.updatedRows;
-  return { updated_range: updatedRange, updated_rows: Number.isInteger(updatedRows) ? updatedRows : null };
+  const parsed = ReceiptSchema.safeParse(reply.data);
+  // A 2xx whose body is not this receipt says nothing about what was written.
+  if (!parsed.success) throw uncertain("answered without a receipt for the append", reply.status);
+  const { updatedRange, updatedRows } = parsed.data.updates;
+  return { updated_range: updatedRange, updated_rows: updatedRows ?? null };
 }
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -273,10 +400,12 @@ export const SECRET_CONSUMERS_METHODS = {
     if (!Array.isArray(this.known)) throw new ToolError("not_configured", "secret-consumers credential scan list this.known is not configured");
     const env = this.workerEnv;
     const known = [...this.known, env?.[SHEETS_SA_TOKEN_BINDING]].filter((value) => typeof value === "string");
-    // Everything the caller wrote is scanned before any request or output.
-    const entries = checkedFields(args.fields, known);
+    // The whole argument object is validated before any value of it is read;  then everything the
+    // caller wrote in `fields` is scanned before any request or output.
+    const parsed = checkedArgs(args);
+    const entries = checkedFields(parsed.fields, known);
     const spreadsheetId = spreadsheetIdFrom(env);
-    const dryRun = args.dry_run === true;
+    const dryRun = parsed.dry_run === true;
     const base = { dry_run: dryRun, spreadsheet_id: spreadsheetId, tab: TAB };
     if (!env) throw new ToolError("not_configured", "secret-consumers logging is not bound on this Worker");
     const fetchImpl = globalThis.fetch.bind(globalThis);
@@ -303,7 +432,7 @@ export const SECRET_CONSUMERS_METHODS = {
     }
 
     // The same idempotency rows the Zulip posts and the recall writes use (the seat's SeatGate).
-    const idem = await idemKey(args.idempotency_key, this.seat, mapped.row);
+    const idem = await idemKey(parsed.idempotency_key, this.seat, mapped.row);
     audit.idem_ref = (await sha256Hex(idem.key)).slice(0, 12);
     const again = (row) => {
       const first = row?.result ?? { ...base, ...mapped, updated_range: typeof row?.id === "string" ? row.id : null, updated_rows: null };

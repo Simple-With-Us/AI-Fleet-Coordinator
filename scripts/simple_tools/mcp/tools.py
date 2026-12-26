@@ -2624,7 +2624,8 @@ class Tools:
 
     def _tool_secret_consumers_log(self, args: Mapping[str, Any]) -> dict[str, Any]:
         """Append one row to the Secret Consumers tab, or with no `fields` return that tab's headers and
-        row count (AFC-1119).  Append-only, the same as the hosted tool.  The rules:  every field is
+        row count (AFC-1119).  Append-only, the same as the hosted tool.  The rules:  the whole
+        argument object is validated before any value of it is read;  every field is
         scanned before anything is sent;  the fields are placed by the live header row, so a name that
         matches no header is `unknown_field` and lists the real ones;  `dry_run` returns the row and
         writes nothing.  An append whose outcome is unknown is never retried and answers
@@ -2639,17 +2640,18 @@ class Tools:
                 "secret-consumers credential scan list Tools.known is not configured",
             )
         env = dict(os.environ)
-        dry_run = bool(args.get("dry_run"))
-        base = {"dry_run": dry_run, "tab": SC.TAB_TITLE}
 
         def shown(structured: Mapping[str, Any]) -> dict[str, Any]:
             return self.ok(json.dumps(structured, ensure_ascii=False), structured)
 
         try:
             known = [*self.known, *PEER_ACTIONS.local_known_credentials(env)]
-            entries = SC.checked_fields(args.get("fields"), known)
+            # The whole argument object is validated before any value of it is read.
+            safe = SC.checked_args(args)
+            entries = SC.checked_fields(safe["fields"], known)
             spreadsheet_id = SC.spreadsheet_id(env)
-            base["spreadsheet_id"] = spreadsheet_id
+            dry_run = safe["dry_run"] is True
+            base = {"dry_run": dry_run, "tab": SC.TAB_TITLE, "spreadsheet_id": spreadsheet_id}
             client = SC.open_client(spreadsheet_id, entries, env, known)
             # No fields:  the caller learns the columns and the size of the tab, and nothing is written.
             if not entries:
@@ -2658,7 +2660,7 @@ class Tools:
             if dry_run:
                 return shown({**base, **mapped, "appended": False})
 
-            key, ttl = SC.idem_key(args.get("idempotency_key"), self.seat, mapped["row"])
+            key, ttl = SC.idem_key(safe["idempotency_key"], self.seat, mapped["row"])
 
             def again(row: Mapping[str, Any] | None) -> dict[str, Any]:
                 first = (row or {}).get("result") or {
