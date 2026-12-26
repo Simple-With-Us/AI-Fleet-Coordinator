@@ -8,6 +8,7 @@ never take loses the topics bound to it."""
 from __future__ import annotations
 
 import json
+import tomllib
 from pathlib import Path
 
 from simple_tools import antigravity_wake as AW
@@ -588,6 +589,144 @@ class SignInRefused(Base):
         self.assertEqual(saved["failures"], 1)
         self.assertNotIn("held_reason", saved)
         self.assertEqual(WR.read_held(self.state, self.clock.now), [])
+
+
+class ClosedChatBacklog(Base):
+    """A chat that closed with wakes waiting for it does not hand old ones to another chat
+    (AFC-1139):  they are held for a person.  The chat here is on the Mac and signed out, so its
+    head wake is held for the sign-in and the later ones queue behind it."""
+
+    TOPIC = "Tree farm data review"
+    START = 1_800_000_000.0
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.signed_out = row(SID_A, "AA", "Old chat", host="mac", assigned_at=NEWER)
+        self.other = row(SID_B, "BB", "Another chat", assigned_at=OLDER)
+        self.registry.rows = [self.signed_out, self.other]
+        self.clock.now = self.START
+
+    def saved(self, wake_id: str) -> dict:
+        return json.loads(self.pending(wake_id).read_text(encoding="utf-8"))
+
+    def bind_topic(self, router: WR.Router, sid: str, letter: str, host: str) -> None:
+        router._bind_topic(self.TOPIC, WR.Target(sid, letter, host, generation=1))
+
+    def backlog(self, *ids: str) -> WR.Router:
+        """Wakes of one topic waiting on the signed-out chat:  the head held, the rest behind."""
+        self.results = [WR.Delivery("failed", "ssh:resume", code=AUTH, note="resume-exit-1")]
+        router = self.router()
+        self.bind_topic(router, SID_A, "AA", "mac")
+        for wake_id in ids:
+            router.accept(self.wake(wake_id, topic=self.TOPIC))
+            self.clock.now += 1
+        self.drain(router)
+        for wake_id in ids:
+            saved = self.saved(wake_id)
+            self.assertEqual(
+                (saved["held_reason"], WR._session_of(saved)), (WR.HELD_SIGN_IN, SID_A)
+            )
+        self.assertEqual(self.delivered, [(SID_A, ids[0])])
+        return router
+
+    def close_and_rebind(self, router: WR.Router) -> None:
+        """The old chat closes, and the topic is bound to the other one."""
+        self.registry.rows = [self.other]
+        self.bind_topic(router, SID_B, "BB", "server")
+
+    def restarted(self) -> WR.Router:
+        router = self.router()
+        router.replay()
+        self.drain(router)
+        return router
+
+    def assert_held(self, *ids: str) -> None:
+        for wake_id in ids:
+            self.assertFalse((self.state / "done" / (wake_id + ".json")).exists(), wake_id)
+            saved = self.saved(wake_id)
+            self.assertIsNone(saved["pick"], wake_id)
+            self.assertEqual(
+                (saved["waiting_code"], saved["held_reason"]),
+                (WR.HELD_FOR_REVIEW, WR.HELD_CHAT_CLOSED),
+            )
+
+    def test_the_window_is_the_listeners_wake_window(self) -> None:
+        toml = Path(WR.__file__).resolve().parent / "server" / "listener.toml"
+        daemon = tomllib.loads(toml.read_text(encoding="utf-8"))["daemon"]
+        self.assertEqual(daemon["stale_after_minutes"] * 60, WR.RELEASED_INFER_MAX_AGE_SECONDS)
+
+    def test_a_restart_holds_an_old_backlog_of_a_closed_chat(self) -> None:
+        router = self.backlog("w-1", "w-2", "w-3")
+        self.clock.now = self.START + 13 * 3600
+        self.close_and_rebind(router)
+        router = self.restarted()
+        self.assertEqual(self.delivered, [(SID_A, "w-1")], "nothing went to another chat")
+        self.assert_held("w-1", "w-2", "w-3")
+        listed = WR.read_held(self.state, self.clock.now)
+        self.assertEqual({p["reason"] for p in listed}, {WR.HELD_CHAT_CLOSED})
+        # Later tries, and another restart, hold them still, and no age ends them.
+        self.clock.now += 3 * 86400
+        self.restarted()
+        self.assertEqual(self.delivered, [(SID_A, "w-1")])
+        self.assert_held("w-1", "w-2", "w-3")
+
+    def test_the_same_without_a_restart_when_the_probe_finds_the_chat_closed(self) -> None:
+        router = self.backlog("w-1", "w-2")
+        self.clock.now = self.START + 13 * 3600
+        self.close_and_rebind(router)
+        self.drain(router)
+        self.assertEqual(self.delivered, [(SID_A, "w-1")])
+        self.assert_held("w-1", "w-2")
+
+    def test_a_backlog_inside_the_window_still_wakes_another_chat(self) -> None:
+        router = self.backlog("w-1", "w-2")
+        self.clock.now = self.START + 11 * 3600
+        self.close_and_rebind(router)
+        self.restarted()
+        self.assertEqual(self.delivered[1:], [(SID_B, "w-1"), (SID_B, "w-2")])
+        self.assertEqual(self.done("w-2")["status"], "delivered")
+
+    def test_with_no_other_chat_the_old_wake_waits_rather_than_ending(self) -> None:
+        router = self.backlog("w-1")
+        self.clock.now = self.START + 13 * 3600
+        self.registry.rows = []
+        self.restarted()
+        self.assert_held("w-1")
+
+    def test_a_person_or_a_take_still_routes_the_held_backlog(self) -> None:
+        router = self.backlog("w-1", "w-2")
+        self.clock.now = self.START + 13 * 3600
+        self.close_and_rebind(router)
+        router = self.restarted()
+        self.assert_held("w-1", "w-2")
+        router._assign_held(WR._topic_key(self.TOPIC), SID_B)  # a person names the chat
+        self.drain(router)
+        self.assertEqual(self.delivered[1:], [(SID_B, "w-1"), (SID_B, "w-2")])
+        self.assertEqual(self.done("w-1")["reason"], "assigned")
+
+    def test_a_take_routes_a_held_wake_of_a_closed_chat(self) -> None:
+        router = self.backlog("w-1")
+        self.clock.now = self.START + 13 * 3600
+        self.close_and_rebind(router)
+        router = self.router(held_take_enabled=True)
+        router.replay()
+        self.drain(router)
+        self.assert_held("w-1")
+        self.assertEqual(router.take_held("w-1", SID_B), {"taken": True, "also": 0})
+        self.drain(router)
+        self.assertEqual(self.delivered[-1], (SID_B, "w-1"))
+
+    def test_a_chat_that_is_still_live_at_a_new_generation_has_not_closed(self) -> None:
+        router = self.backlog("w-1")
+        self.clock.now = self.START + 13 * 3600
+        self.registry.rows = [dict(self.signed_out, generation=2), self.other]
+        self.restarted()
+        self.assertNotEqual(self.saved_reason("w-1"), WR.HELD_CHAT_CLOSED)
+
+    def saved_reason(self, wake_id: str) -> str:
+        if not self.pending(wake_id).exists():
+            return ""
+        return str(self.saved(wake_id).get("held_reason") or "")
 
 
 class SignInRefusedInATurn(TurnBase):

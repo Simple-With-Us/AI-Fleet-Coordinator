@@ -221,7 +221,10 @@ A pick can go stale while its wake waits, so the registry is asked again immedia
 delivery, ahead of the in-flight mark.  If the letter no longer names that session at the generation
 picked, nothing is delivered:  a wake addressed to a letter ends in a `dead` receipt with the code
 `target-released`, because the letter's new holder is not who the sender meant, and any other wake
-goes back through the pick.  A registry that cannot be read is a bounded retry, never a blind
+goes back through the pick.  There it is inferred a new chat only while it is no older than
+RELEASED_INFER_MAX_AGE_SECONDS from its acceptance (AFC-1139):  an older one is held for a person,
+named `chat-closed`, because the chat it waited for is gone and a topic, an issue or a title would
+hand another chat old work.  A registry that cannot be read is a bounded retry, never a blind
 delivery, and so is a live row that does not name a well-formed chat of this seat:  a row with no
 seat, or a malformed one, is no target and no proof of release either.  Receipts name the selected
 generation as `picked_generation`.
@@ -716,7 +719,16 @@ HELD_INELIGIBLE = "chats-cannot-take-wakes"
 HELD_SIGN_IN = "host-sign-in-needed"
 # A live chat on a host for which this platform has no delivery route (AFC-1116).
 HELD_NO_ROUTE = "no-route-to-chat"
-HELD_REASONS = frozenset({HELD_APP_ONLY, HELD_INELIGIBLE, HELD_SIGN_IN, HELD_NO_ROUTE})
+#: The chat this wake waited for closed, and the wake is too old to infer another one for it.
+HELD_CHAT_CLOSED = "chat-closed"
+HELD_REASONS = frozenset(
+    {HELD_APP_ONLY, HELD_INELIGIBLE, HELD_SIGN_IN, HELD_NO_ROUTE, HELD_CHAT_CLOSED}
+)
+#: AFC-1139.  The oldest a wake may be, counted from its acceptance, and still be inferred a new
+#: chat after the chat it waited for closed.  It is the listener's wake window (`[daemon]`
+#: `stale_after_minutes`;  owner, Dec 24, 2026:  a message up to 12 hours old still wakes after an
+#: outage), and a test keeps the two equal.
+RELEASED_INFER_MAX_AGE_SECONDS = 12 * 3600
 #: AFC-1115.  A first reply refused for the model's sign-in (REPLY_AUTH_FAILED) is the host's fault,
 #: not the wake's:  the CLI that resumes the chat there is signed out, or cannot reach its login
 #: Keychain from the router's ssh session.  So the wake is held, named HELD_SIGN_IN with the chat's
@@ -3666,8 +3678,10 @@ class Router:
                 candidates=tuple(t.letter for t in fits),
             )
 
+        stranded = self._stranded(wake, live)
         if not candidates:
             why = self._why_none(live, excluded, rejected_targets, wake) or letter_held
+            why = why or (HELD_CHAT_CLOSED if stranded else "")
             if why:
                 return held(why)
             return Pick(
@@ -3709,6 +3723,12 @@ class Router:
                 # a chat that took the wake itself is not told a person named it (AFC-1071).
                 took = bool(assigned_session) or self._taken_by(wake) == assigned
                 return chosen(fit, "assigned", "taken" if took else "assigned")
+
+        # AFC-1139:  the chat this wake waited for closed, and the wake is older than the wake
+        # window.  Every step above names its chat.  Every step below only infers one, so the wake
+        # waits for a person instead.
+        if stranded:
+            return held(HELD_CHAT_CLOSED, candidates)
 
         # AFC-1116.  Only infer chats the platform can actually reach.  Do this before
         # short-term skips, so an unreachable chat cannot crowd out a reachable one.
@@ -4101,6 +4121,24 @@ class Router:
                 return ""
             session = entry.get("assigned_session")
         return session if isinstance(session, str) else ""
+
+    def _stranded(self, wake: Wake, live: Mapping[str, Target]) -> bool:
+        """Whether this wake waited for a chat that has since closed (`_released`) and is now too
+        old to be inferred another one (AFC-1139).  A chat that is still live under another
+        generation or letter has not closed."""
+        with self._cond:
+            entry = self._entries.get(wake.wake_id)
+            if not isinstance(entry, Mapping):
+                return False
+            left = entry.get("left_chat")
+            accepted = entry.get("accepted_at")
+        return (
+            isinstance(left, str)
+            and left != ""
+            and left not in live
+            and type(accepted) in (int, float)
+            and self.clock() - accepted > RELEASED_INFER_MAX_AGE_SECONDS
+        )
 
     def _taken_by(self, wake: Wake) -> str:
         """The chat that took this wake itself (`take_held`), or "".  It says how the wake came
@@ -4915,6 +4953,8 @@ class Router:
                 self._close_wait(entry, self.clock())
                 entry.pop("held_reason", None)
             entry["pick"] = asdict(pick)
+            if pick.target is not None:
+                entry.pop("left_chat", None)  # it has a chat again
             self._save(entry)
         pick = _pick_from(entry["pick"])
         if pick.target is None:
@@ -5085,7 +5125,8 @@ class Router:
         to a letter ends here.  Any other goes back through the pick, a bounded number of times so
         a registry whose two reads disagree cannot spin a worker.  A wake its chat's side holds
         (`parked`) ends here too, never moved:  that side may still run it (`_finish` says
-        `unknown`)."""
+        `unknown`).  The chat it left is kept on the wake (`left_chat`), so the pick does not
+        infer another chat for one older than the wake window (AFC-1139, `_stranded`)."""
         if entry.get("parked"):
             result = Delivery("refused", code=RELEASED)
             self._finish(entry, pick, status="dead", delivered=False, result=result)
@@ -5095,6 +5136,8 @@ class Router:
             result = Delivery("refused", code=RELEASED)
             self._finish(entry, pick, status="dead", delivered=False, result=result)
             return
+        if pick.target is not None:
+            entry["left_chat"] = pick.target.session_id
         entry["pick"] = None
         # The next chat starts its own wait (AFC-977):  nothing the old one did counts for it.
         self._close_wait(entry, self.clock())
