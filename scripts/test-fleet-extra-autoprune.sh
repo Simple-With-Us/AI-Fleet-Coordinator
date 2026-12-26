@@ -24,7 +24,7 @@ HASH=$(printf '%064d' 7)
 sum() { echo "$HASH  /data/backups/qdrant/$C/${2:-$1}.snapshot" > "$work/m/qdrant/$C/$1.snapshot.sha256"; }
 offbox() { echo "[qdrant-snapshot] OK ${2:-$C} off-box copy set=${1##*-} (10:20pm CST, -06:00) at 20261225T043422Z (10:34pm CST, -06:00)" >> "$work/m/logs/qdrant-${1##*-}.log"; }
 run() {
-  PATH="$work/bin:$PATH" AUTOPRUNE_MOUNT="$work/m" AUTOPRUNE_BACKUPS="$work/m" AUTOPRUNE_SNAPLOGS="${SNAPLOGS:-$work/m/logs}" \
+  env -u FLEET_SERVER_VOLUME PATH="$work/bin:$PATH" AUTOPRUNE_MOUNT="${VOLUME-$work/m}" AUTOPRUNE_ROOTS="${ROOTS:-$work/none}" AUTOPRUNE_BACKUPS="$work/m" AUTOPRUNE_SNAPLOGS="${SNAPLOGS:-$work/m/logs}" \
     AUTOPRUNE_STATE="$work/m/state" AUTOPRUNE_LOG="$work/m/prune.log" AUTOPRUNE_ZRC="$work/none" AUTOPRUNE_LOCK="$work/lock" bash "$SCRIPT"
 }
 left() {  # what is left in the collection folder, against what should be
@@ -69,6 +69,17 @@ fresh; for s in a-1 a-2; do echo db > "$work/m/socratic/$s.db"; done; echo x > "
 left "a-1.db a-1.db.sha256 a-2.db a-2.db.sha256 " socratic "a database dump still being checksummed keeps the older one"
 echo x > "$work/m/socratic/a-2.db.sha256"; run
 left "a-2.db a-2.db.sha256 " socratic "a finished database dump replaces the older one"
+
+# Where the volume is:  the host's own settings say, and with no answer nothing is deleted.
+fresh; snap $OLD; sum $OLD; snap $NEW; sum $NEW; offbox $NEW
+if VOLUME="" run; then echo "FAIL no volume should stop it"; fail=1; fi
+left "$O$N" "" "no volume named anywhere deletes nothing"
+grep -q "stopped: no volume" "$work/m/prune.log" || { echo "FAIL it does not log that it stopped"; fail=1; }
+echo "export FLEET_SERVER_VOLUME=$work/not-there" > "$work/roots.sh"
+if VOLUME="" ROOTS="$work/roots.sh" run; then echo "FAIL a missing volume should stop it"; fail=1; fi
+left "$O$N" "" "a volume that is not there deletes nothing"
+echo "export FLEET_SERVER_VOLUME=$work/m" > "$work/roots.sh"; VOLUME="" ROOTS="$work/roots.sh" run
+left "$N" "" "the volume is read from the host's settings"
 
 [ "$fail" -eq 0 ] && echo "all passed"
 exit "$fail"

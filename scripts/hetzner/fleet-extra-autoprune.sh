@@ -1,5 +1,5 @@
 #!/bin/bash
-# fleet-extra-autoprune - Jay directive 2026-11-01: when /mnt/fleet-extra reaches 80% used
+# fleet-extra-autoprune - Jay directive 2026-11-01: when the fleet-extra volume reaches 80% used
 # or grows >=10 GB within 4 hours, investigate and prune without waiting for a reply.
 # Scope is deliberately mechanical and safe:
 #   1) stale git transfer garbage (tmp_* under any .git/objects on the volume, >60 min old)
@@ -15,12 +15,19 @@
 # Installed at /usr/local/sbin/fleet-extra-autoprune.sh, run by /etc/cron.d/fleet-extra-autoprune every
 # 5 minutes.  Test: scripts/test-fleet-extra-autoprune.sh, which is what the AUTOPRUNE_* paths are for.
 set -u
-MOUNT=${AUTOPRUNE_MOUNT:-/mnt/fleet-extra}
+# The volume's path is host configuration (FLEET_SERVER_VOLUME, set in 60-fleet-server-roots.sh, which cron
+# does not read), never written in this repository.  With no volume it stops and deletes nothing.
+ROOTS=${AUTOPRUNE_ROOTS:-/etc/profile.d/60-fleet-server-roots.sh}
+MOUNT=${AUTOPRUNE_MOUNT:-${FLEET_SERVER_VOLUME:-$(sh -c '. "$1" >/dev/null 2>&1; printf %s "${FLEET_SERVER_VOLUME:-}"' sh "$ROOTS" 2>/dev/null)}}
 BACKUPS=${AUTOPRUNE_BACKUPS:-/data/backups}
 SNAPLOGS=${AUTOPRUNE_SNAPLOGS:-/var/log/fleet-backup}
 STATE=${AUTOPRUNE_STATE:-/root/.fleet-extra-autoprune}
 mkdir -p "$STATE"
 LOG=${AUTOPRUNE_LOG:-/var/log/fleet-extra-autoprune.log}
+if [ ! -d "$MOUNT" ]; then
+  printf '%s stopped: no volume (FLEET_SERVER_VOLUME is unset or not a folder); nothing deleted\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$LOG"
+  exit 1
+fi
 ZRC=${AUTOPRUNE_ZRC:-/root/.zuliprc-operator}
 NOW=$(date +%s)
 USED_BYTES=$(df -B1 --output=used "$MOUNT" | tail -1 | tr -dc '0-9'); USED_BYTES=${USED_BYTES:-0}
