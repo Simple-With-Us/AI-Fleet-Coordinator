@@ -5200,6 +5200,7 @@ class Resume(ClaudeBase):
         argv, kwargs = self.runs[0]
         self.assertEqual(argv[1:4], ["--resume", SID_A, "-p"])
         self.assertTrue(argv[4].startswith("[CLAUDE"))
+        self.assertIn("stopped after 15 minutes", argv[4])
         self.assertEqual(kwargs["cwd"], str(self.work))
 
     def test_the_child_gets_no_secrets(self) -> None:
