@@ -24,12 +24,36 @@ SNAPLOGS=${AUTOPRUNE_SNAPLOGS:-/var/log/fleet-backup}
 STATE=${AUTOPRUNE_STATE:-/root/.fleet-extra-autoprune}
 mkdir -p "$STATE"
 LOG=${AUTOPRUNE_LOG:-/var/log/fleet-extra-autoprune.log}
-if [ ! -d "$MOUNT" ]; then
-  printf '%s stopped: no volume (FLEET_SERVER_VOLUME is unset or not a folder); nothing deleted\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$LOG"
-  exit 1
-fi
 ZRC=${AUTOPRUNE_ZRC:-/root/.zuliprc-operator}
 NOW=$(date +%s)
+log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >> "$LOG"; }
+zfield() { sed -n "s/^$1=//p" "$ZRC" | head -n 1; }
+# The key reaches curl on stdin, never in its arguments, which any local user can read.  A post that fails is
+# logged and not sent again until the next alert is due, because a timed-out post may have arrived.
+zpost() {  # curl --data-urlencode fields
+  local code
+  if [ ! -r "$ZRC" ]; then log "alert not posted: no credential file at $ZRC"; return 1; fi
+  code=$(printf 'user = "%s:%s"\n' "$(zfield email)" "$(zfield key)" |
+    curl -sS -m 15 -K - -o /dev/null -w '%{http_code}' "$(zfield site)/api/v1/messages" "$@" 2>/dev/null)
+  case "$code" in 2??) return 0 ;; esac
+  log "alert not posted: HTTP ${code:-none}"
+  return 1
+}
+due() {  # stamp file, seconds.  True, and stamped now, when the last alert of that kind is older than that.
+  local last
+  last=$(cat "$STATE/$1" 2>/dev/null || echo 0)
+  [ $((NOW-last)) -gt "$2" ] && date +%s > "$STATE/$1"
+}
+# An unmounted volume leaves its empty folder on the root disk, and df would then measure the root disk.
+if ! mountpoint -q -- "$MOUNT" 2>/dev/null; then
+  log "stopped: no volume (FLEET_SERVER_VOLUME is '${MOUNT:-unset}', which is not a mounted volume); nothing deleted"
+  printf '{"generated_at":"%s","triggered":false,"stopped":"no volume"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$STATE/status.json"
+  if due last-stopped-alert 21600; then
+    zpost --data-urlencode "type=stream" --data-urlencode "to=alerts" --data-urlencode "topic=fleet-extra-autoprune" \
+      --data-urlencode "content=**fleet-extra auto-prune has stopped**:  it cannot find the volume, so nothing there is being watched or pruned.  Check that the volume is mounted and that FLEET_SERVER_VOLUME names it (log: /var/log/fleet-extra-autoprune.log on the host). @**Jay Wedgeworth|1211974**"
+  fi
+  exit 1
+fi
 USED_BYTES=$(df -B1 --output=used "$MOUNT" | tail -1 | tr -dc '0-9'); USED_BYTES=${USED_BYTES:-0}
 PCT=$(df --output=pcent "$MOUNT" | tail -1 | tr -dc '0-9'); PCT=${PCT:-0}
 echo "$NOW $USED_BYTES" >> "$STATE/samples"
@@ -46,19 +70,6 @@ if [ -z "$TRIGGER" ]; then
 fi
 exec 9>"${AUTOPRUNE_LOCK:-/var/lock/fleet-extra-autoprune.lock}"
 flock -n 9 || exit 0
-log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >> "$LOG"; }
-zfield() { sed -n "s/^$1=//p" "$ZRC" | head -n 1; }
-# The key reaches curl on stdin, never in its arguments, which any local user can read.  A post that fails is
-# logged and not sent again until the next alert is due, because a timed-out post may have arrived.
-zpost() {  # curl --data-urlencode fields
-  local code
-  if [ ! -r "$ZRC" ]; then log "alert not posted: no credential file at $ZRC"; return 1; fi
-  code=$(printf 'user = "%s:%s"\n' "$(zfield email)" "$(zfield key)" |
-    curl -sS -m 15 -K - -o /dev/null -w '%{http_code}' "$(zfield site)/api/v1/messages" "$@" 2>/dev/null)
-  case "$code" in 2??) return 0 ;; esac
-  log "alert not posted: HTTP ${code:-none}"
-  return 1
-}
 PRUNED=0  # bytes this run deleted.  The volume's own change is reported apart, because other writers move it too.
 SZ=0
 drop() {  # delete one file, set SZ to its size and add it to PRUNED
@@ -132,9 +143,7 @@ sync
 USED_AFTER=$(df -B1 --output=used "$MOUNT" | tail -1 | tr -dc '0-9'); USED_AFTER=${USED_AFTER:-$USED_BYTES}
 PCT_AFTER=$(df --output=pcent "$MOUNT" | tail -1 | tr -dc '0-9'); PCT_AFTER=${PCT_AFTER:-$PCT}
 log "trigger=$TRIGGER pct_before=$PCT growth_gb_4h=$GROWTH_GB pruned_bytes=$PRUNED volume_change_bytes=$((USED_AFTER - USED_BYTES)) pct_after=$PCT_AFTER"
-LAST_ALERT=$(cat "$STATE/last-alert" 2>/dev/null || echo 0)
-if [ $((NOW-LAST_ALERT)) -gt 1800 ]; then
-  date +%s > "$STATE/last-alert"
+if due last-alert 1800; then
   zpost --data-urlencode "type=stream" --data-urlencode "to=alerts" --data-urlencode "topic=fleet-extra-autoprune" \
     --data-urlencode "content=**fleet-extra auto-prune** - trigger: ${TRIGGER} (${PCT}% used, +${GROWTH_GB} GB in 4h).  This script pruned $((PRUNED/1073741824)) GB of stale git transfer garbage and superseded local backups (newest complete copy always kept; in-flight backups untouched; log: /var/log/fleet-extra-autoprune.log on the host).  Volume now at ${PCT_AFTER}% used.  Acting on Jay's 2026-11-01 standing rule: 10 GB growth in 4 hours, or 80% used. @**Jay Wedgeworth|1211974**"
 fi

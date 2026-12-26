@@ -5,6 +5,8 @@ set -euo pipefail
 [ "$(uname -s)" = Linux ] || { echo "skip: fleet-extra-autoprune.sh runs only on the Linux host"; exit 0; }
 SCRIPT="${AUTOPRUNE_SCRIPT:-$(cd "$(dirname "$0")/.." && pwd)/scripts/hetzner/fleet-extra-autoprune.sh}"
 bash -n "$SCRIPT"
+# These steer run() below.  One set in the caller's shell could point the script at real files.
+unset VOLUME ROOTS BACKUPS SNAPLOGS ZRC FAKE_PCT FAKE_USED FAKE_HTTP FAKE_UNMOUNTED
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin"
@@ -17,7 +19,12 @@ cat > "$work/bin/curl" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "$CURL_SEEN.args"; cat > "$CURL_SEEN.stdin"; printf '%s' "${FAKE_HTTP:-200}"
 EOF
-chmod +x "$work/bin/df" "$work/bin/curl"
+# The temp volume is a plain folder, so this says "mounted" for any folder unless the test says otherwise.
+cat > "$work/bin/mountpoint" <<'EOF'
+#!/usr/bin/env bash
+[ -z "${FAKE_UNMOUNTED:-}" ] && [ -d "${!#}" ]
+EOF
+chmod +x "$work/bin/df" "$work/bin/curl" "$work/bin/mountpoint"
 fail=0
 C=fixture-collection
 OTHER=fixture-other
@@ -104,6 +111,13 @@ fresh; snap $OLD; sum $OLD; snap $NEW; sum $NEW; offbox $NEW
 if VOLUME="" run; then echo "FAIL no volume should stop it"; fail=1; fi
 left "$O$N" "" "no volume named anywhere deletes nothing"
 grep -q "stopped: no volume" "$work/m/prune.log" || { echo "FAIL it does not log that it stopped"; fail=1; }
+grep -q '"stopped":"no volume"' "$work/m/state/status.json" || { echo "FAIL its status file does not say it stopped"; fail=1; }
+rm -rf "$work/m/state" "$work/curl.args"; VOLUME="" ZRC="$work/zrc" run || true
+if grep -q "auto-prune has stopped" "$work/curl.args"; then echo "ok   a missing volume posts an alert"; else echo "FAIL a missing volume posts no alert"; fail=1; fi
+rm -f "$work/curl.args"; VOLUME="" ZRC="$work/zrc" run || true
+if [ -e "$work/curl.args" ]; then echo "FAIL the stopped alert repeats every run"; fail=1; else echo "ok   the stopped alert does not repeat every run"; fi
+if FAKE_UNMOUNTED=1 run; then echo "FAIL an unmounted volume should stop it"; fail=1; fi
+left "$O$N" "" "an empty folder where the volume should be deletes nothing"
 echo "export FLEET_SERVER_VOLUME=$work/not-there" > "$work/roots.sh"
 if VOLUME="" ROOTS="$work/roots.sh" run; then echo "FAIL a missing volume should stop it"; fail=1; fi
 left "$O$N" "" "a volume that is not there deletes nothing"
