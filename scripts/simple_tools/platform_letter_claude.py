@@ -78,7 +78,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 import subprocess
+import sys
 import time
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
@@ -210,7 +212,7 @@ ARCHIVE_SCAN_SECONDS = 2.0
 
 
 def _home(env: Mapping[str, str]) -> str:
-    return str(env.get("HOME") or os.path.expanduser("~"))
+    return PL.profile_home(env)
 
 
 def store_root(home: str) -> str:
@@ -660,6 +662,100 @@ def _runs_here(home: str, sid: str) -> bool:
     return record is not None and not record["remote"]
 
 
+def _windows_process_start(pid: int) -> str:
+    """Return a live process's creation FILETIME as Claude writes it, or "" for a dead PID."""
+    import ctypes
+    from ctypes import wintypes as W
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.argtypes = [W.DWORD, W.BOOL, W.DWORD]
+    kernel.OpenProcess.restype = W.HANDLE
+    kernel.CloseHandle.argtypes = [W.HANDLE]
+    kernel.CloseHandle.restype = W.BOOL
+    kernel.GetProcessTimes.argtypes = [W.HANDLE] + [ctypes.POINTER(W.FILETIME)] * 4
+    kernel.GetProcessTimes.restype = W.BOOL
+    kernel.WaitForSingleObject.argtypes = [W.HANDLE, W.DWORD]
+    kernel.WaitForSingleObject.restype = W.DWORD
+    # A query and a zero-time wait only.  os.kill(pid, 0) is unsafe on Windows.
+    handle = kernel.OpenProcess(0x1000 | 0x100000, False, pid)  # QUERY_LIMITED_INFORMATION | SYNCHRONIZE
+    if not handle:
+        error = ctypes.get_last_error()
+        if error == 87:  # ERROR_INVALID_PARAMETER for a PID that no longer exists
+            return ""
+        raise ctypes.WinError(error)
+    try:
+        times = [W.FILETIME() for _ in range(4)]
+        if not kernel.GetProcessTimes(handle, *(ctypes.byref(t) for t in times)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        state = kernel.WaitForSingleObject(handle, 0)
+        if state == 0:  # WAIT_OBJECT_0, the process has exited
+            return ""
+        if state != 258:  # WAIT_TIMEOUT, still running
+            raise ctypes.WinError(ctypes.get_last_error())
+        return str((times[0].dwHighDateTime << 32) | times[0].dwLowDateTime)
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def _windows_bridge(env: Mapping[str, str], sid: str) -> bool:
+    """Require a live, unambiguous bridge in Claude's per-process records on Windows."""
+    if env.get("CLAUDE_CODE_ENTRYPOINT") != "sdk-cli":
+        return False
+    config = (env.get("CLAUDE_CONFIG_DIR") or "").strip() or os.path.join(_home(env), ".claude")
+    folder = os.path.join(config, "sessions")
+    if not os.path.isabs(config) or config.replace("/", "\\").startswith("\\\\"):
+        return False
+    bridge = False
+    try:
+        for path in (config, folder):
+            info = os.lstat(path)
+            if (not stat.S_ISDIR(info.st_mode)
+                    or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                return False
+        deadline = time.monotonic() + 1
+        with os.scandir(folder) as entries:
+            for index, entry in enumerate(entries):
+                if index >= 512 or time.monotonic() >= deadline:
+                    return False  # an incomplete scan cannot rule out a concurrent headless resume
+                if not re.fullmatch(r"[0-9]+\.json", entry.name):
+                    continue
+                try:
+                    info = os.lstat(entry.path)
+                    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                        return False
+                    with open(entry.path, "rb") as stream:
+                        raw = stream.read(65537)
+                except FileNotFoundError:
+                    continue
+                if len(raw) > 65536:
+                    return False
+                record = json.loads(raw)
+                if not isinstance(record, dict) or not isinstance(record.get("sessionId"), str):
+                    return False
+                if record["sessionId"] != sid:
+                    continue
+                pid = record.get("pid")
+                if type(pid) is not int or not 0 < pid <= 0xFFFFFFFF or entry.name != f"{pid}.json":
+                    return False
+                start = _windows_process_start(pid)
+                if not start:
+                    continue
+                recorded = record.get("procStart")
+                if not isinstance(recorded, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", recorded):
+                    return False
+                if start != recorded:
+                    continue  # a reused PID
+                if record.get("kind") != "interactive":
+                    return False
+                value = record.get("bridgeSessionId")
+                if isinstance(value, str) and value.strip():
+                    bridge = True
+        return bridge
+    except (OSError, ValueError, RecursionError, OverflowError):
+        return False
+
+
 def _remote_control_chat(env: Mapping[str, str], sid: str) -> bool:
     """A person drives this chat through Remote Control, from the Claude app on a phone or on the web:  a live process
     on this host holds a session record (`~/.claude/sessions/<pid>.json`) with this session id and a bridge session,
@@ -670,6 +766,8 @@ def _remote_control_chat(env: Mapping[str, str], sid: str) -> bool:
     sid = _session_id(sid)
     if not sid:
         return False
+    if sys.platform == "win32":
+        return _windows_bridge(env, sid)
     from . import claude_wake as CW  # here:  only a chat whose entrypoint does not say pays for it
 
     try:
@@ -1066,6 +1164,7 @@ SPEC = PL.PlatformSpec(
     stored_title=claude_stored_title,
     events=EVENTS,
     close_reasons=CLOSE_REASONS,
+    locations=PL.LOCATIONS,
     title_in_output=True,
     output="hook",
     chat_payload=claude_chat_payload,

@@ -1093,8 +1093,9 @@ class ChatTests(HookBase):
         with mock.patch.object(PL.time, "monotonic", side_effect=lambda: now[0]), mock.patch.object(
             PL.subprocess, "run", side_effect=ssh
         ):
-            transport = PL.registry_ssh("user@operator.test", self.env())
-            chat = PL.Chat(C.SPEC, self.env(), "aws", sid, now=time.time(), seat="CODEX", transport=transport)
+            env = self.env(ProgramFiles=os.path.join(self.home, "Program Files"))
+            transport = PL.registry_ssh("user@operator.test", env)
+            chat = PL.Chat(C.SPEC, env, "aws", sid, now=time.time(), seat="CODEX", transport=transport)
             chat.registry("register", timeout=2)  # ancestor cannot consume the main thread's hop
             now[0] += 2
             self.assertEqual(chat.registry("register")["label"], "AA")
@@ -1143,7 +1144,8 @@ class ChatTests(HookBase):
     def test_registry_ssh_bounds_replies_and_refuses_cyclic_arguments(self) -> None:
         sid = self.add(1)
         argv = PL.Chat(C.SPEC, self.env(), "aws", sid, now=time.time(), seat="CODEX").argv("register")
-        transport = PL.registry_ssh("user@operator.test", self.env())
+        env = self.env(ProgramFiles=os.path.join(self.home, "Program Files"))
+        transport = PL.registry_ssh("user@operator.test", env)
         cyclic = []
         cyclic.append(cyclic)
         with mock.patch.object(PL.subprocess, "run") as run:
@@ -1156,14 +1158,18 @@ class ChatTests(HookBase):
             deep = b'{"x":' + b'[' * 16 + b'0' + b']' * 16 + b'}'
             run.return_value = subprocess.CompletedProcess([], 0, deep)
             self.assertEqual(transport(argv), {"error": "registry SSH unavailable"})
+            self.assertEqual(run.call_count, 3)
 
     def test_ssh_forwards_only_scanned_registry_arguments_over_stdin(self) -> None:
         sid = self.add(1, name="Owner's Review")
         calls = []
+        env = self.env(ProgramFiles=os.path.join(self.home, "Program Files"))
+        executable = (os.path.join(env["ProgramFiles"], "Tailscale", "tailscale.exe")
+                      if sys.platform == "win32" else "tailscale")
 
         def ssh(cmd, **kwargs):
             calls.append(cmd)
-            self.assertEqual(cmd, ["tailscale", "ssh", "user@operator.test",
+            self.assertEqual(cmd, [executable, "ssh", "user@operator.test",
                                    "~/.local/bin/platform-letter registry-stdin"])
             self.assertFalse(PL._OPERATOR_CHILD_SECRETS.intersection(kwargs["env"]))
             payload = io.StringIO(kwargs["input"].decode("ascii"))
@@ -1171,7 +1177,7 @@ class ChatTests(HookBase):
             status = PL.main(["registry-stdin"], env=self.env(), stdin=payload, stdout=out)
             return subprocess.CompletedProcess(cmd, status, out.getvalue().encode())
 
-        transport = PL.registry_ssh("user@operator.test", self.env())
+        transport = PL.registry_ssh("user@operator.test", env)
         with mock.patch.object(PL.subprocess, "run", side_effect=ssh):
             out = self.start(sid, source="resume", platform="win32", location_flag="aws", transport=transport)
             self.assertIn("AA.1.A", out["additionalContext"])

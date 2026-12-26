@@ -509,6 +509,126 @@ class HookBase(TableBase):
         return self.fake.lookup("claude", location, PL.SCOPE, sid)
 
 
+class WindowsHookTests(HookBase):
+    def test_windows_sdk_cli_requires_one_live_interactive_bridge_and_no_print_resume(self) -> None:
+        env = self.env(USERPROFILE=self.home, CLAUDE_CODE_ENTRYPOINT="sdk-cli", SESSION_LETTER_LOCATION="aws")
+        folder = Path(self.home, ".claude", "sessions")
+        folder.mkdir(parents=True)
+        payload = {"session_id": PARENT_CLI}
+        record = {"sessionId": PARENT_CLI, "pid": 42, "kind": "interactive",
+                  "bridgeSessionId": "session_bridge", "procStart": "100"}
+        path = folder / "42.json"
+
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.object(
+            PC, "_windows_process_start", return_value="100"
+        ) as process:
+            self.assertEqual(PC.claude_kind(payload, env), "headless")
+            for change in ({"bridgeSessionId": ""}, {"sessionId": CHILD_CLI}, {"procStart": "99"},
+                           {"procStart": None}, {"pid": 43}, {"pid": True}, {"kind": "print"}):
+                with self.subTest(change=change):
+                    path.write_text(json.dumps({**record, **change}))
+                    self.assertEqual(PC.claude_kind(payload, env), "headless")
+            path.write_text(json.dumps(record))
+            self.assertEqual(PC.claude_kind(payload, env), "chat")
+            self.assertEqual(PC.claude_kind(payload, dict(env, SIMPLE_TOOLS_ATTACH="0")), "headless")
+            self.assertEqual(PC.claude_kind(payload, dict(env, CLAUDE_CODE_ENTRYPOINT="sdk-py")), "headless")
+            other = folder / "43.json"
+            other.write_text(json.dumps(dict(record, pid=43, kind="print")))
+            self.assertEqual(PC.claude_kind(payload, env), "headless")
+            other.write_text("{")
+            self.assertEqual(PC.claude_kind(payload, env), "headless")
+            other.unlink()
+            process.return_value = ""
+            self.assertEqual(PC.claude_kind(payload, env), "headless")
+            process.side_effect = PermissionError
+            self.assertEqual(PC.claude_kind(payload, env), "headless")
+
+    @unittest.skipUnless(sys.platform == "win32", "native Windows process creation time")
+    def test_windows_live_process_time_distinguishes_a_stale_bridge(self) -> None:
+        env = self.env(USERPROFILE=self.home, CLAUDE_CODE_ENTRYPOINT="sdk-cli", SESSION_LETTER_LOCATION="aws")
+        folder = Path(self.home, ".claude", "sessions")
+        folder.mkdir(parents=True)
+        pid = os.getpid()
+        start = PC._windows_process_start(pid)
+        self.assertTrue(start.isdigit())
+        path = folder / f"{pid}.json"
+        record = {"sessionId": PARENT_CLI, "pid": pid, "kind": "interactive",
+                  "bridgeSessionId": "session_bridge", "procStart": start}
+        path.write_text(json.dumps(record))
+        self.assertEqual(PC.claude_kind({"session_id": PARENT_CLI}, env), "chat")
+        path.write_text(json.dumps(dict(record, procStart=str(int(start) - 1))))
+        self.assertEqual(PC.claude_kind({"session_id": PARENT_CLI}, env), "headless")
+
+    def test_cli_uses_aws_transport_and_closes_only_on_explicit_end(self) -> None:
+        env = self.env(CLAUDE_CODE_ENTRYPOINT="cli", SESSION_LETTER_LOCATION="aws",
+                       SESSION_LETTER_CLOSE_ON="shutdown", ProgramFiles=os.path.join(self.home, "Program Files"))
+        transport = PL.registry_ssh("user@operator.test", env)
+        sent = []
+
+        def ssh(cmd, **kwargs):
+            self.assertEqual(cmd[0], os.path.join(env["ProgramFiles"], "Tailscale", "tailscale.exe"))
+            payload = kwargs["input"].decode("ascii")
+            sent.append(json.loads(payload))
+            out = io.StringIO()
+            status = PL.registry_stdin(io.StringIO(payload), out, self.env())
+            return subprocess.CompletedProcess(cmd, status, out.getvalue().encode())
+
+        with mock.patch.object(PL.sys, "platform", "win32"), mock.patch.object(
+            PL.subprocess, "run", side_effect=ssh
+        ):
+            answer = self.begin(PARENT_CLI, env=env, transport=transport)
+            self.assertIn("AA.1.A", answer["sessionTitle"])
+            self.assertIn("AWS", answer["additionalContext"])
+            self.assertEqual(self.note("CLAUDE", PARENT_CLI)["location"], "aws")
+            self.assertEqual([a[0] for a in sent], ["register"])
+            self.assertFalse(PL._forwardable(sent[0] + ["--seat", "CODEX"]))
+            self.assertFalse(PL._forwardable(["report-gone", *sent[0][1:]]))
+            self.assertFalse(PL._forwardable(["close", *sent[0][1:]]))
+            self.assertFalse(PL._forwardable(["close", *sent[0][1:], "--end-reason=shutdown"]))
+            end = {"hook_event_name": "SessionEnd", "session_id": PARENT_CLI}
+            self.answer(dict(end, reason="shutdown"), env=env, transport=transport)
+            self.assertEqual([a[0] for a in sent], ["register"])
+            self.answer(dict(end, reason="logout"), env=env, transport=transport)
+            self.assertEqual([a[0] for a in sent], ["register", "close"])
+            self.assertEqual(self.note("CLAUDE", PARENT_CLI)["state"], "closed")
+
+    def test_installer_and_reconcile_use_the_native_windows_profile(self) -> None:
+        profile = Path(self.home, "Native Profile")
+        env = self.env(USERPROFILE=str(profile))
+        settings = profile / ".claude" / "settings.json"
+        settings.parent.mkdir(parents=True)
+        other = {"mcpServers": {"existing": {"command": "example"}}}
+        settings.write_text(json.dumps(other))
+        with mock.patch.object(PL.sys, "platform", "win32"), mock.patch.object(
+            PL.sys, "executable", "C:/Python/python.exe"
+        ), mock.patch.object(PL, "checkout_script", return_value="C:/Fleet Tools/scripts/platform-letter"):
+            args = ["--platform", "claude"]
+            out = io.StringIO()
+            self.assertEqual(PL.install_main(args + ["--location", "aws", "--registry-ssh", "user@operator.test"],
+                                             env, out), 0, out.getvalue())
+            self.assertEqual(PC._home(env), str(profile))
+            self.assertFalse(Path(self.home, ".claude").exists())
+            saved = json.loads(settings.read_text())
+            self.assertEqual(saved["mcpServers"], other["mcpServers"])
+            del saved["hooks"]["Stop"]
+            settings.write_text(json.dumps(saved))
+            PL.reconcile_hooks("claude", env)
+            self.assertIn("Stop", json.loads(settings.read_text())["hooks"])
+            self.assertEqual(PL.install_main(args + ["--check"], env, io.StringIO()), 0)
+            self.assertEqual(PL.install_main(args + ["--remove"], env, io.StringIO()), 0)
+            self.assertFalse(json.loads(settings.read_text()).get("hooks"))
+            self.assertFalse(Path(self.home, ".claude").exists())
+
+    def test_headless_windows_entrypoint_does_not_register(self) -> None:
+        env = self.env(CLAUDE_CODE_ENTRYPOINT="sdk-py", SESSION_LETTER_LOCATION="aws")
+        calls = mock.Mock()
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.object(sys, "stderr", io.StringIO()) as err:
+            self.assertEqual(PC.claude_kind({"session_id": PARENT_CLI}, env), "headless")
+            self.assertEqual(self.begin(PARENT_CLI, env=env, transport=calls), {})
+            self.assertEqual(err.getvalue(), "")
+        calls.assert_not_called()
+
+
 class SubThreadTests(HookBase):
     """A chat the app started from another chat takes the pair after its parent's, and its parent is registered
     first when this host's app runs it and it holds no letter yet."""

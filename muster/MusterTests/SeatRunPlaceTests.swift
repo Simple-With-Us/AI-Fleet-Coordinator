@@ -82,10 +82,11 @@ final class SeatRunPlaceTests: XCTestCase {
 
     // MARK: Decoding
 
-    /// Each of the four words reads as its own place.
+    /// Each supported word reads as its own place.
     func test_each_place_word_decodes() throws {
         XCTAssertEqual(try entry(runsOn: "[\"mac\"]").runsOn, [.mac])
         XCTAssertEqual(try entry(runsOn: "[\"server\"]").runsOn, [.server])
+        XCTAssertEqual(try entry(runsOn: "[\"aws\"]").runsOn, [.aws])
         XCTAssertEqual(try entry(runsOn: "[\"vm\"]").runsOn, [.vm])
         XCTAssertEqual(try entry(runsOn: "[\"cloud\"]").runsOn, [.cloud])
     }
@@ -137,6 +138,9 @@ final class SeatRunPlaceTests: XCTestCase {
     func test_place_words_are_joined() {
         XCTAssertEqual(SeatRunPlace.title([.mac]), "On The Mac")
         XCTAssertEqual(SeatRunPlace.title([.server]), "On The Server")
+        XCTAssertEqual(SeatRunPlace.title([.aws]), "On AWS")
+        XCTAssertEqual(SeatRunPlace.title([.aws, .mac, .server]), "On The Mac, The Server, And AWS")
+        XCTAssertEqual(SeatRunPlace.prose([.aws, .mac, .server]), "on the Mac, the server, and AWS")
         XCTAssertEqual(SeatRunPlace.title([.vm]), "On A VM")
         XCTAssertEqual(SeatRunPlace.title([.cloud]), "In The Cloud")
         XCTAssertEqual(SeatRunPlace.title([.server, .mac]), "On The Mac And The Server")
