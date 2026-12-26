@@ -1067,13 +1067,30 @@ class RateLimitedStartupRead(Settings):
         self.assertEqual(read.call_count, 1 + len(WS.RATE_LIMIT_RETRY_DELAYS))
         self.assertEqual(knobs.folder_status(WS.FOLDER)["fetch"], "failed")
 
+    def test_earlier_ordinary_failures_do_not_use_up_the_rate_limit_waits(self) -> None:
+        errors = [RuntimeError("fake")] * 2 + [self.Limited()] * 9
+        with mock.patch.object(self.fake, "fetch_project", side_effect=errors):
+            waited = self.startup()
+        self.assertEqual(waited, [*WS.STARTUP_RETRY_DELAYS[:2], *WS.RATE_LIMIT_RETRY_DELAYS])
+
+    def test_a_sleep_that_overran_the_budget_starts_no_further_read(self) -> None:
+        now = [0.0]
+
+        def suspended(seconds):
+            now[0] += WS.RATE_LIMIT_RETRY_BUDGET_SECONDS + seconds
+
+        with mock.patch.object(self.fake, "fetch_project", side_effect=self.Limited()) as read:
+            WS.preflight(sleep=suspended, clock=lambda: now[0])
+        self.assertEqual(read.call_count, 1)
+
     def test_long_waits_asked_for_stay_inside_the_budget(self) -> None:
         with mock.patch.object(self.fake, "fetch_project", side_effect=self.Limited(60)):
             self.assertEqual(self.startup(), [60.0])
 
     def test_the_upgrades_readiness_wait_outlasts_the_rate_limit_budget(self) -> None:
         self.assertLessEqual(
-            WS.RATE_LIMIT_RETRY_BUDGET_SECONDS + source.TIMEOUT_SECONDS, U.HEALTH_WAIT_SECONDS - 5
+            WS.RATE_LIMIT_RETRY_BUDGET_SECONDS + source.TIMEOUT_SECONDS,
+            U.RATE_LIMIT_HEALTH_WAIT_SECONDS - 5,
         )
 
 

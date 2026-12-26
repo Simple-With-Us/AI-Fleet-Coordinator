@@ -253,6 +253,8 @@ class RetryAfterTests(unittest.TestCase):
     def test_the_wait_is_bounded(self) -> None:
         refusal = self.refused(429, {"Retry-After": "86400"})
         self.assertEqual(refusal.retry_after, fi.RETRY_AFTER_MAX_SECONDS)
+        endless = self.refused(429, {"Retry-After": "9" * 5000})
+        self.assertEqual(endless.retry_after, fi.RETRY_AFTER_MAX_SECONDS)
 
     def test_only_whole_seconds_on_a_429_are_taken(self) -> None:
         for status, headers in (

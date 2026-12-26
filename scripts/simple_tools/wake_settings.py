@@ -93,7 +93,6 @@ Python 3.11+, standard library only (fleet_knobs is too).
 
 from __future__ import annotations
 
-import itertools
 import os
 import select
 import sys
@@ -394,22 +393,31 @@ def preflight(*, sleep=None, clock=None) -> None:
     try:
         started = clock()
         knobs.resolve(REFRESH_SECONDS)
-        for attempt in itertools.count():
+        # Each kind of failure walks its own waits, and once a rate limit is seen the longer budget holds.
+        used = {False: 0, True: 0}
+        budget = STARTUP_RETRY_BUDGET_SECONDS
+        while True:
             status = knobs.folder_status(FOLDER)
             reason = status.get("fetch_reason", "")
             if status["fetch"] == "ok" or not _worth_retrying(reason):
                 return
             limited = "-http-429" in reason
             delays = RATE_LIMIT_RETRY_DELAYS if limited else STARTUP_RETRY_DELAYS
-            budget = RATE_LIMIT_RETRY_BUDGET_SECONDS if limited else STARTUP_RETRY_BUDGET_SECONDS
-            if attempt >= len(delays):
+            if limited:
+                budget = RATE_LIMIT_RETRY_BUDGET_SECONDS
+            if used[limited] >= len(delays):
                 return
             asked = float(status.get("retry_after", 0)) if limited else 0.0
-            delay = max(delays[attempt], asked)
+            delay = max(delays[used[limited]], asked)
+            used[limited] += 1
             if clock() - started + delay > budget:
                 return
             _log(f"startup-retry {reason}")
             sleep(delay)
+            if (
+                clock() - started > budget
+            ):  # a suspended process can sleep far past what it asked for
+                return
             knobs.refresh()
             knobs.resolve(REFRESH_SECONDS)
     except knobs.KnobError as exc:
