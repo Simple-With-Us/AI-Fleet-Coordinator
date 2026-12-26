@@ -764,6 +764,8 @@ TOPIC_BINDINGS_MAX = 256
 TOPIC_BINDINGS_FILE = "topics.json"
 #: The chats later inferred picks skip, each with when its skip ends (AFC-1122, SKIPPED_TARGET_SECONDS).
 SKIPPED_TARGETS_FILE = "skipped.json"
+#: Far more than a full table (INELIGIBLE_MEMORY_MAX rows) takes, so a larger file is not the router's.
+SKIPPED_TARGETS_MAX_BYTES = 512 * 1024
 #: Held wakes can be read and taken (AFC-1071;  module docstring).  A chat of the seat leaves a
 #: take request as one private file in the seat's take folder, `requests/<wake id>.json`, and the
 #: router answers it in `answers/`.  The take folders of every seat are under this one name in the
@@ -4349,29 +4351,47 @@ class Router:
         """Read the skips a router before this one left, once, from its own state (AFC-1122).  The
         caller holds `_cond`.
 
-        A file that cannot be read, or a row that is not whole, is no skip:  the chat is tried and
-        its refusal starts a new one.  A row never outlasts the longest skip from now."""
+        A file that cannot be read or is too large, and a row that is not whole, are no skip and
+        are logged:  a pick never fails for them, and the chat's next refusal writes the file
+        again.  A row never outlasts the longest skip from now."""
         if self._skipped_loaded:
             return
         self._skipped_loaded = True
-        raw = _read_json(self.state / SKIPPED_TARGETS_FILE)
+        raw: object = None
+        try:
+            with open(self.state / SKIPPED_TARGETS_FILE, "rb") as fh:
+                data = fh.read(SKIPPED_TARGETS_MAX_BYTES + 1)
+            if len(data) <= SKIPPED_TARGETS_MAX_BYTES:
+                raw = json.loads(data)
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError):
+            raw = None
+        if not isinstance(raw, list):
+            self._log("skip-file-unreadable", "")
+            return
         now = self.clock()
         latest = now + max(SKIPPED_TARGET_SECONDS.values())
-        for row in raw[-INELIGIBLE_MEMORY_MAX:] if isinstance(raw, list) else ():
+        broken = 0
+        for row in raw[-INELIGIBLE_MEMORY_MAX:]:
             if not isinstance(row, dict):
+                broken += 1
                 continue
             host, session_id = row.get("host"), row.get("session_id")
             letter, generation = row.get("letter"), row.get("generation")
             until = row.get("until")
-            if (
+            if not (
                 isinstance(host, str)
                 and isinstance(session_id, str)
                 and isinstance(letter, str)
                 and type(generation) is int
                 and type(until) in (int, float)
-                and until > now
             ):
+                broken += 1
+            elif until > now:
                 self._skipped[(host, session_id, letter, generation)] = min(until, latest)
+        if broken:
+            self._log(f"skip-rows-ignored:{broken}", "")
 
     def _save_skipped(self) -> None:
         """Keep the skips for the next router, oldest first.  The caller holds `_cond`.  A write that
