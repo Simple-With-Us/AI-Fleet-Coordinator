@@ -697,7 +697,9 @@ class ControlledUpgrade:
         text = "[Service]\nKillMode=process\n"
         # One an interrupted upgrade left says the same.  Anything else under this name is a person's.
         if os.path.lexists(path) and not _holds(path, text.encode()):
-            raise UpgradeRefused("a unit drop-in this upgrade did not write is in the way:  " + str(path))
+            raise UpgradeRefused(
+                "a unit drop-in this upgrade did not write is in the way:  " + str(path)
+            )
         self.spare_drop_in = path
         try:
             path.parent.mkdir(exist_ok=True)
@@ -902,7 +904,9 @@ class ControlledUpgrade:
                 if time.monotonic() >= reload_at:
                     # Only the latest reload counts:  one that works later did read the settings again.
                     failed = self.host.systemctl("reload", self.router)[0]
-                    reload_failed = ";  a reload, which reads the settings again, failed" if failed else ""
+                    reload_failed = (
+                        ";  a reload, which reads the settings again, failed" if failed else ""
+                    )
                     reload_at = time.monotonic() + RESTORE_RELOAD_SECONDS
             except (OSError, ValueError, UpgradeRefused, http.client.HTTPException):
                 pass
