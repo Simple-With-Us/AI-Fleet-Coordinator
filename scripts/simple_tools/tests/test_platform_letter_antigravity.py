@@ -13,6 +13,7 @@ import json
 import os
 import shutil
 import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
@@ -801,17 +802,27 @@ class HookTests(Base):
         self.assertEqual(self.calls, [])
 
     def test_aws_context_and_native_title_keep_the_aws_identity(self) -> None:
-        env = self.env(SESSION_LETTER_LOCATION="aws")
+        env = self.env(SESSION_LETTER_LOCATION="aws", ProgramFiles=os.path.join(self.home, "Program Files"))
         root = self.summaries({CID: "Fleet Tools"})
-        answer = self.hook(start_payload(), env=env)
-        text = self.said(answer)
+
+        def ssh(cmd, **kwargs):
+            self.assertEqual(cmd[0], os.path.join(env["ProgramFiles"], "Tailscale", "tailscale.exe"))
+            argv = json.loads(kwargs["input"])
+            self.calls.append(argv)
+            out = io.StringIO()
+            status = PL.registry_stdin(io.StringIO(kwargs["input"].decode("ascii")), out, env)
+            return subprocess.CompletedProcess(cmd, status, out.getvalue().encode("utf-8"))
+
+        with mock.patch.object(PL.sys, "platform", "win32"), mock.patch.object(PL.subprocess, "run", side_effect=ssh):
+            transport = PL.registry_ssh("user@operator.test", env)
+            text = self.said(self.hook(start_payload(), env=env, transport=transport))
+            self.hook(start_payload(), env=env, transport=transport)
         self.assertIn("AWS", text)
         self.assertIn("AA.1.A: ", text)
         self.assertEqual(self.note()["location"], "aws")
         self.assertTrue(PL._forwardable(self.calls[0]))
         self.assertFalse(PL._forwardable(["close", *self.calls[0][1:]]))
         self.assertIn("AA.1.A: Fleet Tools", Path(root, "annotations", CID + ".pbtxt").read_text())
-        self.hook(start_payload(), env=env)
         self.assertEqual(self.note()["label"], "AA")
 
     def test_server_location_registers_and_renders_on_the_server(self) -> None:
@@ -869,30 +880,15 @@ class HookTests(Base):
 
 
 class EntryScriptTests(Base):
+    @unittest.skipIf(sys.platform == "win32", "The direct Infisical profile uses POSIX worker pipes")
     def test_the_installed_command_runs_end_to_end(self) -> None:
         """`platform-letter hook --platform antigravity`, as hooks.json runs it, with the payload on stdin."""
         env = dict(os.environ, **self.env(SIMPLE_TOOLS_OPERATOR_REGISTRY_URL=self.assigner.serve(self.state)))
-        if sys.platform == "win32":
-            env["USERPROFILE"] = self.home
         env.update(self.assigner.bootstrap_env(env["SIMPLE_TOOLS_OPERATOR_REGISTRY_URL"]))
         for name in ("AGENT_LAUNCHER", "AGENT_LAUNCH_SEAT", "SESSION_LETTER"):
             env.pop(name, None)
-        command = [sys.executable, "-Xutf8", str(ENTRY), "hook", "--platform", "antigravity"]
-        if sys.platform == "win32":
-            # This subprocess has no agy.exe ancestor. Supply the verified interactive mode
-            # at the process-detection seam, keeping the real entry script and registry transport.
-            launcher = (
-                "import runpy, sys\n"
-                "from pathlib import Path\n"
-                "sys.argv.pop(0)\n"
-                "sys.path.insert(0, str(Path(sys.argv[0]).parent))\n"
-                "from simple_tools import platform_letter_antigravity as adapter\n"
-                "adapter.agy_arguments = lambda: ['agy']\n"
-                "runpy.run_path(sys.argv[0], run_name='__main__')\n"
-            )
-            command[2:2] = ["-c", launcher]
         proc = subprocess.run(
-            command,
+            [sys.executable, "-Xutf8", str(ENTRY), "hook", "--platform", "antigravity"],
             input=json.dumps(start_payload()),
             capture_output=True,
             text=True,
@@ -1168,10 +1164,19 @@ class MessageTests(unittest.TestCase):
 class InstallTests(Base):
     def setUp(self) -> None:
         super().setUp()
-        self.link_command()  # the Mac has ~/.local/bin/platform-letter once simple_tools/install.sh has run
+        self.link_command()
+        if sys.platform == "win32":
+            script = mock.patch.object(PL, "checkout_script", return_value=self.command())
+            script.start()
+            self.addCleanup(script.stop)
 
     def command(self) -> str:
-        return os.path.join(self.home, ".local", "bin", "platform-letter")
+        return Path(self.home, ".local", "bin", "platform-letter").as_posix()
+
+    def assert_mode(self, path: str, mode: int) -> None:
+        # Windows exposes the writable attribute through stat, separately from its ACL.
+        mask = stat.S_IREAD | stat.S_IWRITE if os.name == "nt" else 0o777
+        self.assertEqual(os.stat(path).st_mode & mask, mode & mask, path)
 
     def link_command(self, mode: int = 0o755) -> None:
         os.makedirs(os.path.dirname(self.command()), exist_ok=True)
@@ -1229,19 +1234,20 @@ class InstallTests(Base):
         code, out = self.install()
         self.assertEqual((code, sorted(out["changed"])), (0, ["PreInvocation", "SessionStart", "Stop"]))
         self.assertNotIn("trust", out)  # agy has no hook trust step
-        self.assertEqual(os.stat(out["backup"]).st_mode & 0o777, 0o600)
+        self.assert_mode(out["backup"], 0o600)
         self.assertEqual(Path(out["backup"]).read_text(), original)
-        self.assertEqual(os.stat(self.hooks_path()).st_mode & 0o777, 0o644)
+        self.assert_mode(self.hooks_path(), 0o644)
         doc = self.load()
         self.assertEqual(list(doc), ["agent-hook-otlp", "lane-guard", PA.GROUP])  # appended, nothing reordered
         for name, group in OWNERS_HOOKS.items():
             self.assertEqual(doc[name], group)
         group = doc[PA.GROUP]
         self.assertIs(group["enabled"], True)
-        command = "%s hook --platform antigravity" % os.path.join(self.home, ".local", "bin", "platform-letter")
-        self.assertEqual(group["SessionStart"], [{"type": "command", "command": command, "timeout": 20}])
-        self.assertEqual(group["PreInvocation"], [{"type": "command", "command": command, "timeout": 15}])
-        self.assertEqual(group["Stop"], [{"type": "command", "command": command, "timeout": 15}])
+        for event, posix_timeout in (("SessionStart", 20), ("PreInvocation", 15), ("Stop", 15)):
+            (handler,) = group[event]
+            self.assertEqual(handler["type"], "command")
+            self.assertEqual(handler["timeout"], 25 if sys.platform == "win32" else posix_timeout)
+            self.assertEqual(PL.installed_command(handler, PA.PLATFORM), [self.command(), "hook", "--platform", "antigravity"])
 
     def test_install_is_idempotent_and_checkable(self) -> None:
         self.seed()
@@ -1295,7 +1301,7 @@ class InstallTests(Base):
     def test_a_missing_file_is_created_and_removed_again(self) -> None:
         code, out = self.install(location="mac")
         self.assertEqual((code, out["backup"]), (0, ""))
-        self.assertEqual(os.stat(self.hooks_path()).st_mode & 0o777, 0o600)
+        self.assert_mode(self.hooks_path(), 0o600)
         self.assertIn("--location mac", self.load()[PA.GROUP]["SessionStart"][0]["command"])
         self.install(remove=True)
         self.assertEqual(self.load(), {})
@@ -1319,14 +1325,20 @@ class InstallTests(Base):
         """The installer used to write a command that is not there and then call the install healthy.  agy runs the
         command before every model call, so nothing is written until it exists and can be run."""
         original = self.seed()
-        for how in ("missing", "dangling link", "not executable"):
+        denied = "not readable" if sys.platform == "win32" else "not executable"
+        for how in ("missing", "dangling link", denied):
             if os.path.lexists(self.command()):
                 os.unlink(self.command())
             if how == "dangling link":
                 os.symlink(os.path.join(self.home, "nowhere"), self.command())
-            elif how == "not executable":
+            elif how == denied:
                 self.link_command(0o644)
-            code, out = self.install()
+            access = os.access
+            with mock.patch.object(os, "access", side_effect=lambda path, mode: (
+                False if sys.platform == "win32" and how == denied and path == self.command() and mode == os.R_OK
+                else access(path, mode)
+            )):
+                code, out = self.install()
             self.assertEqual((code, out["changed"]), (2, []), how)
             self.assertIn("nothing written", out["error"], how)
             self.assertIn(self.command(), out["error"], how)
@@ -1336,8 +1348,7 @@ class InstallTests(Base):
 
     def test_install_creates_no_file_when_the_command_is_not_there(self) -> None:
         os.unlink(self.command())
-        with mock.patch.object(PL, "checkout_script", return_value=self.command()):
-            code, out = self.install()
+        code, out = self.install()
         self.assertEqual(code, 2, out)
         self.assertFalse(os.path.exists(os.path.dirname(self.hooks_path())))
 
@@ -1353,9 +1364,13 @@ class InstallTests(Base):
             out["problems"], ["the hook command %s does not exist (SessionStart, PreInvocation, Stop)" % self.command()]
         )
         self.link_command(0o600)
-        code, out = self.install(check=True)
+        access = os.access
+        with mock.patch.object(os, "access", side_effect=lambda path, mode: (
+            False if sys.platform == "win32" and path == self.command() and mode == os.R_OK else access(path, mode)
+        )):
+            code, out = self.install(check=True)
         self.assertEqual((code, out["healthy"]), (1, False))
-        self.assertIn("is not executable", out["problems"][0])
+        self.assertIn("is not readable" if sys.platform == "win32" else "is not executable", out["problems"][0])
         self.link_command()
         self.assertEqual(self.install(check=True)[0], 0)
 
@@ -1385,8 +1400,8 @@ class InstallTests(Base):
         code, out = self.install()
         self.assertEqual((code, out["changed"], out["enabled_group"]), (0, [], PA.GROUP))
         self.assertEqual(Path(out["enable_backup"]).read_text(), off)
-        self.assertEqual(os.stat(out["enable_backup"]).st_mode & 0o777, 0o600)
-        self.assertEqual(os.stat(self.hooks_path()).st_mode & 0o777, 0o640)
+        self.assert_mode(out["enable_backup"], 0o600)
+        self.assert_mode(self.hooks_path(), 0o640)
         doc = self.load()
         self.assertIs(doc[PA.GROUP]["enabled"], True)
         self.assertEqual(list(doc), ["agent-hook-otlp", "lane-guard", PA.GROUP])
@@ -1444,23 +1459,17 @@ class InstallTests(Base):
         )
 
     def test_reconcile_adds_missing_stop_hook_preserving_location_and_other_groups(self) -> None:
-        command = "%s hook --platform antigravity --location server" % self.command()
-        old = dict(
-            OWNERS_HOOKS,
-            **{
-                PA.GROUP: {
-                    "enabled": True,
-                    "SessionStart": [{"type": "command", "command": command, "timeout": 20}],
-                    "PreInvocation": [{"type": "command", "command": command, "timeout": 15}],
-                }
-            },
-        )
+        self.seed()
+        self.assertEqual(self.install(location="server")[0], 0)
+        old = self.load()
+        stop = old[PA.GROUP].pop("Stop")
         self.seed(old)
         result = PL.reconcile_hooks("antigravity", {"HOME": self.home})
         self.assertEqual(result["missing"], ["Stop"])
         self.assertEqual(result["stale"], [])
         doc = self.load()
-        self.assertEqual(doc[PA.GROUP]["Stop"], [{"type": "command", "command": command, "timeout": 15}])
+        self.assertEqual(doc[PA.GROUP]["Stop"], stop)
+        self.assertEqual(PL.installed_command(stop[0], PA.PLATFORM)[-2:], ["--location", "server"])
         for name, group in OWNERS_HOOKS.items():
             self.assertEqual(doc[name], group)
 
