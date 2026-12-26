@@ -1960,6 +1960,66 @@ class RenameReadback(Base):
             self.assertFalse(Z.zcode_rename(self.request(sid)))
         self.assertEqual(waits, [Z.RENAME_ATTEMPT_SECONDS])  # one write, and none once the deadline is spent
 
+    def test_a_first_attempt_that_spends_its_share_still_leaves_the_retry(self) -> None:
+        sid = sess(72)
+        self.add_session(sid, title="Words")
+        clock = [1000.0]
+        waits = []
+        connect = sqlite3.connect
+        calls = [0]
+
+        def busy_then_clear(database, *args, **options):
+            if "mode=ro" in str(database):
+                return connect(database, *args, **options)
+            calls[0] += 1
+            waits.append(options.get("timeout"))
+            if calls[0] == 1:
+                clock[0] += Z.RENAME_SECONDS / 2  # the first attempt waited out its whole share
+                raise sqlite3.OperationalError("database is locked")
+            return connect(database, *args, **options)
+
+        with mock.patch.object(Z.time, "monotonic", lambda: clock[0]), mock.patch.object(
+            Z.sqlite3, "connect", busy_then_clear
+        ):
+            self.assertTrue(Z.zcode_rename(self.request(sid)))
+        self.assertEqual(calls[0], 2)  # the retry ran on the half the first attempt could not spend
+        self.assertEqual(waits, [Z.RENAME_ATTEMPT_SECONDS, Z.RENAME_ATTEMPT_SECONDS])
+
+    def test_the_commit_wait_is_cut_to_what_is_left_of_the_attempts_share(self) -> None:
+        sid = sess(73)
+        self.add_session(sid, title="Words")
+        clock = [1000.0]
+        pragmas = []
+        connect = sqlite3.connect
+
+        class Recording:
+            def __init__(self, conn):
+                self._conn = conn
+
+            def execute(self, sql, *args):
+                if str(sql).startswith("PRAGMA busy_timeout"):
+                    pragmas.append(int(str(sql).rsplit("=", 1)[1]))
+                return self._conn.execute(sql, *args)
+
+            def commit(self):
+                return self._conn.commit()
+
+            def close(self):
+                return self._conn.close()
+
+        def timed(database, *args, **options):
+            conn = connect(database, *args, **options)
+            if "mode=ro" in str(database):
+                return conn
+            clock[0] += 3.0  # the write's own wait took three of its four-second share
+            return Recording(conn)
+
+        with mock.patch.object(Z.time, "monotonic", lambda: clock[0]), mock.patch.object(
+            Z.sqlite3, "connect", timed
+        ):
+            self.assertTrue(Z.zcode_rename(self.request(sid)))
+        self.assertEqual(pragmas, [1000])  # one second of the share left for the commit's wait
+
 
 class StandaloneThreadLink(Base):
     """A caller that builds its own `TitleRequest` has no identity-bound recorder, so it names the location itself
