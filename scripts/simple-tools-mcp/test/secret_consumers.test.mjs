@@ -670,10 +670,14 @@ test("arguments beyond the size limits are refused by their size, before the sch
   await withGoogle({}, async (fake) => {
     let deep = {};
     for (let index = 0; index < 10; index += 1) deep = { a: deep };
+    const loop = { Consumer: "x" };
+    loop.self = loop;
     const cases = [
       [{ fields: { Consumer: deep } }, "arguments must be nested at most 8 levels deep"],
       [{ fields: { Consumer: Array.from({ length: 600 }, () => "x") } }, "arguments must contain at most 512 values"],
       [{ idempotency_key: "x".repeat(2 * 1024 * 1024 + 1) }, "arguments must be at most 2097152 bytes"],
+      // Well inside every cap: only the cycle itself refuses it.
+      [{ fields: loop }, "arguments must not contain a cycle"],
     ];
     for (const [args, message] of cases) {
       const ctx = context();

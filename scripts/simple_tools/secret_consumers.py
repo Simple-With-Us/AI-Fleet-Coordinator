@@ -163,11 +163,12 @@ def _field_types(fields: Mapping[Any, Any]) -> None:
 def _check_args_limits(args: Any) -> None:
     """The argument object within its size limits, counted iteratively and before anything
     traverses it:  an oversized, deeply nested or sprawling value is refused by its size alone.
-    A value that appears again (a cycle) is counted again each time, so a cycle runs into the
-    caps instead of looping.
+    A container that is reached again (a cycle, or one reference used twice) is refused as a
+    cycle the moment it is seen again.
     """
     total_bytes = 0
     nodes = 0
+    seen = set()
     stack = [(args, 1)]
     while stack:
         value, depth = stack.pop()
@@ -176,6 +177,10 @@ def _check_args_limits(args: Any) -> None:
                 "invalid_argument",
                 "arguments must be nested at most %d levels deep" % ARGS_DEPTH_MAX,
             )
+        if isinstance(value, (dict, list)):
+            if id(value) in seen:
+                raise SecretConsumersError("invalid_argument", "arguments must not contain a cycle")
+            seen.add(id(value))
         nodes += 1
         if nodes > ARGS_NODES_MAX:
             raise SecretConsumersError(

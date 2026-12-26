@@ -159,8 +159,8 @@ export function scanFields(entries, known) {
  * The argument object within its size limits, counted iteratively and before the schema walks
  * anything:  an oversized, deeply nested or sprawling value is refused by its size alone.  A
  * `fields` map over FIELDS_MAX is refused by its key count first, so none of its values is read.
- * A value that appears again (a cycle) is counted again each time, so a cycle runs into the caps
- * instead of looping.
+ * A container that is reached again (a cycle, or one reference used twice) is refused as a cycle
+ * the moment it is seen again.
  */
 function checkArgsLimits(args) {
   if (args !== null && typeof args === "object" && !Array.isArray(args)) {
@@ -172,10 +172,15 @@ function checkArgsLimits(args) {
   const encoder = new TextEncoder();
   let bytes = 0;
   let nodes = 0;
+  const seen = new WeakSet();
   const stack = [[args, 1]];
   while (stack.length) {
     const [value, depth] = stack.pop();
     if (depth > ARGS_DEPTH_MAX) throw new ToolError("invalid_argument", `arguments must be nested at most ${ARGS_DEPTH_MAX} levels deep`);
+    if (Array.isArray(value) || (value !== null && typeof value === "object")) {
+      if (seen.has(value)) throw new ToolError("invalid_argument", "arguments must not contain a cycle");
+      seen.add(value);
+    }
     nodes += 1;
     if (nodes > ARGS_NODES_MAX) throw new ToolError("invalid_argument", `arguments must contain at most ${ARGS_NODES_MAX} values`);
     if (typeof value === "string") {

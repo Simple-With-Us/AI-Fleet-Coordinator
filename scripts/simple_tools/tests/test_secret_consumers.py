@@ -650,10 +650,14 @@ class ToolTests(unittest.TestCase):
         deep = {}
         for _ in range(10):
             deep = {"a": deep}
+        loop = {"Consumer": "x"}
+        loop["self"] = loop
         cases = [
             ({"fields": {"Consumer": deep}}, "arguments must be nested at most 8 levels deep"),
             ({"fields": {"Consumer": ["x"] * 600}}, "arguments must contain at most 512 values"),
             ({"idempotency_key": "x" * (2 * 1024 * 1024 + 1)}, "arguments must be at most 2097152 bytes"),
+            # Well inside every cap: only the cycle itself refuses it.
+            ({"fields": loop}, "arguments must not contain a cycle"),
         ]
         for args, message in cases:
             with self.subTest(message=message):
