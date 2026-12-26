@@ -444,6 +444,7 @@ message.
   restart during one closes its members as above and never runs one twice.
 - Caps:  at most 8 wakes per turn, and a prompt of at most 3,500 characters (one fixed core
   text, pointer-only:  ids and the router's own notes, never a topic, a sender or the message).
+  The turn-limit line a killing route adds (AFC-1124) comes after that and is outside the cap.
   Over the ssh route the whole request stays 1 KiB under the Mac's 16 KiB stdin limit, or the
   head goes alone.  The woken chat reads each message with `zulip_get_message`, at the default
   length first, and with full: true to consume all of it when it needs the rest, so a turn
