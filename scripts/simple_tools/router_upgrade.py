@@ -21,6 +21,7 @@ from simple_tools.wake_router import (
     NAME_CHARS,
     NOT_INSTALLED,
     SESSION_ID_RE,
+    SKIPPED_TARGETS_FILE,
     TOPIC_BINDINGS_FILE,
     TOPIC_BINDINGS_MAX,
 )
@@ -32,6 +33,10 @@ HEALTH_WAIT_SECONDS = 30
 # read its settings again.
 RESTORE_WAIT_SECONDS = 120
 RESTORE_RELOAD_SECONDS = 15
+# The unit kill modes under which stopping the router also kills everything its woken chats left running in its
+# control group, and the drop-in an upgrade adds for the one stop of a router installed that way (AFC-1122).
+KILLS_WOKEN_WORK = frozenset({"control-group", "mixed"})
+SPARE_WOKEN_WORK_DROP_IN = "zz-upgrade-spare-woken-work.conf"
 # The live router keeps at most 256 bindings with bounded keys and identities.
 TOPIC_BINDINGS_BYTES = 1024 * 1024
 TOPIC_BINDING_FIELDS = frozenset({"session_id", "letter", "generation", "host", "at"})
@@ -141,6 +146,8 @@ def _muse_spool(root, shared):
             _private_path(path, stat.S_ISREG, 0o600)
         elif shared and path.name == TOPIC_BINDINGS_FILE:
             continue  # The router census owns this file.
+        elif shared and path.name == SKIPPED_TARGETS_FILE:
+            continue  # The router's memory of chats to skip, not custody (AFC-1122).
         else:
             raise UpgradeRefused("unknown native spool path")
     return entries, sessions
@@ -522,6 +529,7 @@ class ControlledUpgrade:
     recovered = None  # the census a successful `recover_stopped` took
     restarted = False  # True once `restore_old` has started the old router, healthy or not
     front_started = False  # True once `restore_old` has started the TLS front
+    spare_drop_in = None  # the drop-in `_spare_woken_work` added, while it is in place
     service_home = None  # the service user's home:  the installer sets it
 
     def __init__(self, host, base, unit_dir, proc_root, scripts, interpreter, port):
@@ -636,11 +644,19 @@ class ControlledUpgrade:
         self.verify_old()
         self.verify_new_seats()
         compare(self.before, self._census())
-        stopped(self.host, self.front, self.proc_root, self._stop_begins)
-        # The stop boundary: intake is closed, and a delivery still in flight drains here.
-        self.pre_stop = self._census(allow_in_flight=True)
-        _compare_stable_state(self.before, self.pre_stop)
-        stopped(self.host, self.router, self.proc_root)
+        self._spare_woken_work()
+        try:
+            stopped(self.host, self.front, self.proc_root, self._stop_begins)
+            # The stop boundary: intake is closed, and a delivery still in flight drains here.
+            self.pre_stop = self._census(allow_in_flight=True)
+            _compare_stable_state(self.before, self.pre_stop)
+            stopped(self.host, self.router, self.proc_root)
+        except BaseException:
+            # After a stop began, `recover_stopped` stops the router, and must still spare that work.
+            if not getattr(self, "stop_attempted", False):
+                self._end_sparing()
+            raise
+        self._end_sparing()
         self.after = self._census()
         compare(self.before, self.after)
         compare_stopped(self.pre_stop, self.after)
@@ -649,6 +665,43 @@ class ControlledUpgrade:
             after_path, json.dumps({"pre_stop": self.pre_stop, "after": self.after}), 0o600
         )
         self.quiesced = True
+
+    def _kill_mode(self):
+        code, mode, _ = self.host.systemctl("show", "--property=KillMode", "--value", self.router)
+        if code:
+            raise UpgradeRefused("cannot read the running router's kill mode")
+        return mode.strip()
+
+    def _spare_woken_work(self):
+        """Make stopping the running router leave what its woken chats left running (AFC-1122).
+
+        The new unit says `KillMode=process`, but the stop is of the unit installed now.  When that one would
+        kill the whole control group, a drop-in changes it for this upgrade's stop, and systemd must say it took
+        the change before anything is stopped:  otherwise the upgrade is refused and both units keep running.
+        """
+        if self._kill_mode() not in KILLS_WOKEN_WORK:
+            return
+        self.spare_drop_in = self.unit_dir / (self.router + ".d") / SPARE_WOKEN_WORK_DROP_IN
+        try:
+            self.spare_drop_in.parent.mkdir(exist_ok=True)
+            durable_write(self.spare_drop_in, "[Service]\nKillMode=process\n", 0o644)
+            if self.host.systemctl("daemon-reload")[0] or self._kill_mode() != "process":
+                raise UpgradeRefused(
+                    "stopping the running router would kill what its woken chats left running, and systemd did "
+                    "not take the change that spares it"
+                )
+        except BaseException:
+            self._end_sparing()
+            raise
+
+    def _end_sparing(self):
+        """Remove the drop-in, if this upgrade added one, once the router it was for is stopped or nothing
+        will be:  the installed units say the rest."""
+        if self.spare_drop_in is None:
+            return
+        self.spare_drop_in.unlink(missing_ok=True)
+        self.spare_drop_in = None
+        self.host.systemctl("daemon-reload")
 
     def _stop_begins(self):
         """A stop command is about to run.  Until then a failure leaves both units running (AFC-1107)."""
@@ -683,6 +736,8 @@ class ControlledUpgrade:
                 stopped(self.host, unit, self.proc_root)
             except (UpgradeRefused, OSError):
                 failures.append(unit)
+        if self.router not in failures:
+            self._end_sparing()
         final = None
         try:
             final = self._census()

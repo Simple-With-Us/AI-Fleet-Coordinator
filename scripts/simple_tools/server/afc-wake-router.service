@@ -43,7 +43,13 @@ RestartSec=10
 # (1000) for running deliveries in every seat:  a resume (900) or a Mac delivery (974).  With the
 # default KillMode the same SIGTERM would reach the `claude` and `ssh` children and end the very
 # turns it is waiting for.  TimeoutStopSec is longer than that wait, so systemd never cuts it short.
-KillMode=mixed
+#
+# `process`, never `mixed` or the default (AFC-1122).  A woken chat's turn runs in this unit's
+# control group, and so does everything it starts, a detached test run or server included:  `setsid`
+# and a new process group do not leave the group.  `mixed` kills all of it once the router has
+# exited, so a restart or upgrade ended work that had outlived its turn (18 processes on Dec 25,
+# 2026).  With `process`, systemd signals the router alone and leaves the rest running.
+KillMode=process
 TimeoutStopSec=1030
 Nice=5
 
