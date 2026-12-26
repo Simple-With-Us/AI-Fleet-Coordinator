@@ -6914,13 +6914,11 @@ def make_handler(target: Router | Seats) -> type[BaseHTTPRequestHandler]:
                 return REVIEW_ALERT_SCOPE
             if key and hmac.compare_digest(given, ("Bearer " + key).encode()):
                 return "routine"
+            # Without the routine key this cannot tell a bad bearer from a good one, so it answers
+            # 503, which the listener retries, even when the review-alert key is there (AFC-1113).
             self._answer(
-                401 if key or service_key else 503,
-                {
-                    "error": "bad bearer"
-                    if key or service_key
-                    else "the routine key is unavailable (%s)" % why
-                },
+                401 if key else 503,
+                {"error": "bad bearer" if key else "the routine key is unavailable (%s)" % why},
             )
             return ""
 
