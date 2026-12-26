@@ -326,10 +326,12 @@ class ReadinessAndDurability(unittest.TestCase):
                     mock.patch.object(U.time, "sleep"), \
                     mock.patch.object(U.time, "monotonic", side_effect=[0, past]):
                 self.assertIs(U.wait_health(1, True), ready)
-        with mock.patch.object(U, "health", side_effect=[unhealthy("seat-not-served:start-error"), ready]), \
-                mock.patch.object(U.time, "monotonic", side_effect=[0, past]), \
-                self.assertRaisesRegex(UpgradeRefused, "timed out"):
-            U.wait_health(1, True)
+        for first in (unhealthy("seat-not-served:start-error"), UpgradeRefused("malformed"), ValueError("not json")):
+            with self.subTest(answered=type(first).__name__), \
+                    mock.patch.object(U, "health", side_effect=[first, ready]), \
+                    mock.patch.object(U.time, "monotonic", side_effect=[0, past]), \
+                    self.assertRaisesRegex(UpgradeRefused, "timed out"):
+                U.wait_health(1, True)
 
     def test_atomic_binary_write_mode_cleanup_and_failed_replace(self):
         import os

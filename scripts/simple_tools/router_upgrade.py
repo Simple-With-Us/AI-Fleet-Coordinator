@@ -1101,8 +1101,10 @@ def wait_health(port, quiesced):
             seats = _unhealthy_seats(exc)
             may_take_longer = "-http-429" in seats
             down = seats or down
-        except (OSError, ValueError, UpgradeRefused):
-            pass
+        except OSError:
+            pass  # no answer:  what the last one said still holds
+        except (ValueError, UpgradeRefused):
+            may_take_longer = False  # it answered, with something that names no rate limit
         waited = time.monotonic() - started
         limit = RATE_LIMIT_HEALTH_WAIT_SECONDS if may_take_longer else HEALTH_WAIT_SECONDS
         if waited >= limit:
