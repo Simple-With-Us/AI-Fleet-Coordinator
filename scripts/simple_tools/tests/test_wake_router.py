@@ -2639,7 +2639,8 @@ class Shutdown(Base):
         longest = CW.DEFAULTS["resume_timeout_seconds"] + CW.SSH_MARGIN_SECONDS
         self.assertGreaterEqual(wait, longest + CW.SSH_PREFLIGHT_SECONDS)
         self.assertGreater(stop, wait)
-        self.assertRegex(unit, r"(?m)^KillMode=mixed$")
+        # AFC-1122:  `mixed` and the default kill what a woken chat left running in the group.
+        self.assertEqual(re.findall(r"(?m)^KillMode=.*$", unit), ["KillMode=process"])
 
     def test_the_unit_serves_loopback_8794_and_keeps_off_the_port_zc_uses(self) -> None:
         start = re.search(r"(?m)^ExecStart=(.*)$", self.unit()).group(1)

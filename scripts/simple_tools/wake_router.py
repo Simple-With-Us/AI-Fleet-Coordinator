@@ -456,7 +456,8 @@ NO_MODEL_SELECTED = "cli-no-model-selected"
 #: the wakes that come after needs no proof, since none of them has been anywhere yet.  Only the
 #: steps that infer a chat skip one:  a wake that names the chat, or that was assigned to it, goes
 #: there.  A day, because this fault lasts until the chat's app changes;  a wake the chat takes
-#: ends it at once, and no other answer does.  Memory only, like the ineligible bindings.
+#: ends it at once, and no other answer does.  Kept in the seat's state folder with its expiry
+#: (SKIPPED_TARGETS_FILE, AFC-1122), so a restart does not send the next wake there again.
 SKIPPED_TARGET_SECONDS = {NO_MODEL_SELECTED: 86400}
 # `most-recent` is produced only on a repick, when a routed wake's chat proved ineligible and
 # no rule links the wake to a chat that is left (AFC-977);  an unmatched wake is held instead
@@ -761,6 +762,10 @@ ASSIGNED_PICKS = frozenset({"letter", "reply", "session-id"})
 #: serves a topic;  the oldest goes first when the table is full.
 TOPIC_BINDINGS_MAX = 256
 TOPIC_BINDINGS_FILE = "topics.json"
+#: The chats later inferred picks skip, each with when its skip ends (AFC-1122, SKIPPED_TARGET_SECONDS).
+SKIPPED_TARGETS_FILE = "skipped.json"
+#: Far more than a full table (INELIGIBLE_MEMORY_MAX rows) takes, so a larger file is not the router's.
+SKIPPED_TARGETS_MAX_BYTES = 512 * 1024
 #: Held wakes can be read and taken (AFC-1071;  module docstring).  A chat of the seat leaves a
 #: take request as one private file in the seat's take folder, `requests/<wake id>.json`, and the
 #: router answers it in `answers/`.  The take folders of every seat are under this one name in the
@@ -3079,6 +3084,7 @@ class Router:
         self._ineligible: dict[tuple[str, str, str, int], tuple[str, float]] = {}
         # Chats later inferred picks skip, and until when (AFC-1071, SKIPPED_TARGET_SECONDS).
         self._skipped: dict[tuple[str, str, str, int], float] = {}
+        self._skipped_loaded = False
         # The topics this router has routed, and the chat each one is bound to (AFC-988:  one
         # work chat per topic, and a follow-up in that topic follows the same chat).  Guarded by
         # `_cond`, and read from this router's own state on first use.
@@ -4325,25 +4331,88 @@ class Router:
         """Later inferred picks skip this chat for the code's own time (SKIPPED_TARGET_SECONDS).
         Bounded like the ineligible bindings:  the oldest entry goes first."""
         with self._cond:
+            self._load_skipped()
             self._skipped.pop(_binding_key(target), None)
             while len(self._skipped) >= INELIGIBLE_MEMORY_MAX:
                 del self._skipped[next(iter(self._skipped))]
             self._skipped[_binding_key(target)] = self.clock() + SKIPPED_TARGET_SECONDS[code]
+            self._save_skipped()
 
     def _skipped_chats(self) -> set[tuple[str, str, str, int]]:
         """The chats an inferred pick skips now."""
         now = self.clock()
         with self._cond:
+            self._load_skipped()
             for key in [k for k, until in self._skipped.items() if until <= now]:
                 del self._skipped[key]
             return set(self._skipped)
+
+    def _load_skipped(self) -> None:
+        """Read the skips a router before this one left, once, from its own state (AFC-1122).  The
+        caller holds `_cond`.
+
+        A file that cannot be read or is too large, and a row that is not whole, are no skip and
+        are logged:  a pick never fails for them, and the chat's next refusal writes the file
+        again.  A row never outlasts the longest skip from now."""
+        if self._skipped_loaded:
+            return
+        self._skipped_loaded = True
+        raw: object = None
+        try:
+            with open(self.state / SKIPPED_TARGETS_FILE, "rb") as fh:
+                data = fh.read(SKIPPED_TARGETS_MAX_BYTES + 1)
+            if len(data) <= SKIPPED_TARGETS_MAX_BYTES:
+                raw = json.loads(data)
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError, RecursionError):  # RecursionError:  deeply nested JSON
+            raw = None
+        if not isinstance(raw, list):
+            self._log("skip-file-unreadable", "")
+            return
+        now = self.clock()
+        latest = now + max(SKIPPED_TARGET_SECONDS.values())
+        broken = 0
+        for row in raw[-INELIGIBLE_MEMORY_MAX:]:
+            if not isinstance(row, dict):
+                broken += 1
+                continue
+            host, session_id = row.get("host"), row.get("session_id")
+            letter, generation = row.get("letter"), row.get("generation")
+            until = row.get("until")
+            if not (
+                isinstance(host, str)
+                and isinstance(session_id, str)
+                and isinstance(letter, str)
+                and type(generation) is int
+                and type(until) in (int, float)
+            ):
+                broken += 1
+            elif until > now:
+                self._skipped[(host, session_id, letter, generation)] = min(until, latest)
+        if broken:
+            self._log(f"skip-rows-ignored:{broken}", "")
+
+    def _save_skipped(self) -> None:
+        """Keep the skips for the next router, oldest first.  The caller holds `_cond`.  A write that
+        fails leaves them in this process only."""
+        rows = [
+            {"host": host, "session_id": sid, "letter": letter, "generation": gen, "until": until}
+            for (host, sid, letter, gen), until in self._skipped.items()
+        ]
+        try:
+            atomic_write(self.state / SKIPPED_TARGETS_FILE, rows)
+        except OSError as exc:
+            self._log(f"skip-write-failed-{type(exc).__name__}", "")
 
     def _took_a_wake(self, target: Target | None) -> None:
         """A chat that took a wake is skipped no longer.  Nothing else ends a skip early:  a busy
         chat, a timeout and an outage say nothing about whether its CLI has a model."""
         if target is not None:
             with self._cond:
-                self._skipped.pop(_binding_key(target), None)
+                self._load_skipped()
+                if self._skipped.pop(_binding_key(target), None) is not None:
+                    self._save_skipped()
 
     def _decide(self, candidates: list[Target], wake: Wake) -> Target | None:
         """The optional decider's choice, or None for anything but one of these candidates."""

@@ -204,6 +204,14 @@ class NativeSpoolCustody(unittest.TestCase):
                         with self.assertRaisesRegex(UpgradeRefused, "topic bindings custody changed"):
                             check(before, after)
 
+    def test_skipped_chats_in_shared_state_are_not_custody(self):
+        """AFC-1122:  the router's skip memory may sit in the folder it shares with the parked
+        wakes, and it may change across the stop without refusing the upgrade."""
+        before = self.read()
+        wake_router.atomic_write(self.spool / wake_router.SKIPPED_TARGETS_FILE, [])
+        compare(before, self.read())
+        compare_stopped(before, self.read())
+
     def test_topic_bindings_must_be_private_regular_and_bounded(self):
         path = self.spool / "topics.json"
         wake_router.atomic_write(path, {})
@@ -338,7 +346,9 @@ class ReadinessAndDurability(unittest.TestCase):
                 upgrade.before = {"pending": {}, "receipts": {}, "logs": {}}
                 upgrade.old_manifest = {}; upgrade.candidate_manifest = {}; upgrade.qualified = {"qualified": True}
                 upgrade.verify_old = lambda: None
-                upgrade.host = object(); upgrade.front = "front"; upgrade.router = "router"; upgrade.proc_root = Path(tmp)
+                # The running unit already spares the group (AFC-1122), so no drop-in is written here.
+                upgrade.host = mock.Mock(**{"systemctl.return_value": (0, "process\n", "")})
+                upgrade.front = "front"; upgrade.router = "router"; upgrade.proc_root = Path(tmp)
                 actual = U.durable_write; writes = []
                 def write(path, data, mode):
                     writes.append(path.name)
@@ -357,6 +367,16 @@ class ReadinessAndDurability(unittest.TestCase):
                 if failure is None:
                     self.assertEqual(writes, ["front", "router", "custody.json", "stopped-census.json"])
                     for name, value in upgrade.units.items(): self.assertEqual((upgrade.snapshot / name).read_bytes(), value)
+
+
+_UNLINK = Path.unlink
+
+
+def refuse_drop_in_removal(path, *args, **kwargs):
+    """`Path.unlink`, refused for the upgrade's own drop-in alone:  durable_write unlinks too."""
+    if path.name == "zz-upgrade-spare-woken-work.conf":
+        raise PermissionError("fixture")
+    return _UNLINK(path, *args, **kwargs)
 
 
 def stop_runs(host, unit, proc_root, before_stop=lambda: None):
@@ -859,6 +879,8 @@ class RestoreOld(unittest.TestCase):
         self.failing = set()  # ("start", unit) or ("daemon-reload",):  answered with exit 1
         self.on_stop = None
         self.argv_of_started_router = None
+        self.unit_kill_mode = "process"  # the installed unit's;  a router from before AFC-1122 says mixed
+        self.loaded_kill_mode, self.drop_in_is_taken, self.kill_mode_at_stop = "process", True, None
         self.start_process(self.old_argv())
         # `health` is mocked for every test in the class:  port 8794 may hold the live router.
         patcher = mock.patch.object(U, "health", return_value={"healthy": True, "seats": {}})
@@ -894,6 +916,16 @@ class RestoreOld(unittest.TestCase):
                 if args in test.failing:
                     return 1, "", "fixture failure"
                 running = (test.proc / "123").exists()
+                drop_in = test.units / (test.ROUTER + ".d") / U.SPARE_WOKEN_WORK_DROP_IN
+                if args == ("daemon-reload",):
+                    # What systemd has loaded is what it read at the last reload.
+                    test.loaded_kill_mode = (
+                        "process" if drop_in.exists() and test.drop_in_is_taken else test.unit_kill_mode
+                    )
+                if args[:2] == ("show", "--property=KillMode"):
+                    return 0, test.loaded_kill_mode + "\n", ""
+                if args[0] == "stop" and args[1] == test.ROUTER:
+                    test.kill_mode_at_stop = test.loaded_kill_mode
                 if args[0] == "show":
                     return 0, "123" if running and args[-1] == test.ROUTER else "0", ""
                 if args[0] == "is-active":
@@ -966,6 +998,113 @@ class RestoreOld(unittest.TestCase):
         with self.assertRaisesRegex(UpgradeRefused, words):
             upgrade.restore_old()
         self.assertEqual(self.verbs(), [])
+
+    def installed_unit_kills_the_group(self, mode="mixed"):
+        self.unit_kill_mode = self.loaded_kill_mode = mode
+
+    def spare_drop_in(self):
+        return self.units / (self.ROUTER + ".d") / U.SPARE_WOKEN_WORK_DROP_IN
+
+    def test_a_router_whose_unit_kills_the_group_is_stopped_without_killing_it(self):
+        for mode in ("mixed", "control-group"):
+            with self.subTest(mode=mode):
+                self.installed_unit_kills_the_group(mode)
+                self.start_process(self.old_argv())
+                upgrade = self.upgrade()
+                self.events.clear()
+                upgrade.quiesce()
+                self.assertEqual(self.kill_mode_at_stop, "process")
+                stops = [n for n, event in enumerate(self.events) if event[0] == "stop"]
+                reloads = [n for n, event in enumerate(self.events) if event[0] == "daemon-reload"]
+                self.assertLess(reloads[0], stops[0])
+                self.assertGreater(reloads[-1], stops[-1])
+                self.assertFalse(self.spare_drop_in().exists())
+                self.assertEqual(self.loaded_kill_mode, mode)
+
+    def test_a_drop_in_a_person_put_under_that_name_is_never_touched(self):
+        self.installed_unit_kills_the_group()
+        self.spare_drop_in().parent.mkdir()
+        ours = b"[Service]\nKillMode=process\n"
+        for label, content, mode in (
+            ("other settings", b"[Service]\nNice=10\n", 0o644),
+            ("ours and more", ours + b"Nice=10\n", 0o644),
+            ("not text", b"\xff\xfe", 0o644),
+            ("unreadable", ours, 0o000),
+        ):
+            with self.subTest(label):
+                self.spare_drop_in().write_bytes(content)
+                self.spare_drop_in().chmod(mode)
+                self.start_process(self.old_argv())
+                upgrade = self.upgrade()
+                self.events.clear()
+                if mode or os.geteuid():  # root reads a file of any mode
+                    with self.assertRaisesRegex(UpgradeRefused, "did not write is in the way"):
+                        upgrade.quiesce()
+                    self.assertFalse([event for event in self.events if event[0] == "stop"])
+                self.spare_drop_in().chmod(0o644)
+                self.assertEqual(self.spare_drop_in().read_bytes(), content)
+                self.spare_drop_in().unlink()
+
+    def test_one_an_interrupted_upgrade_left_is_used_and_removed(self):
+        self.installed_unit_kills_the_group()
+        upgrade = self.upgrade()
+        self.spare_drop_in().parent.mkdir()
+        self.spare_drop_in().write_text("[Service]\nKillMode=process\n")
+        upgrade.quiesce()
+        self.assertEqual(self.kill_mode_at_stop, "process")
+        self.assertFalse(self.spare_drop_in().exists())
+
+    def test_a_drop_in_that_cannot_be_removed_does_not_hide_the_refusal(self):
+        self.installed_unit_kills_the_group()
+        self.drop_in_is_taken = False
+        upgrade = self.upgrade()
+        with mock.patch.object(Path, "unlink", autospec=True, side_effect=refuse_drop_in_removal):
+            with self.assertRaisesRegex(UpgradeRefused, "would kill what its woken chats"):
+                upgrade.quiesce()
+
+    def test_a_failure_between_the_stops_still_spares_the_group_at_recovery(self):
+        self.installed_unit_kills_the_group()
+
+        def bindings_move(unit):
+            if unit == self.FRONT:
+                binding = {"session_id": "00000000-0000-4000-8000-000000000001", "letter": "AA"}
+                binding.update(generation=1, host="", at=0)
+                wake_router.atomic_write(self.state / "topics.json", {"topic": binding})
+
+        self.on_stop = bindings_move
+        upgrade = self.upgrade()
+        with self.assertRaisesRegex(UpgradeRefused, "topic bindings custody changed"):
+            upgrade.quiesce()
+        self.assertTrue(self.spare_drop_in().exists())
+        self.assertIsNone(self.kill_mode_at_stop)  # the router is still running
+        with self.assertRaises(UpgradeRefused):  # custody moved, so a person recovers
+            upgrade.recover_stopped()
+        self.assertEqual(self.kill_mode_at_stop, "process")
+        self.assertFalse(self.spare_drop_in().exists())
+
+    def test_a_unit_that_already_spares_the_group_gets_no_drop_in(self):
+        upgrade = self.upgrade()
+        self.events.clear()
+        upgrade.quiesce()
+        self.assertNotIn(("daemon-reload",), self.events)
+        self.assertFalse(self.spare_drop_in().parent.exists())
+
+    def test_nothing_is_stopped_when_systemd_does_not_take_the_change(self):
+        for label, broken in (
+            ("the mode did not change", lambda: setattr(self, "drop_in_is_taken", False)),
+            ("the reload failed", lambda: self.failing.add(("daemon-reload",))),
+        ):
+            with self.subTest(label):
+                self.installed_unit_kills_the_group()
+                self.drop_in_is_taken, self.failing = True, set()
+                broken()
+                upgrade = self.upgrade()
+                self.events.clear()
+                with self.assertRaisesRegex(UpgradeRefused, "would kill what its woken chats"):
+                    upgrade.quiesce()
+                self.assertFalse([event for event in self.events if event[0] == "stop"])
+                self.assertFalse(getattr(upgrade, "stop_attempted", False))
+                self.assertFalse(self.spare_drop_in().exists())
 
     def test_a_readiness_timeout_ends_with_the_old_router_healthy_and_the_front_up(self):
         upgrade = self.recovered_after_a_failed_readiness()
