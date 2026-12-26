@@ -136,13 +136,16 @@ is configured per seat, host or environment.
 - **A client's `ping`** is answered with an empty result after one real attempt:  this stdio
   server is alive, and the hosted server being down is what each call reports.
 
-- **The log.**  One stderr line when the hosted server is first found down and one when it
-  answers again, naming the request by method, the attempt count and the fixed phrase, for
-  example `assigned-hosted-stdio: hosted transport unavailable: initialize got no usable answer
-  in 3 attempts (last failure: refused). The handshake and the tool catalog are answered from
-  this host until the hosted server answers again.`  No bearer, argument or header is ever
-  written.  An unexpected error in one request is answered with JSON-RPC code -32603 and a line
-  naming only the exception's class, and the connection stays up.
+- **The log.**  One stderr line when the hosted server is first found down and one when it answers
+  again, naming the request by its method when that is one of the fixed method names the adapter
+  knows and otherwise as `The request`, since a method is request text and can hold anything, this
+  connection's credential included.  The line also gives the attempt count and the fixed phrase,
+  for example `assigned-hosted-stdio: hosted transport unavailable: initialize got no usable
+  answer in 3 attempts (last failure: refused). The handshake and the tool catalog are answered
+  from this host until the hosted server answers again.`  No bearer, argument or header is ever
+  written, and no answer carries request text beyond the request's own `id`.  An unexpected error
+  in one request is answered with JSON-RPC code -32603 and a line naming only the exception's
+  class, and the connection stays up.
 
 This does not find out why the hosted server was unreachable, serve a catalog to a seat that never
 received one, give a session the hosted instructions when the seat has none on disk, or re-send

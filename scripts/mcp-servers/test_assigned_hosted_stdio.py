@@ -1418,6 +1418,73 @@ class OutageTests(unittest.TestCase):
         self.assertIn("The request got no usable answer in 1 attempt", self.log.getvalue())
         self.assert_no_bearer(json.dumps(reply), self.log.getvalue())
 
+    def test_no_method_text_reaches_a_log_line_or_an_answer_unless_it_is_a_known_name(self):
+        # A method is request text:  it can be this connection's bearer, or anything else.  It is
+        # named only when it equals one of the adapter's own fixed method names.
+        shaped = "Kd7RpX2mWq9Zt4LbNyHs6Vc3Zj8GfA1eTu5MoBxQ"  # 40 letters and digits, synthetic
+        self.assertEqual(len(shaped), 40)
+        for text in (
+            TOKEN,
+            shaped,
+            "tools/list " + TOKEN,
+            TOKEN + " ping",
+            "Tools/List",
+            "x" * 128,
+        ):
+            with self.subTest(method=text[:12]):
+                written_from = len(self.log.getvalue())
+                outage = Outage()
+                adapter = self.adapter(outage, cached=False)
+                # The first failure writes the line that marks the hosted server down.
+                reply = adapter.call({"jsonrpc": "2.0", "id": 9, "method": text})
+                self.assertEqual(reply["error"]["code"], -32000)
+                # With the server known to be down, the retryable answer names the request.
+                retryable = adapter.call({"jsonrpc": "2.0", "id": 10, "method": text})
+                self.assertEqual(retryable["error"]["data"]["code"], "transport_unavailable")
+                self.assertIn(
+                    "The request got no usable answer in 1 attempt", retryable["error"]["message"]
+                )
+                written = self.log.getvalue()[written_from:]
+                self.assertEqual(
+                    written.count(
+                        "hosted transport unavailable: The request got no usable answer in 1"
+                    ),
+                    1,
+                )
+                self.assertNotIn(text, written + json.dumps(reply) + json.dumps(retryable))
+                for part in (text[:12], text[-12:]):
+                    self.assertNotIn(part, written + json.dumps(reply) + json.dumps(retryable))
+        self.assertEqual(outage.methods[-1], "ping")  # Neither request was sent behind the outage.
+
+        # Only a fixed method name is ever shown, and each of them is shown as it is.
+        self.assertLessEqual({"initialize", "ping", "tools/list", "tools/call"}, mod.SHOWN_METHODS)
+        self.assertLessEqual(mod.SAFE_METHODS, mod.SHOWN_METHODS)
+        for name in mod.SHOWN_METHODS:
+            self.assertEqual(mod.shown_method({"method": name}), name)
+            self.assertTrue(name.isascii() and " " not in name and name.isprintable())
+        for other in (
+            "Tools/List",
+            "tools/list ",
+            " tools/list",
+            "tools/list\nx",
+            "ping\x7f",
+            "sbt_echo_" + "A" * 43,
+            "",
+            None,
+            7,
+            {"name": "ping"},
+            ["ping"],
+        ):
+            self.assertEqual(mod.shown_method({"method": other}), "The request")
+
+        # The line that marks the hosted server back names what answered it, a fixed name too.
+        outage.up = True
+        self.assertEqual(
+            adapter.call(frame("ping", 11)), {"jsonrpc": "2.0", "id": 11, "result": {}}
+        )
+        self.assertIn("hosted transport available again (ping answered)", self.log.getvalue())
+        self.assertNotIn("The request", self.log.getvalue().split("available again")[1])
+
 
 class StandIn:
     """A hosted server on 127.0.0.1 that answers real HTTP:  each POST takes the next status from
