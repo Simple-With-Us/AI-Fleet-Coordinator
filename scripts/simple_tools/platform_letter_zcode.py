@@ -585,7 +585,12 @@ def zcode_rename(request: Any) -> bool:
     timeout alone was seen losing title writes under the live app (titles landed hours late,
     on a much later event's retry).  The attempts and the read-back share one deadline
     (`RENAME_SECONDS`), so a store that stays busy cannot spend more of the budget than the
-    installer reserves for the title."""
+    installer reserves for the title.  The first attempt is allotted only half of what is
+    left of the deadline, and that allotment bounds its lock waits in total, not each one
+    on its own:  a busy timeout is an allowance per lock acquisition (the UPDATE's write
+    lock, then the COMMIT's exclusive lock), so the commit's wait is cut to what remains
+    of the allotment before it runs.  Half of the deadline therefore always survives the
+    first attempt for the retry the busy store needs (Kody, PR 3235)."""
     env = request.env
     sid = request.session_id
     title = str(request.title or "").strip()
@@ -611,16 +616,27 @@ def zcode_rename(request: Any) -> bool:
         left = deadline - time.monotonic()
         if left <= 0:
             return False  # the deadline is spent:  the chat's next event tries again
+        # The first attempt may spend at most half of what is left, so the retry always
+        # has budget of its own;  the last attempt may spend what is left.
+        share = left / 2 if attempt == 0 else left
+        attempt_deadline = time.monotonic() + share
         try:
-            conn = sqlite3.connect(path, timeout=min(RENAME_ATTEMPT_SECONDS, left))
+            conn = sqlite3.connect(path, timeout=min(RENAME_ATTEMPT_SECONDS, share))
             try:
-                with conn:
-                    cur = conn.execute(
-                        "UPDATE session SET title = ?, title_source = 'custom',"
-                        " time_title_updated = ? WHERE id = ?",
-                        (title, int(time.time()), sid),
-                    )
-                    done = cur.rowcount == 1
+                cur = conn.execute(
+                    "UPDATE session SET title = ?, title_source = 'custom',"
+                    " time_title_updated = ? WHERE id = ?",
+                    (title, int(time.time()), sid),
+                )
+                done = cur.rowcount == 1
+                # The busy timeout is per lock acquisition, so a fresh one for the commit
+                # could wait out a second full timeout and spend the retry's half as
+                # well:  cut the commit's wait to what is left of this attempt's share.
+                conn.execute(
+                    "PRAGMA busy_timeout = %d"
+                    % max(0, int((attempt_deadline - time.monotonic()) * 1000))
+                )
+                conn.commit()
             finally:
                 conn.close()
             if done and _saved_title(path, sid, timeout=deadline - time.monotonic()) == title:
