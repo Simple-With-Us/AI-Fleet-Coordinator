@@ -812,8 +812,9 @@ class AssignedConnectionRagRowsTests(TempHome):
         """A registry that cannot be read must not read as "no assigned connection":  that would let
         apply register a local fleet-recall, or pass its absence, on a guess.  The lookup raises and
         names the harness, and the recall section fails with it instead of reporting a status."""
-        from fleet_agent_config import reconcile as R
         from simple_tools.identity import SeatRegistryError
+
+        from fleet_agent_config import reconcile as R
 
         unreadable = SeatRegistryError("fleet-apps.json is not JSON")
         with mock.patch("simple_tools.identity.platform_seats", side_effect=unreadable):
