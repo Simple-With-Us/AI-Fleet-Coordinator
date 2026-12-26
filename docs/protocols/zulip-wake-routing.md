@@ -319,6 +319,12 @@ the seat's own state on the router's host.
   that chat to become reachable or for reassignment.  An explicit address still receives
   its own delivery result and cannot assign other wakes to a host without a route.
   A temporary SSH outage leaves the route intact and follows the normal retry policy.
+- A wake whose chat closed before delivery is picked again only while it is 12 hours old or
+  less, counted from the router's acceptance (AFC-1139, the same window as the listener's
+  `stale_after_minutes`).  An older one is held for review with `chat-closed`:  the topic, issue,
+  title and recency steps do not hand it to another chat.  It goes where a person or a take sends
+  it.  A wake addressed to a letter still ends `target-released`, and one that names an exact
+  session is unchanged.  This matters after a restart, which tries every pending wake at once.
 - Once the router picks a chat, a wake queued behind another for that chat leaves the list
   of wakes available to take.  Sign-in holds stay visible.  For a registry outage, the
   journal adds `pick`, `recheck` or `delivery` to identify which step could not read the
