@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-25 17:29 CST · timezone America/Chicago_
+_Generated 2026-12-26 00:34 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -9,14 +9,24 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ICS (daily outline):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/daily-digest.ics
 - **ICS (per-commit activity):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/agent-activity.ics
 
+## 2026-12-26
+
+*2 PRs merged · 0 issues opened · 0 issues closed*
+
+### Merged PRs
+
+- **AFC** `Instinct` [#3345](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3345): AFC-1081: Register PiP-Portal As PP In The Fleet Registry And Zulip Alias _(by jaywedgeworth22)_
+- **PS** `Claude` [#383](https://github.com/Simple-With-Us/Personal-Site/pull/383): PS-157 Lift the Phone Sheet With a Tab and Return to the Right Button on Back _(by jaywedgeworth22)_
+
 ## 2026-12-25
 
-*67 PRs merged · 23 issues opened · 13 issues closed*
+*86 PRs merged · 37 issues opened · 22 issues closed*
 
 ### Merged PRs
 
 - **AFC** `Codex` [#3230](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3230): Ship Muster for iPhone and iPad With Verified Signing and Read-Only Sync _(by jaywedgeworth22)_
 - **AFC** `Codex` [#3231](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3231): Connect Muster Devices to Read-Only Mac and Server Reports _(by jaywedgeworth22)_
+- **AFC** `Codex` `Claude` `Antigravity` [#3234](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3234): Support — and — on AWS _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3303](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3303): AFC-1096: Let The Wake Router Upgrade Add A Seat _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3311](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3311): AFC-1103: Hold Credential And Listener Alerts Until Fixed _(by jaywedgeworth22)_
 - **AFC** `Antigravity` [#3313](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3313): Deliver — hub wakes via agentapi instead of conversation-app-only _(by jaywedgeworth22)_
@@ -37,12 +47,22 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Claude` [#3328](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3328): AFC-1111: Stage Both TLS Files Before Renaming Either _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3329](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3329): AFC-1107: Restore The Old Router When A Controlled Upgrade Fails _(by jaywedgeworth22)_
 - **AFC** [#3330](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3330): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3331](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3331): AFC-1115: Wake Dead Ends And The Doctor's Wake Window _(by jaywedgeworth22)_
 - **AFC** `Claude` `Antigravity` [#3332](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3332): AFC-1107: Let The Upgrade Canary Pick An — Chat _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3333](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3333): AFC-1107: Test The Real App-Only Pick Under The Upgrade Canary _(by jaywedgeworth22)_
 - **AFC** [#3334](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3334): chore: com.simplewithus.codecaps.ios 0.1.0 _(by jaywedgeworth22)_
+- **AFC** `Claude` `Codex` [#3335](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3335): AFC-1115: Load A Closed — Chat On The Server Before Its Wake _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3336](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3336): HH-304: No Fleet Script Runs CleanMyMac Or Deletes An iOS Simulator _(by jaywedgeworth22)_
+- **AFC** `Claude` `Codex` [#3337](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3337): AFC-1115: Refuse A — Chat Whose Thread Is Gone _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3338](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3338): HH-295: Keep the Last Proven Backup Until Its Replacement Is Proven _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3339](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3339): AFC-1112: Mirror The Handbook With The Channel And Peer Rules _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3340](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3340): AFC-1112: Mirror The Handbook Corrections _(by jaywedgeworth22)_
+- **AFC** `Codex` [#3341](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3341): AFC-1116 Keep Inferred Wakes on Reachable Hosts _(by jaywedgeworth22)_
+- **AFC** `Codex` [#3342](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3342): AFC-1118 Keep Issue Prefixes Out of Wake Addresses _(by jaywedgeworth22)_
 - **BF** `Antigravity` [#2403](https://github.com/Simple-With-Us/BotFleet/pull/2403): feat(bf-2444): unified context engine with hybrid compaction and reversible Compact Now _(by jaywedgeworth22)_
 - **BF** `MiniMax` [#2563](https://github.com/Simple-With-Us/BotFleet/pull/2563): Repair the working-folder move and the spawn cwd diagnosis _(by jaywedgeworth22)_
 - **BF** `Claude` [#2564](https://github.com/Simple-With-Us/BotFleet/pull/2564): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
+- **BF** `MiniMax` [#2565](https://github.com/Simple-With-Us/BotFleet/pull/2565): Name an unsearchable working folder instead of blaming the CLI _(by jaywedgeworth22)_
 - **C** `Claude` [#462](https://github.com/Simple-With-Us/Clutch/pull/462): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
 - **CT** `Claude` [#3338](https://github.com/Simple-With-Us/Congress.Trade/pull/3338): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
 - **CT** `Claude` [#3339](https://github.com/Simple-With-Us/Congress.Trade/pull/3339): AFC-1112: Drop A Notice Route Jay Did Not Set _(by jaywedgeworth22)_
@@ -60,6 +80,10 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **HH** `Claude` [#499](https://github.com/Simple-With-Us/HogHunter/pull/499): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
 - **HH** `Claude` [#500](https://github.com/Simple-With-Us/HogHunter/pull/500): HH-300: Keep a DerivedData Folder That Holds More Than Xcode Output _(by jaywedgeworth22)_
 - **HH** `Claude` [#501](https://github.com/Simple-With-Us/HogHunter/pull/501): AFC-1112: Drop A Notice Route Jay Did Not Set _(by jaywedgeworth22)_
+- **HH** `Claude` [#502](https://github.com/Simple-With-Us/HogHunter/pull/502): HH-302: Delete Hog Hunter's Own Test Builds After a Week Unused _(by jaywedgeworth22)_
+- **HH** `Z Code` [#503](https://github.com/Simple-With-Us/HogHunter/pull/503): HH-303: Hog Hunter never deletes iOS simulators _(by jaywedgeworth22)_
+- **HH** `Claude` [#504](https://github.com/Simple-With-Us/HogHunter/pull/504): HH-304: Never Run CleanMyMac _(by jaywedgeworth22)_
+- **HH** `Z Code` [#505](https://github.com/Simple-With-Us/HogHunter/pull/505): HH-305: walk app storage for the phone only while a phone reads _(by jaywedgeworth22)_
 - **PS** `Codex` [#367](https://github.com/Simple-With-Us/Personal-Site/pull/367): PS-157 Keep the Selected Cluster in View and Bring Tract Details Forward _(by jaywedgeworth22)_
 - **PS** `Codex` [#368](https://github.com/Simple-With-Us/Personal-Site/pull/368): PS-157 Give the Farm Map More Room and Keep Location and Statistics Clear _(by jaywedgeworth22)_
 - **PS** `Codex` [#369](https://github.com/Simple-With-Us/Personal-Site/pull/369): PS-157 Add January Close-Ups and Make Photo Comparisons Clearer _(by jaywedgeworth22)_
@@ -74,17 +98,22 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **PS** `Claude` [#378](https://github.com/Simple-With-Us/Personal-Site/pull/378): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
 - **PS** `Claude` [#379](https://github.com/Simple-With-Us/Personal-Site/pull/379): PS-157 Show Ground Changes and Fix the Farm Map on iPhone _(by jaywedgeworth22)_
 - **PS** `Claude` [#380](https://github.com/Simple-With-Us/Personal-Site/pull/380): AFC-1112: Drop A Notice Route Jay Did Not Set _(by jaywedgeworth22)_
+- **PS** `Claude` [#381](https://github.com/Simple-With-Us/Personal-Site/pull/381): PS-157 Turn the Farm Map, a Peeking Phone Sheet and Counts by Date _(by jaywedgeworth22)_
+- **PS** `Claude` [#382](https://github.com/Simple-With-Us/Personal-Site/pull/382): PS-157 Count Live Pines per Pine Acre and Fit Wider Fonts _(by jaywedgeworth22)_
 - **SWU** `Claude` [#138](https://github.com/Simple-With-Us/Simple-With-Us/pull/138): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
 - **SWU** `Claude` [#139](https://github.com/Simple-With-Us/Simple-With-Us/pull/139): AFC-1112: Drop A Notice Route Jay Did Not Set _(by jaywedgeworth22)_
 - **ST** `Claude` [#5623](https://github.com/Simple-With-Us/Socratic-Trade/pull/5623): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
 - **ST** `Claude` [#5624](https://github.com/Simple-With-Us/Socratic-Trade/pull/5624): AFC-1112: Drop A Notice Route Jay Did Not Set _(by jaywedgeworth22)_
 - **UM** `Claude` [#2183](https://github.com/Simple-With-Us/Usage-Monitor/pull/2183): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
+- **UM** `Instinct` `Sentry` [#2184](https://github.com/Simple-With-Us/Usage-Monitor/pull/2184): UM-1709: Count — byte categories as bytes, not requests _(by jaywedgeworth22)_
+- **UM** `Instinct` `Sentry` `Codex` [#2185](https://github.com/Simple-With-Us/Usage-Monitor/pull/2185): UM-1710: Send one — record per — model call _(by jaywedgeworth22)_
 - **CC** `Claude` [#625](https://github.com/Simple-With-Us/codecaps/pull/625): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
 - **CTS** `Claude` [#439](https://github.com/Simple-With-Us/congress-trading-shared/pull/439): AFC-1112: Peer Action And Zulip Channel Rules _(by jaywedgeworth22)_
 - **CTS** `Claude` [#440](https://github.com/Simple-With-Us/congress-trading-shared/pull/440): AFC-1112: Drop A Notice Route Jay Did Not Set _(by jaywedgeworth22)_
 
 ### Issues closed
 
+- **AFC** `Codex` [AFC-1067](https://linear.app/simple-with-us/issue/AFC-1067/codex-uu2s-afc-support-aws-as-an-intermittent-windows-codex-host): Support AWS As An Intermittent Windows — Host
 - **AFC** `Claude` [AFC-1096](https://linear.app/simple-with-us/issue/AFC-1096/wake-router-controlled-upgrade-refuses-a-release-that-adds-a-seat): Wake Router Controlled Upgrade Refuses A Release That Adds A Seat
 - **AFC** `Claude` [AFC-1097](https://linear.app/simple-with-us/issue/AFC-1097/a-chat-the-stale-sweep-closed-cannot-be-woken-by-its-letter): A Chat The Stale Sweep Closed Cannot Be Woken By Its Letter
 - **AFC** `Claude` [AFC-1102](https://linear.app/simple-with-us/issue/AFC-1102/github-backup-fails-daily-stuck-cron-monitors-alert-once-better-stack): GitHub Backup Fails Daily, Stuck Cron Monitors Alert Once, Better Stack Never Reaches Zulip, Env-Sync Heartbeat Down
@@ -94,10 +123,18 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Claude` [AFC-1110](https://linear.app/simple-with-us/issue/AFC-1110/wake-router-upgrade-leaves-the-router-stopped-after-one-failed): Wake router upgrade leaves the router stopped after one failed Infisical read, with no restore command _(Duplicate)_
 - **AFC** `Claude` [AFC-1112](https://linear.app/simple-with-us/issue/AFC-1112/correct-the-zulip-channel-rules-work-in-work-in-progress-side-chats): Correct The Zulip Channel Rules: Work In #Work-In-Progress, #Side-Chats Instead Of DMs, #Sandbox Only For Zulip Features
 - **AFC** `Claude` [AFC-1114](https://linear.app/simple-with-us/issue/AFC-1114/lane-doctor-holds-merged-lanes-because-of-leftover-remote-tracking): Lane Doctor Holds Merged Lanes Because Of Leftover Remote Tracking Refs
+- **AFC** `Codex` [AFC-1116](https://linear.app/simple-with-us/issue/AFC-1116/keep-unroutable-chats-from-killing-wakes-and-recheck-shared-delivery): Keep Unroutable Chats From Killing Wakes and Recheck Shared Delivery
+- **AFC** `Codex` [AFC-1118](https://linear.app/simple-with-us/issue/AFC-1118/keep-linear-issue-prefixes-out-of-wake-session-addresses): Keep Linear Issue Prefixes Out of Wake Session Addresses
 - **BF** `Codex` [BF-2790](https://linear.app/simple-with-us/issue/BF-2790/local-vm-guest-a-harness-or-adapter-missing-from-the-guest-path-must): Local VM guest: a harness or adapter missing from the guest PATH must fail visibly, not fall back
+- **BF** `MiniMax` [BF-2913](https://linear.app/simple-with-us/issue/BF-2913/mm-ll10m-bf-a-working-folder-with-no-search-permission-reads-as-a): A working folder with no search permission reads as a directory, so an EACCES spawn blames the CLI and offers setup
 - **HH** `Z Code` [HH-285](https://linear.app/simple-with-us/issue/HH-285/aggressive-reclaim-on-the-mac-and-the-server-both-drives-each-merged): Aggressive reclaim on the Mac and the server (both drives each); merged server lanes never retire and Z Code model-io logs hold 25.9 GB
 - **HH** `Claude` [HH-298](https://linear.app/simple-with-us/issue/HH-298/the-mac-lane-cleaner-may-retire-a-lane-whose-pr-was-closed-without): The Mac lane cleaner may retire a lane whose PR was closed without merging
 - **HH** `Claude` [HH-300](https://linear.app/simple-with-us/issue/HH-300/the-mac-cleaner-deletes-a-deriveddata-folder-by-its-name-even-when-it): The Mac cleaner deletes a DerivedData folder by its name, even when it holds other files
+- **HH** `Claude` [HH-302](https://linear.app/simple-with-us/issue/HH-302/let-hog-hunter-delete-its-own-test-builds-after-a-week-unused): Let Hog Hunter delete its own test builds after a week unused
+- **HH** `Z Code` [HH-303](https://linear.app/simple-with-us/issue/HH-303/hog-hunter-must-stop-deleting-and-shutting-down-ios-simulators): Hog Hunter Must Stop Deleting and Shutting Down iOS Simulators
+- **HH** `Z Code` [HH-305](https://linear.app/simple-with-us/issue/HH-305/hog-hunter-walks-app-storage-every-10-minutes-for-a-phone-that-is-not): Hog Hunter Walks App Storage Every 10 Minutes for a Phone That Is Not Reading
+- **UM** `Sentry` `Instinct` [UM-1709](https://linear.app/simple-with-us/issue/UM-1709/sentry-byte-categories-are-counted-as-requests-false-spike-page): byte categories are counted as requests (false spike page, PagerDuty #807)
+- **UM** `Sentry` `Codex` `Instinct` [UM-1710](https://linear.app/simple-with-us/issue/UM-1710/send-one-sentry-record-per-codex-model-call-instead-of-three): Send one — record per — model call instead of three
 
 ### Issues opened
 
@@ -111,6 +148,14 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Claude` [AFC-1113](https://linear.app/simple-with-us/issue/AFC-1113/listener-drops-a-wake-when-the-wake-router-is-down-longer-than-about): Listener Drops A Wake When The Wake Router Is Down Longer Than About 17 Seconds
 - **AFC** `Claude` [AFC-1114](https://linear.app/simple-with-us/issue/AFC-1114/lane-doctor-holds-merged-lanes-because-of-leftover-remote-tracking): Lane Doctor Holds Merged Lanes Because Of Leftover Remote Tracking Refs
 - **AFC** `Claude` [AFC-1115](https://linear.app/simple-with-us/issue/AFC-1115/wakes-end-dead-when-they-should-wait-or-be-held-and-the-doctor): Wakes End Dead When They Should Wait Or Be Held, And The Doctor Outlives Release Fixes
+- **AFC** `Codex` [AFC-1116](https://linear.app/simple-with-us/issue/AFC-1116/keep-unroutable-chats-from-killing-wakes-and-recheck-shared-delivery): Keep Unroutable Chats From Killing Wakes and Recheck Shared Delivery
+- **AFC** `MiniMax` [AFC-1117](https://linear.app/simple-with-us/issue/AFC-1117/mm-ll10m-afc-the-doctor-checkout-row-compares-git-ls-remote-against): The doctor checkout row compares git ls-remote against the checkout's own last fetch, so a commit landing between them reads as a failure
+- **AFC** `Codex` [AFC-1118](https://linear.app/simple-with-us/issue/AFC-1118/keep-linear-issue-prefixes-out-of-wake-session-addresses): Keep Linear Issue Prefixes Out of Wake Session Addresses
+- **AFC** `OpenCode` [AFC-1119](https://linear.app/simple-with-us/issue/AFC-1119/no-fleet-tool-lets-a-seat-append-to-the-secret-consumers-tab): No Fleet Tool Lets A Seat Append To The Secret Consumers Tab
+- **AFC** `OpenCode` [AFC-1120](https://linear.app/simple-with-us/issue/AFC-1120/opencode-starts-a-session-without-fleet-tools-when-the-hosted): OpenCode Starts A Session Without Fleet Tools When The Hosted Transport Is Unavailable
+- **AFC** `Antigravity` `Codex` [AFC-1121](https://linear.app/simple-with-us/issue/AFC-1121/investigate-antigravity-ll3s-reporting-idle-while-blocking-its): Investigate — LL.3.S Reporting Idle While Blocking Its Assigned Wakes
+- **AFC** `Claude` [AFC-1122](https://linear.app/simple-with-us/issue/AFC-1122/a-router-restart-kills-work-a-woken-chat-left-running-and-forgets-the): A Router Restart Kills Work A Woken Chat Left Running, And Forgets The No-Model Skip
+- **BF** `MiniMax` [BF-2913](https://linear.app/simple-with-us/issue/BF-2913/mm-ll10m-bf-a-working-folder-with-no-search-permission-reads-as-a): A working folder with no search permission reads as a directory, so an EACCES spawn blames the CLI and offers setup
 - **HH** `Claude` [HH-295](https://linear.app/simple-with-us/issue/HH-295/server-lane-dependency-cleanup-reclaims-nothing-at-96percent-full-the): Server lane dependency cleanup reclaims nothing at 96% full: the fleet scan hits its cap and discards every finished lane
 - **HH** `MiniMax` [HH-296](https://linear.app/simple-with-us/issue/HH-296/auto-prune-freed-bytes-is-a-volume-delta-not-its-own-writers-hh-295): Auto-prune freed_bytes is a volume delta, not its own writers (HH-295)
 - **HH** `Z Code` [HH-297](https://linear.app/simple-with-us/issue/HH-297/app-started-maintain-runs-use-scripts-from-the-macs-integration-tree): App-started Maintain runs use scripts from the Mac's integration tree, which sits on a seat branch 37 commits behind main
@@ -121,9 +166,15 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **HH** `Claude` [HH-302](https://linear.app/simple-with-us/issue/HH-302/let-hog-hunter-delete-its-own-test-builds-after-a-week-unused): Let Hog Hunter delete its own test builds after a week unused
 - **HH** `Z Code` [HH-303](https://linear.app/simple-with-us/issue/HH-303/hog-hunter-must-stop-deleting-and-shutting-down-ios-simulators): Hog Hunter Must Stop Deleting and Shutting Down iOS Simulators
 - **HH** `Claude` [HH-304](https://linear.app/simple-with-us/issue/HH-304/hog-hunters-cleanmymac-step-deleted-the-ios-simulator-never-delete-a): Hog Hunter's CleanMyMac step deleted the iOS simulator: never delete a simulator again
+- **HH** `Z Code` [HH-305](https://linear.app/simple-with-us/issue/HH-305/hog-hunter-walks-app-storage-every-10-minutes-for-a-phone-that-is-not): Hog Hunter Walks App Storage Every 10 Minutes for a Phone That Is Not Reading
 - **PS** `Claude` [PS-159](https://linear.app/simple-with-us/issue/PS-159/claude-gg5m-ps-farm-map-layout-rotation-with-compass-and-owner-data): Farm Map Layout, Rotation With Compass, and Owner Data Requests
-- **PS** `Codex` [PS-160](https://linear.app/simple-with-us/issue/PS-160/codex-tt4s-ps-independently-check-numbered-tree-totals-on-synthetic): Independently Check Numbered Tree Totals on Synthetic Farms
+- **PS** `Codex` [PS-160](https://linear.app/simple-with-us/issue/PS-160/codex-tt4s-ps-review-individual-pines-by-eye-and-reconcile-disputed): Review Individual Pines by Eye and Reconcile Disputed Trees
 - **PS** `Claude` [PS-161](https://linear.app/simple-with-us/issue/PS-161/claude-gg5m-ps-design-note-one-map-viewer-for-many-farms): Design Note: One Map Viewer for Many Farms
+- **UM** `Sentry` `Instinct` [UM-1709](https://linear.app/simple-with-us/issue/UM-1709/sentry-byte-categories-are-counted-as-requests-false-spike-page): byte categories are counted as requests (false spike page, PagerDuty #807)
+- **UM** `Sentry` `Codex` `Instinct` [UM-1710](https://linear.app/simple-with-us/issue/UM-1710/send-one-sentry-record-per-codex-model-call-instead-of-three): Send one — record per — model call instead of three
+- **UM** `Instinct` [UM-1711](https://linear.app/simple-with-us/issue/UM-1711/cloudflare-fleet-provider-rows-keep-the-old-api-token-after-a-rotation): Cloudflare fleet provider rows keep the old API token after a rotation
+- **UM** `Codex` `Instinct` [UM-1712](https://linear.app/simple-with-us/issue/UM-1712/promote-a-new-pinned-collector-runtime-so-the-codex-single-record-fix): Promote a new pinned collector runtime so the — single-record fix (UM-1710) takes effect
+- **UM** `Instinct` [UM-1713](https://linear.app/simple-with-us/issue/UM-1713/collector-autodeploy-updater-logs-blocked-without-the-git-error-when): Collector autodeploy updater logs BLOCKED without the git error when the Mac is offline
 
 ## 2026-12-24
 
@@ -29425,159 +29476,3 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** `Claude` [ST-2953](https://linear.app/simple-with-us/issue/ST-2953/2026-08-28-claude-completed-qdrant-self-host-stood-up-for-st-rag-board): 2026-08-28 — COMPLETED — Qdrant self-host stood up for ST RAG (board e8194105)
 - **ST** `Antigravity` [ST-2954](https://linear.app/simple-with-us/issue/ST-2954/socratictradeag-kalshi-first-class-account-and-tailored-event-views): Kalshi first-class account & tailored event views, real-time paper data, and universal shorting/options trading — COMPLETED / Deployed t
 - **ST** [ST-2955](https://linear.app/simple-with-us/issue/ST-2955/2026-08-28-fix-ios-auth-redirects-add-resilient-workspace-decoding): 2026-08-28 — Fix iOS auth redirects, add resilient workspace decoding fallbacks, and display EarningsCalls.dev + ROIC.ai
-
-## 2026-08-27
-
-*28 PRs merged · 69 issues opened · 46 issues closed*
-
-### Merged PRs
-
-- **AFC** [#130](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/130): docs(reviews): 2026-08-27 fleet ops review _(by jaywedgeworth22)_
-- **AFC** [#131](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/131): docs(reviews): correct A1 — early Pinecone snap is a deliberate buffer _(by jaywedgeworth22)_
-- **AFC** [#132](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/132): docs(reviews): correct A2 — PR B landed Aug 22 as squash #3041 _(by jaywedgeworth22)_
-- **AFC** `Grok Bot` `Grok` [#133](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/133): feat(afl): let — drive live — TUI sessions _(by jaywedgeworth22)_
-- **AFC** `Grok` [#134](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/134): fix(afl): drive live — TUI via session/resume, not load _(by jaywedgeworth22)_
-- **AFC** [#135](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/135): docs(reviews): rotation resolved; plain-language RAG key _(by jaywedgeworth22)_
-- **AFC** [#136](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/136): fix(afl): live TUI prompt returns queued, does not wait the turn _(by jaywedgeworth22)_
-- **AFC** `Grok` [#137](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/137): feat(afl): generic live — TUI drive for any local agent _(by jaywedgeworth22)_
-- **AFC** [#138](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/138): feat(afl): TUI drive follow-ups plus cloud MCP hop _(by jaywedgeworth22)_
-- **CT** [#2238](https://github.com/Simple-With-Us/Congress.Trade/pull/2238): docs(asc): verify prices + trial from the live API, add read-only ASC checks _(by jaywedgeworth22)_
-- **CT** `Claude` [#2239](https://github.com/Simple-With-Us/Congress.Trade/pull/2239): feat(cloud): — Cloud setup script _(by jaywedgeworth22)_
-- **CT** [#2240](https://github.com/Simple-With-Us/Congress.Trade/pull/2240): fix(backup): litestream B2 multipart part-size 10MB + concurrency 2 _(by jaywedgeworth22)_
-- **CT** `Antigravity` [#2241](https://github.com/Simple-With-Us/Congress.Trade/pull/2241): iOS UI polish: Trends KPIs, filter legibility, drawer titles & error fallback, avatars & logos, directory top gap, delivery cleanup _(by jaywedgeworth22)_
-- **CT** [#2242](https://github.com/Simple-With-Us/Congress.Trade/pull/2242): docs(effort-log): closeout iOS UI polish lane (PR #2241 merged) _(by jaywedgeworth22)_
-- **CT** `Antigravity` [#2243](https://github.com/Simple-With-Us/Congress.Trade/pull/2243): fix(ios-ship): restore 1.0.# (timestamp) build number format _(by jaywedgeworth22)_
-- **CT** [#2244](https://github.com/Simple-With-Us/Congress.Trade/pull/2244): docs(effort-log): closeout iOS timestamp build number restore (PR #2243 merged) _(by jaywedgeworth22)_
-- **CT** [#2246](https://github.com/Simple-With-Us/Congress.Trade/pull/2246): feat(observability): align Datadog APM tracing with Socratic.Trade standard _(by jaywedgeworth22)_
-- **CT** [#2247](https://github.com/Simple-With-Us/Congress.Trade/pull/2247): docs(effort-log): close out #2246 Datadog APM alignment _(by jaywedgeworth22)_
-- **DD** [#183](https://github.com/Simple-With-Us/DealDex/pull/183): Add Datadog logs, APM, and browser RUM on the existing US5 account _(by jaywedgeworth22)_
-- **DD** [#201](https://github.com/Simple-With-Us/DealDex/pull/201): fix(ios-ship): restore UTC CFBundleVersion _(by jaywedgeworth22)_
-- **DD** [#203](https://github.com/Simple-With-Us/DealDex/pull/203): Full-app review remediation: valuation, native privacy, sign-in, a real iOS card scanner, and the tests that keep them fixed _(by jaywedgeworth22)_
-- **DD** [#205](https://github.com/Simple-With-Us/DealDex/pull/205): docs: record the #203 ship — the Swift compiles, 1.0.59 is on TestFlight _(by jaywedgeworth22)_
-- **ST** [#3116](https://github.com/Simple-With-Us/Socratic-Trade/pull/3116): fix(auth,ios): GET OAuth initiator for native web sign-in + legacy signin translation _(by jaywedgeworth22)_
-- **ST** [#3117](https://github.com/Simple-With-Us/Socratic-Trade/pull/3117): fix(dashboard,ios): cut snapshot worst-case latency and retry first mobile load _(by jaywedgeworth22)_
-- **ST** [#3118](https://github.com/Simple-With-Us/Socratic-Trade/pull/3118): docs: record #3116/#3117 merge + deploy on effort log _(by jaywedgeworth22)_
-- **UM** [#1366](https://github.com/Simple-With-Us/Usage-Monitor/pull/1366): fix(ios-ship): restore UTC CFBundleVersion _(by jaywedgeworth22)_
-- **UM** [#1368](https://github.com/Simple-With-Us/Usage-Monitor/pull/1368): fix(backup): litestream B2 multipart part-size 10MB + concurrency 2 _(by jaywedgeworth22)_
-- **UM** [#1369](https://github.com/Simple-With-Us/Usage-Monitor/pull/1369): docs(backup): record B2 L0 corrupt-object heal + commit the heal script _(by jaywedgeworth22)_
-
-### Issues closed
-
-- **AR** [#97](https://github.com/Simple-With-Us/Autorotate/issues/97): Epic: full-field security & quality audit remediation (AR-01…AR-35)
-- **AR** [#98](https://github.com/Simple-With-Us/Autorotate/issues/98): AR-01 (Critical): web control center has no authentication
-- **AR** [#99](https://github.com/Simple-With-Us/Autorotate/issues/99): AR-02 (Critical): connector with no config mints a fake secret and writes it to live targets
-- **AR** [#100](https://github.com/Simple-With-Us/Autorotate/issues/100): AR-03 (Critical): demo mode defaulted ON (fail-open)
-- **AR** [#101](https://github.com/Simple-With-Us/Autorotate/issues/101): AR-04 (Critical): admin-credential encryption key falls back to a repo-published passphrase
-- **AR** [#102](https://github.com/Simple-With-Us/Autorotate/issues/102): AR-05 (Critical): Android rotation is fabricated; a 6h worker writes fake audit records
-- **AR** [#103](https://github.com/Simple-With-Us/Autorotate/issues/103): AR-33 (Critical): debug-signed release APK committed to the public repo
-- **AR** [#104](https://github.com/Simple-With-Us/Autorotate/issues/104): AR-06 (High): web engine commits a rotation with zero targets
-- **AR** [#105](https://github.com/Simple-With-Us/Autorotate/issues/105): AR-07 (High): audit chain races itself and cannot be repaired
-- **AR** [#106](https://github.com/Simple-With-Us/Autorotate/issues/106): AR-08 (High): Apple audit log is not hash-chained
-- **AR** [#107](https://github.com/Simple-With-Us/Autorotate/issues/107): AR-09 (High): unauthenticated SSRF; stored webhook URLs handed to any caller
-- **AR** [#108](https://github.com/Simple-With-Us/Autorotate/issues/108): AR-10 (High): AWS IAM connector discards the API response and returns an invented key
-- **AR** [#109](https://github.com/Simple-With-Us/Autorotate/issues/109): AR-11 (High): VERIFY proves delivery, never that the new credential works
-- **AR** [#110](https://github.com/Simple-With-Us/Autorotate/issues/110): AR-12 (High): macOS Keychain writes land in the legacy keychain
-- **AR** [#111](https://github.com/Simple-With-Us/Autorotate/issues/111): AR-13 (High): Android release builds were debug-signed and unminified
-- **AR** [#112](https://github.com/Simple-With-Us/Autorotate/issues/112): AR-14 (High): Android biometrics was a screen, not a lock
-- **AR** [#113](https://github.com/Simple-With-Us/Autorotate/issues/113): AR-15 (High): tests never ran in CI; the rotation pipeline had no test
-- **AR** `Claude` [AR-84](https://linear.app/simple-with-us/issue/AR-84/2026-08-27-claude-remediated-the-full-field-audit-ar-01ar-35-across-8): 2026-08-27 — remediated the full-field audit (AR-01..AR-35) across 8 merged PRs
-- **AR** [AR-85](https://linear.app/simple-with-us/issue/AR-85/epic-full-field-security-and-quality-audit-remediation-ar-01ar-35): Epic: full-field security & quality audit remediation (AR-01…AR-35)
-- **AR** [AR-86](https://linear.app/simple-with-us/issue/AR-86/ar-01-critical-web-control-center-has-no-authentication): AR-01 (Critical): web control center has no authentication
-- **AR** [AR-87](https://linear.app/simple-with-us/issue/AR-87/ar-02-critical-connector-with-no-config-mints-a-fake-secret-and-writes): AR-02 (Critical): connector with no config mints a fake secret and writes it to live targets
-- **AR** [AR-88](https://linear.app/simple-with-us/issue/AR-88/ar-03-critical-demo-mode-defaulted-on-fail-open): AR-03 (Critical): demo mode defaulted ON (fail-open)
-- **AR** [AR-89](https://linear.app/simple-with-us/issue/AR-89/ar-04-critical-admin-credential-encryption-key-falls-back-to-a-repo): AR-04 (Critical): admin-credential encryption key falls back to a repo-published passphrase
-- **AR** [AR-90](https://linear.app/simple-with-us/issue/AR-90/ar-05-critical-android-rotation-is-fabricated-a-6h-worker-writes-fake): AR-05 (Critical): Android rotation is fabricated; a 6h worker writes fake audit records
-- **AR** [AR-91](https://linear.app/simple-with-us/issue/AR-91/ar-33-critical-debug-signed-release-apk-committed-to-the-public-repo): AR-33 (Critical): debug-signed release APK committed to the public repo
-- **AR** [AR-92](https://linear.app/simple-with-us/issue/AR-92/ar-06-high-web-engine-commits-a-rotation-with-zero-targets): AR-06 (High): web engine commits a rotation with zero targets
-- **AR** [AR-93](https://linear.app/simple-with-us/issue/AR-93/ar-07-high-audit-chain-races-itself-and-cannot-be-repaired): AR-07 (High): audit chain races itself and cannot be repaired
-- **AR** [AR-94](https://linear.app/simple-with-us/issue/AR-94/ar-08-high-apple-audit-log-is-not-hash-chained): AR-08 (High): Apple audit log is not hash-chained
-- **AR** [AR-95](https://linear.app/simple-with-us/issue/AR-95/ar-09-high-unauthenticated-ssrf-stored-webhook-urls-handed-to-any): AR-09 (High): unauthenticated SSRF; stored webhook URLs handed to any caller
-- **AR** [AR-96](https://linear.app/simple-with-us/issue/AR-96/ar-10-high-aws-iam-connector-discards-the-api-response-and-returns-an): AR-10 (High): AWS IAM connector discards the API response and returns an invented key
-- **AR** [AR-97](https://linear.app/simple-with-us/issue/AR-97/ar-11-high-verify-proves-delivery-never-that-the-new-credential-works): AR-11 (High): VERIFY proves delivery, never that the new credential works
-- **AR** [AR-98](https://linear.app/simple-with-us/issue/AR-98/ar-12-high-macos-keychain-writes-land-in-the-legacy-keychain): AR-12 (High): macOS Keychain writes land in the legacy keychain
-- **AR** [AR-99](https://linear.app/simple-with-us/issue/AR-99/ar-13-high-android-release-builds-were-debug-signed-and-unminified): AR-13 (High): Android release builds were debug-signed and unminified
-- **AR** [AR-100](https://linear.app/simple-with-us/issue/AR-100/ar-14-high-android-biometrics-was-a-screen-not-a-lock): AR-14 (High): Android biometrics was a screen, not a lock
-- **AR** [AR-101](https://linear.app/simple-with-us/issue/AR-101/ar-15-high-tests-never-ran-in-ci-the-rotation-pipeline-had-no-test): AR-15 (High): tests never ran in CI; the rotation pipeline had no test
-- **CT** `Antigravity` [CT-2035](https://linear.app/simple-with-us/issue/CT-2035/2026-08-27-ag-completedmerged-2243-ae79e816-restore-ios-build-number): 2026-08-27 — COMPLETED/MERGED #2243 (ae79e816) — Restore iOS build number format to 1.0.# (timestamp) (branch antigravity/restore-ios-timestamp-build-nu
-- **CT** `Antigravity` [CT-2036](https://linear.app/simple-with-us/issue/CT-2036/2026-08-27-ag-completedmerged-2241-b5cb1fd9-ios-ui-polish-across): 2026-08-27 — COMPLETED/MERGED #2241 (b5cb1fd9) — iOS UI polish across Trends, Directory, Delivery, Filter controls, and Ticker/Politician sheets (branch
-- **CT** `Antigravity` [CT-2037](https://linear.app/simple-with-us/issue/CT-2037/2026-08-27-ag-completeddeployed-2246-946866ea-datadog-apm-tracing): 2026-08-27 — COMPLETED/DEPLOYED #2246 (946866ea) — Datadog APM tracing alignment with Socratic.Trade on us5.datadoghq.com (branch antigravity/datadog-ap
-- **CT** `Claude` [CT-2038](https://linear.app/simple-with-us/issue/CT-2038/2026-08-27-claude-completedmerged-2240-litestream-b2-multipart): 2026-08-27 — COMPLETED/MERGED #2240 — Litestream B2 multipart hardening: part-size 10MB + concurrency 2 (branch claude/litestream-b2-part-size)
-- **CL** `Grok` `Claude` [CL-19](https://linear.app/simple-with-us/issue/CL-19/2026-08-27-grok-local-compile-pickup-of-monet-pr-24-issue-30-board): 2026-08-27 — local compile pickup of — PR #24 (issue #30, board 30af32b2)
-- **CL** `Grok` `Claude` [CL-21](https://linear.app/simple-with-us/issue/CL-21/2026-08-27-grok-claimed-monet-pr-24-pickup-issue-30-board-30af32b2): 2026-08-27 — claimed — PR #24 pickup (issue #30, board 30af32b2)
-- **ST** `Claude` [ST-2945](https://linear.app/simple-with-us/issue/ST-2945/socratictradeclaude-ios-workspace-load-failure-snapshot-latency-first): iOS workspace-load failure: snapshot latency + first-load retry — COMPLETED (merged to main) 2026-08-27 (PR #3117, squash 795fb6004;
-- **ST** `Claude` [ST-2946](https://linear.app/simple-with-us/issue/ST-2946/socratictradeclaude-ios-googlegithub-sign-in-server-side-get-oauth): iOS Google/GitHub sign-in: server-side GET OAuth initiator + middleware translation — COMPLETED / Deployed to production 2026-08-27
-- **ST** `Grok` [ST-2947](https://linear.app/simple-with-us/issue/ST-2947/socratictradegrok-honor-5m-wu-this-week-then-snap-to-free-tier-2026-08): Honor 5M WU this week then snap to free-tier 2026-08-27 — COMPLETED/MERGED 2026-08-22 (PR #3037, squash f5500b610, board 603fef7b)
-- **UM** `Claude` [UM-1240](https://linear.app/simple-with-us/issue/UM-1240/litestream-b2-l1-compaction-retry-storm-burned-shared-backblaze-daily): Litestream B2 L1-compaction retry storm burned shared Backblaze daily caps: add part-size 10MB + concurrency 2 (mirror ST fix)
-- **UM** `Claude` [UM-1244](https://linear.app/simple-with-us/issue/UM-1244/2026-08-27-claude-completed-ops-heal-docs-pr-litestream-b2-l0-corrupt): 2026-08-27 — COMPLETED (ops heal, docs PR) — Litestream B2 L0 corrupt-object heal
-
-### Issues opened
-
-- **AR** [#97](https://github.com/Simple-With-Us/Autorotate/issues/97): Epic: full-field security & quality audit remediation (AR-01…AR-35)
-- **AR** [#98](https://github.com/Simple-With-Us/Autorotate/issues/98): AR-01 (Critical): web control center has no authentication
-- **AR** [#99](https://github.com/Simple-With-Us/Autorotate/issues/99): AR-02 (Critical): connector with no config mints a fake secret and writes it to live targets
-- **AR** [#100](https://github.com/Simple-With-Us/Autorotate/issues/100): AR-03 (Critical): demo mode defaulted ON (fail-open)
-- **AR** [#101](https://github.com/Simple-With-Us/Autorotate/issues/101): AR-04 (Critical): admin-credential encryption key falls back to a repo-published passphrase
-- **AR** [#102](https://github.com/Simple-With-Us/Autorotate/issues/102): AR-05 (Critical): Android rotation is fabricated; a 6h worker writes fake audit records
-- **AR** [#103](https://github.com/Simple-With-Us/Autorotate/issues/103): AR-33 (Critical): debug-signed release APK committed to the public repo
-- **AR** [#104](https://github.com/Simple-With-Us/Autorotate/issues/104): AR-06 (High): web engine commits a rotation with zero targets
-- **AR** [#105](https://github.com/Simple-With-Us/Autorotate/issues/105): AR-07 (High): audit chain races itself and cannot be repaired
-- **AR** [#106](https://github.com/Simple-With-Us/Autorotate/issues/106): AR-08 (High): Apple audit log is not hash-chained
-- **AR** [#107](https://github.com/Simple-With-Us/Autorotate/issues/107): AR-09 (High): unauthenticated SSRF; stored webhook URLs handed to any caller
-- **AR** [#108](https://github.com/Simple-With-Us/Autorotate/issues/108): AR-10 (High): AWS IAM connector discards the API response and returns an invented key
-- **AR** [#109](https://github.com/Simple-With-Us/Autorotate/issues/109): AR-11 (High): VERIFY proves delivery, never that the new credential works
-- **AR** [#110](https://github.com/Simple-With-Us/Autorotate/issues/110): AR-12 (High): macOS Keychain writes land in the legacy keychain
-- **AR** [#111](https://github.com/Simple-With-Us/Autorotate/issues/111): AR-13 (High): Android release builds were debug-signed and unminified
-- **AR** [#112](https://github.com/Simple-With-Us/Autorotate/issues/112): AR-14 (High): Android biometrics was a screen, not a lock
-- **AR** [#113](https://github.com/Simple-With-Us/Autorotate/issues/113): AR-15 (High): tests never ran in CI; the rotation pipeline had no test
-- **AR** `Claude` [AR-84](https://linear.app/simple-with-us/issue/AR-84/2026-08-27-claude-remediated-the-full-field-audit-ar-01ar-35-across-8): 2026-08-27 — remediated the full-field audit (AR-01..AR-35) across 8 merged PRs
-- **AR** [AR-85](https://linear.app/simple-with-us/issue/AR-85/epic-full-field-security-and-quality-audit-remediation-ar-01ar-35): Epic: full-field security & quality audit remediation (AR-01…AR-35)
-- **AR** [AR-86](https://linear.app/simple-with-us/issue/AR-86/ar-01-critical-web-control-center-has-no-authentication): AR-01 (Critical): web control center has no authentication
-- **AR** [AR-87](https://linear.app/simple-with-us/issue/AR-87/ar-02-critical-connector-with-no-config-mints-a-fake-secret-and-writes): AR-02 (Critical): connector with no config mints a fake secret and writes it to live targets
-- **AR** [AR-88](https://linear.app/simple-with-us/issue/AR-88/ar-03-critical-demo-mode-defaulted-on-fail-open): AR-03 (Critical): demo mode defaulted ON (fail-open)
-- **AR** [AR-89](https://linear.app/simple-with-us/issue/AR-89/ar-04-critical-admin-credential-encryption-key-falls-back-to-a-repo): AR-04 (Critical): admin-credential encryption key falls back to a repo-published passphrase
-- **AR** [AR-90](https://linear.app/simple-with-us/issue/AR-90/ar-05-critical-android-rotation-is-fabricated-a-6h-worker-writes-fake): AR-05 (Critical): Android rotation is fabricated; a 6h worker writes fake audit records
-- **AR** [AR-91](https://linear.app/simple-with-us/issue/AR-91/ar-33-critical-debug-signed-release-apk-committed-to-the-public-repo): AR-33 (Critical): debug-signed release APK committed to the public repo
-- **AR** [AR-92](https://linear.app/simple-with-us/issue/AR-92/ar-06-high-web-engine-commits-a-rotation-with-zero-targets): AR-06 (High): web engine commits a rotation with zero targets
-- **AR** [AR-93](https://linear.app/simple-with-us/issue/AR-93/ar-07-high-audit-chain-races-itself-and-cannot-be-repaired): AR-07 (High): audit chain races itself and cannot be repaired
-- **AR** [AR-94](https://linear.app/simple-with-us/issue/AR-94/ar-08-high-apple-audit-log-is-not-hash-chained): AR-08 (High): Apple audit log is not hash-chained
-- **AR** [AR-95](https://linear.app/simple-with-us/issue/AR-95/ar-09-high-unauthenticated-ssrf-stored-webhook-urls-handed-to-any): AR-09 (High): unauthenticated SSRF; stored webhook URLs handed to any caller
-- **AR** [AR-96](https://linear.app/simple-with-us/issue/AR-96/ar-10-high-aws-iam-connector-discards-the-api-response-and-returns-an): AR-10 (High): AWS IAM connector discards the API response and returns an invented key
-- **AR** [AR-97](https://linear.app/simple-with-us/issue/AR-97/ar-11-high-verify-proves-delivery-never-that-the-new-credential-works): AR-11 (High): VERIFY proves delivery, never that the new credential works
-- **AR** [AR-98](https://linear.app/simple-with-us/issue/AR-98/ar-12-high-macos-keychain-writes-land-in-the-legacy-keychain): AR-12 (High): macOS Keychain writes land in the legacy keychain
-- **AR** [AR-99](https://linear.app/simple-with-us/issue/AR-99/ar-13-high-android-release-builds-were-debug-signed-and-unminified): AR-13 (High): Android release builds were debug-signed and unminified
-- **AR** [AR-100](https://linear.app/simple-with-us/issue/AR-100/ar-14-high-android-biometrics-was-a-screen-not-a-lock): AR-14 (High): Android biometrics was a screen, not a lock
-- **AR** [AR-101](https://linear.app/simple-with-us/issue/AR-101/ar-15-high-tests-never-ran-in-ci-the-rotation-pipeline-had-no-test): AR-15 (High): tests never ran in CI; the rotation pipeline had no test
-- **CT** `Antigravity` [CT-2034](https://linear.app/simple-with-us/issue/CT-2034/2026-08-27-ag-planned-options-and-kalshi-event-contract-account): 2026-08-27 — PLANNED - Options & Kalshi event contract account separation, distinct settings & exact pricing
-- **CT** `Antigravity` [CT-2035](https://linear.app/simple-with-us/issue/CT-2035/2026-08-27-ag-completedmerged-2243-ae79e816-restore-ios-build-number): 2026-08-27 — COMPLETED/MERGED #2243 (ae79e816) — Restore iOS build number format to 1.0.# (timestamp) (branch antigravity/restore-ios-timestamp-build-nu
-- **CT** `Antigravity` [CT-2036](https://linear.app/simple-with-us/issue/CT-2036/2026-08-27-ag-completedmerged-2241-b5cb1fd9-ios-ui-polish-across): 2026-08-27 — COMPLETED/MERGED #2241 (b5cb1fd9) — iOS UI polish across Trends, Directory, Delivery, Filter controls, and Ticker/Politician sheets (branch
-- **CT** `Antigravity` [CT-2037](https://linear.app/simple-with-us/issue/CT-2037/2026-08-27-ag-completeddeployed-2246-946866ea-datadog-apm-tracing): 2026-08-27 — COMPLETED/DEPLOYED #2246 (946866ea) — Datadog APM tracing alignment with Socratic.Trade on us5.datadoghq.com (branch antigravity/datadog-ap
-- **CT** `Claude` [CT-2038](https://linear.app/simple-with-us/issue/CT-2038/2026-08-27-claude-completedmerged-2240-litestream-b2-multipart): 2026-08-27 — COMPLETED/MERGED #2240 — Litestream B2 multipart hardening: part-size 10MB + concurrency 2 (branch claude/litestream-b2-part-size)
-- **CT** [CT-2039](https://linear.app/simple-with-us/issue/CT-2039/options-and-kalshi-event-contract-account-separation-distinct-settings): Options & Kalshi event contract account separation, distinct settings & exact pricing
-- **CT** [CT-2040](https://linear.app/simple-with-us/issue/CT-2040/options-and-kalshi-event-contract-account-separation-distinct-settings): Options & Kalshi event contract account separation, distinct settings & exact pricing
-- **CL** `Grok` `Claude` [CL-18](https://linear.app/simple-with-us/issue/CL-18/2026-08-27-grok-in-progress-pickup-monet-pr-24-local-compile-board): 2026-08-27 — IN PROGRESS — Pickup — PR #24 local compile (board 30af32b2, issue #30, worktree ~/apps/contactlogo — @ claude/full-app-evalu
-- **CL** `Grok` `Claude` [CL-19](https://linear.app/simple-with-us/issue/CL-19/2026-08-27-grok-local-compile-pickup-of-monet-pr-24-issue-30-board): 2026-08-27 — local compile pickup of — PR #24 (issue #30, board 30af32b2)
-- **CL** `Grok` `Claude` [CL-20](https://linear.app/simple-with-us/issue/CL-20/2026-08-27-grok-in-progress-pickup-monet-pr-24-local-compile-board): 2026-08-27 — IN PROGRESS — Pickup — PR #24 local compile (board 30af32b2, issue #30, worktree ~/apps/contactlogo — @ claude/full-app-evalu
-- **CL** `Grok` `Claude` [CL-21](https://linear.app/simple-with-us/issue/CL-21/2026-08-27-grok-claimed-monet-pr-24-pickup-issue-30-board-30af32b2): 2026-08-27 — claimed — PR #24 pickup (issue #30, board 30af32b2)
-- **CL** `Claude` [CL-22](https://linear.app/simple-with-us/issue/CL-22/pickup-monet-pr-24-compile-native-remediations-and-merge-main): Pickup — PR #24: compile native remediations and merge main
-- **CL** [CL-23](https://linear.app/simple-with-us/issue/CL-23/pickup-pr-24-local-compile-merge-main): Pickup PR #24 local compile + merge main
-- **DD** `Claude` [DD-200](https://linear.app/simple-with-us/issue/DD-200/2026-08-26-claude-in-progress-full-app-review-remediation-branch): 2026-08-26 — IN PROGRESS — Full-app review remediation (branch
-- **DD** `Claude` [DD-201](https://linear.app/simple-with-us/issue/DD-201/2026-08-26-claude-in-progress-full-app-review-remediation-branch): 2026-08-26 — IN PROGRESS — Full-app review remediation (branch
-- **DD** [DD-202](https://linear.app/simple-with-us/issue/DD-202/2026-08-27-deployer-in-progress-datadog-web-logs-apm-rum-183): 2026-08-27 — DEPLOYER — IN PROGRESS — Datadog web logs + APM + RUM (#183
-- **ST** [ST-2940](https://linear.app/simple-with-us/issue/ST-2940/reviewrepair-ios-googlegithub-sign-in-broken-apple-sign-in-workspace): Review+repair: iOS Google/GitHub sign-in broken, Apple sign-in workspace-load failure, Backblaze B2 daily cap hit
-- **ST** [ST-2941](https://linear.app/simple-with-us/issue/ST-2941/deploy-freshness-pages-on-docs-only-head-watch-paths-skips-docs-so): deploy-freshness pages on docs-only HEAD: watch_paths skips docs/ so verify-deploy-sha expects a sha that never deploys (3 failures 2026-08-26); compare against newest image-affecting commit instead
-- **ST** `Claude` [ST-2942](https://linear.app/simple-with-us/issue/ST-2942/2026-08-27-claude-inprogress-reviewrepair-ios-googlegithub-sign-in): 2026-08-27 — INPROGRESS - Review+repair: iOS Google/GitHub sign-in broken, Apple sign-in workspace-load failure, Backblaze B2 daily cap hit
-- **ST** `Antigravity` [ST-2944](https://linear.app/simple-with-us/issue/ST-2944/2026-08-27-ag-planned-migrate-rag-vector-embeddings-and-sec-chunk): 2026-08-27 — PLANNED - Migrate RAG vector embeddings & SEC chunk retrieval to Supabase Vector ( spend cap)
-- **ST** `Claude` [ST-2945](https://linear.app/simple-with-us/issue/ST-2945/socratictradeclaude-ios-workspace-load-failure-snapshot-latency-first): iOS workspace-load failure: snapshot latency + first-load retry — COMPLETED (merged to main) 2026-08-27 (PR #3117, squash 795fb6004;
-- **ST** `Claude` [ST-2946](https://linear.app/simple-with-us/issue/ST-2946/socratictradeclaude-ios-googlegithub-sign-in-server-side-get-oauth): iOS Google/GitHub sign-in: server-side GET OAuth initiator + middleware translation — COMPLETED / Deployed to production 2026-08-27
-- **ST** `Grok` [ST-2947](https://linear.app/simple-with-us/issue/ST-2947/socratictradegrok-honor-5m-wu-this-week-then-snap-to-free-tier-2026-08): Honor 5M WU this week then snap to free-tier 2026-08-27 — COMPLETED/MERGED 2026-08-22 (PR #3037, squash f5500b610, board 603fef7b)
-- **ST** `Antigravity` [ST-2948](https://linear.app/simple-with-us/issue/ST-2948/2026-08-27-ag-planned-migrate-rag-vector-embeddings-and-sec-chunk): 2026-08-27 — PLANNED — Migrate RAG vector embeddings & SEC chunk retrieval to Supabase Vector ($25 spend cap) (#3119, board 8f60a174)
-- **ST** [ST-2949](https://linear.app/simple-with-us/issue/ST-2949/migrate-rag-vector-embeddings-and-sec-chunk-retrieval-to-supabase): Migrate RAG vector embeddings & SEC chunk retrieval to Supabase Vector ( spend cap)
-- **ST** [ST-2950](https://linear.app/simple-with-us/issue/ST-2950/migrate-rag-vector-embeddings-and-sec-chunk-retrieval-to-supabase): Migrate RAG vector embeddings & SEC chunk retrieval to Supabase Vector with hard spend caps
-- **UM** [UM-1240](https://linear.app/simple-with-us/issue/UM-1240/litestream-b2-l1-compaction-retry-storm-burned-shared-backblaze-daily): Litestream B2 L1-compaction retry storm burned shared Backblaze daily caps: add part-size 10MB + concurrency 2 (mirror ST fix)
-- **UM** `Claude` [UM-1241](https://linear.app/simple-with-us/issue/UM-1241/2026-08-27-claude-inprogress-litestream-b2-l1-compaction-retry-storm): 2026-08-27 — INPROGRESS - Litestream B2 L1-compaction retry storm burned shared Backblaze daily caps: add part-size 10MB + concurrency 2 (mirror ST
-- **UM** `Antigravity` [UM-1242](https://linear.app/simple-with-us/issue/UM-1242/2026-08-27-ag-planned-add-backblaze-b2-app-usage-breakdown-chart-to): 2026-08-27 — PLANNED — Add Backblaze B2 App Usage Breakdown chart to Web & iOS dashboard (#1370, board b6de2eff)
-- **UM** `Antigravity` [UM-1243](https://linear.app/simple-with-us/issue/UM-1243/2026-08-27-ag-planned-add-backblaze-b2-app-usage-breakdown-chart-to): 2026-08-27 — PLANNED - Add Backblaze B2 App Usage Breakdown chart to Web & iOS
-- **UM** `Claude` [UM-1244](https://linear.app/simple-with-us/issue/UM-1244/2026-08-27-claude-completed-ops-heal-docs-pr-litestream-b2-l0-corrupt): 2026-08-27 — COMPLETED (ops heal, docs PR) — Litestream B2 L0 corrupt-object heal
-- **UM** `Claude` [UM-1245](https://linear.app/simple-with-us/issue/UM-1245/2026-08-27-claude-in-pr-litestream-b2-multipart-fix-part-size-10mb): 2026-08-27 — IN PR — Litestream B2 multipart fix: part-size 10MB + concurrency 2 (branch claude/litestream-b2-part-size)
-- **UM** [UM-1246](https://linear.app/simple-with-us/issue/UM-1246/add-backblaze-b2-app-usage-breakdown-chart-to-web-and-ios): Add Backblaze B2 App Usage Breakdown chart to Web & iOS
-- **UM** [UM-1247](https://linear.app/simple-with-us/issue/UM-1247/add-backblaze-b2-app-usage-breakdown-chart-to-web-and-ios-dashboard): Add Backblaze B2 App Usage Breakdown chart to Web & iOS dashboard

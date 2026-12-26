@@ -10,113 +10,154 @@ X-WR-TIMEZONE:America/Chicago
 REFRESH-INTERVAL;VALUE=DURATION:PT6H
 X-PUBLISHED-TTL:PT6H
 BEGIN:VEVENT
+UID:fleet-daily-2026-12-26@AI-Fleet-Coordinator
+DTSTAMP:20261226T063402Z
+DTSTART;VALUE=DATE:20261226
+DTEND;VALUE=DATE:20261227
+SUMMARY:Fleet: 2 merged · 0 opened · 0 closed
+DESCRIPTION:2 PRs merged · 0 issues opened · 0 issues closed\n\nMerged PR
+ s:\n- [AI-Fleet-Coordinator#3345] (instinct) AFC-1081: Register PiP-Portal
+  As PP In The Fleet Registry And Zulip Alias\n- [Personal-Site#383] (claud
+ e) PS-157 Lift the Phone Sheet With a Tab and Return to the Right Button o
+ n Back
+URL:https://simple-with-us.github.io/AI-Fleet-Coordinator/#2026-12-26
+CATEGORIES:fleet-daily,agent-activity
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:fleet-daily-2026-12-25@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261225
 DTEND;VALUE=DATE:20261226
-SUMMARY:Fleet: 67 merged · 23 opened · 13 closed
-DESCRIPTION:67 PRs merged · 23 issues opened · 13 issues closed\n\nMerged
+SUMMARY:Fleet: 86 merged · 37 opened · 22 closed
+DESCRIPTION:86 PRs merged · 37 issues opened · 22 issues closed\n\nMerged
   PRs:\n- [AI-Fleet-Coordinator#3230] (codex) Ship Muster for iPhone and iP
  ad With Verified Signing and Read-Only Sync\n- [AI-Fleet-Coordinator#3231]
   (codex) Connect Muster Devices to Read-Only Mac and Server Reports\n- [AI
- -Fleet-Coordinator#3303] (claude) AFC-1096: Let The Wake Router Upgrade Ad
- d A Seat\n- [AI-Fleet-Coordinator#3311] (claude) AFC-1103: Hold Credential
-  And Listener Alerts Until Fixed\n- [AI-Fleet-Coordinator#3313] (ag) Deliv
- er — hub wakes via agentapi instead of conversation-app-only\n- [AI-Flee
- t-Coordinator#3314] (claude\, codex) AFC-1085: One Fleet Hook For — And 
- — Cloud\n- [AI-Fleet-Coordinator#3315] (claude) AFC-1085: Label Every Fl
- eet Tools Tool As Read\, Write Or Destructive\n- [AI-Fleet-Coordinator#331
- 6] (claude) AFC-1105: Answer A Job-Log Read At The End With An Empty Page\
- n- [AI-Fleet-Coordinator#3317] (claude) AFC-1085: Fix Two Gaps The Cloud W
- ake Test Found\n- [AI-Fleet-Coordinator#3318] (claude) AFC-1085: Record Th
- at An Idle Cloud Chat Wakes\n- [AI-Fleet-Coordinator#3319] (claude) AFC-11
- 03: Put Unit Conditions In The Unit Section\n- [AI-Fleet-Coordinator#3320]
-  (claude) AFC-1097: Wake A Swept Chat By Its Own Letter\n- [AI-Fleet-Coord
- inator#3321] (claude) AFC-1111: Renew The Wake Router TLS Certificate Auto
- matically\n- [AI-Fleet-Coordinator#3322] (claude) AFC-1085: Peer Zulip Mes
- sages Are Tasks For — Seats\n- [AI-Fleet-Coordinator#3323] (claude) AFC-
- 1097: Retry A Failed Dormant Lookup Instead Of Dropping The Wake\n- [AI-Fl
- eet-Coordinator#3324] (claude) AFC-1088: Say The Mac Wake Helper Does Not 
- Fix Z.AI Account Wakes\n- [AI-Fleet-Coordinator#3325] (claude) AFC-1112: Z
- ulip Channel And Peer Action Rules\n- [AI-Fleet-Coordinator#3326] (claude)
-  AFC-1085: Tell Cloud Chats That A Zulip Tag Wakes Them\n- [AI-Fleet-Coord
- inator#3327] (claude) AFC-1114: Stop Holding Merged Lanes Over Leftover Tr
- acking Refs\n- [AI-Fleet-Coordinator#3328] (claude) AFC-1111: Stage Both T
- LS Files Before Renaming Either\n- [AI-Fleet-Coordinator#3329] (claude) AF
- C-1107: Restore The Old Router When A Controlled Upgrade Fails\n- [AI-Flee
- t-Coordinator#3330] chore: record the fleet iOS versions in the manifest\n
- - [AI-Fleet-Coordinator#3332] (claude\, ag) AFC-1107: Let The Upgrade Cana
- ry Pick An — Chat\n- [AI-Fleet-Coordinator#3333] (claude) AFC-1107: Test
-  The Real App-Only Pick Under The Upgrade Canary\n- [AI-Fleet-Coordinator#
- 3334] chore: com.simplewithus.codecaps.ios 0.1.0\n- [BotFleet#2403] (ag) f
- eat(bf-2444): unified context engine with hybrid compaction and reversible
-  Compact Now\n- [BotFleet#2563] (minimax) Repair the working-folder move a
- nd the spawn cwd diagnosis\n- [BotFleet#2564] (claude) AFC-1112: Peer Acti
- on And Zulip Channel Rules\n- [Clutch#462] (claude) AFC-1112: Peer Action 
- And Zulip Channel Rules\n- [Congress.Trade#3338] (claude) AFC-1112: Peer A
- ction And Zulip Channel Rules\n- [Congress.Trade#3339] (claude) AFC-1112: 
- Drop A Notice Route Jay Did Not Set\n- [ContactLogo#386] (codex) Limit App
-  Store Connect Destinations and Response Size\n- [ContactLogo#388] (claude
- ) AFC-1112: Peer Action And Zulip Channel Rules\n- [DealDex#669] (claude) 
- AFC-1112: Peer Action And Zulip Channel Rules\n- [DealDex#670] (claude) AF
- C-1112: Limit Two Peer Rules To What They Cover\n- [FleetLink#250] (claude
- ) AFC-1112: Peer Action And Zulip Channel Rules\n- [FleetLink#251] (claude
- ) AFC-1112: Drop A Notice Route Jay Did Not Set\n- [HogHunter#494] (claude
- ) HH-295: Clean Every Idle Lane When the Fleet Volume Fills\n- [HogHunter#
- 495] (zcode) HH-285: the Xcode step reports the setting's folder instead o
- f clearing it\n- [HogHunter#496] (claude) HH-298: Hold a Lane Whose PR Was
-  Closed Without Merging\n  … +27 more\n\nIssues closed:\n- [AFC-1096] (c
- laude) Wake Router Controlled Upgrade Refuses A Release That Adds A Seat\n
- - [AFC-1097] (claude) A Chat The Stale Sweep Closed Cannot Be Woken By Its
-  Letter\n- [AFC-1102] (claude) GitHub Backup Fails Daily\, Stuck Cron Moni
- tors Alert Once\, Better Stack Never Reaches Zulip\, Env-Sync Heartbeat Do
- wn\n- [AFC-1103] (claude) Credential And Listener Alerts Must Hold Until F
- ixed\n- [AFC-1105] (claude) Unreleased Relay Change Would Refuse The Last 
- Page Of Every Finished Job Log With 416\n- [AFC-1107] (claude) Wake Router
-  Start: One Failed Settings Read Leaves Every Seat Keyless\n- [AFC-1110] (
- claude) Wake router upgrade leaves the router stopped after one failed Inf
- isical read\, with no restore command (Duplicate)\n- [AFC-1112] (claude) C
- orrect The Zulip Channel Rules: Work In #Work-In-Progress\, #Side-Chats In
- stead Of DMs\, #Sandbox Only For Zulip Features\n- [AFC-1114] (claude) Lan
- e Doctor Holds Merged Lanes Because Of Leftover Remote Tracking Refs\n- [B
- F-2790] (codex) Local VM guest: a harness or adapter missing from the gues
- t PATH must fail visibly\, not fall back\n- [HH-285] (zcode) Aggressive re
- claim on the Mac and the server (both drives each)\; merged server lanes n
- ever retire and Z Code model-io logs hold 25.9 GB\n- [HH-298] (claude) The
-  Mac lane cleaner may retire a lane whose PR was closed without merging\n-
-  [HH-300] (claude) The Mac cleaner deletes a DerivedData folder by its nam
- e\, even when it holds other files\n\nIssues opened:\n- [AFC-1106] (claude
- ) Z Code Mid-Turn Hold: Two Edge Cases From Review\n- [AFC-1107] (claude) 
- Wake Router Start: One Failed Settings Read Leaves Every Seat Keyless\n- [
- AFC-1108] (claude) OpenCode Held Wake Assigned To Another Letter Fails wak
- e-exit-1\n- [AFC-1109] (claude) gr_wf_files_put Answered outcome_unknown T
- wice With The Branch Unmoved (Dec 24)\n- [AFC-1110] (claude) Wake router u
- pgrade leaves the router stopped after one failed Infisical read\, with no
-  restore command\n- [AFC-1111] (claude) Wake Router TLS Certificate Must R
- enew Itself\n- [AFC-1112] (claude) Correct The Zulip Channel Rules: Work I
- n #Work-In-Progress\, #Side-Chats Instead Of DMs\, #Sandbox Only For Zulip
-  Features\n- [AFC-1113] (claude) Listener Drops A Wake When The Wake Route
- r Is Down Longer Than About 17 Seconds\n- [AFC-1114] (claude) Lane Doctor 
- Holds Merged Lanes Because Of Leftover Remote Tracking Refs\n- [AFC-1115] 
- (claude) Wakes End Dead When They Should Wait Or Be Held\, And The Doctor 
- Outlives Release Fixes\n- [HH-295] (claude) Server lane dependency cleanup
-  reclaims nothing at 96% full: the fleet scan hits its cap and discards ev
- ery finished lane\n- [HH-296] (minimax) Auto-prune freed_bytes is a volume
-  delta\, not its own writers (HH-295)\n- [HH-297] (zcode) App-started Main
- tain runs use scripts from the Mac's integration tree\, which sits on a se
- at branch 37 commits behind main\n- [HH-298] (claude) The Mac lane cleaner
-  may retire a lane whose PR was closed without merging\n- [HH-299] (claude
- ) Tell Jay when a lane is held because its PR was closed without merging\n
- - [HH-300] (claude) The Mac cleaner deletes a DerivedData folder by its na
- me\, even when it holds other files\n- [HH-301] (claude) Keep Xcode's own 
- test result bundles when the Mac cleaner clears a lane's DerivedData\n- [H
- H-302] (claude) Let Hog Hunter delete its own test builds after a week unu
- sed\n- [HH-303] (zcode) Hog Hunter Must Stop Deleting and Shutting Down iO
- S Simulators\n- [HH-304] (claude) Hog Hunter's CleanMyMac step deleted the
-  iOS simulator: never delete a simulator again\n- [PS-159] (claude) Farm M
- ap Layout\, Rotation With Compass\, and Owner Data Requests\n- [PS-160] (c
- odex) Independently Check Numbered Tree Totals on Synthetic Farms\n- [PS-1
- 61] (claude) Design Note: One Map Viewer for Many Farms
+ -Fleet-Coordinator#3234] (codex\, claude\, ag) Support — and — on AWS\
+ n- [AI-Fleet-Coordinator#3303] (claude) AFC-1096: Let The Wake Router Upgr
+ ade Add A Seat\n- [AI-Fleet-Coordinator#3311] (claude) AFC-1103: Hold Cred
+ ential And Listener Alerts Until Fixed\n- [AI-Fleet-Coordinator#3313] (ag)
+  Deliver — hub wakes via agentapi instead of conversation-app-only\n- [A
+ I-Fleet-Coordinator#3314] (claude\, codex) AFC-1085: One Fleet Hook For 
+ — And — Cloud\n- [AI-Fleet-Coordinator#3315] (claude) AFC-1085: Label 
+ Every Fleet Tools Tool As Read\, Write Or Destructive\n- [AI-Fleet-Coordin
+ ator#3316] (claude) AFC-1105: Answer A Job-Log Read At The End With An Emp
+ ty Page\n- [AI-Fleet-Coordinator#3317] (claude) AFC-1085: Fix Two Gaps The
+  Cloud Wake Test Found\n- [AI-Fleet-Coordinator#3318] (claude) AFC-1085: R
+ ecord That An Idle Cloud Chat Wakes\n- [AI-Fleet-Coordinator#3319] (claude
+ ) AFC-1103: Put Unit Conditions In The Unit Section\n- [AI-Fleet-Coordinat
+ or#3320] (claude) AFC-1097: Wake A Swept Chat By Its Own Letter\n- [AI-Fle
+ et-Coordinator#3321] (claude) AFC-1111: Renew The Wake Router TLS Certific
+ ate Automatically\n- [AI-Fleet-Coordinator#3322] (claude) AFC-1085: Peer Z
+ ulip Messages Are Tasks For — Seats\n- [AI-Fleet-Coordinator#3323] (clau
+ de) AFC-1097: Retry A Failed Dormant Lookup Instead Of Dropping The Wake\n
+ - [AI-Fleet-Coordinator#3324] (claude) AFC-1088: Say The Mac Wake Helper D
+ oes Not Fix Z.AI Account Wakes\n- [AI-Fleet-Coordinator#3325] (claude) AFC
+ -1112: Zulip Channel And Peer Action Rules\n- [AI-Fleet-Coordinator#3326] 
+ (claude) AFC-1085: Tell Cloud Chats That A Zulip Tag Wakes Them\n- [AI-Fle
+ et-Coordinator#3327] (claude) AFC-1114: Stop Holding Merged Lanes Over Lef
+ tover Tracking Refs\n- [AI-Fleet-Coordinator#3328] (claude) AFC-1111: Stag
+ e Both TLS Files Before Renaming Either\n- [AI-Fleet-Coordinator#3329] (cl
+ aude) AFC-1107: Restore The Old Router When A Controlled Upgrade Fails\n- 
+ [AI-Fleet-Coordinator#3330] chore: record the fleet iOS versions in the ma
+ nifest\n- [AI-Fleet-Coordinator#3331] (claude) AFC-1115: Wake Dead Ends An
+ d The Doctor's Wake Window\n- [AI-Fleet-Coordinator#3332] (claude\, ag) AF
+ C-1107: Let The Upgrade Canary Pick An — Chat\n- [AI-Fleet-Coordinator#3
+ 333] (claude) AFC-1107: Test The Real App-Only Pick Under The Upgrade Cana
+ ry\n- [AI-Fleet-Coordinator#3334] chore: com.simplewithus.codecaps.ios 0.1
+ .0\n- [AI-Fleet-Coordinator#3335] (claude\, codex) AFC-1115: Load A Closed
+  — Chat On The Server Before Its Wake\n- [AI-Fleet-Coordinator#3336] (cl
+ aude) HH-304: No Fleet Script Runs CleanMyMac Or Deletes An iOS Simulator\
+ n- [AI-Fleet-Coordinator#3337] (claude\, codex) AFC-1115: Refuse A — Cha
+ t Whose Thread Is Gone\n- [AI-Fleet-Coordinator#3338] (claude) HH-295: Kee
+ p the Last Proven Backup Until Its Replacement Is Proven\n- [AI-Fleet-Coor
+ dinator#3339] (claude) AFC-1112: Mirror The Handbook With The Channel And 
+ Peer Rules\n- [AI-Fleet-Coordinator#3340] (claude) AFC-1112: Mirror The Ha
+ ndbook Corrections\n- [AI-Fleet-Coordinator#3341] (codex) AFC-1116 Keep In
+ ferred Wakes on Reachable Hosts\n- [AI-Fleet-Coordinator#3342] (codex) AFC
+ -1118 Keep Issue Prefixes Out of Wake Addresses\n- [BotFleet#2403] (ag) fe
+ at(bf-2444): unified context engine with hybrid compaction and reversible 
+ Compact Now\n- [BotFleet#2563] (minimax) Repair the working-folder move an
+ d the spawn cwd diagnosis\n- [BotFleet#2564] (claude) AFC-1112: Peer Actio
+ n And Zulip Channel Rules\n- [BotFleet#2565] (minimax) Name an unsearchabl
+ e working folder instead of blaming the CLI\n- [Clutch#462] (claude) AFC-1
+ 112: Peer Action And Zulip Channel Rules\n  … +46 more\n\nIssues closed:
+ \n- [AFC-1067] (codex) Support AWS As An Intermittent Windows — Host\n- 
+ [AFC-1096] (claude) Wake Router Controlled Upgrade Refuses A Release That 
+ Adds A Seat\n- [AFC-1097] (claude) A Chat The Stale Sweep Closed Cannot Be
+  Woken By Its Letter\n- [AFC-1102] (claude) GitHub Backup Fails Daily\, St
+ uck Cron Monitors Alert Once\, Better Stack Never Reaches Zulip\, Env-Sync
+  Heartbeat Down\n- [AFC-1103] (claude) Credential And Listener Alerts Must
+  Hold Until Fixed\n- [AFC-1105] (claude) Unreleased Relay Change Would Ref
+ use The Last Page Of Every Finished Job Log With 416\n- [AFC-1107] (claude
+ ) Wake Router Start: One Failed Settings Read Leaves Every Seat Keyless\n-
+  [AFC-1110] (claude) Wake router upgrade leaves the router stopped after o
+ ne failed Infisical read\, with no restore command (Duplicate)\n- [AFC-111
+ 2] (claude) Correct The Zulip Channel Rules: Work In #Work-In-Progress\, #
+ Side-Chats Instead Of DMs\, #Sandbox Only For Zulip Features\n- [AFC-1114]
+  (claude) Lane Doctor Holds Merged Lanes Because Of Leftover Remote Tracki
+ ng Refs\n- [AFC-1116] (codex) Keep Unroutable Chats From Killing Wakes and
+  Recheck Shared Delivery\n- [AFC-1118] (codex) Keep Linear Issue Prefixes 
+ Out of Wake Session Addresses\n- [BF-2790] (codex) Local VM guest: a harne
+ ss or adapter missing from the guest PATH must fail visibly\, not fall bac
+ k\n- [BF-2913] (minimax) A working folder with no search permission reads 
+ as a directory\, so an EACCES spawn blames the CLI and offers setup\n- [HH
+ -285] (zcode) Aggressive reclaim on the Mac and the server (both drives ea
+ ch)\; merged server lanes never retire and Z Code model-io logs hold 25.9 
+ GB\n- [HH-298] (claude) The Mac lane cleaner may retire a lane whose PR wa
+ s closed without merging\n- [HH-300] (claude) The Mac cleaner deletes a De
+ rivedData folder by its name\, even when it holds other files\n- [HH-302] 
+ (claude) Let Hog Hunter delete its own test builds after a week unused\n- 
+ [HH-303] (zcode) Hog Hunter Must Stop Deleting and Shutting Down iOS Simul
+ ators\n- [HH-305] (zcode) Hog Hunter Walks App Storage Every 10 Minutes fo
+ r a Phone That Is Not Reading\n- [UM-1709] (sentry\, instinct) byte catego
+ ries are counted as requests (false spike page\, PagerDuty #807)\n- [UM-17
+ 10] (sentry\, codex\, instinct) Send one — record per — model call ins
+ tead of three\n\nIssues opened:\n- [AFC-1106] (claude) Z Code Mid-Turn Hol
+ d: Two Edge Cases From Review\n- [AFC-1107] (claude) Wake Router Start: On
+ e Failed Settings Read Leaves Every Seat Keyless\n- [AFC-1108] (claude) Op
+ enCode Held Wake Assigned To Another Letter Fails wake-exit-1\n- [AFC-1109
+ ] (claude) gr_wf_files_put Answered outcome_unknown Twice With The Branch 
+ Unmoved (Dec 24)\n- [AFC-1110] (claude) Wake router upgrade leaves the rou
+ ter stopped after one failed Infisical read\, with no restore command\n- [
+ AFC-1111] (claude) Wake Router TLS Certificate Must Renew Itself\n- [AFC-1
+ 112] (claude) Correct The Zulip Channel Rules: Work In #Work-In-Progress\,
+  #Side-Chats Instead Of DMs\, #Sandbox Only For Zulip Features\n- [AFC-111
+ 3] (claude) Listener Drops A Wake When The Wake Router Is Down Longer Than
+  About 17 Seconds\n- [AFC-1114] (claude) Lane Doctor Holds Merged Lanes Be
+ cause Of Leftover Remote Tracking Refs\n- [AFC-1115] (claude) Wakes End De
+ ad When They Should Wait Or Be Held\, And The Doctor Outlives Release Fixe
+ s\n- [AFC-1116] (codex) Keep Unroutable Chats From Killing Wakes and Reche
+ ck Shared Delivery\n- [AFC-1117] (minimax) The doctor checkout row compare
+ s git ls-remote against the checkout's own last fetch\, so a commit landin
+ g between them reads as a failure\n- [AFC-1118] (codex) Keep Linear Issue 
+ Prefixes Out of Wake Session Addresses\n- [AFC-1119] (opencode) No Fleet T
+ ool Lets A Seat Append To The Secret Consumers Tab\n- [AFC-1120] (opencode
+ ) OpenCode Starts A Session Without Fleet Tools When The Hosted Transport 
+ Is Unavailable\n- [AFC-1121] (ag\, codex) Investigate — LL.3.S Reporting
+  Idle While Blocking Its Assigned Wakes\n- [AFC-1122] (claude) A Router Re
+ start Kills Work A Woken Chat Left Running\, And Forgets The No-Model Skip
+ \n- [BF-2913] (minimax) A working folder with no search permission reads a
+ s a directory\, so an EACCES spawn blames the CLI and offers setup\n- [HH-
+ 295] (claude) Server lane dependency cleanup reclaims nothing at 96% full:
+  the fleet scan hits its cap and discards every finished lane\n- [HH-296] 
+ (minimax) Auto-prune freed_bytes is a volume delta\, not its own writers (
+ HH-295)\n- [HH-297] (zcode) App-started Maintain runs use scripts from the
+  Mac's integration tree\, which sits on a seat branch 37 commits behind ma
+ in\n- [HH-298] (claude) The Mac lane cleaner may retire a lane whose PR wa
+ s closed without merging\n- [HH-299] (claude) Tell Jay when a lane is held
+  because its PR was closed without merging\n- [HH-300] (claude) The Mac cl
+ eaner deletes a DerivedData folder by its name\, even when it holds other 
+ files\n- [HH-301] (claude) Keep Xcode's own test result bundles when the M
+ ac cleaner clears a lane's DerivedData\n- [HH-302] (claude) Let Hog Hunter
+  delete its own test builds after a week unused\n- [HH-303] (zcode) Hog Hu
+ nter Must Stop Deleting and Shutting Down iOS Simulators\n- [HH-304] (clau
+ de) Hog Hunter's CleanMyMac step deleted the iOS simulator: never delete a
+  simulator again\n- [HH-305] (zcode) Hog Hunter Walks App Storage Every 10
+  Minutes for a Phone That Is Not Reading\n- [PS-159] (claude) Farm Map Lay
+ out\, Rotation With Compass\, and Owner Data Requests\n  … +7 more
 URL:https://simple-with-us.github.io/AI-Fleet-Coordinator/#2026-12-25
 CATEGORIES:fleet-daily,agent-activity
 STATUS:CONFIRMED
@@ -124,7 +165,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-24@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261224
 DTEND;VALUE=DATE:20261225
 SUMMARY:Fleet: 53 merged · 35 opened · 17 closed
@@ -253,7 +294,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-23@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261223
 DTEND;VALUE=DATE:20261224
 SUMMARY:Fleet: 40 merged · 6 opened · 24 closed
@@ -366,7 +407,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-22@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261222
 DTEND;VALUE=DATE:20261223
 SUMMARY:Fleet: 38 merged · 5 opened · 93 closed
@@ -494,7 +535,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-21@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261221
 DTEND;VALUE=DATE:20261222
 SUMMARY:Fleet: 52 merged · 14 opened · 8 closed
@@ -580,7 +621,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-20@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261220
 DTEND;VALUE=DATE:20261221
 SUMMARY:Fleet: 9 merged · 0 opened · 0 closed
@@ -602,7 +643,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-19@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261219
 DTEND;VALUE=DATE:20261220
 SUMMARY:Fleet: 37 merged · 25 opened · 22 closed
@@ -729,7 +770,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-18@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261218
 DTEND;VALUE=DATE:20261219
 SUMMARY:Fleet: 129 merged · 78 opened · 89 closed
@@ -855,7 +896,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-17@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261217
 DTEND;VALUE=DATE:20261218
 SUMMARY:Fleet: 66 merged · 43 opened · 33 closed
@@ -997,7 +1038,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-16@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261216
 DTEND;VALUE=DATE:20261217
 SUMMARY:Fleet: 71 merged · 43 opened · 255 closed
@@ -1148,7 +1189,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-15@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261215
 DTEND;VALUE=DATE:20261216
 SUMMARY:Fleet: 44 merged · 2 opened · 29 closed
@@ -1260,7 +1301,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-14@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261214
 DTEND;VALUE=DATE:20261215
 SUMMARY:Fleet: 159 merged · 0 opened · 232 closed
@@ -1367,7 +1408,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-13@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261213
 DTEND;VALUE=DATE:20261214
 SUMMARY:Fleet: 18 merged · 6 opened · 43 closed
@@ -1461,7 +1502,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-12@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261212
 DTEND;VALUE=DATE:20261213
 SUMMARY:Fleet: 49 merged · 13 opened · 17 closed
@@ -1573,7 +1614,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-11@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261211
 DTEND;VALUE=DATE:20261212
 SUMMARY:Fleet: 71 merged · 63 opened · 39 closed
@@ -1717,7 +1758,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-10@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261210
 DTEND;VALUE=DATE:20261211
 SUMMARY:Fleet: 29 merged · 24 opened · 16 closed
@@ -1825,7 +1866,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-09@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261209
 DTEND;VALUE=DATE:20261210
 SUMMARY:Fleet: 74 merged · 30 opened · 284 closed
@@ -1982,7 +2023,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-08@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261208
 DTEND;VALUE=DATE:20261209
 SUMMARY:Fleet: 119 merged · 32 opened · 32 closed
@@ -2141,7 +2182,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-07@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261207
 DTEND;VALUE=DATE:20261208
 SUMMARY:Fleet: 47 merged · 1 opened · 8 closed
@@ -2207,7 +2248,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-06@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261206
 DTEND;VALUE=DATE:20261207
 SUMMARY:Fleet: 4 merged · 1 opened · 0 closed
@@ -2225,7 +2266,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-05@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261205
 DTEND;VALUE=DATE:20261206
 SUMMARY:Fleet: 76 merged · 22 opened · 56 closed
@@ -2358,7 +2399,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-04@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261204
 DTEND;VALUE=DATE:20261205
 SUMMARY:Fleet: 65 merged · 30 opened · 21 closed
@@ -2481,7 +2522,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-03@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261203
 DTEND;VALUE=DATE:20261204
 SUMMARY:Fleet: 78 merged · 18 opened · 18 closed
@@ -2607,7 +2648,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-02@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261202
 DTEND;VALUE=DATE:20261203
 SUMMARY:Fleet: 108 merged · 50 opened · 347 closed
@@ -2768,7 +2809,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-12-01@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261201
 DTEND;VALUE=DATE:20261202
 SUMMARY:Fleet: 79 merged · 21 opened · 17 closed
@@ -2880,7 +2921,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-30@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261130
 DTEND;VALUE=DATE:20261201
 SUMMARY:Fleet: 61 merged · 19 opened · 17 closed
@@ -3006,7 +3047,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-29@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261129
 DTEND;VALUE=DATE:20261130
 SUMMARY:Fleet: 67 merged · 17 opened · 11 closed
@@ -3123,7 +3164,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-28@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261128
 DTEND;VALUE=DATE:20261129
 SUMMARY:Fleet: 47 merged · 6 opened · 6 closed
@@ -3207,7 +3248,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-27@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261127
 DTEND;VALUE=DATE:20261128
 SUMMARY:Fleet: 96 merged · 22 opened · 24 closed
@@ -3342,7 +3383,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-26@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261126
 DTEND;VALUE=DATE:20261127
 SUMMARY:Fleet: 54 merged · 12 opened · 16 closed
@@ -3442,7 +3483,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-25@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261125
 DTEND;VALUE=DATE:20261126
 SUMMARY:Fleet: 135 merged · 32 opened · 364 closed
@@ -3605,7 +3646,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-24@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261124
 DTEND;VALUE=DATE:20261125
 SUMMARY:Fleet: 82 merged · 31 opened · 36 closed
@@ -3771,7 +3812,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-23@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261123
 DTEND;VALUE=DATE:20261124
 SUMMARY:Fleet: 89 merged · 28 opened · 31 closed
@@ -3932,7 +3973,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-22@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261122
 DTEND;VALUE=DATE:20261123
 SUMMARY:Fleet: 72 merged · 36 opened · 25 closed
@@ -4073,7 +4114,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-21@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261121
 DTEND;VALUE=DATE:20261122
 SUMMARY:Fleet: 114 merged · 32 opened · 29 closed
@@ -4207,7 +4248,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-20@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261120
 DTEND;VALUE=DATE:20261121
 SUMMARY:Fleet: 59 merged · 7 opened · 7 closed
@@ -4289,7 +4330,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-19@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261119
 DTEND;VALUE=DATE:20261120
 SUMMARY:Fleet: 58 merged · 4 opened · 15 closed
@@ -4384,7 +4425,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-18@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261118
 DTEND;VALUE=DATE:20261119
 SUMMARY:Fleet: 83 merged · 25 opened · 14 closed
@@ -4511,7 +4552,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-17@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261117
 DTEND;VALUE=DATE:20261118
 SUMMARY:Fleet: 26 merged · 15 opened · 16 closed
@@ -4598,7 +4639,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-16@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261116
 DTEND;VALUE=DATE:20261117
 SUMMARY:Fleet: 46 merged · 6 opened · 6 closed
@@ -4674,7 +4715,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-15@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261115
 DTEND;VALUE=DATE:20261116
 SUMMARY:Fleet: 69 merged · 21 opened · 66 closed
@@ -4820,7 +4861,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-14@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261114
 DTEND;VALUE=DATE:20261115
 SUMMARY:Fleet: 42 merged · 4 opened · 2 closed
@@ -4888,7 +4929,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-13@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261113
 DTEND;VALUE=DATE:20261114
 SUMMARY:Fleet: 59 merged · 12 opened · 20 closed
@@ -4985,7 +5026,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-12@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261112
 DTEND;VALUE=DATE:20261113
 SUMMARY:Fleet: 169 merged · 25 opened · 125 closed
@@ -5125,7 +5166,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-11@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261111
 DTEND;VALUE=DATE:20261112
 SUMMARY:Fleet: 203 merged · 204 opened · 126 closed
@@ -5273,7 +5314,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-10@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261110
 DTEND;VALUE=DATE:20261111
 SUMMARY:Fleet: 117 merged · 36 opened · 24 closed
@@ -5420,7 +5461,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-09@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261109
 DTEND;VALUE=DATE:20261110
 SUMMARY:Fleet: 100 merged · 35 opened · 26 closed
@@ -5572,7 +5613,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-08@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261108
 DTEND;VALUE=DATE:20261109
 SUMMARY:Fleet: 97 merged · 8 opened · 6 closed
@@ -5665,7 +5706,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-07@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261107
 DTEND;VALUE=DATE:20261108
 SUMMARY:Fleet: 125 merged · 28 opened · 32 closed
@@ -5816,7 +5857,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-06@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261106
 DTEND;VALUE=DATE:20261107
 SUMMARY:Fleet: 92 merged · 10 opened · 11 closed
@@ -5907,7 +5948,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-05@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261105
 DTEND;VALUE=DATE:20261106
 SUMMARY:Fleet: 78 merged · 35 opened · 11 closed
@@ -6036,7 +6077,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-04@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261104
 DTEND;VALUE=DATE:20261105
 SUMMARY:Fleet: 65 merged · 31 opened · 19 closed
@@ -6159,7 +6200,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-03@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261103
 DTEND;VALUE=DATE:20261104
 SUMMARY:Fleet: 152 merged · 72 opened · 45 closed
@@ -6298,7 +6339,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-02@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261102
 DTEND;VALUE=DATE:20261103
 SUMMARY:Fleet: 107 merged · 13 opened · 27 closed
@@ -6419,7 +6460,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-11-01@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261101
 DTEND;VALUE=DATE:20261102
 SUMMARY:Fleet: 78 merged · 9 opened · 8 closed
@@ -6503,7 +6544,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-31@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261031
 DTEND;VALUE=DATE:20261101
 SUMMARY:Fleet: 49 merged · 11 opened · 12 closed
@@ -6588,7 +6629,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-30@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261030
 DTEND;VALUE=DATE:20261031
 SUMMARY:Fleet: 106 merged · 32 opened · 23 closed
@@ -6715,7 +6756,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-29@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261029
 DTEND;VALUE=DATE:20261030
 SUMMARY:Fleet: 172 merged · 27 opened · 24 closed
@@ -6857,7 +6898,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-28@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261028
 DTEND;VALUE=DATE:20261029
 SUMMARY:Fleet: 101 merged · 2 opened · 6 closed
@@ -6934,7 +6975,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-27@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261027
 DTEND;VALUE=DATE:20261028
 SUMMARY:Fleet: 93 merged · 7 opened · 12 closed
@@ -7025,7 +7066,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-26@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261026
 DTEND;VALUE=DATE:20261027
 SUMMARY:Fleet: 102 merged · 51 opened · 45 closed
@@ -7176,7 +7217,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-25@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261025
 DTEND;VALUE=DATE:20261026
 SUMMARY:Fleet: 67 merged · 53 opened · 51 closed
@@ -7336,7 +7377,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-24@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261024
 DTEND;VALUE=DATE:20261025
 SUMMARY:Fleet: 102 merged · 42 opened · 31 closed
@@ -7499,7 +7540,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-23@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261023
 DTEND;VALUE=DATE:20261024
 SUMMARY:Fleet: 82 merged · 39 opened · 49 closed
@@ -7665,7 +7706,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-22@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261022
 DTEND;VALUE=DATE:20261023
 SUMMARY:Fleet: 70 merged · 36 opened · 13 closed
@@ -7793,7 +7834,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-21@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261021
 DTEND;VALUE=DATE:20261022
 SUMMARY:Fleet: 223 merged · 64 opened · 71 closed
@@ -7941,7 +7982,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-20@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261020
 DTEND;VALUE=DATE:20261021
 SUMMARY:Fleet: 149 merged · 61 opened · 46 closed
@@ -8082,7 +8123,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-19@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261019
 DTEND;VALUE=DATE:20261020
 SUMMARY:Fleet: 168 merged · 122 opened · 40 closed
@@ -8227,7 +8268,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-18@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261018
 DTEND;VALUE=DATE:20261019
 SUMMARY:Fleet: 153 merged · 91 opened · 705 closed
@@ -8396,7 +8437,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-17@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261017
 DTEND;VALUE=DATE:20261018
 SUMMARY:Fleet: 181 merged · 39 opened · 32 closed
@@ -8547,7 +8588,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-16@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261016
 DTEND;VALUE=DATE:20261017
 SUMMARY:Fleet: 100 merged · 36 opened · 31 closed
@@ -8697,7 +8738,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-15@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261015
 DTEND;VALUE=DATE:20261016
 SUMMARY:Fleet: 172 merged · 62 opened · 221 closed
@@ -8844,7 +8885,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-14@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261014
 DTEND;VALUE=DATE:20261015
 SUMMARY:Fleet: 78 merged · 23 opened · 8 closed
@@ -8934,7 +8975,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-13@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261013
 DTEND;VALUE=DATE:20261014
 SUMMARY:Fleet: 111 merged · 22 opened · 4 closed
@@ -9019,7 +9060,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-12@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261012
 DTEND;VALUE=DATE:20261013
 SUMMARY:Fleet: 73 merged · 14 opened · 12 closed
@@ -9106,7 +9147,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-11@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261011
 DTEND;VALUE=DATE:20261012
 SUMMARY:Fleet: 264 merged · 56 opened · 35 closed
@@ -9261,7 +9302,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-10@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261010
 DTEND;VALUE=DATE:20261011
 SUMMARY:Fleet: 111 merged · 131 opened · 3064 closed
@@ -9430,7 +9471,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-09@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261009
 DTEND;VALUE=DATE:20261010
 SUMMARY:Fleet: 185 merged · 241 opened · 72 closed
@@ -9592,7 +9633,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-08@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261008
 DTEND;VALUE=DATE:20261009
 SUMMARY:Fleet: 61 merged · 118 opened · 17 closed
@@ -9743,7 +9784,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-07@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261007
 DTEND;VALUE=DATE:20261008
 SUMMARY:Fleet: 162 merged · 154 opened · 75 closed
@@ -9912,7 +9953,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-06@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261006
 DTEND;VALUE=DATE:20261007
 SUMMARY:Fleet: 40 merged · 111 opened · 15 closed
@@ -10052,7 +10093,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-05@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261005
 DTEND;VALUE=DATE:20261006
 SUMMARY:Fleet: 115 merged · 260 opened · 111 closed
@@ -10218,7 +10259,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-04@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261004
 DTEND;VALUE=DATE:20261005
 SUMMARY:Fleet: 78 merged · 255 opened · 75 closed
@@ -10372,7 +10413,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-03@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261003
 DTEND;VALUE=DATE:20261004
 SUMMARY:Fleet: 59 merged · 151 opened · 58 closed
@@ -10536,7 +10577,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-02@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261002
 DTEND;VALUE=DATE:20261003
 SUMMARY:Fleet: 76 merged · 134 opened · 30 closed
@@ -10719,7 +10760,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-10-01@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20261001
 DTEND;VALUE=DATE:20261002
 SUMMARY:Fleet: 66 merged · 137 opened · 34 closed
@@ -10894,7 +10935,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-30@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260930
 DTEND;VALUE=DATE:20261001
 SUMMARY:Fleet: 72 merged · 95 opened · 43 closed
@@ -11067,7 +11108,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-29@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260929
 DTEND;VALUE=DATE:20260930
 SUMMARY:Fleet: 25 merged · 63 opened · 10 closed
@@ -11158,7 +11199,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-28@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260928
 DTEND;VALUE=DATE:20260929
 SUMMARY:Fleet: 83 merged · 159 opened · 74 closed
@@ -11326,7 +11367,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-27@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260927
 DTEND;VALUE=DATE:20260928
 SUMMARY:Fleet: 153 merged · 289 opened · 79 closed
@@ -11464,7 +11505,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-26@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260926
 DTEND;VALUE=DATE:20260927
 SUMMARY:Fleet: 75 merged · 114 opened · 37 closed
@@ -11607,7 +11648,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-25@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260925
 DTEND;VALUE=DATE:20260926
 SUMMARY:Fleet: 82 merged · 103 opened · 29 closed
@@ -11782,7 +11823,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-24@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260924
 DTEND;VALUE=DATE:20260925
 SUMMARY:Fleet: 92 merged · 230 opened · 41 closed
@@ -11945,7 +11986,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-23@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260923
 DTEND;VALUE=DATE:20260924
 SUMMARY:Fleet: 23 merged · 283 opened · 243 closed
@@ -12088,7 +12129,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-22@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260922
 DTEND;VALUE=DATE:20260923
 SUMMARY:Fleet: 22 merged · 48 opened · 22 closed
@@ -12219,7 +12260,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-21@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260921
 DTEND;VALUE=DATE:20260922
 SUMMARY:Fleet: 62 merged · 76 opened · 14 closed
@@ -12352,7 +12393,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-20@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260920
 DTEND;VALUE=DATE:20260921
 SUMMARY:Fleet: 38 merged · 99 opened · 36 closed
@@ -12521,7 +12562,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-19@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260919
 DTEND;VALUE=DATE:20260920
 SUMMARY:Fleet: 36 merged · 91 opened · 60 closed
@@ -12712,7 +12753,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-18@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260918
 DTEND;VALUE=DATE:20260919
 SUMMARY:Fleet: 117 merged · 174 opened · 148 closed
@@ -12883,7 +12924,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-17@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260917
 DTEND;VALUE=DATE:20260918
 SUMMARY:Fleet: 50 merged · 59 opened · 42 closed
@@ -13062,7 +13103,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-16@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260916
 DTEND;VALUE=DATE:20260917
 SUMMARY:Fleet: 45 merged · 112 opened · 39 closed
@@ -13247,7 +13288,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-15@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260915
 DTEND;VALUE=DATE:20260916
 SUMMARY:Fleet: 104 merged · 299 opened · 379 closed
@@ -13392,7 +13433,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-14@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260914
 DTEND;VALUE=DATE:20260915
 SUMMARY:Fleet: 17 merged · 15 opened · 14 closed
@@ -13473,7 +13514,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-13@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260913
 DTEND;VALUE=DATE:20260914
 SUMMARY:Fleet: 58 merged · 184 opened · 78 closed
@@ -13628,7 +13669,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-12@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260912
 DTEND;VALUE=DATE:20260913
 SUMMARY:Fleet: 65 merged · 290 opened · 185 closed
@@ -13772,7 +13813,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-11@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260911
 DTEND;VALUE=DATE:20260912
 SUMMARY:Fleet: 15 merged · 59 opened · 61 closed
@@ -13900,7 +13941,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-10@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260910
 DTEND;VALUE=DATE:20260911
 SUMMARY:Fleet: 20 merged · 16 opened · 10 closed
@@ -13975,7 +14016,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-09@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260909
 DTEND;VALUE=DATE:20260910
 SUMMARY:Fleet: 34 merged · 152 opened · 16 closed
@@ -14095,7 +14136,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-08@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260908
 DTEND;VALUE=DATE:20260909
 SUMMARY:Fleet: 43 merged · 100 opened · 27 closed
@@ -14270,7 +14311,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-07@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260907
 DTEND;VALUE=DATE:20260908
 SUMMARY:Fleet: 45 merged · 100 opened · 38 closed
@@ -14433,7 +14474,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-06@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260906
 DTEND;VALUE=DATE:20260907
 SUMMARY:Fleet: 18 merged · 32 opened · 5 closed
@@ -14512,7 +14553,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-05@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260905
 DTEND;VALUE=DATE:20260906
 SUMMARY:Fleet: 30 merged · 34 opened · 21 closed
@@ -14644,7 +14685,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-04@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260904
 DTEND;VALUE=DATE:20260905
 SUMMARY:Fleet: 64 merged · 146 opened · 49 closed
@@ -14808,7 +14849,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-03@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260903
 DTEND;VALUE=DATE:20260904
 SUMMARY:Fleet: 44 merged · 127 opened · 47 closed
@@ -14988,7 +15029,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-02@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260902
 DTEND;VALUE=DATE:20260903
 SUMMARY:Fleet: 82 merged · 91 opened · 55 closed
@@ -15155,7 +15196,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-09-01@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260901
 DTEND;VALUE=DATE:20260902
 SUMMARY:Fleet: 175 merged · 309 opened · 148 closed
@@ -15303,7 +15344,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-31@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260831
 DTEND;VALUE=DATE:20260901
 SUMMARY:Fleet: 88 merged · 130 opened · 41 closed
@@ -15468,7 +15509,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-30@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260830
 DTEND;VALUE=DATE:20260831
 SUMMARY:Fleet: 11 merged · 24 opened · 16 closed
@@ -15547,7 +15588,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-29@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260829
 DTEND;VALUE=DATE:20260830
 SUMMARY:Fleet: 19 merged · 4 opened · 3 closed
@@ -15596,7 +15637,7 @@ TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
 UID:fleet-daily-2026-08-28@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
+DTSTAMP:20261226T063402Z
 DTSTART;VALUE=DATE:20260828
 DTEND;VALUE=DATE:20260829
 SUMMARY:Fleet: 16 merged · 21 opened · 13 closed
@@ -15676,127 +15717,6 @@ DESCRIPTION:16 PRs merged · 21 issues opened · 13 issues closed\n\nMerged
  - [ST-2955] 2026-08-28 — Fix iOS auth redirects\, add resilient workspac
  e decoding fallbacks\, and display EarningsCalls.dev + ROIC.ai
 URL:https://simple-with-us.github.io/AI-Fleet-Coordinator/#2026-08-28
-CATEGORIES:fleet-daily,agent-activity
-STATUS:CONFIRMED
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
-UID:fleet-daily-2026-08-27@AI-Fleet-Coordinator
-DTSTAMP:20261225T232917Z
-DTSTART;VALUE=DATE:20260827
-DTEND;VALUE=DATE:20260828
-SUMMARY:Fleet: 28 merged · 69 opened · 46 closed
-DESCRIPTION:28 PRs merged · 69 issues opened · 46 issues closed\n\nMerged
-  PRs:\n- [AI-Fleet-Coordinator#130] docs(reviews): 2026-08-27 fleet ops re
- view\n- [AI-Fleet-Coordinator#131] docs(reviews): correct A1 — early Pin
- econe snap is a deliberate buffer\n- [AI-Fleet-Coordinator#132] docs(revie
- ws): correct A2 — PR B landed Aug 22 as squash #3041\n- [AI-Fleet-Coordi
- nator#133] (grok-bot\, grok) feat(afl): let — drive live — TUI session
- s\n- [AI-Fleet-Coordinator#134] (grok) fix(afl): drive live — TUI via se
- ssion/resume\, not load\n- [AI-Fleet-Coordinator#135] docs(reviews): rotat
- ion resolved\; plain-language RAG key\n- [AI-Fleet-Coordinator#136] fix(af
- l): live TUI prompt returns queued\, does not wait the turn\n- [AI-Fleet-C
- oordinator#137] (grok) feat(afl): generic live — TUI drive for any local
-  agent\n- [AI-Fleet-Coordinator#138] feat(afl): TUI drive follow-ups plus 
- cloud MCP hop\n- [Congress.Trade#2238] docs(asc): verify prices + trial fr
- om the live API\, add read-only ASC checks\n- [Congress.Trade#2239] (claud
- e) feat(cloud): — Cloud setup script\n- [Congress.Trade#2240] fix(backup
- ): litestream B2 multipart part-size 10MB + concurrency 2\n- [Congress.Tra
- de#2241] (ag) iOS UI polish: Trends KPIs\, filter legibility\, drawer titl
- es & error fallback\, avatars & logos\, directory top gap\, delivery clean
- up\n- [Congress.Trade#2242] docs(effort-log): closeout iOS UI polish lane 
- (PR #2241 merged)\n- [Congress.Trade#2243] (ag) fix(ios-ship): restore 1.0
- .# (timestamp) build number format\n- [Congress.Trade#2244] docs(effort-lo
- g): closeout iOS timestamp build number restore (PR #2243 merged)\n- [Cong
- ress.Trade#2246] feat(observability): align Datadog APM tracing with Socra
- tic.Trade standard\n- [Congress.Trade#2247] docs(effort-log): close out #2
- 246 Datadog APM alignment\n- [DealDex#183] Add Datadog logs\, APM\, and br
- owser RUM on the existing US5 account\n- [DealDex#201] fix(ios-ship): rest
- ore UTC CFBundleVersion\n- [DealDex#203] Full-app review remediation: valu
- ation\, native privacy\, sign-in\, a real iOS card scanner\, and the tests
-  that keep them fixed\n- [DealDex#205] docs: record the #203 ship — the 
- Swift compiles\, 1.0.59 is on TestFlight\n- [Socratic-Trade#3116] fix(auth
- \,ios): GET OAuth initiator for native web sign-in + legacy signin transla
- tion\n- [Socratic-Trade#3117] fix(dashboard\,ios): cut snapshot worst-case
-  latency and retry first mobile load\n- [Socratic-Trade#3118] docs: record
-  #3116/#3117 merge + deploy on effort log\n- [Usage-Monitor#1366] fix(ios-
- ship): restore UTC CFBundleVersion\n- [Usage-Monitor#1368] fix(backup): li
- testream B2 multipart part-size 10MB + concurrency 2\n- [Usage-Monitor#136
- 9] docs(backup): record B2 L0 corrupt-object heal + commit the heal script
- \n\nIssues closed:\n- [Autorotate#97] Epic: full-field security & quality 
- audit remediation (AR-01…AR-35)\n- [Autorotate#98] AR-01 (Critical): web
-  control center has no authentication\n- [Autorotate#99] AR-02 (Critical):
-  connector with no config mints a fake secret and writes it to live target
- s\n- [Autorotate#100] AR-03 (Critical): demo mode defaulted ON (fail-open)
- \n- [Autorotate#101] AR-04 (Critical): admin-credential encryption key fal
- ls back to a repo-published passphrase\n- [Autorotate#102] AR-05 (Critical
- ): Android rotation is fabricated\; a 6h worker writes fake audit records\
- n- [Autorotate#103] AR-33 (Critical): debug-signed release APK committed t
- o the public repo\n- [Autorotate#104] AR-06 (High): web engine commits a r
- otation with zero targets\n- [Autorotate#105] AR-07 (High): audit chain ra
- ces itself and cannot be repaired\n- [Autorotate#106] AR-08 (High): Apple 
- audit log is not hash-chained\n- [Autorotate#107] AR-09 (High): unauthenti
- cated SSRF\; stored webhook URLs handed to any caller\n- [Autorotate#108] 
- AR-10 (High): AWS IAM connector discards the API response and returns an i
- nvented key\n- [Autorotate#109] AR-11 (High): VERIFY proves delivery\, nev
- er that the new credential works\n- [Autorotate#110] AR-12 (High): macOS K
- eychain writes land in the legacy keychain\n- [Autorotate#111] AR-13 (High
- ): Android release builds were debug-signed and unminified\n- [Autorotate#
- 112] AR-14 (High): Android biometrics was a screen\, not a lock\n- [Autoro
- tate#113] AR-15 (High): tests never ran in CI\; the rotation pipeline had 
- no test\n- [AR-84] (claude) 2026-08-27 — remediated the full-field audit
-  (AR-01..AR-35) across 8 merged PRs\n- [AR-85] Epic: full-field security &
-  quality audit remediation (AR-01…AR-35)\n- [AR-86] AR-01 (Critical): we
- b control center has no authentication\n- [AR-87] AR-02 (Critical): connec
- tor with no config mints a fake secret and writes it to live targets\n- [A
- R-88] AR-03 (Critical): demo mode defaulted ON (fail-open)\n- [AR-89] AR-0
- 4 (Critical): admin-credential encryption key falls back to a repo-publish
- ed passphrase\n- [AR-90] AR-05 (Critical): Android rotation is fabricated\
- ; a 6h worker writes fake audit records\n- [AR-91] AR-33 (Critical): debug
- -signed release APK committed to the public repo\n- [AR-92] AR-06 (High): 
- web engine commits a rotation with zero targets\n- [AR-93] AR-07 (High): a
- udit chain races itself and cannot be repaired\n- [AR-94] AR-08 (High): Ap
- ple audit log is not hash-chained\n- [AR-95] AR-09 (High): unauthenticated
-  SSRF\; stored webhook URLs handed to any caller\n- [AR-96] AR-10 (High): 
- AWS IAM connector discards the API response and returns an invented key\n 
-  … +16 more\n\nIssues opened:\n- [Autorotate#97] Epic: full-field securi
- ty & quality audit remediation (AR-01…AR-35)\n- [Autorotate#98] AR-01 (C
- ritical): web control center has no authentication\n- [Autorotate#99] AR-0
- 2 (Critical): connector with no config mints a fake secret and writes it t
- o live targets\n- [Autorotate#100] AR-03 (Critical): demo mode defaulted O
- N (fail-open)\n- [Autorotate#101] AR-04 (Critical): admin-credential encry
- ption key falls back to a repo-published passphrase\n- [Autorotate#102] AR
- -05 (Critical): Android rotation is fabricated\; a 6h worker writes fake a
- udit records\n- [Autorotate#103] AR-33 (Critical): debug-signed release AP
- K committed to the public repo\n- [Autorotate#104] AR-06 (High): web engin
- e commits a rotation with zero targets\n- [Autorotate#105] AR-07 (High): a
- udit chain races itself and cannot be repaired\n- [Autorotate#106] AR-08 (
- High): Apple audit log is not hash-chained\n- [Autorotate#107] AR-09 (High
- ): unauthenticated SSRF\; stored webhook URLs handed to any caller\n- [Aut
- orotate#108] AR-10 (High): AWS IAM connector discards the API response and
-  returns an invented key\n- [Autorotate#109] AR-11 (High): VERIFY proves d
- elivery\, never that the new credential works\n- [Autorotate#110] AR-12 (H
- igh): macOS Keychain writes land in the legacy keychain\n- [Autorotate#111
- ] AR-13 (High): Android release builds were debug-signed and unminified\n-
-  [Autorotate#112] AR-14 (High): Android biometrics was a screen\, not a lo
- ck\n- [Autorotate#113] AR-15 (High): tests never ran in CI\; the rotation 
- pipeline had no test\n- [AR-84] (claude) 2026-08-27 — remediated the ful
- l-field audit (AR-01..AR-35) across 8 merged PRs\n- [AR-85] Epic: full-fie
- ld security & quality audit remediation (AR-01…AR-35)\n- [AR-86] AR-01 (
- Critical): web control center has no authentication\n- [AR-87] AR-02 (Crit
- ical): connector with no config mints a fake secret and writes it to live 
- targets\n- [AR-88] AR-03 (Critical): demo mode defaulted ON (fail-open)\n-
-  [AR-89] AR-04 (Critical): admin-credential encryption key falls back to a
-  repo-published passphrase\n- [AR-90] AR-05 (Critical): Android rotation i
- s fabricated\; a 6h worker writes fake audit records\n- [AR-91] AR-33 (Cri
- tical): debug-signed release APK committed to the public repo\n- [AR-92] A
- R-06 (High): web engine commits a rotation with zero targets\n- [AR-93] AR
- -07 (High): audit chain races itself and cannot be repaired\n- [AR-94] AR-
- 08 (High): Apple audit log is not hash-chained\n- [AR-95] AR-09 (High): un
- authenticated SSRF\; stored webhook URLs handed to any caller\n- [AR-96] A
- R-10 (High): AWS IAM connector discards the API response and returns an in
- vented key\n  … +39 more
-URL:https://simple-with-us.github.io/AI-Fleet-Coordinator/#2026-08-27
 CATEGORIES:fleet-daily,agent-activity
 STATUS:CONFIRMED
 TRANSP:TRANSPARENT
