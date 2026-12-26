@@ -473,11 +473,14 @@ message.
 - Longest life:  an addressed wake lives at most the ceiling plus the age limit, and an unaddressed
   one at most the ceiling once for each chat it is picked for plus the age limit, apart from time
   spent in an outage.
-- Followers:  the waiting wakes queued behind a head for the same chat go with it when it reaches
-  the ceiling, each by its own addressing, and their receipts say `busy-ceiling-head`, since they
-  did not wait the ceiling themselves.  When the chat's answer was not an occupied one, an
-  addressed follower stays and ages out on its own.  A wake queued behind another is also ended when its own
-  age passes the limit, whatever the head is waiting on.
+- Followers:  no wake ends because the one ahead of it reached the ceiling (AFC-1121).  A
+  waiting wake queued behind that head never waited the ceiling itself.  An unaddressed one that
+  another chat can take moves there at once, and its `rejected_targets` binding says
+  `busy-ceiling-head`.  Every other one (addressed, or with no other chat to go to) stays queued
+  in order:  it gets its own try when the head is gone, and if the chat is still occupied it
+  waits under its own ceiling.  A wake queued behind another is also ended, as `wake-expired`,
+  when its own age passes the limit, whatever the head is waiting on.  So a chat that never frees
+  drains:  one head at a time, and every wake within the longest life above, an outage aside.
 - The busy wait grows:  `WAKE_ROUTER_BUSY_RETRY_SECONDS` after the first busy answer, doubling
   with each answer of the same code in a row, up to three minutes, so a chat that lets go gets
   its wake within three minutes;  a different answer starts the wait over.  An outage keeps its
