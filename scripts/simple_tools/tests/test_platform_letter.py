@@ -514,6 +514,25 @@ class RowContractTests(unittest.TestCase):
 
 
 class RegistrySideTests(Base):
+    def test_aws_end_policy_is_identical_on_the_client_and_server(self) -> None:
+        for reasons, expected in ((None, True), ((), False), (("logout",), False), (("clear",), True)):
+            with self.subTest(reasons=reasons):
+                spec = make_spec(locations=PL.LOCATIONS, events={"SessionEnd": "end"}, close_reasons=reasons)
+                env = self.env(SESSION_LETTER_CLOSE_ON="clear")
+                chat = PL.Chat(spec, env, "aws", "session-a", now=time.time(), seat="CODEX",
+                               transport=PL.registry_ssh("user@operator.test", env))
+                argv = chat.argv("close") + ["--end-reason=clear"]
+                with mock.patch.dict(PL.SPECS, {"codex": spec}):
+                    self.assertEqual(PL._forwardable(argv), expected)
+                with mock.patch.object(chat, "read", return_value={"state": "open"}), \
+                        mock.patch.object(chat, "write"), \
+                        mock.patch.object(chat, "registry", return_value={"closed": True}) as registry:
+                    self.assertEqual(PL.on_end(chat, {"reason": "clear"}), 0)
+                    if expected:
+                        registry.assert_called_once_with("close", end_reason="clear")
+                    else:
+                        registry.assert_not_called()
+
     def test_aws_locator_comes_only_from_the_adapter_and_native_id(self) -> None:
         sid = "sess_0000000001-0000-0000-0000-000000000000"
         spec = make_spec(platform="zcode", seat="ZC", source="zcode-letter-hook", locations=PL.LOCATIONS)
@@ -5491,6 +5510,22 @@ class InstallTests(Base):
                 self.assertEqual(PL._flag(command, "--mac-ssh"), "")
 
 
+    def test_windows_aws_reserve_respects_the_cap_and_the_inherited_location(self) -> None:
+        installer = self.installer(timeout_cap=22)
+        with mock.patch.object(PL.sys, "platform", "win32"), mock.patch.object(
+            PL.sys, "executable", "C:/Python/python.exe"
+        ), mock.patch.object(
+            PL, "checkout_script", return_value="C:/Fleet Tools/scripts/platform-letter"
+        ):
+            for where in ("", "mac", "server"):
+                self.assertIs(installer.for_host("codex", where), installer)
+            self.assertEqual(self.installer().for_host("codex", "aws").events["SessionStart"], 25)
+            self.assertEqual(self.run_install(installer, location="aws", registry_ssh="user@operator.test")[0], 0)
+            entry = self.load()["hooks"]["SessionStart"][0]["hooks"][0]
+            self.assertEqual(entry["timeout"], 22)
+            self.assertEqual(self.run_install(installer)[1]["changed"], [])
+            self.assertEqual(self.run_install(installer, check=True)[0], 0)
+
     def test_the_installer_refuses_a_timeout_the_runtime_would_reject(self) -> None:
         # A runtime that refuses the timeout never runs the hook, so the installer writes nothing at all.
         code, out = self.run_install(self.installer(events={"SessionStart": 20}, timeout_cap=10), platform="faux")
@@ -5546,7 +5581,7 @@ class InstallTests(Base):
             entry["command"],
             self.launcher() + " hook --platform codex --location server",
         )
-        self.assertEqual(entry["timeout"], 25 if sys.platform == "win32" else 15)
+        self.assertEqual(entry["timeout"], 15)
         again = self.run_install(location="server")[1]
         self.assertEqual((again["changed"], "trust" in again), ([], False))
         bare_again = self.run_install()[1]  # no flags: the installed ones are kept
@@ -5579,7 +5614,7 @@ class InstallTests(Base):
         self.assertEqual(self.run_install()[1]["changed"], ["SessionStart"])
         entries = self.load()["hooks"]["SessionStart"]
         self.assertEqual(entries[0], first)
-        self.assertEqual(entries[1]["hooks"][0]["timeout"], 25 if sys.platform == "win32" else 20)
+        self.assertEqual(entries[1]["hooks"][0]["timeout"], 20)
         self.assertEqual(len(entries), 2)
 
     def test_only_this_platforms_entries_are_ours(self) -> None:
@@ -5725,7 +5760,7 @@ class InstallTests(Base):
             doc = json.load(fh)
         self.assertEqual(doc["lane-guard"], {"enabled": True, "PreToolUse": [{"command": "/x"}]})
         self.assertTrue(doc["session-letter"]["enabled"])
-        self.assertEqual(doc["session-letter"]["SessionEnd"][0]["timeout_ms"], 25000 if sys.platform == "win32" else 15000)
+        self.assertEqual(doc["session-letter"]["SessionEnd"][0]["timeout_ms"], 15000)
         self.assertEqual(self.run_install(installer, platform="antigravity")[1]["changed"], [])
         self.run_install(installer, platform="antigravity", remove=True)
         with open(path) as fh:
@@ -5756,7 +5791,7 @@ class InstallTests(Base):
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["matcher"], "startup|resume")  # the owner's matcher stays
         self.assertEqual(entries[0]["hooks"][0], foreign)  # and so does the other tool's hook, first
-        self.assertEqual(entries[0]["hooks"][1]["timeout"], 25 if sys.platform == "win32" else 20)  # ours is replaced where it stood
+        self.assertEqual(entries[0]["hooks"][1]["timeout"], 20)  # ours is replaced where it stood
         self.assertTrue(entries[0]["hooks"][1]["command"].endswith("--location server"))
         self.assertEqual(self.run_install()[1]["changed"], [])
         code, check = self.run_install(check=True)

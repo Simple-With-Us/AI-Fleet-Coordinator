@@ -1904,7 +1904,7 @@ def _forwardable(argv: object) -> bool:
             or (
                 args.op == "close"
                 and "end" in spec.events.values()
-                and args.end_reason in (spec.close_reasons or ())
+                and (spec.close_reasons is None or args.end_reason in spec.close_reasons)
             )
         )
         and args.session_id
@@ -4141,7 +4141,7 @@ def on_end(chat: Chat, data: Mapping[str, Any]) -> int:
     )
     if isinstance(chat.transport, _RegistrySSH):
         # A local override cannot turn disconnection or shutdown into a close.
-        closing = chat.spec.close_reasons or ()
+        closing = chat.spec.close_reasons
     if (closing is None or reason in closing) and note.get("state") == "open":
         answer = chat.registry("close", end_reason=reason)
         if answer.get("closed") or _gone(answer):
@@ -6974,14 +6974,16 @@ class JsonHookInstaller:
     trust: str = ""
     timeout_cap: int = 0
 
-    def for_host(self, platform: str) -> JsonHookInstaller:
+    def for_host(self, platform: str, location: str) -> JsonHookInstaller:
         """Reserve time for local title writes after a slow registry hop."""
-        if sys.platform != "win32":
+        if sys.platform != "win32" or location != "aws":
             return self
         spec = load_spec(platform)
         if not spec or "aws" not in spec.locations:
             return self
         minimum = REGISTRY_SSH_SECONDS + 10
+        if self.timeout_cap:
+            minimum = min(minimum, self.timeout_cap)
         return replace(self, events={k: max(t, minimum) for k, t in self.events.items()})
 
 
@@ -7085,7 +7087,6 @@ def install_json_hooks(
     are named in the answer and never deleted here, and `--check` answers exit 1 while either is still there.  With
     the Mac's ssh destination on the command, the answer carries the authorized_keys line for the Mac's owner to
     add (`parent_key_line`)."""
-    installer = installer.for_host(opts.platform)
     home = profile_home(env)
     path = installer.path if os.path.isabs(installer.path) else os.path.join(home, installer.path)
     if opts.location and opts.location not in LOCATIONS:
@@ -7145,6 +7146,9 @@ def install_json_hooks(
             where = old_where.strip()
         if not mac and isinstance(old_mac, str) and MAC_SSH_RE.fullmatch(old_mac.strip()):
             mac = old_mac.strip()
+    # Apply the reserve only after resolving explicit, inherited and retired locations.
+    # The cap check above still rejects adapters whose own declared timeout is invalid.
+    installer = installer.for_host(platform, where)
     registry = opts.registry_ssh or _flag(inherited, "--registry-ssh")
     if where == "aws" and not opts.remove and not registry:
         return _emit(stdout, {"error": "--location aws needs --registry-ssh"}, 2)
@@ -7314,7 +7318,6 @@ def reconcile_hooks(platform: str, env: Mapping[str, str]) -> dict[str, Any]:
     installer = getattr(adapter, "INSTALL", None)
     if not isinstance(installer, JsonHookInstaller):
         return {}
-    installer = installer.for_host(platform)
     home = profile_home(env)
     path = installer.path if os.path.isabs(installer.path) else os.path.join(home, installer.path)
     if os.path.islink(os.path.dirname(path)):
@@ -7339,6 +7342,7 @@ def reconcile_hooks(platform: str, env: Mapping[str, str]) -> dict[str, Any]:
         installed_command(e, platform) for ev in installer.events for e in events.get(ev) or []
     ]
     inherited = next((w for w in already if w), [])
+    installer = installer.for_host(platform, _flag(inherited, "--location"))
     try:
         command = command_for(
             home,
