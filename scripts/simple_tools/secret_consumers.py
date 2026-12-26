@@ -182,6 +182,10 @@ def checked_args(args: Any) -> dict[str, Any]:
             raise SecretConsumersError(
                 "invalid_argument", "argument 'fields' must be of type object"
             )
+        if len(args["fields"]) > FIELDS_MAX:
+            raise SecretConsumersError(
+                "invalid_argument", "argument 'fields' must have at most %d properties" % FIELDS_MAX
+            )
         _field_types(args["fields"])
     # Exact:  1 and "true" are not a flag, and bool is an int in Python.
     if "dry_run" in args and type(args["dry_run"]) is not bool:
