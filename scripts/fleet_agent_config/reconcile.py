@@ -16,6 +16,16 @@ change them: an MCP registration the installer deliberately skips, and the local
 fleet-recall server on a host whose ``recall`` command is the fleet-cli managed
 wrapper (recall is served there by the hosted route).
 
+Where a seat's assigned connection is installed (``<seat>-simple-tools`` under
+``~/.local/libexec``), ``fleet-recall`` is served by that connection with the seat's
+own bearer, and the local corpus server has no route to the corpus:  it finds the
+seat and its bearer file and then fails on every call (AFC-1126).  Both installers
+apply that one rule, through ``fleet_lanes.install_mcp.assigned_launcher``:  neither
+registers the server for such a seat, each removes the entry it wrote itself, and an
+entry it did not write exactly is left alone.  So the ``mcp`` and ``recall-mcp`` rows
+of such a config are drift while the installer's own entry is still registered, and
+with none registered they are current, or skip where the row reports a missing entry.
+
 Check is the default.  A managed drift, a refusal or an error exits 1.
 ``--apply`` runs only after that check, and only for managed drift.
 """
@@ -438,9 +448,12 @@ def _json_recall(
     home: str,
     missing_status: str = "drift",
     missing_detail: str = "",
+    launcher: str = "",
 ) -> Finding:
     """One JSON config's fleet-recall entry.  ``missing_status`` is the status of a registration that
-    is missing where the installer would add one; ``missing_detail`` replaces its text."""
+    is missing where the installer would add one; ``missing_detail`` replaces its text.  ``launcher``
+    is the seat's assigned connection that serves recall on this host:  the entry the installer wrote
+    is then drift that apply removes, because the local server has no route to the corpus here."""
     name = os.path.relpath(path, home)
     entry = {"command": "python3", "args": [server]}
     if not os.path.isfile(path):
@@ -467,6 +480,8 @@ def _json_recall(
         return Finding("recall-mcp", name, "refused", "mcpServers is not an object")
     current = servers.get(_RECALL_NAME)
     if current == entry:
+        if launcher:
+            return Finding("recall-mcp", name, "drift", _ASSIGNED_RECALL_STALE % launcher)
         return Finding("recall-mcp", name, "current", "fleet-recall matches")
     if current is not None:
         return Finding("recall-mcp", name, "report-only", "foreign fleet-recall entry left alone")
@@ -488,7 +503,11 @@ def _toml_parses(text: str) -> bool:
 
 
 def _toml_recall(
-    path: str, home: str, missing_status: str = "drift", missing_detail: str = ""
+    path: str,
+    home: str,
+    missing_status: str = "drift",
+    missing_detail: str = "",
+    launcher: str = "",
 ) -> Finding:
     name = os.path.relpath(path, home)
     header = f"[mcp_servers.{_RECALL_NAME}]"
@@ -501,10 +520,24 @@ def _toml_recall(
         return Finding("recall-mcp", name, "refused", "cannot read the file")
     if not _toml_parses(text):
         return Finding("recall-mcp", name, "refused", "not valid TOML; left alone")
-    if any(line.strip() == header for line in text.splitlines()):
+    lines = text.splitlines()
+    if any(line.strip() == header for line in lines):
+        if launcher and _toml_block_is_ours(lines, header):
+            return Finding("recall-mcp", name, "drift", _ASSIGNED_RECALL_STALE % launcher)
         return Finding("recall-mcp", name, "current", "fleet-recall table is present")
     return Finding(
         "recall-mcp", name, missing_status, missing_detail or "fleet-recall table is absent"
+    )
+
+
+def _toml_block_is_ours(lines: Sequence[str], header: str) -> bool:
+    """True when the fleet-recall table is the one install-fleet-rag.sh wrote:  its marker line sits
+    directly above the header.  That is the ownership the installer's own remove applies."""
+    return any(
+        line.strip() == _RAG_BLOCK_MARKER
+        and index + 1 < len(lines)
+        and lines[index + 1].strip() == header
+        for index, line in enumerate(lines)
     )
 
 
@@ -533,53 +566,79 @@ def _managed_recall(home: str) -> bool:
     return any(_MANAGED_RECALL_MARKER in line for line in text.splitlines()[:8])
 
 
+# The fleet-recall entries scripts/install-fleet-rag.sh writes:  its file under the home, the registry
+# namespace of the harness whose config it is, its shape, whether the installer creates the file, and
+# the tool home that must exist for that.  The seat of each is the registry's (``platform_seats``).
+_RAG_CONFIGS = (
+    (".claude.json", "claude", "json", False, ""),
+    (".cursor/mcp.json", "cursor", "json", False, ".cursor"),
+    (".gemini/config/mcp_config.json", "antigravity", "json", True, ".gemini"),
+    (".codex/config.toml", "codex", "toml", None, None),
+    (".grok/config.toml", "grok-terminal", "toml", None, None),
+    ("apps/grok-acp-runtime/acp-home-config.toml", "grok-terminal", "toml", None, None),
+)
+
+# The line install-fleet-rag.sh writes above its own [mcp_servers.fleet-recall] table.  Mirrored from
+# the script;  test_reconcile.RagMarkerTests fails when the two differ.
+_RAG_BLOCK_MARKER = "# managed by scripts/install-fleet-rag.sh (fleet-recall)"
+
+_ASSIGNED_RECALL_DETAIL = (
+    "recall is served by the seat's assigned connection on this host (%s): the local fleet-recall "
+    "server is not registered in this config"
+)
+_ASSIGNED_RECALL_STALE = (
+    "fleet-recall is served by the seat's assigned connection (%s): the local corpus server has no "
+    "route to the corpus here, and apply removes the entry the installer wrote"
+)
+
+
+def _assigned_recall(home: str, harness: str) -> str:
+    """The assigned launcher that serves fleet-recall in one harness config on this host, or "".
+
+    The seat is the registry's for that harness and ``fleet_lanes.install_mcp.assigned_launcher``
+    decides whether its connection is installed.  A harness the registry does not name, or cannot
+    be read for, has no assigned connection here, so its row keeps the plain rule."""
+    if not harness:
+        return ""
+    from simple_tools.identity import (
+        SeatRegistryError,
+        platform_seats,
+    )  # the doctor loads this lazily too
+
+    try:
+        seats = platform_seats(harness)
+    except SeatRegistryError:
+        return ""
+    return mcp.assigned_launcher(home, seats.sole_seat if seats else None) or ""
+
+
+def _recall_expectation(home: str, harness: str, managed: bool) -> tuple[str, str, str]:
+    """(status of a missing fleet-recall entry, its detail, the assigned launcher that serves it here)."""
+    launcher = _assigned_recall(home, harness)
+    if launcher:
+        return "skip", _ASSIGNED_RECALL_DETAIL % launcher, launcher
+    if managed:
+        return "skip", _MANAGED_RECALL_DETAIL, ""
+    return "drift", "", ""
+
+
 def check_recall(home: str, env: Mapping[str, str]) -> list[Finding]:
     server = _rag_server(home, env)
-    # Where recall is the fleet-cli managed wrapper, a missing registration is not drift.
+    # Where recall is the fleet-cli managed wrapper, or the seat's assigned connection serves it, a
+    # missing registration is not drift.
     managed = _managed_recall(home)
-    missing_status = "skip" if managed else "drift"
-    missing_detail = _MANAGED_RECALL_DETAIL if managed else ""
-    findings = [
-        _json_recall(
-            os.path.join(home, ".claude.json"),
-            server,
-            False,
-            "",
-            home,
-            missing_status,
-            missing_detail,
-        ),
-        _json_recall(
-            os.path.join(home, ".cursor", "mcp.json"),
-            server,
-            False,
-            ".cursor",
-            home,
-            missing_status,
-            missing_detail,
-        ),
-        _json_recall(
-            os.path.join(home, ".gemini", "config", "mcp_config.json"),
-            server,
-            True,
-            ".gemini",
-            home,
-            missing_status,
-            missing_detail,
-        ),
-        _toml_recall(
-            os.path.join(home, ".codex", "config.toml"), home, missing_status, missing_detail
-        ),
-        _toml_recall(
-            os.path.join(home, ".grok", "config.toml"), home, missing_status, missing_detail
-        ),
-        _toml_recall(
-            os.path.join(home, "apps", "grok-acp-runtime", "acp-home-config.toml"),
-            home,
-            missing_status,
-            missing_detail,
-        ),
-    ]
+    findings = []
+    for rel, harness, shape, create, tool_dir in _RAG_CONFIGS:
+        missing_status, missing_detail, launcher = _recall_expectation(home, harness, managed)
+        path = os.path.join(home, *rel.split("/"))
+        if shape == "json":
+            findings.append(
+                _json_recall(
+                    path, server, create, tool_dir, home, missing_status, missing_detail, launcher
+                )
+            )
+        else:
+            findings.append(_toml_recall(path, home, missing_status, missing_detail, launcher))
     claude = os.path.join(home, ".claude")
     if not os.path.isdir(claude):
         findings.append(Finding("recall-hooks", "claude", "skip", "platform not installed"))

@@ -238,6 +238,8 @@ hand-registered entry is left alone).  Clutch is not in the list: it carries `f
 - `recall_retract(doc_id, reason, seat, expected_revision?)`
 - `recall_stats()`
 
+Where a seat's assigned connection is installed (`<home>/.local/libexec/<seat>-simple-tools`, the launcher that serves the five recall tools on the hosted Fleet Tools connection with the seat's own bearer), neither installer registers the local `fleet-recall` server for that seat's client (AFC-1126).  The server finds the seat and its bearer file there and still has no route to the corpus, because its credentials come only from an explicit binding in its own process environment (`FLEET_RECALL_INFISICAL_TOKEN`, its `_FILE` selector, or the `QDRANT_URL` and `TEI_URL` pair) and never from a client registration, so every call answered `a seat bearer is needed`.  Each installer removes the entry it wrote itself and leaves an entry it did not write exactly (another command, or the same command with other keys, such as an operator's local binding).  `fleet-agent-config reconcile` reports the row as drift until the installer's own entry is gone.  The compliance rule `<seat>-mcp-fleet-servers` still names `fleet-recall`, and passes without it on such a host.
+
 The CLI is `recall`, on PATH through `~/.local/bin/recall` like `simple-board` (the old `~/apps/mac-collab/recall` symlink was retired on 2026-10-19):
 
 ```bash

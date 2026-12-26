@@ -395,7 +395,7 @@
             "type": "mcp_servers_registered"
           },
           "collector": "mac",
-          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.",
+          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.  fleet-recall is the one a seat's assigned connection serves:  where that connection is installed on the host (~/.local/libexec/<seat>-simple-tools), the installer registers no local corpus server there and a missing fleet-recall passes, because the server finds the seat and its bearer and then has no route to the corpus (AFC-1126).",
           "expected": {
             "description": "The fleet MCP servers are registered in ~/.gemini/config/mcp_config.json",
             "names": [
@@ -618,7 +618,7 @@
             "type": "mcp_servers_registered"
           },
           "collector": "mac",
-          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.",
+          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.  fleet-recall is the one a seat's assigned connection serves:  where that connection is installed on the host (~/.local/libexec/<seat>-simple-tools), the installer registers no local corpus server there and a missing fleet-recall passes, because the server finds the seat and its bearer and then has no route to the corpus (AFC-1126).",
           "expected": {
             "description": "The fleet MCP servers are registered in ~/.claude.json",
             "names": [
@@ -1075,7 +1075,7 @@
             "type": "mcp_servers_registered"
           },
           "collector": "mac",
-          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.",
+          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.  fleet-recall is the one a seat's assigned connection serves:  where that connection is installed on the host (~/.local/libexec/<seat>-simple-tools), the installer registers no local corpus server there and a missing fleet-recall passes, because the server finds the seat and its bearer and then has no route to the corpus (AFC-1126).",
           "expected": {
             "description": "The fleet MCP servers are registered in ~/.codex/config.toml",
             "names": [
@@ -1333,7 +1333,7 @@
             "type": "mcp_servers_registered"
           },
           "collector": "mac",
-          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.",
+          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.  fleet-recall is the one a seat's assigned connection serves:  where that connection is installed on the host (~/.local/libexec/<seat>-simple-tools), the installer registers no local corpus server there and a missing fleet-recall passes, because the server finds the seat and its bearer and then has no route to the corpus (AFC-1126).",
           "expected": {
             "description": "The fleet MCP servers are registered in ~/.cursor/mcp.json",
             "names": [
@@ -1565,7 +1565,7 @@
             "type": "mcp_servers_registered"
           },
           "collector": "mac",
-          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.",
+          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.  fleet-recall is the one a seat's assigned connection serves:  where that connection is installed on the host (~/.local/libexec/<seat>-simple-tools), the installer registers no local corpus server there and a missing fleet-recall passes, because the server finds the seat and its bearer and then has no route to the corpus (AFC-1126).",
           "expected": {
             "description": "The fleet MCP servers are registered in ~/.fx/mcp.json",
             "names": [
@@ -1816,7 +1816,7 @@
             "type": "mcp_servers_registered"
           },
           "collector": "mac",
-          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.",
+          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.  fleet-recall is the one a seat's assigned connection serves:  where that connection is installed on the host (~/.local/libexec/<seat>-simple-tools), the installer registers no local corpus server there and a missing fleet-recall passes, because the server finds the seat and its bearer and then has no route to the corpus (AFC-1126).",
           "expected": {
             "description": "The fleet MCP servers are registered in ~/.grok/config.toml",
             "names": [
@@ -2117,7 +2117,7 @@
             "type": "mcp_servers_registered"
           },
           "collector": "mac",
-          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.",
+          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.  fleet-recall is the one a seat's assigned connection serves:  where that connection is installed on the host (~/.local/libexec/<seat>-simple-tools), the installer registers no local corpus server there and a missing fleet-recall passes, because the server finds the seat and its bearer and then has no route to the corpus (AFC-1126).",
           "expected": {
             "description": "The fleet MCP servers are registered in ~/.kimi-code/mcp.json",
             "names": [
@@ -2302,7 +2302,7 @@
             "type": "mcp_servers_registered"
           },
           "collector": "mac",
-          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.",
+          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.  fleet-recall is the one a seat's assigned connection serves:  where that connection is installed on the host (~/.local/libexec/<seat>-simple-tools), the installer registers no local corpus server there and a missing fleet-recall passes, because the server finds the seat and its bearer and then has no route to the corpus (AFC-1126).",
           "expected": {
             "description": "The fleet MCP servers are registered in ~/.config/muse/settings.json",
             "names": [
@@ -2433,7 +2433,7 @@
             "type": "mcp_servers_registered"
           },
           "collector": "mac",
-          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.",
+          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.  fleet-recall is the one a seat's assigned connection serves:  where that connection is installed on the host (~/.local/libexec/<seat>-simple-tools), the installer registers no local corpus server there and a missing fleet-recall passes, because the server finds the seat and its bearer and then has no route to the corpus (AFC-1126).",
           "expected": {
             "description": "The fleet MCP servers are registered in ~/.config/muse/settings.json",
             "names": [
@@ -2652,7 +2652,7 @@
             "type": "mcp_servers_registered"
           },
           "collector": "mac",
-          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.",
+          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.  fleet-recall is the one a seat's assigned connection serves:  where that connection is installed on the host (~/.local/libexec/<seat>-simple-tools), the installer registers no local corpus server there and a missing fleet-recall passes, because the server finds the seat and its bearer and then has no route to the corpus (AFC-1126).",
           "expected": {
             "description": "The fleet MCP servers are registered in ~/.minimax/mcp.json",
             "names": [
@@ -2883,7 +2883,7 @@
             "type": "mcp_servers_registered"
           },
           "collector": "mac",
-          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.",
+          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.  fleet-recall is the one a seat's assigned connection serves:  where that connection is installed on the host (~/.local/libexec/<seat>-simple-tools), the installer registers no local corpus server there and a missing fleet-recall passes, because the server finds the seat and its bearer and then has no route to the corpus (AFC-1126).",
           "expected": {
             "description": "The fleet MCP servers are registered in ~/.config/opencode/opencode.json",
             "names": [
@@ -3149,7 +3149,7 @@
             "type": "mcp_servers_registered"
           },
           "collector": "mac",
-          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.",
+          "description": "The comparison is a subset:  the harness may hold servers of its own, and only a missing fleet server is drift.  fleet-recall is the one a seat's assigned connection serves:  where that connection is installed on the host (~/.local/libexec/<seat>-simple-tools), the installer registers no local corpus server there and a missing fleet-recall passes, because the server finds the seat and its bearer and then has no route to the corpus (AFC-1126).",
           "expected": {
             "description": "The fleet MCP servers are registered in ~/.zcode/cli/config.json",
             "names": [
