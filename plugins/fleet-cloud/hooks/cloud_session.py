@@ -84,8 +84,8 @@ CLOSEOUT = {
 # The Fleet Tools calls `permit` approves, by family.  A tool that is not here still asks.
 _ROUTINE = {
     "": (
-        "catalog guide identities letter_request operator_inbox_pending peer_actions_log whoami "
-        "worker_diagnostics"
+        "catalog guide identities letter_request operator_inbox_pending peer_actions_log "
+        "secret_consumers_log whoami worker_diagnostics"
     ),
     "zulip_": (
         "channel_info channel_members channels custom_emoji dm_list dm_read dm_send drafts_list "

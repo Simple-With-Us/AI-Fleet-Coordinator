@@ -11,6 +11,7 @@
 export const ADDITIVE_WRITE_TOOLS = Object.freeze(new Set([
   "letter_request",
   "peer_actions_log",
+  "secret_consumers_log",
   "gr_open_pr",
   "gr_comment_pr",
   "gr_reply_thread",

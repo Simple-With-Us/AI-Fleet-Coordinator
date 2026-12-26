@@ -3242,6 +3242,11 @@ _REMOTE_CODES = frozenset(
         "invalid_secret",
         "sheets_auth_failed",
         "sheets_write_failed",
+        # secret_consumers_log (AFC-1119):  a field that matches no header, a header that matches twice, and a
+        # read of the tab that failed.
+        "unknown_field",
+        "ambiguous_field",
+        "sheets_read_failed",
         # letter_request (AFC-1084):  a seat whose cloud sessions cannot ask is refused with this code.
         "unsupported_seat",
         # The registry codes a letter_request refusal can carry (listener_registry request op).

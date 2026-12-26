@@ -426,3 +426,17 @@ retries a failed or ambiguous append.  Check the registry before repeating an
 uncertain write.  The existing direct mode remains unchanged when hosted mode
 is not selected.  This source change does not provision a bearer, install a
 launcher, change the hosted logger's credential scope, or deploy a runtime.
+
+### Secret Consumers logging (`secret_consumers_log`)
+
+`secret_consumers_log` (AFC-1119) appends one row to the Secret Consumers tab of
+the fleet references workbook, on this server and on the hosted Worker, and never
+updates a cell.  It uses the Peer-Actions Registry's own service-account route and
+retry budget (`peer_actions.py`), reads the tab's headers at call time, and refuses
+a credential-shaped field.  It has no command of its own (`MCP_ONLY` in `mcp/tools.py`):
+a seat reaches it through its connection.  The rules, the errors and the idempotency
+are in `docs/peer-actions-registry.md`.
+
+```bash
+cd scripts && python3 -m unittest simple_tools.tests.test_secret_consumers
+```

@@ -40,7 +40,7 @@ EVENTS = {
 MATCHERS = {
     "PreToolUse": (
         "mcp__.*__(catalog|guide|identities|letter_request|operator_inbox_pending|"
-        "peer_actions_log|whoami|worker_diagnostics|"
+        "peer_actions_log|secret_consumers_log|whoami|worker_diagnostics|"
         "(eavesdropper|fleetlink|gr|linear|notes|recall|zulip)_.*)"
     )
 }

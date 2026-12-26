@@ -119,6 +119,7 @@ WRITE_TOOLS = {
     "recall_correct",
     "recall_retract",
     "peer_actions_log",
+    "secret_consumers_log",
     "fleetlink_create_share",
     "fleetlink_create_link",
     "fleetlink_share_to_team",
@@ -814,6 +815,7 @@ class ProtocolTests(McpHarness):
                         "linear_",
                         "fleetlink_",
                         "peer_actions_",
+                        "secret_consumers_",
                     )
                 ),
                 name,
@@ -834,9 +836,17 @@ class ProtocolTests(McpHarness):
         served = [
             t["name"]
             for t in T.load_served_tools()["tools"]
-            if not t["name"].startswith(("linear_", *external))
-        ]  # linear_* run through board
+            if not t["name"].startswith(("linear_", *external)) and t["name"] not in T.MCP_ONLY
+        ]  # linear_* run through board;  MCP_ONLY tools have no command (AFC-1119)
         self.assertEqual(set(served), set(T.CLI_VERBS), "tools and CLI_VERBS differ")
+        # The carve-out is exactly what it says:  each MCP_ONLY tool is served, and nothing maps it to a command.
+        self.assertEqual(
+            set(T.MCP_ONLY),
+            {"secret_consumers_log"},
+            "a tool with no command is a decision this literal records",
+        )
+        self.assertTrue(set(T.MCP_ONLY) <= {t["name"] for t in T.load_served_tools()["tools"]})
+        self.assertFalse(set(T.MCP_ONLY) & (set(T.CLI_VERBS) | set(T.EXTERNAL_CLI)))
         self.assertEqual(
             {t["name"] for t in T.load_served_tools()["tools"] if t["name"].startswith(external)},
             set(T.EXTERNAL_CLI),

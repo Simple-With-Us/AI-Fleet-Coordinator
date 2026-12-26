@@ -67,6 +67,7 @@ Name = `<family>_<verb>`.  R = read, W = write (writes need `identity`).  Wher
 | `recall_*` | 3 | both | The fleet's shared knowledge corpus |
 | `linear_*` | 196 | both | The Linear board as the identity's own app |
 | `fleetlink_*` | 15 | both | FleetLink shares and links |
+| `secret_consumers_log` | 1 | both | Append one row to the fleet's Secret Consumers registry, and never update a cell (secret consumers section) |
 | `whatsapp_read` | 1 | hosted | The owner's WhatsApp messages; JET-CHAT only, only while the bridge is enabled (default-off) |
 | `gr_*` | 7 | hosted | The git-relay actions, write-only (GitHub Tools section); in the release source, not on the deployed server yet |
 
@@ -214,6 +215,13 @@ Hosted only, JET-CHAT (the full Jet login) only, and only while the WhatsApp bri
 | Tool | R/W | Purpose |
 |---|---|---|
 | `whatsapp_read` | R | The owner's WhatsApp messages after the acknowledged mark.  `limit` (1-50, default 20); `ack_through` (the `seq` string of a returned message, moves the acknowledged mark up to and including it; must be one an earlier read returned); `include_surfaced` (default false, also list messages already surfaced to the owner) |
+### secret consumers
+
+`secret_consumers_log` appends one row to the Secret Consumers tab of the fleet's SWU Fleet References workbook, where every key and token the fleet uses or holds is registered (AFC-1119; `docs/peer-actions-registry.md`).  It is append-only: the row is added after the table with `valueInputOption` RAW and `insertDataOption` INSERT_ROWS, so a cell that starts with `=` stays text, and no code path updates a range or overwrites a cell.  Pass `fields` as an object from a header of that tab to one line of text.  The headers are read at call time and matched case-insensitively with whitespace collapsed; a name that matches no header is refused with `unknown_field`, whose `headers` lists the real ones, so a header change never reads as an outage.  A field that looks like a credential is refused (`refused_secret`).  An append whose outcome is unknown is never retried and answers `outcome_unknown`: read the tab before appending again.  A retry with the same `idempotency_key` returns the first receipt instead of appending twice.
+
+| Tool | R/W | Purpose |
+|---|---|---|
+| `secret_consumers_log` | W | With `fields`, append one row and return `appended: true` with `updated_range`. With no `fields`, return the tab's `headers` and `row_count` and write nothing. With `dry_run: true`, return the row column by column (`row` and `columns`) and write nothing |
 
 ## GitHub Tools: git-relay and GR-MCP
 
@@ -367,7 +375,7 @@ Title rule for a create: `[TEAM_KEY, Agent] Topic`, such as `[AFC, Codex] Topic`
 
 ## CLI Equivalents
 
-Every MCP tool has a command except the hosted-only `whatsapp_read`, `catalog` and `worker_diagnostics`, which have none (their rows below).  Identity for the CLI comes from `--as NAME`, `AGENT_SEAT` or `--default-seat` (under a launcher, `AGENT_LAUNCH_SEAT` wins and a different `--as` exits 3); the `notes` commands also take `--identity`, except `simple-notes log`, which acts as no one (filter it with `--by-seat`).  Add `--json` for machine output.
+Every MCP tool has a command except the hosted-only `whatsapp_read`, `catalog` and `worker_diagnostics`, which have none, and `secret_consumers_log`, which is on both servers and has none (their rows below).  Identity for the CLI comes from `--as NAME`, `AGENT_SEAT` or `--default-seat` (under a launcher, `AGENT_LAUNCH_SEAT` wins and a different `--as` exits 3); the `notes` commands also take `--identity`, except `simple-notes log`, which acts as no one (filter it with `--by-seat`).  Add `--json` for machine output.
 
 | Group | Commands |
 |---|---|
@@ -383,6 +391,7 @@ Every MCP tool has a command except the hosted-only `whatsapp_read`, `catalog` a
 | WhatsApp | None: `whatsapp_read` is hosted only (the whatsapp section above), so no CLI command or stdio tool serves it |
 | Catalog | None: `catalog` is hosted only (paged names and descriptions;  full schemas come from `tools/list` with the same cursor), so no CLI command or stdio tool serves it |
 | Worker diagnostics | None: `worker_diagnostics` is hosted only (the eavesdropper section above;  it reads the Worker's own store), so no CLI command or stdio tool serves it |
+| Secret consumers | None: `secret_consumers_log` is on both servers (the secret consumers section above) and has no command of its own, so call it through the connection, with the seat's own bearer |
 | GitHub | `git-relay serve` (the relay) and `git-relay mcp` (GR-MCP over stdio); the relay is deployed and is the fleet's GitHub route (verified live 2026-11-07) |
 
 Long text stays out of `argv`: `--body-file PATH` (a file you own, mode 0600 or 0400, at most 64 KB) or `-` for standard input.
@@ -403,6 +412,9 @@ Tool errors come back with `isError: true` and an object `{code, message, retrya
 | `rate_limited` | Retry after `retry_after_s` (`retryable: true`) |
 | `outcome_unknown` | The write may or may not have landed.  Check (read the topic) before retrying; never replay blindly |
 | `refused_secret` | The text looks like a credential.  Remove it |
+| `unknown_field` | `secret_consumers_log`: the field name matches no header of the Secret Consumers tab.  `headers` lists the real ones |
+| `ambiguous_field` | `secret_consumers_log`: that header appears more than once in the tab, so no column was chosen (`columns` lists them) |
+| `sheets_write_failed`, `sheets_read_failed` | Google Sheets refused the append (nothing was written; retryable only when quota retries ran out), or the tab could not be read.  For an append whose outcome is unknown the code is `outcome_unknown` |
 | `not_found` | An unknown guide section, a notes `request_id`, or no Coding note with that title |
 | `forbidden` | The Operator does not let this host act for that seat (its `[notes_queue]` seat lists) |
 | `claim_held` | Linear: another seat holds the claim |

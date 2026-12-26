@@ -52,6 +52,7 @@ from .. import live as LIVE
 from .. import notes as NOTES
 from .. import notes_client as NOTES_CLIENT
 from .. import peer_actions as PEER_ACTIONS
+from .. import secret_consumers as SECRET_CONSUMERS
 from .. import secretscan
 from .. import session_ids as SESSION_IDS
 from .. import wakes as W
@@ -75,6 +76,7 @@ NOTES_TOOLS_PATH = os.path.join(HERE, "notes-tools.json")
 RECALL_TOOLS_PATH = os.path.join(HERE, "recall-tools.json")
 FLEETLINK_TOOLS_PATH = os.path.join(HERE, "fleetlink-tools.json")
 PEER_ACTIONS_TOOLS_PATH = os.path.join(HERE, "peer-actions-tools.json")
+SECRET_CONSUMERS_TOOLS_PATH = os.path.join(HERE, "secret-consumers-tools.json")
 FIXTURES_PATH = os.path.join(HERE, "fixtures.jsonl")
 
 TRANSPORT = "stdio"
@@ -140,6 +142,7 @@ WRITE_TOOLS = (
             "recall_correct",
             "recall_retract",
             "peer_actions_log",
+            "secret_consumers_log",
         }
     )
     | LINEAR.write_names()
@@ -257,6 +260,9 @@ CLI_VERBS: dict[str, tuple[str, ...]] = {
 # fleetlink_* are FleetLink's own CLI, `fleetlink` (its MCP_TO_CLI table in the FleetLink repo,
 # test/cli-mcp-parity.test.mjs);  the stdio server runs each one as `fleetlink tool NAME` (fleetlink_tools.py).
 # peer_actions_log runs `simple-peer-actions log`.
+# AFC-1119:  secret_consumers_log is served on both MCP transports and has no command of its own:  a
+# seat reaches it through its connection (its hosted bearer, or `simple-chat mcp` on a host).
+MCP_ONLY: frozenset[str] = frozenset({"secret_consumers_log"})
 EXTERNAL_CLI: dict[str, str] = {
     "recall_search": "recall search",
     "recall_stats": "recall stats",
@@ -329,8 +335,9 @@ def _load(path: str) -> dict[str, Any]:
 def load_served_tools() -> dict[str, Any]:
     """What stdio tools/list serves:  tools.json, then eavesdropper-tools.json, notes-tools.json (the notes_*
     tools), recall-tools.json (the recall_* tools, generated from the hosted src/recall.js), the linear_*
-    tools from the board catalogs (linear_tools.py), peer-actions-tools.json (peer_actions_log) and
-    fleetlink-tools.json (the fleetlink_* tools, generated from the hosted src/fleetlink.js, served last).
+    tools from the board catalogs (linear_tools.py), peer-actions-tools.json (peer_actions_log),
+    secret-consumers-tools.json (secret_consumers_log, AFC-1119) and fleetlink-tools.json (the
+    fleetlink_* tools, generated from the hosted src/fleetlink.js, served last).
     The hosted Worker serves the same names."""
     return {
         "tools": load_tools()["tools"]
@@ -339,6 +346,7 @@ def load_served_tools() -> dict[str, Any]:
         + _load(RECALL_TOOLS_PATH)["tools"]
         + LINEAR.tool_specs()
         + _load(PEER_ACTIONS_TOOLS_PATH)["tools"]
+        + _load(SECRET_CONSUMERS_TOOLS_PATH)["tools"]
         + _load(FLEETLINK_TOOLS_PATH)["tools"]
     }
 
@@ -2613,6 +2621,96 @@ class Tools:
             else structured.get("updated_range") or "appended"
         )
         return self.ok(json.dumps(structured, ensure_ascii=False), structured)
+
+    def _tool_secret_consumers_log(self, args: Mapping[str, Any]) -> dict[str, Any]:
+        """Append one row to the Secret Consumers tab, or with no `fields` return that tab's headers and
+        row count (AFC-1119).  Append-only, the same as the hosted tool.  The rules:  every field is
+        scanned before anything is sent;  the fields are placed by the live header row, so a name that
+        matches no header is `unknown_field` and lists the real ones;  `dry_run` returns the row and
+        writes nothing.  An append whose outcome is unknown is never retried and answers
+        `outcome_unknown`.  An explicit `idempotency_key` lasts 24 hours, and without one the same seat
+        and row are one append for 10 minutes.  A definite refusal drops its row, so the append can be
+        tried again;  an unknown outcome keeps it, so a retry with the same key is refused instead of
+        appending twice."""
+        SC = SECRET_CONSUMERS
+        if getattr(self, "known", None) is None:
+            raise ToolError(
+                "not_configured",
+                "secret-consumers credential scan list Tools.known is not configured",
+            )
+        env = dict(os.environ)
+        dry_run = bool(args.get("dry_run"))
+        base = {"dry_run": dry_run, "tab": SC.TAB_TITLE}
+
+        def shown(structured: Mapping[str, Any]) -> dict[str, Any]:
+            return self.ok(json.dumps(structured, ensure_ascii=False), structured)
+
+        try:
+            known = [*self.known, *PEER_ACTIONS.local_known_credentials(env)]
+            entries = SC.checked_fields(args.get("fields"), known)
+            spreadsheet_id = SC.spreadsheet_id(env)
+            base["spreadsheet_id"] = spreadsheet_id
+            client = SC.open_client(spreadsheet_id, entries, env, known)
+            # No fields:  the caller learns the columns and the size of the tab, and nothing is written.
+            if not entries:
+                return shown({**base, **SC.describe(client), "appended": False})
+            mapped = SC.plan(client, entries)
+            if dry_run:
+                return shown({**base, **mapped, "appended": False})
+
+            key, ttl = SC.idem_key(args.get("idempotency_key"), self.seat, mapped["row"])
+
+            def again(row: Mapping[str, Any] | None) -> dict[str, Any]:
+                first = (row or {}).get("result") or {
+                    **base,
+                    **mapped,
+                    "updated_range": (row or {}).get("id")
+                    if isinstance((row or {}).get("id"), str)
+                    else None,
+                    "updated_rows": None,
+                }
+                return shown({**first, "duplicate": True})
+
+            prior = self._idem_peek(key)
+            if prior is not None:
+                return again(prior)
+            verdict, row = self._idem_begin(key, ttl, {"tool": SC.NAME})
+            if verdict == "duplicate" and row is not None:
+                return again(row)
+            if verdict == "reconcile":
+                # An earlier attempt with this key was cut off:  nobody can say whether it landed,
+                # so it is not sent again.
+                self._idem_set(key, state="unknown")
+                raise ToolError(
+                    "outcome_unknown",
+                    "an earlier append with this key was cut off, so the row may or may not be in "
+                    "the %s tab.  It was not sent again.  Read the tab before appending again."
+                    % SC.TAB_TITLE,
+                )
+            try:
+                receipt = client.append(mapped["row"])
+            except SC.SecretConsumersError as exc:
+                if exc.code == "outcome_unknown":
+                    self._idem_set(key, state="unknown")  # the row may have landed
+                else:
+                    self._idem_drop(key)  # a refusal wrote nothing
+                raise ToolError(
+                    exc.code, exc.message, retryable=exc.retryable, extra=exc.extra
+                ) from None
+            except BaseException as exc:
+                # A credential or network failure before the request (or an interrupt during it).
+                if is_interrupt(exc):
+                    self._idem_set(key, state="unknown")
+                else:
+                    self._idem_drop(key)
+                raise
+            structured = {**base, **mapped, "appended": True, **receipt, "duplicate": False}
+            self._idem_set(key, state="sent", id=receipt["updated_range"], result=structured)
+            return shown(structured)
+        except SC.SecretConsumersError as exc:
+            raise ToolError(
+                exc.code, exc.message, retryable=exc.retryable, extra=exc.extra
+            ) from None
 
     # ---- FleetLink (fleetlink_tools.py) --------------------------------------------------------
     def _tool_fleetlink(self, name: str, args: Mapping[str, Any]) -> dict[str, Any]:

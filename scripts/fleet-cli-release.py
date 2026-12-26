@@ -68,6 +68,8 @@ MAX_BUNDLE_BYTES = 12 * 1024 * 1024
 # The 172nd is simple_tools/mcp/list_presentation.py (AFC-756, compact list/search read payloads for seat MCP).
 # The 173rd is simple_tools/opencode_wake.py (AFC-865, the OpenCode seat's wake delivery:  the one wake
 # router serves it like every other seat with a platform module).
+# The 174th and 175th are simple_tools/mcp/secret-consumers-tools.json and simple_tools/secret_consumers.py
+# (AFC-1119, the append-only secret_consumers_log tool):  `simple-chat mcp` reads the contract at startup.
 # The current sender/receiver file-count budget is 200. AFC-859 adds the shared
 # operator_platform_feeds.py alongside cursor_cloud_letters.py during cutover;
 # retain the current budget rather than restoring its older proposed 191-file cap.
@@ -83,6 +85,13 @@ RELEASE_NAME = re.compile(r"[0-9a-f]{64}")
 # The Simple-Tools Linear catalogs `board commands`, `board run` and `board mcp` read from beside board
 # (exported from scripts/simple-tools-mcp by scripts/export-linear-catalog.mjs).
 LINEAR_CATALOG = ("named-commands.json", "official-mcp-tools.json", "public-inputs.json")
+# AFC-1119:  the secret_consumers_log contract (read by the hosted Worker's src/secret_consumers.js and by
+# `simple-chat mcp` at startup) and its stdio module.  TOOL_REQUIRED, never BASE_REQUIRED:  a retained older
+# release stays a valid rollback target.  The doctor's SHIPPED_EXACT mirrors the EXACT entry.
+SECRET_CONSUMERS_FILES = (
+    "scripts/simple_tools/mcp/secret-consumers-tools.json",
+    "scripts/simple_tools/secret_consumers.py",
+)
 # `recall` runs from these fleet_rag modules only (its static import closure).  `recall eval` and
 # `recall ingest` import eval/ingest lazily;  they are Mac and Hetzner-box jobs and are not shipped.
 RECALL_MODULES = (
@@ -178,6 +187,8 @@ EXACT = frozenset(
         # AFC-1084:  the letter_request contract, read by the hosted Worker's src/letters.js.  The stdio server does
         # not serve it:  a cloud session reaches only the hosted tools.
         "scripts/simple_tools/mcp/letter-tools.json",
+        # AFC-1119:  the secret_consumers_log contract, beside the peer-actions one above.
+        SECRET_CONSUMERS_FILES[0],
     }
 )
 # Paths that match the allowlist pattern (or were previously named in EXACT) but that nothing runs, on any
@@ -354,6 +365,7 @@ TOOL_REQUIRED = frozenset(
         "scripts/simple_tools/registry_export_reader.mjs",
         "scripts/simple_tools/peer_actions.py",
         "scripts/simple_tools/peer_actions_cli.py",
+        *SECRET_CONSUMERS_FILES,
         "scripts/simple_tools/fleet_bearer.py",
         # New stdio bundles must carry the hard-imported own-bearer gate. Older rollback targets stay valid.
         "scripts/simple_tools/mcp/bearer_gate.py",
