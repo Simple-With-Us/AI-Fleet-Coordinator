@@ -353,6 +353,10 @@ class Pending:
         # A catch-up wake (daemon._catch_up):  built from a held-back record, with no trigger_ts, because
         # the record's TTL bounds its age instead of the stale rule.
         self.catch_up = False
+        # A wake nothing received, waiting to be sent again with the same wake id (AFC-1113):  when
+        # it was first refused, and how often it has been re-armed.  None until a refusal.
+        self.unsent_since: float | None = None
+        self.unsent_tries = 0
         # The model gate's record of this wake's model starts (phase 1, record only:  see the Model
         # gate section below).  Set by the daemon just before the start, so every row written after
         # it carries the fields.  None until a start was decided, which is also what every row from
@@ -417,11 +421,18 @@ class Pending:
         self.owner = self.owner or owner
 
     @property
+    def alone(self) -> bool:
+        """Whether this wake never merges with another:  one chat's tag of a sibling chat
+        (`own_cross_chat`), or a wake waiting to be sent again (AFC-1113), which keeps its own
+        triggers and time limit, so a newer message is its own wake as it would be had this one
+        been delivered."""
+        return self.own_cross_chat or self.unsent_since is not None
+
+    @property
     def slot(self) -> tuple[str, str]:
         """The wake's place in the coalescer:  (seat, topic key), shared by every trigger of the
-        topic, or for one chat's tag of a sibling chat (`own_cross_chat`) a place of its own, so
-        it never merges with any other trigger."""
-        if self.own_cross_chat:
+        topic, or for a wake that stands `alone` a place of its own."""
+        if self.alone:
             return (self.seat, f"{self.key}\x00own:{self.wake_id}")
         return (self.seat, self.key)
 
@@ -508,6 +519,9 @@ class Pending:
             row["catch_up"] = True
         if self.own_cross_chat:
             row["own_cross_chat"] = True
+        if self.unsent_since is not None:
+            row["unsent_since"] = self.unsent_since
+            row["unsent_tries"] = self.unsent_tries
         link = self.reply_link()
         if link is not None:
             row["linked_by"], row["reply_target_letter"] = link
@@ -569,6 +583,10 @@ class Pending:
         pending.catch_up = view.get("catch_up") is True
         # A restored own-seat tag keeps its own coalescer slot, so a restart never merges it.
         pending.own_cross_chat = view.get("own_cross_chat") is True
+        # A wake waiting to be sent again keeps its time limit across a restart (AFC-1113).
+        pending.unsent_since = _gate_number(view.get("unsent_since"))
+        tries = view.get("unsent_tries")
+        pending.unsent_tries = tries if type(tries) is int and tries > 0 else 0
         # Restoring the gate record is for a wake that is restored AFTER its start was decided.  Today
         # only `queued` and `accepted` wakes are reloaded (a `started` one is marked failed and never
         # re-run), and those rows carry no gate yet, so in production this finds nothing;  it is here so
@@ -625,10 +643,10 @@ class Coalescer:
         would drop those trigger ids and strand that row, so the OLDER pending absorbs
         the newer one's triggers (Pending.merge) and the caller closes the absorbed
         wake's ledger row and refreshes the survivor's:  no trigger id is lost and a
-        later crash recovery re-offers nothing twice.  An own-seat tag goes back to its own
-        slot and never merges."""
+        later crash recovery re-offers nothing twice.  A wake that stands `alone` (an own-seat
+        tag, or one waiting to be sent again) goes back to its own slot and never merges."""
         key = pending.slot
-        if pending.own_cross_chat:
+        if pending.alone:
             self.pending[key] = pending
             return pending, None
         existing = self.pending.get(key)
