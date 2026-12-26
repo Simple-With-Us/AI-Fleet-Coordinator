@@ -358,7 +358,7 @@ jobs:
     # claims it stamps (AFC-1120).  Named modules, not a discover over the folder.
     - name: assigned hosted stdio adapter tests
       timeout-minutes: 2
-      run: cd scripts/mcp-servers && python3 -u -m unittest test_assigned_hosted_stdio test_native_origin_capture test_claude_record_origin -v
+      run: cd scripts/mcp-servers && python3 -u -m unittest test_assigned_hosted_stdio test_native_origin_capture test_claude_record_origin test_native_origin_sink -v
     - name: WhatsApp bridge tests
       timeout-minutes: 2
       run: cd scripts && python3 -u -m unittest discover -s whatsapp_bridge/tests -t . -v
