@@ -90,7 +90,7 @@ bash "<the janitor script path>"   # exact path: the operator's private inventor
 
 **Never run CleanMyMac, in any mode.**  On December 25, 2026 the iOS simulator was deleted while it ran (HH-304).  It is closed source, so nobody can prove what it leaves alone.  Its RAM mode also turns RAM pressure into swap on the data disk (measured +3.6 to +7.3 GB per run on 2026-09-01).  The Hog Hunter reclaim engine does the disk work (see Mac Script Reference).
 
-**Never delete a simulator device or runtime.**  That includes `xcrun simctl delete unavailable`, which removes every device whose runtime is missing.
+**Never delete a simulator device, runtime or cache.**  That includes `xcrun simctl delete unavailable`, which removes every device whose runtime is missing.
 
 **Do not pass `--clean`** in a routine.  It means "clean even without a hit", not "ignore the cooldown"; `--force` is the only bypass and is for manual use.
 
@@ -143,7 +143,7 @@ The BotFleet housekeeper bot id is private resource inventory, so it is not in t
 
 When this wake includes a resource payload: start with that pressure.  Re-run the playbook.  Report before/after disk, swap, load, and what was deleted.
 
-Ask before: user Documents/photos, secrets, live dirty worktrees, in-session Grok worktrees, anything with `.janitor-keep`.  Never run CleanMyMac and never delete a simulator device or runtime.  Do not persist TCPMSS.  Do not change sysctl or network settings.  Do not extra-ship.  Do not post to Zulip unless kicking grok at a repo or after a completed app update.
+Ask before: user Documents/photos, secrets, live dirty worktrees, in-session Grok worktrees, anything with `.janitor-keep`.  Never run CleanMyMac and never delete a simulator device, runtime or cache.  Do not persist TCPMSS.  Do not change sysctl or network settings.  Do not extra-ship.  Do not post to Zulip unless kicking grok at a repo or after a completed app update.
 
 ## Grok Bot Housekeeper (GB-HOUSEKEEPER Only)
 
