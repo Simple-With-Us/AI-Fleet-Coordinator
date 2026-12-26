@@ -637,7 +637,7 @@ class TakeAcrossHosts(_Held):
         # A binding written by the previous version, still live in the registry.
         router._bind_topic(TOPIC, WR.Target(SID_B, letter="BB", host="aws", generation=1))
         before = (self.state / WR.TOPIC_BINDINGS_FILE).read_bytes()
-        wake = self.wake(topic=TOPIC, issue_ids=("AFC-9",))
+        wake = self.wake(topic=TOPIC, issue_ids=("FIXTURE-9",))
         dry = router.pick(wake, host="server", dry=True)
         self.assertEqual((dry.reason, dry.note), (WR.HELD_FOR_REVIEW, WR.HELD_NO_ROUTE))
         self.assertEqual((self.state / WR.TOPIC_BINDINGS_FILE).read_bytes(), before)
@@ -647,7 +647,7 @@ class TakeAcrossHosts(_Held):
         self.assertEqual((saved["attempts"], saved["failures"]), (0, 0))
         self.assertEqual(router.held_wakes()[0]["reason"], WR.HELD_NO_ROUTE)
         self.assertEqual(self.delivered, [])
-        self.registry.rows[0]["issues"] = [issue("AFC-9")]
+        self.registry.rows[0]["issues"] = [issue("FIXTURE-9")]
         self.clock.now = saved["next_at"]
         self.drain(router)
         self.assertEqual(self.done()["picked"], "linear-issue")
@@ -753,7 +753,7 @@ class TakeAcrossHosts(_Held):
         router = self.on("server")
         # Model the platform's proof that this startup refusal preceded admission.
         router.never_ran |= {WR.NO_MODEL_SELECTED}
-        self.registry.rows[1]["issues"] = [issue("AFC-9")]
+        self.registry.rows[1]["issues"] = [issue("FIXTURE-9")]
         self.results = [
             WR.Delivery("busy", code="session-busy"),
             WR.Delivery("refused", code=WR.NO_MODEL_SELECTED),
@@ -761,7 +761,7 @@ class TakeAcrossHosts(_Held):
         router.accept(self.wake("w-first", topic=TOPIC, letter="AA"))
         self.drain(router)
         self.clock.now += 1
-        router.accept(self.wake("w-1", topic=TOPIC, issue_ids=("AFC-9",)))
+        router.accept(self.wake("w-1", topic=TOPIC, issue_ids=("FIXTURE-9",)))
         self.drain(router)
         self.assertEqual(self.saved()["pick"]["picked"], "topic-bound")
         self.clock.now += 1
@@ -804,10 +804,10 @@ class TakeAcrossHosts(_Held):
     def test_no_route_does_not_win_an_issue_or_a_title_match(self) -> None:
         router = self.on("server")
         self.registry.rows = [
-            row(SID_A, "AA", "reader", host="mac", issues=[issue("AFC-9")]),
-            row(SID_B, "BB", TOPIC, host="aws", issues=[issue("AFC-9")]),
+            row(SID_A, "AA", "reader", host="mac", issues=[issue("FIXTURE-9")]),
+            row(SID_B, "BB", TOPIC, host="aws", issues=[issue("FIXTURE-9")]),
         ]
-        for topic in (TOPIC, "AFC-9"):
+        for topic in (TOPIC, "FIXTURE-9"):
             with self.subTest(topic=topic):
                 pick = router.pick(self.wake(topic=topic), host="server", dry=True)
                 self.assertEqual(pick.target.session_id, SID_A)
@@ -944,7 +944,7 @@ class HeldUntilItsChatCarriesTheIssue(_Held):
     schedule:  it went at the first try after the row gained the issue.  The receipt has one
     time, the delivery's.  The listing is where the wait shows, from its first second."""
 
-    ISSUE_TOPIC = "AFC-9 held wake reader"
+    ISSUE_TOPIC = "FIXTURE-9 held wake reader"
 
     def test_it_is_listed_with_its_age_at_every_try_and_goes_at_the_first_try_after(self) -> None:
         router = self.router(deliver=self.telling)  # taking is off, as it was
@@ -962,7 +962,7 @@ class HeldUntilItsChatCarriesTheIssue(_Held):
             if holds == len(waits):
                 # The chat's row gains the issue while the last wait runs.  Nothing tells the
                 # router, so nothing happens until that wait is over.
-                self.registry.rows[1]["issues"] = [issue("AFC-9")]
+                self.registry.rows[1]["issues"] = [issue("FIXTURE-9")]
                 self.clock.now += wait - 1
                 self.drain(router)
                 self.assertEqual(self.delivered, [])
