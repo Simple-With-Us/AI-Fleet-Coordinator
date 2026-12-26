@@ -622,8 +622,9 @@ test("every argument is validated before any of it is read:  a wrong type or an 
       [{ fields: FIELDS, dry_run: null }, "argument 'dry_run' must be of type boolean"],
       [{ fields: FIELDS, idempotency_key: null }, "argument 'idempotency_key' must be of type string"],
       [{ fields: null }, "argument 'fields' must be of type object"],
-      // A bad field is still refused by the position it has, as before.
+      // A bad field is still refused by the position it has, as before, and before any later argument.
       [{ fields: { Consumer: 7 } }, "argument 'fields[0]' must be of type string"],
+      [{ fields: { Consumer: 7 }, dry_run: "true" }, "argument 'fields[0]' must be of type string"],
       [{ fields: [] }, "argument 'fields' must be of type object"],
     ];
     for (const [args, message] of cases) {

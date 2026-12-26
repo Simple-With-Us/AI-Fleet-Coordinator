@@ -36,12 +36,22 @@ const IMPLICIT_TTL_MS = 10 * 60 * 1000;
 const SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets";
 
 /**
+ * `fields` is a record of strings.  The value check is a refinement, so it runs on the parsed record
+ * and names the position of a bad value:  a name may be credential-shaped, so it is never repeated.
+ */
+const FieldsSchema = z.record(z.string(), z.unknown()).superRefine((fields, ctx) => {
+  Object.values(fields).forEach((value, index) => {
+    if (typeof value !== "string") ctx.addIssue({ code: "custom", message: `argument 'fields[${index}]' must be of type string` });
+  });
+});
+
+/**
  * The whole argument object, validated before any value of it is read.  The inputs are closed, as
  * the served schema says (additionalProperties false).  The content rules of `fields` (one line,
  * the length, the names, the secret scan) follow in checkedFields, on the parsed object.
  */
 const ArgsSchema = z.strictObject({
-  fields: z.record(z.string()).optional(),
+  fields: FieldsSchema.optional(),
   dry_run: z.boolean().optional(),
   idempotency_key: z.string().optional(),
 });
@@ -125,18 +135,16 @@ export function scanFields(entries, known) {
 
 /**
  * The caller's whole argument object, validated first:  nothing is read from `args` before this
- * runs, and every value the tool uses comes from what it returns.  A value of the wrong type, or a
- * name the tool does not take, is `invalid_argument` naming the argument, never the value.
+ * runs, nothing of it is read once the schema has refused it, and every value the tool uses comes
+ * from what it returns.  A refusal is `invalid_argument` naming the argument or the position,
+ * never the value.
  */
-export function checkedArgs(args, known) {
+export function checkedArgs(args) {
   const parsed = ArgsSchema.safeParse(args);
   if (parsed.success) return parsed.data;
   const issue = parsed.error.issues[0];
-  if (issue.path[0] === "fields") {
-    // Zod refused a type;  the field checker names the position of that same value, and refuses it.
-    checkedFields(args.fields, known);
-  }
-  throw new ToolError("invalid_argument", argsProblem(issue));
+  // A field value the schema named carries its own message.
+  throw new ToolError("invalid_argument", issue.code === "custom" ? issue.message : argsProblem(issue));
 }
 
 /** A refused argument, in the words the served schema's own check uses. */
@@ -326,7 +334,7 @@ export const SECRET_CONSUMERS_METHODS = {
     const known = [...this.known, env?.[SHEETS_SA_TOKEN_BINDING]].filter((value) => typeof value === "string");
     // The whole argument object is validated before any value of it is read;  then everything the
     // caller wrote in `fields` is scanned before any request or output.
-    const parsed = checkedArgs(args, known);
+    const parsed = checkedArgs(args);
     const entries = checkedFields(parsed.fields, known);
     const spreadsheetId = spreadsheetIdFrom(env);
     const dryRun = parsed.dry_run === true;

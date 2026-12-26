@@ -137,14 +137,30 @@ def scan_fields(entries: Iterable[Mapping[str, str]], known: Iterable[str]) -> N
             )
 
 
+def _field_types(fields: Mapping[Any, Any]) -> None:
+    """Every name and every value of ``fields`` is text, before any content rule is applied.
+
+    A refusal names the position, never the name:  a name may be credential-shaped.
+    """
+    for index, (name, value) in enumerate(fields.items()):
+        if not isinstance(name, str):
+            raise SecretConsumersError(
+                "invalid_argument", "argument 'fields' has a name that is not of type string"
+            )
+        if not isinstance(value, str):
+            raise SecretConsumersError(
+                "invalid_argument", "argument 'fields[%d]' must be of type string" % index
+            )
+
+
 def checked_args(args: Any) -> dict[str, Any]:
     """The caller's whole argument object, validated before any value of it is read.
 
     Nothing is read from ``args`` before this runs, and every value the tool uses comes from what it
     returns.  The inputs are closed, as the served schema says:  a value of the wrong type, or a name
-    the tool does not take, is ``invalid_argument`` naming the argument, never the value.  The content
-    rules of ``fields`` (one line, the length, the names, the secret scan) follow in checked_fields,
-    on what this returns.
+    the tool does not take, is ``invalid_argument`` naming the argument or the position, never the
+    value.  ``fields`` is a dict of strings here;  its content rules (one line, the length, the
+    names, the secret scan) follow in checked_fields, on what this returns.
     """
     if not isinstance(args, dict):
         raise SecretConsumersError("invalid_argument", "arguments must be of type object")
@@ -161,8 +177,12 @@ def checked_args(args: Any) -> dict[str, Any]:
             "unknown argument %s; this tool takes %s" % (shown, ", ".join(sorted(ARGUMENT_TYPES))),
         )
     # A JSON null is a value of the wrong type, not an absent argument, as the served schema reads it.
-    if "fields" in args and not isinstance(args["fields"], dict):
-        raise SecretConsumersError("invalid_argument", "argument 'fields' must be of type object")
+    if "fields" in args:
+        if not isinstance(args["fields"], dict):
+            raise SecretConsumersError(
+                "invalid_argument", "argument 'fields' must be of type object"
+            )
+        _field_types(args["fields"])
     # Exact:  1 and "true" are not a flag, and bool is an int in Python.
     if "dry_run" in args and type(args["dry_run"]) is not bool:
         raise SecretConsumersError("invalid_argument", "argument 'dry_run' must be of type boolean")
@@ -191,13 +211,10 @@ def checked_fields(fields: Any, known: Iterable[str] = ()) -> list[dict[str, str
         raise SecretConsumersError(
             "invalid_argument", "argument 'fields' must have at most %d properties" % FIELDS_MAX
         )
+    _field_types(fields)
     entries: list[dict[str, str]] = []
     for index, (name, value) in enumerate(fields.items()):
         at = "fields[%d]" % index
-        if not isinstance(value, str):
-            raise SecretConsumersError(
-                "invalid_argument", "argument '%s' must be of type string" % at
-            )
         text = value.replace("\r\n", "\n").replace("\r", "\n").strip(_TRIM)
         if len(text) > TEXT_MAX:
             raise SecretConsumersError(

@@ -611,9 +611,13 @@ class ToolTests(unittest.TestCase):
             ({"fields": FIELDS, "dry_run": None}, "argument 'dry_run' must be of type boolean"),
             ({"fields": FIELDS, "idempotency_key": None}, "argument 'idempotency_key' must be of type string"),
             ({"fields": None}, "argument 'fields' must be of type object"),
-            # A bad field is still refused by the position it has, as before.
+            # A bad field is still refused by the position it has, as before, and before any later argument.
             ({"fields": {"Consumer": 7}}, "argument 'fields[0]' must be of type string"),
+            ({"fields": {"Consumer": 7}, "dry_run": "true"}, "argument 'fields[0]' must be of type string"),
             ({"fields": []}, "argument 'fields' must be of type object"),
+            # JSON cannot carry a key that is not text;  a Python caller can, and it is refused here
+            # rather than failing on len() in the content rules.
+            ({"fields": {7: "x", "Consumer": "y"}}, "argument 'fields' has a name that is not of type string"),
         ]
         for args, message in cases:
             with self.subTest(message=message):
