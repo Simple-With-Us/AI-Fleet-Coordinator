@@ -1181,7 +1181,7 @@ class CodexWakeTests(unittest.TestCase):
 
 class ThreadAbsentTests(unittest.TestCase):
     """`thread_absent` (AFC-1115):  True only when the store was read and the host keeps no row
-    and no rollout file of the thread;  False for every failure."""
+    and no live rollout file of the thread;  False for every failure."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -1224,13 +1224,12 @@ class ThreadAbsentTests(unittest.TestCase):
         self.rollout(SID)
         self.assertFalse(PLC.thread_absent(self.env, SID))
 
-    def test_a_file_carrying_the_id_at_any_depth_or_archived_is_not_absent(self):
+    def test_a_file_carrying_the_id_at_any_depth_in_sessions_is_not_absent(self):
         self.store()
         for parts in (
             ("sessions", "%s.jsonl" % SID),
             ("sessions", "2026", "rollout-x-%s.jsonl" % SID),
             ("sessions", "2026", "12", "25", "deeper", "rollout-x-%s.jsonl" % SID),
-            ("archived_sessions", "rollout-2026-12-25T14-59-07-%s.jsonl" % SID),
         ):
             with self.subTest(parts=parts):
                 folder = private_dir(os.path.join(self.home, *parts[:-1]))
@@ -1240,6 +1239,38 @@ class ThreadAbsentTests(unittest.TestCase):
                 self.assertFalse(PLC.thread_absent(self.env, SID))
                 os.unlink(path)
         self.assertTrue(PLC.thread_absent(self.env, SID))
+
+    def test_an_archived_rollout_only_is_absent(self):
+        # An archived chat can never take a wake, so its archived rollout is not a live
+        # trace:  the wake is refused as ineligible instead of retried for days.
+        self.store()
+        folder = private_dir(os.path.join(self.home, "archived_sessions"))
+        path = os.path.join(folder, "rollout-2026-12-25T14-59-07-%s.jsonl" % SID)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("{}\n")
+        self.assertTrue(PLC.thread_absent(self.env, SID))
+
+    def test_a_symlinked_directory_is_not_followed(self):
+        # A rollout outside `sessions` that a symlinked directory inside it points at is
+        # not a trace in the tree:  the walk does not follow the link.
+        self.store()
+        outside = private_dir(os.path.join(self.tmp.name, "outside"))
+        path = os.path.join(outside, "rollout-2026-12-25T14-59-07-%s.jsonl" % SID)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("{}\n")
+        sessions = private_dir(os.path.join(self.home, "sessions"))
+        os.symlink(outside, os.path.join(sessions, "linked"))
+        self.assertTrue(PLC.thread_absent(self.env, SID))
+
+    def test_a_walk_that_hits_its_cap_is_not_absent(self):
+        # A capped walk proves nothing:  with no rollout anywhere, the answer stays
+        # "not absent" rather than a refusal built on a walk that never finished.
+        self.store()
+        folder = os.path.join(self.home, "sessions")
+        for level in ("2026", "12", "25", "deeper"):
+            folder = private_dir(os.path.join(folder, level))
+        with patch.object(PLC, "_ROLLOUT_WALK_MAX_DIRS", 2):
+            self.assertFalse(PLC.thread_absent(self.env, SID))
 
     def test_no_store_or_an_unreadable_one_is_not_absent(self):
         self.assertFalse(PLC.thread_absent(self.env, SID))
