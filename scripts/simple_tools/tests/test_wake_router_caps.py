@@ -552,9 +552,14 @@ class Caps(_RouterBase):
         self.drain(router)
         self.assertEqual(self.done("w-3")["code"], DECLARED)
         self.clock.now += WR.INELIGIBLE_MEMORY_SECONDS + 1
-        router.accept(self.wake("w-4", topic="chat"))
+        # The topic "chat" now follows the chat that took its wakes (AFC-1115:  a refusal unbinds
+        # the refusing chat), so a new topic shows the memory has expired.
+        router.accept(self.wake("w-4", topic="another chat"))
         self.drain(router)
         self.assertEqual(self.delivered[-2:], [(SID_A, "w-4"), (SID_B, "w-4")])
+        router.accept(self.wake("w-5", topic="chat"))
+        self.drain(router)
+        self.assertEqual(self.delivered[-1], (SID_B, "w-5"))
 
     def test_a_new_chat_does_not_inherit_the_busy_time_of_an_ineligible_one(self) -> None:
         answers = ["busy"]

@@ -677,7 +677,8 @@ class RouterRetry(_RouterBase):
         self.registry.letters = {"AA": row(SID_A, "AA", "One")}
         return self.wake("w-1", letter="AA")
 
-    def failed(self, code: str = WR.REPLY_RATE_LIMITED) -> WR.Delivery:
+    def failed(self, code: str = WR.REPLY_API_ERROR) -> WR.Delivery:
+        # A counted failure:  a rate limit waits for its reset instead (AFC-1115).
         return WR.Delivery("failed", "socket", code=code)
 
     def test_a_reply_failure_is_retried_to_the_same_chat_after_the_backoff(self) -> None:
@@ -701,7 +702,7 @@ class RouterRetry(_RouterBase):
 
     def test_a_wake_whose_replies_keep_failing_ends_dead_with_the_code(self) -> None:
         tries = WR.ROUTER_DEFAULTS["max_attempts"]
-        self.results = [self.failed(WR.REPLY_AUTH_FAILED) for _ in range(tries)]
+        self.results = [self.failed(WR.REPLY_API_ERROR) for _ in range(tries)]
         router = self.router()
         router.accept(self.addressed())
         for _ in range(tries):
@@ -710,7 +711,7 @@ class RouterRetry(_RouterBase):
         self.assertEqual(self.delivered, [(SID_A, "w-1")] * tries)
         receipt = self.done()
         self.assertEqual((receipt["status"], receipt["delivered"]), ("dead", False))
-        self.assertEqual((receipt["code"], receipt["attempts"]), (WR.REPLY_AUTH_FAILED, tries))
+        self.assertEqual((receipt["code"], receipt["attempts"]), (WR.REPLY_API_ERROR, tries))
         self.assertFalse(self.pending().exists())
 
     def test_a_mac_chats_reply_failure_reads_as_an_answer_from_the_route(self) -> None:
@@ -761,7 +762,8 @@ class RouterThroughTheRealLastMile(_Chat):
 
     def test_a_reply_that_failed_is_tried_again_and_the_turn_runs_once(self) -> None:
         router = self.router(deliver=self.through)
-        first = self.chat(api_error("rate_limit"))
+        # A counted failure:  a rate limit waits for its reset instead (AFC-1115).
+        first = self.chat(api_error("overloaded_error"))
         router.accept(self.w)
         self.drain(router)
         self.assertTrue(first.done.wait(timeout=5))
@@ -786,7 +788,7 @@ class RouterThroughTheRealLastMile(_Chat):
 
     def test_a_chat_that_carried_on_before_the_retry_ends_delivered_with_nothing_sent(self) -> None:
         router = self.router(deliver=self.through)
-        first = self.chat(api_error("rate_limit"))
+        first = self.chat(api_error("overloaded_error"))
         router.accept(self.w)
         self.drain(router)
         self.assertTrue(first.done.wait(timeout=5))
@@ -808,14 +810,33 @@ class RouterThroughTheRealLastMile(_Chat):
         tries = WR.ROUTER_DEFAULTS["max_attempts"]
         router.accept(self.w)
         for _ in range(tries):
-            inbox = self.chat(api_error("authentication_failed"))
+            inbox = self.chat(api_error("overloaded_error"))
             self.later(router)
             self.assertTrue(inbox.done.wait(timeout=5))
         receipt = self.done("w-claude")
         self.assertEqual((receipt["status"], receipt["delivered"]), ("dead", False))
-        self.assertEqual((receipt["code"], receipt["attempts"]), (WR.REPLY_AUTH_FAILED, tries))
+        self.assertEqual((receipt["code"], receipt["attempts"]), (WR.REPLY_API_ERROR, tries))
         self.assertEqual(self.sent[1:], [CW.retry_text(self.w)] * (tries - 1))
         self.assertEqual((self.full_prompts(), self.turns_that_ran()), (1, 0))
+
+    def test_a_refused_sign_in_is_held_and_its_probe_sends_the_retry_line(self) -> None:
+        # AFC-1115:  held, no attempt spent, nothing sent until the probe, which is the retry line.
+        router = self.router(deliver=self.through)
+        first = self.chat(api_error("authentication_failed"))
+        router.accept(self.w)
+        self.drain(router)
+        self.assertTrue(first.done.wait(timeout=5))
+        saved = json.loads(self.pending("w-claude").read_text(encoding="utf-8"))
+        self.assertEqual((saved["failures"], saved["held_reason"]), (0, WR.HELD_SIGN_IN))
+        self.later(router)  # every counted backoff, still short of the probe:  nothing sent
+        self.assertEqual(len(self.sent), 1)
+        second = self.chat(reply())
+        self.clock.now = saved["next_at"]
+        self.drain(router)
+        self.assertTrue(second.done.wait(timeout=5))
+        self.assertEqual(self.done("w-claude")["status"], "delivered")
+        self.assertEqual(self.sent, [CW.wake_text(self.handed[0]), CW.retry_text(self.w)])
+        self.assertEqual((self.full_prompts(), self.turns_that_ran()), (1, 1))
 
     def test_a_turn_that_ran_and_then_failed_is_final(self) -> None:
         # The child exits nonzero after a reply that ran:  partial, so never tried again.

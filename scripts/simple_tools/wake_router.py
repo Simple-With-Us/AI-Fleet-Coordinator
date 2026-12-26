@@ -37,7 +37,9 @@ then the chat this topic is bound to (AFC-988:  one work chat per topic, and a f
 topic follows the same chat);  then the topic's words in a chat's title;  then the optional
 decider.  A tie within a step goes to the most recent of the tied chats.  Nobody is asked to
 clarify and an ambiguous wake is never delivered to a default inbox:  an unmatched wake waits,
-named `held-for-review`, until someone routes it (owner, Dec 10, 2026).  Only `no-live-session`,
+named `held-for-review`, until someone routes it (owner, Dec 10, 2026).  A wake whose live chats
+all proved they can never take a wake, or exist only in their app, is held the same way with a
+reason (`chats-cannot-take-wakes`, `chat-only-in-app`;  AFC-1115).  Only `no-live-session`,
 an unreadable registry and a held wake do not deliver.  `no-live-session` is a bounded retry,
 because a chat
 may register before `max_attempts` runs out;  a registry that could not be read, on a host that is
@@ -683,6 +685,48 @@ UNSURE = "and the router is not sure this wake is meant for this chat."
 #: unmatched wakes in a held queue until someone assigns them").  A wake the rules cannot route
 #: is never delivered to a default inbox:  it waits here, named, until someone routes it.
 HELD_FOR_REVIEW = "held-for-review"
+#: Why a wake is held when chats were there but none of them can take it (AFC-1115), kept on the
+#: held wake as its `held_reason` and listed with it.  Without one of these the hold is the plain
+#: one above:  the rules matched no chat.  `HELD_APP_ONLY`:  every chat the wake could go to exists
+#: only in its platform's app, which no last mile on this host reaches (a platform's `exclude`
+#: names such a chat with this code, `Excluded`).  `HELD_INELIGIBLE`:  every chat it could go to
+#: has refused a wake as one it can never take (TARGET_INELIGIBLE).  Either way the wake is a
+#: message nobody has read, so it waits for a person instead of ending dead.
+HELD_APP_ONLY = "chat-only-in-app"
+HELD_INELIGIBLE = "chats-cannot-take-wakes"
+#: `HELD_SIGN_IN`:  the chat's first reply was refused for the model's sign-in (REPLY_AUTH_FAILED)
+#: on its host, so it waits for someone to sign in there (SIGN_IN_* below).
+HELD_SIGN_IN = "host-sign-in-needed"
+HELD_REASONS = frozenset({HELD_APP_ONLY, HELD_INELIGIBLE, HELD_SIGN_IN})
+#: AFC-1115.  A first reply refused for the model's sign-in (REPLY_AUTH_FAILED) is the host's fault,
+#: not the wake's:  the CLI that resumes the chat there is signed out, or cannot reach its login
+#: Keychain from the router's ssh session.  So the wake is held, named HELD_SIGN_IN with the chat's
+#: registry host (`sign_in_host`), spending no attempt and with its age paused, and the later wakes
+#: for that chat wait behind it, so a new tag adds no prompt to the chat.  The hold is tried again
+#: SIGN_IN_PROBE_SECONDS after the first refusal, then twice as long after each one, up to
+#: SIGN_IN_PROBE_MAX_SECONDS:  a few tries a day while nobody signs in, each one the platform's retry
+#: line, since the chat already holds the prompt.  The count lives on the wake, so a restart keeps
+#: it.  Only the chat is held:  a live chat on the same host is reached another way and still takes
+#: its wakes.
+SIGN_IN_PROBE_SECONDS = 3600
+SIGN_IN_PROBE_MAX_SECONDS = 12 * 3600
+#: The refusal a platform's last mile gives a chat that exists only in its app, where the pick
+#: could not tell (a chat on another host):  a rejected binding with this code holds the wake as
+#: HELD_APP_ONLY, not HELD_INELIGIBLE.  Antigravity's APP_ONLY is this code, and a test keeps them
+#: equal.
+APP_ONLY_REFUSAL = "conversation-app-only"
+#: AFC-1115.  A first reply that hit the model's rate or usage limit (REPLY_RATE_LIMITED) is no
+#: fault of the wake:  it waits for the limit to reset and spends none of its attempts, and its age
+#: is paused meanwhile.  The wait runs to the reset time the platform read from the error
+#: (`Delivery.retry_at`) plus RATE_LIMIT_SLACK_SECONDS, or, without one, the next step of
+#: RATE_LIMIT_BACKOFF_SECONDS.  Every wait is at least RATE_LIMIT_MIN_WAIT_SECONDS, and all of them
+#: together at most RATE_LIMIT_MAX_WAIT_SECONDS:  past that a rate-limited reply counts as a failed
+#: try again, so the wake still ends within its attempts and never lives for ever.  Two days covers
+#: a five-hour limit many times over and most of a weekly one.
+RATE_LIMIT_SLACK_SECONDS = 120
+RATE_LIMIT_MIN_WAIT_SECONDS = 300
+RATE_LIMIT_BACKOFF_SECONDS = (1800, 3600, 7200)
+RATE_LIMIT_MAX_WAIT_SECONDS = 48 * 3600
 #: The picks that claim a topic for the chat they name (AFC-988:  one work chat per topic).
 #: The first chat a topic is served by is that topic's chat, and it stays:  a later addressed
 #: pick is still delivered to the chat it names, but it does not move the topic's chat.  The two
@@ -1442,6 +1486,14 @@ TRANSCRIPT_ROUTE = "transcript"
 REPLY_POLL_SECONDS = 0.5
 
 Classify = Callable[[Mapping[str, Any], str], str]
+#: AFC-1115:  a platform's reader of when a failed reply's limit resets (epoch seconds), from that
+#: reply's own record, or None.  It reads numbers only, never the record's words.
+ResetOf = Callable[[Mapping[str, Any]], "float | None"]
+#: How a rate-limited try's note carries that reset time:  `resets-<epoch seconds>`, after the
+#: platform's own code and a colon when it had one.  Notes are short tokens of [A-Za-z0-9:_-], so
+#: the time crosses from the Mac the way every other note does (`limit_reset`).
+RESET_NOTE = "resets-"
+RESET_NOTE_RE = re.compile(r"(?:^|:)resets-([0-9]{9,11})$")
 
 
 @dataclass(frozen=True)
@@ -1450,11 +1502,13 @@ class ReplyEvidence:
     whether the newest of them has a first reply after it, and that reply's failure (one of
     REPLY_FAILURE_CODES) or "" when it is a reply that ran.  A failure is "" again once the main
     chat replied after it without an API error:  someone carried on in the chat, so the prompt's
-    work may have run, and a try after that must send nothing (`reply_evidence`)."""
+    work may have run, and a try after that must send nothing (`reply_evidence`).  `resets_at` is
+    when that failure's limit resets (epoch seconds), when the platform's `reset_of` read one."""
 
     prompts: int = 0
     replied: bool = False
     code: str = ""
+    resets_at: float | None = None
 
     @property
     def failed(self) -> bool:
@@ -1463,7 +1517,12 @@ class ReplyEvidence:
 
 
 def reply_evidence(
-    path: Path | None, wake_id: str, classify: Classify, *, offset: int = 0
+    path: Path | None,
+    wake_id: str,
+    classify: Classify,
+    *,
+    offset: int = 0,
+    reset_of: ResetOf | None = None,
 ) -> ReplyEvidence:
     """Read a chat's JSON Lines record from `offset` for this wake's prompts and the first reply
     after the newest one.  The platform's `classify` says what each record is;  this walk is the
@@ -1478,11 +1537,13 @@ def reply_evidence(
     A line is parsed only if it names the wake id, a prompt is still waiting for its reply, or a
     failure is still waiting for a later reply, so a long record costs a byte search and little
     else.  A record that cannot be read, or holds no prompt for the wake, is no evidence:  the
-    empty answer."""
+    empty answer.  `reset_of` reads the failing reply's reset time (AFC-1115), when the platform
+    has a reader:  it goes with the failure, and goes away with it."""
     if path is None or not isinstance(wake_id, str) or not wake_id:
         return ReplyEvidence()
     needle = wake_id.encode("utf-8")
     prompts, waiting, replied, code = 0, False, False, ""
+    resets: float | None = None
     try:
         with open(path, "rb") as fh:
             fh.seek(max(0, int(offset)))
@@ -1501,14 +1562,38 @@ def reply_evidence(
                     kind = ""
                 if kind == TURN_PROMPT:
                     prompts, waiting, replied, code = prompts + 1, True, False, ""
+                    resets = None
                 elif waiting and (kind == TURN_REPLY or kind in REPLY_FAILURE_CODES):
                     waiting, replied = False, True
                     code = "" if kind == TURN_REPLY else kind
+                    resets = _reset_read(reset_of, record) if code else None
                 elif code and kind == TURN_REPLY:
                     code = ""  # the main chat replied after the failure:  something ran
+                    resets = None
     except OSError:
         return ReplyEvidence()
-    return ReplyEvidence(prompts, replied, code)
+    return ReplyEvidence(prompts, replied, code, resets)
+
+
+def _reset_read(reset_of: ResetOf | None, record: Mapping[str, Any]) -> float | None:
+    """A platform's reset reader's answer, kept only when it is a whole positive epoch second
+    that fits RESET_NOTE_RE.  A reader that raises, or answers anything else, read nothing."""
+    if reset_of is None:
+        return None
+    try:
+        value = reset_of(record)
+    except Exception:  # noqa: BLE001 - a record nobody can read gives no reset time
+        return None
+    if type(value) not in (int, float) or not math.isfinite(value):
+        return None
+    seconds = int(value)
+    return float(seconds) if 10**8 < seconds < 10**11 else None
+
+
+def limit_reset(note: str) -> float | None:
+    """When a rate-limited try's limit resets, from its note (RESET_NOTE), or None."""
+    match = RESET_NOTE_RE.search(note or "")
+    return float(match.group(1)) if match else None
 
 
 def await_reply(
@@ -1520,13 +1605,14 @@ def await_reply(
     offset: int = 0,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
+    reset_of: ResetOf | None = None,
 ) -> ReplyEvidence:
     """`reply_evidence`, read again until the newest prompt has its first reply or `seconds`
     have passed.  With no prompt for the wake in the record there is nothing to wait for, so that
     answers at once:  a platform whose record this cannot read keeps what it had."""
     deadline = clock() + max(0.0, float(seconds))
     while True:
-        evidence = reply_evidence(path, wake_id, classify, offset=offset)
+        evidence = reply_evidence(path, wake_id, classify, offset=offset, reset_of=reset_of)
         if evidence.prompts == 0 or evidence.replied or clock() >= deadline:
             return evidence
         sleep(REPLY_POLL_SECONDS)
@@ -1545,10 +1631,15 @@ def delivery_after_reply(delivery: Delivery, evidence: ReplyEvidence) -> Deliver
 
     This is the one rule every platform shares, as `delivery_after_nonzero_exit` is for a child's
     exit:  a platform supplies the classifier for its own record and never writes its own copy of
-    the decision."""
+    the decision.  A reset time the evidence carries (AFC-1115) goes on the note as RESET_NOTE,
+    after the platform's own code, which is dropped only when the two would not fit NOTE_CHARS."""
     if not evidence.failed:
         return delivery
     note = delivery.code or delivery.note
+    if evidence.resets_at is not None:
+        reset = f"{RESET_NOTE}{int(evidence.resets_at)}"
+        joined = f"{note}:{reset}" if note else reset
+        note = joined if len(joined) <= NOTE_CHARS else reset
     return Delivery("failed", delivery.route, code=evidence.code, note=note)
 
 
@@ -1564,6 +1655,27 @@ class Turn:
     carried: tuple[str, ...] | None = None
     confirmed: tuple[str, ...] = ()
     unreadable: bool = False
+
+
+class Excluded(set):
+    """What a platform's `exclude` may answer in place of a plain set (AFC-1115):  the same session
+    ids, with `why` naming the reason for some of them as one of HELD_REASONS.  A plain set is
+    still a whole answer, and an id with no reason is simply left out of the pick, as before.  Only
+    the pick reads `why`, to hold a wake whose every chat is excluded for a named reason instead
+    of ending it as no live chat (`Router.pick`)."""
+
+    def __init__(self, ids: Iterable[str] = (), why: Mapping[str, str] | None = None) -> None:
+        super().__init__(ids)
+        self.why = {
+            sid: code for sid, code in (why or {}).items() if sid in self and code in HELD_REASONS
+        }
+
+
+def excluded_why(excluded: object, session_id: str) -> str:
+    """The reason a platform gave for excluding this chat (one of HELD_REASONS), or ""."""
+    why = getattr(excluded, "why", None)
+    code = why.get(session_id, "") if isinstance(why, Mapping) else ""
+    return code if code in HELD_REASONS else ""
 
 
 @dataclass(frozen=True)
@@ -2359,6 +2471,14 @@ def held_pointer(entry: Mapping[str, Any], now: float) -> dict[str, Any]:
         "link": _listed(wake.get("zulip_link"), 2 * NAME_CHARS),
         "holds": holds if type(holds) is int and holds > 0 else 0,
         "assigned": bool(held_claim(entry)[0]),
+        # AFC-1115:  why chats were there and none could take it (HELD_REASONS), when one did.
+        **({"reason": entry["held_reason"]} if entry.get("held_reason") in HELD_REASONS else {}),
+        # The registry host whose sign-in is needed (a location such as "mac", never an address).
+        **(
+            {"host": _listed(entry.get("sign_in_host"))}
+            if entry.get("held_reason") == HELD_SIGN_IN and entry.get("sign_in_host")
+            else {}
+        ),
     }
 
 
@@ -2940,7 +3060,9 @@ class Router:
         self.parked = PARKED_CODES | frozenset(parked)
         # A held wake waits for a person, so its age is paused like an outage's:  nothing but a
         # person routing it, or the router stopping, ends that wait (AFC-988).
-        self.pause_codes = self.occupied | OUTAGE_CODES | {HELD_FOR_REVIEW}
+        # A wait for a rate limit to reset (AFC-1115) pauses the age too:  it is bounded on its
+        # own, by RATE_LIMIT_MAX_WAIT_SECONDS (`_wait_for_limit`).
+        self.pause_codes = self.occupied | OUTAGE_CODES | {HELD_FOR_REVIEW, REPLY_RATE_LIMITED}
         # Bindings proven ineligible, skipped by later unaddressed picks until they expire:
         # (host, session_id, letter, generation) -> (code, expires at).  Guarded by `_cond`.
         self._ineligible: dict[tuple[str, str, str, int], tuple[str, float]] = {}
@@ -3205,6 +3327,36 @@ class Router:
     def _excluded(self, targets: list[Target], host: str = "") -> set[str]:
         return self.platform.exclude(targets, host) if self.platform.exclude and targets else set()
 
+    def _why_none(
+        self,
+        live: Mapping[str, Target],
+        excluded: set[str],
+        rejected_targets: Sequence[Mapping[str, Any]],
+        wake: Wake,
+    ) -> str:
+        """Why no chat is left for this wake when chats were live (AFC-1115), as one of
+        HELD_REASONS, or "" when none was:  then it is no live chat, as before.
+
+        A chat this wake's own tries proved can never take a wake (a `rejected_targets` binding
+        whose code is a TARGET_INELIGIBLE one, never a ceiling) is HELD_INELIGIBLE;  a chat its
+        platform excluded as one that exists only in its app is HELD_APP_ONLY.  The sender's own
+        chat is never a reason:  it is never a place this wake can go."""
+        others = [t for t in live.values() if not _is_sender(t, wake)]
+        refused = [
+            str(binding.get("code"))
+            for target in others
+            for binding in rejected_targets
+            if isinstance(binding, Mapping)
+            and binding.get("code") in self.target_ineligible
+            and _same_target_binding(target, binding)
+        ]
+        shut = [excluded_why(excluded, t.session_id) for t in others]
+        if APP_ONLY_REFUSAL in refused or HELD_APP_ONLY in shut:
+            return HELD_APP_ONLY
+        if refused:
+            return HELD_INELIGIBLE
+        return next((why for why in shut if why), "")
+
     def _words(self, text: str) -> set[str]:
         stop = STOP_WORDS | self.platform.stop_words | {self.platform.platform}
         return {w.lower() for w in WORD_RE.findall(text or "") if w.lower() not in stop}
@@ -3243,6 +3395,22 @@ class Router:
         """
         letter_live = False
         letter_other_seat = ""
+        # AFC-1115:  why the addressed letter's chat was excluded, when its platform named a reason.
+        letter_held = ""
+
+        def held(why: str, among: Any = ()) -> Pick:
+            # Chats were there and none can take this wake, for a reason that is not the wake's:
+            # it waits for a person, named, rather than ending as no live chat (HELD_REASONS).
+            return Pick(
+                picked="",
+                reason=HELD_FOR_REVIEW,
+                retry=True,
+                letter_live=letter_live,
+                letter_other_seat=letter_other_seat,
+                candidates=tuple(t.letter for t in among),
+                note=why,
+            )
+
         if wake.sender_letter and (not wake.letter or wake.letter == wake.sender_letter):
             # AFC-972:  `wake_from_payload` leaves a marked wake's letter empty unless the listener
             # bound it in the body or both versions' reads of the post agree.
@@ -3318,11 +3486,11 @@ class Router:
             if target is not None:
                 letter_live = True
                 # An excluded chat is not a place a wake can go, so the chain carries on without it.
-                if target.session_id not in self._excluded([target], host) and not _is_sender(
-                    target, wake
-                ):
+                shut = self._excluded([target], host)
+                if target.session_id not in shut and not _is_sender(target, wake):
                     how = "reply" if wake.linked_by == "reply" else "letter"
                     return chosen(target, how, how)
+                letter_held = excluded_why(shut, target.session_id)
             elif live:
                 # The letter is open on a chat of another seat:  no target here, and said so.
                 letter_other_seat = self._other_seat(answer)
@@ -3332,7 +3500,10 @@ class Router:
                 # An address that names a generation never falls through to another chat:  it
                 # waits for the generation it named, whichever chat holds it and wherever that
                 # chat runs.  A chat that cannot take the wake (excluded, or the sender's own)
-                # does not make another chat answer for it.
+                # does not make another chat answer for it.  One its platform excluded for a named
+                # reason (an app-only chat, AFC-1115) holds the wake for a person instead.
+                if letter_held:
+                    return held(letter_held)
                 return Pick(reason="no-live-session", retry=True, letter_live=letter_live)
         if wake.sender_letter:
             # One chat's tag of another chat of its own seat (AFC-949), as the listener marked it,
@@ -3427,6 +3598,11 @@ class Router:
                         letter_other_seat=letter_other_seat,
                     )
                 return chosen(target, "required-session", "required-session")
+            why = excluded_why(excluded, wake.required_session)
+            if not fits and why and not _is_sender(live[wake.required_session], wake):
+                # The chat it names is live, and its platform says no last mile reaches it
+                # (AFC-1115):  waiting for it to register would never end any other way.
+                return held(why)
             return Pick(
                 reason="required-session-ambiguous" if fits else "required-session-not-live",
                 retry=True,
@@ -3435,6 +3611,9 @@ class Router:
             )
 
         if not candidates:
+            why = self._why_none(live, excluded, rejected_targets, wake) or letter_held
+            if why:
+                return held(why)
             return Pick(
                 reason="no-live-session",
                 letter_live=letter_live,
@@ -3451,7 +3630,8 @@ class Router:
         # take a wake (AFC-977, `_remember_ineligible`).  The exact steps above never do:  an
         # addressed wake goes to the chat it names, and its refusal says why.  The memory only
         # saves a delivery:  when it would leave no chat at all it is ignored, so it can never cost
-        # a wake that a chat could still take (each wake's own `rejected_targets` bounds it).
+        # a wake that a chat could still take (each wake's own `rejected_targets` bounds it).  If
+        # that chat refuses again, the wake is held with HELD_INELIGIBLE (`_why_none`, AFC-1115).
         remembered = self._remembered_ineligible()
         if remembered:
             kept = [t for t in candidates if _binding_key(t) not in remembered]
@@ -3660,6 +3840,45 @@ class Router:
             if not claimed and written:
                 self._release_topic(key)
 
+    def _unbind_chat(self, target: Target) -> None:
+        """Release every topic bound to this chat, because it refused a wake as one it can never
+        take (AFC-1115, TARGET_INELIGIBLE).  A topic bound to it would otherwise keep sending its
+        wakes there while it stays live (`_bind_topic` keeps a live chat's binding), and each of
+        them would be refused again.  The topic binds again to whichever chat takes its next wake.
+        A write that fails leaves the bindings as the file has them:  the wake's own rejected
+        binding and the ineligible memory still keep the chat out of its picks.
+
+        Only bindings of this chat go:  the same session at the same host and letter, stored at
+        the refusing binding's generation or an earlier one.  A stored binding is the snapshot
+        taken when the topic was bound, and `_bind_topic` keeps that first binding, so the
+        chat's registry row can have advanced a generation since the snapshot was taken:  an
+        older snapshot of this chat is still this chat, and it goes too.  A binding stored at a
+        later generation is a successor binding of the same session, and it keeps its topics."""
+        self._load_topic_bindings()
+        with self._cond:
+            keys = [
+                key
+                for key, value in self._topics.items()
+                if str(value.get("host") or "") == target.host
+                and str(value.get("session_id") or "") == target.session_id
+                and str(value.get("letter") or "") == target.letter
+                and (value.get("generation") if type(value.get("generation")) is int else 0)
+                <= target.generation
+            ]
+            if not keys:
+                return
+            before = dict(self._topics)
+            for key in keys:
+                self._topics.pop(key, None)
+            try:
+                atomic_write(self._topic_bindings_file(), dict(self._topics))
+            except OSError as exc:
+                self._topics.clear()
+                self._topics.update(before)
+                self._log(f"topic-unbind-write-failed-{type(exc).__name__}", target.session_id)
+                return
+        self._log(f"topic-unbound:{len(keys)}", target.session_id)
+
     def _binding_live(self, binding: Mapping[str, Any]) -> bool:
         """Whether the chat a topic is bound to is still there.
 
@@ -3701,6 +3920,9 @@ class Router:
         now = self.clock()
         with self._cond:
             for entry in self._held_entries(key):
+                if entry.get("held_reason") == HELD_SIGN_IN:
+                    # Its chat is known:  it waits for a sign-in, not a route (AFC-1115).
+                    continue
                 entry["next_at"] = now
                 entry["holds"] = 0
                 self._save(entry)
@@ -3731,6 +3953,17 @@ class Router:
                     if by_person and entry.pop("taken_by", None) is not None:
                         self._save(entry)
                     continue
+                if entry.get("held_reason") == HELD_SIGN_IN:
+                    # AFC-1115:  it was routed, to a chat that waits for a sign-in.  A post in its
+                    # topic is no reason to try that chat again (a new prompt), so only a chat that
+                    # takes it (`take_held`) moves it, and then it is picked again.
+                    if by_person or _session_of(entry) == session_id:
+                        continue
+                    # Another chat takes it:  it no longer waits for that host, so the hold and
+                    # its count go with the old pick.
+                    entry["pick"] = None
+                    for mark in ("held_reason", "sign_in_host", "sign_in_refusals"):
+                        entry.pop(mark, None)
                 if by_person:
                     entry.pop("taken_by", None)
                 entry["assigned_session"] = session_id
@@ -4502,7 +4735,8 @@ class Router:
             return
         session = pick.target.session_id
         with self._cond:
-            if (
+            head = self._sign_in_head(entry, session)
+            if head is None and (
                 self._stopping
                 or self._full()
                 or session in self._active
@@ -4512,6 +4746,13 @@ class Router:
                 # pick recorded, using no attempt.  Its place in the order is kept by `_claim`.
                 entry["running"] = False
                 self._cond.notify_all()
+                return
+            if head is not None:
+                # An earlier wake for this chat waits for its host's sign-in (AFC-1115):  this one
+                # waits behind it the same way, named, with its age paused, so it cannot expire
+                # there.  Under the same lock as the look-up (the lock is re-entrant), so the head
+                # cannot change between them.
+                self._hold_behind_sign_in(entry, pick, head)
                 return
             self._active.add(session)
         # The chat stays held until the outcome is settled, so a later wake cannot start between
@@ -4534,6 +4775,10 @@ class Router:
                     result=Delivery("failed", code=stale, note=stale_note),
                 )
                 return
+            if entry.get("held_reason") == HELD_SIGN_IN:
+                # Tried again (AFC-1115):  no longer waiting for the sign-in, whatever this answers.
+                entry.pop("held_reason", None)
+                entry.pop("sign_in_host", None)
             if self._turn_cap() >= 2 and not entry.get("busy_seen"):
                 # A platform that takes turns:  the riders this idle turn may carry, marked on
                 # disk before the head's commit (module docstring, Turns).  None, or a head
@@ -4691,12 +4936,19 @@ class Router:
                 self._skip_chat(pick.target, result.code)
             delivered = False if result.code in self.never_ran else None
             if delivered is False and result.code in self.target_ineligible and pick.target:
-                # The chat can never take a wake (AFC-977):  later unaddressed wakes skip it.
+                # The chat can never take a wake (AFC-977):  later unaddressed wakes skip it, and
+                # no topic stays bound to it (AFC-1115).
                 self._remember_ineligible(pick.target, result.code)
+                self._unbind_chat(pick.target)
             if delivered is False and self._repick_ineligible_target(entry, pick, wake, result):
                 return
             self._finish(entry, pick, status="dead", delivered=delivered, result=result)
         elif outcome == "failed":
+            if result.code == REPLY_RATE_LIMITED and self._wait_for_limit(entry, pick, result):
+                return
+            if result.code == REPLY_AUTH_FAILED and pick.target is not None:
+                self._hold_for_sign_in(entry, pick)
+                return
             self._retry(entry, counted=True, code=result.code or "failed", pick=pick, result=result)
         elif outcome == "unknown":
             # The delivery may have run the wake and nobody can tell:  it is not recorded as
@@ -4816,6 +5068,101 @@ class Router:
             wait=backoff[min(outages - 1, len(backoff) - 1)],
         )
 
+    def _wait_for_limit(self, entry: dict[str, Any], pick: Pick, result: Delivery) -> bool:
+        """Requeue a try whose first reply hit the model's rate or usage limit, to run after the
+        limit resets (AFC-1115, RATE_LIMIT_*), and answer True;  or answer False when this wake has
+        already waited RATE_LIMIT_MAX_WAIT_SECONDS on limits, so the try counts as a failed one.
+
+        A limit is the account's, not the wake's:  five tries spent in an hour against a limit
+        that resets in five hours end a wake nobody read.  So this spends no attempt and pauses
+        the age (`pause_codes`), and only the bound ends it.  The wait is the reset the platform
+        read from the error (`limit_reset`, on the note) when that is still ahead, else the next
+        step of RATE_LIMIT_BACKOFF_SECONDS.  The chat already holds the prompt, so the next try
+        sends the platform's retry line, never the prompt again."""
+        now = self.clock()
+        spent = entry.get("limit_wait_seconds", 0.0)
+        spent = float(spent) if type(spent) in (int, float) and spent >= 0 else 0.0
+        left = RATE_LIMIT_MAX_WAIT_SECONDS - spent
+        if left <= 0:
+            return False
+        limits = entry.get("limits", 0)
+        limits = int(limits) if type(limits) is int and limits >= 0 else 0
+        reset = limit_reset(result.note)
+        if reset is not None and reset > now:
+            wait = reset - now + RATE_LIMIT_SLACK_SECONDS
+        else:
+            wait = float(
+                RATE_LIMIT_BACKOFF_SECONDS[min(limits, len(RATE_LIMIT_BACKOFF_SECONDS) - 1)]
+            )
+        wait = min(max(wait, float(RATE_LIMIT_MIN_WAIT_SECONDS)), left)
+        entry["limits"] = limits + 1
+        entry["limit_wait_seconds"] = spent + wait
+        self._log(REPLY_RATE_LIMITED, entry["wake"]["wake_id"])
+        # `unreachable`, not `failed`:  a wait, so `_retry` times it, and REPLY_RATE_LIMITED is a
+        # pause code, so the wait is taken off the age.  It is not `busy`:  no ceiling applies.
+        waiting = Delivery("unreachable", result.route, code=REPLY_RATE_LIMITED, note=result.note)
+        self._retry(
+            entry, counted=False, code=REPLY_RATE_LIMITED, pick=pick, result=waiting, wait=wait
+        )
+        return True
+
+    def _hold_for_sign_in(self, entry: dict[str, Any], pick: Pick) -> None:
+        """Hold a wake whose first reply was refused for the model's sign-in (AFC-1115, SIGN_IN_*).
+
+        A held wake (HELD_FOR_REVIEW, reason HELD_SIGN_IN, with the chat's host):  it spends no
+        attempt, its age is paused, its pick is kept, and the held listing and the doctor name
+        the host.  It is tried again at the next probe step, or at once with a new pick when another
+        chat takes it (`take_held`);  a person's post in its topic does not restart it, since the
+        chat cannot answer until its host is signed in."""
+        refusals = entry.get("sign_in_refusals", 0)
+        refusals = (refusals if type(refusals) is int and refusals >= 0 else 0) + 1
+        entry["sign_in_refusals"] = refusals
+        entry["held_reason"] = HELD_SIGN_IN
+        entry["sign_in_host"] = (pick.target.host if pick.target is not None else "") or "unknown"
+        self._log(HELD_FOR_REVIEW + ":" + HELD_SIGN_IN, entry["wake"]["wake_id"])
+        steps = min(refusals - 1, 16)
+        wait = float(min(SIGN_IN_PROBE_SECONDS * 2**steps, SIGN_IN_PROBE_MAX_SECONDS))
+        self._retry(
+            entry,
+            counted=False,
+            code=HELD_FOR_REVIEW,
+            pick=pick,
+            result=Delivery("unreachable", code=HELD_FOR_REVIEW, note=HELD_SIGN_IN),
+            wait=wait,
+        )
+
+    def _sign_in_head(self, entry: Mapping[str, Any], session: str) -> Mapping[str, Any] | None:
+        """An earlier unsettled wake for this chat held for its host's sign-in, or None.  Under
+        the lock."""
+        mine = _order(entry)
+        for other in self._entries.values():
+            if other is entry or other.get("receipt") is not None or _order(other) >= mine:
+                continue
+            if _session_of(other) == session and other.get("held_reason") == HELD_SIGN_IN:
+                return other
+        return None
+
+    def _hold_behind_sign_in(
+        self, entry: dict[str, Any], pick: Pick, head: Mapping[str, Any]
+    ) -> None:
+        """Hold a wake behind its chat's sign-in hold (AFC-1115):  no attempt, age paused, tried
+        again with the head's next try, right behind it."""
+        entry["held_reason"] = HELD_SIGN_IN
+        entry["sign_in_host"] = str(head.get("sign_in_host") or "unknown")
+        self._log(HELD_FOR_REVIEW + ":" + HELD_SIGN_IN, entry["wake"]["wake_id"])
+        due = head.get("next_at")
+        now = self.clock()
+        # Due with the head:  it is ordered first, so it goes first and this one follows it.
+        wait = float(due) - now if type(due) in (int, float) and due > now else 60.0
+        self._retry(
+            entry,
+            counted=False,
+            code=HELD_FOR_REVIEW,
+            pick=pick,
+            result=Delivery("unreachable", code=HELD_FOR_REVIEW, note=HELD_SIGN_IN),
+            wait=wait,
+        )
+
     def _hold_for_review(self, entry: dict[str, Any], pick: Pick | None = None) -> None:
         """Requeue a wake the rules could not route, and wait for someone to route it.
 
@@ -4829,7 +5176,12 @@ class Router:
         chat was ever picked.  The code is what names the wait, and the wake's own answer carries
         it, so nothing reports the hold as an unreachable chat.
         """
-        self._log(HELD_FOR_REVIEW, entry["wake"]["wake_id"])
+        why = pick.note if pick is not None and pick.note in HELD_REASONS else ""
+        self._log(HELD_FOR_REVIEW + (":" + why if why else ""), entry["wake"]["wake_id"])
+        if why:
+            entry["held_reason"] = why  # listed with the held wake (`held_pointer`)
+        else:
+            entry.pop("held_reason", None)
         holds = int(entry.get("holds", 0)) + 1
         entry["holds"] = holds
         backoff = self.config["retry_backoff"]
@@ -4890,11 +5242,16 @@ class Router:
 
     def _addressed(self, wake: Wake, pick: Pick) -> bool:
         """Whether this wake names its chat (a letter, a reply, a session fragment, a required
-        session or a session id), so it never moves to another one."""
+        session or a session id), so it never moves to another one.
+
+        A session-id fragment addresses a wake only when it named the chat picked, which is a
+        `session-id` pick (outside REJECTED_TARGET_PICK_KINDS).  A fragment that named no live
+        chat, such as a commit hash in the post, does not (AFC-1115:  P-BF-6 wakes with two
+        commit hashes fell through to a topic-bound chat that could never take a wake, and died
+        there instead of moving on)."""
         return bool(
             wake.letter
             or wake.linked_by == "reply"
-            or wake.session_fragments
             or pick.picked not in REJECTED_TARGET_PICK_KINDS
         )
 

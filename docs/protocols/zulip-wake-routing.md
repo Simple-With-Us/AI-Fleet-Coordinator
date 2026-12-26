@@ -185,6 +185,22 @@ longer records such a try as delivered and confirmed.
   cannot be read all leave the delivery as the platform had it.
 - The code is one of `reply-auth-failed`, `reply-rate-limited` and `reply-api-error`.  A code is
   all that is kept, never the reply's text and never a child's output.
+- A rate-limited first reply (AFC-1115) spends no attempt:  the wake waits for the limit to
+  reset, and its age is paused.  A platform that can read the reset time from the failing
+  record passes a reader to `reply_evidence` (`claude_wake.limit_resets_at`), and the time
+  travels on the try's note as `resets-<epoch seconds>`, so it crosses the Mac's remote answer
+  like any note.  The wait is until that time plus two minutes, or 30 minutes, then one hour,
+  then two hours when there is none, never under five minutes.  All of a wake's limit waits
+  together are bounded by 48 hours (`RATE_LIMIT_MAX_WAIT_SECONDS`);  past that, a limit is a
+  counted failure again.
+- A first reply refused for the model's sign-in (`reply-auth-failed`, AFC-1115) spends no attempt
+  either:  the wake is held, named `host-sign-in-needed` with the chat's registry host, and its
+  age is paused.  The chat's later wakes are held behind it the same way, so they cannot expire there, and a post in its topic does not
+  restart it, so a new tag adds no prompt to the chat.  It is tried again an hour after the
+  refusal, then after two, four and eight hours, at most twelve, and each try is the platform's
+  retry line.  Only that chat is held:  a live chat on the same host takes its wakes another
+  way.  `simple-chat wake-router held` lists the host, and the server doctor names it in a
+  `wakes:<SEAT>:sign-in:<host>` notice.  The count is on the wake, so a restart keeps it.
 - A resume that ends before it reaches the chat's record has no reply to read.  It keeps
   `resume-exit-N`, and its note is a fixed word for the CLI's own stderr line
   (`claude_wake.CHILD_ERRORS`:  `no-conversation`, `bad-session-argument`, `unknown-option`), or
@@ -479,9 +495,16 @@ message.
   `PARKED` that is not occupied, as `bad-occupied`.  An unaddressed wake refused with one of these
   excludes that binding and is picked again at once, with no backoff, inside the same attempt cap;
   the router also remembers the binding for an hour (in memory, at most 512), and later
-  unaddressed picks of the seat skip it while another chat is there to pick.  Any other answer
-  from that chat forgets it at once.  An addressed wake goes to the chat it names, and ends `dead`
-  with the platform's code.  A pending wake keeps its own exclusions on disk, and replay loads them
+  unaddressed picks of the seat skip it while another chat is there to pick.  Any other
+  answer from that chat forgets it at once.
+  The refusal also unbinds every topic bound to that chat (AFC-1115), so the topic binds to the
+  chat that takes its next wake.  When every live chat refused the wake this way, it is held for review with the reason `chats-cannot-take-wakes`, and when the
+  only chats exist only in their app (Antigravity `conversation-app-only`, or a chat the
+  platform's `exclude` marks so), with `chat-only-in-app`, never ended as `no-live-session`.
+  The reason is on the held wake (`held_reason`) and in `simple-chat wake-router held`.  An
+  addressed wake goes to the chat it names, and ends `dead` with the platform's code.  A
+  session-id fragment addresses a wake only when it named the chat picked:  one that named no
+  live chat (a commit hash in the post, say) leaves the wake unaddressed.  A pending wake keeps its own exclusions on disk, and replay loads them
   by the code's shape, so a code a platform later drops still loads.
 - Skipped chats (AFC-1071):  `cli-no-model-selected` (a Z Code chat on the Mac, AFC-932) makes later
   inferred picks skip the chat for a day (`SKIPPED_TARGET_SECONDS`), or until it takes a wake.  No
