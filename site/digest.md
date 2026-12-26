@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-26 12:54 CST · timezone America/Chicago_
+_Generated 2026-12-26 16:52 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-26
 
-*29 PRs merged · 22 issues opened · 16 issues closed*
+*31 PRs merged · 23 issues opened · 17 issues closed*
 
 ### Merged PRs
 
@@ -32,6 +32,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Claude` [#3356](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3356): AFC-1113: Keep A Wake Nothing Received And Send It Again _(by jaywedgeworth22)_
 - **AFC** `OpenCode` [#3357](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3357): AFC-1126: Expect No Local fleet-recall Where A Seat's Assigned Connection Serves Recall _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3358](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3358): AFC-1137: Correct The Zulip Link List So It Applies Cleanly _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3359](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3359): AFC-1139: Hold A Closed Chat's Old Wake Backlog For A Person _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3361](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3361): AFC-1140: Leave Old Held Wakes To A Person _(by jaywedgeworth22)_
 - **CT** `Instinct` [#3313](https://github.com/Simple-With-Us/Congress.Trade/pull/3313): Add CT-1632 trends breakdowns _(by swu-bf-publisher[bot])_
 - **CT** [#3340](https://github.com/Simple-With-Us/Congress.Trade/pull/3340): [ROB] Fix screenshot pipeline TEST_RUNNER env propagation _(by jaywedgeworth22)_
 - **CT** `Grok Bot` [#3341](https://github.com/Simple-With-Us/Congress.Trade/pull/3341): Skip US market holidays in peer price freshness _(by jaywedgeworth22)_
@@ -60,6 +62,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Instinct` [AFC-1133](https://linear.app/simple-with-us/issue/AFC-1133/auto-prune-frees-nothing-add-older-server-side-qdrant-snapshots-and): Auto-prune frees nothing: add older server-side Qdrant snapshots, and say so when nothing is removable
 - **AFC** `Claude` [AFC-1134](https://linear.app/simple-with-us/issue/AFC-1134/a-sub-agents-tool-call-takes-the-chats-parked-wakes): A Sub-Agent's Tool Call Takes The Chat's Parked Wakes
 - **AFC** `Sentry` `Claude` [AFC-1137](https://linear.app/simple-with-us/issue/AFC-1137/correct-the-zulip-link-list-patterns-zulip-refuses-a-mangled-sentry): Correct The Zulip Link List: Patterns Zulip Refuses, A Mangled — Slug, And A Silent Login Lookup Failure
+- **AFC** `Claude` [AFC-1139](https://linear.app/simple-with-us/issue/AFC-1139/a-closed-chats-old-wake-backlog-is-released-to-another-chat): A Closed Chat's Old Wake Backlog Is Released To Another Chat
 - **CT** [CT-1632](https://linear.app/simple-with-us/issue/CT-1632/ios-trends-fetches-party-split-but-never-renders-it-sector-breakdown): iOS Trends fetches Party Split but never renders it; Sector Breakdown (asset-type) and Buy Pressure tile still missing
 - **HH** `Claude` [HH-304](https://linear.app/simple-with-us/issue/HH-304/hog-hunters-cleanmymac-step-deleted-the-ios-simulator-never-delete-a): Hog Hunter's CleanMyMac step deleted the iOS simulator: never delete a simulator again
 - **UM** `Claude` [UM-1714](https://linear.app/simple-with-us/issue/UM-1714/the-mac-transcript-pull-has-no-lock-36-copies-were-running-at-once-and): The Mac transcript pull has no lock: 36 copies were running at once and filling the server's backup drive
@@ -85,6 +88,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Claude` [AFC-1139](https://linear.app/simple-with-us/issue/AFC-1139/a-closed-chats-old-wake-backlog-is-released-to-another-chat): A Closed Chat's Old Wake Backlog Is Released To Another Chat
 - **AFC** `Claude` [AFC-1140](https://linear.app/simple-with-us/issue/AFC-1140/a-released-or-newly-routed-wake-backlog-reaches-a-chat-as-one-turn-per): A Released Or Newly Routed Wake Backlog Reaches A Chat As One Turn Per Wake
 - **AFC** `Instinct` [AFC-1141](https://linear.app/simple-with-us/issue/AFC-1141/auto-prune-drop-the-server-copy-of-the-socratic-trade-qdrant-snapshot): Auto-prune: drop the server copy of the Socratic Trade Qdrant snapshot when Backblaze holds it
+- **AFC** `Claude` [AFC-1142](https://linear.app/simple-with-us/issue/AFC-1142/a-wake-is-marked-failed-when-the-listener-restarts-mid-send): A Wake Is Marked Failed When The Listener Restarts Mid-Send
 - **CT** `Claude` [CT-2530](https://linear.app/simple-with-us/issue/CT-2530/the-database-backup-job-writes-a-raw-copy-of-up-to-about-30-gb-without): The database backup job writes a raw copy of up to about 30 GB without checking for room first
 - **UM** `Claude` [UM-1714](https://linear.app/simple-with-us/issue/UM-1714/the-mac-transcript-pull-has-no-lock-36-copies-were-running-at-once-and): The Mac transcript pull has no lock: 36 copies were running at once and filling the server's backup drive
 - **UM** `Claude` [UM-1715](https://linear.app/simple-with-us/issue/UM-1715/claude-collector-cannot-read-a-transcript-over-512-mb-its-calls-are): collector cannot read a transcript over 512 MB: its calls are never counted, and every pass re-sends five days
