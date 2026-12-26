@@ -1,5 +1,11 @@
 # Status
 
+## 2026-12-25 Shared Wake Delivery (AFC-1116)
+
+The shared picker checks the platform's routes before inferring a chat.  A wake waiting behind a busy chat can no longer be taken a second time.  After the controlled upgrade, check [delivery and hold counts](docs/rollouts/2026-12-25-shared-wake-delivery.md) against fresh receipts.
+
+From `scripts`, `python3 -B -m unittest simple_tools.tests.test_wake_held simple_tools.tests.test_zcode_startup_refusals` ran 108 tests locally with zero failures.  The restart test reproduced an unreachable fallback after a missing letter before the fix.  [PR checks](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3341/checks) track CI separately.  Live verification requires fresh receipts after the controlled upgrade.
+
 ## 2026-12-21 ZC — The Mac's Tool Updater On A Loaded Mac ([AFC-1070](https://linear.app/simple-with-us/issue/AFC-1070))
 
 `simple-tools-runtime-sync` failed every tick for two hours on a Mac at a load of about 220, because the job launchd starts receives about 1% of a core and its first step, a local copy of about 62,000 objects, needs 14 seconds of CPU.  The public-source stage now starts from one alternates entry and one ref instead of that copy, and a smoke test that runs out of time is tried again instead of being remembered as a bad revision.  Next: the owner decides whether the job should receive more CPU, and a checkout killed by its alarm can still leave the runtime half moved.

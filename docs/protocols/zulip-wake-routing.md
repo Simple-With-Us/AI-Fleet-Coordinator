@@ -52,7 +52,7 @@ not sure.  Nobody is ever asked to clarify.
               assignment is remembered on the wake, ahead of the topic's own chat), or
               the chat of the seat that took it from the seat's held wakes, which is the
               same step with the reason `taken` (AFC-1071, Reading And Taking Held Wakes)
-           4. else the chat this topic is bound to, when it is still live (AFC-988:  one
+           4. else the chat this topic is bound to, when it is still live and reachable (AFC-988:  one
               work chat per topic, and a follow-up in that topic follows the same chat;  the
               binding is the router's own record, in its own state, and a chat that is gone
               releases the topic, which binds again on the next wake)
@@ -277,8 +277,8 @@ the seat's own state on the router's host.
   it the person's.  A listing's `assigned` is read for the topic as the take reads it, so it is
   true exactly when a take by another chat would be refused for one of these two reasons, and
   it never names the chat.
-- Only where a last mile has a way: the pick does not ask where a chat is, so the take does
-  (`has_route`).  A seat's last mile has a way to a chat on the router's own host and to one on
+- The picker and the take both check `has_route` (AFC-1116).  A seat's last mile has a
+  way to a chat on the router's own host and to one on
   the Mac over ssh, and to a cloud chat only where its platform names a cloud route
   (`Platform.cloud_hosts`).  Three do: Claude and Codex wake a cloud chat headlessly through
   their own command, and Cursor through its cloud API.  Cursor wakes its cloud agents and no
@@ -287,6 +287,16 @@ the seat's own state on the router's host.
   `unknown-host`, which is final.  A take that names such a chat is refused
   `session-not-eligible` and the wake stays held, because an accepted one would end the topic's
   held wakes `unknown-host` and claim the topic for a chat no wake reaches.
+- The router excludes hosts without a delivery route before it infers a chat.  If the old
+  topic owner has no route, a reachable issue or title match can take over.  Without a
+  match, the wake waits for review with `no-route-to-chat`.  A saved assignment waits for
+  that chat to become reachable or for reassignment.  An explicit address still receives
+  its own delivery result and cannot assign other wakes to a host without a route.
+  A temporary SSH outage leaves the route intact and follows the normal retry policy.
+- Once the router picks a chat, a wake queued behind another for that chat leaves the list
+  of wakes available to take.  Sign-in holds stay visible.  For a registry outage, the
+  journal adds `pick`, `recheck` or `delivery` to identify which step could not read the
+  registry.  The queue and receipt codes stay the same.
 - The transport: the command leaves one private request file in the seat's take folder
   (`held-takes/<seat>/requests/<wake id>.json` under the service's state root), and a worker
   answers it within a second or two in `answers/` beside it.  A request is consumed before it
@@ -513,7 +523,9 @@ message.
   never reached the chat, so moving it could run one wake twice.  It ends `dead` with the code, and
   a platform that declares the code in `TARGET_INELIGIBLE` does not change that.  A wake that names
   the chat (a letter, a reply, a session) or that was assigned to it still goes to it, and when it
-  is the only chat left the skip is ignored.
+  is the only chat left the skip is ignored.  A follower picked before the refusal runs the
+  same rules again if it was inferred and has never been attempted.  A parked wake, a
+  previous attempt or an explicit address prevents this change of destination.
 - Rolling back:  a router from before AFC-977 checks a rejected binding's code against
   `session-subagent` alone, so it leaves a pending wake whose exclusions carry `busy-ceiling`,
   `busy-ceiling-head` or a platform's ineligible code in `pending/`, unloaded (`pending-unreadable`

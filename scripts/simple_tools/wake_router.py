@@ -697,7 +697,9 @@ HELD_INELIGIBLE = "chats-cannot-take-wakes"
 #: `HELD_SIGN_IN`:  the chat's first reply was refused for the model's sign-in (REPLY_AUTH_FAILED)
 #: on its host, so it waits for someone to sign in there (SIGN_IN_* below).
 HELD_SIGN_IN = "host-sign-in-needed"
-HELD_REASONS = frozenset({HELD_APP_ONLY, HELD_INELIGIBLE, HELD_SIGN_IN})
+# A live chat on a host for which this platform has no delivery route (AFC-1116).
+HELD_NO_ROUTE = "no-route-to-chat"
+HELD_REASONS = frozenset({HELD_APP_ONLY, HELD_INELIGIBLE, HELD_SIGN_IN, HELD_NO_ROUTE})
 #: AFC-1115.  A first reply refused for the model's sign-in (REPLY_AUTH_FAILED) is the host's fault,
 #: not the wake's:  the CLI that resumes the chat there is signed out, or cannot reach its login
 #: Keychain from the router's ssh session.  So the wake is held, named HELD_SIGN_IN with the chat's
@@ -2378,12 +2380,14 @@ def _read_json(path: Path) -> Any:
 
 
 def is_held(entry: object) -> bool:
-    """Whether a pending record is a wake waiting for someone to route it (AFC-988):  not
-    settled, and named `held-for-review`."""
+    """Whether a pending record is waiting for help (AFC-988).  Older routers kept the
+    hold code after picking a chat behind a busy head.  Only a sign-in hold belongs
+    on an already picked wake."""
     return (
         isinstance(entry, Mapping)
         and entry.get("receipt") is None
         and entry.get("waiting_code") == HELD_FOR_REVIEW
+        and (not entry.get("pick") or entry.get("held_reason") == HELD_SIGN_IN)
         and isinstance(entry.get("wake"), Mapping)
     )
 
@@ -2432,8 +2436,8 @@ def has_route(
     cloud route (`Platform.cloud_hosts`).  It refuses a chat on any other host (an AWS one,
     one whose row names none) `unknown-host` before anything runs.  Cursor's serves cloud chats
     alone, and its `exclude` passes over the others, so no pick reaches this question with one.
-    This is that rule as a question, for what must know before it assigns a wake
-    (`Router.take_held`):  the delivery itself still answers for itself."""
+    The picker and held-wake takes check this before committing to a chat.  The delivery
+    itself still answers for explicitly addressed wakes."""
     return (
         isinstance(chat_host, str)
         and bool(chat_host)
@@ -3304,11 +3308,7 @@ class Router:
                 for entry in self._entries.values()
                 if entry.get("receipt") is None
             ]
-            held = sum(
-                1
-                for entry in self._entries.values()
-                if entry.get("receipt") is None and entry.get("waiting_code") == HELD_FOR_REVIEW
-            )
+            held = sum(is_held(entry) for entry in self._entries.values())
         oldest = max(ages, default=0.0)
         step = HEALTH_AGE_ROUNDING
         return {
@@ -3416,17 +3416,24 @@ class Router:
             # bound it in the body or both versions' reads of the post agree.
             return Pick(reason=OWN_SEAT_LETTER_UNBOUND)
 
+        def reachable(target: Target) -> bool:
+            # Use the same host snapshot as delivery.  A platform without a host resolver
+            # decides for itself at delivery, as it does for held-wake takes.
+            return not host or has_route(target.host, host, self.platform.cloud_hosts)
+
         def chosen(
             target: Target, picked: str, reason: str, among: Any = (), issue: str = ""
         ) -> Pick:
-            if not dry:
+            # Explicit addresses keep their own last-mile answer, even a refusal.  Such an
+            # address must never claim a topic or assign its other wakes to a dead end.
+            if not dry and reachable(target):
                 if picked in TOPIC_CLAIM_PICKS:
                     # This chat served the topic, so the topic is this chat's (AFC-988:  one
                     # work chat per topic).  An addressed pick claims it as well:  a person
                     # naming a chat in a topic is assigning that topic's work to it, which is
                     # also how a wake the rules could not route is assigned, by a person, in
                     # that topic.
-                    self._bind_topic(wake.topic, target)
+                    self._bind_topic(wake.topic, target, host)
                 if picked in ASSIGNED_PICKS:
                     # A person named this chat in this topic, so the wakes this topic holds are
                     # assigned to it (AFC-988):  a held wake waits for someone to assign it,
@@ -3635,7 +3642,7 @@ class Router:
         remembered = self._remembered_ineligible()
         if remembered:
             kept = [t for t in candidates if _binding_key(t) not in remembered]
-            if kept:
+            if any(reachable(t) for t in kept):
                 candidates = kept
 
         # The chat a person assigned this wake to, in its topic (AFC-988):  the assignment is
@@ -3647,10 +3654,24 @@ class Router:
         if assigned:
             fit = next((t for t in candidates if t.session_id == assigned), None)
             if fit is not None:
+                if not reachable(fit):
+                    return held(HELD_NO_ROUTE)
                 # The same step and the same pick, whoever assigned it.  The reason says which:
                 # a chat that took the wake itself is not told a person named it (AFC-1071).
                 took = bool(assigned_session) or self._taken_by(wake) == assigned
                 return chosen(fit, "assigned", "taken" if took else "assigned")
+
+        # AFC-1116.  Only infer chats the platform can actually reach.  Do this before
+        # short-term skips, so an unreachable chat cannot crowd out a reachable one.
+        # No delivery was attempted here, so there is no refusal to trigger a recency pick.
+        routable = [t for t in candidates if reachable(t)]
+        if not routable:
+            return held(HELD_NO_ROUTE)
+        lost_binding = len(routable) < len(candidates) and (
+            self._bound_topic_chat(wake.topic, [t for t in candidates if not reachable(t)])
+            is not None
+        )
+        candidates = routable
 
         # From here on the chat is inferred, so one that took no wake lately is skipped
         # (AFC-1071, SKIPPED_TARGET_SECONDS), unless that would leave no chat at all.  It comes
@@ -3681,6 +3702,10 @@ class Router:
                 return chosen(top[0], "topic-match", "topic-match")
             return chosen(_most_recent(top, seen), "topic-match", "topic-tie", top)
 
+        if lost_binding:
+            # The topic had a known owner.  Require a fresh deterministic match or a
+            # person's assignment before sending its messages to another chat.
+            return held(HELD_NO_ROUTE, candidates)
         decided = self._decide(candidates, wake) if consult else None
         if decided is not None:
             return chosen(decided, "consultant", "consultant-pick", candidates)
@@ -3759,7 +3784,7 @@ class Router:
                 return target
         return None
 
-    def _bind_topic(self, topic: str, target: Target) -> None:
+    def _bind_topic(self, topic: str, target: Target, host: str = "") -> None:
         """Claim this topic for this chat, when the topic has no chat of its own.
 
         One work chat per topic (AFC-988;  owner, Dec 10, 2026:  "Each topic gets exactly one
@@ -3785,7 +3810,7 @@ class Router:
                 # The topic is already this chat's, so nothing changes and the binding keeps
                 # the age it was first given.
                 claimed = True
-            elif self._binding_live(existing):
+            elif self._binding_live(existing, host):
                 # The topic already has a chat of its own and that chat is still there, so the
                 # topic keeps it:  the first binding stands.
                 claimed = True
@@ -3879,7 +3904,7 @@ class Router:
                 return
         self._log(f"topic-unbound:{len(keys)}", target.session_id)
 
-    def _binding_live(self, binding: Mapping[str, Any]) -> bool:
+    def _binding_live(self, binding: Mapping[str, Any], host: str = "") -> bool:
         """Whether the chat a topic is bound to is still there.
 
         The registry answers:  the bound chat's own letter and generation are resolved, and the
@@ -3908,7 +3933,11 @@ class Router:
         target = self._valid(answer)
         if target is None:
             return False
-        return target.session_id == session
+        # Consult the current registry row.  A stale snapshot alone cannot release a
+        # binding, and a live chat without a route cannot block a reachable successor.
+        return target.session_id == session and (
+            not host or has_route(target.host, host, self.platform.cloud_hosts)
+        )
 
     def _release_topic(self, key: str) -> None:
         """Let the wakes this topic holds go now that the topic has a chat of its own.
@@ -3980,9 +4009,7 @@ class Router:
         when it is done, and a save from here would race it."""
         held: list[dict[str, Any]] = []
         for entry in self._entries.values():
-            if entry.get("receipt") is not None or entry.get("running"):
-                continue
-            if entry.get("waiting_code") != HELD_FOR_REVIEW:
+            if entry.get("running") or not is_held(entry):
                 continue
             wake = entry.get("wake") or {}
             if not isinstance(wake, Mapping):
@@ -4378,6 +4405,7 @@ class Router:
                     "next_check_at": entry["next_at"],
                 }
                 if "waiting_code" in entry
+                and (entry["waiting_code"] != HELD_FOR_REVIEW or is_held(entry))
                 else {}
             ),
             **(
@@ -4689,6 +4717,27 @@ class Router:
         # One host for this wake:  the exclusion and the delivery of it name the same one,
         # even when the setting changes between the pick and the delivery (One Host).
         host = str(entry.get("host") or "")
+        # A previous release may have saved an unreachable pick, or the head may
+        # have just proved its chat unusable while followers waited.  Apply the
+        # normal rules again only to unsent followers.  Preserve explicit addresses
+        # and anything a last mile could already have received.
+        if entry["pick"] and not entry["attempts"] and not entry.get("parked"):
+            saved = _pick_from(entry["pick"])
+            if saved.target is not None:
+                no_route = host and not has_route(
+                    saved.target.host, host, self.platform.cloud_hosts
+                )
+                if no_route and (
+                    saved.picked == "assigned" or saved.picked in REJECTED_TARGET_PICK_KINDS
+                ):
+                    # Check the actual pick.  An unmatched letter can fall through
+                    # to an inferred chat.  A manual assignment stays on the entry
+                    # and is checked against its own live registry row.
+                    entry["pick"] = None
+                elif not self._addressed(wake, saved):
+                    key = _binding_key(saved.target)
+                    if key in self._skipped_chats() or key in self._remembered_ineligible():
+                        entry["pick"] = None
         if entry["pick"] is None:
             host = self._host()
             entry["host"] = host
@@ -4723,6 +4772,11 @@ class Router:
                     result=Delivery("failed", code=pick.reason, note=pick.note),
                 )
                 return
+            if entry.get("waiting_code") == HELD_FOR_REVIEW and pick.target is not None:
+                # The wake may queue behind another for this chat.  End the routing
+                # hold now so it cannot be taken again while waiting its turn.
+                self._close_wait(entry, self.clock())
+                entry.pop("held_reason", None)
             entry["pick"] = asdict(pick)
             self._save(entry)
         pick = _pick_from(entry["pick"])
@@ -5055,7 +5109,12 @@ class Router:
         answer keeps its route and its note.  The answer this builds for itself is the outage
         answer, never a failure:  a wake that ends while the registry is down says the registry
         was down, and does not blame malformed data."""
-        self._log(REGISTRY_UNAVAILABLE, entry["wake"]["wake_id"])
+        # A platform's own registry check can fail on a different host.  Keep
+        # diagnostics finite and independent of all remote notes and error text.
+        stage = "recheck" if pick and pick.target else "pick"
+        if result is not None:
+            stage = "delivery"
+        self._log(f"{REGISTRY_UNAVAILABLE}:{stage}", entry["wake"]["wake_id"])
         outages = int(entry.get("outages", 0)) + 1
         entry["outages"] = outages
         backoff = self.config["retry_backoff"]
