@@ -173,7 +173,8 @@ def _check_args_limits(args: Any) -> None:
         value, depth = stack.pop()
         if depth > ARGS_DEPTH_MAX:
             raise SecretConsumersError(
-                "invalid_argument", "arguments must be nested at most %d levels deep" % ARGS_DEPTH_MAX
+                "invalid_argument",
+                "arguments must be nested at most %d levels deep" % ARGS_DEPTH_MAX,
             )
         nodes += 1
         if nodes > ARGS_NODES_MAX:
@@ -192,7 +193,8 @@ def _check_args_limits(args: Any) -> None:
                     total_bytes += len(key.encode("utf-8"))
                     if total_bytes > ARGS_BYTES_MAX:
                         raise SecretConsumersError(
-                            "invalid_argument", "arguments must be at most %d bytes" % ARGS_BYTES_MAX
+                            "invalid_argument",
+                            "arguments must be at most %d bytes" % ARGS_BYTES_MAX,
                         )
                 stack.append((item, depth + 1))
         elif isinstance(value, (list, tuple)):
