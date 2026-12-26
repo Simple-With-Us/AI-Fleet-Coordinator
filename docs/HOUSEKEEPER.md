@@ -72,7 +72,7 @@ Ask-first reclaim (explicit Jay OK required before any delete/clear):
 - Google DriveFS local cache (~7 GiB under Application Support/Google/DriveFS)
 - Also ask before: Documents/photos, secrets, live dirty worktrees, in-session ~/.grok/worktrees, paths with .janitor-keep, FileProvider bulk deletes if destructive
 
-Never run CleanMyMac, in any mode:  on December 25, 2026 the iOS simulator was deleted while it ran.  Never delete a simulator device or runtime.
+Never run CleanMyMac, in any mode:  on December 25, 2026 the iOS simulator was deleted while it ran.  Never delete a simulator device, runtime or cache.
 
 HOLD MiniMax kills unless Jay says otherwise.  Playbook: /Users/jay/Code/AI-Fleet-Coordinator/docs/HOUSEKEEPER.md
 
