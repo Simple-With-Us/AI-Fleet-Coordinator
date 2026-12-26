@@ -293,6 +293,25 @@ class CodexWakeTests(unittest.TestCase):
             self.assertEqual(self.adapter(self.target, self.wake).outcome, "busy")
         self.assertEqual(self.transport.calls, [])
 
+    def test_a_thread_this_host_holds_no_trace_of_is_refused_as_ineligible(self):
+        # AFC-1115:  a store that was read and holds neither a row nor a rollout of the chat is
+        # an answer about the chat, not an outage:  refused before anything ran, so the router
+        # moves an unaddressed wake on instead of retrying it as `busy` for days.
+        with patch.object(PLC, "thread_row", return_value=None), patch.object(
+            PLC, "thread_absent", return_value=True
+        ):
+            result = self.adapter(self.target, self.wake)
+        self.assertEqual((result.outcome, result.code), ("refused", CW.THREAD_NOT_FOUND))
+        self.assertIn(CW.THREAD_NOT_FOUND, CW.NEVER_RAN)
+        self.assertIn(CW.THREAD_NOT_FOUND, CW.TARGET_INELIGIBLE)
+        self.assertEqual(self.transport.calls, [])
+        # A store that could not be read, or a thread with a trace left, stays retryable.
+        with patch.object(PLC, "thread_row", return_value=None), patch.object(
+            PLC, "thread_absent", return_value=False
+        ):
+            result = self.adapter(self.target, self.wake)
+        self.assertEqual((result.outcome, result.code), ("busy", "store-unavailable"))
+
     def test_hostname_lookup_failure_is_retryable_without_transport_calls(self):
         for exc in (OSError("private hostname detail"), RuntimeError("hostname plugin failed")):
             with self.subTest(exception=type(exc).__name__):
@@ -1152,6 +1171,63 @@ class CodexWakeTests(unittest.TestCase):
                 )
                 self.assertEqual(result["delivery"]["outcome"], "refused")
                 self.assertEqual(self.transport.calls, [])
+
+
+class ThreadAbsentTests(unittest.TestCase):
+    """`thread_absent` (AFC-1115):  True only when the store was read and the host keeps no row
+    and no rollout file of the thread;  False for every failure."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.home = private_dir(os.path.join(self.tmp.name, "codex"))
+        self.env = {"CODEX_HOME": self.home, "HOME": self.tmp.name}
+        self.assertEqual(PLC.codex_home(self.env), self.home)
+
+    def store(self, *ids):
+        import sqlite3
+
+        con = sqlite3.connect(os.path.join(self.home, "state_5.sqlite"))
+        con.execute("CREATE TABLE threads (id TEXT)")
+        con.executemany("INSERT INTO threads VALUES (?)", [(i,) for i in ids])
+        con.commit()
+        con.close()
+
+    def rollout(self, sid):
+        day = private_dir(os.path.join(self.home, "sessions", "2026", "12", "25"))
+        path = os.path.join(day, "rollout-2026-12-25T14-59-07-%s.jsonl" % sid)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("{}\n")
+
+    def test_no_row_and_no_rollout_is_absent(self):
+        self.store(SID2)
+        self.rollout(SID2)
+        self.assertTrue(PLC.thread_absent(self.env, SID))
+
+    def test_no_sessions_folder_at_all_is_absent(self):
+        self.store()
+        self.assertTrue(PLC.thread_absent(self.env, SID))
+
+    def test_a_row_is_not_absent(self):
+        self.store(SID)
+        self.assertFalse(PLC.thread_absent(self.env, SID))
+
+    def test_a_rollout_not_yet_indexed_is_not_absent(self):
+        # Its row may be written in a moment:  the wake waits as before.
+        self.store()
+        self.rollout(SID)
+        self.assertFalse(PLC.thread_absent(self.env, SID))
+
+    def test_no_store_or_an_unreadable_one_is_not_absent(self):
+        self.assertFalse(PLC.thread_absent(self.env, SID))
+        with open(os.path.join(self.home, "state_5.sqlite"), "w", encoding="utf-8") as handle:
+            handle.write("not a database")
+        self.assertFalse(PLC.thread_absent(self.env, SID))
+
+    def test_an_id_that_is_not_a_session_id_is_not_absent(self):
+        self.store()
+        for sid in ("", "*", "../x", "0A2AF000-12FD-7C63-BF8D-16693150B523"):
+            self.assertFalse(PLC.thread_absent(self.env, sid), sid)
 
 
 if __name__ == "__main__":

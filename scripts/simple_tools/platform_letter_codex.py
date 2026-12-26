@@ -270,6 +270,48 @@ def thread_row(env: Mapping[str, str], sid: str) -> Thread | None:
     )
 
 
+#: A session id as Codex names its rollout files with it (a UUID), so it is safe in a glob.
+_ROLLOUT_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+def thread_absent(env: Mapping[str, str], sid: str) -> bool:
+    """Whether this host holds no trace of the thread `sid` at all (AFC-1115).
+
+    `thread_row` answers None both when the store cannot be read and when the thread is not in
+    it.  Only a thread that is gone is an answer about the chat:  a chat the registry names on
+    this host that has neither a store row nor a rollout file can never be woken here (an
+    ephemeral run, or a thread deleted since it was lettered), while a store that could not be
+    read may answer on the next try, and a thread whose rollout file is written but whose row is
+    not yet may be indexed in a moment.  So this is True only when the store was read and has no
+    row and no rollout file of the thread is under the Codex home's `sessions` folder, and False
+    for every failure.  Read-only, and it never raises."""
+    path = store_file(env)
+    if not path or not _ROLLOUT_ID.fullmatch(sid or ""):
+        return False
+    try:
+        conn = sqlite3.connect(
+            Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=STORE_WAIT
+        )
+    except (sqlite3.Error, OSError, ValueError):
+        return False
+    try:
+        row = conn.execute("SELECT 1 FROM threads WHERE id = ?", (sid,)).fetchone()
+    except sqlite3.Error:
+        return False
+    finally:
+        conn.close()
+    if row is not None:
+        return False
+    sessions = Path(codex_home(env)) / "sessions"
+    try:
+        if not sessions.is_dir():
+            return True
+        # Codex files each rollout under sessions/<year>/<month>/<day>/.
+        return next(sessions.glob("*/*/*/rollout-*-%s.jsonl" % sid), None) is None
+    except OSError:
+        return False
+
+
 def own_originator(originator: str) -> bool:
     """Whether an originator is one of Codex's own programs (or empty, in a store from before the column) and not a
     program that drives Codex as its engine."""
