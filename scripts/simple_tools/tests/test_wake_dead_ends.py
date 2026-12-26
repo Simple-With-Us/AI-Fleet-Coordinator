@@ -363,6 +363,40 @@ class IneligibleChatsLeaveThePick(Base):
         self.assertEqual(self.delivered, [(SID_A, "w-1"), (SID_B, "w-1")])
         self.assertEqual(receipt["rejected_targets"][0]["code"], "not-interactive-chat")
 
+    def test_a_chat_whose_thread_is_gone_loses_the_wake_and_its_topic(self) -> None:
+        # AFC-1115:  a Codex chat lettered on this host whose thread the store no longer holds
+        # (live:  seven wakes queued 78 hours behind one answered `busy` 470 times).  Refused as
+        # never able to take a wake, the topic-bound wake moves to the other chat, and the topic
+        # is released, so the topic's next wake does not queue behind the chat again.
+        router = self.router()
+        self.bind(router, "AFC-1071 Wake Delivery Truth", SID_A, "MR")
+        gone = WR.Delivery("refused", "codex-desktop", code=XW.THREAD_NOT_FOUND)
+        self.results = [gone]
+        router.accept(self.wake(topic="AFC-1071 Wake Delivery Truth"))
+        self.drain(router)
+        receipt = self.done()
+        self.assertEqual(receipt["status"], "delivered")
+        self.assertEqual(self.delivered, [(SID_A, "w-1"), (SID_B, "w-1")])
+        self.assertEqual(receipt["rejected_targets"][0]["code"], XW.THREAD_NOT_FOUND)
+        bindings = json.loads((self.state / WR.TOPIC_BINDINGS_FILE).read_text(encoding="utf-8"))
+        self.assertNotIn(SID_A, {v["session_id"] for v in bindings.values()})
+
+    def test_a_gone_thread_that_was_the_only_chat_holds_the_wake(self) -> None:
+        # No other chat:  the wake waits for a person, named, and is never ended dead.
+        self.registry.rows = self.registry.rows[:1]
+        router = self.router()
+        self.bind(router, "AFC-1071 Wake Delivery Truth", SID_A, "MR")
+        self.results = [WR.Delivery("refused", "codex-desktop", code=XW.THREAD_NOT_FOUND)]
+        router.accept(self.wake(topic="AFC-1071 Wake Delivery Truth"))
+        self.drain(router)
+        self.assertFalse((self.state / "done" / "w-1.json").exists())
+        saved = json.loads(self.pending().read_text(encoding="utf-8"))
+        self.assertEqual(
+            (saved["waiting_code"], saved["held_reason"]),
+            (WR.HELD_FOR_REVIEW, WR.HELD_INELIGIBLE),
+        )
+        self.assertEqual(saved["failures"], 1)  # the refused try, from the attempt budget
+
     def test_minimax_subagent_refusal_is_a_target_ineligible_code(self) -> None:
         # MiniMax's sub-agent refusal takes the same path through the shared sets.
         self.assertIn("session-subagent", MW.NEVER_RAN)

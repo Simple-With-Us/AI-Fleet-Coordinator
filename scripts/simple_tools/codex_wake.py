@@ -40,6 +40,9 @@ DEFAULTS: Mapping[str, Any] = {
     "pinned_owner_account": "",
 }
 
+#: AFC-1115:  the chat's thread is not in this host's store, which was read.
+THREAD_NOT_FOUND = "thread-not-found"
+
 #: The refusals this platform can return before anything ran, so a receipt says `delivered:
 #: false` for them and not "nobody knows".
 NEVER_RAN = frozenset(
@@ -62,13 +65,15 @@ NEVER_RAN = frozenset(
         "profile-mismatch",
         "profile-unpinned",
         "profile-unreadable",
+        THREAD_NOT_FOUND,
         "unknown-host",
     }
 )
 #: AFC-977:  the refusals above that say the picked chat can never take a wake (a thread
-#: that is not an interactive chat, or one archived), so the router picks another chat at
-#: once for an unaddressed wake (wake_service, TARGET_INELIGIBLE).
-TARGET_INELIGIBLE = frozenset({"not-interactive-chat", "archived"})
+#: that is not an interactive chat, one archived, or one this host's store does not hold), so
+#: the router picks another chat at once for an unaddressed wake (wake_service,
+#: TARGET_INELIGIBLE).
+TARGET_INELIGIBLE = frozenset({"not-interactive-chat", "archived", THREAD_NOT_FOUND})
 #: AFC-977:  this platform's own codes about the host's owner and profile or the request, never
 #: about the chat (wake_service, HOST_CODES).
 HOST_CODES = frozenset(
@@ -268,6 +273,15 @@ class CodexDelivery:
         except Exception:  # noqa: BLE001 - plugin errors must keep a safe delivery outcome
             return WR.Delivery("busy", route=self.route, code="store-unavailable")
         if thread is None:
+            # AFC-1115:  a store that was read and has no such thread is an answer about the
+            # chat, not an outage:  it can never be woken here, so the router moves an
+            # unaddressed wake on at once (TARGET_INELIGIBLE) instead of retrying it for days.
+            try:
+                absent = PLC.thread_absent(self.env, sid)
+            except Exception:  # noqa: BLE001 - plugin errors must keep a safe delivery outcome
+                absent = False
+            if absent:
+                return WR.Delivery("refused", route=self.route, code=THREAD_NOT_FOUND)
             return WR.Delivery("busy", route=self.route, code="store-unavailable")
         try:
             classification = PLC.classify(thread)

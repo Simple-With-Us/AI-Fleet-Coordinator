@@ -268,6 +268,94 @@ def thread_row(env: Mapping[str, str], sid: str) -> Thread | None:
     )
 
 
+#: A session id as Codex names its rollout files with it (a UUID), so it is safe in a glob.
+_ROLLOUT_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+#: The most directories the rollout probe in `thread_absent` visits before it stops and
+#: answers "not absent":  the same bound `chat_catalog._find_codex` walks the same tree
+#: with (its per-source file cap, times 32).  `sessions` is never pruned, so an unbounded
+#: walk would grow with the host's whole history and be paid on every delivery attempt.
+_ROLLOUT_WALK_MAX_DIRS = 5120
+
+
+def _raise_walk_error(error: OSError) -> None:
+    raise error
+
+
+def _rollout_present(folder: Path, sid: str) -> bool | None:
+    """Whether a rollout file whose name carries `sid` lies under `folder`.
+
+    True when one is found, False when the walk finished without one, and None when the
+    walk could not finish (the visited-directory cap was hit, or the tree could not be
+    read) — a walk that did not finish proves nothing about absence.  The walk never
+    follows a symlinked directory and skips symlinked files, the way
+    `chat_catalog._find_codex` reads the same tree, so a symlink loop under `sessions`
+    can neither take the probe outside the tree nor keep it walking."""
+    visited = 0
+    try:
+        # `os.walk` swallows a directory it cannot list unless `onerror` raises, and a walk
+        # that skipped one proves nothing, so the error ends it as unknown.
+        for current, dirs, files in os.walk(folder, onerror=_raise_walk_error, followlinks=False):
+            visited += 1
+            if visited > _ROLLOUT_WALK_MAX_DIRS:
+                return None
+            here = Path(current)
+            dirs[:] = sorted(name for name in dirs if not (here / name).is_symlink())
+            for name in sorted(files):
+                if sid not in name or not name.endswith(".jsonl"):
+                    continue
+                if (here / name).is_symlink():
+                    continue
+                return True
+    except (OSError, RuntimeError):
+        return None
+    return False
+
+
+def thread_absent(env: Mapping[str, str], sid: str) -> bool:
+    """Whether this host holds no live trace of the thread `sid` at all (AFC-1115).
+
+    `thread_row` answers None both when the store cannot be read and when the thread is not in
+    it.  Only a thread that is gone is an answer about the chat:  a chat the registry names on
+    this host that has neither a store row nor a live rollout file can never be woken here (an
+    ephemeral run, or a thread deleted since it was lettered), while a store that could not be
+    read may answer on the next try, and a thread whose rollout file is written but whose row is
+    not yet may be indexed in a moment.  So this is True only when the store was read and has no
+    row and no file whose name carries the thread's id is anywhere under the Codex home's
+    `sessions` folder (at any depth, so a rollout filed anywhere there, or named `<id>.jsonl`,
+    proves the thread is there), and False for every failure — including a rollout walk that
+    hit its visited-directory cap or could not be read, which proves nothing.  A rollout under
+    `archived_sessions` alone is not a live trace:  an archived chat can never take a wake
+    (`codex_wake` refuses one as `archived`), so an archived-only thread counts as absent here
+    and its wake is refused as ineligible instead of retried.  Read-only, and it never raises."""
+    path = store_file(env)
+    if not path or not _ROLLOUT_ID.fullmatch(sid or ""):
+        return False
+    try:
+        conn = sqlite3.connect(
+            Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=STORE_WAIT
+        )
+    except (sqlite3.Error, OSError, ValueError, RuntimeError):  # RuntimeError:  a symlink loop
+        return False
+    try:
+        row = conn.execute("SELECT 1 FROM threads WHERE id = ?", (sid,)).fetchone()
+    except sqlite3.Error:
+        return False
+    finally:
+        conn.close()
+    if row is not None:
+        return False
+    sessions = Path(codex_home(env)) / "sessions"
+    try:
+        if sessions.is_dir():
+            present = _rollout_present(sessions, sid)
+            if present is not False:
+                return False
+    except (OSError, RuntimeError):
+        return False
+    return True
+
+
 def own_originator(originator: str) -> bool:
     """Whether an originator is one of Codex's own programs (or empty, in a store from before the column) and not a
     program that drives Codex as its engine."""

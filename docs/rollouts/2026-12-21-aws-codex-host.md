@@ -25,6 +25,8 @@ Use the same install, check and removal commands with `--platform claude` or `--
 
 Claude Code handles start, prompt, stop and end.  Only an explicit clear or logout closes a Claude session over the AWS connection.  Antigravity handles start, first invocation and stop.  Its Windows hook checks for the installed CLI in its parent process chain and skips one-shot or unverified launches.  Test the signed-in interactive session separately from installer checks.
 
+On Windows, Claude Remote Control and a headless command can both report `sdk-cli`.  The hook checks the session record against the live process ID and Windows creation time.  It requires an interactive bridge and skips registration if a headless resume also holds that session.  The hook does not enable Remote Control.
+
 ## Offline Behavior And Removal
 
 No inbound service, power scheduler or always-on wake receiver is required.  A silent host supplies no evidence that a specific thread was archived.  Host activity reports and closures are scoped to that host.  Check the fleet inbox with `simple-chat inbox --peek` after reconnecting.  The server's Codex receiver refuses an AWS target.

@@ -510,6 +510,55 @@ class HookBase(TableBase):
 
 
 class WindowsHookTests(HookBase):
+    def test_windows_sdk_cli_requires_one_live_interactive_bridge_and_no_print_resume(self) -> None:
+        env = self.env(USERPROFILE=self.home, CLAUDE_CODE_ENTRYPOINT="sdk-cli", SESSION_LETTER_LOCATION="aws")
+        folder = Path(self.home, ".claude", "sessions")
+        folder.mkdir(parents=True)
+        payload = {"session_id": PARENT_CLI}
+        record = {"sessionId": PARENT_CLI, "pid": 42, "kind": "interactive",
+                  "bridgeSessionId": "session_bridge", "procStart": "100"}
+        path = folder / "42.json"
+
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.object(
+            PC, "_windows_process_start", return_value="100"
+        ) as process:
+            self.assertEqual(PC.claude_kind(payload, env), "headless")
+            for change in ({"bridgeSessionId": ""}, {"sessionId": CHILD_CLI}, {"procStart": "99"},
+                           {"procStart": None}, {"pid": 43}, {"pid": True}, {"kind": "print"}):
+                with self.subTest(change=change):
+                    path.write_text(json.dumps({**record, **change}))
+                    self.assertEqual(PC.claude_kind(payload, env), "headless")
+            path.write_text(json.dumps(record))
+            self.assertEqual(PC.claude_kind(payload, env), "chat")
+            self.assertEqual(PC.claude_kind(payload, dict(env, SIMPLE_TOOLS_ATTACH="0")), "headless")
+            self.assertEqual(PC.claude_kind(payload, dict(env, CLAUDE_CODE_ENTRYPOINT="sdk-py")), "headless")
+            other = folder / "43.json"
+            other.write_text(json.dumps(dict(record, pid=43, kind="print")))
+            self.assertEqual(PC.claude_kind(payload, env), "headless")
+            other.write_text("{")
+            self.assertEqual(PC.claude_kind(payload, env), "headless")
+            other.unlink()
+            process.return_value = ""
+            self.assertEqual(PC.claude_kind(payload, env), "headless")
+            process.side_effect = PermissionError
+            self.assertEqual(PC.claude_kind(payload, env), "headless")
+
+    @unittest.skipUnless(sys.platform == "win32", "native Windows process creation time")
+    def test_windows_live_process_time_distinguishes_a_stale_bridge(self) -> None:
+        env = self.env(USERPROFILE=self.home, CLAUDE_CODE_ENTRYPOINT="sdk-cli", SESSION_LETTER_LOCATION="aws")
+        folder = Path(self.home, ".claude", "sessions")
+        folder.mkdir(parents=True)
+        pid = os.getpid()
+        start = PC._windows_process_start(pid)
+        self.assertTrue(start.isdigit())
+        path = folder / f"{pid}.json"
+        record = {"sessionId": PARENT_CLI, "pid": pid, "kind": "interactive",
+                  "bridgeSessionId": "session_bridge", "procStart": start}
+        path.write_text(json.dumps(record))
+        self.assertEqual(PC.claude_kind({"session_id": PARENT_CLI}, env), "chat")
+        path.write_text(json.dumps(dict(record, procStart=str(int(start) - 1))))
+        self.assertEqual(PC.claude_kind({"session_id": PARENT_CLI}, env), "headless")
+
     def test_cli_uses_aws_transport_and_closes_only_on_explicit_end(self) -> None:
         env = self.env(CLAUDE_CODE_ENTRYPOINT="cli", SESSION_LETTER_LOCATION="aws",
                        SESSION_LETTER_CLOSE_ON="shutdown", ProgramFiles=os.path.join(self.home, "Program Files"))
