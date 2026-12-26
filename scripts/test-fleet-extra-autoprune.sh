@@ -149,5 +149,21 @@ left "$O$N" "" "a volume that is not there deletes nothing"
 echo "export FLEET_SERVER_VOLUME=$work/m" > "$work/roots.sh"; VOLUME="" ROOTS="$work/roots.sh" run
 left "$N" "" "the volume is read from the host's settings"
 
+# Rule 4:  older snapshots in Qdrant's own folder.
+S1=$C-111-2026-12-23-08-00-00 S2=$C-111-2026-12-24-08-00-00 S3=$C-111-2026-12-26-08-00-00
+q="$work/m/qdrant/snapshots/$C"
+server() { mkdir -p "$q"; for s in "$@"; do echo data > "$q/$s.snapshot"; echo x > "$q/$s.snapshot.checksum"; done; }
+kept() { local s; for s in "$@"; do printf '%s.snapshot %s.snapshot.checksum ' "$s" "$s"; done; }
+fresh; server $S1 $S2 $S3; AUTOPRUNE_QSNAPS="$work/m/qdrant/snapshots" run
+left "$(kept $S1 $S2 $S3)" "qdrant/snapshots/$C" "with no proven backup every server snapshot stays"
+snap $NEW; sum $NEW; offbox $NEW; AUTOPRUNE_QSNAPS="$work/m/qdrant/snapshots" run
+left "$(kept $S3)" "qdrant/snapshots/$C" "server snapshots older than a proven backup go, the newest stays"
+fresh; snap $NEW; sum $NEW; offbox $NEW; server $S1; AUTOPRUNE_QSNAPS="$work/m/qdrant/snapshots" run
+left "$(kept $S1)" "qdrant/snapshots/$C" "the only server snapshot stays"
+fresh; snap $OLD; sum $OLD; offbox $OLD; server $S2 $S3; AUTOPRUNE_QSNAPS="$work/m/qdrant/snapshots" run
+left "$(kept $S2 $S3)" "qdrant/snapshots/$C" "a server snapshot newer than the proven backup stays"
+fresh; snap $NEW; sum $NEW; offbox $NEW; server $S1 $S3 by-hand; rm "$q/$S1.snapshot.checksum"; AUTOPRUNE_QSNAPS="$work/m/qdrant/snapshots" run
+left "by-hand.snapshot by-hand.snapshot.checksum $S1.snapshot $(kept $S3)" "qdrant/snapshots/$C" "no checksum or a hand-made name stays"
+
 [ "$fail" -eq 0 ] && echo "all passed"
 exit "$fail"
