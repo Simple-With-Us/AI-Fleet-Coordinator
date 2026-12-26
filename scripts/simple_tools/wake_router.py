@@ -184,9 +184,12 @@ OCCUPIED) or an outage (OUTAGE_CODES) pauses `max_age_seconds`;  every other `bu
 `unreachable` answer waits and ages.  Every `busy` answer but an outage counts toward
 `busy_ceiling_seconds` on the chat that gave it:  at the ceiling an unaddressed wake excludes that
 chat and is picked again, and an addressed wake on an occupied chat ends `dead` with BUSY_CEILING
-(an addressed wake on any other busy answer is already ageing, so it ends at its age), and the
-wakes queued behind it on that chat end or move with it as BUSY_CEILING_HEAD.  A wake its chat's side holds
-(PARKED_CODES and the platform's own PARKED) never moves and ends `unknown`.  The busy wait doubles
+(an addressed wake on any other busy answer is already ageing, so it ends at its age).  The
+wakes queued behind it on that chat never waited the ceiling, so none of them ends with it
+(AFC-1121):  an unaddressed one that another chat can take moves there as BUSY_CEILING_HEAD, and
+every other one stays queued, gets its own try and waits under its own ceiling and age.  A wake
+its chat's side holds (PARKED_CODES and the platform's own PARKED) never moves and ends
+`unknown`.  The busy wait doubles
 from `busy_retry_seconds` with each answer of the same code, up to BUSY_BACKOFF_MAX_SECONDS, and
 starts over when the answer changes.  So an addressed wake lives at most `busy_ceiling_seconds`
 plus `max_age_seconds`, and an unaddressed one that ceiling once per chat it is picked for (each
@@ -489,8 +492,9 @@ IN_FLIGHT_MARK_FAILED = "in-flight-mark-failed"
 # A wake that waited `busy_ceiling_seconds` on one chat's busy answers:  an addressed one ends dead
 # with this code, and an unaddressed one excludes that chat for this wake and is picked again.
 BUSY_CEILING = "busy-ceiling"
-# A wake queued behind a head that reached the ceiling on the same chat, and ended or moved with
-# it:  it did not wait the ceiling itself, so its receipt says so.
+# An unaddressed wake queued behind a head that reached the ceiling on the same chat, moved to
+# another chat with it:  it did not wait the ceiling itself, so its exclusion says so.  No wake
+# ends for another wake's ceiling (AFC-1121).
 BUSY_CEILING_HEAD = "busy-ceiling-head"
 CEILING_CODES = frozenset({BUSY_CEILING, BUSY_CEILING_HEAD})
 # The busy retry wait doubles from `busy_retry_seconds` with each busy answer of the same code from
@@ -5110,7 +5114,7 @@ class Router:
                 and self._occupied_total(entry, self.clock())
                 >= int(self.config["busy_ceiling_seconds"])
             ):
-                self._busy_ceiling(entry, pick, wake, result, occupied)
+                self._busy_ceiling(entry, pick, wake, result)
                 return
             self._retry(entry, counted=False, code=result.code or outcome, pick=pick, result=result)
 
@@ -5391,43 +5395,25 @@ class Router:
         )
 
     def _busy_ceiling(
-        self,
-        entry: dict[str, Any],
-        pick: Pick,
-        wake: Wake,
-        result: Delivery | None,
-        occupied: bool = True,
+        self, entry: dict[str, Any], pick: Pick, wake: Wake, result: Delivery | None
     ) -> None:
         """This wake waited `busy_ceiling_seconds` on one chat's busy answers.  An addressed wake
         ends dead with BUSY_CEILING;  an unaddressed one excludes that chat for this wake and is
-        picked again at once, a bounded number of times.  Its followers on the same chat go with
-        it, settled first, while this worker still owns the head:  once the head is released
-        another worker may take it, and nothing here may touch it after that.  When the chat was
-        not `occupied` (a busy answer that ages), only the unaddressed followers go:  an
-        addressed one ages out on its own, as the head would have."""
+        picked again at once, a bounded number of times.  A wake its chat's hook has parked
+        (`parked`) may still run there, so it is never moved, and `_finish` says `unknown` for it.
+
+        Only this wake ends:  the ones queued behind it never waited the ceiling (AFC-1121).  Those
+        that can move are moved first, while this worker still owns the head:  once the head is
+        released another worker may take it, and nothing here may touch it after that."""
         self._log(BUSY_CEILING, entry["wake"]["wake_id"])
         if pick.target is not None:
-            self._settle_followers(entry, pick.target.session_id, occupied)
-        route = result.route if result is not None else ""
-        self._end_wait(entry, pick, wake, route)
-
-    def _end_wait(
-        self,
-        entry: dict[str, Any],
-        pick: Pick,
-        wake: Wake,
-        route: str = "",
-        code: str = BUSY_CEILING,
-    ) -> None:
-        """One wake at the ceiling:  moved to another chat, or ended `dead` with `code`.  A wake
-        its chat's hook has parked (`parked`) may still run there, so it is never moved, and
-        `_finish` says `unknown` for it.  This releases the entry:  the caller must not touch it
-        afterwards."""
+            self._move_followers(entry, pick.target.session_id)
         self._close_wait(entry, self.clock())
-        if self._move_off(entry, pick, wake, code):
-            self._retry(entry, counted=False, code=code, pick=pick, wait=0.0)
+        if self._move_off(entry, pick, wake, BUSY_CEILING):
+            self._retry(entry, counted=False, code=BUSY_CEILING, pick=pick, wait=0.0)
             return
-        final = Delivery("failed", route, code=code)
+        route = result.route if result is not None else ""
+        final = Delivery("failed", route, code=BUSY_CEILING)
         self._finish(entry, pick, status="dead", delivered=False, result=final)
 
     def _move_off(
@@ -5452,16 +5438,15 @@ class Router:
         entry["busy_tries"] = 0
         return True
 
-    def _settle_followers(
-        self, head: Mapping[str, Any], session: str, occupied: bool = True
-    ) -> None:
-        """The waiting wakes behind a head that reached the ceiling on `session` go with it, each
-        by its own addressing, with BUSY_CEILING_HEAD:  none is left queued behind a chat that
-        never lets go.  A wake running, in flight or riding a turn is left to settle itself.
+    def _move_followers(self, head: Mapping[str, Any], session: str) -> None:
+        """Move the unaddressed wakes waiting behind a head that reached the ceiling on `session`
+        to another chat, where one can take them.  Nothing here ends a wake (AFC-1121):  an
+        addressed follower, a parked one, and one with no other chat to go to stay queued in
+        order, and each gets its own try when the head is gone, under its own ceiling and age.  A
+        wake running, in flight or riding a turn is left to settle itself.
 
-        Each follower is claimed here and released by its own `_end_wait` (a retry or a final
-        receipt), after which another worker may already hold it:  so only a follower whose
-        settling raised is put back here, and never one that was released."""
+        Each follower is claimed here and released by `_move_follower`, after which another
+        worker may already hold it:  so only a follower whose move raised is put back here."""
         with self._cond:
             followers = [
                 other
@@ -5469,23 +5454,15 @@ class Router:
                 if other is not head
                 and other.get("receipt") is None
                 and not other.get("running")
-                and not any(mark in other for mark in ("in_flight", "ride", "turn"))
+                and not any(mark in other for mark in ("in_flight", "ride", "turn", "parked"))
                 and _session_of(other) == session
-                and (
-                    occupied
-                    or not self._addressed(Wake(**other["wake"]), _pick_from(other["pick"]))
-                )
+                and not self._addressed(Wake(**other["wake"]), _pick_from(other["pick"]))
             ]
             for other in followers:
                 other["running"] = True  # claimed, so no worker takes it meanwhile
         for other in followers:
             try:
-                self._end_wait(
-                    other,
-                    _pick_from(other["pick"]),
-                    Wake(**other["wake"]),
-                    code=BUSY_CEILING_HEAD,
-                )
+                self._move_follower(other)
             except Exception as exc:  # noqa: BLE001 - one follower must not strand the others
                 code = "ceiling-follower-error-%s" % type(exc).__name__
                 self._log(code, other["wake"]["wake_id"])
@@ -5493,6 +5470,30 @@ class Router:
                     # It goes back to the queue, never stays claimed.
                     other["running"] = False
                     self._cond.notify_all()
+
+    def _move_follower(self, entry: dict[str, Any]) -> None:
+        """Move one claimed follower off the stuck chat if a dry pick finds it another, and
+        release it either way.  The dry pick writes nothing, and a registry it cannot read finds
+        no chat, so the follower stays where it is."""
+        pick, wake = _pick_from(entry["pick"]), Wake(**entry["wake"])
+        elsewhere = self.pick(
+            wake,
+            host=self._host(),
+            consult=False,
+            rejected_targets=[
+                *entry.get("rejected_targets", []),
+                _target_binding(pick.target, BUSY_CEILING_HEAD),
+            ],
+            dry=True,
+        )
+        if elsewhere.target is not None:
+            self._close_wait(entry, self.clock())
+            if self._move_off(entry, pick, wake, BUSY_CEILING_HEAD):
+                self._retry(entry, counted=False, code=BUSY_CEILING_HEAD, pick=pick, wait=0.0)
+                return
+        with self._cond:
+            entry["running"] = False
+            self._cond.notify_all()
 
     def _retry(
         self,
