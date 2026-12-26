@@ -658,6 +658,11 @@ class ToolTests(unittest.TestCase):
             ({"idempotency_key": "x" * (2 * 1024 * 1024 + 1)}, "arguments must be at most 2097152 bytes"),
             # Well inside every cap: only the cycle itself refuses it.
             ({"fields": loop}, "arguments must not contain a cycle"),
+            # A wide list or map of nulls is refused by the node budget, not by its bytes.
+            ({"fields": {"Consumer": [None] * 600}}, "arguments must contain at most 512 values"),
+            ({"fields": {"Consumer": {"k%d" % i: None for i in range(600)}}}, "arguments must contain at most 512 values"),
+            # An escaped lone surrogate cannot be encoded, so it is refused like any other bad argument.
+            ({"fields": {"Consumer": "\ud800"}}, "arguments must be valid Unicode text"),
         ]
         for args, message in cases:
             with self.subTest(message=message):

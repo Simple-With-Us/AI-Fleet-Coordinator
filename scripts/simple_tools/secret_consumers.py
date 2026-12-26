@@ -160,6 +160,17 @@ def _field_types(fields: Mapping[Any, Any]) -> None:
             )
 
 
+def _utf8_len(text: str) -> int:
+    """The UTF-8 length of a string, or an invalid_argument refusal for text that cannot be
+    encoded, such as an unpaired surrogate."""
+    try:
+        return len(text.encode("utf-8"))
+    except UnicodeEncodeError:
+        raise SecretConsumersError(
+            "invalid_argument", "arguments must be valid Unicode text"
+        ) from None
+
+
 def _check_args_limits(args: Any) -> None:
     """The argument object within its size limits, counted iteratively and before anything
     traverses it:  an oversized, deeply nested or sprawling value is refused by its size alone.
@@ -187,15 +198,24 @@ def _check_args_limits(args: Any) -> None:
                 "invalid_argument", "arguments must contain at most %d values" % ARGS_NODES_MAX
             )
         if isinstance(value, str):
-            total_bytes += len(value.encode("utf-8"))
+            total_bytes += _utf8_len(value)
             if total_bytes > ARGS_BYTES_MAX:
                 raise SecretConsumersError(
                     "invalid_argument", "arguments must be at most %d bytes" % ARGS_BYTES_MAX
                 )
         elif isinstance(value, dict):
+            # The budget is spent as children are queued, so a wide map never grows the
+            # pending stack past it.
+            queued = 0
             for key, item in value.items():
+                queued += 1
+                if nodes + queued > ARGS_NODES_MAX:
+                    raise SecretConsumersError(
+                        "invalid_argument",
+                        "arguments must contain at most %d values" % ARGS_NODES_MAX,
+                    )
                 if isinstance(key, str):
-                    total_bytes += len(key.encode("utf-8"))
+                    total_bytes += _utf8_len(key)
                     if total_bytes > ARGS_BYTES_MAX:
                         raise SecretConsumersError(
                             "invalid_argument",
@@ -203,6 +223,10 @@ def _check_args_limits(args: Any) -> None:
                         )
                 stack.append((item, depth + 1))
         elif isinstance(value, (list, tuple)):
+            if nodes + len(value) > ARGS_NODES_MAX:
+                raise SecretConsumersError(
+                    "invalid_argument", "arguments must contain at most %d values" % ARGS_NODES_MAX
+                )
             for item in value:
                 stack.append((item, depth + 1))
 

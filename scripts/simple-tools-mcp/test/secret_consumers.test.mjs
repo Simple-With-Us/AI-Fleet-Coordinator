@@ -692,6 +692,34 @@ test("arguments beyond the size limits are refused by their size, before the sch
   });
 });
 
+test("a wide array or object is refused by the node budget before its children are read", async () => {
+  await withGoogle({}, async (fake) => {
+    let arrayReads = 0;
+    const wide = Array.from({ length: 600 }, () => null);
+    for (let index = 0; index < wide.length; index += 1) {
+      Object.defineProperty(wide, index, { get: () => { arrayReads += 1; return null; }, enumerable: true });
+    }
+    let objectReads = 0;
+    const sprawling = {};
+    for (let index = 0; index < 600; index += 1) {
+      Object.defineProperty(sprawling, "key" + index, { get: () => { objectReads += 1; return null; }, enumerable: true });
+    }
+    const message = "arguments must contain at most 512 values";
+    assert.equal(arrayReads, 0, "the wide array was refused by its length alone");
+    for (const [args, reads, name] of [[{ fields: { Consumer: wide } }, () => arrayReads, "array"], [{ fields: { Consumer: sprawling } }, () => objectReads, "object"]]) {
+      const ctx = context();
+      const { ok, error } = await outcome(ctx, args);
+      assert.equal(ok, false, name);
+      assert.equal(error.code, "invalid_argument", name);
+      assert.equal(error.message, message, name);
+      assert.ok(reads() <= 512, name + ": no more children were read than the budget allows, " + reads());
+      assert.deepEqual(await idemRows(ctx), [], "no idempotency row was claimed");
+    }
+    assert.equal(arrayReads, 0, "the wide array was refused by its length alone");
+    assert.equal(fake.calls.length, 0, "nothing was requested");
+  });
+});
+
 test("the mapping helpers:  keys, columns, duplicate headers and a tab with no header", () => {
   assert.equal(headerKey("  Secure\u00a0  Storage\nReference\t"), "secure storage reference");
   assert.equal(headerKey("\ufeffName\ufeff"), "name");

@@ -187,9 +187,17 @@ function checkArgsLimits(args) {
       bytes += encoder.encode(value).length;
       if (bytes > ARGS_BYTES_MAX) throw new ToolError("invalid_argument", `arguments must be at most ${ARGS_BYTES_MAX} bytes`);
     } else if (Array.isArray(value)) {
+      // The budget is spent before any child is queued, so a wide array never grows the pending stack past it.
+      if (nodes + value.length > ARGS_NODES_MAX) throw new ToolError("invalid_argument", `arguments must contain at most ${ARGS_NODES_MAX} values`);
       for (const item of value) stack.push([item, depth + 1]);
     } else if (value !== null && typeof value === "object") {
-      for (const key of Object.keys(value)) {
+      // Own keys are enumerated one at a time and the budget is spent as each child is queued,
+      // so a wide object is refused before most of its values are read.
+      let queued = 0;
+      for (const key in value) {
+        if (!Object.hasOwn(value, key)) continue;
+        if (nodes + queued + 1 > ARGS_NODES_MAX) throw new ToolError("invalid_argument", `arguments must contain at most ${ARGS_NODES_MAX} values`);
+        queued += 1;
         bytes += encoder.encode(key).length;
         if (bytes > ARGS_BYTES_MAX) throw new ToolError("invalid_argument", `arguments must be at most ${ARGS_BYTES_MAX} bytes`);
         stack.push([value[key], depth + 1]);
