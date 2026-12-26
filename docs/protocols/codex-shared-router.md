@@ -215,7 +215,7 @@ letter, and the delivery took the ssh route to the Mac (`route: ssh:codex-deskto
 the Mac-side handler answered it.  What the delivery proves next depends on the target:
 a chat the store does not show as an
 interactive chat is refused with `not-interactive-chat` before anything is enqueued, and that
-refusal is the platform's own contract, not a routing failure.  A chat lettered on this host whose thread the host keeps no trace of, no row in a store that was read and no rollout file under the Codex home's `sessions` or `archived_sessions` folder, is refused with `thread-not-found` (AFC-1115):  it was lettered with its row in the store and has been removed since, so it can never take a wake, and the router moves an unaddressed wake on at once.  A store that could not be read is still answered busy `store-unavailable`, and retried.  A chat that the Codex
+refusal is the platform's own contract, not a routing failure.  A chat lettered on this host whose thread the host keeps no trace of, no row in a store that was read and no rollout file under the Codex home's `sessions` folder (a rollout under `archived_sessions` alone is an archived chat, which can never take a wake either), is refused with `thread-not-found` (AFC-1115):  it was lettered with its row in the store and has been removed since, so it can never take a wake, and the router moves an unaddressed wake on at once.  A store that could not be read is still answered busy `store-unavailable`, and retried.  A chat that the Codex
 Desktop app has loaded is the only target that can take the wake, so the delivery proof
 needs that app running with the chat open.
 
