@@ -618,6 +618,12 @@ class ToolTests(unittest.TestCase):
             # JSON cannot carry a key that is not text;  a Python caller can, and it is refused here
             # rather than failing on len() in the content rules.
             ({"fields": {7: "x", "Consumer": "y"}}, "argument 'fields' has a name that is not of type string"),
+            # An oversized map is refused on its size before its entries are traversed:  the first
+            # value here is not text, and the size refusal is still the one that is named.
+            (
+                {"fields": {"Column %d" % index: 7 if index == 0 else "x" for index in range(65)}},
+                "argument 'fields' must have at most 64 properties",
+            ),
         ]
         for args, message in cases:
             with self.subTest(message=message):
