@@ -410,11 +410,15 @@ HEADER_SESSION_RE = re.compile(r":\s*[A-Z]{1,2}[.-][0-9]+[.-][A-Z]\b")
 # A chat written plainly, as the fleet writes one:  the name (filled in where it is used), a gap,
 # and the letter, which is exactly two capitals.  `Claude cc`, `Claude C`, `Claude CCC`,
 # `Claude Code` and `CLAUDE-CC` are not one.
-PLAIN_LETTER = r"%s[ \t]+([A-Z]{2})\b"
+# A two-letter team code at the start of a Linear issue (PS-151) is never an
+# address.  Keep the guard next to the pair in every free-text reader, including
+# the listener's same-seat check, even when the issue number is cut mid-excerpt.
+ADDRESS_PAIR = r"([A-Z]{2})(?!-[0-9])"
+PLAIN_LETTER = r"%s[ \t]+" + ADDRESS_PAIR + r"\b"
 #: A plain pair on its own:  a pair with a generation after it names that generation, and the bare
 #: form does not read it as the pair alone, which would deliver the wake to whichever generation
 #: happens to hold the pair.
-PLAIN_PAIR = r"%s[ \t]+([A-Z]{2})\b(?!\.[1-9][0-9]*\b)"
+PLAIN_PAIR = PLAIN_LETTER + r"(?!\.[1-9][0-9]*\b)"
 # What a plain name may not follow:  a word character, or the `@`, `*`, `/` or `.` of an address, a
 # mention's stars or a path.  So `jay@Claude CC` and the silent `@_**Claude** CC` name nobody.
 NOT_A_TAIL = r"(?<![\w@*/.])"
@@ -1910,7 +1914,7 @@ def letter_address_of(
     ]
     plain = "(?:" + "|".join(plain_known) + ")" if plain_known else ""
     prose = uncoded(text)
-    address = r"([A-Z]{2})(?:\.([1-9][0-9]*))?\b"
+    address = ADDRESS_PAIR + r"(?:\.([1-9][0-9]*))?\b"
 
     def first(matches: Iterable[tuple[str, str]]) -> tuple[str, int | None]:
         for pair, gen in matches:
