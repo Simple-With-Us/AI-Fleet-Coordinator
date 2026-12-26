@@ -8,6 +8,7 @@ import importlib.util
 import io
 import json
 import os
+import secrets
 import socket
 import stat
 import subprocess
@@ -1157,6 +1158,57 @@ class OutageTests(unittest.TestCase):
         self.assertIn("Retry the request", reply["error"]["message"])
         self.assertEqual(outage.methods, ["tools/list"] * mod.FIRST_USE_ATTEMPTS)
 
+    def test_ping_and_other_lists_do_not_get_the_tools_catalog_when_down(self):
+        warm = self.adapter(Upstream())
+        warm.call(INITIALIZE)
+        warm.call(frame("tools/list"))
+        outage = Outage()
+        adapter = self.adapter(outage)
+        self.assertEqual(adapter.call(frame("ping", 2)), {"jsonrpc": "2.0", "id": 2, "result": {}})
+        for method in ("prompts/list", "resources/list", "resources/templates/list"):
+            with self.subTest(method=method):
+                reply = adapter.call(frame(method, 3))
+                error = self.body(reply)
+                self.assertEqual(error["code"], "transport_unavailable")
+                self.assertIs(error["sent"], True)
+                self.assertNotIn("was not sent", error["message"])
+        self.assertEqual(adapter.call(frame("tools/list", 4))["result"], TOOLS_RESULT)
+
+    def test_a_stale_read_only_hint_does_not_make_a_sent_write_retryable(self):
+        catalog = {"tools": [{"name": "whoami", "annotations": {"readOnlyHint": True}}]}
+        outage = Outage()
+        outage.up = True
+        outage.tools = catalog
+        warm = self.adapter(outage)
+        warm.call(INITIALIZE)
+        warm.call(frame("tools/list"))
+        outage.up = False
+        outage.methods.clear()
+        later = time.time() + mod.CACHE_TTL_S + 3600
+        with mock.patch.object(mod.time, "time", return_value=later):
+            adapter = self.adapter(outage)
+            read = self.body(adapter.call(frame("tools/call", 2, name="whoami", arguments={})))
+        self.assertEqual(read["code"], "outcome_unknown")
+        self.assertFalse(read["retryable"])
+        self.assertEqual(outage.methods, ["tools/call"])
+
+    def test_a_rate_limited_request_is_answered_once_with_its_retry_delay(self):
+        limited = Outage(
+            urllib.error.HTTPError(
+                "u", 429, "private provider prose", {"Retry-After": "30"}, io.BytesIO(b"")
+            )
+        )
+        reply = self.adapter(limited, cached=False).call(frame("tools/list", 2))
+        self.assertEqual(limited.methods, ["tools/list"])
+        error = self.body(reply)
+        self.assertEqual(error["code"], "transport_unavailable")
+        self.assertEqual(error["detail"], "http 429")
+        self.assertEqual(error["retry_after_s"], 30)
+        self.assertEqual(error["attempts"], 1)
+        self.assertIs(error["sent"], True)
+        self.assertEqual(self.sleep.call_args_list, [])
+        self.assert_no_bearer(json.dumps(reply), self.log.getvalue())
+
     def test_a_modern_handshake_is_answered_with_the_version_it_names(self):
         outage = Outage()
         modern = frame(
@@ -1421,7 +1473,7 @@ class OutageTests(unittest.TestCase):
     def test_no_method_text_reaches_a_log_line_or_an_answer_unless_it_is_a_known_name(self):
         # A method is request text:  it can be this connection's bearer, or anything else.  It is
         # named only when it equals one of the adapter's own fixed method names.
-        shaped = "Kd7RpX2mWq9Zt4LbNyHs6Vc3Zj8GfA1eTu5MoBxQ"  # 40 letters and digits, synthetic
+        shaped = secrets.token_hex(20)  # 40 letters and digits, generated, never a literal
         self.assertEqual(len(shaped), 40)
         for text in (
             TOKEN,
