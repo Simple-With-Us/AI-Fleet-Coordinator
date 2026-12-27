@@ -1306,6 +1306,19 @@ class ArchiveTests(WorkerCase):
         self.assertEqual(len(self.lin.created), 2)
         self.assertEqual(self.lin.updated[-1][0], "c2")
 
+    def test_operator_app_refusal_preserves_even_a_hidden_legacy_comment_id(self) -> None:
+        self.w.preserve_refused_edits = True
+        self.w.handle_event(message(1, "AFC-1 relay", "hello"))
+        self.prune()
+        self.lin.by_marker.clear()  # app cannot see the prior actor's marker
+        self.lin.update_error = lr.LinearNotFound("linear: not found")
+        self.t[0] += 86400
+        self.w.handle_event(message(2, "AFC-1 relay", "again"))
+        entry = self.led.entries[self.key("AFC-1", 5, "AFC-1 relay")]
+        self.assertEqual(len(self.lin.created), 1)
+        self.assertEqual(entry["comment_id"], "c1")
+        self.assertFalse(entry["pending"])
+
     def test_a_restore_whose_history_cannot_be_read_leaves_the_comment_as_it_is(self) -> None:
         self.topic.messages = [past(mid, "m%d" % mid) for mid in (1, 2, 3)]
         for mid in (1, 2, 3):

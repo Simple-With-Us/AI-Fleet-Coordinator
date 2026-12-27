@@ -1104,7 +1104,7 @@ class LinearClient:
     ) -> None:
         # "bearer" sends `Authorization: Bearer <token>` (an OAuth access token, the
         # standalone relay's form);  "api_key" sends the token bare, Linear's form for
-        # a personal API key (the Operator-hosted engine's developer token).
+        # a personal API key (legacy callers only).
         if auth_scheme not in ("bearer", "api_key"):
             raise ValueError("unknown Linear auth scheme %r" % (auth_scheme,))
         self._token = token
@@ -1593,10 +1593,12 @@ class RelayWorker:
         # that does not is called with the three the catch-up path passes (Kody, PR 2340).
         history_since: Callable[..., list[Mapping[str, Any]]] | None = None,
         byline: str = "the relay",
+        preserve_refused_edits: bool = False,
     ) -> None:
         self.realm = zulip_realm
         self.own_email = own_email.lower()
         self.linear = linear
+        self.preserve_refused_edits = preserve_refused_edits
         # Living-comment writes this worker has landed since it was built (AFC-833):
         # the daemon's status reads them for its health block, so a panel can see the
         # mirror is moving.  Adoptions are not creates:  the comment already existed.
@@ -2993,6 +2995,12 @@ class RelayWorker:
         except (LinearNotFound, LinearRejected, LinearPermanentError) as exc:
             refusal = exc
         refused = type(refusal).__name__
+        if self.preserve_refused_edits:
+            # Under new app custody a missing/forbidden ID can be a legacy comment hidden
+            # from this actor, not a deletion. Keep the ID and never create a substitute.
+            raise LinearPermanentError(
+                "Operator app edit refused (%s); existing comment ID kept" % refused
+            ) from None
         # The edit did not land.  Only a comment that is really gone is created again: the marker
         # scan confirms it first, and a comment that is still there is kept.
         found = self.linear.find_comment(uuid, entry["marker"])

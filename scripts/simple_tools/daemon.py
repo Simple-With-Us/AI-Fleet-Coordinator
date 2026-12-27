@@ -927,7 +927,7 @@ class Daemon:
         # The Operator's Zulip -> Linear living comments (operator_linear.py), the
         # standalone relay hosted by this daemon:  rebuilt on every start and reload
         # (_configure_linear_comments), None while [linear_comments] is off or no
-        # Infisical service token for the Operator's Linear developer token resolves.
+        # Infisical service token for the Operator's Linear app credential resolves.
         self.linear_comments: Any | None = None
         self._linear_comments_spec: tuple[Any, ...] | None = None
         # The living comments' health for the status document (AFC-833):  why there is no engine
@@ -1512,7 +1512,9 @@ class Daemon:
     def _configure_linear_comments(self) -> None:
         """The Operator's Zulip -> Linear living comments (operator_linear.py), or None:
         off unless [linear_comments] enabled is true and the Operator's Linear credential
-        loads — the owner's developer token in Infisical prod /linear, reached through
+        loads — the Operator app's client pair and pinned actor ID in Infisical prod /linear
+        (LINEAR_OPERATOR_CLIENT_ID, LINEAR_OPERATOR_CLIENT_SECRET,
+        LINEAR_OPERATOR_APP_ACTOR_ID), reached through
         the scoped read-only Infisical service token (the [linear_comments]
         infisical_token_file, the consumer's own store;  the environment is never a
         source).  A reload that leaves the service
@@ -1521,9 +1523,9 @@ class Daemon:
         refused Linear credential), in which case the reload rebuilds it, so a repaired
         credential takes effect without a daemon restart;  a service-token change also
         builds a fresh engine on the same ledger file, which adopts the standing
-        comments by their marker instead of stacking new ones.  The key is fetched
-        inside the build, registered with the log scrubber there, and held in memory
-        only."""
+        comments by their marker instead of stacking new ones.  The secret is fetched
+        inside the build and registered with the log scrubber there;  access tokens are
+        minted in memory and renewed by the engine."""
         old = getattr(self, "linear_comments", None)
         old_spec = getattr(self, "_linear_comments_spec", None)
         self.linear_comments = None
@@ -1581,7 +1583,7 @@ class Daemon:
                 hide=self.hide_values,
             )
         except OPL.CredentialRefused as exc:
-            # The developer-token fetch was refused:  this feature fails
+            # The Operator app configuration was refused:  this feature fails
             # closed, the daemon does not.  The message names a stage and a status.
             self.log.write("linear-comments-error", error=self.scrub(str(exc)))
             self._linear_comments_state = "credential_refused"
