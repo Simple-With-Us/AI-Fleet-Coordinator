@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-26 16:52 CST · timezone America/Chicago_
+_Generated 2026-12-26 20:14 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-26
 
-*31 PRs merged · 23 issues opened · 17 issues closed*
+*41 PRs merged · 31 issues opened · 33 issues closed*
 
 ### Merged PRs
 
@@ -34,9 +34,18 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Claude` [#3358](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3358): AFC-1137: Correct The Zulip Link List So It Applies Cleanly _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3359](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3359): AFC-1139: Hold A Closed Chat's Old Wake Backlog For A Person _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3361](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3361): AFC-1140: Leave Old Held Wakes To A Person _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3362](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3362): AFC-1138: Send A Wake Again After A Dropped Connection _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3363](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3363): AFC-1136: Park The Wakes Queued Behind A Parked One _(by jaywedgeworth22)_
+- **AFC** `Codex` [#3365](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3365): AFC-1146 Mirror the TreeTracts Handbook Entry _(by jaywedgeworth22)_
+- **AFC** `Codex` [#3366](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3366): AFC-1146: Register TreeTracts for Code Mirrors and Task Lanes _(by jaywedgeworth22)_
+- **AFC** [#3367](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3367): [ROB] AFC-1145: Pin The Fleet Tools Main-Read Invariants With Regression Tests _(by jaywedgeworth22)_
 - **CT** `Instinct` [#3313](https://github.com/Simple-With-Us/Congress.Trade/pull/3313): Add CT-1632 trends breakdowns _(by swu-bf-publisher[bot])_
 - **CT** [#3340](https://github.com/Simple-With-Us/Congress.Trade/pull/3340): [ROB] Fix screenshot pipeline TEST_RUNNER env propagation _(by jaywedgeworth22)_
 - **CT** `Grok Bot` [#3341](https://github.com/Simple-With-Us/Congress.Trade/pull/3341): Skip US market holidays in peer price freshness _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3342](https://github.com/Simple-With-Us/Congress.Trade/pull/3342): Reduce repeated cron work and keep FMP within weekly quota _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3343](https://github.com/Simple-With-Us/Congress.Trade/pull/3343): Check free disk space before database backups _(by jaywedgeworth22)_
+- **CT** [#3344](https://github.com/Simple-With-Us/Congress.Trade/pull/3344): [ROB] CT-2532: Show the Stalled Stock Trading Ban Status _(by jaywedgeworth22)_
+- **CT** [#3345](https://github.com/Simple-With-Us/Congress.Trade/pull/3345): [ROB] CT-2532: Correct the Restore Trust Companion Line _(by jaywedgeworth22)_
 - **PS** `Claude` [#383](https://github.com/Simple-With-Us/Personal-Site/pull/383): PS-157 Lift the Phone Sheet With a Tab and Return to the Right Button on Back _(by jaywedgeworth22)_
 - **PS** `Claude` [#384](https://github.com/Simple-With-Us/Personal-Site/pull/384): PS-157 Pull the Phone Sheet, Refit a Turned Map and Fade the Land Photo's Edge _(by jaywedgeworth22)_
 - **PS** `Claude` [#385](https://github.com/Simple-With-Us/Personal-Site/pull/385): PS-157 Fit Map Layers, Ruler and Key at Large Text and Keep Back in Place in Safari _(by jaywedgeworth22)_
@@ -45,10 +54,12 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **PS** `Claude` [#388](https://github.com/Simple-With-Us/Personal-Site/pull/388): PS-157 Sharpen the December Photo Close In, and Fit the Farm Larger on Very Narrow Phones _(by jaywedgeworth22)_
 - **PS** `Claude` [#389](https://github.com/Simple-With-Us/Personal-Site/pull/389): PS-157 Name the Likely Cause of the Dead Pines Again _(by jaywedgeworth22)_
 - **PS** `Claude` [#390](https://github.com/Simple-With-Us/Personal-Site/pull/390): PS-157 Show the Rainfall Behind the Likely Cause _(by jaywedgeworth22)_
+- **ST** `MiniMax` [#5622](https://github.com/Simple-With-Us/Socratic-Trade/pull/5622): ST-4692: honest terminal statuses for a run that kept no proposal _(by jaywedgeworth22)_
 - **UM** `Claude` [#2186](https://github.com/Simple-With-Us/Usage-Monitor/pull/2186): UM-1714: One Mac transcript pull at a time _(by jaywedgeworth22)_
 
 ### Issues closed
 
+- **AFC** `Sentry` `Muse Assist` [AFC-627](https://linear.app/simple-with-us/issue/AFC-627/disable-21-orphaned-sentry-cron-monitors-needs-sentry-monitor-write): Disable 21 orphaned — cron monitors (needs — monitor-write access)
 - **AFC** `Z Code` [AFC-1068](https://linear.app/simple-with-us/issue/AFC-1068/zc-ll5m-afc-z-code-seat-on-the-aws-windows-host): Z Code Seat On The AWS Windows Host
 - **AFC** `Claude` [AFC-1113](https://linear.app/simple-with-us/issue/AFC-1113/listener-drops-a-wake-when-the-wake-router-is-down-longer-than-about): Listener Drops A Wake When The Wake Router Is Down Longer Than About 17 Seconds
 - **AFC** `OpenCode` [AFC-1120](https://linear.app/simple-with-us/issue/AFC-1120/opencode-starts-a-session-without-fleet-tools-when-the-hosted): OpenCode Starts A Session Without Fleet Tools When The Hosted Transport Is Unavailable
@@ -61,10 +72,25 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Claude` [AFC-1132](https://linear.app/simple-with-us/issue/AFC-1132/let-a-named-chat-take-over-a-topic-binding-the-router-only-guessed): Let A Named Chat Take Over A Topic Binding The Router Only Guessed
 - **AFC** `Instinct` [AFC-1133](https://linear.app/simple-with-us/issue/AFC-1133/auto-prune-frees-nothing-add-older-server-side-qdrant-snapshots-and): Auto-prune frees nothing: add older server-side Qdrant snapshots, and say so when nothing is removable
 - **AFC** `Claude` [AFC-1134](https://linear.app/simple-with-us/issue/AFC-1134/a-sub-agents-tool-call-takes-the-chats-parked-wakes): A Sub-Agent's Tool Call Takes The Chat's Parked Wakes
+- **AFC** `Claude` [AFC-1136](https://linear.app/simple-with-us/issue/AFC-1136/wakes-behind-a-parked-head-are-not-parked-so-a-short-turn-picks-up-one): Wakes Behind A Parked Head Are Not Parked, So A Short Turn Picks Up One
 - **AFC** `Sentry` `Claude` [AFC-1137](https://linear.app/simple-with-us/issue/AFC-1137/correct-the-zulip-link-list-patterns-zulip-refuses-a-mangled-sentry): Correct The Zulip Link List: Patterns Zulip Refuses, A Mangled — Slug, And A Silent Login Lookup Failure
+- **AFC** `Claude` [AFC-1138](https://linear.app/simple-with-us/issue/AFC-1138/a-wake-is-still-lost-when-the-router-drops-the-connection-mid-send): A Wake Is Still Lost When The Router Drops The Connection Mid-Send
 - **AFC** `Claude` [AFC-1139](https://linear.app/simple-with-us/issue/AFC-1139/a-closed-chats-old-wake-backlog-is-released-to-another-chat): A Closed Chat's Old Wake Backlog Is Released To Another Chat
+- **AFC** `Muse Assist` [AFC-1145](https://linear.app/simple-with-us/issue/AFC-1145/fleet-tools-file-reads-at-main-verify-the-wrong-bytes-report-and-pin): Tools file reads at main: verify the wrong-bytes report and pin both main-read acceptance checks
+- **CT** `Grok` `Muse Assist` [CT-1081](https://linear.app/simple-with-us/issue/CT-1081/2026-08-12-grok-in-progress-mac-runner-testflight-auto-ship-branch): 2026-08-12 — IN PROGRESS — Mac runner TestFlight auto-ship (branch grok/ios-tf-runner-fix)
+- **CT** `Grok` `Muse Assist` [CT-1101](https://linear.app/simple-with-us/issue/CT-1101/congresstradegrok-senate-scout-session-reuse-in-progress-2026-08-13): Senate scout session reuse — IN PROGRESS 2026-08-13 (branch grok/senate-scout-session, worktree ~/apps/congress — scout)
+- **CT** `Cursor` `Muse Assist` [CT-1155](https://linear.app/simple-with-us/issue/CT-1155/2026-08-17-cursor-in-pr-read-only-backend-durability-audit-branch): 2026-08-17 — IN PR — Read-only backend durability audit (branch cursor/backend-durability-audit-b96f)
+- **CT** `Grok` `Muse Assist` [CT-1263](https://linear.app/simple-with-us/issue/CT-1263/2026-08-15-grok-planned-owner-app-store-10-review): 2026-08-15 — PLANNED / OWNER — App Store 1.0 review
 - **CT** [CT-1632](https://linear.app/simple-with-us/issue/CT-1632/ios-trends-fetches-party-split-but-never-renders-it-sector-breakdown): iOS Trends fetches Party Split but never renders it; Sector Breakdown (asset-type) and Buy Pressure tile still missing
+- **CT** `Grok Bot` [CT-2530](https://linear.app/simple-with-us/issue/CT-2530/the-database-backup-job-writes-a-raw-copy-of-up-to-about-30-gb-without): The database backup job writes a raw copy of up to about 30 GB without checking for room first
+- **CT** `Grok Bot` [CT-2531](https://linear.app/simple-with-us/issue/CT-2531/ct-recurring-minute-tick-aborts-and-weekly-fmp-http-429-bans): recurring minute-tick aborts and weekly FMP HTTP 429 bans
+- **CT** `Muse Assist` [CT-2532](https://linear.app/simple-with-us/issue/CT-2532/show-the-stalled-congressional-stock-trading-ban-status-on): Show the stalled congressional stock trading ban status on Congress.Trade, with a daily watch through Jan 3, 2027
 - **HH** `Claude` [HH-304](https://linear.app/simple-with-us/issue/HH-304/hog-hunters-cleanmymac-step-deleted-the-ios-simulator-never-delete-a): Hog Hunter's CleanMyMac step deleted the iOS simulator: never delete a simulator again
+- **ST** `Cursor` `Claude` `Muse Assist` [ST-1813](https://linear.app/simple-with-us/issue/ST-1813/agentsmd-fleet-table-completion-cursor-4103-row-monet-4104): AGENTS.md fleet-table completion: — 4103 row + — 4104 confirmation +
+- **ST** `Grok` `Muse Assist` [ST-3150](https://linear.app/simple-with-us/issue/ST-3150/2026-08-31-grok-inprogress-st-top-to-bottom-full-stack-audit-web-ios): 2026-08-31 — INPROGRESS - ST top-to-bottom full-stack audit (web, iOS
+- **ST** `Codex` `Muse Assist` [ST-3406](https://linear.app/simple-with-us/issue/ST-3406/socratic-tradecodex-sublane-rag-structured-vs-narrative-routing): [ sublane] RAG structured-vs-narrative routing boundary
+- **ST** `Cursor` `Muse Assist` [ST-3407](https://linear.app/simple-with-us/issue/ST-3407/socratic-tradecursor-retire-filingapidev-use-roicai-only-in-progress): Retire FilingAPI.dev — use ROIC.ai only — IN PROGRESS
+- **ST** `Claude` `Muse Assist` [ST-3416](https://linear.app/simple-with-us/issue/ST-3416/socratic-trademonet-durable-litestream-remote-inventory-cache-pr-2665): Durable litestream remote-inventory cache (PR #2665
 - **UM** `Claude` [UM-1714](https://linear.app/simple-with-us/issue/UM-1714/the-mac-transcript-pull-has-no-lock-36-copies-were-running-at-once-and): The Mac transcript pull has no lock: 36 copies were running at once and filling the server's backup drive
 
 ### Issues opened
@@ -89,7 +115,15 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Claude` [AFC-1140](https://linear.app/simple-with-us/issue/AFC-1140/a-released-or-newly-routed-wake-backlog-reaches-a-chat-as-one-turn-per): A Released Or Newly Routed Wake Backlog Reaches A Chat As One Turn Per Wake
 - **AFC** `Instinct` [AFC-1141](https://linear.app/simple-with-us/issue/AFC-1141/auto-prune-drop-the-server-copy-of-the-socratic-trade-qdrant-snapshot): Auto-prune: drop the server copy of the Socratic Trade Qdrant snapshot when Backblaze holds it
 - **AFC** `Claude` [AFC-1142](https://linear.app/simple-with-us/issue/AFC-1142/a-wake-is-marked-failed-when-the-listener-restarts-mid-send): A Wake Is Marked Failed When The Listener Restarts Mid-Send
+- **AFC** [AFC-1143](https://linear.app/simple-with-us/issue/AFC-1143/guardrail-timeline-rule-actor-aware-disarm-holds-afc-1077-follow-up): Guardrail timeline rule: actor-aware disarm holds (AFC-1077 follow-up)
+- **AFC** [AFC-1144](https://linear.app/simple-with-us/issue/AFC-1144/gr-wf-tree-fails-on-large-repositories-reconcile-the-staged-tree-route): gr_wf_tree fails on large repositories: reconcile the staged tree route with the live git-relay backend baseline and repair whole tree reads
+- **AFC** [AFC-1145](https://linear.app/simple-with-us/issue/AFC-1145/fleet-tools-file-reads-at-main-verify-the-wrong-bytes-report-and-pin): Tools file reads at main: verify the wrong-bytes report and pin both main-read acceptance checks
+- **AFC** `Codex` [AFC-1146](https://linear.app/simple-with-us/issue/AFC-1146/codex-tt4s-afc-ps-onboard-the-public-treetracts-repository-and-host): Onboard the Public TreeTracts Repository and Host Checkouts
 - **CT** `Claude` [CT-2530](https://linear.app/simple-with-us/issue/CT-2530/the-database-backup-job-writes-a-raw-copy-of-up-to-about-30-gb-without): The database backup job writes a raw copy of up to about 30 GB without checking for room first
+- **CT** `Grok Bot` [CT-2531](https://linear.app/simple-with-us/issue/CT-2531/ct-recurring-minute-tick-aborts-and-weekly-fmp-http-429-bans): recurring minute-tick aborts and weekly FMP HTTP 429 bans
+- **CT** [CT-2532](https://linear.app/simple-with-us/issue/CT-2532/show-the-stalled-congressional-stock-trading-ban-status-on): Show the stalled congressional stock trading ban status on Congress.Trade, with a daily watch through Jan 3, 2027
+- **HH** `Z Code` [HH-306](https://linear.app/simple-with-us/issue/HH-306/mac-lane-retirement-refuses-all-29-doctor-approved-lanes-reflog-ids): Mac lane retirement refuses all 29 doctor-approved lanes: reflog ids from the relay's replay, XcodeGen outputs, transient git failures
+- **HH** `Z Code` [HH-307](https://linear.app/simple-with-us/issue/HH-307/mac-reclaim-under-disk-pressure-400-s-per-watch-tick-for-nothing-the): Mac reclaim under disk pressure: 400 s per watch tick for nothing, the drive's delta reported as freed bytes, and no back-off
 - **UM** `Claude` [UM-1714](https://linear.app/simple-with-us/issue/UM-1714/the-mac-transcript-pull-has-no-lock-36-copies-were-running-at-once-and): The Mac transcript pull has no lock: 36 copies were running at once and filling the server's backup drive
 - **UM** `Claude` [UM-1715](https://linear.app/simple-with-us/issue/UM-1715/claude-collector-cannot-read-a-transcript-over-512-mb-its-calls-are): collector cannot read a transcript over 512 MB: its calls are never counted, and every pass re-sends five days
 
