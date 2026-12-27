@@ -16,6 +16,7 @@ test("sample distinguishes lifecycle, tools, notifications, batches and invalid 
     [frame("notifications/private-topic", { id: 0 }), "other"],
     [[frame("tools/call"), frame("initialize")], "batch"],
     [null, "invalid"],
+    [frame("tools/call", { extra: 1 }), "invalid"],
     [frame("unknown-private-operation"), "other"],
   ]) {
     const rows = [];
@@ -54,4 +55,12 @@ test("concurrent samples retain their own labels and a logging failure cannot ov
   assert.deepEqual(rows.map(({ route, rpc, status }) => [route, rpc, status]), [["admin", "unclassified", 401], ["mcp", "initialize", 200]]);
   const error = new Error("original");
   await assert.rejects(profileTraffic(authRequest, () => { throw error; }, { random: () => 0, log: () => { throw new Error("logging"); } }), (e) => e === error);
+});
+
+test("OAuth authorization and discovery routes keep their own labels", async () => {
+  for (const route of ["authorize", "metadata"]) {
+    const rows = [];
+    await profileTraffic(authRequest, () => { noteTrafficRoute(route); return new Response(null, { status: 200 }); }, forceSample(rows));
+    assert.equal(rows[0].route, route);
+  }
 });

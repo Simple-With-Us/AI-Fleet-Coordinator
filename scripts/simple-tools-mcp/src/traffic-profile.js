@@ -7,8 +7,10 @@ const active = new AsyncLocalStorage();
 const HTTP = new Set(["GET", "POST", "HEAD", "OPTIONS", "DELETE"]);
 const ROUTES = new Set([
   "mcp", "health", "wake", "wa", "spike", "linear_health", "token", "gr_verify",
-  "gr_assert_verify", "admin", "git", "proof", "linear_webhook", "unknown", "host_refused",
+  "gr_assert_verify", "authorize", "metadata", "admin", "git", "proof", "linear_webhook", "unknown", "host_refused",
 ]);
+
+const FRAME_KEYS = new Set(["jsonrpc", "id", "method", "params"]);
 
 export function noteTrafficRoute(kind) {
   const sample = active.getStore();
@@ -19,7 +21,8 @@ export function noteTrafficFrame(frame) {
   const sample = active.getStore();
   if (!sample) return;
   if (Array.isArray(frame)) { sample.rpc = "batch"; return; }
-  if (frame?.jsonrpc !== "2.0" || typeof frame.method !== "string") {
+  if (frame?.jsonrpc !== "2.0" || typeof frame.method !== "string"
+    || Object.keys(frame).some((key) => !FRAME_KEYS.has(key))) {
     sample.rpc = "invalid";
     return;
   }

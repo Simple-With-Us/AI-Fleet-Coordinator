@@ -2035,7 +2035,7 @@ async function refreshLinearTokens(env) {
 export default {
   async fetch(request, env, ctx) {
     // GUARD_MODE=off is what the account watchdog sets to stop this Worker.
-    if (guardOff(env)) return guardOffResponse();
+    if (guardOff(env)) return profileTraffic(request, () => guardOffResponse());
     return profileTraffic(request, () => runInvocation(async () => {
       try {
         return await serveRequest(request, env, ctx);
