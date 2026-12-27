@@ -364,6 +364,37 @@ class Tests(unittest.TestCase):
         self.assertEqual(out["entries"][0]["path"], "docs/a.md")
         self.assertFalse(out["truncated"])
 
+    def test_tree_returns_the_complete_tree_past_the_old_slice(self):
+        # AFC-1144:  the verb sliced its answer at 2,000 entries and the front's
+        # generic answer bound refused any tree past 1,000 entries, so a large
+        # repository could never be read whole.  The verb returns every entry
+        # GitHub served;  the front bounds the answer by nodes and bytes.
+        rows = [
+            {"path": f"src/file{i}.py", "type": "blob", "sha": "c" * 40}
+            for i in range(2500)
+        ]
+        s, _ = svc(
+            {"sha": SHA, "tree": [{"path": "src", "type": "tree", "sha": "b" * 40}]},
+            {"sha": SHA, "truncated": False, "tree": rows},
+        )
+        out = s.run("wf_tree", {"repo": REPO, "ref": "main"})
+        self.assertEqual(len(out["entries"]), 2500)
+        self.assertEqual(out["entries"][2499]["path"], "src/file2499.py")
+        self.assertFalse(out["truncated"])
+
+    def test_tree_passes_the_upstream_truncated_flag_through(self):
+        s, _ = svc(
+            {"sha": SHA, "tree": []},
+            {
+                "sha": SHA,
+                "truncated": True,
+                "tree": [{"path": "a.md", "type": "blob", "sha": "c" * 40}],
+            },
+        )
+        out = s.run("wf_tree", {"repo": REPO, "ref": "main"})
+        self.assertTrue(out["truncated"])
+        self.assertEqual(len(out["entries"]), 1)
+
     def test_tree_refuses_an_unverifiable_ref_resolution(self):
         s, _ = svc({"tree": []})
         with self.assertRaises(RelayGitHubError):

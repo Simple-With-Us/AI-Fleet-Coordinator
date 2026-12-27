@@ -7394,10 +7394,18 @@ class WorkflowVerbs(
             raise RelayGitHubError(502, "unexpected upstream shape")
         return {
             "sha": (data or {}).get("sha"),
-            "truncated": bool((data or {}).get("truncated")) or len(tree or []) > 2000,
+            # The whole tree, never a slice:  the old 2,000-entry slice made the
+            # answer incomplete by construction, and the front's generic 1,000-key
+            # answer bound refused any tree past 1,000 entries as unreadable, so a
+            # large repository could not be read whole at all (AFC-1144).  The
+            # front now bounds a tree answer by its node and byte budgets instead
+            # (validWfV1Response in gr-workflow-v1.js), the raw GitHub answer
+            # keeps the client's recursive-tree budget, and truncated is GitHub's
+            # own flag, passed through untouched.
+            "truncated": bool((data or {}).get("truncated")),
             "entries": [
                 {"path": t.get("path"), "type": t.get("type"), "sha": t.get("sha")}
-                for t in (tree or [])[:2000]
+                for t in (tree or [])
             ],
         }
 

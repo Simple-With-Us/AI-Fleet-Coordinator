@@ -346,6 +346,16 @@ test('binary and content tools: schemas, per-action input limit, response envelo
   assert.ok(validWfV1Response('wf_release_asset_update',{asset:{id:7,name:'a',state:'uploaded',size:1}}));
 });
 
+test('tree response bound admits a whole large tree and still caps by nodes',async()=>{
+  // AFC-1144:  the generic 1,000-key bound refused every tree past 1,000 entries.
+  // A tree answer is bounded by the node and byte budgets instead:  1,500 entries
+  // validate, and 13,000 entries (52,000 nodes) still refuse.
+  const sha='a'.repeat(40);
+  const entry={path:'src/a.js',type:'blob',sha};
+  assert.ok(validWfV1Response('wf_tree',{sha,truncated:false,entries:Array.from({length:1500},()=>({...entry}))}));
+  assert.ok(!validWfV1Response('wf_tree',{sha,truncated:false,entries:Array.from({length:13000},()=>({...entry}))}));
+});
+
 test('job log page carries the job state that says why it is or is not complete',async()=>{
   // AFC-1014: GitHub serves only the sealed pages of a job log until the job completes.
   const mid={offset:0,next_offset:3,total:3,complete:false,job_id:4,content:'hi'};
