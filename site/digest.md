@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-27 08:43 CST · timezone America/Chicago_
+_Generated 2026-12-27 16:59 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-27
 
-*17 PRs merged · 0 issues opened · 2 issues closed*
+*21 PRs merged · 0 issues opened · 2 issues closed*
 
 ### Merged PRs
 
@@ -22,6 +22,10 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Instinct` [#3281](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3281): Use the Operator Linear app actor with automatic token renewal _(by jaywedgeworth22)_
 - **AFC** [#3364](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3364): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
 - **AFC** [#3369](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3369): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3370](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3370): OPS-1198: Check for Room Before Each Qdrant Snapshot _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3371](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3371): AFC-971: deliver Wise's review alerts to the WISE bot _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3372](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3372): fix(watchdog): defer usage-monitor restart while the R2 archive runs _(by jaywedgeworth22)_
+- **AFC** `Claude` [#3373](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3373): OPS-1198: Check the Disk Qdrant Builds the Snapshot On _(by jaywedgeworth22)_
 - **BF** `ChatGPT` [#2419](https://github.com/Simple-With-Us/BotFleet/pull/2419): Verify exact BotFleet TestFlight build reachability _(by jaywedgeworth22)_
 - **C** `ChatGPT` [#448](https://github.com/Simple-With-Us/Clutch/pull/448): C-150: make Clutch settings follow Infisical _(by jaywedgeworth22)_
 - **CT** `Instinct` [#3322](https://github.com/Simple-With-Us/Congress.Trade/pull/3322): Add labeled extraction fallback diagnostics _(by jaywedgeworth22)_
