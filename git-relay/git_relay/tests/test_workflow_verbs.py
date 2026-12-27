@@ -369,10 +369,7 @@ class Tests(unittest.TestCase):
         # generic answer bound refused any tree past 1,000 entries, so a large
         # repository could never be read whole.  The verb returns every entry
         # GitHub served;  the front bounds the answer by nodes and bytes.
-        rows = [
-            {"path": f"src/file{i}.py", "type": "blob", "sha": "c" * 40}
-            for i in range(2500)
-        ]
+        rows = [{"path": f"src/file{i}.py", "type": "blob", "sha": "c" * 40} for i in range(2500)]
         s, _ = svc(
             {"sha": SHA, "tree": [{"path": "src", "type": "tree", "sha": "b" * 40}]},
             {"sha": SHA, "truncated": False, "tree": rows},
