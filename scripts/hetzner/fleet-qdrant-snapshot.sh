@@ -189,21 +189,22 @@ qdrant_room_for() {
 
 # Tell #alerts about a snapshot that was not made ($1 = collection, $2 = reason).  Posts as the
 # Operator bot, like fleet-extra-autoprune.sh; the key reaches curl on stdin, never in its
-# arguments, which any local user can read.  A post that fails is only logged.
+# arguments, which any local user can read.  Returns 1 when the alert did not go out.
 qdrant_alert() {
   local zrc="${QDRANT_ALERT_ZRC:-/root/.zuliprc-operator}" gap=$'\xc2\xa0 ' code
   if [ ! -r "$zrc" ]; then
     echo "[qdrant-snapshot] WARN alert not posted: no credential file"
-    return 0
+    return 1
   fi
   code="$(printf 'user = "%s:%s"\n' "$(sed -n 's/^email=//p' "$zrc" | head -n 1)" "$(sed -n 's/^key=//p' "$zrc" | head -n 1)" |
     curl -sS -m 15 -K - -o /dev/null -w '%{http_code}' "$(sed -n 's/^site=//p' "$zrc" | head -n 1)/api/v1/messages" \
       --data-urlencode "type=stream" --data-urlencode "to=alerts" --data-urlencode "topic=host-disk-guardrail" \
       --data-urlencode "content=**The $1 Qdrant snapshot was skipped**:  $2.${gap}Nothing was deleted.${gap}Free some space on that volume, then run \`fleet-qdrant-snapshot.sh\` with the settings in \`/etc/cron.d/fleet-qdrant\`. @**Jay Wedgeworth|1211974**" 2>/dev/null)" || true
   case "$code" in
-    2??) ;;
-    *) echo "[qdrant-snapshot] WARN alert not posted: HTTP ${code:-none}" ;;
+    2??) return 0 ;;
   esac
+  echo "[qdrant-snapshot] WARN alert not posted: HTTP ${code:-none}"
+  return 1
 }
 
 if [ "${QDRANT_SNAPSHOT_LIB_ONLY:-0}" = "1" ]; then
@@ -216,6 +217,18 @@ mkdir -p "$ROOT" "$LOGDIR"
 LOG="$LOGDIR/qdrant-${STAMP}.log"
 exec > >(tee -a "$LOG") 2>&1
 echo "[qdrant-snapshot] start $(qdrant_ct_label "$STAMP")"
+
+# One run at a time, from the space check to the last delete: two runs would both count the same
+# free space (OPS-1198).  The kernel drops the lock when the run ends, however it ends.
+LOCK="${QDRANT_LOCK:-/run/lock/fleet-qdrant-snapshot.lock}"
+if ! { exec 9> "$LOCK"; } 2>/dev/null; then
+  echo "[qdrant-snapshot] FAIL the lock file $LOCK cannot be opened, so nothing was started"
+  exit 1
+fi
+if ! flock -n 9; then
+  echo "[qdrant-snapshot] FAIL another snapshot run is still going, so nothing was started"
+  exit 1
+fi
 
 qdrant_container || {
   echo "[qdrant-snapshot] FAIL the Qdrant container is not available"
@@ -250,7 +263,7 @@ for coll in "${!DEST[@]}"; do
   mkdir -p "$dest_dir"
   if ! qdrant_room_for "$coll" "$dest_dir"; then
     echo "[qdrant-snapshot] FAIL $coll not started: $ROOM_REASON; every existing snapshot is kept"
-    qdrant_alert "$coll" "$ROOM_REASON"
+    qdrant_alert "$coll" "$ROOM_REASON" || echo "[qdrant-snapshot] FAIL $coll was skipped and nobody was told: only this log has it"
     FAIL=1
     continue
   fi

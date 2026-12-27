@@ -32,7 +32,7 @@ cat > "$work/bin/curl" <<'EOF'
 #!/usr/bin/env bash
 case "$*" in
   *healthz*) printf 200 ;;
-  */api/v1/messages*) cat > "$W/alert.stdin"; printf '%s\n' "$@" >> "$W/alert.args"; printf 200 ;;
+  */api/v1/messages*) cat > "$W/alert.stdin"; printf '%s\n' "$@" >> "$W/alert.args"; printf '%s' "${ALERT_HTTP:-200}" ;;
   *"-X POST"*) coll="$(printf '%s' "$*" | sed 's,.*/collections/\([^/]*\)/.*,\1,')"
     echo "$coll" >> "$W/made"
     ls "$W/backups/$coll" > "$W/there-at-start.$coll"
@@ -65,9 +65,9 @@ run() {
   touch -d '1 day ago' "$W/backups/socratic-trade/$OLD"
   printf 'email=fixture@example.com\nkey=fixture-key\nsite=https://zulip.example.com\n' > "$W/zuliprc"
   rc=0
-  env -u DU_EXIT -u API_FAILS -u UPLOAD_EXIT -u FREE_BACKUPS PATH="$work/bin:$PATH" \
+  env -u DU_EXIT -u ALERT_HTTP -u API_FAILS -u UPLOAD_EXIT -u FREE_BACKUPS PATH="$work/bin:$PATH" \
     QDRANT_CONTAINER=fixture QDRANT_API=http://qdrant.example.com QDRANT_VOLUME="$W/volume" QDRANT_BACKUP_ROOT="$W/backups" \
-    QDRANT_LOG_DIR="$W/logs" QDRANT_ALERT_ZRC="$W/zuliprc" QDRANT_KEEP_LOCAL=1 QDRANT_KEEP_REMOTE_DAYS=2 \
+    QDRANT_LOG_DIR="$W/logs" QDRANT_LOCK="$work/lock" QDRANT_ALERT_ZRC="$W/zuliprc" QDRANT_KEEP_LOCAL=1 QDRANT_KEEP_REMOTE_DAYS=2 \
     LIVE_KB=30979652 FREE=$((50 * GB)) "$@" bash "$SCRIPT" > "$W/out" 2>&1 || rc=$?
 }
 
@@ -116,6 +116,22 @@ is "$(kept),$(count socratic-trade)" "yes,2" "keeping two keeps the older one"
 run QDRANT_ALERT_ZRC=/nonexistent FREE=1
 is "$rc" 1 "a missing alert credential does not hide the failure"
 has "$W/out" "WARN alert not posted: no credential file" "a missing alert credential is logged"
+has "$W/out" "FAIL socratic-trade was skipped and nobody was told" "the log says that nobody was told"
+run ALERT_HTTP=500 FREE=1
+has "$W/out" "WARN alert not posted: HTTP 500" "an alert the server refuses is logged"
+has "$W/out" "FAIL socratic-trade was skipped and nobody was told" "a refused alert reaches the run, too"
+run FREE=1
+is "$(grep -c 'nobody was told' "$W/out" || true)" 0 "an alert that went out is not reported as missing"
+
+exec 8> "$work/lock"; flock -n 8
+run
+is "$rc,$(kept),$(cat "$W/made")" "1,yes," "a second run while one is going starts nothing and deletes nothing"
+has "$W/out" "FAIL another snapshot run is still going" "the second run says why it stopped"
+exec 8>&-
+run
+is "$rc" 0 "the next run goes ahead once the lock is free"
+run QDRANT_LOCK="$work/none/lock"
+is "$rc,$(kept),$(cat "$W/made")" "1,yes," "a lock that cannot be opened starts nothing"
 
 [ "$fail" -eq 0 ] || { echo FAILED; exit 1; }
 echo "all tests passed"
