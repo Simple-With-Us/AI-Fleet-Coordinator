@@ -183,8 +183,11 @@ qdrant_room_for() {
       # The container's own shell expands the variable.
       # shellcheck disable=SC2016
       free="$(docker exec "$CONTAINER_NAME" sh -c 'df -B1 --output=avail -- "${QDRANT__STORAGE__TEMP_PATH:-/qdrant/storage}"' 2>/dev/null | tail -n 1 | tr -dc '0-9')" || true
-    else
+    elif [ "$where" = "$2" ]; then
       disk="the backup disk"
+      free="$(df -B1 --output=avail -- "$where" 2>/dev/null | tail -n 1 | tr -dc '0-9')" || true
+    else
+      disk="the Qdrant storage volume"
       free="$(df -B1 --output=avail -- "$where" 2>/dev/null | tail -n 1 | tr -dc '0-9')" || true
     fi
     if ! [[ "$free" =~ ^[0-9]+$ ]]; then
