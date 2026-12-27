@@ -244,6 +244,17 @@
       "hasAppIcon": false,
       "publicFeed": false,
       "kind": "product"
+    },
+    {
+      "repo": "TreeTracts",
+      "acronym": "TT",
+      "displayName": "TreeTracts",
+      "codeDir": "TreeTracts",
+      "worktreePrefix": "treetracts",
+      "badgeClass": "repo-tt",
+      "hasAppIcon": false,
+      "publicFeed": false,
+      "kind": "product"
     }
   ],
   "seats": [
