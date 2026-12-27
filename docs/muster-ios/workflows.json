@@ -1,0 +1,184 @@
+{
+  "version": 1,
+  "panels": [
+    {
+      "id": "overview",
+      "title": "Overview",
+      "host": "both",
+      "input": "source + generation",
+      "task": "See incidents, last-seen changes, favorites and pending proof.  Open the affected item directly.",
+      "permission": "Read",
+      "proof": "A missed report groups affected readings without suppressing a separate service failure."
+    },
+    {
+      "id": "services",
+      "title": "Services",
+      "host": "mac",
+      "input": "service + process identity",
+      "task": "Check policy and work in flight.  Start, stop or restart eligible services and preserve an intentional stop.",
+      "permission": "Guarded",
+      "proof": "Recheck PID, start time, label and active work.  Direct BotFleet routes, Stop Process and Free Port need a separate decision and a bound target."
+    },
+    {
+      "id": "macAgents",
+      "title": "Background Agents",
+      "host": "mac",
+      "input": "installed label + user",
+      "task": "Distinguish absent, idle, failed and intentionally stopped agents.  Offer only eligible installed-agent operations.",
+      "permission": "Guarded",
+      "proof": "An uninstalled agent has no Start.  Show the previous exit as history.  Login items and Hog Hunter changes stay local initially."
+    },
+    {
+      "id": "complianceGrid",
+      "title": "Compliance Grid",
+      "host": "mac",
+      "input": "seat + rule",
+      "task": "Pivot by seat or check, compare evidence, inspect exceptions and review a specific correction.",
+      "permission": "Handoff",
+      "proof": "Transfer the seat, rule and evidence reference.  Mac regenerates the plan, confirms and returns fresh proof.  Count the handoff separately."
+    },
+    {
+      "id": "driftHistory",
+      "title": "Drift History",
+      "host": "mac",
+      "input": "seat + prior reading",
+      "task": "Trace a changed rule to its prior observation, affected seat and latest check.",
+      "permission": "Read",
+      "proof": "A filtered view retains its place after repair.  Clearing history stays on Mac."
+    },
+    {
+      "id": "seatDetail",
+      "title": "Seat Setup",
+      "host": "both",
+      "input": "platform + seat + inventory",
+      "task": "Pick a seat and host, inspect the six configuration categories and installed inventory, and request a fresh check.",
+      "permission": "Read",
+      "proof": "No rule, no answer, unsupported and covered remain distinct.  Show achieved and required proof without exposing protected files."
+    },
+    {
+      "id": "serverStatus",
+      "title": "Server Status",
+      "host": "server",
+      "input": "unit + scope",
+      "task": "Inspect scope, logs and timers.  Review an allowlisted action and verify the resulting observation.",
+      "permission": "Guarded",
+      "proof": "Only a proven reporter failure offers its narrow repair.  A stale Mac copy offers a fetch.  No restart while unreachable.  Protect logs and discard them on close."
+    },
+    {
+      "id": "operator",
+      "title": "Operator",
+      "host": "server",
+      "input": "session + delivery ID",
+      "task": "Trace an exact session and wake through routing and delivery.  Show held work, pauses and Notes queue health.",
+      "permission": "Guarded",
+      "proof": "Separate Pause Wakes from a full pause.  Preview seat versus global effects.  Keep Test Wake and settings off until separately scoped.  A dry run proves no delivery."
+    },
+    {
+      "id": "serverResourceLimits",
+      "title": "Resource Limits",
+      "host": "server",
+      "input": "field + revision",
+      "task": "Review one field with its old value, new value, units and affected jobs.",
+      "permission": "Guarded",
+      "proof": "A revision change preserves the draft but invalidates approval.  Reread the active policy."
+    },
+    {
+      "id": "serverUpdates",
+      "title": "Server Updates",
+      "host": "server",
+      "input": "tool + version",
+      "task": "Inspect the planned update and follow its submission through a fresh completion receipt.",
+      "permission": "Guarded",
+      "proof": "Closing the app must preserve the original receipt.  An accepted request alone never clears the incident."
+    },
+    {
+      "id": "appsAndWork",
+      "title": "Apps & Work",
+      "host": "both",
+      "input": "repository + lane + claim",
+      "task": "Join app, claim, branch, pull request and lane.  Filter by repository, host and seat.",
+      "permission": "Read",
+      "proof": "A fresh server lane can coexist with older Mac claims.  Show each origin and age and respect refresh budgets."
+    },
+    {
+      "id": "seats",
+      "title": "Seats",
+      "host": "both",
+      "input": "seat + active holder",
+      "task": "Browse the full roster, inspect holder, sessions, availability and quota, then compare two seats.",
+      "permission": "Read",
+      "proof": "Preserve valid counts on partial failure.  Omit private titles and message content.  Search by permitted identity."
+    },
+    {
+      "id": "controls",
+      "title": "Controls",
+      "host": "mac",
+      "input": "key + origin",
+      "task": "Explain effective value, origin, age, default and consumers.  Preview a nonsecret edit or reset.",
+      "permission": "Handoff",
+      "proof": "The Mac already has set and reset paths.  Require explicit write scope and a fresh value comparison before phone editing.  Never display secret values."
+    },
+    {
+      "id": "hosts",
+      "title": "Tools And Worker Health",
+      "host": "both",
+      "input": "tool + host",
+      "task": "Compare versions, doctor results and worker reachability by host.",
+      "permission": "Read",
+      "proof": "Distinguish an unavailable check from a failed check.  Newer evidence from one host cannot refresh the other."
+    },
+    {
+      "id": "appProcesses",
+      "title": "App Processes",
+      "host": "both",
+      "input": "PID + start time",
+      "task": "Show executable, match basis, owning service, port and process start time.",
+      "permission": "Read",
+      "proof": "Link to the owning service.  Never treat a matching process name as permission to stop it."
+    },
+    {
+      "id": "virtualMachines",
+      "title": "Virtual Machines",
+      "host": "both",
+      "input": "host + desktop group",
+      "task": "Separate local and remote hosts and show which shared desktop or group an operation affects.",
+      "permission": "Handoff",
+      "proof": "Keep BotFleet in control.  A future reviewed Stop must enumerate every affected desktop.  Never imply single-row scope for a group operation."
+    },
+    {
+      "id": "bearers",
+      "title": "Bearers",
+      "host": "mac",
+      "input": "seat + expiry",
+      "task": "Show approved metadata, expiry and conflicts.  Route mint, rotate and revoke to the trusted Mac.",
+      "permission": "Handoff",
+      "proof": "Never relay a one-time value.  Distinguish device revocation from seat credential changes and show delivery acknowledgements."
+    },
+    {
+      "id": "actionHistory",
+      "title": "Action History",
+      "host": "both",
+      "input": "request + host + plan",
+      "task": "Reopen the original operation, its approval, command result and independent observation.  Search all retained entries.",
+      "permission": "Read",
+      "proof": "After a lost response, recover by the original ID.  Never turn a duplicate refusal, timeout or push into proof of success or nonexecution."
+    }
+  ],
+  "otherTasks": [
+    {
+      "surface": "Menu Bar",
+      "equivalent": "Overview and redacted widget",
+      "proof": "Counts must refer to the same current readings as the matching panels."
+    },
+    {
+      "surface": "Settings",
+      "equivalent": "Device theme and connection controls",
+      "proof": "Bridge disconnect does not revoke the device.  Login items, automatic update and service reconciliation policy stay on Mac."
+    },
+    {
+      "surface": "Local Operations",
+      "equivalent": "Handoff only",
+      "proof": "Keep Stop Process, Free Port, group power, direct BotFleet operations and one-time values on their owning hosts."
+    }
+  ]
+}

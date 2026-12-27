@@ -270,6 +270,10 @@ class UsageError(SimpleToolsError):
 class CredentialError(SimpleToolsError):
     exit_code = 3
 
+    def __init__(self, *args, diagnostic_category: str | None = None):
+        super().__init__(*args)
+        self.diagnostic_category = diagnostic_category
+
 
 class RealmMismatch(CredentialError):
     """The credential's own site is a different host than the realm it would be used against.
@@ -608,8 +612,8 @@ _names_cache: dict[
     tuple[str, str], tuple[float, frozenset[str]]
 ] = {}  # (binding route, project) -> names
 _failures: dict[
-    tuple[str, ...], tuple[float, str]
-] = {}  # (binding route, project, what...) -> (failed at, reason), memory only
+    tuple[str, ...], tuple[float, str, str | None]
+] = {}  # (binding route, project, what...) -> (failed at, reason, category), memory only
 
 
 def _project_scope(env: Mapping[str, str], home: Path) -> str:
@@ -622,11 +626,54 @@ def _project_scope(env: Mapping[str, str], home: Path) -> str:
     return infisical_project_id(env, home)
 
 
-def _recent_failure(key: tuple[str, ...], now: float) -> str | None:
+def _recent_failure(key: tuple[str, ...], now: float) -> tuple[str, str | None] | None:
     held = _failures.get(key)
     if held is not None and now - held[0] < INFISICAL_FAILURE_BACKOFF:
-        return held[1]
+        return held[1], held[2]
     return None
+
+
+INFISICAL_PREFETCH_FAILURE_CATEGORIES = frozenset(
+    {"timeout", "auth", "rate-limit", "provenance", "missing-key", "fetch-error"}
+)
+
+# A transient category means the provider or this host did not answer, so the keys may all be there.
+# The CLI once led every failure with "no Zulip credentials found", and a seat stopped its route and
+# reported a credential that was not missing (AFC-1069).  The lead now says what happened and names
+# the category the reader already computed.  Nothing is retried here on purpose:  a retry on a rate
+# limit adds load exactly when the provider asks for less, and one on a timeout doubles the wait of
+# every short-lived command through an outage, so the caller retries on its own schedule.
+INFISICAL_TRANSIENT_CATEGORIES = frozenset({"rate-limit", "timeout", "fetch-error"})
+INFISICAL_READ_NOTES = {
+    "rate-limit": "Infisical rate-limited the read; the keys may be fine, so retry before "
+    "reporting a missing credential",
+    "timeout": "The read did not finish in time; the keys may be fine, so retry before reporting "
+    "a missing credential",
+    "fetch-error": "The read failed on the way; the keys may be fine, so retry before reporting "
+    "a missing credential",
+    "auth": "The seat's own Infisical binding was refused; this is a binding problem, not a missing key",
+    "provenance": "The seat's own Infisical binding is not the grant this read needs; this is a "
+    "binding problem, not a missing key",
+}
+
+
+def _infisical_failure_category(error) -> str:
+    """Only stable status/code signals or fixed client reasons; never return exception text."""
+    status = error.provider_status
+    reason = error.message
+    if status == 429:
+        return "rate-limit"
+    if isinstance(error, TimeoutError) or status in (408, 504):
+        return "timeout"
+    if status in (401, 403) or reason == "token-expired-or-invalid":
+        return "auth"
+    if error.code == 3:
+        return "missing-key"
+    if reason in ("token-scope-mismatch", "token-identity-mismatch") or reason.startswith(
+        ("unverified-source", "unresolved-reference")
+    ):
+        return "provenance"
+    return "fetch-error"
 
 
 def _scoped_binding(scoped: Mapping[str, str], path: str, project: str | None = None) -> str:
@@ -669,7 +716,17 @@ def _infisical_context(
     except FI.SecretsError as exc:
         # The refusal names the account the consumer needs and which refusal it was, so the
         # operator knows what to provision:  the message holds no value.
-        raise CredentialError("Infisical %s" % exc.message) from None
+        category = _infisical_failure_category(exc)
+        if category == "fetch-error" and exc.message.startswith("service-token-required:"):
+            # A scoped binding may be unavailable rather than explicitly rejected.
+            # Only the known identity/scope and local token refusals are conclusive.
+            if exc.message.endswith(
+                ("(token-scope-mismatch)", "(token-name-mismatch)", "(token-identity-mismatch)")
+            ):
+                category = "provenance"
+            elif exc.message.endswith(("(token-expired-or-invalid)", "(token-unreadable)")):
+                category = "auth"
+        raise CredentialError(f"Infisical {exc.message}", diagnostic_category=category) from None
     route = hashlib.sha256(
         (scoped.get(FI.ENV_API, FI.API_BASE) + "\0" + binding).encode()
     ).hexdigest()
@@ -693,14 +750,19 @@ def _direct_infisical_values(
             project, path, scoped, token=binding, names=wanted, timeout=FLEET_SECRETS_TIMEOUT
         )
     except TimeoutError:
-        raise CredentialError("Infisical timeout") from None
+        raise CredentialError("Infisical timeout", diagnostic_category="timeout") from None
     except FI.SecretsError as exc:
         reason = "key-absent" if exc.code == 3 else "fetch-or-auth-failure"
-        raise CredentialError("Infisical " + reason) from None
+        raise CredentialError(
+            "Infisical " + reason, diagnostic_category=_infisical_failure_category(exc)
+        ) from None
     except Exception:
-        raise CredentialError("Infisical fetch-or-auth-failure") from None
+        # Whatever the reader raised, the read failed on the way;  its text is never repeated.
+        raise CredentialError(
+            "Infisical fetch-or-auth-failure", diagnostic_category="fetch-error"
+        ) from None
     if any(name not in values for name in wanted):
-        raise CredentialError("Infisical key-absent")
+        raise CredentialError("Infisical key-absent", diagnostic_category="missing-key")
     return values
 
 
@@ -731,15 +793,18 @@ def _fetch_from_infisical(
         outage_key = (route, project, path, "outage")
         recent = _recent_failure(failure_key, now) or _recent_failure(outage_key, now)
         if recent is not None and not all(v is not None for v in held.values()):
+            reason, category = recent
             raise CredentialError(
-                "%s (not retried for %d seconds)" % (recent, INFISICAL_FAILURE_BACKOFF)
+                f"{reason} (not retried for {int(INFISICAL_FAILURE_BACKOFF)} seconds)",
+                diagnostic_category=category,
             )
         try:
             got = _direct_infisical_values(wanted, project, scoped, path, binding)
         except CredentialError as exc:
-            _failures[failure_key] = (now, str(exc))
+            failure = (now, str(exc), exc.diagnostic_category)
+            _failures[failure_key] = failure
             if "key-absent" not in str(exc):
-                _failures[outage_key] = (now, str(exc))
+                _failures[outage_key] = failure
             if all(v is not None for v in held.values()):
                 return {
                     n: v[1] for n, v in held.items() if v is not None
@@ -764,7 +829,8 @@ def _list_from_infisical(env: Mapping[str, str], home: Path) -> frozenset[str]:
         recent = _recent_failure(failure_key, now)
         if recent is not None and held is None:
             raise CredentialError(
-                "%s (not retried for %d seconds)" % (recent, INFISICAL_FAILURE_BACKOFF)
+                f"{recent[0]} (not retried for {int(INFISICAL_FAILURE_BACKOFF)} seconds)",
+                diagnostic_category=recent[1],
             )
         try:
             import fleet_infisical as FI
@@ -774,18 +840,19 @@ def _list_from_infisical(env: Mapping[str, str], home: Path) -> frozenset[str]:
             )
         except TimeoutError:
             reason = "Infisical timeout"
-            _failures[failure_key] = (now, reason)
+            _failures[failure_key] = (now, reason, "timeout")
             if held is not None:
                 return held[1]
-            raise CredentialError(reason) from None
-        except FI.SecretsError:
+            raise CredentialError(reason, diagnostic_category="timeout") from None
+        except FI.SecretsError as exc:
             reason = "Infisical fetch-or-auth-failure"
-            _failures[failure_key] = (now, reason)
+            category = _infisical_failure_category(exc)
+            _failures[failure_key] = (now, reason, category)
             if held is not None:
                 return held[1]
-            raise CredentialError(reason) from None
+            raise CredentialError(reason, diagnostic_category=category) from None
         except CredentialError as exc:
-            _failures[failure_key] = (now, str(exc))
+            _failures[failure_key] = (now, str(exc), exc.diagnostic_category)
             if held is not None:
                 return held[1]
             raise
@@ -872,10 +939,12 @@ def infisical_has(
 
 def prefetch_infisical(
     seats: Iterable[str], env: Mapping[str, str], home: Path, *, stems: Iterable[str] = ()
-) -> None:
-    """Warm this process's cache with every listed seat's (and bot stem's) names in ONE fetch, so a
-    daemon holding several seats makes one Infisical call at start, not one per seat.  Never raises;
-    each seat still reports its own failure when it opens."""
+) -> str | None:
+    """Warm the value cache. Return only a safe diagnostic category on failure.
+
+    Each seat still opens its credentials independently; a failed warmup changes neither
+    the cache/backoff policy nor the caller's delivery decision.
+    """
     if not infisical_enabled(env) or _default_infisical_fetch is not _fetch_from_infisical:
         return
     names: list[str] = []
@@ -887,8 +956,12 @@ def prefetch_infisical(
         return
     try:
         _fetch_from_infisical(tuple(names), env, home)
+    except CredentialError as exc:
+        category = exc.diagnostic_category
+        return category if category in INFISICAL_PREFETCH_FAILURE_CATEGORIES else "fetch-error"
     except Exception:
-        pass
+        return "fetch-error"
+    return None
 
 
 def infisical_credentials(
@@ -918,7 +991,10 @@ def infisical_credentials(
             )
         )
     except CredentialError as exc:
-        raise CredentialError("cannot read %s: %s" % (where, exc)) from None
+        # The category rides along:  the message a seat finally reads depends on it.
+        raise CredentialError(
+            "cannot read %s: %s" % (where, exc), diagnostic_category=exc.diagnostic_category
+        ) from None
     except Exception as exc:  # a fetch must not leak anything through its own message
         raise CredentialError("cannot read %s: %s" % (where, type(exc).__name__)) from None
     email_name, key_name, site_name = names
@@ -951,7 +1027,9 @@ def resolve_credentials(
 ) -> Credentials:
     """Apply the credential order.  An explicit --rc or ZULIP_RC that cannot be read is an error;
     it never falls through to the next source.  Infisical /zulip is the primary source for a seat
-    (AFC-359), and its failure is an error naming the folder and key names, never a value."""
+    (AFC-359), and its failure is an error naming the folder and key names, never a value.
+    A read that failed for a transient reason is not reported as a missing credential (AFC-1069):
+    the error names the category and says the keys may be fine."""
     home = home if home is not None else Path(env.get("HOME") or os.path.expanduser("~"))
     if rc_arg:
         return read_zuliprc(Path(rc_arg).expanduser())
@@ -978,16 +1056,29 @@ def resolve_credentials(
     missing = [name for name, value in triple.items() if not value]
     where = ("; looked for %s" % ", ".join(tried)) if tried else ""
     fallback = ""
+    category = None
+    tail = (
+        "; or set ZULIP_EMAIL, ZULIP_API_KEY and ZULIP_SITE "
+        f"(missing: {', '.join(missing)}), or pass --rc PATH"
+    )
     if seat and infisical_enabled(env):
         try:
             return infisical_credentials(seat, env=env, home=home, fetch=infisical_fetch)
         except CredentialError as exc:
             fallback = "; %s" % exc
+            category = exc.diagnostic_category
+            note = INFISICAL_READ_NOTES.get(category or "", "")
+            if note:
+                fallback = f"{fallback} [category: {category}]. {note}"
+            if category in INFISICAL_TRANSIENT_CATEGORIES:
+                raise CredentialError(
+                    f"the seat's Zulip keys could not be read just now{where}{fallback}{tail}",
+                    diagnostic_category=category,
+                ) from None
     elif seat:
         fallback = "; Infisical is off (SIMPLE_TOOLS_INFISICAL)"
     raise CredentialError(
-        "no Zulip credentials found%s%s; or set ZULIP_EMAIL, ZULIP_API_KEY and ZULIP_SITE "
-        "(missing: %s), or pass --rc PATH" % (where, fallback, ", ".join(missing))
+        f"no Zulip credentials found{where}{fallback}{tail}", diagnostic_category=category
     )
 
 
@@ -1081,13 +1172,16 @@ def encode_params(params: Mapping[str, Any] | None) -> str:
 _UPLOAD_NAME_RE = re.compile(r"^[A-Za-z0-9._ -]{1,100}$")
 
 
-def multipart_body(filename: str, data: bytes, content_type: str) -> tuple[bytes, str]:
-    """A multipart/form-data body with one file part, and its Content-Type.  The file name is
-    checked against a plain-character pattern so it can never break the part header."""
+def validate_upload_name(filename: str) -> None:
     if not _UPLOAD_NAME_RE.fullmatch(filename) or filename.strip(" .") == "":
         raise UsageError(
             "the upload file name may use letters, digits, '.', '_', '-' and spaces only (1 to 100)"
         )
+
+
+def multipart_body(filename: str, data: bytes, content_type: str) -> tuple[bytes, str]:
+    """A multipart/form-data body with one file part, and its Content-Type."""
+    validate_upload_name(filename)
     if not re.fullmatch(r"[A-Za-z0-9.+-]{1,60}/[A-Za-z0-9.+-]{1,60}", content_type):
         content_type = "application/octet-stream"
     boundary = "simple-tools-" + base64.b16encode(os.urandom(12)).decode("ascii").lower()

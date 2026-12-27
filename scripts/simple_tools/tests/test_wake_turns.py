@@ -559,6 +559,8 @@ class Gather(TurnBase):
             "other generation": {"require_generation": gen + 1},
         }.items():
             with self.subTest(label):
+                for left in self.state.glob("pending/*.json"):
+                    left.unlink()  # the last case's queue:  these routers never replay it
                 router, head, review, pr = self._contract_pair(**over)
                 self.assertFalse(router._may_ride(
                     review, WR.turn_key(self.target_a), self.clock.now, self._answer(gen)))

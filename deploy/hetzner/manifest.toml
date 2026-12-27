@@ -128,6 +128,20 @@ installed = "etc/systemd/system/fleet-tools-doctor.timer"
 inventory = "SRV-S04"
 
 [[file]]
+id = "credential-renewal.service"
+kind = "unit"
+source = "scripts/systemd/credential-renewal.service"
+installed = "etc/systemd/system/credential-renewal.service"
+inventory = "docs/credential-renewal.md"
+
+[[file]]
+id = "credential-renewal.timer"
+kind = "timer"
+source = "scripts/systemd/credential-renewal.timer"
+installed = "etc/systemd/system/credential-renewal.timer"
+inventory = "docs/credential-renewal.md"
+
+[[file]]
 id = "fleet-cli-git-update.service"
 kind = "unit"
 source = "scripts/systemd/fleet-cli-git-update.service"
@@ -140,6 +154,27 @@ kind = "timer"
 source = "scripts/systemd/fleet-cli-git-update.timer"
 installed = "etc/systemd/system/fleet-cli-git-update.timer"
 inventory = "SRV-S05"
+
+[[file]]
+id = "code-main-sync.service"
+kind = "unit"
+source = "scripts/systemd/code-main-sync.service"
+installed = "etc/systemd/system/code-main-sync.service"
+inventory = "SRV-S06"
+
+[[file]]
+id = "code-main-sync.timer"
+kind = "timer"
+source = "scripts/systemd/code-main-sync.timer"
+installed = "etc/systemd/system/code-main-sync.timer"
+inventory = "SRV-S06"
+
+[[file]]
+id = "code-main-sync-relay-route.conf"
+kind = "drop-in"
+source = "scripts/systemd/code-main-sync.service.d/relay-route.conf"
+installed = "etc/systemd/system/code-main-sync.service.d/relay-route.conf"
+inventory = "SRV-S06"
 
 [[file]]
 id = "cf-usage-watchdog.service"
@@ -232,18 +267,6 @@ note = "No unit file in this repo. Per-app env files hold tokens and are not tem
 id = "fleet-deploy-guard@.timer"
 kind = "timer"
 inventory = "SRV-S01"
-note = "No timer file in this repo."
-
-[[gap]]
-id = "code-main-sync.service"
-kind = "unit"
-inventory = "SRV-S06"
-note = "No unit file in this repo. The README describes a host drop-in, not the unit body."
-
-[[gap]]
-id = "code-main-sync.timer"
-kind = "timer"
-inventory = "SRV-S06"
 note = "No timer file in this repo."
 
 [[gap]]

@@ -1,6 +1,6 @@
 # Muster For iPhone And iPad:  Design
 
-Status: design only, revision 10.  Nothing in this document has been built.  Written by the CLAUDE seat (session AA) on November 7, 2026, first against AI-Fleet-Coordinator `main` at `f0498ab31` (PR 1439) and last checked against `main` at `7b681284`, and revised by the ZCode seat (session TT)  on November 30, 2026 against `main` at `a5b2b5dd8`, which is after the Muster menu bar  reorganization and the seat-mcp retirement (PR 2673) and the seat-mcp removal (PR 2702);  the delta is the section What Changed Since Revision 9 below, and every fact in it was  read from the repository or the merged pull request.  The design's own shape, its threat  model, its architecture and its milestones are unchanged by that delta.  With BB's live facts about the server route (PR 1460, head `dc36630`), BB's answers from building the helper, BB's reduced eavesdropper-status shape, and the Muster PRs as read on November 7:  1457 merged at 4:50 PM, 1465 and 1466 at 4:57 PM, 1469 at 5:35 PM (`7b681284`);  1477 merged on November 8, 2026 (`3870378e`).  The server route's exact contract is `server-route-spec.md` (version 5.2, which adds EE's Swift-side read of BB's helper PR 1505 to version 5.1's independent review of BB's helper build) beside this file;  where the two differ, the spec wins.  **Milestones 1 to 4 are ready to build.  The trust list's reopen rule and its recovery machinery are OPEN and gate Milestone 5** (spec section 17A).  Revisions 2 to 9 answer EE's eight reviews;  the Review Response section gives every item of the eighth look its outcome, and Open Items lists everything still undecided, with an owner.  Anything marked "not verified" was not checked against a live system or a file I could read.
+Status: revision 11.  The fixture app shell is built and merged; nothing live in this document is built yet.  Written by the CLAUDE seat (session AA) on November 7, 2026, first against AI-Fleet-Coordinator `main` at `f0498ab31` (PR 1439) and last checked against `main` at `7b681284`, and revised by the ZCode seat (session TT)  on November 30, 2026 against `main` at `a5b2b5dd8`, which is after the Muster menu bar  reorganization and the seat-mcp retirement (PR 2673) and the seat-mcp removal (PR 2702);  the delta is the section What Changed Since Revision 9 below, and every fact in it was  read from the repository or the merged pull request.  The design's own shape, its threat  model, its architecture and its milestones are unchanged by that delta.  With BB's live facts about the server route (PR 1460, head `dc36630`), BB's answers from building the helper, BB's reduced eavesdropper-status shape, and the Muster PRs as read on November 7:  1457 merged at 4:50 PM, 1465 and 1466 at 4:57 PM, 1469 at 5:35 PM (`7b681284`);  1477 merged on November 8, 2026 (`3870378e`).  The server route's exact contract is `server-route-spec.md` (version 5.2, which adds EE's Swift-side read of BB's helper PR 1505 to version 5.1's independent review of BB's helper build) beside this file;  where the two differ, the spec wins.  **Milestones 1 to 4 are ready to build.  The trust list's reopen rule and its recovery machinery are OPEN and gate Milestone 5** (spec section 17A).  Revisions 2 to 9 answer EE's eight reviews;  the Review Response section gives every item of the eighth look its outcome, and Open Items lists everything still undecided, with an owner.  Anything marked "not verified" was not checked against a live system or a file I could read.
 
 ## Read This First:  What The Phone Can And Cannot Protect
 
@@ -20,6 +20,24 @@ What follows:
 ## The Recommendation In Brief
 
 Build a small owner-only service, the Muster Hub, as the one thing the phone talks to, and treat it as hostile:  it stores and relays messages that are sealed to the owner's devices and signed by the process that made them, each bound to its job and approval.  The trust root is an owner key in the Mac's Secure Enclave, usable only by Muster and only with Touch ID, pinned on the phone from the pairing QR code and on the server in a root-owned file whose full fingerprint the owner compares at the server console.  Every verifier applies the same written rules for accepting a new list of trusted keys, and the server also checks a permanent root-owned owner-key history.  Reopening a closed list (after losing the last phone) is OPEN and arrives no earlier than Milestone 5, when the phone first gains any control.  The server's helper gets a separate entry for the phone's executor that plans for it, checks the Face ID approval before taking its lock, then the plan hash and a durable nonce ledger under the lock, rate-limits every request, and signs its own answers.  Pushes go through a relay that can send only two fixed shapes.  Mac readings are signed by Muster;  server readings are labelled as the server's own claims.  Both apps decode through one shared Swift package, extracted in the first milestone.  The first milestone is a read-only iPhone app showing health, services and seats, with no executor installed anywhere.
+
+## Current Companion Implementation · AFC-1025
+
+The current native shell uses the four destinations below.  The preceding five-tab design is recorded as revision history.  The task inventory in `workflows.json` covers all Mac destinations, menu surfaces, Settings, local operations and the evidence expected for each.  The implemented flows are described in `muster-ios/README.md`.  These changes leave the live route and all owner decisions in place.
+
+The companion requires opt-in leased delivery with deduplication and sealed result lookup by original request.  The Hub and executor implementation is reviewed separately.  The executor must durably admit the verified action before effects and the phone must verify its signed answer independently.  A lease, transport acknowledgment, observed state or replay refusal cannot establish the command outcome.  Section 17A of the server route specification still governs recovery of a closed trust list.
+
+Only the sample permits review of Pause Wakes and Resume.  Numeric caps, full pause, Test Wake and Operator settings stay unavailable for remote execution pending explicit scope.  The Mac can prepare a nonsecret setting change or reset.  This is separate from verifying write permission at deployment.
+
+## What Changed In Revision 11
+
+Revision 11 reconciles this design with what has since landed, checked against `origin/main` on December 17, 2026.  It changes no architecture, threat model, milestone gate, or owner question.
+
+1. **The fixture shell exists.**  `muster-ios/` on `main` carries the iPhone and iPad app (five tabs: Overview, The Mac, The Server, The Fleet, Actions), all eighteen destinations under the Mac sidebar's exact names and order, the `CompanionEngine` plan and approval policy, fixture pairing, and fixture plans behind Face ID.  Every row is labelled fixture data, Release shows the honest disconnected state, and no bridge, hub client, producer, or network code ships in any configuration.  That is Milestone 1 item 6's shell, built ahead of the live readings it will one day show; Milestone 1 itself still waits for Questions 1.1 to 1.6.
+2. **The built paths differ from the design's.**  The app lives at `muster-ios/`, not `muster/ios/`, and its package at `muster-ios/Sources/MusterKit/`, not `muster/MusterKit/`.  Until the Mac app consumes the same package (Milestones 1 and 2), `muster-ios/` is the one canonical phone implementation, and no second candidate app should grow beside it.
+3. **Names follow the Mac.**  Panel titles, tab names, and place names on the phone are the Mac sidebar's, word for word, and The Mac and The Server stay separate places on every screen and in every action.  Any future rename starts in the Mac app and flows down, never the other way.
+4. **Overview leads with what needs attention.**  The shell now gathers every non-healthy reading into one Needs Attention queue on Overview, worst first, and badges each panel in its place list with that panel's worst state, so the owner can see where a problem sits without opening panels in turn.  Empty panels use the system unavailable-content view, which keeps a disconnected panel from ever reading as an empty-but-healthy one.
+5. **Ownership is recorded.**  AFC-956 is claimed by OPENCODE, who holds the live path (`MusterRemote`, the hub, the producers, and the Mac bridge, all still default-off).  This revision and the fixture-shell polish ride along as a separate slice under the same issue.
 
 ## What Changed Since Revision 9
 
@@ -196,7 +214,7 @@ Same means the phone shows and does what the Mac does.  Adapted means the same 
 4. **Server publisher**, account `muster-pub` (M1):  unprivileged, no shell, not in `sudo`, `docker` or `fleet`, with its own home `/var/lib/muster-pub` (0700, its own), which is not the spool's parent.  It reads the spool, projects every source through a field allowlist, scrubs, signs, seals and uploads, stores and verifies trust lists (rules First, A and B;  rule C only once spec section 17A is settled, from Milestone 5;  re-reading `/etc/muster` for every verification), and sends a signed heartbeat every five minutes that doubles as its acknowledgement.
 5. **Server executor**, account `muster-exec` (M5, not installed before):  unprivileged, no shell, not in `sudo`, `docker` or `fleet`, home `/var/lib/muster-exec` (0700, its own).  It long-polls the hub for server jobs and reaches the helper only through its own forced-command key.
 6. **Spool producers**, as jay:  an `ExecStartPost=-` on jay's `fleet-server-status.service` and a jay user timer, `muster-spool.timer`.  They write raw files into the spool;  projection happens in `muster-pub`.
-7. **Muster for iOS and iPadOS**, `muster/ios/`, with a Notification Service Extension and a widget extension, on `muster/MusterKit/`.
+7. **Muster for iOS and iPadOS**, built today at `muster-ios/` on its package at `muster-ios/Sources/MusterKit/` (the Mac consuming that same package is the Milestone 1 and 2 extraction), with a Notification Service Extension and a widget extension still to come.
 
 The two server agents, `muster_spool.py` and the shared `muster_trust_files.py` are installed root-owned in `/usr/local/lib/muster-agent/` by a reviewed installer, never run from jay's checkout;  the same `muster_trust_files.py` is installed byte-identical beside the helper.  The accounts exist so that a bug exploited through the hub lands in an account that is not root.  What each one then gives away is in the Threat Model.
 
@@ -459,13 +477,12 @@ Each row:  time, device id, request or job id, host, class (read request, read j
 
 ### Tabs And Navigation
 
-1. **Overview**:  both place cards, the verdict, counts, recent drift, action in flight, revocation delivery state;  a gear opens Settings.
-2. **The Mac**:  Services, Background Agents, Compliance Grid, Drift History, Seat Setup, About This Mac.
-3. **The Server**:  Server Status, Operator, Resource Limits, Server Updates.
-4. **The Fleet**:  Apps & Work, Seats, Controls, Tools And Worker Health, App Processes, Virtual Machines, Bearers.
-5. **Actions**:  in flight, approvals waiting, trust changes waiting, Action History.
+1. **Overview** links directly to the affected item, separates open receipts from independent follow-up evidence and keeps reviewed readings distinct from recovered ones.
+2. **Fleet** groups the Mac’s panel names under The Mac, The Server and The Fleet.
+3. **Activity** brings open requests, receipts, drift and reported history together.
+4. **Search** resolves a name, verb or receipt to a destination.  It never approves or dispatches a change.
 
-Each tab is a `NavigationStack`;  every screen carries the Mac's place badge and source line, with "Reported by the server", "Reported by the Operator" or "Reported by the hub" where it applies.  On iPad, `TabView` with `.sidebarAdaptable`.  Screens arrive by milestone (section 1).
+Each compact tab owns a navigation path.  Regular-width windows use a sidebar, a list and a detail stack with the same record identifiers.  Source and freshness belong to each observation.
 
 ### Screens
 
@@ -528,11 +545,11 @@ Server logs are jay-writable, so they are records, not evidence, against server 
 
 - **Project:**  `muster/ios/project.yml` (XcodeGen):  `MusterIOS`, `MusterIOSWidgets`, `MusterIOSNotifications`, `MusterIOSTests`, and `MusterKit`.  iOS 18.0.  Entitlements only through `project.yml`.  `ITSAppUsesNonExemptEncryption` (whether sealing changes the export answer is not verified), `PrivacyInfo.xcprivacy`.
 - **The Mac app** gains the XPC service, a `keychain-access-groups` entitlement and a Developer ID provisioning profile (not verified).  `muster-release.yml` gains a launch check before it publishes the appcast:  the signed, notarized build is launched on the runner with a flag that exits after it confirms it started and can create and delete a test keychain item in its group.  The entitlement lands alone, ahead of the bridge.
-- **Bundle ids (proposed):**  `services.jays.Muster.ios`, `.ios.widgets`, `.ios.notifications`, app group `group.services.jays.Muster`, team `CC8UTF7ATG`.
+- **Registered identifiers.**  The iOS app uses `com.simplewithus.muster.ios` and the widget uses `com.simplewithus.muster.ios.widgets`.  Both have `group.com.simplewithus.muster` assigned.  This registration does not establish signing, distribution or a notification extension.  Simulator CI retains its separate identifiers.
 - **CI:**  `.github/workflows/muster-ios.yml` on GitHub-hosted `macos-latest`, never a local Mac runner:  `swift test`, the spec's vectors in Swift and Python, a stale-project check, an unsigned simulator build, unit tests, screenshots.
 - **Screenshots:**  a Screenshots configuration (never Release) loads `MusterTests/Fixtures/`;  a test asserts Release has no fixture path.  `xcrun simctl io booted screenshot` on discovered iPhone and iPad simulators, light theme, baselines.
 - **TestFlight:**  `.github/workflows/muster-ios-ship.yml` on CodeCaps' pattern, `scripts/ios-fleet/ship-testflight.sh` vendored byte-identical, rows in `apps.json` and `testflight-apps.json`, internal testers only.
-- **Versions:**  `0.1.0`, the fleet's paired merge-timestamp builds with `pairedBundleId: services.jays.Muster`;  the ship pull request reconciles the Mac README's UTC rule with the paired America/Chicago rule.
+- **Versions:**  `1.0.0`, the fleet's paired merge-timestamp builds with `pairedBundleId: services.jays.Muster`;  the ship pull request reconciles the Mac README's UTC rule with the paired America/Chicago rule.
 
 ## 7.  Phased Plan
 
@@ -541,6 +558,8 @@ Server logs are jay-writable, so they are records, not evidence, against server 
 Sizes:  S under 400 changed lines, M 400 to 1,500, L over 1,500.  Each milestone names the owner questions that gate it.  `muster-exec`, its key and the helper key are not made before Milestone 5, and no Mac job path exists before Milestone 6.
 
 ### Milestone 1:  Read-Only Health And Seats On The Phone (Questions 1.1 to 1.6)
+
+Landed ahead of this milestone: item 6's app shell, as a fixture (see What Changed In Revision 11).  Everything live in items 1 to 5 is still unbuilt, and the shell's early arrival changes none of the gates below.
 
 Depends on BB's single-invocation `muster-service`.  PRs 1465 and 1469, which it used to wait for, are merged.  PR 1477 merged on November 8, 2026 (`3870378e`), so the wait this milestone recorded for `MusterDestination` and the doctor fixtures is gone:  the extraction takes the code as it stands.  It does not depend on BB's reducer.
 
@@ -577,7 +596,7 @@ Send To Mac for compliance fixes;  App Attest on every request.  M.
 
 ### Linear Issues To File
 
-Not filed.  Team AFC assumed.
+Filed as AFC-956, claimed by OPENCODE for the live path; the design-reconciliation and fixture-polish slice references it without taking the claim.  Team AFC.
 
 | Title | One Line |
 | --- | --- |

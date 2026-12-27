@@ -15,6 +15,8 @@ Secret values stay in Infisical.  This tree references service-token env file p
 | `fleet-housekeep.timer` | `scripts/host/fleet-housekeep.timer` | `/etc/systemd/system/fleet-housekeep.timer` |
 | `fleet-tools-doctor.service` | `scripts/systemd/fleet-tools-doctor.service` | `/etc/systemd/system/fleet-tools-doctor.service` |
 | `fleet-tools-doctor.timer` | `scripts/systemd/fleet-tools-doctor.timer` | `/etc/systemd/system/fleet-tools-doctor.timer` |
+| `credential-renewal.service` | `scripts/systemd/credential-renewal.service` | `/etc/systemd/system/credential-renewal.service` |
+| `credential-renewal.timer` | `scripts/systemd/credential-renewal.timer` | `/etc/systemd/system/credential-renewal.timer` |
 | `fleet-cli-git-update.service` | `scripts/systemd/fleet-cli-git-update.service` | `/etc/systemd/system/fleet-cli-git-update.service` |
 | `fleet-cli-git-update.timer` | `scripts/systemd/fleet-cli-git-update.timer` | `/etc/systemd/system/fleet-cli-git-update.timer` |
 | `cf-usage-watchdog.service` | `scripts/systemd/cf-usage-watchdog.service` | `/etc/systemd/system/cf-usage-watchdog.service` |
@@ -38,8 +40,8 @@ Notes in the manifest also keep out the eavesdropper, session letters, message r
 
 `[[gap]]` rows are inventory items with no sourced body.  The reconciler does not invent those files.  The full notes are in `manifest.toml`.  The groups are:
 
-- Units with no file in this repo: `fleet-deploy-guard@` service and timer, `code-main-sync` service and timer, `usage-monitor-replica-status` service and timer, `box-disk-hygiene` service and timer, `lane-auto-retire` service and timer, `ct-deploy-guard` service and timer, `ct-deploy-overlap.service`, `congress-health-recover.service`, `clutch-chat-bridge.service`, `claude-remote-control.service`, `codex-tmux-boot.service`, `opencode-server.service`, `shellular.service`.
-- Drop-ins: `usage-monitor-replica-status.service.d`, and the `fleet-rag-nightly` User/Group drop-in the unit comment says lives on the host.
+- Units with no file in this repo: `fleet-deploy-guard@` service and timer, `usage-monitor-replica-status` service and timer, `box-disk-hygiene` service and timer, `lane-auto-retire` service and timer, `ct-deploy-guard` service and timer, `ct-deploy-overlap.service`, `congress-health-recover.service`, `clutch-chat-bridge.service`, `claude-remote-control.service`, `codex-tmux-boot.service`, `opencode-server.service`, `shellular.service`.
+- Drop-ins: `usage-monitor-replica-status.service.d`, `code-main-sync.service.d` (its `relay-route.conf` is tracked in the manifest; the host's alert and interval drop-ins are not), and the `fleet-rag-nightly` User/Group drop-in the unit comment says lives on the host.
 - Cron files: `fleet-backups`, `ct-litestream-l1-only`, `um-litestream-l1-only`, `ct-reattach-proxy`, `vps-storage-watch`, `coolify-maintenance`.
 - Not rewritten: Qdrant retention knobs stay literals in the tracked cron, because no sourced template reads them from Infisical.  No WireGuard template is in this repo.  The `fleet-rag-nightly` env example is not the live env file.  Host service-token files stay on the host.
 - Absence only: `fleet-backups.bak*` under `/etc/cron.d` is reported and is not deleted.

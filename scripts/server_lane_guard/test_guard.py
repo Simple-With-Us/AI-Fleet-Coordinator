@@ -33,14 +33,17 @@ class GuardTests(unittest.TestCase):
                 self.assertTrue(self.bash(cmd))
 
     def test_inspection_and_maintenance_allowed(self):
-        for cmd in ["git status --short --branch", "git worktree list", "ls -la", "rg -n pattern app",
-                    "cat AGENTS.md", "sed -n '1,20p' AGENTS.md", "git fetch origin main",
-                    "echo hi", "printf hi", f"cd {CODE}/Example-Repo && echo hi",
-                    "git merge --ff-only origin/main", "git pull --ff-only origin main",
-                    "git status && git diff", f"cd {LANES}/Example-Repo/codex-demo && npm test",
-                    f"git worktree add -b codex/demo {LANES}/Example-Repo/codex-demo origin/main"]:
-            with self.subTest(cmd=cmd):
-                self.assertIsNone(self.bash(cmd))
+        # The worktree case is a Codex branch, so name that seat instead of
+        # inheriting whichever seat happens to be running this suite.
+        with patch.dict(g.os.environ, {"AGENT_SEAT": "CODEX", "AGENT_LAUNCHER": "", "AGENT_LAUNCH_SEAT": ""}):
+            for cmd in ["git status --short --branch", "git worktree list", "ls -la", "rg -n pattern app",
+                        "cat AGENTS.md", "sed -n '1,20p' AGENTS.md", "git fetch origin main",
+                        "echo hi", "printf hi", f"cd {CODE}/Example-Repo && echo hi",
+                        "git merge --ff-only origin/main", "git pull --ff-only origin main",
+                        "git status && git diff", f"cd {LANES}/Example-Repo/codex-demo && npm test",
+                        f"git worktree add -b codex/demo {LANES}/Example-Repo/codex-demo origin/main"]:
+                with self.subTest(cmd=cmd):
+                    self.assertIsNone(self.bash(cmd))
 
     def test_absolute_targets_from_lane(self):
         cwd = f"{LANES}/Example-Repo/codex-demo"

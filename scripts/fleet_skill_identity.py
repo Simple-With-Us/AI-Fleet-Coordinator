@@ -122,7 +122,10 @@ def seat_pin_block(seat: Seat) -> str:
     bot = _bot_address(seat)
     return _seat_block(
         f'"${{AGENT_SEAT:-{seat.tag}}}"',
-        f"this is an ordinary {seat.notes} session, and your seat is **{seat.tag}**"
+        f"your platform default is **{seat.tag}** only when whoami is **{seat.tag}** "
+        f"and this is an ordinary {seat.notes} session. If whoami is not **{seat.tag}**, "
+        f"this file is the wrong pack: stop, do not export `AGENT_SEAT={seat.tag}`, and "
+        f"do not follow this file's branch, lane, or credential steps"
         + (f" (bot `{bot}`)." if bot else "."),
         prefix_line,
     )
@@ -178,6 +181,10 @@ class Seat:
     # A retired seat keeps a catalog copy (history, upload packs) that is inert:
     # no install banner, no start-a-session description, no working procedure.
     retired: bool = False
+    # Repo tree, relative to the checkout, when it is not `dest` with `~/` stripped.
+    # OpenCode's home is `~/.config/opencode/skills`, but the project directory it
+    # scans, and the one that wins over `.claude/skills`, is `.opencode/skills`.
+    repo_tree: str = ""
 
 
 def zulip_credential_ref(seat: Seat) -> str:
@@ -218,7 +225,12 @@ def _banner(
         )
     zulip_part = "\u00a0 " + zulip if zulip else ""
     return (
-        f"> **This install is for `{tag}`.**\u00a0 Legacy chat tag `[{tag}·session8]` "
+        f"> **This install is for `{tag}`.**\u00a0 "
+        f"This stamp names the copy, not your seat.\u00a0 "
+        f"A seat Jay names, then a launcher seat, then whoami, beats this file.\u00a0 "
+        f"If none of those is `{tag}`, stop: do not export `AGENT_SEAT={tag}` "
+        f"and do not follow this file's branch, lane, or credential steps.\u00a0 "
+        f"Legacy chat tag `[{tag}·session8]` "
         f"(a search key only;  posts start with the fleet post header).\u00a0 "
         f"Notes `{notes}`.\u00a0 "
         f"Branches `{prefix}/`.\u00a0 {lanes}\u00a0 Do not inherit "
@@ -472,6 +484,24 @@ MUSE_ASSIST_BANNER = (
     "This catalog copy is reference-only — do not install to `~/.muse`.\n\n"
 )
 
+OPENCODE_IDENTITY = (
+    "This pack is for **OPENCODE** (the OpenCode harness, whatever provider or model it runs).\u00a0 "
+    "Session tag `[OPENCODE·session8]`.\u00a0 Notes name `OpenCode`.\u00a0 "
+    "Branches `opencode/<slug>` only.\u00a0 Lanes `~/apps/lanes/<Repo>/opencode-<slug>`.\u00a0 "
+    "A model name never changes the seat: Claude, Codex, or Grok inside OpenCode is still "
+    "OPENCODE, never CLAUDE, CODEX, or GROK.\u00a0 "
+    "A launcher's seat wins, so a BotFleet bot on this engine stays `BF-<ROLE>`.\u00a0 "
+    "`OPENCODE` is the default seat of an ordinary session; a launcher's seat wins (Identity)."
+)
+
+OPENCODE_EXTRA = (
+    "> **Runtime (OpenCode).**\u00a0 OpenCode also discovers `.claude/skills` and "
+    "`.agents/skills`.\u00a0 This pack is registered later and overrides those skill "
+    "ids.\u00a0 A skill whose stamp names another seat is not yours.\u00a0 Do not "
+    "become that seat.\n\n"
+)
+
+
 SEATS: dict[str, Seat] = {
     "cursor": Seat(
         "CURSOR",
@@ -576,6 +606,23 @@ SEATS: dict[str, Seat] = {
         seat_key="fx",
         zulip_bot="fx-bot",
         zulip_rc="FX",
+    ),
+    # Home is ~/.config/opencode/skills.  The project tree OpenCode actually
+    # prefers over .claude/skills is .opencode/skills (repo_tree), not a mirror
+    # of the home path.  A Claude model inside OpenCode is still OPENCODE.
+    "opencode": Seat(
+        "OPENCODE",
+        "OpenCode",
+        "opencode",
+        "opencode",
+        "~/.config/opencode/skills",
+        "exclusive",
+        OPENCODE_IDENTITY,
+        extra_banner=OPENCODE_EXTRA,
+        seat_key="opencode",
+        zulip_bot="opencode-bot",
+        zulip_rc="OpenCode",
+        repo_tree=".opencode/skills",
     ),
     "grok-bot": Seat(
         "GB-<NAME>",
@@ -1157,7 +1204,8 @@ def _unstash_identity(text: str, seat: Seat) -> str:
     text = text.replace(IDENTITY_TOKEN, seat.identity_paragraph)
     text = text.replace(
         YOU_ARE_TOKEN,
-        f"You are **{seat.tag}**.  Keep `{seat.prefix}/` branches.",
+        f"This copy was rendered for **{seat.tag}**.\u00a0 Your seat is whoami, not this sentence.\u00a0 "
+        f"Keep `{seat.prefix}/` branches only when whoami is **{seat.tag}**.",
     )
     extra_never = ""
     if seat.tag not in {"MONET", "CLAUDE"}:
@@ -1573,24 +1621,29 @@ def specialize_universal(text: str, skill_name: str = "") -> str:
 
     universal_identity = (
         "This universal skill applies across all agent platforms and seats.\u00a0 "
-        "Identify your active seat (**AG**, **CURSOR**, **CODEX**, **GROK**, "
-        "**CLAUDE**, **<YOUR_AGENT_TAG>**, **RENOIR**, **DSH**, **MM**, "
-        "**FX**, or a Grok Bot `[GB-<NAME>]` role).\u00a0 "
+        "Identify your active seat from whoami, a seat Jay named, or a launcher seat, "
+        "never from a skill stamp (**AG**, **CURSOR**, **CODEX**, **GROK**, "
+        "**CLAUDE**, **OPENCODE**, **MM**, **FX**, **ZC**, **KIMI**, **MC**, "
+        "**CLUTCH**, or a Grok Bot `[GB-<NAME>]` role).\u00a0 "
+        "A skill stamp names the copy you opened.\u00a0 If whoami is a different seat, "
+        "stop and do not adopt the stamp.\u00a0 "
         "Terminal Grok and Grok Build are one seat, **GROK** (GROK-BUILD in any spelling is an alias, not a tag).\u00a0 "
+        "Retired seats (**MONET**, **RENOIR**, **DSH**) take no work.\u00a0 "
         "Use your own Zulip session "
         "tag (e.g. `[AG·session8]`, `[CURSOR·session8]`, `[GB-FIXER]`, "
-        "`[DSH·session8]`, `[MM·session8]`), your seat's own bot and "
+        "`[OPENCODE·session8]`, `[MM·session8]`), your seat's own bot and "
         "`<BOT>_ZULIP_*` names in Infisical Fleet-OPS `/zulip`, branch "
         "prefix (`<seat>/<slug>`), lane (`~/apps/lanes/<Repo>/<seat>-<slug>`), and Apple "
         "Notes name (`Antigravity`, `Cursor`, `Codex`, `Grok`, `Claude`, "
-        "`Monet`, `DeepSeek Harness`, `MiniMax`, `Fx`, or the GB role in "
+        "`OpenCode`, `MiniMax`, `Fx`, or the GB role in "
         "Title Case)."
     )
 
     text = text.replace(IDENTITY_TOKEN, universal_identity)
     text = text.replace(
         YOU_ARE_TOKEN,
-        "You are **<YOUR_AGENT_TAG>**.\u00a0 Keep `<seat>/` branches.",
+        "This copy names no seat.\u00a0 Your seat is whoami, not this sentence.\u00a0 "
+        "Keep `<seat>/` branches.",
     )
     text = text.replace(
         SEAT_LINE_TOKEN,
@@ -1735,6 +1788,11 @@ def repo_platform_copies(repo_root: str) -> list[tuple[str, Seat]]:
     The runtime scans `<repo>/.minimax/skills` ahead of `<repo>/.claude/skills`
     (priority 65 to 60), so rendering the MM tree here is what fixes the identity.
 
+    OpenCode is the same fall-through with a different project directory.  Its home
+    is `~/.config/opencode/skills`, but the project directory it scans, and the one
+    that wins over `.claude/skills`, is `.opencode/skills` (`Seat.repo_tree`).
+    A mirror of the home path under the repo would not be scanned.
+
     Retired seats are skipped:  their catalog copies stay as history, and a retired
     seat gets no new tracked tree.  Seats whose `dest` is already repo-relative
     (`claude`, `grok-bot`, `muse-assist`) carry their tree in `docs/fleet-skills/by-seat/`.
@@ -1743,9 +1801,13 @@ def repo_platform_copies(repo_root: str) -> list[tuple[str, Seat]]:
     for key, seat in SEATS.items():
         if key in NO_REPO_TREE or seat.retired:
             continue
-        if not seat.dest.startswith("~/"):
+        if seat.repo_tree:
+            rel = seat.repo_tree
+        elif seat.dest.startswith("~/"):
+            rel = seat.dest[2:]
+        else:
             continue
-        copies.append((os.path.join(repo_root, *seat.dest[2:].split("/")), seat))
+        copies.append((os.path.join(repo_root, *rel.split("/")), seat))
     return copies
 
 

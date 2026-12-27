@@ -94,6 +94,7 @@ const MAPPED = [
   ["auto-merge was refused: the pull request is not mergeable", 400, "bad_request_auto_merge_not_mergeable"],
   ["auto-merge was refused: the repository does not allow auto-merge", 400, "bad_request_auto_merge_not_allowed"],
   ["auto-merge was refused: the base branch does not allow auto-merge", 400, "bad_request_auto_merge_base_not_allowed"],
+  ["auto-merge was refused: the pull request can be merged now", 400, "bad_request_auto_merge_ready"],
   ["merge was refused and the pull request has unresolved review threads", 400, "bad_request_merge_unresolved_threads"],
   ["auto-merge is armed with a different method", 400, "bad_request_auto_merge_method_mismatch"],
   ["base file unverifiable", 400, "bad_request_base_unverifiable"],
@@ -103,6 +104,9 @@ const MAPPED = [
   ["repository owner is not allowed", 400, "bad_request_owner_not_allowed"],
   ["invalid repository", 400, "bad_request_invalid_repository"],
   ["action 'create_repo_public' not allowed for this seat", 403, "seat_policy"],
+  ["search qualifier repo: is not allowed", 400, "bad_request_search_qualifier_not_allowed"],
+  ["search qualifier org: is not allowed", 400, "bad_request_search_qualifier_not_allowed"],
+  ["invalid value for search qualifier path:", 400, "bad_request_search_qualifier_value"],
 ];
 
 test("every mapped relay string classifies, on the workflow path and the seven-action path", async () => {
@@ -243,6 +247,8 @@ test("the classifier is closed:  only members of REFUSAL_REASONS ever come out",
     assert.ok(c && isRefusalReason(c.reason), error);
   }
   assert.equal(classifyRelayRefusal(12, 403), null);
+  assert.equal(classifyRelayRefusal("search qualifier repo: is not allowed!", undefined), null);
+  assert.equal(classifyRelayRefusal("search qualifier repo: is not allowed\nsearch qualifier org: is not allowed", undefined), null);
   assert.equal(githubRefusalStatus(403), 403);
   assert.equal(githubRefusalStatus(429), undefined);
 });

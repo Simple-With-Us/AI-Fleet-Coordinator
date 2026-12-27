@@ -11,6 +11,7 @@ struct MusterApp: App {
     @StateObject private var router: ServiceActionRouter
     @StateObject private var reconciler: ServiceReconciler
     @StateObject private var watch: PlaceWatch
+    private let companion: CompanionPairingModel
 
     @MainActor
     init() {
@@ -28,6 +29,9 @@ struct MusterApp: App {
         // The Seats panel reads Zulip only as the Operator (AFC-654):  a seat saved by an
         // older build is not read,  and is removed so it cannot look like a choice.
         MusterSettings.removeRetiredZulipSeat()
+        let companion = CompanionPairingModel()
+        self.companion = companion
+        Task { await companion.restore() }
         let store = FleetStore()
         // The monitor starts here and not with a window:  the menu bar item has to know the
         // Mac before any window has appeared,  and the store's first run is still in flight
@@ -88,6 +92,7 @@ struct MusterApp: App {
             MusterSettingsView()
                 .environmentObject(store)
                 .environmentObject(admin)
+                .environment(companion)
         }
 
         // The menu bar item names both places,  so the owner sees what needs attention and
@@ -180,6 +185,8 @@ struct MusterSettingsView: View {
                 .tabItem { Label("Appearance", systemImage: "paintbrush") }
             MusterSettingsPane { BuildIdentitySettingsSection() }
                 .tabItem { Label("This Build", systemImage: "info.circle") }
+            CompanionPairingPane()
+                .tabItem { Label("iPhone or iPad", systemImage: "ipad.and.iphone") }
         }
         .onAppear { admin.refreshLoginItem() }
         .onChange(of: scenePhase) { _, phase in

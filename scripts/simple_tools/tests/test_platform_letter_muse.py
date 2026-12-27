@@ -1127,6 +1127,9 @@ class HookFlowTests(Tree):
     def prompt(self, text: str, sid: str = SID) -> dict | None:
         return self.hook({"hook_event_name": "UserPromptSubmit", "session_id": sid, "prompt": text, "cwd": "/work"})
 
+    def tool(self, sid: str = SID, **extra: str) -> dict | None:
+        return self.hook({"hook_event_name": "PreToolUse", "session_id": sid, "tool_name": "bash", "cwd": "/work", **extra})
+
     def spool(self, sid: str = SID) -> dict:
         return MR.read_record(PLM.spool_path(self.env(), sid))
 
@@ -1173,6 +1176,91 @@ class HookFlowTests(Tree):
         out = self.prompt("continue working")
         if out is not None:
             self.assertNotIn("[MC wake]", out.get("additionalContext", ""))
+
+    def test_a_parked_wake_reaches_the_next_tool_call_as_context(self) -> None:
+        self.start()
+        WP.park(WP.state_dir(self.home), SID, "w-hook-2", "[MC wake] for a working turn")
+        out = self.tool()
+        self.assertEqual(out["hookEventName"], "PreToolUse")
+        self.assertIn("[MC wake] for a working turn", out["additionalContext"])
+        self.assertEqual(WP.take(WP.state_dir(self.home), SID), [])
+        self.assertTrue(WP.is_consumed(WP.state_dir(self.home), "w-hook-2"))
+        self.assertEqual(self.transport.ops(), ["register"])  # the tool path makes no registry call
+
+    def test_many_parked_wakes_arrive_whole_once_and_in_order(self) -> None:
+        # AFC-1136, through the real hook (peek, join, emit, consume):  three short markers and eight long
+        # ones, one of them multibyte, a sub-agent's call first and then the chat's own calls.
+        self.start()
+        state = WP.state_dir(self.home)
+        bodies = ["short %d" % n for n in range(3)]
+        bodies += ["x" * 1200 for _ in range(7)] + ["\u00e9\u2014\U0001f600" * 400]
+        texts = ["[start-%02d] %s [end-%02d]" % (n, body, n) for n, body in enumerate(bodies)]
+        for n, text in enumerate(texts):
+            WP.park(state, SID, "w-many-%02d" % (len(texts) - n), text)  # names run backwards
+        self.assertIsNone(self.tool(agent_id="subagent-1", agent_type="general-purpose"))
+        seen: list[str] = []
+        while (out := self.tool()) is not None:
+            self.assertLessEqual(len(out["additionalContext"]), PL.PARKED_CONTEXT_MAX)
+            seen.append(out["additionalContext"])
+        self.assertGreater(len(seen), 1, "more than one call's worth")
+        self.assertEqual("\n\n".join(seen), "\n\n".join(texts))
+        self.assertEqual(WP.peek(state, SID), [])
+
+    def test_a_tool_call_with_no_parked_wake_prints_nothing(self) -> None:
+        self.start()
+        self.assertIsNone(self.tool())
+        self.assertEqual(self.transport.ops(), ["register"])
+
+    def test_a_headless_tool_call_neither_emits_nor_consumes_a_parked_wake(self) -> None:
+        self.start()
+        WP.park(WP.state_dir(self.home), SID, "w-hook-3", "[MC wake] still parked")
+        self.muse("exec", "hi")
+        self.assertIsNone(self.tool())
+        self.assertFalse(WP.is_consumed(WP.state_dir(self.home), "w-hook-3"))
+        self.assertEqual([w for w, _ in WP.take(WP.state_dir(self.home), SID)], ["w-hook-3"])
+
+    def test_a_sub_agents_tool_call_leaves_the_parked_wake_for_the_chats_own_call(self) -> None:
+        # What Muse 1.5.5 sends from inside a sub-agent (AFC-1134):  the CHAT's session id, plus these two keys.
+        self.start()
+        state = WP.state_dir(self.home)
+        WP.park(state, SID, "w-hook-5", "[MC wake] for the chat, not its sub-agent")
+        for agent_type in ("general-purpose", "workflow-subagent"):
+            self.assertIsNone(self.tool(agent_id="subagent-1", agent_type=agent_type))
+        self.assertFalse(WP.is_consumed(state, "w-hook-5"))
+        self.assertEqual([w for w, _ in WP.peek(state, SID)], ["w-hook-5"])
+        out = self.tool()
+        self.assertIn("[MC wake] for the chat, not its sub-agent", out["additionalContext"])
+        self.assertTrue(WP.is_consumed(state, "w-hook-5"))
+
+    def test_no_event_that_names_a_sub_agent_takes_a_parked_wake(self) -> None:
+        self.start()
+        state = WP.state_dir(self.home)
+        WP.park(state, SID, "w-hook-6", "[MC wake] still the chat's")
+        base = {"session_id": SID, "cwd": "/work", "subagent_id": "subagent-1"}
+        for payload in (
+            {"hook_event_name": "PreToolUse", "tool_name": "bash"},
+            {"hook_event_name": "UserPromptSubmit", "prompt": "continue working"},
+            {"hook_event_name": "SessionStart", "source": "compact"},
+            {"hook_event_name": "SessionStart", "source": "resume"},
+        ):
+            out = self.hook({**base, **payload})
+            self.assertNotIn("[MC wake]", (out or {}).get("additionalContext", ""), payload)
+        self.assertFalse(WP.is_consumed(state, "w-hook-6"))
+        self.assertEqual([w for w, _ in WP.peek(state, SID)], ["w-hook-6"])
+
+    def test_a_chat_that_runs_an_agent_of_its_own_still_takes_its_parked_wake(self) -> None:
+        # `agent_type` alone is the main chat started with an agent definition, not a sub-agent.
+        self.start()
+        WP.park(WP.state_dir(self.home), SID, "w-hook-7", "[MC wake] for the agent chat")
+        out = self.tool(agent_type="reviewer")
+        self.assertIn("[MC wake] for the agent chat", out["additionalContext"])
+
+    def test_a_parked_wake_reaches_a_compact_start_as_context(self) -> None:
+        self.start()
+        WP.park(WP.state_dir(self.home), SID, "w-hook-4", "[MC wake] after compact")
+        out = self.start(source="compact")
+        self.assertIn("[MC wake] after compact", out["additionalContext"])
+        self.assertTrue(WP.is_consumed(WP.state_dir(self.home), "w-hook-4"))
 
     def test_a_headless_run_a_launcher_run_and_an_opt_out_leave_no_trace(self) -> None:
         for words, env in ((("exec", "hi"), {}), (("serve",), {}), ((), {"AGENT_LAUNCHER": "botfleet"}), ((), {"SESSION_LETTER": "0"}),
@@ -1306,8 +1394,8 @@ class InstallTests(unittest.TestCase):
         self.assertEqual((doc["schemaVersion"], doc["name"], doc["compat"]), (1, "session-letter", {"source": "native", "manifestDir": ".muse-plugin"}))
         hooks = doc["capabilities"]["hooks"]
         self.assertEqual([(h["id"], h["event"]) for h in hooks],
-                         [("letter-start", "SessionStart"), ("letter-prompt", "UserPromptSubmit"), ("letter-end", "SessionEnd")])
-        self.assertEqual([h["timeoutMs"] for h in hooks], [20000, 15000, 15000])
+                         [("letter-start", "SessionStart"), ("letter-prompt", "UserPromptSubmit"), ("letter-tool", "PreToolUse"), ("letter-end", "SessionEnd")])
+        self.assertEqual([h["timeoutMs"] for h in hooks], [20000, 15000, 15000, 15000])
         for h in hooks:
             self.assertNotIn("matcher", h)
             self.assertEqual(h["command"], [*PLM.GUARD, os.path.join(self.home, ".local", "bin", "platform-letter"), "hook", "--platform", "muse"])
@@ -1354,11 +1442,11 @@ class InstallTests(unittest.TestCase):
         self.assertTrue(os.path.exists(answer["backup"]))
         self.assertEqual(self.install(remove=True)[1]["changed"], [])
 
-    HOOK_IDS = ("letter-start", "letter-prompt", "letter-end")
+    HOOK_IDS = ("letter-start", "letter-prompt", "letter-tool", "letter-end")
 
     def inspect_output(self, status: str = "trusted_enabled", cache: str | None = None, hooks: tuple = HOOK_IDS) -> str:
         """What `muse plugins inspect session-letter` prints: the plugin's line (with the cache folder) and a line per hook."""
-        head = "session-letter\t1.0.0\tenabled=true active=true trust=user-local valid=true hooks=3"
+        head = "session-letter\t1.0.0\tenabled=true active=true trust=user-local valid=true hooks=4"
         head += " cache=%s\n" % cache if cache else "\n"
         return head + "".join("runtime-capability\tplugin:session-letter:hook:%s\tstatus=%s\n" % (h, status) for h in hooks)
 
@@ -1523,7 +1611,14 @@ class InstallTests(unittest.TestCase):
 class EntryTests(unittest.TestCase):
     def test_the_entry_script_runs_the_muse_hook_and_ignores_a_stranger(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            env = {"HOME": tmp, "PATH": os.environ.get("PATH", "/usr/bin"), "SIMPLE_TOOLS_STATE_DIR": os.path.join(tmp, "s")}
+            # Running this suite inside Muse would otherwise make the entry
+            # script a Muse descendant.  Present PID 1 as its parent so the
+            # stranger case stays a stranger on every host.
+            site = os.path.join(tmp, "site")
+            os.makedirs(site)
+            Path(site, "sitecustomize.py").write_text("import os\nos.getppid = lambda: 1\n")
+            env = {"HOME": tmp, "PATH": os.environ.get("PATH", "/usr/bin"), "PYTHONPATH": site,
+                   "SIMPLE_TOOLS_STATE_DIR": os.path.join(tmp, "s")}
             payload = json.dumps({"hook_event_name": "SessionStart", "session_id": SID, "source": "startup"})
             proc = subprocess.run([sys.executable, str(SCRIPTS / "platform-letter"), "hook", "--platform", "muse"],
                                   input=payload, capture_output=True, text=True, timeout=60, env=env)

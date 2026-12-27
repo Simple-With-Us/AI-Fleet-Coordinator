@@ -148,6 +148,10 @@ and check name, and is the latest for the commit only when `complete` is true.  
 read helps a seat decide whether to request or retry a review; the gate above still
 does its own lookups.
 
+## Arming While There Is Something To Wait For
+
+GitHub refuses to enable auto-merge on a pull request that can already be merged, because nothing is left to wait for.  Verified live on Dec 17, 2026, through the relay as one seat: on PR #3130, with required checks still pending and the pull request reading `blocked`, `gr_wf_automerge_enable` armed it and `gr_wf_automerge_disable` released it; on PR #3118, with checks green and the pull request reading `clean`, the same call was refused twice.  OPS-1107 records the same shape on two earlier pull requests.  So arm as soon as the Kody receipt is on the head and every finding is answered, while the required checks are still running.  If they have already finished and the pull request reads `clean`, merge it with the guarded merge instead of arming it.  The relay answers `auto-merge was refused: the pull request can be merged now` once it reads that state (OPS-1191); until the relay release that carries it is live, the same case still answers the generic refusal.
+
 ## Arming boundary
 
 Classification and arming are separate moments.  The arm job's first step

@@ -30,6 +30,7 @@ So the connection says who may act, and each call says who is acting.  Bots are 
 |---|---|
 | Hosted CURSOR grant | CURSOR, GROK-WEB, and every **enabled** GB-* bot in `delegated-identities.js` (twelve today:  DIRECTOR, FIXER, DESIGNER, COMPILER, HOUSEKEEPER, PUBLISHER, DEPLOYER, MONITOR, PLUMBER, ORACLE, TRADER, ENGINEER) |
 | Hosted GROK-WEB grant | GROK-WEB, CURSOR, and the same enabled GB-* bots (one shared group) |
+| Hosted CLAUDE or DUET grant (the claude.ai connector named Fleet Tools) | CLAUDE and DUET, with the granting seat as the read default.  Claude Duet names DUET;  every other Claude chat or session names CLAUDE |
 | Any other hosted grant | Its own seat |
 | Stdio MCP (`simple-chat mcp`) on the Mac or the server | Its own seat only:  the seat whose own bearer (`~/.secrets/fleet-tools/<seat>`) the hosted gateway confirms at start and again before every call.  No seat, or a bearer that is missing, unsafe, revoked or another seat's, serves nothing.  Other bots this host holds keys for are refused as `identity_not_allowed` |
 | CLI on the Mac or the server (`simple-chat identities` and the verbs) | Every agent bot whose credential the host holds:  the seat bots, BF-* and GB-* (unchanged) |

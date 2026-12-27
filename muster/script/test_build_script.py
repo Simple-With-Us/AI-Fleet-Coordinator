@@ -33,6 +33,11 @@ class BuildScriptTests(unittest.TestCase):
         self.assertIn('build_support.py" signing-identity', text)
         self.assertIn('build_support.py" keychain-preflight', text)
 
+    def test_the_developer_route_never_writes_the_delivered_copy(self):
+        text = BUILD_AND_RUN.read_text()
+        self.assertIn('INSTALLED_APP="$INSTALL_DIR/MusterDev.app"', text)
+        self.assertNotIn("Applications/Muster.app", text)
+
     def test_the_owners_search_list_message_lives_with_the_logic(self):
         text = BUILD_AND_RUN.read_text()
         self.assertNotIn("not on the keychain search list", text)

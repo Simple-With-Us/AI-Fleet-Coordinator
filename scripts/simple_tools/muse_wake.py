@@ -124,7 +124,7 @@ WAKE_TEXT = PREFIX + WR.COMMAND_TEXT
 TURNS = WR.TURN_CONTRACT
 
 Runner = Callable[..., Any]
-Resolve = Callable[[Mapping[str, str], str], Any]
+Resolve = Callable[[Mapping[str, str], str, int | None], Any]
 
 
 def state_dir(env: Mapping[str, str]) -> Path:
@@ -275,13 +275,17 @@ def _registry_env(env: Mapping[str, str]) -> Mapping[str, str]:
     return merged
 
 
-def _resolve(registry_env: Mapping[str, str], letter: str) -> Any:
-    """The registry's answer for one letter, made on the registry environment the caller
-    built."""
-    return WR.registry_api.call(
+def _resolve(registry_env: Mapping[str, str], letter: str, generation: int | None = None) -> Any:
+    """The registry's answer for one letter (and optional positive generation), made on the
+    registry environment the caller built.  A server chat is delivered in the router's process,
+    so this read counts toward its limit."""
+    params: dict[str, Any] = {"platform": PLATFORM, "letter": letter}
+    if type(generation) is int and generation > 0:
+        params["generation"] = generation
+    return WR.registry_read(
         registry_env,
         "resolve",
-        {"platform": PLATFORM, "letter": letter},
+        params,
         timeout=WR.REGISTRY_TIMEOUT,
     )
 
@@ -302,14 +306,19 @@ def _recheck(env: Mapping[str, str], target: WR.Target, resolve: Resolve) -> WR.
         # one with the variable that is missing.  A registry that was configured and later
         # became unreachable is the outage, and it is `busy`.
         return WR.Delivery("failed", code=WR.NOT_CONFIGURED, note=WR.REGISTRY_LOADER_SOURCE)
+    if not WR.lookup_takes_generation(resolve):
+        return WR.Delivery("failed", code=WR.LOOKUP_CONTRACT)
     try:
-        answer = resolve(registry_env, target.letter)
+        answer = resolve(registry_env, target.letter, target.generation)
     except Exception:  # noqa: BLE001 - no delivery without a readable answer
         # The host's own configuration decides:  a host with no address or key fails
         # closed, and a host that is configured answers the outage and spends no attempt.
         return WR.registry_failure(registry_env)
     if not isinstance(answer, Mapping) or "error" in answer:
         return WR.registry_delivery(answer)
+    # The swept chat could not be looked up:  an outage, not a bad row.
+    if WR.dormant_unread(answer):
+        return WR.registry_outage()
     held = WR.holds(answer, target, SEAT, SESSION_RE)
     if held is None:  # a live row that is not a well-formed MC chat proves no release
         return WR.Delivery("failed", code=WR.UNREADABLE_ROW)
@@ -617,7 +626,8 @@ def _via_exec(
     if not stat.S_ISDIR(info.st_mode):
         return WR.Delivery("refused", "exec", code="session-cwd-gone")
     text = WR.turn_text(PREFIX, wake, riders, turn_id) if riders else wake_text(wake)
-    argv = [binary, "exec", "--session-id", session_id, text]
+    limit = resume_timeout * (1 + len(riders))
+    argv = [binary, "exec", "--session-id", session_id, WR.with_turn_limit(text, limit)]
     transcript = os.path.join(session_dir, "session.jsonl")
     # A retry must not run a turn the transcript already recorded:  the turn id for a batched turn,
     # the wake id for a single wake.  Either way the earlier run is the hand-over.
@@ -649,7 +659,7 @@ def _via_exec(
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            timeout=resume_timeout * (1 + len(riders)),
+            timeout=limit,
             check=False,
         )
     except subprocess.TimeoutExpired:
@@ -729,6 +739,7 @@ def deliver_local(
     sleep: Callable[[float], None] = time.sleep,
     _locked: bool = False,
     _turn: Mapping[str, Any] | None = None,
+    park_only: bool = False,
 ) -> WR.Delivery:
     """Deliver one wake to a Muse chat on this host.  Not knowing whether a process
     holds it is `busy`, and a sub-agent's session is never a target.  A held chat gets
@@ -766,6 +777,8 @@ def deliver_local(
         if handed is not None:
             return handed
         return WR.Delivery("sent", "hook", ack="unknown")
+    if park_only:
+        return WR.Delivery("busy", code=WR.PARK_NOT_HELD)  # behind a parked wake:  never run here
     if _locked:
         return _via_exec(chat_env, config, session_dir, session_id, wake, runner, sleep, **turn)
     try:
@@ -801,7 +814,13 @@ def deliver_request(
     rechecked under the per-session lock immediately before anything runs."""
     here = dict(os.environ if env is None else env)
     try:
-        target = _target_from(request.get("target"))
+        named = request.get("target")
+        # `park_only` sits in the target because a release from before it refuses a target key it
+        # does not know, so an older host never runs a wake that was only to be parked (AFC-1136).
+        park_only = isinstance(named, Mapping) and named.get(WR.PARK_ONLY) is True
+        if park_only:
+            named = {name: value for name, value in named.items() if name != WR.PARK_ONLY}
+        target = _target_from(named)
         wake = _wake_from(request["wake"])
     except (ValueError, KeyError, TypeError, AttributeError):
         return _answer(request, WR.Delivery("refused", code=BAD_REQUEST))
@@ -835,7 +854,10 @@ def deliver_request(
         except OSError:
             return _answer(request, WR.Delivery("busy", code="session-locked"))
         if (stale := _recheck(here, target, resolve)) is not None:
-            return _answer(request, stale)
+            # A park that may not go ahead left nothing;  the wake's own try says why.
+            return _answer(
+                request, WR.Delivery("busy", code=WR.PARK_NOT_HELD) if park_only else stale
+            )
         try:
             delivery = deliver_local(
                 here,
@@ -846,6 +868,7 @@ def deliver_request(
                 sleep=sleep,
                 _locked=True,
                 _turn=turn,
+                park_only=park_only,
             )
         except OSError as exc:
             delivery = WR.Delivery("failed", code="deliver-%s" % type(exc).__name__)
@@ -871,10 +894,13 @@ def router_platform(
     config = _config(settings)
     local_host = str(config.get("local_host") or "server")
 
-    def deliver(target: WR.Target, wake: WR.Wake, host: str = "") -> WR.Delivery:
+    def deliver(
+        target: WR.Target, wake: WR.Wake, host: str = "", park_only: bool = False
+    ) -> WR.Delivery:
         local = host or local_host
         if target.host == "mac" and local != "mac":
-            return CW.deliver_remote(here, config, target, wake, platform=PLATFORM, runner=runner)
+            remote = CW.park_remote if park_only else CW.deliver_remote
+            return remote(here, config, target, wake, platform=PLATFORM, runner=runner)
         if target.host != local:
             return WR.Delivery("refused", code="unknown-host")
         request = {
@@ -884,20 +910,16 @@ def router_platform(
                 "letter": target.letter,
                 "host": target.host,
                 "generation": target.generation,
+                **({WR.PARK_ONLY: True} if park_only else {}),
             },
             "wake": asdict(wake),
         }
         answer = deliver_request(request, env=here, settings=config, runner=runner, sleep=sleep)
-        delivery = answer.get("delivery") if isinstance(answer, Mapping) else None
-        if not isinstance(delivery, Mapping) or delivery.get("outcome") not in WR.OUTCOMES:
-            return WR.Delivery("refused", code="platform-bad-answer")
-        return WR.Delivery(
-            str(delivery["outcome"]),
-            _short(delivery.get("route")),
-            ack=_short(delivery.get("ack")) or "unknown",
-            code=_short(delivery.get("code")),
-            note=_short(delivery.get("note")),
-        )
+        return _read_answer(answer)
+
+    def park(target: WR.Target, wake: WR.Wake, host: str = "") -> WR.Delivery:
+        """Park one wake behind another for the same held chat, by `deliver`'s routes."""
+        return deliver(target, wake, host, park_only=True)
 
     def turn(
         target: WR.Target, head: WR.Wake, riders: tuple[WR.Wake, ...], turn_id: str, host: str = ""
@@ -978,6 +1000,7 @@ def router_platform(
         exclude=exclude,
         deliver_turn=turn,
         resolve_host=lambda: str(config.get("local_host") or "server"),
+        park=park,
     )
 
 

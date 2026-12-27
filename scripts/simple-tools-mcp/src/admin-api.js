@@ -38,6 +38,9 @@ export function diagnosticSummaryRows(rows) {
 export async function bearerStatusRows(deps) {
   const now = deps.now ?? Date.now();
   return Promise.all(BEARER_SEATS.map(async (identity) => {
+    // The bearer record (status, mismatches, pause) is read from the identity's own gate.
+    // The BF-* BotFleet bots and the GB-* Grok Bot seats are separate bots that share only
+    // role names, so no identity's status ever comes from another identity's gate.
     const g = deps.gateFor(identity);
     const [status, mismatches, credentials, state] = await Promise.allSettled([
       g.gbBearerStatus(), g.gbBearerMismatches(), deps.resolveCredentials(identity),

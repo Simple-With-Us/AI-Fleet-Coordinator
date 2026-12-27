@@ -52,6 +52,12 @@
     { "pattern": "agents.simplewithus.com", "custom_domain": true }
   ],
 
+  // The standing Linear token refresh:  src/index.js `scheduled` re-mints
+  // every Linear seat's cached token ahead of expiry, every six hours
+  // (Jay, 2026-12-15:  Linear should never be blocked, and its tokens
+  // refresh automatically and regularly).
+  "triggers": { "crons": ["23 */6 * * *"] },
+
   // Our own console.log lines are the audit trail.  The automatic per-request
   // invocation logs are off, because nothing proves they omit the
   // Cf-Access-Jwt-Assertion header or cookies (spec 3.9 never-logged list).

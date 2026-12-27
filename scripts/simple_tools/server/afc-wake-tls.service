@@ -5,12 +5,15 @@
 # connection to the router on loopback.  It is modelled on zc-wake-tls.service, which already runs
 # socat this way as the jay user.
 #
-# A systemd --user unit:  everything runs as the jay user, never root (owner ruling, Nov 11, 2026).
+# A systemd --user unit:  socat runs as the jay user, never root (owner ruling, Nov 11, 2026).
 # Template only:  install-wake-router.sh renders it into ~/.config/systemd/user/, filling in the
-# tailnet address, the socat path and the router's loopback address and port.  The certificate
-# and key it serves are the installer's copies under ~/.local/state/afc-wake-router/tls/ (key
-# mode 0600).  The tailnet certificate expires Jan 21, 2027 at 9:05pm;  who renews it, and whether
-# `tailscale cert` can run as jay, is not verified yet (docs/operator-wake-canary.md).
+# tailnet address, the socat path and the router's loopback address and port.
+#
+# The certificate and key are the ones the root timer afc-wake-tls-renew (AFC-1111,
+# scripts/systemd/afc-wake-tls-renew.{service,timer}) renews in /etc/afc-wake-router/tls:  a
+# root-owned folder (this user's primary group, 0750), certificate 0644 and key 0640, so this user reads both
+# and cannot replace either.  socat loads them once at startup, so that job restarts this unit
+# (try-restart) only on the day the certificate changes, and then checks the front serves it.
 [Unit]
 Description=AFC wake router TLS front: the tailnet door to the loopback router (OPS-1048)
 Wants=afc-wake-router.service
@@ -18,7 +21,7 @@ After=afc-wake-router.service
 
 [Service]
 Type=simple
-ExecStart=@SOCAT@ OPENSSL-LISTEN:@FRONT_PORT@,bind=@TAILNET_ADDR@,reuseaddr,fork,max-children=32,openssl-min-proto-version=TLS1.2,cert=%h/.local/state/afc-wake-router/tls/cert.pem,key=%h/.local/state/afc-wake-router/tls/key.pem,verify=0 TCP:@ROUTER_ADDR@:@ROUTER_PORT@
+ExecStart=@SOCAT@ OPENSSL-LISTEN:@FRONT_PORT@,bind=@TAILNET_ADDR@,reuseaddr,fork,max-children=32,openssl-min-proto-version=TLS1.2,cert=/etc/afc-wake-router/tls/cert.pem,key=/etc/afc-wake-router/tls/key.pem,verify=0 TCP:@ROUTER_ADDR@:@ROUTER_PORT@
 Restart=always
 RestartSec=10
 Nice=5

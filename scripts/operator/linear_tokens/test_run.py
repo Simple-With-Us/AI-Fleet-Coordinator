@@ -89,8 +89,11 @@ class RunTests(unittest.TestCase):
         self.assertEqual(U.run(self.args(), env={}, post=boom), 0)
         rep = json.load(open(self.status))
         self.assertEqual(rep["mode"], "dry-run")
-        self.assertEqual(rep["results"], {"AG": "would refresh", "BF-TRADER": "kept"})
-        self.assertNotIn("MA", rep["seats"])
+        # MA is refreshed too since Jay's 2026-12-15 directive (refresh.py SKIP_SEATS no longer lists it).
+        self.assertEqual(
+            rep["results"], {"AG": "would refresh", "BF-TRADER": "kept", "MA": "would refresh"}
+        )
+        self.assertIn("MA", rep["seats"])
         self.assertEqual(R.read_cached(self.cache, "AG")["access_token"], "old")
         self.assertEqual(stat.S_IMODE(os.stat(self.status).st_mode), 0o600)
 

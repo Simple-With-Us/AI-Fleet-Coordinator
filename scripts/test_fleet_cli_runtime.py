@@ -179,7 +179,12 @@ class ActualRuntime(unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory(prefix="fleet-cli-actual-runtime-")
         cls.addClassCleanup(cls.temp.cleanup)
         cls.home = Path(cls.temp.name).resolve() / "home"
-        cls.home.mkdir()
+        # 0o700 whatever the umask:  a group-writable home fails the notes reader's custody check
+        # (reader-custody-unsafe), which a host with umask 002 otherwise turns into a false failure here,
+        # and the disposable home holds private state, so only its owner may traverse it.
+        if cls.home.is_symlink():
+            raise RuntimeError(f"refusing symlink: {cls.home}")
+        cls.home.mkdir(mode=0o700)
         baseline_started = time.monotonic()
         try:
             baseline = RUN(
@@ -545,8 +550,9 @@ print(json.dumps(result))
         self.assertEqual(replies[0]["result"]["serverInfo"]["name"], "simple-chat")
         # What the real server serves:  tools.json, eavesdropper-tools.json (AFC-330), notes-tools.json and
         # recall-tools.json (AFC-331), then the linear_* tools built from the board catalogs, then
-        # peer-actions-tools.json, then fleetlink-tools.json last (the hosted Worker specs).  Every file
-        # must ship, or `simple-chat mcp` fails at startup on the server (it did, 2026-10-16).
+        # peer-actions-tools.json, secret-consumers-tools.json (AFC-1119), then fleetlink-tools.json last
+        # (the hosted Worker specs).  Every file must ship, or `simple-chat mcp` fails at startup on the
+        # server (it did, 2026-10-16).
         mcp = self.release / "scripts/simple_tools/mcp"
         served = []
         for name in (
@@ -576,11 +582,14 @@ print(json.dumps(result))
         )
         fleetlink = json.loads((mcp / "fleetlink-tools.json").read_bytes())["tools"]
         peer_actions = json.loads((mcp / "peer-actions-tools.json").read_bytes())["tools"]
+        secret_consumers = json.loads((mcp / "secret-consumers-tools.json").read_bytes())["tools"]
         self.assertTrue(fleetlink)
         self.assertTrue(peer_actions)
+        self.assertTrue(secret_consumers)
+        middle = peer_actions + secret_consumers
         tail = listed[len(served) + len(linear) :]
-        self.assertEqual(tail[: len(peer_actions)], peer_actions)
-        self.assertEqual(tail[len(peer_actions) :], fleetlink)
+        self.assertEqual(tail[: len(middle)], middle)
+        self.assertEqual(tail[len(middle) :], fleetlink)
 
     def test_generated_wrapper_isolation_flags(self):
         for name in (

@@ -22,6 +22,9 @@ Stage 3b wires the `wf_` verbs into `Relay.handle`, off by default: unless `GIT_
 The original job-log tail proposal is superseded by the existing main
 `wf_job_log(repo, job_id, offset?, length?)` range contract. It returns
 `content`, `offset`, `next_offset`, `total`, `complete` and `job_id`.
+Since AFC-1014 a page that reaches the end of the bytes on offer also
+carries `job_status` and `job_conclusion`, and `complete` is true only
+for a completed job whose whole log was read.
 `tail_bytes`, `log_tail` and `truncated` are not supported arguments/receipts.
 Current main already implements bounded own-App first-hop download, validated
 single unauthenticated storage fetch, UTF-8 boundary handling and secret scanning.

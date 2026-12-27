@@ -8,14 +8,16 @@ RegistryService and transactional store. No alternate registry is opened here.
 from __future__ import annotations
 
 import fcntl
-import json
 import os
 import threading
 import time
 
+from simple_tools.identity import canonical_seat
+
 from . import events, github_read, hint_inbox, issue_events, messages, service, wakes
 from .operator_origin_bridge import RegistryOriginBinder
-from .operator_pr_origin import Held, hold_label
+from .operator_pr_origin import HOLD_REASONS, Held, hold_label
+from .title_origin import TitleOriginBinder
 
 #: Bounded hint drain per worker iteration:  a hint burst can never postpone
 #: the independent poll deadline forever, and status writes stay cheap.
@@ -139,16 +141,17 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
     if not callable(getattr(registry, "_op_bind_pr", None)):
         raise Held("canonical-pr-binding-capability-required")
     repos = {s.strip() for s in str(env.get("RA_REPOS", "")).split(",") if s.strip()}
-    seat_map = service.seat_map_from(env)
-    platforms = json.loads(env.get("RA_PLATFORM_MAP_JSON") or "{}")
+    skipped_settings = []
+    try:
+        seat_map = service.seat_map_from(env, skipped_settings)
+        platforms = service.platform_map_from(env, skipped_settings)
+    except ValueError as exc:  # not a JSON object at all
+        raise Held("review-service-config-incomplete") from exc
+    if skipped_settings:
+        # One bad entry costs only that seat its chat:  it is named here and in status.json.
+        log("review-alert-settings-skipped", entries=list(skipped_settings))
     state = str(env.get("RA_STATE_DIR") or "")
-    if (
-        not repos
-        or not seat_map
-        or not isinstance(platforms, dict)
-        or not state
-        or not os.path.isabs(state)
-    ):
+    if not repos or not seat_map or not state or not os.path.isabs(state):
         raise Held("review-service-config-incomplete")
     if not callable(operator_send) or not callable(destination_for_origin):
         raise Held("review-service-message-callbacks-required")
@@ -177,12 +180,27 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
         # Existing service object supplies ownership checks and the one database.
         if stop.is_set():
             raise Held("operator-stopping")
-        status, answer = getattr(registry, "_op_" + op.replace("-", "_"))("OPERATOR", payload)
+        try:
+            status, answer = getattr(registry, "_op_" + op.replace("-", "_"))("OPERATOR", payload)
+        except ValueError as exc:
+            # The registry's own refusal, by its fixed code (AFC-1078):  a chat with no free slot
+            # used to show as a bare `ValueError`.
+            code = getattr(exc, "code", "")
+            raise Held(code if code in HOLD_REASONS else "registry-bind-refused") from exc
         if status != 200:
             raise Held("registry-operation-refused")
         return answer
 
     binder = RegistryOriginBinder(receipts, registry_call, seat_map, platforms)
+    # A pull request with no usable claim is bound from its title (AFC-1078).  Wired only when the
+    # registry offers its in-process list of open chats;  without it the mention stands.
+    live_chats = getattr(registry, "live_chats", None)
+    title_binder = (
+        TitleOriginBinder(registry_call, live_chats, seat_map, platforms)
+        if callable(live_chats)
+        else None
+    )
+    release_prs = getattr(registry, "release_prs", None)
 
     # The standalone-issue lane (explicit bound_issues).  Wired only when the Operator's own
     # registry service offers its in-process complete census;  without it the lane stays
@@ -198,6 +216,8 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
         )
         issue_lane = dict(
             issue_owner_provider=issue_census.owners,
+            issue_census_dropped=lambda: issue_census.dropped,
+            issue_census_error=lambda: issue_census.read_error,
             issue_origin_binder=RegistryIssueOriginBinder(
                 issue_census.sessions, seat_map, platforms
             ),
@@ -216,8 +236,13 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
         env.get("RA_ROUTER_URL", "http://127.0.0.1:8794"),
         service.credential_loader(env, "RA_WAKE_KEY", "RA_WAKE_KEY_FILE"),
     )
-    gate = str(env.get("RA_SELFTEST_SEAT") or "")
-    if gate not in platforms:
+    gate = canonical_seat(env.get("RA_SELFTEST_SEAT"))
+    skipped_seats = {
+        canonical_seat(entry.partition(":")[2])
+        for entry in skipped_settings
+        if entry.startswith("RA_PLATFORM_MAP_JSON:")
+    }
+    if gate not in platforms and gate not in skipped_seats:
         raise Held("review-service-gate-unconfigured")
     try:
         zulip_fallback = service.zulip_fallback_from(env)
@@ -243,6 +268,9 @@ def start(env, registry, stop, log, *, operator_send=None, destination_for_origi
             coverage_provider=lambda: receipts.coverage,
             coverage_reset=receipts.begin_scan,
             origin_binder=binder.bind,
+            title_binder=title_binder,
+            pr_releaser=release_prs if callable(release_prs) else None,
+            skipped_settings=skipped_settings,
             cancelled=stop.is_set,
             message_poster=messenger.post,
             issue_store=issue_events.IssueEventStore(os.path.join(state, "issues.jsonl")),

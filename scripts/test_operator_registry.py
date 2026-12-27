@@ -456,17 +456,43 @@ class RegistryTest(unittest.TestCase):
         self.reg.close(single["record_id"])
         self.assertEqual(self.reg.reopen(single["record_id"]), ("AA", 1, "A"))
 
-    def test_reopen_allocates_in_the_space_of_the_letter_it_held(self):
+    def test_a_reopened_main_chat_keeps_its_pair_after_the_pair_was_issued_again(self):
+        # Owner, Dec 17 2026 (AFC-1018):  an idle chat keeps its existing letter pair and generation.  AA.1's
+        # chat was closed, AA was issued again as generation 2 and BB is free:  the returning chat is AA.1 again,
+        # a pair and its own, not BB.2 and not a single letter.
         with mock.patch.dict(R.LETTER_SPACES, {"double": ("AA", "BB")}):
             held = self._pair("n-1", "oldest")  # AA
             self.reg.close(held["record_id"])
             self._pair("n-2", "oldest")  # BB
-            self._pair("n-3", "oldest")  # AA again, generation 2
+            taker = self._pair("n-3", "oldest")  # AA again, generation 2
             other = self.reg.lookup("claude", "mac-1", "simplewithus", "n-2")
             self.reg.close(other["record_id"])  # BB is free now
             letter, generation, previous = self.reg.reopen(held["record_id"], pick="oldest")
-        self.assertEqual((letter, previous), ("BB", "AA"))  # a pair, not a single letter
-        self.assertEqual(generation, 2)
+        self.assertEqual((letter, generation, previous), ("AA", 1, "AA"))
+        # A return is not a second issue of AA:  the same two rows, both live, each on its own generation.
+        rows = self.reg._conn.execute(
+            "SELECT generation, record_id, retired_at FROM alias_assignments"
+            " WHERE platform = 'claude' AND letter = 'AA' ORDER BY generation"
+        ).fetchall()
+        self.assertEqual(
+            [(r["generation"], r["record_id"], r["retired_at"]) for r in rows],
+            [(1, held["record_id"], None), (2, taker["record_id"], None)],
+        )
+
+    def test_a_reopened_main_chat_keeps_its_pair_when_its_pair_has_a_newer_generation(self):
+        # The newer generation has ended too, so nobody holds AA now.  The chat is still AA.1, not the next free
+        # pair, and the allocator carries on as before:  a free pair with fewer past issues comes first.
+        with mock.patch.dict(R.LETTER_SPACES, {"double": ("AA", "BB", "CC")}):
+            first = self._pair("n-1", "primary")  # AA.1
+            self.reg.close(first["record_id"])
+            self._labels(["n-2", "n-3"])  # BB.1, CC.1
+            second = self._pair("n-4", "primary")  # AA.2, the next free pair
+            self.assertEqual((second["label"], second["generation"]), ("AA", 2))
+            self.reg.close(second["record_id"])
+            answer = self.reg.reopen(first["record_id"], pick="primary")
+            following = self._labels(["n-5", "n-6"])
+        self.assertEqual(answer, ("AA", 1, "AA"))
+        self.assertEqual(following, ["BB", "CC"])
 
     # ---- main chats take AA, BB ... ZZ in order;  a subthread takes the pair after its parent's (owner, Oct 29) ----
 
@@ -702,17 +728,83 @@ class RegistryTest(unittest.TestCase):
         )
         self.assertEqual((letter, previous), ("CE", "CD"))
 
-    def test_a_reopened_main_chat_takes_the_next_pair_in_order_when_its_own_is_gone(self):
+    def test_a_reopened_subthread_keeps_the_rule_it_had(self):
+        # Only a main chat keeps its pair whatever became of it (owner, Dec 17 2026).  A subthread's pair stays
+        # occupied while a newer generation of it exists or any live row holds it:  it takes the first free pair
+        # after its parent's, which can be its own pair again, but as a new generation.
+        self._labels(["a", "b", "c"])  # AA, BB, CC
+        child = self._pair("c-1", "primary", "c")  # CD.1
+        self.reg.close(child["record_id"])
+        # CD is free and has no newer generation:  the subthread has CD.1 back.
+        self.assertEqual(
+            self.reg.reopen(child["record_id"], pick="primary", parent_session_id="c"),
+            ("CD", 1, "CD"),
+        )
+        self.reg.close(child["record_id"])
+        taker = self._pair("c-2", "primary", "c")
+        self.assertEqual((taker["label"], taker["generation"]), ("CD", 2))  # CD again
+        self.reg.close(taker["record_id"])
+        # The newer generation has ended, so nobody holds CD.  The subthread is still not CD.1 again:  it takes
+        # the first free pair after CC, its own pair with the next generation.
+        self.assertEqual(
+            self.reg.reopen(child["record_id"], pick="primary", parent_session_id="c"),
+            ("CD", 3, "CD"),
+        )
+
+    def test_a_reopened_main_chat_keeps_its_pair_while_another_chat_holds_it(self):
+        # Owner, Dec 17 2026 (AFC-1018):  a live holder of the pair, on a newer generation, does not move a
+        # returning main chat to another pair.  Its own assignment row is made live again and no other row changes.
         with mock.patch.dict(R.LETTER_SPACES, {"double": ("AA", "BB", "CC")}):
             first = self._pair("n-1", "primary")  # AA
             self.reg.close(first["record_id"])
-            self._labels(["n-2", "n-3"])  # BB, CC:  AA is not handed out again in generation 1
-            self.assertEqual(
-                self._pair("n-4", "primary")["label"], "AA"
-            )  # generation 2 starts at AA
+            self._pair("n-2", "primary")  # BB:  AA is not handed out again in generation 1
+            third = self._pair("n-3", "primary")  # CC
+            holder = self._pair("n-4", "primary")
+            self.assertEqual(holder["label"], "AA")  # generation 2 starts at AA
             self.reg.close(self.reg.lookup("claude", "mac-1", "simplewithus", "n-2")["record_id"])
+
+            def assignments():
+                return [
+                    tuple(row)
+                    for row in self.reg._conn.execute(
+                        "SELECT platform, letter, generation, record_id, assigned_at"
+                        " FROM alias_assignments ORDER BY letter, generation"
+                    ).fetchall()
+                ]
+
+            before = assignments()
             letter, generation, previous = self.reg.reopen(first["record_id"], pick="primary")
-        self.assertEqual((letter, generation, previous), ("BB", 2, "AA"))
+            after = assignments()
+        self.assertEqual((letter, generation, previous), ("AA", 1, "AA"))
+        self.assertEqual(after, before)  # no row added, re-lettered or re-dated
+        # The exact identity that came back is this chat's own row:  AA.1 for the returning chat, and AA.2 still
+        # the other chat's.  Each session reads as live on its own generation.
+        live = [
+            tuple(row)
+            for row in self.reg._conn.execute(
+                "SELECT letter, generation, record_id FROM alias_assignments"
+                " WHERE platform = 'claude' AND retired_at IS NULL ORDER BY letter, generation"
+            ).fetchall()
+        ]
+        self.assertEqual(
+            live,
+            [
+                ("AA", 1, first["record_id"]),
+                ("AA", 2, holder["record_id"]),
+                ("CC", 1, third["record_id"]),
+            ],
+        )
+        for native, made, generation in (("n-1", first, 1), ("n-4", holder, 2)):
+            found = self.reg.lookup("claude", "mac-1", "simplewithus", native)
+            self.assertEqual((found["label"], found["generation"]), ("AA", generation))
+            self.assertEqual(
+                (found["state"], self.reg._get(made["record_id"])["closed_at"]),
+                ("active", None),
+            )
+        events = self.reg._conn.execute(
+            "SELECT label, outcome, details FROM events WHERE event = 'reopen'"
+        ).fetchall()
+        self.assertEqual([tuple(row) for row in events], [("AA", "reopened", "previous letter AA")])
 
     def _by_letter(self, native, letter, **kw):
         return self.reg.resolve_or_register(
@@ -928,14 +1020,18 @@ class RegistryTest(unittest.TestCase):
             self.reg.close(made[0]["record_id"])
             self.assertEqual(self.reg.reopen(made[0]["record_id"])[:2], ("AA", 1))
 
-    def test_a_returning_chat_whose_pair_was_issued_since_takes_the_next_pair(self):
+    def test_a_returning_chat_whose_pair_was_issued_since_keeps_its_pair_and_generation(self):
         with mock.patch.dict(R.LETTER_SPACES, {"double": ("AA", "BB", "CC")}):
             first = self._seat_pair("r-0")  # AA.1
             self.reg.close(first["record_id"])
             for i in (1, 2, 3):  # BB.1, CC.1, AA.2
                 self.reg.close(self._seat_pair("r-%d" % i)["record_id"])
-            # AA.2 was another chat's, so the returning chat is lettered by the rule:  BB.2.
-            self.assertEqual(self.reg.reopen(first["record_id"]), ("BB", 2, "AA"))
+            # AA.2 was another chat's:  the returning chat is still AA.1 (owner, Dec 17 2026), not BB.2.
+            self.assertEqual(self.reg.reopen(first["record_id"]), ("AA", 1, "AA"))
+            # Its return added no issue to AA's history, and AA's next generation is still the one after its
+            # newest:  BB.2 and CC.2 have as few past issues as AA and come first alphabetically, then AA.3.
+            following = self._issue("r-next", 3)
+        self.assertEqual(self._labelled(following), [("BB", 2), ("CC", 2), ("AA", 3)])
 
     def test_a_saturated_pair_space_issues_the_next_generation_instead_of_refusing(self):
         self._issue("g1", 26)
@@ -986,14 +1082,117 @@ class RegistryTest(unittest.TestCase):
         ).fetchall()
         self.assertEqual(dupes, [])
 
-    def test_the_unique_index_refuses_a_second_live_holder(self):
+    def test_an_alias_row_for_a_record_that_does_not_exist_is_refused_by_the_foreign_key(self):
+        # Until AFC-925 a unique index refused a second live holder of a pair;  its migration replaced that
+        # index with plain lookup indexes, so the insert this test makes ('other-record' is no session) is
+        # refused by the foreign key on record_id and by nothing else.  The message is asserted so the test
+        # cannot pass again on an integrity error its name does not claim.
         self._seat_pair("mc-0")  # AA
-        with self.assertRaises(sqlite3.IntegrityError):
-            with self.reg._conn:
-                self.reg._conn.execute(
-                    "INSERT INTO alias_assignments(platform, letter, generation, record_id, assigned_at)"
-                    " VALUES ('muse', 'AA', 2, 'other-record', '2026-11-11T00:00:00.000Z')"
+        with self.assertRaises(sqlite3.IntegrityError) as caught, self.reg._conn:
+            self.reg._conn.execute(
+                "INSERT INTO alias_assignments(platform, letter, generation, record_id, assigned_at)"
+                " VALUES ('muse', 'AA', 2, 'other-record', '2026-11-11T00:00:00.000Z')"
+            )
+        self.assertIn("FOREIGN KEY constraint failed", str(caught.exception))
+
+    def test_two_live_generations_of_one_pair_are_two_identities_and_never_the_same_row(self):
+        # The identity is (platform, letter, generation), the primary key:  a second live generation of a pair
+        # is a row of its own, which is what lets a reopened chat keep its own (AFC-1018), and the same identity
+        # twice is refused.  The only unique index left is that key.
+        first = self._seat_pair("mc-0")  # AA.1
+        other = self._seat_pair("mc-1")  # BB.1
+        unique_indexes = [
+            row[1]
+            for row in self.reg._conn.execute("PRAGMA index_list(alias_assignments)").fetchall()
+            if row[2]
+        ]
+        unique = {
+            tuple(
+                row[0]
+                for row in self.reg._conn.execute("SELECT name FROM pragma_index_info(?)", (name,))
+            )
+            for name in unique_indexes
+        }
+        self.assertEqual(
+            unique, {("platform", "letter", "generation")}
+        )  # the primary key, and nothing else
+        with self.reg._conn:
+            self.reg._conn.execute(
+                "INSERT INTO alias_assignments(platform, letter, generation, record_id, assigned_at)"
+                " VALUES ('muse', 'AA', 2, ?, '2026-11-11T00:00:00.000Z')",
+                (other["record_id"],),
+            )  # a second live generation of AA:  allowed
+        for generation, made in ((1, first), (2, other)):
+            self.assertEqual(
+                R.resolve_active_label(self.db, "muse", "AA", generation)["record_id"],
+                made["record_id"],
+            )
+        with self.assertRaises(sqlite3.IntegrityError) as caught, self.reg._conn:
+            self.reg._conn.execute(
+                "INSERT INTO alias_assignments(platform, letter, generation, record_id, assigned_at)"
+                " VALUES ('muse', 'AA', 2, ?, '2026-11-11T00:00:01.000Z')",
+                (first["record_id"],),
+            )
+        self.assertEqual(
+            str(caught.exception),
+            "UNIQUE constraint failed: alias_assignments.platform, alias_assignments.letter,"
+            " alias_assignments.generation",
+        )
+
+    def test_two_live_generations_resolve_by_generation_and_are_ambiguous_as_a_pair(self):
+        # A returned chat and a newer chat of one pair are both live (AFC-1018):  each generation names exactly
+        # one of them, and the bare pair names neither.
+        made = self._issue("g1", 26)  # AA.1 ... ZZ.1
+        first = made[0]
+        self.reg.close(first["record_id"])
+        newer = self._seat_pair("g2")  # AA.2:  AA is the free pair with the fewest past issues
+        self.assertEqual((newer["label"], newer["generation"]), ("AA", 2))
+        self.assertEqual(self.reg.reopen(first["record_id"]), ("AA", 1, "AA"))
+        exact = R.resolve_active_label(self.db, "muse", "AA", 1)
+        self.assertEqual((exact["record_id"], exact["ref"]), (first["record_id"], "MC AA"))
+        exact = R.resolve_active_label(self.db, "muse", "AA", 2)
+        self.assertEqual((exact["record_id"], exact["ref"]), (newer["record_id"], "MC AA (gen 2)"))
+        self.assertEqual(R.resolve_active_label(self.db, "muse", "AA"), {"ambiguous": True})
+        self.assertEqual(len(R.candidates_for(self.db, "muse", "AA")), 2)
+        # The historical resolver and the reference form stay exact by generation, live or retired.
+        self.assertEqual(R.resolve_label(self.db, "muse", "AA", 1)["record_id"], first["record_id"])
+        self.assertEqual(R.resolve_label(self.db, "muse", "AA", 2)["record_id"], newer["record_id"])
+        self.assertEqual(R.resolve_ref(self.db, "muse", "MC AA")["record_id"], first["record_id"])
+        self.assertEqual(
+            R.resolve_ref(self.db, "muse", "MC AA (gen 2)")["record_id"], newer["record_id"]
+        )
+
+    def test_the_local_resolve_command_answers_ambiguous_like_the_api(self):
+        # The local `resolve` used to read the historical resolver, which answers one live holder of a bare
+        # pair whoever asks;  the registry API's `resolve` op answers ambiguous.  A bare pair now takes the live
+        # resolver here too, and a generation keeps the exact historical lookup.
+        made = self._issue("g1", 26)  # AA.1 ... ZZ.1
+        first = made[0]
+        self.reg.close(first["record_id"])
+        newer = self._seat_pair("g2")  # AA.2
+        self.reg.reopen(first["record_id"])
+
+        def resolve(letter, *flags):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = R.main(
+                    ["resolve", "--db", self.db, "--platform", "muse", "--letter", letter, *flags],
+                    env={},
                 )
+            return code, json.loads(out.getvalue())
+
+        # Two live generations of AA:  the bare pair names neither, in the API's own shape.
+        self.assertEqual(resolve("AA"), (0, {"label": "AA", "found": False, "ambiguous": True}))
+        self.assertEqual(resolve("AA", "--generation", "1")[1]["record_id"], first["record_id"])
+        self.assertEqual(resolve("AA", "--generation", "2")[1]["record_id"], newer["record_id"])
+        # One live holder still names it, and a pair nobody holds is still a miss.
+        self.assertEqual(resolve("BB")[1]["record_id"], made[1]["record_id"])
+        self.reg.close(made[25]["record_id"])
+        self.assertEqual(resolve("ZZ"), (0, {"label": "ZZ", "found": False}))
+        # Once the returned chat is closed again, a generation still reaches its retired row, exactly.
+        self.reg.close(first["record_id"])
+        self.assertEqual(resolve("AA", "--generation", "1")[1]["record_id"], first["record_id"])
+        self.assertEqual(resolve("AA")[1]["record_id"], newer["record_id"])
 
     def test_an_integrity_error_is_not_reported_as_exhaustion(self):
         # Only a live pair is refused;  any other integrity error (here a record that does not exist) surfaces as

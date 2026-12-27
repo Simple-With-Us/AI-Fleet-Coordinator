@@ -12,7 +12,7 @@ try:
 except ImportError:
     from .test_workflow_verbs import REPO, Client, Policy
 
-from git_relay.github_client import GitHubClient, RelayGitHubError
+from git_relay.github_client import GitHubClient, RangeNotSatisfiable, RelayGitHubError
 from git_relay.server import MAX_BINARY_REQUEST_BYTES, MAX_REQUEST_BYTES
 from git_relay.workflow_verbs import Refused, WorkflowVerbs
 
@@ -90,6 +90,27 @@ class DownloadClient(unittest.TestCase):
                 c.download_chunk("/repos/o/r/actions/jobs/1/logs", "own", 0, 10)
             self.assertEqual(len(seen), 1, loc)
 
+    def test_an_unsatisfiable_range_has_its_own_error(self):
+        for headers, total in (
+            (hdrs(Content_Range="bytes */10"), 10),
+            (hdrs(), None),
+            (hdrs(Content_Range="bytes */" + "9" * 5000), None),
+        ):
+            seen = []
+
+            def opener(req, timeout, seen=seen, headers=headers):
+                seen.append(req)
+                if len(seen) == 1:
+                    loc = hdrs(Location="https://objects.githubusercontent.com/x")
+                    raise urllib.error.HTTPError(req.full_url, 302, "Found", loc, None)
+                raise urllib.error.HTTPError(req.full_url, 416, "Range", headers, None)
+
+            with self.assertRaises(RangeNotSatisfiable) as cm:
+                GitHubClient("t", opener=opener).download_chunk(
+                    "/repos/o/r/actions/jobs/1/logs", "own", 10, 5
+                )
+            self.assertEqual((cm.exception.status, cm.exception.total), (416, total))
+
     def test_non_redirect_and_errors(self):
         c = GitHubClient("t", opener=lambda req, timeout: Resp(200, b"{}"))
         with self.assertRaises(RelayGitHubError):
@@ -142,6 +163,23 @@ class DL(Client):
         return self.chunk
 
 
+class SeqDL(DL):
+    """A download that answers each call with the next chunk, so a page and its confirming read differ.
+
+    A chunk that is an exception is raised."""
+
+    def __init__(self, *replies, chunks=()):
+        super().__init__(*replies)
+        self.chunks = list(chunks)
+
+    def download_chunk(self, path, bearer, offset, length, accept="x"):
+        self.dl.append((path, bearer, offset, length, accept))
+        chunk = self.chunks.pop(0)
+        if isinstance(chunk, Exception):
+            raise chunk
+        return chunk
+
+
 def handle(action, client):
     return WorkflowVerbs(client, Policy(), "swu-wise", "own", "swu-wise", action, REPO)
 
@@ -184,9 +222,141 @@ class VerbTests(unittest.TestCase):
         c = DL(chunk=(data[:3], 100))
         out = handle("wf_job_log", c).run("wf_job_log", {"repo": REPO, "job_id": 4})
         self.assertEqual((out["content"], out["next_offset"], out["complete"]), ("ab", 2, False))
-        c = DL(chunk=(data, 4))
+        c = SeqDL({"status": "completed", "conclusion": "success"}, chunks=[(data, 4), (b"", None)])
         out = handle("wf_job_log", c).run("wf_job_log", {"repo": REPO, "job_id": 4})
         self.assertEqual((out["content"], out["complete"]), ("ab\u00e9", True))
+        self.assertEqual((out["job_status"], out["job_conclusion"]), ("completed", "success"))
+
+    def test_job_log_names_a_running_job_and_lets_its_state_decide(self):
+        # AFC-1014: GitHub serves only the sealed pages of a running job's log, so a page that
+        # reaches the end of the bytes on offer is not the end of that log.
+        running = {"status": "in_progress", "conclusion": None}
+        c = SeqDL(running, chunks=[(b"ab", 2)])
+        out = handle("wf_job_log", c).run("wf_job_log", {"repo": REPO, "job_id": 4})
+        self.assertEqual(
+            (out["content"], out["offset"], out["next_offset"], out["total"], out["complete"]),
+            ("ab", 0, 2, 2, False),
+        )
+        self.assertEqual((out["job_status"], out["job_conclusion"]), ("in_progress", None))
+        # One download, then exactly one read of the job's own record, with the seat's bearer.
+        self.assertEqual(len(c.dl), 1)
+        self.assertEqual(c.calls, [("GET", f"/repos/{REPO}/actions/jobs/4", None, "own")])
+        # A poll with nothing new yet: no bytes, no length known, and the state says why.
+        out = handle("wf_job_log", SeqDL(running, chunks=[(b"", None)])).run(
+            "wf_job_log", {"repo": REPO, "job_id": 4}
+        )
+        self.assertEqual(
+            (
+                out["content"],
+                out["total"],
+                out["complete"],
+                out["job_status"],
+                out["job_conclusion"],
+            ),
+            ("", None, False, "in_progress", None),
+        )
+        # A status GitHub adds later is passed through, and the read does not fail.
+        out = handle(
+            "wf_job_log",
+            SeqDL({"status": "queued_for_runner", "conclusion": None}, chunks=[(b"ab", 2)]),
+        ).run("wf_job_log", {"repo": REPO, "job_id": 4})
+        self.assertEqual((out["complete"], out["job_status"]), (False, "queued_for_runner"))
+
+    def test_job_log_is_complete_only_after_confirming_the_end_of_a_finished_job(self):
+        done = {"status": "completed", "conclusion": "success"}
+        # The job finished before this page and nothing came after it: one confirming read.
+        c = SeqDL(done, chunks=[(b"ab", 2), (b"", None)])
+        out = handle("wf_job_log", c).run("wf_job_log", {"repo": REPO, "job_id": 4})
+        self.assertEqual(
+            (out["content"], out["next_offset"], out["complete"], out["job_conclusion"]),
+            ("ab", 2, True, "success"),
+        )
+        self.assertEqual([call[2] for call in c.dl], [0, 2])
+        # The job finished between the download and the job read, so the log grew: the page
+        # stands and the rest is a later read, not a log that ends here.
+        c = SeqDL(done, chunks=[(b"ab", 2), (b"cd", 4)])
+        out = handle("wf_job_log", c).run("wf_job_log", {"repo": REPO, "job_id": 4})
+        self.assertEqual(
+            (out["content"], out["next_offset"], out["total"], out["complete"], out["job_status"]),
+            ("ab", 2, 4, False, "completed"),
+        )
+        # A poll that brought nothing, and then the finished log had grown: serve what arrived.
+        c = SeqDL(
+            {"status": "completed", "conclusion": "failure"}, chunks=[(b"", None), (b"cd", 2)]
+        )
+        out = handle("wf_job_log", c).run("wf_job_log", {"repo": REPO, "job_id": 4})
+        self.assertEqual(
+            (
+                out["content"],
+                out["next_offset"],
+                out["total"],
+                out["complete"],
+                out["job_conclusion"],
+            ),
+            ("cd", 2, 2, False, "failure"),
+        )
+
+    def test_job_log_reads_that_start_at_the_end_are_empty_pages(self):
+        # The download host answers 416 for a range that starts at the end (AFC-1105).
+        end = RangeNotSatisfiable("bytes */2")
+        done = {"status": "completed", "conclusion": "success"}
+        # The confirming read of a finished job starts exactly there.
+        c = SeqDL(done, chunks=[(b"ab", 2), end])
+        out = handle("wf_job_log", c).run("wf_job_log", {"repo": REPO, "job_id": 4})
+        self.assertEqual(
+            (
+                out["content"],
+                out["next_offset"],
+                out["total"],
+                out["complete"],
+                out["job_conclusion"],
+            ),
+            ("ab", 2, 2, True, "success"),
+        )
+        # So does a poll of a running job with nothing new.
+        running = {"status": "in_progress", "conclusion": None}
+        out = handle("wf_job_log", SeqDL(running, chunks=[end])).run(
+            "wf_job_log", {"repo": REPO, "job_id": 4, "offset": 2}
+        )
+        self.assertEqual(
+            (out["content"], out["next_offset"], out["total"], out["complete"], out["job_status"]),
+            ("", 2, 2, False, "in_progress"),
+        )
+        # An empty log refuses even the first read, and is an empty page, sized or not.
+        for stated, total in (("bytes */0", 0), (None, None)):
+            empty = RangeNotSatisfiable(stated)
+            out = handle("wf_job_log", SeqDL(done, chunks=[empty, empty])).run(
+                "wf_job_log", {"repo": REPO, "job_id": 4}
+            )
+            self.assertEqual(
+                (out["content"], out["next_offset"], out["total"], out["complete"]),
+                ("", 0, total, True),
+            )
+
+    def test_job_log_short_page_costs_no_job_read(self):
+        c = DL(chunk=(b"ab", 100))
+        out = handle("wf_job_log", c).run("wf_job_log", {"repo": REPO, "job_id": 4})
+        self.assertEqual((out["complete"], out["next_offset"]), (False, 2))
+        self.assertNotIn("job_status", out)
+        self.assertNotIn("job_conclusion", out)
+        self.assertEqual(c.calls, [])
+
+    def test_job_log_refuses_a_job_record_that_is_not_a_job_state(self):
+        # Only a record that is not a job's state is refused.  A status GitHub adds later is not.
+        for reply in (
+            {},
+            {"status": ""},
+            {"status": 5},
+            {"status": "in progress"},
+            {"status": "completed"},
+            {"status": "in_progress", "conclusion": "success"},
+            {"status": "completed", "conclusion": "not a token"},
+            ["not", "an", "object"],
+        ):
+            with self.assertRaises(RelayGitHubError, msg=repr(reply)):
+                handle("wf_job_log", DL(reply, chunk=(b"ab", 2))).run(
+                    "wf_job_log", {"repo": REPO, "job_id": 4}
+                )
 
     def test_bad_arguments_refused(self):
         for action, args in [

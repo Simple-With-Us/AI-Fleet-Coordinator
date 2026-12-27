@@ -12,6 +12,7 @@ from unittest.mock import patch
 from simple_tools import codex_wake as CW
 from simple_tools import platform_letter_codex as PLC
 from simple_tools import wake_router as WR
+from simple_tools import wake_settings as WS
 
 SID = "11111111-1111-4111-8111-111111111111"
 #: A second chat, so a test can tell one host's row from another's.
@@ -63,21 +64,23 @@ class FakeTransport:
         self.events = []
         self.queue_add_calls = 0
 
-    def preflight(self, binding):
+    def preflight(self, binding, *, prefer_active=False):
         self.events.append("preflight")
         self.calls.append(("preflight", binding.copy()))
         if self.preflight_error:
             raise self.preflight_error
         return self.preflight_result
 
-    def receipt_state(self, binding, text):
+    def receipt_state(self, binding, text, *, fresh=False):
+        self.fresh_receipt = fresh
         self.events.append("receipt_state")
         self.calls.append(("receipt_state", binding.copy(), text))
         if self.receipt_error:
             raise self.receipt_error
         return self.receipt_result
 
-    def send(self, binding, text, *, permit=None):
+    def send(self, binding, text, *, permit=None, prefer_active=False):
+        self.prefer_active = prefer_active
         self.events.append("send")
         self.calls.append(("send", binding.copy(), text))
         if self.send_error:
@@ -118,8 +121,6 @@ class CodexWakeTests(unittest.TestCase):
         self.addCleanup(store_patch.stop)
         # The one local file the service reads:  the profile this seat may read and the owner
         # account it may wake for.
-        from simple_tools import wake_settings as WS
-
         local = WS.local_config_path({"HOME": self.tmp.name})
         private_dir(str(local.parent))
         local.write_text(
@@ -148,7 +149,8 @@ class CodexWakeTests(unittest.TestCase):
             self.metadata_calls.append((env, sid))
             return self.meta
 
-        def registry(env, letter):
+        def registry(env, letter, generation=None):
+            _ = generation
             self.registry_calls.append((env, letter))
             self.transport.events.append("registry")
             return self.registry_result
@@ -291,6 +293,31 @@ class CodexWakeTests(unittest.TestCase):
             self.assertEqual(self.adapter(self.target, self.wake).outcome, "busy")
         self.assertEqual(self.transport.calls, [])
 
+    def test_a_thread_this_host_holds_no_trace_of_is_refused_as_ineligible(self):
+        # AFC-1115:  a store that was read and holds neither a row nor a rollout of the chat is
+        # an answer about the chat, not an outage:  refused before anything ran, so the router
+        # moves an unaddressed wake on instead of retrying it as `busy` for days.
+        with patch.object(PLC, "thread_row", return_value=None), patch.object(
+            PLC, "thread_absent", return_value=True
+        ):
+            result = self.adapter(self.target, self.wake)
+        self.assertEqual((result.outcome, result.code), ("refused", CW.THREAD_NOT_FOUND))
+        self.assertIn(CW.THREAD_NOT_FOUND, CW.NEVER_RAN)
+        self.assertIn(CW.THREAD_NOT_FOUND, CW.TARGET_INELIGIBLE)
+        self.assertEqual(self.transport.calls, [])
+        # A store that could not be read, or a thread with a trace left, stays retryable.
+        with patch.object(PLC, "thread_row", return_value=None), patch.object(
+            PLC, "thread_absent", return_value=False
+        ):
+            result = self.adapter(self.target, self.wake)
+        self.assertEqual((result.outcome, result.code), ("busy", "store-unavailable"))
+        # A probe that raises (a symlink loop on an older Python) keeps the safe answer.
+        with patch.object(PLC, "thread_row", return_value=None), patch.object(
+            PLC, "thread_absent", side_effect=RuntimeError("symlink loop")
+        ):
+            result = self.adapter(self.target, self.wake)
+        self.assertEqual((result.outcome, result.code), ("busy", "store-unavailable"))
+
     def test_hostname_lookup_failure_is_retryable_without_transport_calls(self):
         for exc in (OSError("private hostname detail"), RuntimeError("hostname plugin failed")):
             with self.subTest(exception=type(exc).__name__):
@@ -354,8 +381,29 @@ class CodexWakeTests(unittest.TestCase):
 
     def test_accepted_queue_is_sent_unknown_not_confirmed_pickup(self):
         result = self.deliver()
+        self.assertFalse(self.transport.prefer_active)
         self.assertEqual(result.outcome, "sent")
         self.assertEqual(result.ack, "unknown")
+
+    def test_server_steer_is_sent_with_unknown_ack_and_only_for_zulip_wakes(self):
+        self.adapter.route = CW.ROUTE_DAEMON
+        self.transport.send_result = "steered"
+        self.assertEqual(
+            self.deliver(), WR.Delivery("sent", route="codex-daemon", ack="unknown", code="steered")
+        )
+        self.assertTrue(self.transport.prefer_active)
+        self.assertTrue(self.transport.fresh_receipt)
+        self.wake = replace(
+            self.wake,
+            wake_id="ra-test",
+            message_id=0,
+            credential_scope=WR.REVIEW_ALERT_SCOPE,
+            require_pr="Simple-With-Us/AI-Fleet-Coordinator#42",
+            alert_kind=next(iter(WR.REVIEW_ALERT_KINDS)),
+        )
+        self.transport.send_result = "accepted"
+        self.assertEqual(self.deliver().code, "queued")
+        self.assertFalse(self.transport.prefer_active)
 
     def test_existing_native_receipt_deduplicates_without_send(self):
         self.transport.receipt_result = "queued"
@@ -392,6 +440,14 @@ class CodexWakeTests(unittest.TestCase):
         self.assertEqual(result.outcome, "refused")
         self.assertEqual(result.code, "delivery-unknown")
 
+    def test_a_transport_hold_is_named_and_never_ran(self):
+        self.transport.send_result = "held"
+        self.transport.hold_reason = "Thread resume was refused (-32601)"
+        result = self.deliver()
+        self.assertEqual((result.outcome, result.code), ("refused", "held"))
+        self.assertEqual(result.note, "Thread resume was refused (-32601)")
+        self.assertIn("held", CW.NEVER_RAN)
+
     def test_busy_preflight_and_preflight_exception_do_not_send(self):
         self.transport.preflight_result = "busy"
         self.assertEqual(self.deliver().outcome, "busy")
@@ -408,6 +464,31 @@ class CodexWakeTests(unittest.TestCase):
         self.assertEqual(self.transport.events, ["preflight", "receipt_state", "send", "registry"])
         self.assertEqual(self.transport.queue_add_calls, 0)
         self.assertEqual(self.registry_calls[0][1], "BC")
+
+    def test_a_lookup_that_cannot_take_the_generation_fails_closed_by_name(self):
+        # A configured host, where any other raise is an outage that spends no attempt.
+        self.adapter.registry_env = {
+            WR.registry_api.URL_ENV: "https://registry.example/api",
+            WR.registry_api.KEY_VAR: "registry-" + "0" * 16,
+        }
+        self.adapter.registry_lookup = lambda env, letter: self.registry_result
+        result = self.deliver()
+        self.assertEqual((result.outcome, result.code), ("failed", WR.LOOKUP_CONTRACT))
+        self.assertEqual(self.transport.queue_add_calls, 0)
+
+    def test_a_type_error_inside_the_lookup_is_an_outage_and_not_a_contract_fault(self):
+        self.adapter.registry_env = {
+            WR.registry_api.URL_ENV: "https://registry.example/api",
+            WR.registry_api.KEY_VAR: "registry-" + "0" * 16,
+        }
+
+        def faulty(env, letter, generation=None):
+            raise TypeError("a fault inside the lookup")
+
+        self.adapter.registry_lookup = faulty
+        result = self.deliver()
+        self.assertEqual((result.outcome, result.code), ("busy", "registry-unavailable"))
+        self.assertEqual(self.transport.queue_add_calls, 0)
 
     def test_stale_closed_or_generation_changed_registry_target_refuses_before_send(self):
         variants = (
@@ -463,6 +544,29 @@ class CodexWakeTests(unittest.TestCase):
         self.assertEqual((result.outcome, result.code), ("refused", "target-released"))
         self.assertEqual(self.transport.queue_add_calls, 0)
 
+    def swept(self, **over):
+        """The miss the registry answers for a chat the stale sweep closed (AFC-1097)."""
+        row = {**self.registry_result, "dormant": True, "state": "closed", "closed_at": "then", **over}
+        return {"found": False, WR.DORMANT_KEY: row}
+
+    def test_a_swept_chat_named_by_its_letter_is_delivered_to(self):
+        self.registry_result = self.swept()
+        result = self.deliver()
+        self.assertNotEqual(result.outcome, "refused")
+        self.assertEqual(self.transport.queue_add_calls, 1)
+
+    def test_a_swept_row_for_another_chat_refuses(self):
+        self.registry_result = self.swept(native_session_id="22222222-2222-4222-8222-222222222222")
+        result = self.deliver()
+        self.assertEqual((result.outcome, result.code), ("refused", "target-released"))
+        self.assertEqual(self.transport.queue_add_calls, 0)
+
+    def test_a_failed_dormant_lookup_is_an_outage_and_sends_nothing(self):
+        self.registry_result = {"found": False, WR.DORMANT_UNREAD_KEY: True}
+        result = self.deliver()
+        self.assertEqual((result.outcome, result.code), ("busy", WR.REGISTRY_UNAVAILABLE))
+        self.assertEqual(self.transport.queue_add_calls, 0)
+
     def test_registry_requires_explicit_well_formed_codex_seat(self):
         for seat in (None, "", "  ", 42, ["CODEX"]):
             with self.subTest(seat=seat):
@@ -480,9 +584,9 @@ class CodexWakeTests(unittest.TestCase):
     def test_registry_is_rechecked_at_native_permit_after_binding_validation(self):
         original_send = self.transport.send
 
-        def native_validate_then_change_generation(binding, text, *, permit=None):
+        def native_validate_then_change_generation(binding, text, **options):
             self.registry_result = {**self.registry_result, "generation": 8}
-            return original_send(binding, text, permit=permit)
+            return original_send(binding, text, **options)
 
         self.transport.send = native_validate_then_change_generation
         result = self.deliver()
@@ -549,7 +653,7 @@ class CodexWakeTests(unittest.TestCase):
             lambda env, sid: self.meta,
             local_host="mac",
             hostname=lambda: "example.test",
-            registry_lookup=lambda env, letter: self.registry_result,
+            registry_lookup=lambda env, letter, generation=None: self.registry_result,
             pins=pins,
         )
 
@@ -621,7 +725,7 @@ class CodexWakeTests(unittest.TestCase):
             lambda env, sid: self.meta,
             local_host="mac",
             hostname=lambda: "example.test",
-            registry_lookup=lambda env, letter: self.registry_result,
+            registry_lookup=lambda env, letter, generation=None: self.registry_result,
         )
         with self.with_chat():
             result = adapter(self.target, self.wake)
@@ -736,19 +840,42 @@ class CodexWakeTests(unittest.TestCase):
     def test_the_router_delivers_a_chat_on_its_own_host(self):
         # The server's live chats live in the app-server daemon, so the router on the
         # server delivers them from there, and the receipt names the route it took.
+        env = {"HOME": self.tmp.name}
+        settings = WS.WakeSettings(CW.SEAT, CW.DEFAULTS, WS.local_config_path(env))
         platform = CW.router_platform(
-            {"HOME": self.tmp.name},
-            {"local_host": "server", "mac_ssh": "test@example.test"},
+            env,
+            settings,
             transport=self.transport,
             metadata_lookup=lambda env, sid: self.meta,
             hostname=lambda: "example.test",
         )
+        # A settings refresh after construction must also reach the final registry
+        # recheck immediately before the native enqueue.
+        settings._registry = ("https://registry.example.test", "registry-fixture-key")
         target = TargetWithGeneration(SID, letter="BC", host="server", generation=7)
         row = dict(self.registry_result, verified_host="server")
-        with patch.object(CW, "resolve_registry_target", return_value=row), self.with_chat():
+        with (
+            patch.object(WR.registry_api, "_open", return_value=json.dumps(row).encode()) as request,
+            self.with_chat(),
+        ):
             delivery = platform.deliver(target, self.wake)
-        self.assertEqual((delivery.outcome, delivery.ack), ("sent", "unknown"))
-        self.assertEqual(delivery.route, "codex-daemon")
+        self.assertEqual(
+            delivery, WR.Delivery("sent", route="codex-daemon", ack="unknown", code="queued")
+        )
+        self.assertEqual(self.transport.queue_add_calls, 1)
+        request.assert_called_once()
+        self.assertEqual(request.call_args.args[0].host, "registry.example.test")
+
+        with patch.object(WR.registry_api, "_open", side_effect=TimeoutError), self.with_chat():
+            unavailable = platform.deliver(target, self.wake)
+        self.assertEqual((unavailable.outcome, unavailable.code), ("busy", WR.REGISTRY_UNAVAILABLE))
+
+        settings._registry = ("https://registry.example.test", "")
+        with patch.object(WR.registry_api, "_open") as request, self.with_chat():
+            no_key = platform.deliver(target, self.wake)
+        self.assertEqual((no_key.outcome, no_key.code), ("failed", WR.NOT_CONFIGURED))
+        self.assertEqual(no_key.note, WR.registry_api.KEY_VAR)
+        request.assert_not_called()
         self.assertEqual(self.transport.queue_add_calls, 1)
 
     def test_the_mac_delivers_its_own_chat_through_the_desktop_app(self):
@@ -868,6 +995,17 @@ class CodexWakeTests(unittest.TestCase):
             platform.deliver(mac_target, self.wake)
         self.assertEqual(builds, ["server", "mac"])
 
+    def test_aws_never_falls_through_to_mac_or_server_delivery(self):
+        for host in ("mac", "server"):
+            platform = CW.router_platform(
+                {"HOME": self.tmp.name}, {"local_host": host, "mac_ssh": "test@example.test"},
+                transport=self.transport,
+            )
+            target = TargetWithGeneration(SID, letter="BC", host="aws", generation=7)
+            with patch.object(CW, "native_transport", side_effect=AssertionError):
+                delivery = platform.deliver(target, self.wake)
+            self.assertEqual((delivery.outcome, delivery.code), ("refused", "unknown-host"))
+
     def test_the_server_refuses_a_host_it_cannot_reach(self):
         platform = CW.router_platform(
             {"HOME": self.tmp.name},
@@ -895,7 +1033,7 @@ class CodexWakeTests(unittest.TestCase):
                 env={"HOME": self.tmp.name},
                 transport=self.transport,
                 metadata_lookup=lambda env, sid: self.meta,
-                registry_lookup=lambda env, letter: self.registry_result,
+                registry_lookup=lambda env, letter, generation=None: self.registry_result,
                 hostname=lambda: "example.test",
             )
         self.assertEqual(
@@ -925,7 +1063,7 @@ class CodexWakeTests(unittest.TestCase):
                 env={"HOME": self.tmp.name},
                 transport=self.transport,
                 metadata_lookup=lambda env, sid: self.meta,
-                registry_lookup=lambda env, letter: self.registry_result,
+                registry_lookup=lambda env, letter, generation=None: self.registry_result,
                 hostname=lambda: "example.test",
             )
         self.assertEqual(result["delivery"]["code"], "queued")
@@ -980,7 +1118,7 @@ class CodexWakeTests(unittest.TestCase):
                 env={"HOME": self.tmp.name},
                 transport=self.transport,
                 metadata_lookup=lambda env, sid: self.meta,
-                registry_lookup=lambda env, letter: self.registry_result,
+                registry_lookup=lambda env, letter, generation=None: self.registry_result,
                 hostname=lambda: "example.test",
             )
         self.assertEqual(result["delivery"]["code"], "queued")
@@ -994,7 +1132,7 @@ class CodexWakeTests(unittest.TestCase):
                 env={"HOME": self.tmp.name},
                 transport=self.transport,
                 metadata_lookup=lambda env, sid: self.meta,
-                registry_lookup=lambda env, letter: self.registry_result,
+                registry_lookup=lambda env, letter, generation=None: self.registry_result,
                 hostname=lambda: "example.test",
             )
         self.assertEqual(result["delivery"]["code"], "queued")
@@ -1009,7 +1147,7 @@ class CodexWakeTests(unittest.TestCase):
                 env={"HOME": self.tmp.name},
                 transport=self.transport,
                 metadata_lookup=lambda env, sid: self.meta,
-                registry_lookup=lambda env, letter: self.registry_result,
+                registry_lookup=lambda env, letter, generation=None: self.registry_result,
                 hostname=lambda: "example.test",
             )
         self.assertEqual(result["delivery"]["code"], "queued")
@@ -1034,11 +1172,131 @@ class CodexWakeTests(unittest.TestCase):
                     env={"HOME": self.tmp.name},
                     transport=self.transport,
                     metadata_lookup=lambda env, sid: self.meta,
-                    registry_lookup=lambda env, letter: self.registry_result,
+                    registry_lookup=lambda env, letter, generation=None: self.registry_result,
                     hostname=lambda: "example.test",
                 )
                 self.assertEqual(result["delivery"]["outcome"], "refused")
                 self.assertEqual(self.transport.calls, [])
+
+
+class ThreadAbsentTests(unittest.TestCase):
+    """`thread_absent` (AFC-1115):  True only when the store was read and the host keeps no row
+    and no live rollout file of the thread;  False for every failure."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.home = private_dir(os.path.join(self.tmp.name, "codex"))
+        self.env = {"CODEX_HOME": self.home, "HOME": self.tmp.name}
+        self.assertEqual(PLC.codex_home(self.env), self.home)
+
+    def store(self, *ids):
+        import sqlite3
+
+        con = sqlite3.connect(os.path.join(self.home, "state_5.sqlite"))
+        con.execute("CREATE TABLE threads (id TEXT)")
+        con.executemany("INSERT INTO threads VALUES (?)", [(i,) for i in ids])
+        con.commit()
+        con.close()
+
+    def rollout(self, sid):
+        day = private_dir(os.path.join(self.home, "sessions", "2026", "12", "25"))
+        path = os.path.join(day, "rollout-2026-12-25T14-59-07-%s.jsonl" % sid)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("{}\n")
+
+    def test_no_row_and_no_rollout_is_absent(self):
+        self.store(SID2)
+        self.rollout(SID2)
+        self.assertTrue(PLC.thread_absent(self.env, SID))
+
+    def test_no_sessions_folder_at_all_is_absent(self):
+        self.store()
+        self.assertTrue(PLC.thread_absent(self.env, SID))
+
+    def test_a_row_is_not_absent(self):
+        self.store(SID)
+        self.assertFalse(PLC.thread_absent(self.env, SID))
+
+    def test_a_rollout_not_yet_indexed_is_not_absent(self):
+        # Its row may be written in a moment:  the wake waits as before.
+        self.store()
+        self.rollout(SID)
+        self.assertFalse(PLC.thread_absent(self.env, SID))
+
+    def test_a_file_carrying_the_id_at_any_depth_in_sessions_is_not_absent(self):
+        self.store()
+        for parts in (
+            ("sessions", "%s.jsonl" % SID),
+            ("sessions", "2026", "rollout-x-%s.jsonl" % SID),
+            ("sessions", "2026", "12", "25", "deeper", "rollout-x-%s.jsonl" % SID),
+        ):
+            with self.subTest(parts=parts):
+                folder = private_dir(os.path.join(self.home, *parts[:-1]))
+                path = os.path.join(folder, parts[-1])
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write("{}\n")
+                self.assertFalse(PLC.thread_absent(self.env, SID))
+                os.unlink(path)
+        self.assertTrue(PLC.thread_absent(self.env, SID))
+
+    def test_an_archived_rollout_only_is_absent(self):
+        # An archived chat can never take a wake, so its archived rollout is not a live
+        # trace:  the wake is refused as ineligible instead of retried for days.
+        self.store()
+        folder = private_dir(os.path.join(self.home, "archived_sessions"))
+        path = os.path.join(folder, "rollout-2026-12-25T14-59-07-%s.jsonl" % SID)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("{}\n")
+        self.assertTrue(PLC.thread_absent(self.env, SID))
+
+    def test_a_symlinked_directory_is_not_followed(self):
+        # A rollout outside `sessions` that a symlinked directory inside it points at is
+        # not a trace in the tree:  the walk does not follow the link.
+        self.store()
+        outside = private_dir(os.path.join(self.tmp.name, "outside"))
+        path = os.path.join(outside, "rollout-2026-12-25T14-59-07-%s.jsonl" % SID)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("{}\n")
+        sessions = private_dir(os.path.join(self.home, "sessions"))
+        os.symlink(outside, os.path.join(sessions, "linked"))
+        self.assertTrue(PLC.thread_absent(self.env, SID))
+
+    def test_a_directory_the_walk_cannot_list_is_not_absent(self):
+        # A walk that skipped an unreadable folder proves nothing:  the rollout may be in it.
+        self.store()
+        folder = private_dir(os.path.join(self.home, "sessions", "2026"))
+        real_scandir = os.scandir
+
+        def refuse(path):
+            if os.fspath(path) == folder:
+                raise PermissionError(13, "Permission denied", folder)
+            return real_scandir(path)
+
+        with patch("os.scandir", side_effect=refuse):
+            self.assertFalse(PLC.thread_absent(self.env, SID))
+        self.assertTrue(PLC.thread_absent(self.env, SID))
+
+    def test_a_walk_that_hits_its_cap_is_not_absent(self):
+        # A capped walk proves nothing:  with no rollout anywhere, the answer stays
+        # "not absent" rather than a refusal built on a walk that never finished.
+        self.store()
+        folder = os.path.join(self.home, "sessions")
+        for level in ("2026", "12", "25", "deeper"):
+            folder = private_dir(os.path.join(folder, level))
+        with patch.object(PLC, "_ROLLOUT_WALK_MAX_DIRS", 2):
+            self.assertFalse(PLC.thread_absent(self.env, SID))
+
+    def test_no_store_or_an_unreadable_one_is_not_absent(self):
+        self.assertFalse(PLC.thread_absent(self.env, SID))
+        with open(os.path.join(self.home, "state_5.sqlite"), "w", encoding="utf-8") as handle:
+            handle.write("not a database")
+        self.assertFalse(PLC.thread_absent(self.env, SID))
+
+    def test_an_id_that_is_not_a_session_id_is_not_absent(self):
+        self.store()
+        for sid in ("", "*", "../x", "0A2AF000-12FD-7C63-BF8D-16693150B523"):
+            self.assertFalse(PLC.thread_absent(self.env, sid), sid)
 
 
 if __name__ == "__main__":

@@ -11,6 +11,8 @@ every interactive chat on every platform (owner request, Oct 29, 2026;  one clie
                                             a platform's app):  what the hooks would report, or report it now
     platform-letter repair [--platform P] [--force]   replay the start of this host's "??" chats now (what a
                                             chat's start sets off in the background, `repair_after_start`)
+                                            [--backfill] drains every title without its whole identity,
+                                            however old (AFC-1009)
     platform-letter parent --platform P --session-id S   the chat that started a chat, from this host's own
                                             records:  what another host's hook asks this one (read only)
     platform-letter parent-ssh-gate         the forced command of the ssh key that question arrives on
@@ -46,7 +48,7 @@ What the hook does.
 - A start event registers the chat, or resumes its registration, and titles it: "<LL.G.H>: <Title>" when the chat
   already has a title (or a stored one the adapter finds), else "<LL.G.H>: New Chat" until its first prompt.  A
   `compact` start only reminds the model of the letter.  The prefix is the chat's whole identity, the one its PR
-  titles and post headers carry:  the pair, the generation (1 included) and the host (M Mac, S Server, C Cloud),
+  titles and post headers carry:  the pair, the generation (1 included) and the host (M Mac, S Server, C Cloud, A AWS),
   so a generation-2 server chat is "PP.2.S: Fix Login" (AFC-974).
 - A prompt event titles a chat that is still on the placeholder from its first prompt, asks again for a missing
   letter (at most every ten minutes), puts the letter back on a chat whose name dropped it and sends the new words to
@@ -55,6 +57,21 @@ What the hook does.
 - A turn event (the end of a turn) reports what the turn touched, and asks again for a missing letter as a prompt does.
 - An end event closes the registration when the chat is over for good (the spec's `close_reasons`, `None` for every
   end), which frees its letter.  Reclaiming idle letters is otherwise the assigner's own sweep:  no client sweeps.
+
+The letter stays on the title (owner ruling AFC-1018, December 17, 2026:  "we don't need ever strip now that we have
+generation number in there").  When the assigner closes a chat's row the note holds no letter any more (the state
+`closed`, with its history `labels` and `gone_at`), so the pair is free for the next chat, and the title keeps the
+identity the chat last showed:  the generation in the prefix is never issued twice, so a chat that takes the letter
+later never shows the same identity.  A retired chat whose title does lose its letter gets it back from its own note
+(`retired_prefix`, `_restore_retired`), with no registry call.
+
+An idle chat is not gone (the same ruling, December 17, 2026:  "idle chat should just keep its existing
+letter pair and generation for all platforms").  A chat keeps the letter and the generation its title shows,
+however long its hook has been quiet, and nothing here reports it gone or retires its note merely for being
+quiet.  Only the platform's own word that a chat is archived or deleted names it gone (`gone_sessions`,
+`gone_elsewhere`), and the letter reconcile (`reconcile_letters`) settles a note only on the assigner's positive
+word about that chat's own pair and generation:  an answer that names no one chat, a pair being live under
+several chats at once (concurrent generations, AFC-925), leaves the note and the title exactly as they are.
 
 Chats that are gone for good.  A platform's app can end a chat with no hook event of its own (a desktop app that
 archives one), so its letter would stay taken until the assigner's idle sweep.  An adapter that can tell names
@@ -100,7 +117,7 @@ The hook never blocks a chat: every failure is a line of context, or nothing, an
 take part: a launcher-run session never does (`identity.launched`, unless the spec names that launcher), nor a
 headless or exec run, nor a sub-agent run unless the platform records the chat that started it.  SESSION_LETTER=0
 turns it off, the same switch on every platform.  The location is the fleet location, never a guess: darwin is the
-Mac, and any other host must say `--location server` (or SESSION_LETTER_LOCATION), and a chat on a host that does not
+Mac, and any other host must state its location (`server` or `aws`).  A chat on a host that does not
 say is a "??" chat until it does.  Titles go through the fleet's secret scanner before they are stored or relayed.
 
 Python 3.11+, standard library only.
@@ -122,7 +139,7 @@ import tempfile
 import time
 import unicodedata
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, TextIO
 
@@ -130,17 +147,14 @@ from . import identity as I
 from . import live as L
 from . import secretscan
 from . import session_ids as SI
-from . import wake_pending as WP
 
 ENTRY = "platform-letter"
 SCOPE = "default"
-LOCATIONS = ("mac", "server")
-# The locations the registry side takes:  a hook runs on the Mac or the server, and a chat no hook runs in (a Cursor
-# Cloud agent, which the shared Operator feed registers from the Cursor API) is in the cloud.
-REGISTRY_LOCATIONS = LOCATIONS + ("cloud",)
-#: The host code a title carries for each location (AFC-974):  the same M, S and C the PR-title
-#: identity and the post header carry, so a chat's title reads "PP.2.S: Fix Login".
-HOST_CODES = {"mac": "M", "server": "S", "cloud": "C"}
+# Only adapters explicitly enabled on the intermittent host register there.
+DEFAULT_LOCATIONS = ("mac", "server")
+LOCATIONS = DEFAULT_LOCATIONS + ("aws",)
+HOST_CODES = I.HOST_CODES
+REGISTRY_LOCATIONS = tuple(HOST_CODES)
 PLATFORM_RE = re.compile(r"[a-z][a-z0-9-]{1,31}")
 LABEL_RE = re.compile(r"[A-Z]{1,2}")
 
@@ -160,10 +174,12 @@ TOUCH_SECONDS = 1800
 # asks again no sooner than this after `failed_at` (or `sync_failed_at`).  `simple-chat letter request` ignores it.
 RETRY_SECONDS = 600
 # The gone report (`report_gone`, `report_gone_elsewhere`):  a host reports the gone chats of a platform and
-# location at most this often, names only chats of its own whose hook last ran at least GONE_QUIET_SECONDS ago
-# (one that ran since is plainly not gone), reads at most GONE_SCAN_NOTES of the newest notes to find them, names
-# at most GONE_REPORT_IDS in one call (the assigner's own limit, listener_registry.MAX_GONE_IDS), and remembers
-# at most GONE_SENT_IDS chats of another location that it has reported.
+# location at most this often, reads at most GONE_SCAN_ALL of the newest notes to find them, names at most
+# GONE_REPORT_IDS in one call (the assigner's own limit, listener_registry.MAX_GONE_IDS), and remembers at most
+# GONE_SENT_IDS chats of another location that it has reported.  A chat's quiet time never names it:  the report
+# asks only what the platform says is archived or deleted (AFC-1018).  GONE_QUIET_SECONDS and GONE_SCAN_NOTES
+# bound the quiet scan (`quiet_chats`), which no report makes;  the reconcile pass is what offers a chat that has
+# been idle that long (`reconcile_letters`).
 GONE_REPORT_SECONDS = 3600
 GONE_QUIET_SECONDS = 3600
 GONE_SCAN_NOTES = 2000
@@ -247,15 +263,20 @@ NO_LOCATION = (
 )
 
 #: The events the library knows, whatever a platform calls them.  `turn` is the end of one turn (Claude Code's and
-#: ZCode's Stop):  it reports what the turn touched (AFC-702) and never closes anything.  A spec maps its own event to
-#: it;  none does by default.
-EVENTS = ("start", "prompt", "rename", "end", "turn")
+#: ZCode's Stop):  it reports what the turn touched (AFC-702) and never closes anything.  `tool` is a call about to
+#: run inside a turn (Muse Code's PreToolUse):  it hands parked wakes over and nothing else, so a held chat wakes
+#: in a turn no typed prompt started (AFC-1024).  A spec maps its own event to each;  none does by default.
+EVENTS = ("start", "prompt", "rename", "end", "turn", "tool")
 #: The event names Claude Code and Codex style hooks use, and the default for a spec.
 DEFAULT_EVENTS = {"SessionStart": "start", "UserPromptSubmit": "prompt", "SessionEnd": "end"}
 #: Timeouts in seconds for those hook entries.  A register chains at most three registry API calls (register, reopen,
 #: update) of _API_TIMEOUT each, and a SessionEnd budget is often 1.5 seconds, too short for that, so every entry
 #: names its own.
-HOOK_TIMEOUTS = {"SessionStart": 20, "UserPromptSubmit": 15, "SessionEnd": 15}
+HOOK_TIMEOUTS = {"SessionStart": 20, "UserPromptSubmit": 15, "SessionEnd": 15, "PreToolUse": 15}
+#: The most parked-wake text one hook call hands over, in characters (AFC-1136).  Muse Code 1.5.5 cuts some
+#: hook text at 10,000 characters, and a wake cut off after it was consumed would be lost, so what does not
+#: fit stays parked for the next call.
+PARKED_CONTEXT_MAX = 8000
 #: The `source` values of a start event after which a hook-output title is applied.
 TITLE_SOURCES = ("startup", "resume", "fork")
 #: The `source` values of a start event for a chat made from another chat: its title is the other chat's, letter and
@@ -263,12 +284,18 @@ TITLE_SOURCES = ("startup", "resume", "fork")
 CARRIED_SOURCES = ("fork", "branch", "copy")
 #: What a chat is, for the in-scope rule.
 KINDS = ("chat", "headless", "subagent")
+#: The payload keys that only an event from inside a sub-agent carries.  Muse Code (read from 1.5.5) sends a
+#: sub-agent's tool call with the CHAT's own `session_id` and names the sub-agent in `agent_id`, and Claude Code's
+#: hook reference documents `agent_id` for the same, so the session id alone cannot tell the two apart (AFC-1134).
+#: `subagent_id` is Muse's name for it on SubagentStart and SubagentStop.  `agent_type` is not one of these:  a
+#: main chat that was started with an agent of its own carries it too.
+SUBAGENT_KEYS = ("agent_id", "subagent_id")
 OUTPUT_STYLES = ("hook", "text", "json")
 _HOOK_NAMES = {"start": "SessionStart", "prompt": "UserPromptSubmit", "rename": "SessionRename"}
 
 #: A letter at the head of a title, in every form a title has carried:  "AA: " (generation one, before AFC-974),
 #: "AA.4: " (a later generation, before AFC-974) and "AA.4.S: " (the whole identity, every title since).
-LETTER_FORM = r"(?:\.[1-9][0-9]*(?:\.[MSC])?)?"
+LETTER_FORM = rf"(?:\.[1-9][0-9]*(?:\.{I.HOST_PATTERN})?)?"
 LETTER_PREFIX = re.compile(r"^[A-Z]{1,2}%s: " % LETTER_FORM)
 #: The no-letter mark at the head of a title, as many times as a platform stacked it.
 UNLETTERED_PREFIX = re.compile(r"^(?:\?\?: ?)+")
@@ -409,7 +436,7 @@ def child_process_env(env: Mapping[str, str] | None = None) -> dict[str, str]:
 class TitleRequest:
     """One title for an adapter's `title_writer` to put on the chat natively.  `title` is the whole "XX: Words",
     `words` the part after the letter, `current` what the platform shows now (may be empty), and `reason` one of
-    start, prompt, rename, retry, reissue or retire.  `shown` is the title the hook itself last put on the chat ("" when
+    start, prompt, rename, retry, reissue or repair.  `shown` is the title the hook itself last put on the chat ("" when
     none) and `held` the letters the chat holds or held, so a writer that guards a person's name can tell the hook's
     own earlier title ("??: Words", "CC: Words") from a name a person gave.  The writer returns True when the chat
     now carries the title."""
@@ -432,14 +459,40 @@ class TitleRequest:
     record_thread_link: Callable[[str], dict[str, Any]] | None = field(
         default=None, repr=False, compare=False
     )
+    #: What the chat's note last saw its writer leave on the chat (AFC-922):  True a name the writer keeps in place
+    #: of the title, False the hook's own title, None until either happened in that note's life.  A platform whose
+    #: chat list lags behind its store has its model rename only while the store holds the hook's title.
+    kept: bool | None = None
+    #: How the writer, or an adapter's one read of the store, says what the chat carries (True a kept name), so the
+    #: note keeps it for later events.
+    record_kept: Callable[[bool], None] | None = field(default=None, repr=False, compare=False)
 
 
 TitleWriter = Callable[[TitleRequest], bool]
+
+
+def note_kept(note: Mapping[str, Any]) -> bool | None:
+    """What the chat's note last saw its writer leave on the chat (`kept`):  True or False, None when it never did."""
+    kept = note.get("kept")
+    return kept if isinstance(kept, bool) else None
+
+
+def _record_kept(note: dict[str, Any]) -> Callable[[bool], None]:
+    """How an adapter's advice records what it found the chat carries, the way a writer records a name it keeps."""
+
+    def record(kept: bool) -> None:
+        note["kept"] = bool(kept)
+
+    return record
+
+
 #: An adapter's `title_advice`:  from the title the hook wants on the chat (a TitleRequest, `reason` start or
 #: prompt), the line to give the chat's own model when the platform will not take that title from the hook, or "".
 TitleAdvice = Callable[[TitleRequest], str]
-#: An adapter's `gone_sessions`:  from the environment and the session ids of this host's quiet chats, the ids of
-#: the ones that are gone for good (its app archived them).  Ids only, and any doubt leaves a chat out.
+#: An adapter's `gone_sessions`:  from the environment and the session ids of this host's lettered chats, the ids of
+#: the ones that are gone for good (its app archived or deleted them).  Ids only, and any doubt leaves a chat out.
+#: A chat is never gone for being idle (owner ruling AFC-1018, December 17, 2026):  a platform that cannot say
+#: which of its chats are archived names none, and every idle chat keeps its letter.
 GoneSessions = Callable[[Mapping[str, str], frozenset[str]], Iterable[str] | None]
 #: An adapter's `gone_elsewhere`:  from the environment and a location other than this host's, the session ids
 #: of chats that run there and are gone for good, as this host's own records of them say (a platform's app on
@@ -505,10 +558,15 @@ class PlatformSpec:
     gone_sessions              for a platform whose app ends chats with no hook event (an archive):  which of the
                                session ids asked about are gone for good, for the hooks' gone report (`report_gone`)
     gone_elsewhere             for a platform whose app on this host runs chats at another location:  the session
-                               ids of the ones there that are gone for good (`report_gone_elsewhere`)
+                               ids of the ones there that are gone for good (`report_gone_elsewhere`).  Neither
+                               is ever asked about a chat for being idle:  an idle chat is not gone (AFC-1018)
     unlettered_sessions        for a platform whose own session store on this host lists its chats with the titles
                                the hook put on them:  the ids of the ones whose title carries no letter, for the
                                repair a chat's start sets off (`repair_after_start`, `repair_unlettered`)
+    backfill_sessions          for a platform with `unlettered_sessions`:  the same listing without the repair
+                               window, for `repair --backfill` — the drain of every chat whose title still lacks
+                               its whole identity, however old (chats from before the hooks were installed,
+                               owner ruling AFC-1009, December 16, 2026).  Absent:  the platform has no drain.
     child_sessions             for a platform that runs no hook inside a sub-agent (ZCode):  the ids of this host's
                                sub-thread children of a lettered chat, for the enrollment the chat's own turn end
                                makes (`enroll_children`)
@@ -542,7 +600,7 @@ class PlatformSpec:
     output: str = "hook"
     launchers: tuple[str, ...] = ()
     title_sources: tuple[str, ...] = TITLE_SOURCES
-    locations: tuple[str, ...] = LOCATIONS
+    locations: tuple[str, ...] = DEFAULT_LOCATIONS
     call_timeout: int = 0
     parent_call_timeout: int = 0
     hook_budget: int = 0
@@ -553,6 +611,7 @@ class PlatformSpec:
     gone_sessions: GoneSessions | None = None
     gone_elsewhere: GoneElsewhere | None = None
     unlettered_sessions: UnletteredSessions | None = None
+    backfill_sessions: UnletteredSessions | None = None
     child_sessions: ChildSessions | None = None
     unlettered_feed: str = ""
     live_chats: LiveChats | None = None
@@ -576,6 +635,11 @@ class PlatformSpec:
             raise ValueError("events must map to %s" % ", ".join(EVENTS))
         if not self.locations or any(v not in LOCATIONS for v in self.locations):
             raise ValueError("locations must be some of %s" % ", ".join(LOCATIONS))
+
+    @property
+    def gone_locations(self) -> tuple[str, ...]:
+        """Only hosts with archive evidence can participate in desktop gone reports."""
+        return tuple(where for where in self.locations if where in DEFAULT_LOCATIONS)
 
     @property
     def titles(self) -> bool:
@@ -659,6 +723,15 @@ def mac_ssh(env: Mapping[str, str]) -> str:
     constant, and nothing in this library connects anywhere by itself."""
     dest = _text(env.get(ENV_MAC_SSH))
     return dest if MAC_SSH_RE.fullmatch(dest) else ""
+
+
+def profile_home(env: Mapping[str, str]) -> str:
+    """The native hook configuration directory, even when a Windows shell overrides HOME."""
+    if sys.platform == "win32":
+        profile = _text(env.get("USERPROFILE"))
+        if os.path.isabs(profile):
+            return profile
+    return str(env.get("HOME") or os.path.expanduser("~"))
 
 
 def note_path(env: Mapping[str, str], who: str, sid: str) -> str:
@@ -841,7 +914,7 @@ def bare(title: object, labels: tuple[str, ...] | list[str] = ()) -> str:
 
 
 def host_code(location: object) -> str:
-    """The host code of a location ("mac" M, "server" S, "cloud" C), or "" for one this fleet does not name."""
+    """The host code of a location ("mac" M, "server" S, "cloud" C, "aws" A), or "" for one this fleet does not name."""
     return HOST_CODES.get(str(location or "").strip().lower(), "")
 
 
@@ -1286,6 +1359,14 @@ def _register_api(
         "letter_space": args.letter_space,
         "letter_pick": pick,
     }
+    if args.location == "aws":
+        # No always-on receiver.  Never advertise the server daemon as this chat's transport.
+        params["wake_capability"] = OR.WAKE_NONE
+        # The managed side derives the native locator from the adapter and the
+        # validated ID.  An SSH caller cannot supply an arbitrary URL or update.
+        form = getattr(load_adapter(args.platform), "THREAD_LINK_FORM", "")
+        if form:
+            params["thread_link"] = form.format(sid=sid)
     if parent:
         params["parent_session_id"] = parent
     if project:
@@ -1330,6 +1411,8 @@ def _register_api(
             "title_display": OR.display_title(reopened["label"], title),
         }
     carried = ({"title": title} if title else {}) | ({"project": project} if project else {})
+    if "thread_link" in params:
+        carried["thread_link"] = params["thread_link"]
     if carried and out.get("outcome") in ("resumed", "reopened"):
         updated = _call_api(
             env,
@@ -1643,6 +1726,7 @@ def _make_parser() -> Any:
     parser.add_argument("--title", default="")
     parser.add_argument("--project", default="")
     parser.add_argument("--issues", default="[]")  # the `issues` op's list, as JSON (AFC-694)
+    parser.add_argument("--end-reason", default="")
     parser.add_argument("--gone", default="[]")  # the `report-gone` op's session ids, as JSON
     parser.add_argument("--source", default="")
     parser.add_argument("--parent-session-id", default="")
@@ -1759,9 +1843,165 @@ def _answer(value: dict[str, Any] | None) -> dict[str, Any]:
 Transport = Callable[[list[str]], Mapping[str, Any]]
 
 
+# SSH carries one structured request to the managed client.  Only the server
+# binds the signing credential.  Titles and other chat data never enter argv.
+_REGISTRY_SSH_COMMAND = "~/.local/bin/platform-letter registry-stdin"
+_REGISTRY_REQUEST_LIMIT = 16384
+_REGISTRY_MAX_ARGS = 64
+_REGISTRY_REPLY_LIMIT = 65536
+
+
+def _registry_json(raw: str | bytes, *, byte_limit: int, max_depth: int, max_nodes: int) -> Any:
+    """Bound the wire data before decoding JSON.  Only the JSON decoder interprets its values."""
+    if len(raw) > byte_limit or (isinstance(raw, str) and len(raw.encode("utf-8")) > byte_limit):
+        raise ValueError("registry message too large")
+    text = raw.decode("utf-8") if isinstance(raw, bytes) else raw
+    # In a valid document each container contributes at most one first child
+    # plus one child per comma.  Count even an empty container's first slot.
+    depth, nodes = 0, 1
+    quoted = escaped = False
+    for char in text:
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+        elif char == '"':
+            quoted = True
+        elif char in "[{,":
+            nodes += 1
+            if char != ",":
+                depth += 1
+            if nodes > max_nodes or depth > max_depth:
+                raise ValueError("registry message too complex")
+        elif char in "]}":
+            depth -= 1
+            if depth < 0:
+                raise ValueError("unbalanced registry message")
+    return json.loads(text)
+
+
+def _forwardable(argv: object) -> bool:
+    if not isinstance(argv, list) or len(argv) > _REGISTRY_MAX_ARGS:
+        return False
+    if not all(isinstance(s, str) and "\0" not in s for s in argv):
+        return False
+    if sum(map(len, argv)) > _REGISTRY_REQUEST_LIMIT:
+        return False
+    parser = _make_parser()
+    try:
+        args = parser.parse_args(argv)
+        if args.op == "issues":
+            # The issue list is itself JSON inside a single argument.
+            issues = _registry_json(
+                args.issues, byte_limit=_REGISTRY_REQUEST_LIMIT, max_depth=2, max_nodes=64
+            )
+            if not isinstance(issues, list):
+                return False
+    except (ValueError, RecursionError):
+        return False
+    spec = load_spec(args.platform)
+    return bool(
+        args.location == "aws"
+        and spec
+        and args.location in spec.locations
+        and args.seat == spec.seat
+        and args.source == spec.source
+        and (
+            args.op in {"register", "show", "touch", "title", "issues"}
+            or (
+                args.op == "close"
+                and "end" in spec.events.values()
+                and (spec.close_reasons is None or args.end_reason in spec.close_reasons)
+            )
+        )
+        and args.session_id
+        and args.letter_space == "double"
+        and args.letter_pick == "auto"
+        and not any(secretscan.scan(s) for s in argv)
+    )
+
+
+def registry_stdin(stdin: TextIO, stdout: TextIO, env: Mapping[str, str]) -> int:
+    """Accept only a bounded request from an interactive host, through the regular registry parser."""
+    try:
+        raw = getattr(stdin, "buffer", stdin).read(_REGISTRY_REQUEST_LIMIT + 1)
+        argv = _registry_json(
+            raw, byte_limit=_REGISTRY_REQUEST_LIMIT, max_depth=1, max_nodes=_REGISTRY_MAX_ARGS + 1
+        )
+    except (ValueError, RecursionError):
+        argv = None
+    if not _forwardable(argv):
+        return _emit(stdout, {"error": "registry request refused"}, 2)
+    return registry_main(argv, env=env, stdout=stdout, call_timeout=4)
+
+
+# One wall-clock allowance across every registry operation in a hook.  A loaded
+# Windows host can spend eleven seconds on the first Tailscale round trip.
+REGISTRY_SSH_SECONDS = 15
+
+
+class _RegistrySSH:
+    def __init__(self, destination: str, env: Mapping[str, str]) -> None:
+        if not MAC_SSH_RE.fullmatch(destination):
+            raise ValueError("invalid registry SSH destination")
+        self.destination = destination
+        self.env = env
+        self.deadline = time.monotonic() + REGISTRY_SSH_SECONDS
+
+    def __call__(self, argv: list[str], *, ancestor_timeout: int = 0) -> Mapping[str, Any]:
+        if not _forwardable(argv):
+            return {"error": "registry request refused"}
+        payload = json.dumps(argv, ensure_ascii=True)
+        if len(payload) > _REGISTRY_REQUEST_LIMIT:
+            return {"error": "registry request refused"}
+        remaining = self.deadline - time.monotonic()
+        if ancestor_timeout:
+            # Ancestor lookups share three seconds.  Reserve a full slow hop
+            # for the thread that actually started this hook.
+            remaining = min(float(ancestor_timeout), remaining - (REGISTRY_SSH_SECONDS - 3))
+        if remaining <= 0:
+            return {"error": "registry SSH unavailable"}
+        executable = "tailscale"
+        if sys.platform == "win32":
+            # Never resolve an executable from the project's working directory.
+            root = self.env.get("ProgramFiles") or self.env.get("PROGRAMFILES")
+            if not root or not os.path.isabs(root):
+                return {"error": "registry SSH unavailable"}
+            executable = os.path.join(root, "Tailscale", "tailscale.exe")
+        try:
+            result = subprocess.run(
+                [executable, "ssh", self.destination, _REGISTRY_SSH_COMMAND],
+                input=payload.encode("ascii"),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                env=child_process_env(self.env),
+                timeout=remaining,
+                check=False,
+            )
+            answer = _registry_json(
+                result.stdout, byte_limit=_REGISTRY_REPLY_LIMIT, max_depth=16, max_nodes=1000
+            )
+        except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
+            return {"error": "registry SSH unavailable"}
+        if not isinstance(answer, dict) or (result.returncode and "error" not in answer):
+            return {"error": "registry SSH unavailable"}
+        return _answer(answer)
+
+
+def registry_ssh(destination: str, env: Mapping[str, str]) -> Transport:
+    """Create one transport per hook invocation for the explicitly selected host."""
+    return _RegistrySSH(destination, env)
+
+
 def _sync_folder(folder: str) -> None:
     """Flush a folder to disk after a file was renamed into it, so the rename itself survives a crash:  the file's
     own fsync covers its bytes, not the folder entry that names it."""
+    if os.name == "nt":
+        # The file was flushed before replacement.  Windows has no POSIX directory descriptors.
+        return
     dir_fd = os.open(folder, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
     try:
         os.fsync(dir_fd)
@@ -1926,11 +2166,12 @@ class Chat:
         issues: str = "",
         timeout: int = 0,
         project: str = "",
+        end_reason: str = "",
     ) -> dict[str, Any]:
         """One call to the registry side, answered as its JSON.  Whatever goes wrong, on the way or in the registry
         side, is an error answer: a hook never blocks a chat, and never stops on a call that failed."""
         try:
-            return self._registry(op, title, parent, issues, timeout, project)
+            return self._registry(op, title, parent, issues, timeout, project, end_reason)
         except Exception as exc:  # noqa: BLE001 - the hook never blocks a chat
             return {"error": "the registry call failed (%s)" % type(exc).__name__}
 
@@ -1942,11 +2183,17 @@ class Chat:
         issues: str = "",
         timeout: int = 0,
         project: str = "",
+        end_reason: str = "",
     ) -> dict[str, Any]:
         if not self.location:
             return {"error": NO_LOCATION}
+        argv = self.argv(op, title, parent, issues, project)
+        if op == "close" and isinstance(self.transport, _RegistrySSH):
+            argv.append("--end-reason=" + end_reason)
+        if timeout and isinstance(self.transport, _RegistrySSH):
+            return _answer(dict(self.transport(argv, ancestor_timeout=timeout)))
         return _registry_side(
-            self.argv(op, title, parent, issues, project),
+            argv,
             self.env,
             self.transport,
             timeout or registry_call_timeout(self.spec),
@@ -2017,7 +2264,13 @@ def reminder(spec: PlatformSpec, note: Mapping[str, Any]) -> str:
     return (
         'Operator session letter: %s, on the %s.  This chat is addressed as "@**%s** %s", and its title '
         'starts with "%s" in English; keep that prefix if the chat is renamed.'
-        % (ref, note.get("location"), spec.display, label, note_prefix(note, label))
+        % (
+            ref,
+            "AWS" if note.get("location") == "aws" else note.get("location"),
+            spec.display,
+            label,
+            note_prefix(note, label),
+        )
     )
 
 
@@ -2041,7 +2294,7 @@ def untitled_context(
         note = {}
     note = note if isinstance(note, dict) else {}
     gen = note.get("generation") or 1
-    where = "server" if note.get("location") == "server" else "Mac"
+    where = {"server": "server", "aws": "AWS"}.get(note.get("location"), "Mac")
     ref = "%s %s%s" % (
         display,
         label,
@@ -2142,8 +2395,20 @@ def _label(note: Mapping[str, Any]) -> str:
     return ""
 
 
+#: The prefix forms a title may carry, matched against its head:  the whole identity has a host code
+#: ("AA.4.S: ", AFC-974);  the older forms ("AA: ", "AA.4: ") and the "??" mark do not.
+PREFIX_HAS_HOST = re.compile(
+    r"^[A-Z]{2}\.[1-9][0-9]*\.(" + "|".join(sorted(HOST_CODES.values())) + r"): $"
+)
+
+
+def prefix_has_host(prefix: str) -> bool:
+    """The prefix carries the chat's whole identity, host code included ("AA.4.S: ", AFC-974)."""
+    return bool(PREFIX_HAS_HOST.fullmatch(prefix))
+
+
 def letter_lost(note: Mapping[str, Any], current: object) -> bool:
-    """The chat holds a letter and the title on it no longer carries it.
+    """The chat holds a letter and the title on it no longer carries the chat's whole identity.
 
     A chat's letter lives in its own note and the platform shows the title, so a title that lost the letter (the
     app renamed the chat, or a chat was carried into another one) still belongs to the chat that holds the letter:
@@ -2151,7 +2416,13 @@ def letter_lost(note: Mapping[str, Any], current: object) -> bool:
     and never got.
 
     The no-letter mark ("??: ") is another rule's business:  a chat showing it holds no letter to lose, and the
-    repair that gives a chat its first letter owns it."""
+    repair that gives a chat its first letter owns it.
+
+    A title that carries the letter in an older form without the host code ("AA: ", "AA.4: ") is lost too (owner
+    ruling AFC-1009, December 16, 2026):  only the whole identity ("AA.4.S: ") finishes the job, so the restore
+    brings an older form up to it even on a chat nobody prompts again — the words under the letter stay as the
+    chat carries them.  The generation must be positive (LETTER_FORM's own grammar):  "AA.0.S: " is generation 0,
+    no letter form at all, so it is lost like a bare title."""
     if not lettered(note):
         return False
     label = _label(note)
@@ -2160,9 +2431,15 @@ def letter_lost(note: Mapping[str, Any], current: object) -> bool:
     line = one_line(current)
     if UNLETTERED_PREFIX.match(line):
         return False
-    # Every form a title has carried counts ("AA: ", "AA.4: ", "AA.4.S: "):  a title in an older form still carries
-    # the letter, and the chat's own next prompt brings it to the whole identity (`_renamed`).
-    return not carries_letter(line, (label,))
+    if not carries_letter(line, (label,)):
+        return True
+    # The letter is on the title in some form:  it is finished only as the whole identity, host code
+    # included ("AA.4.S: ", AFC-974) — an older form ("AA: ", "AA.4: ") is brought up by the restore,
+    # on a chat nobody prompts again as much as on a live one (owner ruling AFC-1009, December 16, 2026).
+    return not re.match(
+        r"^%s\.[1-9][0-9]*\.(%s):( |$)" % (re.escape(label), "|".join(sorted(HOST_CODES.values()))),
+        line,
+    )
 
 
 def no_letter(spec: PlatformSpec, note: Mapping[str, Any]) -> str:
@@ -2197,6 +2474,9 @@ def _thread_link_recorder(chat: Chat) -> Callable[[str], dict[str, Any]]:
         known = tuple(chat.env.get(name, "") for name in _OPERATOR_CHILD_SECRETS)
         if secretscan.scan(link, known):
             return {"code": "thread_link_secret_detected", "error": "thread_link_secret_detected"}
+        if isinstance(chat.transport, _RegistrySSH):
+            # Registration already supplies the adapter's canonical locator.
+            return {}
         if not registry_api.base_url(chat.env):
             return {}
         return registry_api.call(
@@ -2250,6 +2530,8 @@ def advice(
         shown=str(note.get("shown") or ""),
         held=held(note),
         prefix=title_prefix(title),
+        kept=note_kept(note),
+        record_kept=_record_kept(note),
     )
     try:
         text = advise(request)
@@ -3180,18 +3462,29 @@ def record_issues_api(
 
 def _write_title(
     chat: Chat,
-    note: Mapping[str, Any],
+    note: dict[str, Any],
     title: str,
     current: str,
     data: Mapping[str, Any],
     reason: str,
 ) -> bool:
-    """Ask the adapter's writer to put `title` on the chat.  A writer that raises has failed, and a hook never
-    blocks a chat, so the exception is swallowed."""
+    """Ask the adapter's writer to put `title` on the chat.  A writer that raises has failed, and a hook never
+    blocks a chat, so the exception is swallowed.
+
+    The note keeps what the writer left (`kept`):  a writer that keeps a person's name says so through the request
+    (`record_kept`), and a write that succeeded leaves the hook's title on the chat, so the note says that.  A
+    failed write says nothing, because the chat still carries whatever it carried."""
     writer = chat.spec.title_writer
     if writer is None:
         return False
     label = str(note.get("label") or "")
+    kept_here = False
+
+    def record_kept(kept: bool) -> None:
+        nonlocal kept_here
+        kept_here = True
+        note["kept"] = bool(kept)
+
     request = TitleRequest(
         platform=chat.spec.platform,
         session_id=chat.session_id,
@@ -3206,11 +3499,16 @@ def _write_title(
         shown=str(note.get("shown") or ""),
         held=held(note),
         prefix=title_prefix(title),
+        kept=note_kept(note),
+        record_kept=record_kept,
     )
     try:
-        return bool(writer(request))
+        wrote = bool(writer(request))
     except Exception:  # noqa: BLE001 - a title writer never blocks a chat
         return False
+    if wrote and not kept_here:
+        note["kept"] = False
+    return wrote
 
 
 def present(
@@ -3453,13 +3751,20 @@ def on_start(chat: Chat, data: Mapping[str, Any], out: Out, home: str) -> int:
     current = chat_name(spec.current_title(data, chat.env))
     note = chat.read()
     if note.get("title_pending"):
-        # A retired chat whose title write failed:  the letter is released, and the title still shows it.  The
-        # chat is here now, so the write is tried again before anything else.
+        # A retired chat whose note still owes a title write (the mark the old retire path left):  the letter is
+        # released and the title keeps it (AFC-1018).  The chat is here now, so the mark is cleared before anything
+        # else:  a sweep settles every note that carries one.
         note = _retire(chat, note, chat.now)
         chat.write(note)
     if source == "compact":
         if note.get("state") == "open" and note.get("label"):
-            out.emit("start", context=reminder(spec, note), label=str(note["label"]))
+            parked, parked_ids = peek_wakes(chat, data)
+            out.emit(
+                "start",
+                context=_join(reminder(spec, note), parked),
+                label=str(note["label"]),
+            )
+            consume_wakes(chat, parked_ids)
         return 0
     # /clear starts a new chat that can carry the old chat's name; that name is not this chat's title.
     cleared = source == "clear"
@@ -3518,13 +3823,15 @@ def on_start(chat: Chat, data: Mapping[str, Any], out: Out, home: str) -> int:
         chat, note, title, current, data, "start", settable=source in spec.title_sources
     )
     fix = advice(chat, note, current, data, "start")
+    parked, parked_ids = peek_wakes(chat, data)
     chat.write(note)
     out.emit(
         "start",
-        context=_join(_reissued(spec, answer) + reminder(spec, note), fix),
+        context=_join(_join(_reissued(spec, answer) + reminder(spec, note), fix), parked),
         title=shown,
         label=label,
     )
+    consume_wakes(chat, parked_ids)
     return 0
 
 
@@ -3593,17 +3900,33 @@ def _wake_home(chat: Chat) -> str:
     return _text(chat.env.get("HOME")) or os.path.expanduser("~")
 
 
-def peek_wakes(chat: Chat) -> tuple[str, list[str]]:
-    """Parked wakes for this chat as prompt context, plus their ids.  Never raises and never consumes:  the
-    caller emits first, then consumes, so a crash between the two cannot lose a wake.  A helper-spawned host
-    (MUSE_LETTER_HELPER, the mark the letter helper sets on its own runs) peeks at nothing:  it is not the chat."""
-    if _text(chat.env.get("MUSE_LETTER_HELPER")):
+def from_subagent(data: Mapping[str, Any]) -> bool:
+    """True when the event comes from inside a sub-agent of the chat (SUBAGENT_KEYS)."""
+    return any(data.get(key) not in (None, "") for key in SUBAGENT_KEYS)
+
+
+def peek_wakes(chat: Chat, data: Mapping[str, Any]) -> tuple[str, list[str]]:
+    """Parked wakes for this chat as prompt context, plus their ids.  Never raises and never consumes:  the
+    caller emits first, then consumes, so a crash between the two cannot lose a wake.  A helper-spawned host
+    (MUSE_LETTER_HELPER, the mark the letter helper sets on its own runs) peeks at nothing:  it is not the chat.
+    Neither does an event from inside a sub-agent (AFC-1134):  its context goes to the sub-agent's own transcript,
+    so the wake stays parked, unconsumed, for the chat's own next call."""
+    if _text(chat.env.get("MUSE_LETTER_HELPER")) or from_subagent(data):
         return "", []
     try:
+        from . import wake_pending as WP
+
         pending = WP.peek(WP.state_dir(_wake_home(chat)), chat.session_id)
     except Exception:
         return "", []
-    return "\n\n".join(text for _, text in pending), [wake_id for wake_id, _ in pending]
+    taken: list[tuple[str, str]] = []
+    size = 0
+    for wake_id, text in pending:  # oldest first, whole wakes only, always at least one
+        size += len(text) + 2
+        if taken and size > PARKED_CONTEXT_MAX:
+            break
+        taken.append((wake_id, text))
+    return "\n\n".join(text for _, text in taken), [wake_id for wake_id, _ in taken]
 
 
 def consume_wakes(chat: Chat, wake_ids: list[str]) -> None:
@@ -3612,9 +3935,25 @@ def consume_wakes(chat: Chat, wake_ids: list[str]) -> None:
     if not wake_ids:
         return
     try:
+        from . import wake_pending as WP
+
         WP.consume(WP.state_dir(_wake_home(chat)), chat.session_id, wake_ids)
     except Exception:
         pass
+
+
+def on_tool(chat: Chat, data: Mapping[str, Any], out: Out) -> int:
+    """A tool call inside a turn (AFC-1024):  hand parked wakes over, and nothing else.  No registry call runs
+    here, because this fires before every tool call.  A chat with no open letter takes none, as on a prompt, and a
+    sub-agent's call takes none either (`peek_wakes`)."""
+    note = chat.read()
+    if note.get("state") != "open" or not note.get("label"):
+        return 0
+    parked, parked_ids = peek_wakes(chat, data)
+    if parked:
+        out.emit("tool", context=parked, label=str(note["label"]))
+        consume_wakes(chat, parked_ids)
+    return 0
 
 
 def on_prompt(chat: Chat, data: Mapping[str, Any], out: Out) -> int:
@@ -3730,7 +4069,7 @@ def on_prompt(chat: Chat, data: Mapping[str, Any], out: Out) -> int:
             lambda text: chat.registry("issues", issues=text),
         )
     fix = advice(chat, note, current, data, "prompt")
-    parked, parked_ids = peek_wakes(chat)
+    parked, parked_ids = peek_wakes(chat, data)
     chat.write(note)
     if announce or (shown and shown != current) or fix or parked:
         out.emit(
@@ -3825,8 +4164,11 @@ def on_end(chat: Chat, data: Mapping[str, Any]) -> int:
         if named
         else chat.spec.close_reasons
     )
+    if isinstance(chat.transport, _RegistrySSH):
+        # A local override cannot turn disconnection or shutdown into a close.
+        closing = chat.spec.close_reasons
     if (closing is None or reason in closing) and note.get("state") == "open":
-        answer = chat.registry("close")
+        answer = chat.registry("close", end_reason=reason)
         if answer.get("closed") or _gone(answer):
             note["state"] = "closed"  # a registration the Operator no longer has needs no closing
     chat.write(note)
@@ -3924,6 +4266,8 @@ def _run_hook(
             reconcile_after_start(chat)
             repair_after_start(chat)
         return code
+    if event == "tool":
+        return on_tool(chat, data, out)
     if event == "prompt":
         return on_prompt(chat, data, out)
     if event == "rename":
@@ -4176,6 +4520,19 @@ def _start_payload(spec: PlatformSpec, sid: str, own: bool = False) -> dict[str,
     return {"hook_event_name": event, "session_id": sid, "source": "resume"}
 
 
+def _asked_location(spec: PlatformSpec, env: Mapping[str, str], platform: str) -> str | None:
+    """Where a chat that asks by hand (`request`) is:  what the host states, else what this platform's retired client
+    read from its environment (`retired_env`), which a host's settings may still be the only place to say.  The hook
+    command lines name the location as a flag;  the chat's own shell has no such flag (AFC-1086)."""
+    old = ""
+    if not _text(env.get(ENV_LOCATION)):
+        candidate = _text(env.get(spec.retired_env.get("--location", "")))
+        # A stale value is ignored, as the legacy metadata path ignores it.
+        if candidate.lower() in LOCATIONS:
+            old = candidate
+    return location(env, platform, old)
+
+
 def request_new(
     spec: PlatformSpec,
     sid: str,
@@ -4193,7 +4550,7 @@ def request_new(
     one), so nothing about a chat that asks differs from one whose start hook ran.  The hook's own refusals hold:
     a launcher's session, a headless run, a host that does not say where it is, a platform that does not run there.
     `where` is the caller's `--location` (a server chat names it;  the fleet default fills the rest)."""
-    where = where or location(env, platform)
+    where = where or _asked_location(spec, env, platform)
     if where is None:
         stdout.write("no letter: %s\n" % NO_LOCATION)
         return 1
@@ -4293,7 +4650,7 @@ def request_main(
     chat = Chat(
         spec,
         env,
-        where_flag or location(env, platform) or "",
+        where_flag or _asked_location(spec, env, platform) or "",
         sid,
         now=time.time() if now is None else now,
         transport=transport,
@@ -4532,11 +4889,20 @@ def gone_stamp_path(env: Mapping[str, str], seat: str, platform: str, where: str
     return os.path.join(folder, ".gone-%s-%s" % (platform, where))
 
 
-def repair_stamp_path(env: Mapping[str, str], seat: str, platform: str, where: str) -> str:
+def repair_stamp_path(
+    env: Mapping[str, str], seat: str, platform: str, where: str, kind: str = ""
+) -> str:
     """Where a host keeps the time of its last unlettered repair for one platform and location:  beside the
-    seat's letter notes, under a name no session id can have (a session id never starts with a dot)."""
+    seat's letter notes, under a name no session id can have (a session id never starts with a dot).  A named
+    kind ("backfill") keeps that pass's stamp beside the windowed repair's own, so the two never throttle
+    each other."""
     folder = os.path.dirname(note_path(env, seat, "stamp"))
-    return os.path.join(folder, ".repair-%s-%s" % (platform, where))
+    name = (
+        ".repair-%s-%s" % (platform, where)
+        if not kind
+        else ".repair-%s-%s-%s" % (kind, platform, where)
+    )
+    return os.path.join(folder, name)
 
 
 def reconcile_stamp_path(env: Mapping[str, str], seat: str, platform: str, where: str) -> str:
@@ -4682,12 +5048,16 @@ def _lettered_chats(
     limit: int = GONE_SCAN_NOTES,
 ) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
     """One scan of this host's notes for the platform and location:  (the lettered chats that were not reported
-    gone,  the ones that were reported and still hold a letter,  the ones whose title write is still owed).  All
-    three are the longest quiet first, so a chat that has waited longest is offered before one that has not waited
-    at all.
+    gone,  the ones that were reported and still hold a letter,  the ones whose note still carries the mark of a
+    title write the old retire path owed).  All three are the longest quiet first, so a chat that has waited
+    longest is offered before one that has not waited at all.
 
     `floor` is how long a chat's hook must have been quiet before it is offered, and `limit` how many note files
-    are read at all.  The scan is done once and shared:  a sweep that needs all three shapes pays for one pass."""
+    are read at all.  The scan is done once and shared:  a sweep that needs all three shapes pays for one pass.
+
+    A floor says which chats a caller offers its work to first, and never that a chat is gone:  an idle chat is not
+    gone (owner ruling AFC-1018, December 17, 2026).  The gone report scans with no floor and goes by the platform's
+    own word that a chat is archived, whatever its quiet time is."""
     folder = os.path.dirname(note_path(env, seat, "stamp"))
     files: list[tuple[float, str]] = []
     try:
@@ -4722,8 +5092,9 @@ def _lettered_chats(
                 note = fresh
         if note.get("platform") != platform or note.get("location") != where:
             continue
-        # A retired chat whose title write failed holds no letter any more, but the platform still shows one and
-        # the mark says the write is still owed, so it is offered again until its title is clean.
+        # A retired chat whose title write the old retire path could not make holds no letter any more, and the
+        # mark says the write is still owed, so it is offered again until the mark is cleared;  the title itself
+        # keeps its letter (AFC-1018).
         owing = bool(note.get("title_pending"))
         if not lettered(note) and not owing:
             continue
@@ -4765,13 +5136,16 @@ def quiet_chats(
     floor: float = GONE_QUIET_SECONDS,
     reported: bool = False,
 ) -> dict[str, dict[str, Any]]:
-    """The chats of this host a gone report may name, by session id, each with its letter and the time its hook last
-    ran:  the seat's own letter notes for the platform and location that hold a letter, were not reported before
-    (`gone_at`), and whose hook has not run for `floor` seconds (GONE_QUIET_SECONDS, an hour, by default).  A chat
-    whose hook ran more recently is plainly not gone.  There is no upper bound on how long a chat has been quiet:  a
-    chat is often archived days after its last prompt.  The newest GONE_SCAN_NOTES note files are read, and the
-    GONE_REPORT_IDS most recently quiet chats are answered, so the work is bounded however many notes a host has
-    kept.
+    """The seat's own letter notes for the platform and location that hold a letter, were not reported before
+    (`gone_at`), and whose hook has not run for `floor` seconds (GONE_QUIET_SECONDS, an hour, by default), by session
+    id, each with its letter and the time its hook last ran.  A chat whose hook ran more recently is left out.
+    There is no upper bound on how long a chat has been quiet:  a chat is often archived days after its last prompt.
+    The newest GONE_SCAN_NOTES note files are read, and the GONE_REPORT_IDS most recently quiet chats are answered, so
+    the work is bounded however many notes a host has kept.
+
+    No report names a chat for being quiet (owner ruling AFC-1018, December 17, 2026:  an idle chat is not gone, and
+    keeps its letter pair and generation).  This is a listing alone:  the gone report goes by the platform's own word
+    (`gone_chats`, `report_gone`).
 
     `floor` is how long a chat's hook must have been quiet before it is named:  a floor of zero names every chat of
     this host that holds a letter, which is what a platform that says which of its chats are archived needs (an
@@ -4971,7 +5345,7 @@ def _platform_title(chat: Chat) -> str:
 
 def _retire(chat: Chat, note: dict[str, Any], now: float) -> dict[str, Any]:
     """The note of a chat whose registration the Operator closed:  it holds no letter any more, and the title the
-    platform shows loses the letter it carried.
+    platform shows keeps the letter it carried.
 
     The letter goes back to the assigner:  the note keeps the letters the chat held (`labels`) and the mark that
     says the chat was reported gone (`gone_at`), so its history is not lost and the chat is not named again.  The
@@ -4979,14 +5353,14 @@ def _retire(chat: Chat, note: dict[str, Any], now: float) -> dict[str, Any]:
     lettering it again, and a chat that is alive after all asks the assigner again on its next prompt (`on_prompt`)
     and takes a letter once more.
 
-    The title is the chat's own words without the letter, put back through the platform's own writer:  a title a
-    person chose is left exactly as it is (the writer refuses it), and a platform with no writer keeps the title it
-    has.  A chat whose title carries no letter of its own is left alone as well.
+    The title is not written (owner ruling AFC-1018, December 17, 2026:  "we don't need ever strip now that we have
+    generation number in there").  A platform title that still carries the old letter is the desired end state:  the
+    generation in the prefix ("AA.4.S: ") is never issued twice, so a chat that takes the letter later shows another
+    identity and the two are never confused.  The note keeps `want` and `shown`, the lettered title the chat last
+    showed, so a title that does lose its letter is put back from the note's own history (`_restore_retired`).
 
-    A write that fails leaves the mark that says the title still owes the letter (`title_pending`), and the next
-    sweep of the host tries it again:  a chat that never starts once more still loses its prefix.  The letter itself
-    is released either way, because the assigner has closed the row and freed it."""
-    label = str(note.get("label") or "")
+    No title write is pending:  the mark the retire path used to leave when it could not take the letter off
+    (`title_pending`) is cleared here, and nothing sets one again."""
     held_labels = held(note)
     retired = dict(
         note,
@@ -4996,37 +5370,8 @@ def _retire(chat: Chat, note: dict[str, Any], now: float) -> dict[str, Any]:
         gone_at=now,
         touched_at=0,
     )
-    current = _platform_title(chat)
-    source = current or str(note.get("shown") or "")
-    words = ""
-    if source:
-        # The prefix to take off is one of the letters this chat holds or held:  a retry after a failed write
-        # finds the live label already cleared, and the history is what is left.
-        stripped = bare(source, held_labels)
-        own_prefix = (
-            re.match(r"^%s%s: " % (re.escape(label), LETTER_FORM), source) if label else None
-        )
-        if stripped != source and (not label or own_prefix is not None):
-            words = stripped
-    written = False
-    if words and words != PLACEHOLDER:
-        written = _write_title(
-            chat, note, words, current, {"session_id": chat.session_id}, "retire"
-        )
-        if written:
-            retired.update(shown=words, want=words)
-    # No title write is pending any more:  a pending one would put the letter back on the chat.
     retired["pending"] = False
-    shown = str(note.get("shown") or "")
-    if words and words != PLACEHOLDER and not written:
-        # The platform would not take the title, so the stale prefix is still on the chat.  The letter is released
-        # all the same, and the mark says the title still has to lose it, so the next event of the chat tries again.
-        # Only a platform that has a writer can do that, and only a title the hook owns:  a title a person chose is
-        # refused by the writer for ever, and a platform with no writer has no way to take the prefix off at all.
-        if chat.spec.title_writer is not None and (not shown or current == shown):
-            retired["title_pending"] = True
-    else:
-        retired.pop("title_pending", None)
+    retired.pop("title_pending", None)
     return retired
 
 
@@ -5050,17 +5395,19 @@ def report_gone(
     how many it would take (`allowed_now`):  the stamp keeps that number, and the next report names no more than that.
 
     A chat the report named is marked in its note (`gone_at`) once the assigner has answered, whether its row was
-    closed now or was closed already, so it is not named again.  A note that owes a title write is retried on every
-    sweep, so a stale prefix does not wait for the next report.  The chat is retired locally:  its note holds no
-    letter any more (the state of a closed registration, `closed`) and its title loses the letter it carried, so an
-    archived chat cannot go on showing a letter the assigner has given to another chat.  A chat that is alive after
-    all asks the assigner again on its next prompt and takes a letter once more.  A refused or failed report changes
-    no note."""
+    closed now or was closed already, so it is not named again.  A note that still carries the mark of a title write
+    the old retire path owed (`title_pending`) is settled on every sweep:  the mark is cleared and nothing is written
+    to the title.  The chat is retired locally:  its note holds no letter any more (the state of a closed
+    registration, `closed`) and its title keeps the letter it carried (AFC-1018:  the generation in the prefix is
+    never issued twice, so the chat that takes the letter later never shows the same identity).  A chat that is
+    alive after all asks the assigner again on its next prompt and takes a letter once more.  A refused or failed
+    report changes no note."""
     if spec.gone_sessions is None or not seat or where not in LOCATIONS:
         return {"skipped": "this platform names no gone chats on this host"}
     adopt = isinstance(spec.seat, str) and spec.seat == seat
     # One scan of this host's notes:  the lettered chats a report may name, the ones an earlier retire path left
-    # behind, and the ones whose title write is still owed.  A sweep that needs all three shapes pays for one pass.
+    # behind, and the ones whose note still carries the old retire path's mark.  A sweep that needs all three
+    # shapes pays for one pass.
     candidates, already, owed = _lettered_chats(
         env,
         seat,
@@ -5074,11 +5421,12 @@ def report_gone(
     )
     retired: list[str] = []
     # The notes an earlier retire path left behind are retired here, and no report is made for them:  the assigner
-    # freed those letters when it closed the rows.  A title write that failed is tried again.  Both run on every
-    # sweep, so a freed letter is released at once and a stale prefix does not wait for the report to be due.
-    # The batch is bounded, and each class has its own bound:  a title that keeps failing cannot starve the release
-    # of a letter, and a backlog of letters cannot starve the title retries.  The rest wait for the next sweep, so
-    # a backlog never holds the hook path.
+    # freed those letters when it closed the rows.  A note that still carries the mark of a title write the old
+    # retire path owed is settled here too, and its title keeps its letter (AFC-1018).  Both run on every sweep,
+    # so a freed letter is released at once and the mark does not wait for the report to be due.
+    # The batch is bounded, and each class has its own bound:  a note that keeps failing cannot starve the release
+    # of a letter, and a backlog of letters cannot starve the settling of the marks.  The rest wait for the next
+    # sweep, so a backlog never holds the hook path.
     batch = list(already.values())[:GONE_REPORT_IDS] + list(owed.values())[:GONE_REPORT_IDS]
     for row in batch:
         chat = Chat(spec, env, where, row["session_id"], now=now, transport=transport, seat=seat)
@@ -5271,6 +5619,69 @@ def _restore_letter(chat: Chat, note: Mapping[str, Any], data: Mapping[str, Any]
     return True
 
 
+def retired_prefix(note: Mapping[str, Any]) -> str:
+    """The identity a retired chat's title carries ("" when the note is not a retired chat's):  the last letter the
+    chat held, with the generation and the host its note holds, read from the note's own history (`labels` keeps the
+    newest first) and from no registry.  A retired chat is a closed note that keeps a letter history and a
+    generation;  a closed note without them is no retired chat, and the repair pass treats it as it treats any
+    other closed note (`repair_unlettered`)."""
+    labels = note.get("labels")
+    generation = note.get("generation")
+    if note.get("state") != "closed" or not isinstance(labels, list):
+        return ""
+    if type(generation) is not int or generation < 1:
+        return ""  # without the generation the identity is not whole:  the chat is replayed, not restored
+    for label in labels:
+        if isinstance(label, str) and LABEL_RE.fullmatch(label):
+            return label_prefix(label, generation, note.get("location"))
+    return ""
+
+
+def _restore_retired(chat: Chat, note: Mapping[str, Any], data: Mapping[str, Any]) -> bool:
+    """Put the letter a RETIRED chat held back on the title the platform shows, with no registry call (owner ruling
+    AFC-1018, December 17, 2026:  a chat never loses its letter).
+
+    A retired chat is never replayed:  a replay registers the chat again, and that would take a letter from the pool
+    for a chat that may be long over.  The identity the chat last showed is in its own note (`retired_prefix`), so
+    the title is rebuilt from it and the words the chat carries, and the platform's own writer puts it back.
+
+    The words come from the title the platform shows now, with the chat's own letters and the no-letter mark taken
+    off (`bare`, so an acronym stays);  another chat's whole identity on the title comes off as well.  A title that
+    shows no words, or a name in another script, takes the words the note keeps of its own.  A title that already
+    carries the chat's whole identity is left as it is.
+
+    A writer that refuses the title leaves the chat as it is:  the restore says so, and the pass does not count
+    the chat as repaired."""
+    spec = chat.spec
+    if spec.title_writer is None:
+        return False  # a row with no writer cannot change the record the app shows
+    prefix = retired_prefix(note)
+    if not prefix:
+        return False
+    current = chat_name(spec.current_title(data, chat.env))
+    if current.startswith(prefix):
+        return False
+    held_labels = held(note)
+    words = bare(current, held_labels)
+    if words == current and prefix_has_host(title_prefix(current)):
+        # Another chat's whole identity is on the title:  any letter prefix comes off.
+        words = bare(current)
+    topic = "" if words == PLACEHOLDER else lettered_topic(words)
+    if not topic:
+        topic = lettered_topic(bare(str(note.get("title") or ""), held_labels)) or lettered_topic(
+            bare(str(note.get("want") or ""), held_labels)
+        )
+    work = dict(note)
+    present(chat, work, prefix + (topic or PLACEHOLDER), current, data, "repair", settable=False)
+    chat.write(work)
+    if work.get("pending"):
+        # The writer refused:  the letter is not back on the chat, so the pass does not count it as
+        # repaired.  The note keeps the stamp and the title it wanted, and a prompt of the chat asks the
+        # assigner again and puts a lettered title on it (`on_prompt`).
+        return False
+    return True
+
+
 def repair_unlettered(
     spec: PlatformSpec,
     env: Mapping[str, str],
@@ -5280,9 +5691,12 @@ def repair_unlettered(
     now: float,
     transport: Transport | None = None,
     force: bool = False,
+    backfill: bool = False,
 ) -> dict[str, Any]:
     """Replay the start of each of this host's chats that still shows the "??: " placeholder, at most once per
-    REPAIR_SWEEP_SECONDS (the stamp beside the notes;  `force` repairs whatever the stamp says).  The stamp is
+    REPAIR_SWEEP_SECONDS (the stamp beside the notes;  `force` repairs whatever the stamp says).  `backfill`
+    runs the same pass over the adapter's windowless listing (`backfill_sessions`, `repair --backfill`),
+    under its own stamp, so the drain of old letterless chats never delays or throttles a windowed one.  The stamp is
     written before anything else, so a pass that fails, or a hook killed inside it, is tried again after the
     window and never on every start.  A finished pass also leaves its outcome beside the time (chats found,
     replayed and lettered, and each replay that failed with its session id and exception type - or the
@@ -5290,7 +5704,8 @@ def repair_unlettered(
     healthy quiet window.  The stamp is read and written under a short lock (`_claim`), so two runs set off in the
     same moment never both make a pass.  A listed id that is not a well-formed session id is dropped (it would
     name a note path), a candidate the hook itself would refuse (`in_scope`), or whose note says closed or
-    mismatch, is left alone, and a pass starts no new replay once REPAIR_PASS_SECONDS have gone by.
+    mismatch, is left alone (a retired chat's title is put back instead:  see below), and a pass starts no new
+    replay once REPAIR_PASS_SECONDS have gone by.
 
     A repair is the chat's own start flow on the resume payload the adapter makes for it:  a chat the assigner
     still knows resumes the letter it holds (nothing re-allocates), and one it does not know registers again.  A
@@ -5299,17 +5714,20 @@ def repair_unlettered(
     "seen" and out of the Eavesdropper's stale sweep, so its own next prompt titles it instead.  A chat whose
     title lost its letter is not replayed either, but it is repaired:  a platform with a title writer puts the
     letter the note holds back on the title, with no registry call, so a letter the registry has since retired is
-    never handed out a second time.  What the repaired chats' starts print goes nowhere, and one pass replays at
+    never handed out a second time.  A retired chat (a closed note that keeps a letter history and a generation)
+    is never replayed either, whatever pass lists it:  its lettered title is rebuilt from the note's own history
+    (`retired_prefix`) and put back with no registry call (`_restore_retired`), so the chat keeps the letter it
+    last showed (AFC-1018).  What the repaired chats' starts print goes nowhere, and one pass replays at
     most REPAIR_MAX_CHATS.  A chat whose letter was restored is not a replay:  it is counted as lettered, not as
     asked."""
     if (
-        spec.unlettered_sessions is None
-        or spec.chat_payload is None
+        spec.chat_payload is None
         or not seat
         or where not in LOCATIONS
+        or (spec.backfill_sessions is None if backfill else spec.unlettered_sessions is None)
     ):
         return {"skipped": "this platform names no unlettered chats on this host"}
-    path = repair_stamp_path(env, seat, spec.platform, where)
+    path = repair_stamp_path(env, seat, spec.platform, where, kind="backfill" if backfill else "")
     lock = path + ".lock"
     if not _claim(lock, REPAIR_LOCK_SECONDS):
         return {"skipped": "another pass holds the stamp"}
@@ -5324,7 +5742,8 @@ def repair_unlettered(
         _release(lock)
     try:
         found = []
-        for item in spec.unlettered_sessions(env) or []:
+        listing = spec.backfill_sessions if backfill else spec.unlettered_sessions
+        for item in listing(env) or []:
             try:
                 sid = SI.check(_text(item), "a listed session id")
             except ValueError:
@@ -5356,8 +5775,19 @@ def repair_unlettered(
             sid = SI.check(sid, "a listed session id")
             chat = Chat(spec, env, where, sid, now=now, transport=transport, seat=seat)
             held_note = chat.read()
-            if held_note.get("state") in ("closed", "mismatch"):
-                continue  # a settled no-letter state:  replaying it would re-register it every pass
+            if retired_prefix(held_note):
+                # A retired chat whose title lost its identity (the listing names it for that):  the lettered
+                # title is rebuilt from the note's own history, with no registry call.  A replay would register
+                # the chat again and take a letter from the pool for a chat that may be long over (AFC-1018).
+                if _restore_retired(chat, held_note, payload):
+                    repaired.append(sid)
+                continue
+            if held_note.get("state") in ("closed", "mismatch") and not backfill:
+                continue  # a settled no-letter state:  replaying it would re-register it every pass.
+                # The backfill drain is the exception on purpose (AFC-1009):  its whole job is the chats a
+                # windowed pass may never touch again — the ones whose no-letter state settled before the
+                # owner ruled every chat carries its letter — and its own stamp, the retry window and the
+                # sweep are what bound the re-registering it does.
             if lettered(held_note):
                 # It holds a letter:  a replay would only mark a dormant chat seen again, and a second
                 # registration would hand out a letter the registry may have retired.  A title that lost the
@@ -5405,7 +5835,12 @@ def _reconcile_answer(
 
     A chat the assigner holds no registration for is answered `registered: False`:  nothing backs the letter in
     its title.  A call that was not answered at all is an error,  and an error is no answer:  the caller leaves
-    the title alone."""
+    the title alone.
+
+    `generation` is the generation of the letter the assigner says this record holds now,  or None when its answer
+    names none (a record whose letter was released,  or an assigner from before the field).  A pair can be live
+    under several chats at once (concurrent generations, AFC-925),  so the letter alone names no one chat:  the
+    letter with its generation does."""
     identity = {"platform": spec.platform, "location": where, "scope": SCOPE, "session_id": sid}
     answer = _call_api(env, "held", identity, timeout=timeout)
     if "error" in answer:
@@ -5434,37 +5869,62 @@ def _reconcile_answer(
     # The assigner says this chat holds no letter at all:  its answer carries no letter and no label of its own.
     # That is positive evidence,  and the prefix the title carries belongs to nobody.
     holds_no_letter = isinstance(raw, list) and not raw_letters and not authoritative
+    # Only a whole, positive number is a generation:  anything else is no generation, never a number to ask with.
+    generation = answer.get("generation")
     return {
         "registered": True,
         "record_id": record_id,
         "letters": letters,
         "label": authoritative,
         "holds_no_letter": holds_no_letter,
+        "generation": generation if type(generation) is int and generation >= 1 else None,
     }
 
 
 def _letter_holder(
-    env: Mapping[str, str], spec: PlatformSpec, letter: str, timeout: int = 0
+    env: Mapping[str, str],
+    spec: PlatformSpec,
+    letter: str,
+    timeout: int = 0,
+    generation: int | None = None,
 ) -> tuple[str, str]:
     """The record that holds a letter now:  ("live", record id),  ("another-seat", "") when the letter is live
     under another seat,  ("not-live", "") when it is not live any more,  and ("unknown", "") when the assigner did
-    not answer.
+    not answer,  answered a shape this cannot read,  or answered about no one chat.
 
     The letter is asked about by its own string,  but only to learn WHICH record holds it:  the answer is
     compared with the record the chat itself is,  and a letter held by any other record is not this chat's.  A
     letter under another seat is refused with "forbidden" rather than named,  and that refusal is an answer:  the
-    letter is live and it is not ours."""
-    answer = _call_api(
-        env, "resolve", {"platform": spec.platform, "letter": letter}, timeout=timeout
-    )
+    letter is live and it is not ours.
+
+    With `generation` the question is about that letter and generation together,  which is one chat's issue and
+    no other's.  Without it the answer can be `ambiguous`:  the pair is live under several chats at once.  That is
+    a normal state since the assigner,  when every pair is live,  issues the next generation of the least-issued
+    pair instead of refusing (AFC-925),  so two chats can hold one pair in two generations.  Ambiguity is not a
+    release (AFC-1018):  the assigner has not said the letter is free,  only that it cannot name one holder,  so
+    the answer is unknown and the caller changes nothing.  Reading it as not-live is what retired live chats and
+    took their titles bare."""
+    query: dict[str, Any] = {"platform": spec.platform, "letter": letter}
+    asked = type(generation) is int and generation >= 1
+    if asked:
+        query["generation"] = generation
+    answer = _call_api(env, "resolve", query, timeout=timeout)
     if "error" in answer:
         if str(answer.get("error") or "") == "forbidden":
             return ("another-seat", "")
         return ("unknown", "")
+    ambiguous = answer.get("ambiguous")
+    if ambiguous is True or (type(ambiguous) is int and ambiguous == 1):
+        # Several live holders and no generation asked:  the answer is about no one chat.  The assigner writes
+        # the flag as a boolean;  the integer is taken the same way,  so no shape of it is ever read as not-live.
+        return ("unknown", "")
     if answer.get("found") is False:
         return ("not-live", "")
     record_id = str(answer.get("record_id") or "")
-    if not record_id:
+    if not record_id or answer.get("found") is not True:
+        return ("unknown", "")
+    if asked and type(answer.get("generation")) is int and answer["generation"] != generation:
+        # The answer is about another generation:  it is not about the issue asked for.
         return ("unknown", "")
     return ("live", record_id)
 
@@ -5501,22 +5961,29 @@ def reconcile_letters(
     transport: Transport | None = None,
     force: bool = False,
 ) -> dict[str, Any]:
-    """Retire the letter prefix of a chat whose letter the assigner no longer holds (AFC-898).
+    """Settle the note of a chat whose letter the assigner no longer holds (AFC-898).
 
     The retire path covers a chat the PLATFORM says is gone for good.  It does not cover a chat whose
-    registration the assigner's own stale sweep closed:  that chat never enters the gone path,  so its title
-    keeps the letter prefix until the chat has its next event,  and the sidebar shows a letter the registry has
-    already given to another chat.
+    registration the assigner's own stale sweep closed:  that chat never enters the gone path,  so its note went
+    on holding a letter the registry had already freed.
 
     This pass asks the assigner about each of this host's lettered chats,  by the chat's own identity,  and
-    retires the ones the assigner no longer holds.  It is read-only against the registry:  it changes no row,
-    issues no letter and retires no letter there,  and it only ever writes the chat's OWN title and note.
+    retires the ones the assigner no longer holds:  the note holds no letter any more,  and the title KEEPS the
+    letter it carries (AFC-1018:  a chat never loses its letter;  the generation in the prefix is never issued
+    twice,  so the chat that takes the letter later never shows the same identity).  A note is settled only on the
+    assigner's positive word about THAT chat's pair and generation:  an ambiguous answer (the pair is live under
+    several chats at once),  an error,  a timeout or a shape this cannot read leaves the note and the title
+    exactly as they are (AFC-1018:  ambiguity is not a release).  It is read-only against the registry:  it
+    changes no row,  issues no letter and retires no letter there,  and it only ever writes the chat's OWN note.
 
     The rules it holds to:
 
     - a chat whose letter is still live is left completely alone,  and so is the chat that legitimately holds a
       reused letter:  the question is asked about the chat,  and the letter's holder is compared by record;
-    - a title a person chose is left exactly as it is (the retire path's own writer refuses it);
+    - the letter is asked about with its generation,  the one the assigner says the chat holds now,  so the
+      answer is about that chat alone:  a pair several chats hold at once is about none of them,  and an answer
+      that names no one chat is no answer (`_letter_holder`);
+    - a title is left exactly as it is:  the pass writes the chat's note and never its title (AFC-1018);
     - a chat that ran since the scan is left alone (it is in use,  not stale);
     - an assigner that did not answer,  or answered about the wrong chat,  changes nothing:  an unanswered
       question is never a "retire".
@@ -5555,9 +6022,9 @@ def reconcile_letters(
         limit=GONE_SCAN_ALL,
     )
     # The cursors are this pass's own,  in its own stamp:  where it stopped last time,  for the chats it asks
-    # about and for the chats whose title write is owed.  A chat that is always live takes no write and keeps its
-    # place in the order,  so a fixed slice would offer the same chats for ever and a chat behind them would never
-    # be examined.
+    # about and for the notes that still carry the mark of an owed title write.  A chat that is always live takes
+    # no write and keeps its place in the order,  so a fixed slice would offer the same chats for ever and a chat
+    # behind them would never be examined.
     outcome_state = stamp.get("outcome") if isinstance(stamp.get("outcome"), dict) else {}
     cursor = str(outcome_state.get("cursor") or "")
     owed_cursor = str(outcome_state.get("owed_cursor") or "")
@@ -5583,31 +6050,38 @@ def reconcile_letters(
             current_title = _platform_title(chat)
             source = current_title or str(note.get("shown") or "")
             if not source or bare(source, held(note)) == source:
-                continue  # the title carries no letter of its own:  there is no prefix to take off
+                continue  # the title carries no letter of its own:  the pass asks only about a lettered title
             asked += 1
             held_answer = _reconcile_answer(env, spec, where, sid)
             if "error" in held_answer:
-                continue  # no answer:  the title is left as it is
+                continue  # no answer:  the note is left as it is
             if not held_answer["registered"]:
-                # The assigner holds no registration for this chat:  the letter in its title is nobody's.
+                # The assigner holds no registration for this chat:  the letter in its note is nobody's.
                 if chat.write(_retire(chat, note, now)):
                     retired.append(sid)
                 continue
             # The letter to ask about is the one the REGISTRY says this chat holds,  not the one the note
             # remembers:  a chat the registry relabelled in place holds its new letter,  and the note's old label
-            # is simply behind.  Asking about the note's label would retire an alive chat for a prefix its own
-            # title happens to carry.
+            # is simply behind.  Asking about the note's label would retire an alive chat whose note is merely
+            # behind its own title.
             current = str(held_answer.get("label") or "")
             if not LABEL_RE.fullmatch(current):
                 if held_answer.get("holds_no_letter"):
-                    # The registry holds this chat and no letter for it:  the prefix in its title is nobody's.
+                    # The registry holds this chat and no letter for it:  the letter in its note is nobody's.
                     if chat.write(_retire(chat, note, now)):
                         retired.append(sid)
                 # Otherwise the assigner named no letter this pass can trust:  no evidence,  no change.
                 continue
-            state, record_id = _letter_holder(env, spec, current)
+            # The letter is asked about with the generation the assigner says this chat holds now,  so the answer
+            # is about this chat's own issue and about no other holder of the pair (AFC-925, AFC-1018).  An
+            # answer that names no generation holds none for this chat:  the generation the chat's own note keeps
+            # is then the one to ask about,  when the note remembers the same letter.
+            generation = held_answer.get("generation")
+            if generation is None and current == label:
+                generation = note.get("generation")
+            state, record_id = _letter_holder(env, spec, current, generation=generation)
             if state == "unknown":
-                continue  # the assigner did not answer about the letter:  no evidence,  no change
+                continue  # no answer about this chat's letter:  no evidence,  no change
             if state == "live" and record_id == held_answer["record_id"]:
                 continue  # the chat still holds its letter
             # The letter is not this chat's:  it is not live,  or it is live under another record.
@@ -5616,10 +6090,10 @@ def reconcile_letters(
         except Exception as exc:  # noqa: BLE001 - one chat's failure never stops the pass
             failures.append({"sid": sid, "error": type(exc).__name__})
             continue
-    # The chats whose title write is still owed.  A retire path that could not write the title leaves the mark
-    # that says so,  and the title still carries the prefix.  The pass retries that write here,  so a chat whose
-    # letter is already gone does not wait for the gone sweep to notice it.  No assigner call is made for these:
-    # their registration is closed already,  and the retire path is the one that owes the title.
+    # The chats whose note still owes a title write (the mark the old retire path left when it could not take the
+    # letter off).  The pass clears the mark here,  so it does not wait for the gone sweep to notice it,  and the
+    # title keeps its letter (AFC-1018).  No assigner call is made for these:  their registration is closed
+    # already,  and nothing is owed on the title.
     for row in owed_batch:
         sid = row["session_id"]
         try:
@@ -5629,8 +6103,8 @@ def reconcile_letters(
                 continue
             if _seconds(note.get("updated_at")) != row["seen"]:
                 continue  # the chat ran since the scan:  it is in use,  not stale
-            # A write that lands is a retire,  and it is counted as one:  the callers read this list,  and a
-            # prefix that came off without being in it would be invisible.
+            # A mark that is cleared is a retire,  and it is counted as one:  the callers read this list,  and a
+            # note settled without being in it would be invisible.
             if chat.write(_retire(chat, note, now)):
                 retired.append(sid)
         except Exception as exc:  # noqa: BLE001 - one chat's failure never stops the pass
@@ -5675,10 +6149,13 @@ def repair_main(
     platform: str = sys.platform,
     transport: Transport | None = None,
 ) -> int:
-    """`repair [--platform P] [--location L] [--force]`:  replay the start of this host's chats still showing
-    "??: ", for the platform named or for every platform whose adapter names them.  This is the verb a host's
+    """`repair [--platform P] [--location L] [--force] [--backfill]`:  replay the start of this host's chats still
+    showing "??: ", for the platform named or for every platform whose adapter names them.  This is the verb a host's
     run detached by a chat's start when a pass is due (`repair_after_start`;  no host schedules it):  an
-    app-driven chat's hook never runs, so another chat's start is what reaches it.  One line
+    app-driven chat's hook never runs, so another chat's start is what reaches it.  `--backfill` drains the
+    adapter's windowless listing instead (`backfill_sessions`):  every chat whose title lacks its whole identity,
+    however old — the ones a start's own windowed repair never reaches (chats from before the hooks were
+    installed;  owner ruling AFC-1009, December 16, 2026).  One line
     per chat names the first 8 characters of its session id and whether its letter is back, never a title.  The
     stamp beside the notes throttles the pass to once per REPAIR_SWEEP_SECONDS unless --force, and keeps the
     last pass's outcome (see repair_unlettered), so a detached run's work stays visible after the fact.
@@ -5686,8 +6163,12 @@ def repair_main(
     env = os.environ if env is None else env
     stdout = stdout or sys.stdout
     force = "--force" in argv
+    backfill = "--backfill" in argv
     try:
-        flags = _flags([word for word in argv if word != "--force"], ("--platform", "--location"))
+        flags = _flags(
+            [word for word in argv if word not in ("--force", "--backfill")],
+            ("--platform", "--location"),
+        )
     except ValueError:
         stdout.write(REPAIR_USAGE)
         return 2
@@ -5695,6 +6176,12 @@ def repair_main(
     if where is None:
         stdout.write("unlettered repair:  %s\n" % NO_LOCATION)
         return 2
+
+    def names_its_chats(spec: PlatformSpec) -> bool:
+        return (
+            spec.backfill_sessions is not None if backfill else spec.unlettered_sessions is not None
+        )
+
     specs: list[PlatformSpec] = []
     if "platform" in flags:
         name = flags["platform"]
@@ -5702,8 +6189,11 @@ def repair_main(
         if spec is None:
             stdout.write("unlettered repair:  no adapter for the platform %r\n" % name)
             return 2
-        if spec.unlettered_sessions is None:
-            stdout.write("unlettered repair:  the %s adapter names no unlettered chats\n" % name)
+        if not names_its_chats(spec):
+            stdout.write(
+                "unlettered repair:  the %s adapter names no %s chats\n"
+                % (name, "backfill" if backfill else "unlettered")
+            )
             return 2
         specs.append(spec)
     else:
@@ -5712,7 +6202,7 @@ def repair_main(
                 spec = load_spec(name)
             except Exception:  # noqa: BLE001 - an adapter that cannot load has nothing to repair
                 continue
-            if spec is None or spec.unlettered_sessions is None:
+            if spec is None or not names_its_chats(spec):
                 continue
             specs.append(spec)
     if not specs:
@@ -5725,7 +6215,14 @@ def repair_main(
             continue
         try:
             done = repair_unlettered(
-                spec, env, seat, where, now=stamp, transport=transport, force=force
+                spec,
+                env,
+                seat,
+                where,
+                now=stamp,
+                transport=transport,
+                force=force,
+                backfill=backfill,
             )
         except Exception as exc:  # noqa: BLE001 - the verb reports, it never fails the caller's job
             stdout.write(
@@ -5762,10 +6259,10 @@ def reconcile_main(
     platform: str = sys.platform,
     transport: Transport | None = None,
 ) -> int:
-    """`reconcile [--platform P] [--location L] [--force]`:  retire the letter prefix of a chat whose letter the
-    assigner no longer holds (AFC-898).  One line per chat names the first 8 characters of its session id and
-    whether its prefix was retired,  never a title.  The stamp beside the notes throttles the pass to once per
-    RECONCILE_SWEEP_SECONDS unless --force.  Exit 0,  2 for bad arguments."""
+    """`reconcile [--platform P] [--location L] [--force]`:  settle the note of a chat whose letter the
+    assigner no longer holds (AFC-898);  its title keeps the letter (AFC-1018).  One line per chat names the first
+    8 characters of its session id and whether its letter was released,  never a title.  The stamp beside the
+    notes throttles the pass to once per RECONCILE_SWEEP_SECONDS unless --force.  Exit 0,  2 for bad arguments."""
     env = os.environ if env is None else env
     stdout = stdout or sys.stdout
     force = "--force" in argv
@@ -5819,7 +6316,7 @@ def reconcile_main(
                 sys.stderr.write(head + "the pass's outcome could not be recorded\n")
             continue
         for sid in done.get("retired") or []:
-            stdout.write(head + "%s prefix retired\n" % sid[:8])
+            stdout.write(head + "%s letter released\n" % sid[:8])
         for failed_chat in done.get("failures") or []:
             stdout.write(head + "%s failed (%s)\n" % (failed_chat["sid"][:8], failed_chat["error"]))
         stdout.write(
@@ -5963,7 +6460,7 @@ def _report_gone_after_start(chat: Chat, stdout: TextIO) -> None:
     spec = chat.spec
     if spec.gone_sessions is None and spec.gone_elsewhere is None:
         return
-    if chat.location not in LOCATIONS:
+    if chat.location not in spec.gone_locations:
         return
     try:
         stdout.flush()
@@ -5981,7 +6478,7 @@ def _report_gone_after_start(chat: Chat, stdout: TextIO) -> None:
         )
     except Exception:  # noqa: BLE001 - a report never blocks a chat, whatever an adapter or the host does
         pass
-    for there in LOCATIONS:
+    for there in spec.gone_locations:
         if there == chat.location:
             continue
         try:
@@ -5993,7 +6490,9 @@ def _report_gone_after_start(chat: Chat, stdout: TextIO) -> None:
 
 
 GONE_USAGE = "usage: platform-letter gone [--platform P] [--location L] [--apply]\n"
-REPAIR_USAGE = "usage: platform-letter repair [--platform P] [--location L] [--force]\n"
+REPAIR_USAGE = (
+    "usage: platform-letter repair [--platform P] [--location L] [--force] [--backfill]\n"
+)
 RECONCILE_USAGE = "usage: platform-letter reconcile [--platform P] [--location L] [--force]\n"
 
 
@@ -6063,7 +6562,9 @@ def _gone_for(
     the report when `apply`.  The worst exit status of them."""
     seat = spec.seat_for({}, env)
     code = 0
-    for there in (where, *(loc for loc in LOCATIONS if loc != where)):
+    if where not in spec.gone_locations:
+        return 0
+    for there in (where, *(loc for loc in spec.gone_locations if loc != where)):
         local = there == where
         if (spec.gone_sessions if local else spec.gone_elsewhere) is None or not seat:
             continue
@@ -6119,12 +6620,34 @@ def _gone_for(
 # --------------------------------------------------------------------------------------------
 
 
-def command_for(home: str, platform: str, where: str = "", mac: str = "") -> str:
+# Opening a missing script directly makes Python exit 2, which can block a
+# Codex prompt.  Check from the isolated interpreter so a rollback is a no-op
+# regardless of which shell the Windows hook runner uses.
+_WINDOWS_HOOK_LAUNCHER = (
+    "import os,runpy,sys;sys.argv.pop(0);"
+    "os.path.isfile(sys.argv[0]) and runpy.run_path(sys.argv[0],run_name='__main__')"
+)
+
+
+def command_for(
+    home: str, platform: str, where: str = "", mac: str = "", registry: str = ""
+) -> str:
     """The hook command an adapter's hook file carries: this host's own `platform-letter` by absolute path, with the
     location, and the Mac's ssh destination when the host was given one, as flags (a hook file has no env block to
     put them in)."""
+    if sys.platform == "win32":
+        # Hooks start in the project's working directory.  Use the installed interpreter
+        # and script explicitly, without relying on a file association or PATH lookup.
+        paths = [value.replace("\\", "/") for value in (sys.executable or "", checkout_script())]
+        if any(not re.fullmatch(r"[A-Za-z]:/[\w ./()+-]+", value) for value in paths):
+            raise ValueError("the Windows hook needs plain absolute installation paths")
+        command = subprocess.list2cmdline(
+            [paths[0], "-I", "-B", "-Xutf8", "-c", _WINDOWS_HOOK_LAUNCHER, paths[1]]
+        )
+    else:
+        command = shlex.quote(os.path.join(home, ".local", "bin", ENTRY))
     parts = [
-        shlex.quote(os.path.join(home, ".local", "bin", ENTRY)),
+        command,
         "hook",
         "--platform",
         platform,
@@ -6133,6 +6656,8 @@ def command_for(home: str, platform: str, where: str = "", mac: str = "") -> str
         parts += ["--location", where]
     if mac and MAC_SSH_RE.fullmatch(mac):
         parts += ["--mac-ssh", mac]
+    if registry and MAC_SSH_RE.fullmatch(registry):
+        parts += ["--registry-ssh", registry]
     return " ".join(parts)
 
 
@@ -6259,11 +6784,16 @@ def installed_command(entry: object, platform: str) -> list[str] | None:
             words = shlex.split(text)
         except ValueError:
             continue
-        if words and re.fullmatch(r"python[0-9.]*", os.path.basename(words[0])):
+        if words and re.fullmatch(
+            r"python[0-9.]*(?:\.exe)?", os.path.basename(words[0]), re.IGNORECASE
+        ):
             # An interpreter run on the script by path (`python3 -I -B <checkout>/scripts/platform-letter hook ...`):
             # that is this command too, with no wrapper of the host's in front of it.
             words = words[1:]
             while words and words[0].startswith("-"):
+                if words[0] == "-c":
+                    words = words[2:] if words[1:2] == [_WINDOWS_HOOK_LAUNCHER] else []
+                    break
                 words = words[1:]
         program = os.path.basename(words[0]) if words else ""
         if program == ENTRY and words[1:2] == ["hook"]:
@@ -6284,6 +6814,34 @@ def installed_command(entry: object, platform: str) -> list[str] | None:
 # that are not ours, under a matcher that is not ours.  The installer therefore works on this platform's own command
 # object (the dict that holds the command string) and leaves the rest of the group as it finds it.
 _GONE = object()
+
+
+def _hook_objects(entries: Iterable[Any]) -> list[dict[str, Any]]:
+    """Every hook-level dict under one event's entries:  each hook of a group, and an entry that is a hook itself."""
+    found: list[dict[str, Any]] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        if isinstance(entry.get("hooks"), list):
+            found.extend(hook for hook in entry["hooks"] if isinstance(hook, dict))
+        else:
+            found.append(entry)
+    return found
+
+
+def _other_hooks(events: Mapping[str, Any], platform: str) -> dict[str, int]:
+    """The hooks a hook file holds that are neither this platform's command nor its retired one, counted by event,
+    under every event the file names, a nonstandard one too:  what no install of this platform may start running."""
+    found: dict[str, int] = {}
+    for event, entries in events.items():
+        count = sum(
+            1
+            for hook in _hook_objects(entries if isinstance(entries, list) else [])
+            if not installed_command(hook, platform) and not _is_retired(hook, platform)
+        )
+        if count:
+            found[str(event)] = count
+    return found
 
 
 def _is_retired(node: dict[str, Any], platform: str) -> bool:
@@ -6459,6 +7017,13 @@ class JsonHookInstaller:
                  the limit is not known):  a runtime that refuses a longer timeout never runs that hook, so an
                  entry over the cap is a hook that looks installed and does nothing.  The installer refuses to
                  write one and `--check` reports a longer installed one as not current
+    enable_flag  the switch a runtime keeps off until it is true, beside the events (ZCode's `enabled`, whose
+                 default is off):  an install that leaves this adapter's entries in the file turns it on when
+                 the file does not name it, never changes a value that is there (a person's or a platform's
+                 `false` stays), and `--check` answers `enabled` and fails while the entries sit in a file
+                 whose switch is not true
+    enable_in    finds the object that holds that switch, the one `locate` found the events in;  given with
+                 enable_flag
     """
 
     path: str
@@ -6468,6 +7033,20 @@ class JsonHookInstaller:
     whole_file: bool = False
     trust: str = ""
     timeout_cap: int = 0
+    enable_flag: str = ""
+    enable_in: Callable[[dict[str, Any]], dict[str, Any] | None] | None = None
+
+    def for_host(self, platform: str, location: str) -> JsonHookInstaller:
+        """Reserve time for local title writes after a slow registry hop."""
+        if sys.platform != "win32" or location != "aws":
+            return self
+        spec = load_spec(platform)
+        if not spec or "aws" not in spec.locations:
+            return self
+        minimum = REGISTRY_SSH_SECONDS + 10
+        if self.timeout_cap:
+            minimum = min(minimum, self.timeout_cap)
+        return replace(self, events={k: max(t, minimum) for k, t in self.events.items()})
 
 
 @dataclass(frozen=True)
@@ -6477,6 +7056,7 @@ class InstallOptions:
     check: bool = False
     remove: bool = False
     mac_ssh: str = ""
+    registry_ssh: str = ""
 
 
 def _write_private(path: str, data: bytes, mode: int, *, exclusive: bool = False) -> None:
@@ -6568,11 +7148,14 @@ def install_json_hooks(
     row hooks nothing on, by an install and by a remove.  The wrappers that client left on the host (the spec's `retired_files`)
     are named in the answer and never deleted here, and `--check` answers exit 1 while either is still there.  With
     the Mac's ssh destination on the command, the answer carries the authorized_keys line for the Mac's owner to
-    add (`parent_key_line`)."""
-    home = str(env.get("HOME") or os.path.expanduser("~"))
+    add (`parent_key_line`).  A runtime whose config-file hooks stay off until a switch is true (`enable_flag`)
+    gets that switch turned on, in the same write, when an install leaves entries in a file that does not name
+    it and holds no hook that is not this platform's;  a value that is there is never changed, and an install
+    that finds another tool's hook in a file without the switch writes nothing and names them."""
+    home = profile_home(env)
     path = installer.path if os.path.isabs(installer.path) else os.path.join(home, installer.path)
     if opts.location and opts.location not in LOCATIONS:
-        return _emit(stdout, {"error": "--location must be mac or server"}, 2)
+        return _emit(stdout, {"error": "--location must be mac, server or aws"}, 2)
     if os.path.islink(os.path.dirname(path)):
         # A hooks folder that is a link is not ours to write through:  the file would land wherever the link
         # points, and a folder someone else owns would take the host's hooks.
@@ -6628,7 +7211,56 @@ def install_json_hooks(
             where = old_where.strip()
         if not mac and isinstance(old_mac, str) and MAC_SSH_RE.fullmatch(old_mac.strip()):
             mac = old_mac.strip()
-    command = command_for(home, platform, where, mac)
+    # Apply the reserve only after resolving explicit, inherited and retired locations.
+    # The cap check above still rejects adapters whose own declared timeout is invalid.
+    installer = installer.for_host(platform, where)
+    registry = opts.registry_ssh or _flag(inherited, "--registry-ssh")
+    if where == "aws" and not opts.remove and not registry:
+        return _emit(stdout, {"error": "--location aws needs --registry-ssh"}, 2)
+    if registry and (where != "aws" or not MAC_SSH_RE.fullmatch(registry)):
+        return _emit(stdout, {"error": "invalid registry SSH destination or location"}, 2)
+    try:
+        command = "" if opts.remove else command_for(home, platform, where, mac, registry)
+    except ValueError as exc:
+        return _emit(stdout, {"error": str(exc)}, 2)
+    # A runtime that keeps its hooks off until a switch is true (ZCode's `enabled`, off by default):  an install
+    # that leaves this adapter's entries in the file turns the switch on when the file does not name it, in the
+    # same write as the entries, and never changes a value that is there.  It is never turned on over hooks that
+    # are not this platform's:  while the switch is unnamed the runtime runs none of them, so an install that
+    # finds one writes nothing and names them (`other_hooks`), and the owner names the switch or takes them out.
+    # A check and a removal only read the switch.
+    switch = installer.enable_in(doc) if installer.enable_flag and installer.enable_in else None
+    switch = switch if isinstance(switch, dict) else None
+    unnamed = switch is not None and installer.enable_flag not in switch
+    others = _other_hooks(events, platform) if unnamed else {}
+    if others and not opts.check and not opts.remove:
+        held = sum(others.values())
+        return _emit(
+            stdout,
+            {
+                "platform": platform,
+                "path": path,
+                "refused": "switch_unnamed_with_other_hooks",
+                "enabled": None,
+                "other_hooks": others,
+                "switch_note": (
+                    "%s is not named in this file, and it holds %d hook%s that are not this platform's, which that"
+                    " switch would start running with ours:  nothing was written.  Name it true in the file yourself"
+                    " when those hooks should run too, or take them out, then install again;  the check answers"
+                    " hooks_off until then."
+                    % (installer.enable_flag, held, "" if held == 1 else "s")
+                ),
+            },
+            1,
+        )
+    turned_on = ""
+    if unnamed and not opts.check and not opts.remove:
+        switch[installer.enable_flag] = True
+        turned_on = installer.enable_flag
+    enabled = (
+        switch.get(installer.enable_flag) if switch is not None and installer.enable_flag else None
+    )
+    off = bool(installer.enable_flag) and enabled is not True
     have = {
         ev: any(installed_command(e, platform) for e in events.get(ev) or [])
         for ev in installer.events
@@ -6682,16 +7314,35 @@ def install_json_hooks(
             "path": path,
             "installed": have,
             "current": current,
-            "registry": RA.configuration(env),
+            "registry": (
+                {"configured": True, "transport": "ssh", "verified": False}
+                if registry
+                else RA.configuration(env)
+            ),
             **({"over_cap": over_cap} if over_cap else {}),
             **key,
         }
         if stray or files:
             # Not current:  an install takes the retired hooks out, and the owner retires the files.
             answer["retired"] = {"hooks": sorted(stray), "files": files}
-        # Exit 0 only when every hook is installed AND current (an install would change nothing), and no retired hook or
-        # wrapper is left:  an entry that is there but outdated is not a pass.
-        ok = all(have.values()) and all(current.values()) and not (stray or files)
+        if installer.enable_flag:
+            # What the file says about the switch, and why an entry that is there may still never run.
+            answer["enabled"] = enabled
+            if others:
+                answer["other_hooks"] = others
+            if off:
+                answer["hooks_off"] = (
+                    "%s is not named in this file, and it holds hooks that are not this platform's, which the"
+                    " switch would start as well:  the installer left it alone, so these entries never run until"
+                    " the owner names it" % installer.enable_flag
+                    if others
+                    else "%s is not true in this file, so these entries never run"
+                    % installer.enable_flag
+                )
+        # Exit 0 only when every hook is installed AND current (an install would change nothing), no retired hook or
+        # wrapper is left, and the runtime's switch is on:  an entry that is there but outdated, or one in a file
+        # whose hooks are off, is not a pass.
+        ok = all(have.values()) and all(current.values()) and not (stray or files) and not off
         return _emit(stdout, answer, 0 if ok else 1)
     changed = []
     for ev, kept in stray.items():
@@ -6710,6 +7361,8 @@ def install_json_hooks(
             events.pop(ev, None)
     drop = installer.whole_file and opts.remove and _vacant(doc)
     left = {"retired_files": files} if files else {}
+    if turned_on:
+        changed.append(turned_on)
     if not changed:
         return _emit(stdout, {"platform": platform, "changed": [], "path": path, **left, **key}, 0)
     backup = ""
@@ -6748,6 +7401,7 @@ def install_json_hooks(
         "backup": backup,
         **left,
         **key,
+        **({"enabled": enabled} if installer.enable_flag else {}),
     }
     if drop:
         answer["removed_file"] = True
@@ -6785,7 +7439,7 @@ def reconcile_hooks(platform: str, env: Mapping[str, str]) -> dict[str, Any]:
     installer = getattr(adapter, "INSTALL", None)
     if not isinstance(installer, JsonHookInstaller):
         return {}
-    home = str(env.get("HOME") or os.path.expanduser("~"))
+    home = profile_home(env)
     path = installer.path if os.path.isabs(installer.path) else os.path.join(home, installer.path)
     if os.path.islink(os.path.dirname(path)):
         # A hooks folder that is a link is not ours to write through:  the file would land wherever the link
@@ -6809,9 +7463,17 @@ def reconcile_hooks(platform: str, env: Mapping[str, str]) -> dict[str, Any]:
         installed_command(e, platform) for ev in installer.events for e in events.get(ev) or []
     ]
     inherited = next((w for w in already if w), [])
-    command = command_for(
-        home, platform, _flag(inherited, "--location"), _flag(inherited, "--mac-ssh")
-    )
+    installer = installer.for_host(platform, _flag(inherited, "--location"))
+    try:
+        command = command_for(
+            home,
+            platform,
+            _flag(inherited, "--location"),
+            _flag(inherited, "--mac-ssh"),
+            _flag(inherited, "--registry-ssh"),
+        )
+    except ValueError as exc:
+        return {"platform": platform, "error": str(exc)}
     missing = []
     stale = []
     for ev, timeout in installer.events.items():
@@ -6862,7 +7524,7 @@ def reconcile_hooks(platform: str, env: Mapping[str, str]) -> dict[str, Any]:
 
 
 def install_main(argv: list[str], env: Mapping[str, str], stdout: TextIO) -> int:
-    """`install --platform P [--location server|mac] [--mac-ssh DEST] [--check | --remove]`: find the platform's
+    """`install --platform P [--location server|mac|aws] [--mac-ssh DEST] [--check | --remove]`: find the platform's
     adapter and run its installer.  `--mac-ssh` names the ssh destination of the Mac for a host that is not the Mac
     (SESSION_LETTER_MAC_SSH):  the hook command carries it, and an install without the flag keeps the one it finds.  An adapter with its own `install(options, env, stdout)` (a plugin directory, a
     bundle) is called as it is; one with an `INSTALL` (a JsonHookInstaller) gets `install_json_hooks`."""
@@ -6872,17 +7534,28 @@ def install_main(argv: list[str], env: Mapping[str, str], stdout: TextIO) -> int
     parser.add_argument("--platform", required=True)
     parser.add_argument("--location", choices=LOCATIONS)
     parser.add_argument("--mac-ssh", default="")
+    parser.add_argument("--registry-ssh", default="")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--remove", action="store_true")
     args = parser.parse_args(argv)
     if args.mac_ssh and not MAC_SSH_RE.fullmatch(args.mac_ssh):
         return _emit(stdout, {"error": "--mac-ssh must name an ssh destination"}, 2)
-    opts = InstallOptions(args.platform, args.location or "", args.check, args.remove, args.mac_ssh)
+    if args.registry_ssh and (
+        args.location != "aws" or not MAC_SSH_RE.fullmatch(args.registry_ssh)
+    ):
+        return _emit(
+            stdout, {"error": "--registry-ssh needs an SSH destination and --location aws"}, 2
+        )
+    opts = InstallOptions(
+        args.platform, args.location or "", args.check, args.remove, args.mac_ssh, args.registry_ssh
+    )
     spec = load_spec(args.platform)
     adapter = load_adapter(args.platform)
     if spec is None:
         return _emit(stdout, {"error": "no adapter for the platform %r" % args.platform}, 2)
+    if opts.location == "aws" and opts.location not in spec.locations:
+        return _emit(stdout, {"error": "this platform does not run on AWS"}, 2)
     custom = getattr(adapter, "install", None)
     if callable(custom):
         return int(custom(opts, env, stdout))
@@ -6897,11 +7570,11 @@ def install_main(argv: list[str], env: Mapping[str, str], stdout: TextIO) -> int
 # --------------------------------------------------------------------------------------------
 
 USAGE = (
-    "usage: platform-letter {hook --platform P [--location L]\n"
+    "usage: platform-letter {hook --platform P [--location L] [--registry-ssh DEST]\n"
     "                        | registry OP --platform P ...\n"
     "                        | show [--platform P] [--session-id S]\n"
-    "                        | install --platform P [--location L] [--mac-ssh DEST] [--check | --remove]\n"
-    "                        | request [--session-id S]\n"
+    "                        | install --platform P [--location L] [--mac-ssh DEST | --registry-ssh DEST] [--check | --remove]\n"
+    "                        | request [--session-id S] [--registry-ssh DEST]\n"
     "                        | gone [--platform P] [--location L] [--apply]\n"
     "                        | repair [--platform P] [--location L] [--force]\n"
     "                        | parent --platform P --session-id S [--app-id A] [--source SRC]\n"
@@ -6955,6 +7628,22 @@ def main(
     if not argv or argv[0] in ("-h", "--help"):
         stdout.write(USAGE)
         return 0 if argv else 2
+    if argv[0] == "registry-stdin":
+        if len(argv) != 1:
+            return _emit(stdout, {"error": "registry request refused"}, 2)
+        return registry_stdin(stdin, stdout, env)
+    if argv[0] in ("hook", "request"):
+        for i, word in enumerate(argv):
+            if word.startswith("--registry-ssh="):
+                argv = [*argv[:i], "--registry-ssh", word.split("=", 1)[1], *argv[i + 1 :]]
+                break
+    if argv[0] in ("hook", "request") and "--registry-ssh" in argv:
+        index = argv.index("--registry-ssh")
+        try:
+            transport = registry_ssh(argv[index + 1], env)
+        except (IndexError, ValueError):
+            return 0 if argv[0] == "hook" else 2
+        argv = argv[:index] + argv[index + 2 :]
     if argv[0] == "hook":
         try:
             # A command line this hook cannot read (a retired flag) is a hook that does nothing and exits 0:  the hook

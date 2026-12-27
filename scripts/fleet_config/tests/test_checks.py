@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 from typing import Any
 from unittest import mock
 
-from fleet_config import contract
+from fleet_config import checks_mcp, contract
 from fleet_config.checks import (
     CheckContext,
     default_registry,
@@ -674,6 +674,26 @@ class McpTests(TempHome):
         self.assertIs(result.proof_level_achieved, ProofLevel.L0)
         self.assertEqual(result.observed.names, ("fleet-recall",))
 
+    def test_mcp_sees_a_v1_sibling_beside_the_v2_servers_object(self):
+        self.write_json(
+            ".config/opencode/opencode.json",
+            {
+                "mcp": {
+                    "simple-tools": {"type": "local", "command": ["launcher"]},
+                    "servers": {"fleet-recall": {"type": "local"}},
+                }
+            },
+        )
+        rule = make_rule(
+            CheckType.MCP_SERVERS_REGISTERED,
+            "~/.config/opencode/opencode.json",
+            expected=ExpectedState(description="d", names=("fleet-recall", "simple-tools")),
+            kind=ConfigKind.MCP,
+        )
+        result = check_mcp_servers_registered(rule, "opencode", self.ctx)
+        self.assertIs(result.state, CheckState.PASS)
+        self.assertEqual(result.observed.names, ("fleet-recall", "simple-tools"))
+
     def test_mcp_passes_on_the_opencode_shape(self):
         self.write_json(
             ".config/opencode/opencode.json",
@@ -761,6 +781,113 @@ class McpTests(TempHome):
         self.assertIs(result.state, CheckState.UNKNOWN)
         self.assertIs(result.reason_code, ReasonCode.UNPARSEABLE)
 
+    def launcher(self, seat: str) -> str:
+        """A seat's assigned stdio launcher, where stdio_launcher/install.py writes it."""
+        return self.write(
+            os.path.join(".local", "libexec", seat.lower() + "-simple-tools"),
+            "#!/usr/bin/env -S python3 -I\n",
+        )
+
+    def opencode_rule(self, names: tuple[str, ...]) -> Rule:
+        return make_rule(
+            CheckType.MCP_SERVERS_REGISTERED,
+            "~/.config/opencode/opencode.json",
+            expected=ExpectedState(description="d", names=names),
+            kind=ConfigKind.MCP,
+            seat="OPENCODE",
+        )
+
+    def test_mcp_drifts_for_a_missing_fleet_recall_without_an_assigned_connection(self):
+        self.write_json(
+            ".config/opencode/opencode.json",
+            {"mcp": {"simple-tools": {"type": "local", "command": ["launcher"]}, "servers": {"browse": {}}}},
+        )
+        result = check_mcp_servers_registered(self.opencode_rule(("fleet-recall",)), "opencode", self.ctx)
+        self.assertIs(result.state, CheckState.DRIFT)
+        self.assertIs(result.reason_code, ReasonCode.DRIFT)
+        self.assertIn("'fleet-recall' is not registered", result.reason)
+
+    def test_mcp_passes_when_the_seats_assigned_connection_serves_a_missing_fleet_recall(self):
+        launcher = self.launcher("OPENCODE")
+        self.write_json(
+            ".config/opencode/opencode.json",
+            {"mcp": {"simple-tools": {"type": "local", "command": [launcher]}, "servers": {"browse": {}}}},
+        )
+        result = check_mcp_servers_registered(self.opencode_rule(("fleet-recall",)), "opencode", self.ctx)
+        self.assertIs(result.state, CheckState.PASS)
+        self.assertIs(result.reason_code, ReasonCode.OK)
+        self.assertIs(result.proof_level_achieved, ProofLevel.L0)
+        self.assertIn(
+            "The MCP server 'fleet-recall' is served in ~/.config/opencode/opencode.json by the seat's "
+            "assigned connection, so the local server is not registered there",
+            result.reason,
+        )
+        self.assertEqual(result.observed.names, ())
+
+    def test_mcp_drifts_when_only_another_seats_connection_is_installed(self):
+        self.launcher("claude")
+        self.write_json(".config/opencode/opencode.json", {"mcp": {"servers": {"browse": {}}}})
+        result = check_mcp_servers_registered(self.opencode_rule(("fleet-recall",)), "opencode", self.ctx)
+        self.assertIs(result.state, CheckState.DRIFT)
+
+    def test_mcp_drifts_for_a_rule_that_belongs_to_no_seat(self):
+        self.launcher("opencode")
+        self.write_json(".config/opencode/opencode.json", {"mcp": {"servers": {}}})
+        rule = replace(self.opencode_rule(("fleet-recall",)), seat="")
+        result = check_mcp_servers_registered(rule, "opencode", self.ctx)
+        self.assertIs(result.state, CheckState.DRIFT)
+
+    def test_mcp_passes_with_another_server_registered_beside_the_served_fleet_recall(self):
+        launcher = self.launcher("opencode")
+        self.write_json(
+            ".config/opencode/opencode.json",
+            {"mcp": {"simple-tools": {"type": "local", "command": [launcher]},
+                    "servers": {"simple-chat": {"type": "local", "command": ["simple-chat"]}}}},
+        )
+        result = check_mcp_servers_registered(self.opencode_rule(("fleet-recall", "simple-chat")), "opencode", self.ctx)
+        self.assertIs(result.state, CheckState.PASS)
+        self.assertEqual(
+            result.reason,
+            "The MCP server 'simple-chat' is registered in ~/.config/opencode/opencode.json, and "
+            "'fleet-recall' is served there by the seat's assigned connection, so the local server is "
+            "not registered",
+        )
+        self.assertEqual(result.observed.names, ("simple-chat",))
+
+    def test_mcp_still_drifts_for_another_missing_server_under_an_assigned_connection(self):
+        self.launcher("opencode")
+        self.write_json(".config/opencode/opencode.json", {"mcp": {"servers": {}}})
+        result = check_mcp_servers_registered(self.opencode_rule(("fleet-recall", "simple-chat")), "opencode", self.ctx)
+        self.assertIs(result.state, CheckState.DRIFT)
+        self.assertIn("'simple-chat' is not registered", result.reason)
+        self.assertNotIn("fleet-recall'", result.reason)
+
+    def test_the_still_registered_fleet_recall_passes_by_name_under_an_assigned_connection(self):
+        """The check reads names only;  whether a registered server can work is the reconciler's row."""
+        self.launcher("opencode")
+        self.write_json(".config/opencode/opencode.json", {"mcp": {"servers": {"fleet-recall": {}}}})
+        result = check_mcp_servers_registered(self.opencode_rule(("fleet-recall",)), "opencode", self.ctx)
+        self.assertIs(result.state, CheckState.PASS)
+        self.assertEqual(result.observed.names, ("fleet-recall",))
+        self.assertNotIn("assigned connection", result.reason)
+
+    def test_the_assigned_connection_mirror_matches_the_installer(self):
+        """The parity the design pins:  this package mirrors fleet_lanes and never imports it."""
+        from fleet_lanes import install_mcp
+
+        self.assertEqual(checks_mcp.SERVED_BY_ASSIGNED, install_mcp.FLEET_RECALL)
+        self.assertEqual(checks_mcp.ASSIGNED_LAUNCHER_DIR, install_mcp.ASSIGNED_LAUNCHER_DIR)
+        self.assertEqual(checks_mcp.ASSIGNED_LAUNCHER_SUFFIX, install_mcp.ASSIGNED_LAUNCHER_SUFFIX)
+        self.launcher("ag")
+        os.makedirs(os.path.join(self.home, ".local", "libexec", "fx-simple-tools"))
+        for seat in ("AG", "ag", "FX", "OPENCODE", "", "  "):
+            with self.subTest(seat=seat):
+                self.assertEqual(
+                    checks_mcp.assigned_launcher_installed(self.home, seat),
+                    bool(install_mcp.assigned_launcher(self.home, seat)),
+                )
+        self.assertIsNone(install_mcp.assigned_launcher(self.home, "FX"), "a folder is not a launcher")
+
 
 class SkillsTests(TempHome):
     """The skills installed in a platform's skills directory."""
@@ -802,6 +929,38 @@ class SkillsTests(TempHome):
             self.ctx,
         )
         self.assertIs(result.state, CheckState.MISSING)
+
+    def test_a_foreign_seat_stamp_is_drift(self):
+        skill = os.path.join(self.home, ".config", "opencode", "skills", "session-start")
+        os.makedirs(skill)
+        with open(os.path.join(skill, "SKILL.md"), "w", encoding="utf-8") as handle:
+            handle.write("> **This install is for `CLAUDE`.**  This stamp names the copy.\n")
+        rule = make_rule(
+            CheckType.SKILLS_INSTALLED,
+            "~/.config/opencode/skills",
+            expected=ExpectedState(description="d", names=("session-start",)),
+            kind=ConfigKind.SKILLS,
+            seat="OPENCODE",
+        )
+        result = check_skills_installed(rule, "opencode", self.ctx)
+        self.assertIs(result.state, CheckState.DRIFT)
+        self.assertIn("stamped for CLAUDE, not OPENCODE", result.reason)
+        self.assertNotIn("This stamp names", result.reason)
+
+    def test_a_matching_stamp_passes(self):
+        skill = os.path.join(self.home, ".config", "opencode", "skills", "session-start")
+        os.makedirs(skill)
+        with open(os.path.join(skill, "SKILL.md"), "w", encoding="utf-8") as handle:
+            handle.write("> **This install is for `OPENCODE`.**  stop if whoami differs.\n")
+        rule = make_rule(
+            CheckType.SKILLS_INSTALLED,
+            "~/.config/opencode/skills",
+            expected=ExpectedState(description="d", names=("session-start",)),
+            kind=ConfigKind.SKILLS,
+            seat="OPENCODE",
+        )
+        result = check_skills_installed(rule, "opencode", self.ctx)
+        self.assertIs(result.state, CheckState.PASS)
 
     def test_a_skill_may_be_a_file(self):
         self.write(".claude/skills/fleet-mode.md", "a skill")

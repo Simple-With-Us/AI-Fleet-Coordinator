@@ -133,6 +133,33 @@ _FALLBACK_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ),
 ]
 _ZULIP_SHAPED = re.compile(r"(?<![A-Za-z0-9])[A-Za-z0-9]{32}(?![A-Za-z0-9])")
+_IDENTIFIER_SEGMENT = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|[0-9]+")
+
+
+def _camel_identifier(token: str) -> bool:
+    """The secretscan.py carve-out (OPS-1144), copied for the fallback path:  a strict
+    CamelCase identifier (word segments of at least two letters, at least three words of
+    three or more letters, at most two digit segments) is a name, not a Zulip key."""
+    if not token or not token[0].isalpha():
+        return False
+    pos = 0
+    words = 0
+    long_words = 0
+    digit_segments = 0
+    for match in _IDENTIFIER_SEGMENT.finditer(token):
+        if match.start() != pos:
+            return False
+        pos = match.end()
+        segment = match.group()
+        if segment.isalpha():
+            if len(segment) < 2:
+                return False
+            words += 1
+            if len(segment) >= 3:
+                long_words += 1
+        else:
+            digit_segments += 1
+    return pos == len(token) and words >= 2 and long_words >= 3 and digit_segments <= 2
 
 _SCAN = _load_secretscan()
 
@@ -155,6 +182,7 @@ def _secret_kind(line: str) -> str | None:
                 any(c.isupper() for c in token)
                 and any(c.islower() for c in token)
                 and any(c.isdigit() for c in token)
+                and not _camel_identifier(token)
             ):
                 return "a Zulip-shaped API key"
     for label, pattern in _LOCAL_PATTERNS:

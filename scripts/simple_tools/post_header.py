@@ -21,7 +21,7 @@ _SENDER = re.compile(
     r"(?P<seat>[A-Z0-9][A-Z0-9_-]*)(?P<transport>·[^\s:→\]]+)?"
     r"(?:\s*:\s*(?P<thread>[A-Za-z0-9][A-Za-z0-9.-]*))?"
 )
-_OPERATOR_THREAD = re.compile(r"[A-Z]{1,2}[.-]\d+[.-][MSC]")
+_OPERATOR_THREAD = re.compile(r"[A-Z]{1,2}[.-]\d+[.-][MSCA]")
 _BODY_HEADER = re.compile(r"^(?P<lead>(?:(?:👀|:eyes:)[ \t]*)?)\[(?P<inner>[^\r\n\[\]]+)\]")
 _PR_FIRST_HEADER = re.compile(
     r"^(?P<lead> {0,3}(?:(?:👀|:eyes:)[ \t]*)?)\[(?P<inner>[^\r\n\[\]]+)\]"

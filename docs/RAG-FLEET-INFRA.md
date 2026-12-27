@@ -238,6 +238,8 @@ hand-registered entry is left alone).  Clutch is not in the list: it carries `f
 - `recall_retract(doc_id, reason, seat, expected_revision?)`
 - `recall_stats()`
 
+Where a seat's assigned connection is installed (`<home>/.local/libexec/<seat>-simple-tools`, the launcher that serves the five recall tools on the hosted Fleet Tools connection with the seat's own bearer), neither installer registers the local `fleet-recall` server for that seat's client (AFC-1126).  The server finds the seat and its bearer file there and still has no route to the corpus, because its credentials come only from an explicit binding in its own process environment (`FLEET_RECALL_INFISICAL_TOKEN`, its `_FILE` selector, or the `QDRANT_URL` and `TEI_URL` pair) and never from a client registration, so every call answered `a seat bearer is needed`.  Each installer removes the entry it wrote itself and leaves an entry it did not write exactly (another command, or the same command with other keys, such as an operator's local binding).  `fleet-agent-config reconcile` reports the row as drift until the installer's own entry is gone.  The compliance rule `<seat>-mcp-fleet-servers` still names `fleet-recall`, and passes without it on such a host.
+
 The CLI is `recall`, on PATH through `~/.local/bin/recall` like `simple-board` (the old `~/apps/mac-collab/recall` symlink was retired on 2026-10-19):
 
 ```bash
@@ -306,8 +308,8 @@ surfaces now route every call through `public_fallback.call_with_fallback`, whic
    a scoped Infisical read of AGENTS_JAYS_SERVICES_ACCESS_SERVICE_TOKEN_CF_ACCESS_CLIENT_ID / ..._SECRET -- so the fallback works from the
    stock `python3 fleet-recall-mcp.py` MCP registration with no shell wrapper and no MCP config
    changes on any platform.  See *Credentials* and `docs/RECALL-ACCESS-CHECK.md`.  The request
-   also carries a real `User-Agent` (`fleet-recall-fallback/<version>`): `core.http_json` sends
-   none, and `urllib`'s default (`Python-urllib/3.x`) trips Cloudflare's bot management in
+   also carries a real `User-Agent` (`fleet-recall-fallback/<version>`), which replaces the
+   `fleet-rag/1` that `core.http_json` sends by itself.  `urllib`'s default (`Python-urllib/3.x`) trips Cloudflare's bot management in
    front of `recall.jays.services` (403, `error code: 1010` -- see *Reading the result* in
    `docs/RECALL-ACCESS-CHECK.md`).  A missing credential name, or a failure on the public path
    too (a rejected bearer, Access rejecting the service token, the box itself down), produces

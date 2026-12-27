@@ -15,6 +15,11 @@ class RuntimeInventory(unittest.TestCase):
         self.assertEqual(len(modules), len(builder["MODULES"]))
         expected = {
             "git-relay/bin/git-relay": "100755",
+            "git-relay/deploy/host_generation_guard.py": "100644",
+            "git-relay/deploy/main_reconciler_service.py": "100644",
+            "git-relay/deploy/main_release_plan.py": "100644",
+            "git-relay/deploy/systemd/git-relay-main-reconciler.service": "100644",
+            "git-relay/deploy/systemd/git-relay-main-reconciler.timer": "100644",
             "scripts/fleet_infisical.py": "100644",
             **{f"git-relay/git_relay/{name}.py": "100644" for name in modules},
         }
@@ -33,7 +38,11 @@ class RuntimeInventory(unittest.TestCase):
             if imports - modules:
                 missing[name] = sorted(imports - modules)
         self.assertEqual(missing, {}, "runtime inventory omits imported relay modules")
-        self.assertTrue({"pr_owners", "service_read"} <= modules)
+        package_modules = {p.stem for p in (relay / "git_relay").glob("*.py")}
+        self.assertEqual(
+            modules, package_modules, "runtime inventory must classify every package module"
+        )
+        self.assertTrue({"pr_owners", "service_read", "collaborator_custody"} <= modules)
 
 
 if __name__ == "__main__":

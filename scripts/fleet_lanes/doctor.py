@@ -563,7 +563,10 @@ def split_ignored(
     A path is regenerable when any component of it is a known build or cache name or matches a
     build-artifact glob.  A directory keeps its trailing slash.  `root` is the checkout the paths
     are relative to:  it is what lets a collapsed directory entry be read against the tree it
-    names,  and without it such an entry stays local state,  which is the safe answer."""
+    names,  and without it such an entry stays local state,  which is the safe answer.  With a
+    root, an Info.plist the checkout's own XcodeGen spec (a project.yml in one of its ancestor
+    directories) names as a target's info path is regenerable too:  `xcodegen generate` rewrites
+    that exact file from the spec, so it is build output even though its name alone is not."""
     local: list[str] = []
     regenerable = 0
     for line in porcelain.splitlines():
@@ -573,31 +576,91 @@ def split_ignored(
         parts = [part for part in path.split("/") if part]
         if not parts or path == KEEP_MARKER:
             continue
-        if (any(part in _REGENERABLE_NAMES or any(fnmatch.fnmatchcase(part, pat) for pat in _REGENERABLE_GLOBS)
-                for part in parts)
-                or any(part == directory and path.endswith(suffix)
-                       for part in parts
-                       for directory, suffix in _REGENERABLE_DIR_ARTIFACTS)
-                or _collapsed_tree_is_regenerable(root, path)):
+        if _is_regenerable_path(path, parts, root) or _collapsed_tree_is_regenerable(root, path):
             regenerable += 1
         else:
             local.append(path)
     return local, regenerable
 
 
-def _is_regenerable_path(path: str, parts: list[str]) -> bool:
+def _is_regenerable_path(
+    path: str, parts: list[str], root: str | os.PathLike[str] | None = None
+) -> bool:
     """Whether one path is build output on its own.
 
     A known build or cache name, a build-artifact glob, or the generated artifact of a known
-    generated directory.
+    generated directory.  With the checkout to read, also an Info.plist an XcodeGen spec in
+    the checkout names as an info path (see split_ignored).
     """
     if any(part in _REGENERABLE_NAMES
            or any(fnmatch.fnmatchcase(part, pat) for pat in _REGENERABLE_GLOBS)
            for part in parts):
         return True
-    return any(part == directory and path.endswith(suffix)
-               for part in parts
-               for directory, suffix in _REGENERABLE_DIR_ARTIFACTS)
+    if any(part == directory and path.endswith(suffix)
+           for part in parts
+           for directory, suffix in _REGENERABLE_DIR_ARTIFACTS):
+        return True
+    return (
+        root is not None
+        and parts[-1:] == ["Info.plist"]
+        and _xcodegen_generated_plist(root, path)
+    )
+
+
+_XCODEGEN_INFO_KEY = re.compile(r"^(\s*)info:\s*$")
+_XCODEGEN_PATH_KEY = re.compile(r"^\s*path:\s*['\"]?([^'\"\s]+)['\"]?\s*$")
+
+
+def _xcodegen_info_paths(spec: Path) -> frozenset[str]:
+    """The info paths one project.yml declares:  the `path:` of each target's `info:` block.
+
+    A light indentation scan, not a YAML parse:  an `info:` key's block is the lines more
+    indented than it, up to the first line indented the same or less, and only a `path:` line
+    inside such a block counts.  An unreadable spec declares nothing.
+    """
+    try:
+        lines = spec.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return frozenset()
+    found: set[str] = set()
+    i = 0
+    while i < len(lines):
+        m = _XCODEGEN_INFO_KEY.match(lines[i])
+        if m is None:
+            i += 1
+            continue
+        indent = len(m.group(1))
+        i += 1
+        while i < len(lines):
+            line = lines[i]
+            if line.strip() and len(line) - len(line.lstrip()) <= indent:
+                break
+            pm = _XCODEGEN_PATH_KEY.match(line)
+            if pm is not None:
+                found.add(pm.group(1))
+            i += 1
+    return frozenset(found)
+
+
+def _xcodegen_generated_plist(root: str | os.PathLike[str], path: str) -> bool:
+    """Whether the checkout's own XcodeGen spec generates the Info.plist at `path`.
+
+    Every ancestor directory of the plist, the checkout root included, may hold the spec
+    (BotFleet keeps it at ios/project.yml for ios/App/Info.plist);  the plist counts only
+    when a spec names its path relative to the spec's own directory as an info path.  A
+    plist no spec names stays local state:  a hand-kept plist can hold values that exist
+    nowhere else, and the name alone proves nothing.
+    """
+    parts = [part for part in path.split("/") if part]
+    if ".." in parts:
+        return False
+    base = Path(root)
+    for cut in range(len(parts) - 1, -1, -1):
+        spec_dir = parts[:cut]
+        relative = "/".join(parts[cut:])
+        if relative in _xcodegen_info_paths(base.joinpath(*spec_dir, "project.yml")):
+            return True
+    return False
 
 
 def _collapsed_tree_is_regenerable(root, path: str) -> bool:
@@ -621,7 +684,7 @@ def _collapsed_tree_is_regenerable(root, path: str) -> bool:
                 if seen > _COLLAPSED_TREE_FILE_CAP:
                     return False
                 relative = (Path(directory) / name).relative_to(root).as_posix()
-                if not _is_regenerable_path(relative, relative.split("/")):
+                if not _is_regenerable_path(relative, relative.split("/"), root):
                     return False
     except (OSError, ValueError):
         # A path that climbs out of the checkout,  or one that is absolute,  names a tree that
@@ -1817,7 +1880,11 @@ def assess(co: Checkout, pr: PrMatch, active_reasons: Sequence[str], *, fresh_da
         risk.append("no remote configured (origin)")
     if co._origin_local:
         risk.append(f"origin is a local path ({co._origin_local}); work may not be on GitHub")
-    risk.extend(co._remote_notes)
+    # The notes say which tracking refs cannot prove a push.  A merged PR that holds HEAD is that proof, so for a
+    # linked lane they say nothing about its work, and the refs are shared by every lane of the repo (AFC-1114).
+    # They stay for a PR closed without merging, and for a full clone, whose other branches the PR does not cover.
+    if not (pr.state == "MERGED" and co.kind == "LINKED-WORKTREE"):
+        risk.extend(co._remote_notes)
 
     if pr.state == "OPEN":
         kind = ""

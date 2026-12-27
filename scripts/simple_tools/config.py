@@ -386,7 +386,7 @@ ROUTINE_RESERVED_HEADERS = frozenset(
 ROUTINE_TIMEOUT_DEFAULT = 15.0
 # The one bearer the one wake router checks for every seat it serves (OPS-1048):  each router seat's
 # routine names it as `key_env` with `auth = "bearer"`, and the listener's loader takes it from
-# Infisical /wake-router (server/infisical_env.py, a stdlib-only script that keeps its own copy of the
+# Infisical /wake-router (server/infisical_env.py, a script that keeps its own copy of the
 # name;  a test holds the two equal).  The only variable two seats may share (_refuse_shared_env).
 ROUTER_BEARER_ENV = "WAKE_ROUTER_KEY"
 OUTGOING_WEBHOOK_DEFAULT_PORT = 8787

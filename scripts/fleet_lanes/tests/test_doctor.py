@@ -1321,6 +1321,53 @@ class IgnoredStateTests(GitCase):
                                  "data/corpus.zip", "data/app.db"])
         self.assertEqual(regenerable, 3)
 
+    def test_split_ignored_counts_an_xcodegen_generated_info_plist_as_build_output(self) -> None:
+        """OPS-1135:  `xcodegen generate` rewrites the Info.plist a project.yml names as a
+        target's info path (BotFleet's ios/project.yml names App/Info.plist, and its
+        ios/.gitignore calls that file generated), so that exact file is build output.  A
+        plist no spec names, and a path a spec mentions outside an info block, stay local
+        state:  the name alone proves nothing."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            ios = root / "ios"
+            (ios / "App").mkdir(parents=True)
+            (ios / "project.yml").write_text(
+                "targets:\n  App:\n    info:\n      path: App/Info.plist\n",
+                encoding="utf-8")
+            text = "!! ios/App/Info.plist\n!! ios/App/HandKept.plist\n!! Other/Info.plist\n"
+            local, regenerable = doctor.split_ignored(text, root)
+            self.assertEqual(local, ["ios/App/HandKept.plist", "Other/Info.plist"])
+            self.assertEqual(regenerable, 1)
+            # Without the checkout there is no spec to read, so the plist stays local state.
+            local, regenerable = doctor.split_ignored(text)
+            self.assertEqual(
+                local, ["ios/App/Info.plist", "ios/App/HandKept.plist", "Other/Info.plist"])
+            self.assertEqual(regenerable, 0)
+            # A spec that mentions the path outside an info block does not generate it.
+            (ios / "project.yml").write_text(
+                "targets:\n  App:\n    sources:\n      - path: App/Info.plist\n",
+                encoding="utf-8")
+            local, regenerable = doctor.split_ignored(text, root)
+            self.assertEqual(
+                local, ["ios/App/Info.plist", "ios/App/HandKept.plist", "Other/Info.plist"])
+            self.assertEqual(regenerable, 0)
+
+    def test_split_ignored_keeps_a_climbing_info_plist_path_as_local_state(self) -> None:
+        """A path that climbs out of the checkout with ".." is local state even when a
+        project.yml outside the checkout names it:  the spec lookup stays inside the root."""
+        with tempfile.TemporaryDirectory() as tmp:
+            base = pathlib.Path(tmp)
+            root = base / "lane"
+            root.mkdir()
+            outside = base / "outside"
+            (outside / "App").mkdir(parents=True)
+            (outside / "project.yml").write_text(
+                "targets:\n  App:\n    info:\n      path: App/Info.plist\n",
+                encoding="utf-8")
+            local, regenerable = doctor.split_ignored("!! ../outside/App/Info.plist\n", root)
+            self.assertEqual(local, ["../outside/App/Info.plist"])
+            self.assertEqual(regenerable, 0)
+
     def test_a_collapsed_tree_path_outside_the_checkout_stays_local_state(self) -> None:
         """A path that climbs out of the checkout cannot be read as a tree under it.
 
@@ -1656,6 +1703,88 @@ class RemoteScopeTests(GitCase):
         self.git(lane, "update-ref", "refs/remotes/ghost/claude/nourl", head)  # tracking ref, no remote.ghost.url
         co = self.one(self.report(), lane)
         self.assertEqual(co["unpushed"], 1)
+        self.assertTrue(any(r.startswith("remote 'ghost' has no readable url") for r in co["safety_reasons"]))
+
+    def ghost_lane(self, slug: str, state: str) -> tuple[pathlib.Path, FakeGh]:
+        """A lane whose repo has a leftover tracking ref for a remote nobody configured, and its PR."""
+        lane = self.lane(self.parent, f"dealdex-claude-{slug}", f"claude/{slug}")
+        head = self.commit(lane)
+        self.git(self.parent, "update-ref", "refs/remotes/ghost/main", self.git(self.parent, "rev-parse", "HEAD"))
+        return lane, FakeGh({DEALDEX_REPO: [
+            {"number": 44, "state": state, "headRefName": f"claude/{slug}", "headRefOid": head,
+             "mergedAt": "2026-10-06T10:00:00Z" if state == "MERGED" else None}]})
+
+    def test_a_leftover_tracking_ref_does_not_hold_a_merged_lane(self) -> None:
+        # The refs are shared by every lane of the repo, so one stray fetch held them all (AFC-1114).
+        lane, gh = self.ghost_lane("ghostmerged", "MERGED")
+        co = self.one(self.report(gh_prs=gh), lane)
+        self.assertEqual((co["pr_state"], co["safety"]), ("MERGED", "SAFE-TO-REMOVE"), co["safety_reasons"])
+
+    def test_a_leftover_tracking_ref_leaves_every_other_hold_on_a_merged_lane(self) -> None:
+        lane, gh = self.ghost_lane("ghostdirty", "MERGED")
+        (lane / "notes.txt").write_text("not committed\n")
+        co = self.one(self.report(gh_prs=gh), lane)
+        self.assertEqual((co["pr_state"], co["safety"]), ("MERGED", "NEEDS-REVIEW"))
+        self.assertIn("dirty: 0 tracked-modified, 1 untracked", co["safety_reasons"])
+
+    def test_a_merged_review_or_harness_worktree_keeps_its_own_holds_and_age_floor(self) -> None:
+        places = {"LANE_NESTED": self.home / "apps" / "lanes" / "DealDex" / "claude-own",
+                  "REVIEW": self.home / "apps" / "lanes" / "DealDex" / "review-pr-9",
+                  "MANAGED": self.parent / ".claude" / "worktrees" / "x-1a2b3c"}
+        prs = []
+        with open(self.parent / ".git" / "info" / "exclude", "a", encoding="utf-8") as fh:
+            fh.write("*.db\n.janitor-keep\n.claude/\n")
+        for number, (cls, path) in enumerate(places.items(), 50):
+            branch = "claude/" + cls.lower()
+            self.add_worktree(self.parent, path, branch, pushed=False)
+            prs.append({"number": number, "state": "MERGED", "headRefName": branch, "headRefOid": self.commit(path),
+                        "mergedAt": "2026-10-06T10:00:00Z"})
+        self.git(self.parent, "update-ref", "refs/remotes/ghost/main", self.git(self.parent, "rev-parse", "HEAD"))
+        gh = FakeGh({DEALDEX_REPO: prs})
+        young, old = self.report(gh_prs=gh, clock=fixed_clock), self.report(gh_prs=gh)
+        for cls, path in places.items():
+            with self.subTest(location_class=cls):
+                co = self.one(old, path)
+                self.assertEqual((co["location_class"], co["pr_state"], co["safety"]), (cls, "MERGED", "SAFE-TO-REMOVE"),
+                                 co["safety_reasons"])
+                self.assertIn(os.path.realpath(path), old["cleaner_candidates"])
+                self.assertNotIn(os.path.realpath(path), young["cleaner_candidates"], "under the age floor")
+                rep = self.report(gh_prs=gh, lsof_cwds=lambda: [(321, "node", str(path))])
+                self.assertEqual(self.one(rep, path)["safety"], "ACTIVE")
+                self.assertNotIn(os.path.realpath(path), rep["cleaner_candidates"])
+                self.git(self.parent, "worktree", "lock", str(path))
+                self.assert_held(gh, path, "worktree is locked")
+                self.git(self.parent, "worktree", "unlock", str(path))
+                for name, reason in (("app.db", "ignored local state: app.db"), (".janitor-keep", KEEP_REASON),
+                                     ("notes.txt", "dirty: 0 tracked-modified, 1 untracked")):
+                    (path / name).write_text("")
+                    self.assert_held(gh, path, reason)
+                    (path / name).unlink()
+
+    def assert_held(self, gh: FakeGh, path: pathlib.Path, reason: str) -> None:
+        rep = self.report(gh_prs=gh)
+        co = self.one(rep, path)
+        self.assertEqual((co["safety"], co["safety_reasons"]), ("NEEDS-REVIEW", [reason]))
+        self.assertNotIn(os.path.realpath(path), rep["cleaner_candidates"])
+
+    def test_a_leftover_tracking_ref_still_holds_a_lane_that_did_not_merge(self) -> None:
+        # Closed without merging is held and reported, never retired on the closed state (HH-249).
+        for state in ("OPEN", "CLOSED"):
+            with self.subTest(state=state):
+                lane, gh = self.ghost_lane("ghost" + state.lower(), state)
+                co = self.one(self.report(gh_prs=gh), lane)
+                self.assertEqual((co["pr_state"], co["safety"]), (state, "NEEDS-REVIEW"))
+                self.assertTrue(any(r.startswith("remote 'ghost' has no readable url") for r in co["safety_reasons"]))
+
+    def test_a_leftover_tracking_ref_still_holds_a_merged_full_clone(self) -> None:
+        clone = self.make_repo(self.home / "apps" / "dealdex-claude-ghostclone")
+        self.git(clone, "checkout", "-q", "-b", "claude/ghostclone")
+        head = self.commit(clone)
+        self.git(clone, "update-ref", "refs/remotes/ghost/main", head)
+        gh = FakeGh({DEALDEX_REPO: [{"number": 45, "state": "MERGED", "headRefName": "claude/ghostclone",
+                                     "headRefOid": head, "mergedAt": "2026-10-06T10:00:00Z"}]})
+        co = self.one(self.report(gh_prs=gh), clone)
+        self.assertEqual((co["pr_state"], co["safety"]), ("MERGED", "NEEDS-REVIEW"))
         self.assertTrue(any(r.startswith("remote 'ghost' has no readable url") for r in co["safety_reasons"]))
 
     def test_a_failed_remote_listing_is_unknown(self) -> None:

@@ -8,8 +8,8 @@ import { resolveSecret } from "./infisical.js";
 // ECHO and WISE) works the board as its own bot app and never as Jay.
 // Every rule here is ported from scripts/linear-board/board, which stays the
 // reference implementation:  the scope string, the team routing, the state
-// mapping, the claim label, the flat label whitelist and the one-mint-a-day
-// token rule are the same constants, so the two paths cannot drift apart
+// mapping, the claim label, the flat label whitelist and the token cache
+// rules are the same constants, so the two paths cannot drift apart
 // silently.  Where the CLI dies with an exit code, this raises a ToolError.
 //
 // Identity is server-side.  The seat comes from the OAuth grant (src/seat-gate.js,
@@ -55,7 +55,7 @@ export const MINT_SCOPE_PENDING = Object.freeze([]);
 // read and write, plus app:assignable because linear_claim/linear_status set the app as issue delegate
 // (hosted-tools.js delegateId).  No hosted tool needs app:mentionable, so it is left off.
 // DUET: a new app (owner, Nov 25 2026) with no recorded install, so its first mint is a new first grant with the same least scope.
-export const SEAT_MINT_SCOPES = Object.freeze({ "MA": "comments:create,issues:create,read,write", "BF-TRADER": "read,write,app:assignable", "DUET": "read,write,app:assignable" });
+export const SEAT_MINT_SCOPES = Object.freeze({ "MA": "comments:create,issues:create,read,write", "BF-TRADER": "read,write,app:assignable", "DUET": "read,write,app:assignable", "OPERATOR": "read,write" });
 export function mintScopeFor(seat) {
   const tag = seatTagForSeat(seat);
   // A non-canonical spelling of a parked or scoped seat (BF_TRADER for BF-TRADER) refuses.  It is NOT mapped to
@@ -76,6 +76,19 @@ export const LINEAR_WORKSPACE_URL_KEY = "simple-with-us";
 // early once it is this old, and still used while that early mint fails.  Same
 // value as REMINT_AFTER in scripts/linear-board/board (linear-parity test).
 export const LINEAR_REMINT_AFTER_S = 28 * 86_400;
+// The refresh margin for the scheduled pass (src/index.js `scheduled`, and
+// LinearClient.refreshTokenIfDue):  a cached token with less than this left
+// is re-minted ahead of expiry, on the cron cycle, before any caller can hit
+// a refused or expired one.  Same margin as REFRESH_MARGIN_DAYS in
+// scripts/operator/linear_tokens/refresh.py.
+export const LINEAR_REFRESH_MARGIN_S = 10 * 86_400;
+// A token Linear has demonstrably refused is re-minted promptly:  one
+// recovery mint per credential fingerprint, repeatable once this cooldown
+// has passed, so a revocation costs minutes, never a day (Jay, 2026-12-15:
+// Linear should never be blocked, and its tokens refresh automatically).
+// The seat lock in #mintAndStore serializes mints and call() retries a 401
+// exactly once, so the cooldown cannot become a mint loop.
+export const LINEAR_REFUSAL_REMINT_COOLDOWN_S = 300;
 
 // An own-app seat's pair, under one prefix for both the Worker secret names and
 // the Fleet-OPS /linear Infisical names (LINEAR_<PREFIX>_CLIENT_ID / _SECRET).
@@ -378,6 +391,13 @@ export const LIST_STATUS_STATES = Object.freeze({
 export const FLAT_LABELS = Object.freeze(["needs-owner", "ask-capture", "fleet-report", "stale-claim"]);
 export const CLAIM_PREFIX = "claimed:";
 export const SEAT_PREFIX = "seat:";
+// Jay's ownership rule (2026-12-14):  a seat owns an issue only while it is
+// recently posted and actively working.  A claim post older than
+// CLAIM_HOLD_MAX_AGE_S with no follow-up from the holder inside
+// CLAIM_FOLLOWUP_WINDOW_S is not ownership — the issue is unowned and
+// workable, whatever claim markers it still carries.
+export const CLAIM_HOLD_MAX_AGE_S = 12 * 3600;
+export const CLAIM_FOLLOWUP_WINDOW_S = 2 * 3600;
 export const CLOSING_STATUSES = Object.freeze(["completed", "deployed", "wontfix", "duplicate", "canceled"]);
 export const CLOSING_REMOVES = Object.freeze(["needs-owner", "ask-capture"]);
 export const SEVERITIES = Object.freeze(["P0", "P1", "P2", "P3", "P4"]);
@@ -552,6 +572,89 @@ export function centralDay(nowMs = Date.now()) {
 /** The labels one issue carries, with the grouped ones as `Parent/Name` (board label_key). */
 export function linearLabelKeys(issue) {
   return (issue?.labels?.nodes ?? []).map((l) => (l?.parent?.name ? `${l.parent.name}/${l.name}` : String(l.name ?? "")));
+}
+
+/** The first fleet seat whose Linear app may carry `name`, or null. */
+export function seatForAppName(name) {
+  for (const seat of LINEAR_SEATS) {
+    if (appNameOk(name, seat)) return seat;
+  }
+  return null;
+}
+
+/**
+ * Whether a comment body is a claim post:  the word CLAIMED at the head of
+ * the first line, after one optional bracketed seat header (`[CLAUDE·x]`,
+ * the board's shape).  The hosted claim posts `CLAIMED` bare, a steal posts
+ * `CLAIMED — taken from …`, and a reasoned re-assert posts `CLAIMED: …`.
+ */
+export function isClaimPost(body) {
+  const first = String(body ?? "").split("\n", 1)[0].trim();
+  const rest = first.replace(/^\[[^\]\n]*\]\s*/u, "");
+  return /^CLAIMED(?=$|[\s:—–-])/u.test(rest);
+}
+
+/**
+ * One foreign claim hold, judged from the issue's own comment record under
+ * the owner's rule — never from the claim markers alone, which outlive the
+ * work they named (the Dec 14 and Dec 17 drives each met claim_held refusals
+ * whose holder's last post was days old).  `holder` names the claim in
+ * messages;  the holder's posts are the comments authored by their Linear
+ * app — matched by app user id when one is known (a delegate hold), else by
+ * the app names recorded for `seat`.  Returns one of:
+ *   { state: "active", lastClaimAt, lastPostAt } — the claim post is inside
+ *     CLAIM_HOLD_MAX_AGE_S, or the holder posted inside
+ *     CLAIM_FOLLOWUP_WINDOW_S:  the hold is real.
+ *   { state: "stale", lastClaimAt, lastPostAt } — both windows have passed:
+ *     the issue is unowned and a new claim may take it.
+ *   { state: "unverifiable", reason } — the record cannot settle the hold:
+ *     no seat or app user identifies the holder, no app names recorded for
+ *     the seat, no post by the holder, no CLAIMED post, more than one app
+ *     user under the holder's names, or a post with no readable timestamp.
+ *     The caller refuses BLOCKED on this, never a silent pass and never a
+ *     phantom hold.
+ */
+export function assessClaimHold({ comments, seat = null, userId = null, holder = null, now }) {
+  const who = holder ?? seat ?? "another seat";
+  if (!userId && !seat) return { state: "unverifiable", reason: `no seat or app user identifies the holder ${who}` };
+  if (seat && !userId && seatAppNames(seat).length === 0) {
+    return { state: "unverifiable", reason: `no Linear app names are recorded for seat ${seat}, so its posts cannot be told from another author's` };
+  }
+  const posts = [];
+  const authorIds = new Set();
+  for (const comment of comments ?? []) {
+    const user = comment?.user;
+    if (!user || user.app !== true) continue;
+    const byId = !!userId && user.id === userId;
+    const byName = !!seat && (appNameOk(user.name, seat) || appNameOk(user.displayName, seat));
+    if (!byId && !byName) continue;
+    if (typeof user.id !== "string" || !user.id) {
+      return { state: "unverifiable", reason: `a post attributed to ${who} carries no author id` };
+    }
+    authorIds.add(user.id);
+    posts.push(comment);
+  }
+  if (authorIds.size > 1) {
+    return { state: "unverifiable", reason: `posts under ${who}'s app names come from more than one app user, so the holder's own posts cannot be told apart` };
+  }
+  if (!posts.length) {
+    return { state: "unverifiable", reason: `the record holds no post by ${who}` };
+  }
+  let lastClaimAt = null;
+  let lastPostAt = null;
+  for (const comment of posts) {
+    const at = Date.parse(comment?.createdAt ?? "");
+    if (!Number.isFinite(at)) {
+      return { state: "unverifiable", reason: `a post by ${who} carries no readable timestamp` };
+    }
+    if (lastPostAt === null || at > lastPostAt) lastPostAt = at;
+    if (isClaimPost(comment?.body) && (lastClaimAt === null || at > lastClaimAt)) lastClaimAt = at;
+  }
+  if (lastClaimAt === null) {
+    return { state: "unverifiable", reason: `the record holds no CLAIMED post by ${who}` };
+  }
+  const active = now - lastClaimAt <= CLAIM_HOLD_MAX_AGE_S * 1000 || now - lastPostAt <= CLAIM_FOLLOWUP_WINDOW_S * 1000;
+  return { state: active ? "active" : "stale", lastClaimAt, lastPostAt };
 }
 
 /**
@@ -913,7 +1016,7 @@ export const LINEAR_TOOLS = Object.freeze([
   {
     name: "linear_claim",
     title: "Linear Claim",
-    description: "Claim an issue for your seat:  sets the claimed:<seat> label and posts a CLAIMED comment.  On the hosted server the claim label is optional and the issue is also delegated to the seat's Linear app user;  the stdio server's board CLI claims by label only and sends no delegate.  An issue another seat holds is refused unless `steal` is set with `reason` naming why the claim is being taken — stealing with those two fields is allowed on every route. Writes need the server's write switch on.",
+    description: "Claim an issue for your seat:  sets the claimed:<seat> label and posts a CLAIMED comment.  On the hosted server the claim label is optional and the issue is also delegated to the seat's Linear app user;  the stdio server's board CLI claims by label only and sends no delegate.  An issue another seat holds is refused unless `steal` is set with `reason` naming why the claim is being taken — stealing with those two fields is allowed on every route.  A hold is judged from the issue's comment record under the owner's 12-hour / 2-hour rule:  a claim post older than 12 hours with no holder follow-up inside 2 hours is stale and the claim takes the issue, naming the displaced holder in `stale_claim_from`;  a hold the record cannot verify is refused as `claim_unverifiable`, never silently passed. Writes need the server's write switch on.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -929,7 +1032,7 @@ export const LINEAR_TOOLS = Object.freeze([
     outputSchema: {
       type: "object",
       required: ["id", "identifier", "label"],
-      properties: { id: { type: "string" }, identifier: { type: "string" }, label: { type: ["string", "null"] }, delegate: { type: ["string", "null"] }, held_by: { type: ["string", "null"] }, duplicate: { type: "boolean" } },
+      properties: { id: { type: "string" }, identifier: { type: "string" }, label: { type: ["string", "null"] }, delegate: { type: ["string", "null"] }, held_by: { type: ["string", "null"] }, stale_claim_from: { type: ["string", "null"] }, duplicate: { type: "boolean" } },
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   },
@@ -1209,23 +1312,24 @@ export class LinearClient {
 
   /**
    * The seat's token, from the Durable Object's cache.  Mirrors board's Auth.get:
-   * a cached token is reused while it has more than an hour left, and Linear
-   * allows one mint per app per 24 hours, so a token minted under a day ago is
-   * not replaced on schedule -  the day-28 early mint below is the only planned
-   * replacement.  Jay forces a mint by rotating the app's credentials in
-   * Infisical, which changes the fingerprint and invalidates the cached row.
+   * a cached token is reused while it has more than an hour left.  The day-28
+   * early mint below is the planned replacement on the request path, and the
+   * scheduled pass (refreshTokenIfDue, run from the Worker's cron trigger)
+   * re-mints ahead of expiry on its own cycle, so a caller normally never
+   * waits on a mint at all.
    *
    * `failed` is the token that just came back 401.  Linear revokes app tokens
    * early when a mint for the same app carries a different scope set or the app
-   * secret rotates, and a revoked token never works again, so refusing to
-   * re-mint parks every Linear verb until the cached row ages past a day
-   * (2026-12-06 and 2026-12-08 both went down this way).  A token Linear has
-   * demonstrably refused therefore spends the one recovery mint allowed per
-   * credential fingerprint per 24 hours, stamped on the new cache row as
-   * refusal_remint_at;  a second refusal inside that window refuses, which is
-   * what keeps a mint loop impossible.  If the recovery mint itself fails, its
-   * own error surfaces -  that is how a dead credential pair is told from a
-   * revoked token.
+   * secret rotates, and a revoked token never works again.  A token Linear has
+   * demonstrably refused therefore spends a recovery mint for this credential
+   * fingerprint, stamped on the new cache row as refusal_remint_at;  the mint
+   * may repeat once LINEAR_REFUSAL_REMINT_COOLDOWN_S has passed, so a
+   * revocation costs minutes, never a day (Jay, 2026-12-15:  Linear should
+   * never be blocked, and its tokens refresh automatically).  Inside the
+   * cooldown a refusal throws instead of minting again, which -  with the seat
+   * lock in #mintAndStore and the single 401 retry in call() -  keeps a mint
+   * loop impossible.  If the recovery mint itself fails, its own error
+   * surfaces:  that is how a dead credential pair is told from a revoked token.
    */
   async token(failed = null) {
     const cached = (await this.gate.linearTokenGet()) ?? null;
@@ -1251,22 +1355,42 @@ export class LinearClient {
       }
     }
     const fingerprint = await this.#fingerprint();
-    const same = cached?.cred_fp === fingerprint;
-    if (same && cached?.minted_at && now - Number(cached.minted_at) < 86_400) {
-      const refused = Boolean(cached.access_token && cached.access_token === failed);
+    if (cached?.cred_fp === fingerprint && cached.access_token && cached.access_token === failed) {
+      // Linear refused this exact token during this call, so it is revoked
+      // and no wait revives it:  spend a recovery mint for this credential
+      // fingerprint.  A mint failure here is Linear's real answer about the
+      // credential pair, so it surfaces as-is.
       const lastRecovery = Number(cached.refusal_remint_at ?? 0);
-      if (refused && !(lastRecovery && now - lastRecovery < 86_400)) {
-        // Linear refused this exact token during this call, so it is revoked
-        // and no wait revives it:  spend the one recovery mint for this
-        // credential fingerprint.  A mint failure here is Linear's real answer
-        // about the credential pair, so it surfaces as-is.
+      if (!(lastRecovery && now - lastRecovery < LINEAR_REFUSAL_REMINT_COOLDOWN_S)) {
         return this.#mintAndStore(cached, now, fingerprint, { refusalRemint: true });
       }
+      // A recovery mint for these credentials landed moments ago and Linear
+      // refused its replacement too:  refuse this call rather than mint in a
+      // loop.  The block lasts the cooldown, never a day:  the next call
+      // after it re-mints on its own, and the scheduled refresh pass
+      // re-mints ahead of expiry regardless.
       await this.#noteMint({ ok: false, kind: "mint" });
-      const why = refused ? `Linear refused the cached ${this.seatLabel()} token, and this server already spent its one recovery mint for these credentials in the last 24 hours` : `the cached ${this.seatLabel()} token is unusable, and it was minted under 24 hours ago.  Linear allows one mint per app per day, so this server does not mint again`;
-      throw new LinearError("mint", { message: `${why}.  The unblock is regenerating the app's secret in Linear and writing the new value into Infisical, which changes the fingerprint and forces a mint.` });
+      throw new LinearError("mint", { message: `Linear refused the cached ${this.seatLabel()} token, and this server already re-minted for these credentials moments ago.  A refused token is re-minted automatically once a short cooldown passes, so this clears on its own within minutes;  no manual step is needed.` });
     }
     return this.#mintAndStore(cached, now, fingerprint);
+  }
+
+  /**
+   * The scheduled refresh pass for one seat, run from the Worker's cron
+   * trigger (src/index.js `scheduled`):  mint and cache a fresh token when
+   * the cached one is missing, expired, or inside the refresh margin, and
+   * keep a healthy one.  Returns "refreshed", "kept", or "busy" (a mint is
+   * already in flight for this seat;  the next cycle retries).  A mint
+   * failure throws its LinearError, so the caller's log names the seat and
+   * Linear's real answer.
+   */
+  async refreshTokenIfDue(marginS = LINEAR_REFRESH_MARGIN_S) {
+    const cached = (await this.gate.linearTokenGet()) ?? null;
+    const now = this.now() / 1000;
+    if (cached?.access_token && Number(cached.expires_at ?? 0) - now > marginS) return "kept";
+    const fingerprint = await this.#fingerprint();
+    const token = await this.#mintAndStore(cached, now, fingerprint, { early: true });
+    return token ? "refreshed" : "busy";
   }
 
   /** Mint under the seat's lock and cache the result.  Early mints step aside for a mint in flight (null). */
@@ -1298,8 +1422,9 @@ export class LinearClient {
       cred_fp: fingerprint,
     };
     // The recovery-mint stamp rides the row while the fingerprint is unchanged,
-    // so the one-per-day recovery budget survives ordinary re-mints;  a
-    // credential rotation (a new fingerprint) resets it.
+    // so the refusal cooldown is measured from the last recovery mint even
+    // across ordinary re-mints;  a credential rotation (a new fingerprint)
+    // resets it.
     if (refusalRemint) entry.refusal_remint_at = now;
     else if (cached?.cred_fp === fingerprint && cached?.refusal_remint_at) entry.refusal_remint_at = cached.refusal_remint_at;
     // The cache is written BEFORE the mint lock is dropped.  The other order
@@ -1396,9 +1521,9 @@ export class LinearClient {
    * One GraphQL call.  Returns the `data` object, or throws LinearError.
    *
    * A 401 is retried exactly once, and only when the Durable Object cache still
-   * holds the token that failed:  token() then re-mints if it may, and throws a
-   * clear mint error when it may not (under 24 hours).  The retry can therefore
-   * never turn into a mint loop.
+   * holds the token that failed:  token() then re-mints, and throws a clear
+   * mint error only inside the short refusal cooldown.  The retry can
+   * therefore never turn into a mint loop.
    *
    * Every fetch here is metered (#chargeRequest).  `proveIdentity` marks a query whose answer carries `viewer.id`
    * and `organization.urlKey` (Q_WHOAMI always does):  it is allowed before the identity is known, and the user

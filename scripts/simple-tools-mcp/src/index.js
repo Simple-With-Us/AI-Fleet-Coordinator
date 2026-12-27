@@ -92,7 +92,7 @@ import { gate, linearQuotaFromEnv } from "./gate.js";
 import { ToolError } from "./contract.js";
 import { recallClientFromResolved, resolveRecallSecrets } from "./recall.js";
 import { fleetlinkClientFromSecret, resolveFleetlinkSeatTokens } from "./fleetlink.js";
-import { LinearClient, linearClientFromPair, resolveLinearAppId, resolveLinearPair, LINEAR_SEATS, linearSecretNames, seatTagForSeat } from "./linear.js";
+import { LinearClient, LinearError, linearClientFromPair, resolveLinearAppId, resolveLinearPair, LINEAR_SEATS, linearSecretNames, seatTagForSeat } from "./linear.js";
 import { ZulipClient } from "./zulip.js";
 import { listenerClientFromEnv, listenerSecretName, listenerBaseUrl } from "./eavesdropper.js";
 import { operatorNotesClientFromEnv } from "./notes.js";
@@ -494,8 +494,9 @@ async function serveMcp(request, env, ctx) {
   // key is NOT read while the wiring is built - an Infisical outage or a
   // scope denial on the dedicated binding must fail only the Git call that
   // mints, never tools/list or the non-Git routes on this connection.  The
-  // minter converts any resolution failure to null (not_configured for that
-  // call);  a paused or events-only seat gets no minter at all.
+  // minter answers null when the signer is not set up (not_configured for that
+  // call) and GR_SIGNER_UNREADABLE when the key could not be read just then
+  // (a retryable unavailable);  a paused or events-only seat gets no minter at all.
   const grMinter = result.code === "paused" || config.eventsOnlySeats.includes(seat)
     ? null
     : grAssertionMinter(env, { seat, scopes, epoch: props.epoch, approvedAt: props.approved_at, phase: props.phase, grantRef });
@@ -1626,6 +1627,8 @@ async function serveAdmin(request, env, config, oauth, email, scope = "owner") {
         let status = null;
         let mismatches = null;
         let mismatchesUnavailable = false;
+        // Every identity's bearer record is read from its own gate:  the BF-* BotFleet bots and
+        // the GB-* Grok Bot seats are separate bots that share only role names.
         const g = gate(env, identity);
         try { status = await g.gbBearerStatus(); } catch { /* Shown as unknown. */ }
         try { mismatches = (await g.gbBearerMismatches())[identity] ?? null; } catch { mismatchesUnavailable = true; }
@@ -1999,6 +2002,33 @@ async function serveRequest(request, env, ctx) {
     return response;
 }
 
+/**
+ * The standing Linear token refresh (Jay, 2026-12-15:  Linear should never
+ * be blocked, and its tokens refresh automatically and regularly).  Runs on
+ * the cron trigger in wrangler.jsonc, every six hours:  every seat on
+ * LINEAR_SEATS -  enumerated from src/linear.js at run time, never a list
+ * kept here -  with an installed pair gets its cached token re-minted ahead
+ * of expiry, so the token a later call serves is fresh before any caller can
+ * hit a refused or expired one.  A seat with no pair is skipped, and a
+ * failed mint logs the seat and the error kind only;  the next cycle
+ * retries, and the refusal path in LinearClient.token() stays as the
+ * reactive backstop between cycles.
+ */
+async function refreshLinearTokens(env) {
+  for (const seat of LINEAR_SEATS) {
+    try {
+      const pair = await resolveLinearPair(env, seat);
+      if (!pair) continue;
+      const client = linearClientFromPair(pair, seat, { gate: gate(env, seat), quota: linearQuotaFromEnv(env) });
+      if (!client) continue;
+      const outcome = await client.refreshTokenIfDue();
+      console.log(JSON.stringify({ event: "linear_token_refresh", seat, outcome }));
+    } catch (error) {
+      console.log(JSON.stringify({ event: "linear_token_refresh_failed", seat, kind: error instanceof LinearError ? error.kind : "unexpected" }));
+    }
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     // GUARD_MODE=off is what the account watchdog sets to stop this Worker.
@@ -2011,6 +2041,10 @@ export default {
         return textResponse("This request went over its usage budget.", 503, { "Retry-After": "60" });
       }
     });
+  },
+  // The cron trigger in wrangler.jsonc:  the standing Linear token refresh.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(refreshLinearTokens(env));
   },
 };
 

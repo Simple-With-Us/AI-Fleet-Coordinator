@@ -1,12 +1,14 @@
 """The letter reconcile pass (the shared letter library, `platform_letter`).
 
 The retire path covers a chat the platform says is gone for good.  It does not cover a chat whose registration the
-assigner closed by its own stale sweep:  that chat never enters the gone path,  so its title keeps the letter prefix
-until the chat has its next event,  and the sidebar goes on showing a letter the registry has already given to
-another chat.
+assigner closed by its own stale sweep:  that chat never enters the gone path,  so its note went on holding a letter
+the registry had already freed.
 
-This pass asks the assigner about each of this host's lettered chats,  by the chat's own identity,  and retires the
-ones the assigner no longer holds.  It is read-only against the registry.
+This pass asks the assigner about each of this host's lettered chats,  by the chat's own identity,  and settles the
+ones the assigner no longer holds:  the note holds no letter any more,  and the title keeps the letter it carries
+(owner ruling AFC-1018, December 17, 2026:  a chat never loses its letter).  A note is settled only on the assigner's
+positive word about that chat's own pair and generation:  an ambiguous answer,  an error or a shape the client cannot
+read leaves the note and the title exactly as they are.  The pass is read-only against the registry.
 
 The MiniMax row is the one with a native title writer,  so the title is checked where it is really written (the
 session store).  The assigner is the registry API served in process (FakeRegistry)."""
@@ -45,7 +47,8 @@ ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 
 class ReconcileTests(Base):
-    """A chat whose letter the assigner no longer holds loses its prefix,  and nothing else does."""
+    """A chat whose letter the assigner no longer holds releases its letter and keeps its title,  and nothing else
+    changes."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -56,8 +59,9 @@ class ReconcileTests(Base):
             conn.execute(DDL)
         conn.close()
         self.now = time.time()
-        # The chats of these tests are quiet:  the pass only offers a chat that has been quiet for an hour,  the
-        # same floor the gone sweep uses.
+        # The chats of these tests are quiet for two hours:  the pass offers a chat that has been idle for an hour
+        # (the same floor the quiet scan uses).  The age only makes a chat one the assigner's stale sweep would
+        # have closed;  it is never itself a reason to settle a note (AFC-1018).
         self.old = self.now - 7200.0
         # The assigner's own sweep,  with its own window and its own share turned to what these tests need:  a row
         # that is a minute old and is replaced by a newer one is the row the sweep closes.
@@ -206,7 +210,7 @@ class ReconcileTests(Base):
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(note, fh, sort_keys=True)
 
-    def test_a_chat_the_sweep_closed_loses_its_letter_prefix(self) -> None:
+    def test_a_chat_the_sweep_closed_releases_its_letter_and_keeps_its_title(self) -> None:
         self.add("m-0001", title="Fix Login")
         self.start("m-0001", at=self.old)
         self.add("m-0002", title="Fix Signup")
@@ -214,7 +218,9 @@ class ReconcileTests(Base):
         old_label = self.note("m-0001")["label"]
         new_label = self.note("m-0002")["label"]
         self.assertNotEqual(old_label, new_label)
-        self.assertEqual(self.title_of("m-0001"), "%sFix Login" % lead(old_label))
+        shown = self.note("m-0001")["shown"]
+        self.assertEqual(shown, "%sFix Login" % lead(old_label))
+        self.assertEqual(self.title_of("m-0001"), shown)
 
         # The assigner's own sweep closes the old row,  and the chat never enters the gone path.
         self.age("m-0001", self.old)
@@ -223,11 +229,18 @@ class ReconcileTests(Base):
 
         done = self.reconcile()
         self.assertIn("m-0001", done["retired"])
-        self.assertEqual(self.title_of("m-0001"), "Fix Login")
+        # The pass writes the chat's note and never its title (AFC-1018):  a platform title that still carries the
+        # letter is the desired end state,  since the generation in the prefix is never issued twice.
+        self.assertEqual(self.title_of("m-0001"), shown)
         note = self.note("m-0001")
         self.assertFalse(PL.lettered(note))  # the chat holds no letter
         self.assertEqual(note["state"], "closed")  # the state a closed registration carries
+        self.assertEqual(note["label"], "")
         self.assertIn(old_label, note["labels"])  # the history of the letters it held is kept
+        self.assertEqual(note["generation"], 1)  # and the generation it showed
+        self.assertEqual((note["shown"], note["want"]), (shown, shown))  # the lettered title it last showed
+        self.assertNotIn("title_pending", note)  # nothing is owed on the title
+        self.assertIn("gone_at", note)
 
     def test_a_chat_whose_letter_is_still_live_is_left_alone(self) -> None:
         self.add("m-0003", title="Fix Login")
@@ -258,8 +271,9 @@ class ReconcileTests(Base):
         ended = self.sweep()
         self.assertEqual([row["native_session_id"] for row in ended["ended"]], ["m-0005"])
 
-        # The letter the sweep freed is handed to a later chat,  so two chats show the same prefix and only one
-        # of them holds it.
+        # The letter the sweep freed is handed to a later chat,  so two chats show the same letter and only one of
+        # them holds it.  The holder is left alone;  the other is retired and keeps the title it last showed
+        # (AFC-1018:  the registry issues the letter again as a later generation,  so the two identities differ).
         self.add("m-0007", title="Fix Billing")
         self.start("m-0007", at=self.old)
         self.issue_letter("m-0007", first)
@@ -270,7 +284,7 @@ class ReconcileTests(Base):
         done = self.reconcile()
         self.assertIn("m-0005", done["retired"])
         self.assertNotIn("m-0007", done["retired"])
-        self.assertEqual(self.title_of("m-0005"), "Fix Login")
+        self.assertEqual(self.title_of("m-0005"), "%sFix Login" % lead(first))
         self.assertEqual(self.title_of("m-0007"), "%sFix Billing" % lead(first))
         self.assertTrue(PL.lettered(self.note("m-0007")))
 
@@ -343,10 +357,10 @@ class ReconcileTests(Base):
         self.assertEqual([row["sid"] for row in done["failures"]], ["m-0016"])
         self.assertEqual(done["failures"][0]["error"], "RuntimeError")
 
-    def test_a_title_write_that_is_still_owed_is_retried(self) -> None:
-        # A retire path that could not write the title leaves the mark that says so,  and the title still carries
-        # the prefix.  The pass retries that write,  so a chat whose letter is already gone does not wait for the
-        # gone sweep to notice it.
+    def test_a_mark_the_old_retire_path_left_is_settled_by_the_pass(self) -> None:
+        # A note that still carries the mark of a title write the old retire path owed (the chat was retired,  and
+        # the title still shows the letter).  The pass clears the mark here,  so it does not wait for the gone sweep
+        # to notice it,  and nothing is written to the title (AFC-1018).
         self.add("m-0019", title="Fix Login")
         self.start("m-0019", at=self.old)
         label = self.note("m-0019")["label"]
@@ -359,9 +373,9 @@ class ReconcileTests(Base):
         self.assertEqual(self.title_of("m-0019"), "%sFix Login" % lead(label))
 
         done = self.reconcile()
-        self.assertEqual(self.title_of("m-0019"), "Fix Login")
-        self.assertNotIn("title_pending", self.note("m-0019"))
-        # The write that landed is a retire,  and the callers read this list.
+        self.assertNotIn("title_pending", self.note("m-0019"))  # the mark is settled
+        self.assertEqual(self.title_of("m-0019"), "%sFix Login" % lead(label))  # and the title is left as it is
+        # A mark that is cleared is counted as a retire:  the callers read this list.
         self.assertIn("m-0019", done["retired"])
 
     def forget_letters(self, sid: str) -> None:
@@ -387,9 +401,9 @@ class ReconcileTests(Base):
         self.assertEqual(answer["label"], "")
         self.assertFalse(answer["holds_no_letter"])
 
-    def test_a_chat_the_assigner_holds_without_a_letter_loses_its_prefix(self) -> None:
-        # The assigner holds the chat and no letter for it:  the prefix in its title belongs to nobody,  and the
-        # pass takes it off.
+    def test_a_chat_the_assigner_holds_without_a_letter_releases_its_letter(self) -> None:
+        # The assigner holds the chat and no letter for it:  the letter in its title belongs to nobody,  and the
+        # note releases it.  The title itself is left as it is (AFC-1018).
         self.add("m-0020", title="Fix Login")
         self.start("m-0020", at=self.old)
         label = self.note("m-0020")["label"]
@@ -398,7 +412,7 @@ class ReconcileTests(Base):
 
         done = self.reconcile()
         self.assertIn("m-0020", done["retired"])
-        self.assertEqual(self.title_of("m-0020"), "Fix Login")
+        self.assertEqual(self.title_of("m-0020"), "%sFix Login" % lead(label))
         self.assertFalse(PL.lettered(self.note("m-0020")))
 
     def test_an_answer_with_no_usable_label_leaves_the_title_alone(self) -> None:
@@ -453,7 +467,7 @@ class ReconcileTests(Base):
                 "holds_no_letter": False,
             }
 
-        def holder(env, spec, letter, timeout=0):
+        def holder(env, spec, letter, timeout=0, generation=None):
             return ("live", "rec-" + letter)
 
         # The first pass offers the fifty holders,  which are live and are left exactly as they are.
@@ -467,16 +481,267 @@ class ReconcileTests(Base):
             self.assertEqual(self.title_of(sid), titles[sid])
             self.assertEqual(self.note(sid), notes[sid])
 
-        # The next pass starts where the last one stopped,  and the stale title is cleaned.
+        # The next pass starts where the last one stopped,  and the stale chat is retired:  its note holds no letter
+        # any more,  and its title is left as it is.
         with mock.patch.object(PL, "_reconcile_answer", answer), mock.patch.object(
             PL, "_letter_holder", holder
         ):
             second = self.reconcile()
         self.assertIn(stale, second["retired"])
-        self.assertEqual(self.title_of(stale), "Fix Stale")
+        self.assertEqual(self.title_of(stale), "ZY: Fix Stale")
+        self.assertFalse(PL.lettered(self.note(stale)))
         for sid in holders:
             self.assertEqual(self.title_of(sid), titles[sid])
             self.assertEqual(self.note(sid), notes[sid])
+
+    # ---- ambiguity is not a release (AFC-1018) ----------------------------------------------
+
+    def sharing(self, first: str, second: str, *, words: str = "Fix Signup") -> str:
+        """Two chats that hold one pair at once,  the state since the assigner began issuing a new generation of a
+        pair instead of refusing (AFC-925):  `first` holds the pair in an earlier generation,  and `second` holds it
+        in the next.  Answers the pair."""
+        self.add(first, title="Fix Login")
+        self.start(first, at=self.old)
+        self.add(second, title=words)
+        self.start(second, at=self.old)
+        pair = self.note(first)["label"]
+        self.issue_letter(second, pair)
+        self.show_letter(second, pair, title=words)
+        return pair
+
+    def snapshot(self, sids) -> tuple[dict, dict]:
+        return {sid: self.note(sid) for sid in sids}, {sid: self.title_of(sid) for sid in sids}
+
+    def test_a_pair_two_chats_hold_at_once_retires_neither_of_them(self) -> None:
+        # The cause of the bare titles (AFC-1018):  the assigner's answer for a pair several chats hold is
+        # `ambiguous`,  and the pass read that `found` is false as a release,  so every live holder of the pair was
+        # retired in one pass.  Ambiguity is not a release:  the letter alone names no one chat,  and the pass asks
+        # about each chat's own letter and generation.
+        pair = self.sharing("m-0022", "m-0023")
+        env, platform = self.env(), PM.SPEC.platform
+        first = PL._reconcile_answer(env, PM.SPEC, "mac", "m-0022")
+        second = PL._reconcile_answer(env, PM.SPEC, "mac", "m-0023")
+        self.assertEqual([(a["label"], a["generation"]) for a in (first, second)], [(pair, 1), (pair, 2)])
+        self.assertEqual(
+            PL._call_api(env, "resolve", {"platform": platform, "letter": pair}),
+            {"label": pair, "found": False, "ambiguous": True},
+        )
+        self.assertEqual(PL._letter_holder(env, PM.SPEC, pair), ("unknown", ""))  # and never not-live
+        sids = ("m-0022", "m-0023")
+        notes, titles = self.snapshot(sids)
+
+        done = self.reconcile()
+        self.assertEqual((done["retired"], done["asked"]), ([], 2))
+        for sid in sids:
+            self.assertEqual(self.note(sid), notes[sid])  # the note is left exactly as it was,  and open
+            self.assertEqual(self.title_of(sid), titles[sid])  # and the title keeps the letter it carries
+            self.assertTrue(PL.lettered(self.note(sid)))
+
+    def test_a_generation_qualified_answer_resolves_to_that_one_chat(self) -> None:
+        # The `held` op answers the generation of the letter the chat holds now,  and the letter with its generation
+        # is one chat's issue and no other's:  each question answers that chat's own record,  and nothing else.
+        pair = self.sharing("m-0024", "m-0025")
+        env = self.env()
+        records = {sid: PL._reconcile_answer(env, PM.SPEC, "mac", sid)["record_id"] for sid in ("m-0024", "m-0025")}
+        self.assertEqual(PL._letter_holder(env, PM.SPEC, pair, generation=1), ("live", records["m-0024"]))
+        self.assertEqual(PL._letter_holder(env, PM.SPEC, pair, generation=2), ("live", records["m-0025"]))
+        # An issue the assigner never made,  or no longer holds,  is the positive answer that releases a note.
+        self.assertEqual(PL._letter_holder(env, PM.SPEC, pair, generation=9), ("not-live", ""))
+        # And the pass asks with each chat's own generation.
+        asked: list[tuple[str, object]] = []
+        real = PL._call_api
+
+        def noting(env, op, params, timeout=0, api_call=None):
+            if op == "resolve":
+                asked.append((params["letter"], params.get("generation")))
+            return real(env, op, params, timeout=timeout)
+
+        with mock.patch.object(PL, "_call_api", noting):
+            done = self.reconcile()
+        self.assertEqual(done["retired"], [])
+        self.assertEqual(asked, [(pair, 1), (pair, 2)])
+
+    def test_an_ambiguous_answer_leaves_the_note_and_the_title_exactly_as_they_are(self) -> None:
+        # An assigner from before the generation field,  and notes from before it:  no generation is had to ask
+        # with,  the answer for the pair is ambiguous,  and that answer changes nothing.
+        pair = self.sharing("m-0026", "m-0027")
+        real = PL._call_api
+
+        def older_assigner(env, op, params, timeout=0, api_call=None):
+            answer = real(env, op, params, timeout=timeout)
+            return {k: v for k, v in answer.items() if k != "generation"} if op == "held" else answer
+
+        for sid in ("m-0026", "m-0027"):
+            path = PL.note_path(self.env(), PM.SEAT, sid)
+            with open(path, encoding="utf-8") as fh:
+                note = json.load(fh)
+            note.pop("generation", None)
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(note, fh, sort_keys=True)
+        seen: list[tuple[str, str]] = []
+        real_holder = PL._letter_holder
+
+        def spy(env, spec, letter, timeout=0, generation=None):
+            state = real_holder(env, spec, letter, timeout=timeout, generation=generation)
+            seen.append(state)
+            return state
+
+        sids = ("m-0026", "m-0027")
+        notes, titles = self.snapshot(sids)
+        with mock.patch.object(PL, "_call_api", older_assigner), mock.patch.object(PL, "_letter_holder", spy):
+            done = self.reconcile()
+        self.assertEqual(seen, [("unknown", ""), ("unknown", "")])  # the pass did meet the ambiguous answer
+        self.assertEqual(done["retired"], [])
+        for sid in sids:
+            self.assertEqual(self.note(sid), notes[sid])
+            self.assertEqual(self.title_of(sid), titles[sid])
+            self.assertTrue(PL.lettered(self.note(sid)))
+
+    def test_an_ambiguous_flag_written_as_the_integer_one_is_read_the_same_way(self) -> None:
+        # The assigner writes the flag as a boolean.  A shape that writes it as the integer 1 is read the same
+        # way,  and never as a plain not-found that would read as not-live.
+        for shape in (True, 1):
+            answer = {"label": "AA", "found": False, "ambiguous": shape}
+
+            def says(env, op, params, timeout=0, api_call=None, answer=answer):
+                return dict(answer)
+
+            with mock.patch.object(PL, "_call_api", says):
+                self.assertEqual(PL._letter_holder(self.env(), PM.SPEC, "AA"), ("unknown", ""))
+
+    def test_a_positive_not_live_answer_still_retires_the_note_and_writes_no_title(self) -> None:
+        # The assigner positively says the chat's own letter and generation are not live:  that is a release,  the
+        # note is settled,  and the title keeps the letter it carries (AFC-1018).
+        self.add("m-0028", title="Fix Login")
+        self.start("m-0028", at=self.old)
+        label = self.note("m-0028")["label"]
+        real = PL._call_api
+
+        def released(env, op, params, timeout=0, api_call=None):
+            if op == "resolve":
+                self.assertEqual(params, {"platform": PM.SPEC.platform, "letter": label, "generation": 1})
+                return {"label": label, "found": False}
+            return real(env, op, params, timeout=timeout)
+
+        with mock.patch.object(PL, "_call_api", released):
+            done = self.reconcile()
+        self.assertEqual(done["retired"], ["m-0028"])
+        note = self.note("m-0028")
+        self.assertEqual((note["state"], note["label"]), ("closed", ""))
+        self.assertIn(label, note["labels"])
+        self.assertNotIn("title_pending", note)  # nothing is owed on the title
+        self.assertEqual(self.title_of("m-0028"), "%sFix Login" % lead(label))
+
+    def test_a_chat_whose_row_the_sweep_closed_is_asked_about_with_its_own_generation(self) -> None:
+        # The assigner's own sweep closed the first chat's row (a newer chat had replaced it),  and the pair was
+        # issued again to a third chat as the next generation.  The first chat's answer names no generation (its
+        # letter was released),  so the generation its own note keeps is the one asked about:  that issue is not
+        # live,  which is the positive word that settles its note,  and the third chat is left alone.
+        self.add("m-0029", title="Fix Login")
+        self.start("m-0029", at=self.old)
+        self.add("m-0030", title="Fix Signup")
+        self.start("m-0030", at=self.old)
+        pair = self.note("m-0029")["label"]
+        self.age("m-0029", self.old)
+        self.assertEqual([row["native_session_id"] for row in self.sweep()["ended"]], ["m-0029"])
+        self.add("m-0031", title="Fix Billing")
+        self.start("m-0031", at=self.old)
+        self.issue_letter("m-0031", pair)
+        self.show_letter("m-0031", pair, title="Fix Billing")
+        self.assertIsNone(PL._reconcile_answer(self.env(), PM.SPEC, "mac", "m-0029").get("generation"))
+        asked: list[tuple[str, object]] = []
+        real = PL._call_api
+
+        def noting(env, op, params, timeout=0, api_call=None):
+            if op == "resolve":
+                asked.append((params["letter"], params.get("generation")))
+            return real(env, op, params, timeout=timeout)
+
+        with mock.patch.object(PL, "_call_api", noting):
+            done = self.reconcile()
+        other = self.note("m-0030")["label"]
+        self.assertEqual(asked, [(pair, 1), (other, 1), (pair, 2)])  # each chat's own letter and generation
+        self.assertEqual(done["retired"], ["m-0029"])
+        self.assertEqual(self.title_of("m-0029"), "%sFix Login" % lead(pair))
+        self.assertEqual(self.title_of("m-0031"), "%sFix Billing" % lead(pair))
+        self.assertTrue(PL.lettered(self.note("m-0031")))
+
+    def test_an_error_a_timeout_or_an_unknown_shape_changes_nothing(self) -> None:
+        # Only a positive answer releases a note.  An error,  a timeout,  an ambiguous answer,  or a shape the
+        # client cannot read is no answer:  the holder is unknown,  and the pass leaves the note and the title as
+        # they are.
+        self.add("m-0032", title="Fix Login")
+        self.start("m-0032", at=self.old)
+        pair = self.note("m-0032")["label"]
+        no_answer = (
+            {"error": "the registry did not answer in time", "code": "timeout"},
+            {"error": "boom", "code": "http_500"},
+            {"label": pair, "found": False, "ambiguous": True},
+            {"label": pair},  # no `found` at all
+            {"label": pair, "found": "false"},  # a string is not the flag
+            {"label": pair, "found": True},  # no record named
+            {"label": pair, "found": True, "record_id": "rec-1", "generation": 4},  # another generation
+        )
+        for answer in no_answer:
+            with self.subTest(answer=answer), mock.patch.object(PL, "_call_api", return_value=dict(answer)):
+                self.assertEqual(PL._letter_holder(self.env(), PM.SPEC, pair, generation=1), ("unknown", ""))
+            with self.subTest(pass_answer=answer):
+                real = PL._call_api
+
+                def unanswered(env, op, params, timeout=0, api_call=None, answer=answer):
+                    return dict(answer) if op == "resolve" else real(env, op, params, timeout=timeout)
+
+                notes, titles = self.snapshot(["m-0032"])
+                with mock.patch.object(PL, "_call_api", unanswered):
+                    done = self.reconcile()
+                self.assertEqual(done["retired"], [])
+                self.assertEqual(self.note("m-0032"), notes["m-0032"])
+                self.assertEqual(self.title_of("m-0032"), titles["m-0032"])
+        # The answers that say something are read as what they are (a refusal carries its code as the error).
+        positive = (
+            ({"label": pair, "found": True, "record_id": "rec-1"}, ("live", "rec-1")),
+            ({"label": pair, "found": True, "record_id": "rec-1", "generation": 1}, ("live", "rec-1")),
+            ({"label": pair, "found": False}, ("not-live", "")),
+            ({"error": "forbidden", "message": "a seat may act only on its own sessions", "code": "http_403"},
+             ("another-seat", "")),
+        )
+        for answer, want in positive:
+            with self.subTest(answer=answer), mock.patch.object(PL, "_call_api", return_value=dict(answer)):
+                self.assertEqual(PL._letter_holder(self.env(), PM.SPEC, pair, generation=1), want)
+
+    def test_a_generation_is_a_whole_positive_number_or_nothing(self) -> None:
+        # A generation that is missing,  a bool,  a string,  zero,  a fraction or a negative number is no
+        # generation:  the question goes out without one,  rather than with a number the assigner never issued.
+        sent: list[dict] = []
+
+        def noting(env, op, params, timeout=0, api_call=None):
+            sent.append(dict(params))
+            return {"label": "AA", "found": True, "record_id": "rec-1", "generation": 1}
+
+        for generation in (None, True, "1", 0, -1, 1.0):
+            with self.subTest(generation=generation), mock.patch.object(PL, "_call_api", noting):
+                PL._letter_holder(self.env(), PM.SPEC, "AA", generation=generation)
+            self.assertNotIn("generation", sent[-1])
+        # A whole positive number is sent as the generation asked for.
+        sent.clear()
+
+        def seventh(env, op, params, timeout=0, api_call=None):
+            sent.append(dict(params))
+            return {"label": "AA", "found": True, "record_id": "rec-7", "generation": 7}
+
+        with mock.patch.object(PL, "_call_api", seventh):
+            self.assertEqual(PL._letter_holder(self.env(), PM.SPEC, "AA", generation=7), ("live", "rec-7"))
+        self.assertEqual(sent, [{"platform": PM.SPEC.platform, "letter": "AA", "generation": 7}])
+        # An answer about another generation is not an answer about the issue asked for.
+        with mock.patch.object(PL, "_call_api", noting):
+            self.assertEqual(PL._letter_holder(self.env(), PM.SPEC, "AA", generation=7), ("unknown", ""))
+        # The `held` answer passes a generation on only in that shape.
+        held = {"record_id": "rec-1", "letters": ["AA"], "label": "AA"}
+        for raw, want in ((1, 1), (2, 2), (None, None), ("1", None), (True, None), (0, None), (-1, None), (1.0, None)):
+            with self.subTest(raw=raw), mock.patch.object(PL, "_call_api", return_value={**held, "generation": raw}):
+                self.assertEqual(PL._reconcile_answer(self.env(), PM.SPEC, "mac", "m-0033")["generation"], want)
+        with mock.patch.object(PL, "_call_api", return_value=dict(held)):
+            self.assertIsNone(PL._reconcile_answer(self.env(), PM.SPEC, "mac", "m-0033")["generation"])
 
     def test_the_walk_wraps_round_to_the_beginning(self) -> None:
         # The walk is round:  a list shorter than the limit is walked from its beginning again,  so the last chat

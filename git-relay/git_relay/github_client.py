@@ -1,7 +1,7 @@
 """Thin GitHub REST client for the PR relay.
 
 Holds the scoped token; seats never see it.  Responses are bounded (1 MiB, or
-8 MiB for a paged GET;  32 KiB error previews) and every call carries a timeout.  Errors surface as
+8 MiB for paged and first-page compare GETs;  32 KiB error previews) and every call carries a timeout.  Errors surface as
 RelayGitHubError with the HTTP status so the server can classify them without
 leaking response bodies upstream.
 """
@@ -19,7 +19,8 @@ from urllib.parse import parse_qsl, quote
 from .secret_scan import mask_credential
 
 MAX_BODY = 1024 * 1024
-# A paged GET (``per_page`` in its query) is bounded by its page size, not by MAX_BODY.  GitHub's raw
+# A paged GET (``per_page`` in its query) and comparison page one are bounded by their response
+# shape, not by MAX_BODY.  GitHub's raw
 # rows are far larger than the slim rows the relay returns:  50 pull requests are 1.0 to 1.3 MB raw,
 # so the 1 MiB bound refused ordinary pages (BotFleet page 11 at per_page 50) as unreadable.  Fifty
 # rows of GitHub's largest objects (65,536-character bodies) stay well under this.
@@ -101,6 +102,22 @@ _ERROR_CATEGORIES = {
     "API rate limit exceeded": "rate_limit",
     "Bad credentials": "bad_credentials",
     "Not Found": "not_found",
+    # The workflow-run approve endpoint's own 403 family (Actions service):
+    # the run is not in a state this call can approve, or this actor may not
+    # approve it (GitHub refuses an App's approval of a run it triggered).
+    # Before this mapping these bodies classified as "unknown", so a caller
+    # could not tell an unapprovable run from an unrecognized failure.
+    "This workflow run is not waiting for approval": "run_not_approvable",
+    "This workflow run cannot be approved and run through the API": "run_not_approvable",
+    "This workflow run cannot be approved or run": "run_not_approvable",
+    # The merge endpoint's own 405 family (AFC-986):  GitHub answers a blocked
+    # merge with one of these fixed messages and no machine code, so without a
+    # mapping the caller sees a bare 405 and cannot tell a stale base from a
+    # stale head from a plain not-mergeable state, which is the guessing the
+    # AFC-986 seat went through on PR #2601.
+    "Pull Request is not mergeable": "pr_not_mergeable",
+    "Base branch was modified. Review and try the merge again.": "base_branch_modified",
+    "Head branch was modified. Review and try the merge again.": "head_branch_modified",
 }
 
 
@@ -296,6 +313,18 @@ class RelayGitHubError(Exception):
             self.diagnostics["category"] = source["category"]
 
 
+class RangeNotSatisfiable(RelayGitHubError):
+    """The download host answered 416:  the range starts at or past the end of what it serves.
+
+    total is the size the host states in `Content-Range: bytes */N`, or None when it states none."""
+
+    def __init__(self, content_range=None):
+        super().__init__(416, "download refused")
+        # Bounded so a malformed header is no size, never an int() conversion error.
+        match = re.fullmatch(r"bytes \*/(\d{1,18})", content_range or "")
+        self.total = int(match.group(1)) if match else None
+
+
 def _retry_after_seconds(headers) -> int | None:
     raw = headers.get("Retry-After") if headers is not None else None
     # int() accepts "+5" and unicode digits isdigit() would pass;  accept only
@@ -309,18 +338,24 @@ def _retry_after_seconds(headers) -> int | None:
     return None
 
 
-# A compare answer pages only its commits:  the whole file list, patches included, comes with every
-# page, so ``per_page`` does not bound it and it keeps the plain bound.
-_COMPARE_ROUTE = re.compile(r"/repos/[^/?]+/[^/?]+/compare/")
+# GitHub compare pages commits but includes changed files only on page one.  That page gets the
+# existing page budget; later pages keep the ordinary bound.
+_COMPARE_PREFIX = re.compile(r"/repos/[^/?#]+/[^/?#]+/compare/")
+_COMPARE_REFS = re.compile(r"[^/?#]+\.\.\.[^/?#]+")
 _RECURSIVE_TREE_ROUTE = re.compile(r"/repos/[^/?#]+/[^/?#]+/git/trees/[0-9a-f]{40}")
 _BLOB_ROUTE = re.compile(r"/repos/[^/?#]+/[^/?#]+/git/blobs/[0-9a-f]{40}")
 
 
-def response_limit(method: str, path: str) -> int:
-    """4MiB pinned Git Data blobs, 2MiB exact immutable recursive trees, 8MiB paged GETs, else1MiB.
+def response_limit(method: str, path: str, *, compare_read: bool = False) -> int:
+    """4MiB blobs, 2MiB exact recursive trees, 8MiB paged/first-compare GETs, else1MiB.
 
     Paged means ``per_page`` is a key of the query after the first ``?``.  A file name that
     contains ``per_page=`` sits in the path (``?`` is quoted there), so it never widens a read.
+    GitHub returns changed files only on comparison page one (up to 300), even when commits
+    are paged.  Allow that bounded provider response through the existing page budget; later
+    compare pages and malformed or expanded queries retain the ordinary bound.
+    Mutation preflight also keeps the ordinary bound. It can switch to a tree
+    proof when a compare is too large to inspect safely.
     """
     if method == "GET":
         route, _, query = path.partition("?")
@@ -328,9 +363,32 @@ def response_limit(method: str, path: str) -> int:
             return MAX_BLOB_BODY
         if query == "recursive=1" and _RECURSIVE_TREE_ROUTE.fullmatch(route):
             return MAX_RECURSIVE_TREE_BODY
-        if not _COMPARE_ROUTE.match(route) and any(
-            key == "per_page" for key, _ in parse_qsl(query, keep_blank_values=True)
-        ):
+        compare = _COMPARE_PREFIX.match(route)
+        if compare:
+            if not compare_read or not _COMPARE_REFS.fullmatch(route, compare.end()):
+                return MAX_BODY
+            if not query:
+                # wf_compare uses GitHub's default first comparison page.
+                return MAX_PAGE_BODY
+            try:
+                pairs = parse_qsl(query, keep_blank_values=True, strict_parsing=True)
+            except ValueError:
+                pairs = []
+            options = dict(pairs)
+            per_page = options.get("per_page")
+            if (
+                pairs
+                and len({key for key, _ in pairs}) == len(pairs)
+                and all(key in {"per_page", "page"} for key, _ in pairs)
+                and options.get("page", "1") == "1"
+                and (
+                    per_page is None
+                    or re.fullmatch(r"[1-9][0-9]?", per_page) is not None
+                    and int(per_page) <= 50
+                )
+            ):
+                return MAX_PAGE_BODY
+        elif any(key == "per_page" for key, _ in parse_qsl(query, keep_blank_values=True)):
             return MAX_PAGE_BODY
     return MAX_BODY
 
@@ -438,6 +496,8 @@ class GitHubClient:
         allow_empty_object=False,
         timeout=None,
         deadline=None,
+        *,
+        compare_read: bool = False,
     ) -> dict:
         """deadline is an absolute self._clock() time for the whole answer.
 
@@ -450,7 +510,7 @@ class GitHubClient:
             # owner token and run a privileged write under the wrong identity.
             raise ValueError("empty task credential; refusing to use the owner token")
         url = f"{self._base}{path}"
-        limit = response_limit(method, path)
+        limit = response_limit(method, path, compare_read=compare_read)
         req = urllib.request.Request(
             url,
             method=method,
@@ -712,6 +772,9 @@ class GitHubClient:
                 else:
                     raise RelayGitHubError(0, "unexpected download status")
         except urllib.error.HTTPError as exc:
+            if exc.code == 416:
+                stated = exc.headers.get("Content-Range") if exc.headers else None
+                raise RangeNotSatisfiable(stated) from exc
             raise RelayGitHubError(exc.code, "download refused") from exc
         except urllib.error.URLError as exc:
             raise RelayGitHubError(0, f"connection failed: {exc.reason}") from exc
@@ -1137,8 +1200,7 @@ class GitHubClient:
         if comment.isdigit():
             database_id = int(comment)
             data = self._budget_call(
-                deadline,
-                "GET", f"/repos/{repo}/pulls/comments/{database_id}", None, bearer=bearer
+                deadline, "GET", f"/repos/{repo}/pulls/comments/{database_id}", None, bearer=bearer
             )
             url = data.get("pull_request_url") if isinstance(data, dict) else None
             tail = url.rsplit("/", 1)[-1] if isinstance(url, str) else ""

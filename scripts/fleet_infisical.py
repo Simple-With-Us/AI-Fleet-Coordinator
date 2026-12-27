@@ -46,6 +46,10 @@ EXPORT_TIMEOUT = 30.0
 API_BASE = "https://app.infisical.com/api"
 ENV_API = "FLEET_SECRETS_API"
 API_TIMEOUT = 30.0
+# AFC-1129:  the longest wait a rate-limited answer's Retry-After may ask of anyone.
+RETRY_AFTER_MAX_SECONDS = 60
+# Where `_api_json` puts that wait in a 429's body, which no caller reads for anything else.
+RETRY_AFTER_FIELD = "retryAfterSeconds"
 MAX_VALUE_BYTES = 256 * 1024
 # What `set` may write:  (folder, name pattern) pairs, and nothing else.  This list is code on purpose:
 # widening it takes a reviewed change, never a flag, an environment variable or a config file.  A general
@@ -75,13 +79,16 @@ WRITE_ALLOWLIST: tuple[tuple[str, str], ...] = (
     # the listener's key home (AFC prod /zulip for the base seats and the BF bots,  Fleet-OPS
     # prod /zulip for the GB bots),  so the write moves an existing per-seat credential to
     # the reader that needs it and never mints one.  Enumerated, so a writer can never mint
-    # an arbitrary WAKE_HMAC_KEY_* name (kody on #2610).  CLAUDE, CODEX and CURSOR are
-    # absent:  their keys were installed on Nov 10, 2026 and need no further write.  A name
-    # here is written once and never replaced (CREATE_ONLY_FOLDERS).
+    # an arbitrary WAKE_HMAC_KEY_* name (kody on #2610).  CLAUDE, CODEX and CURSOR are on
+    # the list too:  their keys were installed on Nov 10, 2026 as Worker secrets only,  the
+    # Worker secrets were deleted on Dec 12, 2026,  and since AFC-1001 the Worker resolves
+    # read keys from /wake alone,  so those three seats need the same one-time create as
+    # every other seat (AFC-1065).  A name here is written once and never replaced
+    # (CREATE_ONLY_FOLDERS).
     (
         r"/wake",
-        r"^WAKE_HMAC_KEY_(MA|ZC|AG|CLUTCH|FX|GROK|KIMI|MC|MM|OPENCODE|AMP"
-        r"|GB_[A-Z]+|BF_[A-Z]+)$",
+        r"^WAKE_HMAC_KEY_(MA|ECHO|ZC|AG|CLUTCH|FX|GROK|KIMI|MC|MM|OPENCODE|AMP"
+        r"|CLAUDE|CODEX|CURSOR|GB_[A-Z]+|BF_[A-Z]+)$",
     ),
 )
 
@@ -243,9 +250,21 @@ class SecretsError(Exception):
     """A failure with a short message that never holds a secret value.  `code` is the exit code."""
 
     def __init__(
-        self, message: str, code: int = 4, *, failure_kind=None, provider_status=None
+        self,
+        message: str,
+        code: int = 4,
+        *,
+        failure_kind=None,
+        provider_status=None,
+        retry_after=None,
     ) -> None:
         super().__init__(message)
+        # Seconds a rate-limited provider asked for, bounded, or None.
+        self.retry_after = (
+            min(retry_after, RETRY_AFTER_MAX_SECONDS)
+            if type(retry_after) is int and retry_after > 0
+            else None
+        )
         self.message = message
         self.code = code
         # Stable policy reason; exit status remains backwards compatible.
@@ -632,6 +651,7 @@ def verify_service_token(
             "token-verification-failed",
             failure_kind="unavailable" if unavailable else "refused",
             provider_status=status,
+            retry_after=_retry_after_of(status, metadata),
         )
     try:
         permissions = ("read", "write") if writer else ("read",)
@@ -812,7 +832,9 @@ def fetch_project(
         if name is not None and status == 404:
             return name, []
         if status != 200 or not isinstance(payload, dict):
-            raise SecretsError("fetch-failed")
+            raise SecretsError(
+                "fetch-failed", provider_status=status, retry_after=_retry_after_of(status, payload)
+            )
         records = payload.get("secrets") if name is None else [payload.get("secret")]
         if not isinstance(records, list):
             raise SecretsError("fetch-failed: bad-output")
@@ -1729,6 +1751,24 @@ def _is_timeout(reason: object) -> bool:
     return isinstance(reason, (TimeoutError, socket.timeout))
 
 
+def _retry_after_header(headers: object) -> int | None:
+    """A Retry-After header given in whole seconds, bounded;  None for anything else, the date form included."""
+    try:
+        text = str(headers.get("Retry-After") or "").strip()
+    except (AttributeError, TypeError):
+        return None
+    if not text.isascii() or not text.isdigit():
+        return None
+    text = text.lstrip("0")
+    if len(text) > 9:  # far past the bound, and too long to be worth converting
+        return RETRY_AFTER_MAX_SECONDS
+    return min(int(text or "0"), RETRY_AFTER_MAX_SECONDS) or None
+
+
+def _retry_after_of(status: int, body: object) -> int | None:
+    return body.get(RETRY_AFTER_FIELD) if status == 429 and isinstance(body, dict) else None
+
+
 def _api_json(
     method: str,
     path: str,
@@ -1783,6 +1823,10 @@ def _api_json(
         status = exc.code
         if on_status is not None:
             on_status(status)
+        if status == 429:
+            wait = _retry_after_header(exc.headers)
+            if wait is not None:
+                return status, {RETRY_AFTER_FIELD: wait}
         raw = exc.read(limit)
     except urllib.error.URLError as exc:
         # A connect timeout arrives wrapped in a URLError.  It is transient,  not a refusal.
@@ -3108,6 +3152,7 @@ def consumer_binding(
         raise SecretsError(
             "service-token-required: %s is not usable (token-verification-failed)" % account,
             failure_kind="unavailable",
+            provider_status=http_status,
         )
     try:
         validate_service_metadata(metadata, project, (path,), ("read",))

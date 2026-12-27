@@ -603,6 +603,30 @@ def workflow_credential_steps(text):
 def credential_source_changed(source):
     # A credential-unrelated edit keeps the proof; a change to how the credential is
     # fetched, scoped or qualified voids it until a new nondeployment run is recorded.
+    try:
+        return _credential_source_diff(source)
+    except subprocess.CalledProcessError:
+        # The qualified source can sit outside this checkout's history: a
+        # deployed commit orphaned by a later rewrite reads as "bad object",
+        # and that bare git crash killed every scheduled run (AFC-1017).
+        # Fetch that one commit and judge again.  A source that still cannot
+        # be seen is a refusal that says so: never a pass, never a crash.
+        try:
+            git("fetch", "--no-tags", "origin", source)
+        except subprocess.CalledProcessError:
+            pass
+        try:
+            return _credential_source_diff(source)
+        except subprocess.CalledProcessError:
+            raise RuntimeError(
+                "Credential qualification source "
+                + source
+                + " is not visible in this checkout and could not be fetched; "
+                "refusing to treat it as unchanged"
+            )
+
+
+def _credential_source_diff(source):
     if git("diff", "--name-only", source, "HEAD", "--", *CREDENTIAL_PATHS):
         return True
     qualified = git("show", source + ":" + CREDENTIAL_WORKFLOW)

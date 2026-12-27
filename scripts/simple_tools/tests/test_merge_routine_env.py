@@ -69,6 +69,39 @@ class MergeRoutineEnv(unittest.TestCase):
         D.merge_routine_env(seats, self.env, Path(self.tmp.name), fetch=lambda names: {"ZC_ROUTINE_URL": ""})
         self.assertEqual(self.env["ZC_ROUTINE_URL"], "https://keep")
 
+    def test_a_set_address_and_key_are_never_replaced(self) -> None:
+        # AFC-1077:  the second store held an older address under the same name.
+        self.env.update(ZC_ROUTINE_URL="https://right.example/wake/ZC", SHARED_KEY="r" * 32)
+        seats = {
+            "ZC": seat("ZC", routine=routine("ZC_ROUTINE_URL", "SHARED_KEY")),
+            "MM": seat("MM", routine=routine("MM_ROUTINE_URL", "SHARED_KEY")),
+        }
+        asked = []
+
+        def fetch(names):
+            asked.extend(names)
+            return {
+                "ZC_ROUTINE_URL": "https://retired.example/wake/ZC",
+                "MM_ROUTINE_URL": "https://right.example/wake/MM",
+                "SHARED_KEY": "o" * 32,
+            }
+
+        D.merge_routine_env(seats, self.env, Path(self.tmp.name), fetch=lambda names: {
+            name: value for name, value in fetch(names).items() if name in names
+        })
+        self.assertEqual(self.env["ZC_ROUTINE_URL"], "https://right.example/wake/ZC")
+        self.assertEqual(self.env["SHARED_KEY"], "r" * 32)
+        self.assertEqual(self.env["MM_ROUTINE_URL"], "https://right.example/wake/MM", "a gap was not filled")
+        self.assertEqual(asked, ["MM_ROUTINE_URL"], "a name that is set was asked for")
+
+    def test_a_blank_or_quoted_empty_value_counts_as_missing(self) -> None:
+        self.env.update(ZC_ROUTINE_URL='""', ZC_ROUTINE_KEY="  ")
+        seats = {"ZC": seat("ZC", routine=routine("ZC_ROUTINE_URL", "ZC_ROUTINE_KEY"))}
+        D.merge_routine_env(
+            seats, self.env, Path(self.tmp.name), fetch=lambda names: {n: "filled" for n in names}
+        )
+        self.assertEqual((self.env["ZC_ROUTINE_URL"], self.env["ZC_ROUTINE_KEY"]), ("filled", "filled"))
+
     def test_no_routines_asks_nothing(self) -> None:
         seats = {"ZC": seat("ZC", routine=None), "MM": seat("MM", routine=None)}
 

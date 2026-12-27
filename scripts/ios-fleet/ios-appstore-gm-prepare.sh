@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Prepare the stable GitHub-hosted macOS release runner.
+# Imports the iOS Distribution identity.
+# Never prints secret values.  Fail closed on a beta macOS host.
+set +o xtrace
+set -euo pipefail
+umask 077
+
+die() { echo "error: $*" >&2; exit 1; }
+log() { echo "[ios-gm] $*"; }
+
+os=$(sw_vers -productVersion)
+build=$(sw_vers -buildVersion)
+log "macOS ${os} (${build})"
+# Apple seed trains stamp a lowercase letter after the build number
+# (26A5406e).  GM builds end in digits (25F84, 24G720).
+if echo "$build" | grep -Eq '[0-9][a-z]$'; then
+  die "beta macOS host ${os} (${build}).  App Store review rejects these as INVALID_BINARY.  Use GitHub-hosted macos-26 (Tahoe GM)."
+fi
+
+: "${ASC_KEY_ID:?ASC_KEY_ID required}"
+: "${ASC_ISSUER_ID:?ASC_ISSUER_ID required}"
+: "${ASC_KEY_PATH:?ASC_KEY_PATH required; stage the key file first}"
+: "${IOS_DIST_P12_BASE64:?IOS_DIST_P12_BASE64 required}"
+: "${IOS_DIST_P12_PASSWORD:?IOS_DIST_P12_PASSWORD required}"
+export -n IOS_DIST_P12_PASSWORD IOS_DIST_P12_BASE64
+
+# AFC-359: nothing is written under the old secrets folder.  Scratch files live in a
+# private temp dir that is removed on exit.  The ship step reads ASC_KEY_ID /
+# ASC_ISSUER_ID / ASC_KEY_PATH from the job environment (GITHUB_ENV), not from a file.
+KC_DIR="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+WORK_DIR="$(mktemp -d "${KC_DIR%/}/gm-prepare.XXXXXX")"
+chmod 700 "$WORK_DIR"
+trap 'rm -rf "$WORK_DIR"' EXIT
+
+KEY_PATH="$ASC_KEY_PATH"
+[[ -s "$KEY_PATH" ]] || die "ASC_KEY_PATH has no key file"
+chmod 600 "$KEY_PATH"
+
+P12_PATH="${WORK_DIR}/ios-distribution.p12"
+printf '%s' "$IOS_DIST_P12_BASE64" | base64 --decode > "$P12_PATH"
+chmod 600 "$P12_PATH"
+
+KC_DIR="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+KC_PATH="${KC_DIR}/app-signing.keychain-db"
+security delete-keychain "$KC_PATH" >/dev/null 2>&1 || true
+builtin printf '%s\n' "$IOS_DIST_P12_PASSWORD" |
+  bash "$(dirname "${BASH_SOURCE[0]}")/ios-import-distribution.sh" "$P12_PATH" "$KC_PATH"
+unset IOS_DIST_P12_PASSWORD IOS_DIST_P12_BASE64
+rm -f "$P12_PATH"
+security list-keychain -d user -s "$KC_PATH" login.keychain-db
+
+# Identity names only — never dump the p12.
+if ! security find-identity -v -p codesigning "$KC_PATH" | grep -q 'Apple Distribution'; then
+  die "imported keychain has no Apple Distribution identity"
+fi
+log "Apple Distribution identity imported"
+log "ASC credentials come from the job environment (key id length ${#ASC_KEY_ID})"

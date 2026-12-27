@@ -567,8 +567,10 @@ class PathsTests(unittest.TestCase):
                 apps = os.path.join(volume, "apps")
                 os.makedirs(apps)
                 p = T.host_paths(home, env={"FLEET_SERVER_VOLUME": volume})
-                self.assertEqual(p.apps_dir, apps)
-                self.assertEqual(p.stable, os.path.join(apps, "lane-tools"))
+                # The real path, because the resolution follows symlinks and a
+                # temporary directory on macOS sits under /var -> /private/var.
+                self.assertEqual(p.apps_dir, os.path.realpath(apps))
+                self.assertEqual(p.stable, os.path.join(os.path.realpath(apps), "lane-tools"))
 
     def test_a_symlinked_home_apps_root_resolves_to_its_real_path(self) -> None:
         """The sanctioned server layout keeps `~/apps` a symlink into the volume.
@@ -4125,6 +4127,27 @@ class MuseWrapperTests(World):
                     self.reached(self.payload(tool, command="git clone https://example.com/a b"))
                 )
 
+    def test_muse_file_tool_calls_reach_the_guard(self) -> None:
+        # Muse's native file tools are judged by the Muse file guard behind --format muse, so the wrapper
+        # must not answer them itself:  the bare names, a namespaced name, and the toolName spelling all
+        # reach the guard, while an ordinary non-shell, non-file call still exits before it.
+        for doc in (
+            {"tool_name": "read_file", "tool_input": {"path": "/tmp/x"}, "cwd": "/"},
+            {"tool_name": "write_file", "tool_input": {"path": "/tmp/x"}, "cwd": "/"},
+            {"tool_name": "edit_file", "tool_input": {"path": "/tmp/x"}, "cwd": "/"},
+            {"tool_name": "muse.write_file", "tool_input": {"path": "/tmp/x"}, "cwd": "/"},
+            {"toolName": "read_file", "toolInput": {"filePath": "/tmp/x"}, "cwd": "/"},
+        ):
+            with self.subTest(doc=doc):
+                self.assertTrue(self.reached(json.dumps(doc).encode()))
+        self.assertFalse(
+            self.reached(
+                json.dumps(
+                    {"tool_name": "search", "tool_input": {"pattern": "x"}, "cwd": "/"}
+                ).encode()
+            )
+        )
+
     def test_the_tool_filter_is_a_superset_not_a_parse(self) -> None:
         # the word is looked for after the tool_name key anywhere in the payload, so a non-shell tool whose input
         # mentions a shell reaches the guard, which allows it.  That costs a process, never a wrong answer.
@@ -4811,9 +4834,9 @@ class MusePlanApplyVerifyTests(World):
             T.verify_muse(self.paths, timeout=TIMEOUT)  # the default: an empty environment
         hook_runs = [s for s in seen if s[0][:1] == ["/bin/sh"]]
         self.assertEqual(
-            len(hook_runs), len(T._muse_cases())
-        )  # six: two deny, a ps, an allow, two other tools
-        self.assertEqual(len(hook_runs), 6)
+            len(hook_runs), len(T._muse_cases(T._probe_integration_dir(self.paths.registry)))
+        )  # nine: two deny, a ps, an allow, two other tools, three file tools
+        self.assertEqual(len(hook_runs), 9)
         for argv, env, cwd in hook_runs:
             self.assertEqual((argv, env, cwd), (T.muse_hook_argv(self.paths.stable), {}, "/"))
 
@@ -5442,7 +5465,16 @@ class MuseFleetGuardTests(World):
         self.assertAllPass([c for c in checks if c.status != "SKIP"])
         names = {c.name for c in checks}
         self.assertTrue(
-            {"secret/hook-env", "other-tool-ps/hook-env", "shim fleet-guard-hook"} <= names, names
+            {
+                "secret/hook-env",
+                "other-tool-ps/hook-env",
+                "file-write-integration/hook-env",
+                "file-write-tmp/hook-env",
+                "file-read-secret/hook-env",
+                "shim fleet-guard-hook",
+            }
+            <= names,
+            names,
         )
 
     def test_a_muse_install_whose_fleet_hook_allows_everything_fails_verify(self) -> None:
@@ -5453,11 +5485,15 @@ class MuseFleetGuardTests(World):
             {"deny/hook-env", "secret/hook-env", "shim fleet-guard-hook"} <= failed, failed
         )
 
-    def test_a_missing_secret_guard_fails_only_the_secret_probe(self) -> None:
+    def test_a_missing_secret_guard_fails_the_secret_and_file_allow_probes(self) -> None:
+        # The Muse file guard reads the same SECRET_FILE_PATTERNS table, and a missing table refuses
+        # the file operation (file_guard's shared fail-closed rule), so the /tmp write it would
+        # otherwise allow fails too.  The two file denies keep passing:  their paths are refused
+        # before the table is consulted.
         os.unlink(os.path.join(self.paths.package_dir, T.SECRET_GUARD_MODULE))
         checks = T.verify_muse(self.paths, timeout=TIMEOUT, minimal_path=False)
         failed = {c.name for c in checks if c.status == "FAIL"}
-        self.assertEqual(failed, {"secret/hook-env"})
+        self.assertEqual(failed, {"secret/hook-env", "file-write-tmp/hook-env"})
 
 
 # --------------------------------------------------------------------------- clutch and kimi: a marked block

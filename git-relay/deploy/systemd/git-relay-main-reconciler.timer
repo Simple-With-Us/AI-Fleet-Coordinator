@@ -1,0 +1,13 @@
+[Unit]
+Description=Run the Git Relay reviewed-main reconciler
+Documentation=https://github.com/Simple-With-Us/AI-Fleet-Coordinator
+ConditionPathExists=/var/lib/git-relay/generation/state/reconciler-armed
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+Persistent=false
+Unit=git-relay-main-reconciler.service
+
+[Install]
+WantedBy=timers.target

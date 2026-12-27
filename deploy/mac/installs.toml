@@ -29,6 +29,22 @@ snapshot = ["$HOME/.claude.json",
 smoke = ["/opt/homebrew/bin/python3", "$HOME/apps/fleet-rag/recall", "--help"]
 stamp_file = "$HOME/apps/fleet-rag/.installed-commit"
 
+# The doctor names a stale lane-tools copy and installs nothing.  This unit is the repair.
+# apply tools is a no-op when the copy is current, and the probe re-runs it when the copy
+# drifts even if main did not move.  It does not register simple-chat, edit the owner's
+# rules files, or touch the wake router.
+[[unit]]
+id = "lane-tools"
+description = "stable lane-tools copy and the lane shim (install_tools apply tools)"
+watch = ["scripts/fleet_lanes", "fleet-apps.json"]
+cwd = "$REPO/scripts"
+installer = ["/usr/bin/python3", "-I", "-c", "import sys, runpy; sys.path.insert(0, sys.argv.pop(1)); raise SystemExit(runpy.run_module('fleet_lanes.install_tools', run_name='__main__'))", "$REPO/scripts", "apply", "tools"]
+probe = ["/usr/bin/python3", "-I", "-c", "import sys, runpy; sys.path.insert(0, sys.argv.pop(1)); raise SystemExit(runpy.run_module('fleet_lanes.install_tools', run_name='__main__'))", "$REPO/scripts", "plan", "tools", "--fail-if-not-current"]
+expect = ["$HOME/apps/lane-tools/VERSION", "$HOME/apps/lane"]
+backup = ["$HOME/apps/lane-tools", "$HOME/apps/lane"]
+smoke = ["/usr/bin/python3", "-I", "-c", "import sys, runpy; sys.path.insert(0, sys.argv.pop(1)); raise SystemExit(runpy.run_module('fleet_lanes.install_tools', run_name='__main__'))", "$REPO/scripts", "plan", "tools", "--fail-if-not-current"]
+stamp_file = "$HOME/apps/.lane-tools.installed-commit"
+
 [[unit]]
 id = "fleet-mode"
 description = "fleet-mode briefing printer and the FLEET-MODE.md copy it reads"
@@ -82,3 +98,40 @@ expect = ["$HOME/.local/bin/simple-git", "$HOME/.local/share/simple-git/releases
 backup = ["$HOME/.local/bin/simple-git", "$HOME/.local/share/simple-git/previous-simple-git-target"]
 smoke = ["$HOME/.local/bin/simple-git", "--help"]
 stamp_file = "$HOME/.local/share/simple-git/.installed-commit"
+
+# The shared transport that every seat's launcher execs (scripts/simple_tools/stdio_launcher/launcher.py).
+# A copy of it never followed main: until AFC-1127 it was replaced by hand, so a merged fix reached
+# no seat until someone ran the installer. This is an exact file map, so on every tick mac-deploy
+# compares the installed bytes with the checkout and, when they differ or main moved the file, backs
+# the copy up, replaces it, loads it and stamps it; a copy that does not load is rolled back. The
+# smoke reads no bearer and names no seat: it loads the installed file as a module under a name
+# other than __main__, so the server does not start. It loads under the system interpreter, the
+# oldest one a launcher execs the transport with; CI tests the file only on a current Python, so a
+# file that would stop that launcher at its next session start is refused here instead. The
+# per-seat launchers beside it are not managed: replacing the hand-made ones changes a seat's tool
+# route, which is a separate decision.
+[[unit]]
+id = "assigned-hosted-stdio"
+description = "the assigned hosted stdio transport every seat's launcher execs (~/.local/libexec/assigned-hosted-stdio.py)"
+watch = ["scripts/mcp-servers/assigned-hosted-stdio.py"]
+files = [
+  { src = "scripts/mcp-servers/assigned-hosted-stdio.py", dst = "$HOME/.local/libexec/assigned-hosted-stdio.py", mode = "0o700" },
+]
+smoke = ["/usr/bin/python3", "-I", "-B", "-c",
+         "import runpy, sys; runpy.run_path(sys.argv[1], run_name='mac-deploy-smoke')",
+         "$HOME/.local/libexec/assigned-hosted-stdio.py"]
+stamp_file = "$HOME/.local/share/fleet-tools/.assigned-hosted-stdio.installed-commit"
+
+# Installer-owned route, enabled by the separately reviewed owner-approved cutover
+# that qualified every writer and pinned the independent before-record and admission
+# evidence (the two digests in scripts/ios-fleet/publish_freshness_revision.py).
+[[unit]]
+id = "ios-testflight-freshness"
+enabled = true
+transaction = "installer-owned"
+watch = ["scripts/ios-fleet/ios_testflight_freshness.mjs", "scripts/ios-fleet/testflight_github_service.mjs",
+         "scripts/ios-fleet/install-testflight-freshness.sh", "scripts/ios-fleet/publish_freshness_revision.py",
+         "scripts/ios-fleet/freshness_publication.py", "scripts/ios-fleet/freshness_installer_wiring.py",
+         "scripts/fleet-cli-release.py", "deploy/mac/installs.toml"]
+installer = ["/bin/bash", "$REPO/scripts/ios-fleet/install-testflight-freshness.sh", "--follow-qualified"]
+smoke = ["/bin/bash", "$REPO/scripts/ios-fleet/install-testflight-freshness.sh", "--follow-qualified"]

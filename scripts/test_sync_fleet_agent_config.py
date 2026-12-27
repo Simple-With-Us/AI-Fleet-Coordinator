@@ -20,11 +20,13 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import errno
 import importlib.util
 import io
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parent / "sync-fleet-agent-config-to-gdrive.py"
 BACKUP_SCRIPT = Path(__file__).resolve().parent / "backup-fleet-to-gdrive.py"
@@ -153,6 +155,169 @@ class MirrorFailureIsNotFatalTests(unittest.TestCase):
         self.mod.rsync_mirror = boom
         self.mod.docs_fleet_skills_path = lambda: self.src
         self.assertFalse(self.mod.mirror_fleet_skills_catalog(self.gdrive))
+
+
+class LastGoodMirrorTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.mod = load_mod()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.src = self.root / "source"
+        self.dest = self.root / "mirror"
+        self.src.mkdir()
+        self.dest.mkdir()
+        (self.src / "item").write_text("new replacement")
+        (self.dest / "item").write_text("last good")
+
+    def test_refused_rename_preserves_prior_file_and_skips_deletions(self) -> None:
+        (self.dest / "prior-only").write_text("keep until refresh succeeds")
+        error = PermissionError(errno.EPERM, "Operation not permitted")
+        with mock.patch.object(self.mod.os, "replace", side_effect=error) as replace:
+            with contextlib.redirect_stderr(io.StringIO()) as log:
+                with self.assertRaisesRegex(RuntimeError, "removals skipped"):
+                    self.mod.copy_mirror(self.src, self.dest)
+        replace.assert_called_once()
+        self.assertIn("replace: Operation not permitted", log.getvalue())
+        self.assertEqual((self.dest / "item").read_text(), "last good")
+        self.assertEqual((self.dest / "prior-only").read_text(), "keep until refresh succeeds")
+        self.assertFalse(list(self.dest.glob("*.tmp-mirror")))
+
+    def test_stage_failure_does_not_touch_destination(self) -> None:
+        error = PermissionError(errno.EACCES, "Permission denied")
+        with mock.patch.object(self.mod.shutil, "copy2", side_effect=error):
+            with self.assertRaisesRegex(OSError, "stage: Permission denied"):
+                self.mod.copy_one_file(self.src / "item", self.dest / "item")
+        self.assertEqual((self.dest / "item").read_text(), "last good")
+        self.assertFalse(list(self.dest.glob("*.tmp-mirror")))
+
+    def test_successful_mirror_leaves_other_staging_paths_alone(self) -> None:
+        sibling = self.dest / ".item.other-run.tmp-mirror"
+        sibling.write_text("another writer's staging")
+        self.mod.copy_mirror(self.src, self.dest)
+        self.assertEqual(sibling.read_text(), "another writer's staging")
+
+    def test_denied_nested_enumeration_preserves_destination(self) -> None:
+        old_only = self.dest / "prior-only"
+        old_only.write_text("last good for a missing source entry")
+        for label, root in (("source", self.src), ("destination", self.dest)):
+            with self.subTest(label=label):
+                denied = root / "denied"
+                denied.mkdir()
+                real_scandir = self.mod.os.scandir
+
+                def scandir(path):
+                    if Path(path) == denied:
+                        raise PermissionError(errno.EACCES, "Permission denied", str(path))
+                    return real_scandir(path)
+
+                with mock.patch.object(self.mod.os, "scandir", side_effect=scandir):
+                    with self.assertRaisesRegex(
+                        RuntimeError, f"{label} enumeration failed; no removals"
+                    ):
+                        self.mod.copy_mirror(self.src, self.dest)
+                self.assertEqual(old_only.read_text(), "last good for a missing source entry")
+                self.assertEqual((self.dest / "item").read_text(), "last good")
+
+    def test_missing_source_root_is_not_an_empty_inventory(self) -> None:
+        self.src.rename(self.root / "gone")
+        with self.assertRaisesRegex(RuntimeError, "source enumeration failed; no removals"):
+            self.mod.copy_mirror(self.src, self.dest)
+        self.assertEqual((self.dest / "item").read_text(), "last good")
+
+    def test_recreated_source_root_after_inventory_suppresses_removal(self) -> None:
+        prior = self.dest / "prior-only"
+        prior.write_text("retain")
+        inventory = self.mod.inventory_files
+
+        def enumerate_tree(root):
+            if root == self.dest:
+                self.src.rename(self.root / "original")
+                self.src.mkdir()
+                (self.src / "item").write_text("new replacement")
+            return inventory(root)
+
+        with mock.patch.object(self.mod, "inventory_files", side_effect=enumerate_tree):
+            with self.assertRaisesRegex(RuntimeError, "source changed before removals"):
+                self.mod.copy_mirror(self.src, self.dest)
+        self.assertEqual(prior.read_text(), "retain")
+
+    def test_long_destination_name_does_not_extend_staging_name(self) -> None:
+        target = self.dest / ("x" * 240)
+        seen = []
+        real_replace = self.mod.os.replace
+
+        def replace(tmp, dest):
+            seen.append(tmp.name)
+            real_replace(tmp, dest)
+
+        with mock.patch.object(self.mod.os, "replace", side_effect=replace):
+            self.mod.copy_one_file(self.src / "item", target)
+        self.assertEqual(target.read_text(), "new replacement")
+        self.assertTrue(seen[0].startswith(".fm-"))
+        self.assertLess(len(seen[0]), 32)
+
+    def test_cleanup_failure_is_reported_and_keeps_destination(self) -> None:
+        real_unlink = Path.unlink
+
+        def unlink(path, *args, **kwargs):
+            if path.name.startswith(".fm-"):
+                raise PermissionError(errno.EACCES, "Permission denied")
+            return real_unlink(path, *args, **kwargs)
+
+        with (
+            mock.patch.object(
+                self.mod.os,
+                "replace",
+                side_effect=PermissionError(errno.EPERM, "Operation not permitted"),
+            ),
+            mock.patch.object(Path, "unlink", new=unlink),
+            self.assertRaisesRegex(
+                OSError, "replace: Operation not permitted; staging cleanup failed"
+            ),
+        ):
+            self.mod.copy_one_file(self.src / "item", self.dest / "item")
+        self.assertEqual((self.dest / "item").read_text(), "last good")
+        self.assertEqual(len(list(self.dest.glob(".fm-*.tmp-mirror"))), 1)
+
+    def test_successful_replace_commits_the_new_bytes(self) -> None:
+        self.mod.copy_one_file(self.src / "item", self.dest / "item")
+        self.assertEqual((self.dest / "item").read_text(), "new replacement")
+
+    def test_transient_error_leaves_last_good_until_retry(self) -> None:
+        real_replace = self.mod.os.replace
+        failed_once = False
+
+        def replace(tmp, dest):
+            nonlocal failed_once
+            self.assertEqual(dest.read_text(), "last good")
+            if not failed_once:
+                failed_once = True
+                raise OSError(errno.EDEADLK, "Resource deadlock avoided")
+            real_replace(tmp, dest)
+
+        with mock.patch.object(self.mod.os, "replace", side_effect=replace):
+            with mock.patch.object(self.mod.time, "sleep"):
+                self.mod.copy_one_file(self.src / "item", self.dest / "item")
+        self.assertTrue(failed_once)
+        self.assertEqual((self.dest / "item").read_text(), "new replacement")
+
+    def test_partial_sync_fails_and_does_not_claim_catalog_was_refreshed(self) -> None:
+        with (
+            mock.patch.object(
+                self.mod, "parse_args", return_value=argparse.Namespace(list=False, strict=False)
+            ),
+            mock.patch.object(self.mod, "find_gdrive", return_value=self.dest),
+            mock.patch.object(
+                self.mod, "mirror_agent_config", return_value=(["ok"], ["cursor/rules"])
+            ),
+            mock.patch.object(self.mod, "mirror_fleet_skills_catalog", return_value=False),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(self.mod.main(), 1)
+        self.assertIn("fleet-skills: incomplete", out.getvalue())
+        self.assertIn("cursor/rules, fleet-skills", err.getvalue())
 
 
 class RetentionTests(unittest.TestCase):

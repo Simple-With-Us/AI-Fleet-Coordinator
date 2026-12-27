@@ -10,8 +10,8 @@ The default set is MINIMAL on purpose (each registered server is a process per s
 through an MCP fan-out overload):  `fleet-recall` only, which is the stdio server that
 `scripts/install-fleet-rag.sh` installs under ~/apps/fleet-rag.  `--with-simple-chat` also registers
 `simple-chat mcp --default-seat <SEAT>` for the targets that have a FIXED seat (opencode OPENCODE, muse MC,
-minimax MM, fx FX, clutch CLUTCH).  A tool with no default seat (Kimi, Copilot CLI) never gets it: the
-registration has to name a seat, and these tools have none.  Never a pinned AGENT_SEAT in env (a launcher's seat must still win,
+minimax MM, fx FX, kimi KIMI, clutch CLUTCH).  A tool with no default seat (Copilot CLI) never gets it: the
+registration has to name a seat, and that tool has none.  Kimi's seat is KIMI, so `--with-simple-chat` registers it.  Never a pinned AGENT_SEAT in env (a launcher's seat must still win,
 FLEET-PROTOCOL § Seats and Identity), and never a token anywhere.
 
 TARGET is opencode, kimi, copilot, muse, minimax, fx or clutch.  `install-fleet-rag.sh` already registers
@@ -29,6 +29,20 @@ tool already holds, on a throwaway home):
     clutch    ~/.clutch/dsh/cordis.patch.yml     a marked `- insert:` block that mounts @deepseek-ai/dsh-mcp-client
               (simple-chat only: Clutch already carries fleet-recall as a native agent preset, and a second copy
               would double it)
+
+Where a seat's assigned connection is installed (AFC-1126):
+  - a target with a fixed seat (opencode OPENCODE, kimi KIMI, zcode ZC, muse MC, minimax MM, fx FX) whose seat's
+    assigned stdio launcher is installed, <home>/.local/libexec/<seat>-simple-tools (what
+    scripts/simple_tools/stdio_launcher/install.py writes), gets no local `fleet-recall`.  That launcher serves
+    the same five recall tools on the hosted Fleet Tools connection with the seat's own bearer.  The local
+    server has no route to the corpus on such a host:  it reads Qdrant and TEI directly and takes its
+    credentials only from an explicit binding in its own environment, never from a client registration, so it
+    finds the seat and its bearer file and then answers "a seat bearer is needed" on every call.
+  - `apply` removes the entry this tool wrote for it, `verify` passes while none is registered and fails while
+    its own stale entry is, and an entry this tool did not write exactly (another command, or the same command
+    with other keys, such as an operator's local binding) is reported and left alone.
+  - a target with no such launcher, or with no seat at all (copilot), is unchanged:  `fleet-recall` is
+    registered there as before.
 
 Rules for a config this tool does not own:
   - the tool's home folder must already exist (~/.copilot, ~/.kimi-code, ...), or the target is
@@ -109,6 +123,38 @@ def server_argv(name: str, home: str, seat: Optional[str], env: Optional[Dict[st
             raise ValueError("simple-chat needs a seat")
         return [os.path.join(home, ".local", "bin", "simple-chat"), "mcp", "--default-seat", seat]
     raise ValueError("unknown server %r" % name)
+
+
+# --------------------------------------------------------------------------- the assigned connection
+
+# Where scripts/simple_tools/stdio_launcher/install.py puts a seat's assigned stdio launcher, and what it
+# calls it.  The convention is mirrored here because this module reads no other package;  the test
+# test_install_mcp.AssignedLauncherTests fails when the two differ.
+ASSIGNED_LAUNCHER_DIR = (".local", "libexec")
+ASSIGNED_LAUNCHER_SUFFIX = "-simple-tools"
+
+# What the outcomes of a fleet-recall entry say where the seat's assigned connection serves it.
+RETIRED_ABSENT = "not registered: served by the assigned connection %s"
+RETIRED_STALE = ("registered through the local corpus server, which has no route to the corpus while the "
+                 "assigned connection %s is installed; apply removes it")
+RETIRED_LEFT = ("registered through the local corpus server with keys this tool did not write; left as they "
+                "are, and it has no route to the corpus while the assigned connection %s serves recall")
+RETIRED_NOTE = ("%s is served by the seat's assigned connection (%s): the local corpus server is not "
+                "registered here")
+
+
+def assigned_launcher_name(seat: str) -> str:
+    """The file name of a seat's assigned stdio launcher."""
+    return seat.lower() + ASSIGNED_LAUNCHER_SUFFIX
+
+
+def assigned_launcher(home: Optional[str], seat: Optional[str]) -> Optional[str]:
+    """The path of the seat's assigned stdio launcher when that connection is installed under ``home``,
+    else None.  Only the presence of the file is read;  nothing in it is.  No seat, or no home, retires nothing."""
+    if not home or not seat:
+        return None
+    path = os.path.join(home, *ASSIGNED_LAUNCHER_DIR, assigned_launcher_name(seat))
+    return path if os.path.isfile(path) else None
 
 
 # --------------------------------------------------------------------------- native entry shapes
@@ -226,9 +272,10 @@ ALIASES = {"muse-code": "muse", "mc": "muse", "mm": "minimax", "kimi-code": "kim
 class Outcome:
     target: str
     server: str
-    status: str                 # added | unchanged | present | removed | absent | skipped-*
+    status: str                 # added | unchanged | present | removed | absent | left | skipped-*
     detail: str = ""
     warnings: List[str] = field(default_factory=list)
+    served_by: str = ""         # the assigned launcher that serves this server here, when the entry is retired
 
 
 def _detect_indent(text: str):
@@ -261,13 +308,17 @@ def _get_servers(doc: dict, path: Sequence[str], create: bool):
 
 def _v1_shape_problem(target: JsonTarget, doc: dict) -> Optional[str]:
     """OpenCode v1 wrote mcp.<name> = {...} with no `servers` level.  Adding a `servers` key next to those would
-    mix the two shapes, so such a file is left to the owner."""
+    mix the two shapes, so a file that has not already mixed them is left to the owner.
+
+    A file that already has both (a v2 `servers` object and v1 siblings) is already mixed.  Adding into the
+    existing `servers` object does not introduce that mix, so the fleet server can be registered there.
+    """
     if target.servers_path != ("mcp", "servers"):
         return None
     mcp = doc.get("mcp")
     if isinstance(mcp, dict):
         extra = [k for k, v in mcp.items() if k != "servers" and isinstance(v, dict)]
-        if extra:
+        if extra and not isinstance(mcp.get("servers"), dict):
             return "mcp holds v1-style server entries (%s); not mixing in the v2 `servers` level" % ", ".join(extra[:3])
     return None
 
@@ -281,9 +332,11 @@ def _env_pin_warning(entry: object) -> Optional[str]:
 
 
 def edit_json_target(target: JsonTarget, text: Optional[str], names_argv: Sequence[Tuple[str, List[str]]],
-                     action: str) -> Tuple[List[Outcome], Optional[str]]:
+                     action: str, retired: Optional[Dict[str, str]] = None) -> Tuple[List[Outcome], Optional[str]]:
     """Evaluate every (server name, argv) against one config's text.  Returns the outcomes and the NEW text, or
-    None when nothing changes.  `action` is add or remove.  Pure: no file is read or written here."""
+    None when nothing changes.  `action` is add or remove.  `retired` maps a server name to the assigned
+    launcher that serves it on this host:  under `add` that server is added nowhere, the entry this tool wrote
+    for it is removed, and any other entry is reported and left alone.  Pure: no file is read or written here."""
     out: List[Outcome] = []
     if text is None or not text.strip():
         doc: dict = {}
@@ -303,7 +356,11 @@ def edit_json_target(target: JsonTarget, text: Optional[str], names_argv: Sequen
     problem = _v1_shape_problem(target, doc)
     if problem:
         return [Outcome(target.key, n, "skipped-v1-shape", problem) for n, _ in names_argv], None
-    servers, why = _get_servers(doc, target.servers_path, create=(action == "add"))
+    served = dict(retired) if (action == "add" and retired) else {}
+    # A servers object is created only for a server that will be registered;  a target whose every
+    # server is served by the assigned connection never gains an empty one.
+    create = action == "add" and any(name not in served for name, _ in names_argv)
+    servers, why = _get_servers(doc, target.servers_path, create=create)
     if servers is None:
         return [Outcome(target.key, n, "skipped-bad-shape", why or "") for n, _ in names_argv], None
     for name, argv in names_argv:
@@ -311,7 +368,22 @@ def edit_json_target(target: JsonTarget, text: Optional[str], names_argv: Sequen
         cur = servers.get(name)
         warn = _env_pin_warning(cur)
         warnings = [warn] if warn else []
-        if action == "add":
+        if name in served:
+            # Served by the seat's assigned connection.  Only the entry this tool wrote goes;  an operator's
+            # own entry (other keys, such as a local binding) is never edited.
+            launcher = served[name]
+            if cur is None:
+                out.append(Outcome(target.key, name, "absent", RETIRED_ABSENT % launcher, served_by=launcher))
+            elif cur == want:
+                del servers[name]
+                out.append(Outcome(target.key, name, "removed", RETIRED_STALE % launcher, served_by=launcher))
+            elif target.argv_of(cur) == argv:
+                out.append(Outcome(target.key, name, "left", RETIRED_LEFT % launcher, warnings, launcher))
+            else:
+                out.append(Outcome(target.key, name, "skipped-foreign",
+                                   "an entry named %s runs a different command; left alone" % name,
+                                   warnings, launcher))
+        elif action == "add":
             if cur is None:
                 servers[name] = want
                 out.append(Outcome(target.key, name, "added", warnings=warnings))
@@ -405,14 +477,26 @@ class TargetPlan:
         return self.state == "ok" and (self.new_text is not None or self.delete)
 
 
-def wanted_servers(key: str, with_simple_chat: bool) -> List[str]:
+def wanted_servers(key: str, with_simple_chat: bool, home: Optional[str] = None) -> List[str]:
+    """The servers this tool registers in a target.  ``fleet-recall`` is left out where the seat's assigned
+    connection is installed under ``home`` (see ``retired_servers``);  with no ``home`` nothing is retired."""
     if key == CLUTCH_KEY:
         return [SIMPLE_CHAT] if with_simple_chat else []
     t = JSON_BY_KEY[key]
-    names = [FLEET_RECALL]
+    names = [] if assigned_launcher(home, t.seat) else [FLEET_RECALL]
     if with_simple_chat and t.seat:
         names.append(SIMPLE_CHAT)
     return names
+
+
+def retired_servers(key: str, home: Optional[str] = None) -> Dict[str, str]:
+    """The servers this tool removes from a target and adds none, each with the assigned launcher that serves
+    it:  ``fleet-recall`` where the seat's assigned connection is installed under ``home``.  Clutch, a target
+    with no seat, and a host without that connection retire nothing."""
+    if key == CLUTCH_KEY:
+        return {}
+    launcher = assigned_launcher(home, JSON_BY_KEY[key].seat)
+    return {FLEET_RECALL: launcher} if launcher else {}
 
 
 def _read_config(path: str) -> Tuple[Optional[str], Optional[bytes], int, bool, Optional[str]]:
@@ -444,12 +528,13 @@ def plan_target(key: str, home: str, action: str, with_simple_chat: bool,
         label, rel, tool_dir = t.label, t.rel_path, t.tool_dir
     path = os.path.join(home, *rel.split("/"))
     plan = TargetPlan(key, label, path, "ok")
-    names = wanted_servers(key, with_simple_chat)
+    names = wanted_servers(key, with_simple_chat, home)
+    retired = retired_servers(key, home)
     if not os.path.isdir(os.path.join(home, *tool_dir.split("/"))):
         plan.state = "skipped-not-installed"
         plan.notes.append("~/%s does not exist, so %s does not look installed; nothing is created" % (tool_dir, label))
         return plan
-    if not names:
+    if not names and not retired:
         plan.state = "nothing-to-do"
         plan.notes.append("Clutch carries fleet-recall as a native agent preset; add --with-simple-chat for simple-chat")
         return plan
@@ -465,12 +550,14 @@ def plan_target(key: str, home: str, action: str, with_simple_chat: bool,
         plan.outcomes, plan.new_text, plan.delete = [outcome], new, delete
         return plan
     t = JSON_BY_KEY[key]
-    pairs = [(n, server_argv(n, home, t.seat, env)) for n in names]
-    plan.outcomes, plan.new_text = edit_json_target(t, text, pairs, action)
+    pairs = [(n, server_argv(n, home, t.seat, env)) for n in names + list(retired)]
+    plan.outcomes, plan.new_text = edit_json_target(t, text, pairs, action, retired=retired)
     if plan.new_text is not None and plan.existed:
         hint = credential_hint(raw)
         if hint:
             plan.notes.append("WARNING: %s %s" % (path, hint))
+    if FLEET_RECALL in retired:
+        plan.notes.append(RETIRED_NOTE % (FLEET_RECALL, retired[FLEET_RECALL]))
     if not os.path.isfile(os.path.join(fleet_rag_home(home, env), "fleet-recall-mcp.py")) and FLEET_RECALL in names:
         plan.notes.append("%s does not exist yet (scripts/install-fleet-rag.sh creates it)" %
                           os.path.join(fleet_rag_home(home, env), "fleet-recall-mcp.py"))
@@ -689,7 +776,14 @@ def verify_target(key: str, home: str, with_simple_chat: bool, *, probe: bool = 
         return [Check(key, "-", "FAIL", "; ".join(plan.notes))]
     checks: List[Check] = []
     for o in plan.outcomes:
-        if o.status in ("unchanged", "present"):
+        if o.served_by:
+            # Served by the seat's assigned connection:  nothing is registered here, its own stale entry is a
+            # failure that apply repairs, and an entry this tool did not write is reported and never a failure.
+            status = {"absent": "PASS", "removed": "FAIL"}.get(o.status, "WARN")
+            checks.append(Check(key, o.server, status, o.detail))
+            for w in o.warnings:
+                checks.append(Check(key, o.server, "WARN", w))
+        elif o.status in ("unchanged", "present"):
             detail = "registered" + (" (%s)" % o.detail if o.detail else "")
             checks.append(Check(key, o.server, "PASS", detail))
             for w in o.warnings:

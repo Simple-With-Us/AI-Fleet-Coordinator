@@ -37,7 +37,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from urllib.parse import quote, urlsplit
 
 from .app_tokens import AppTokenError
-from .github_client import MAX_DOWNLOAD_CHUNK, RelayGitHubError
+from .github_client import MAX_DOWNLOAD_CHUNK, RangeNotSatisfiable, RelayGitHubError
 from .patch_secretscan import provider_token_text
 from .provider_scan import PROVIDER_PATTERN, provider_token_unallowed
 from .reviewed_fixtures import unreviewed_file_secret
@@ -47,6 +47,18 @@ from .server import PreReadUnavailable, _perm_within_ceiling
 
 class Refused(ValueError):
     """Fixed public refusal; never wraps upstream text."""
+
+
+class ReportNameRefused(Refused):
+    """A check name or status context outside the seat's own App report namespace.
+
+    A marker only:  it carries no value.  The relay's request handler, which
+    holds the authenticated seat, adds the one name that would be accepted (that
+    seat's own App slug plus ``/report``).  The syntax probe that runs first has
+    no seat, so the exception cannot build the name itself, and nothing the
+    caller sent is ever part of the answer."""
+
+    report_name_refusal = True
 
 
 class CeilingDenied(Refused):
@@ -63,6 +75,25 @@ class GraphQLRefused(RelayGitHubError):
     def __init__(self, status, message, code=None, fixed_reason=None):
         super().__init__(status, message, code=code)
         self.fixed_reason = fixed_reason
+
+
+# The typed GraphQL error codes a merge-queue mutation can be declined with
+# (the same fixed values _fixed_graph derives from GitHub's error types).
+QUEUE_GRAPHQL_CODES = frozenset({"graphql_forbidden", "graphql_not_found", "graphql_unprocessable"})
+
+
+class QueueRefused(Refused):
+    """A merge-queue refusal carrying GitHub's typed GraphQL error code.
+
+    Only the fixed code rides along, never the provider's message.  The server
+    copies a code from QUEUE_GRAPHQL_CODES into the refusal body as
+    github_code, so the caller learns why GitHub declined the queue change,
+    not only that it did.
+    """
+
+    def __init__(self, message, code=None):
+        super().__init__(message)
+        self.code = code if code in QUEUE_GRAPHQL_CODES else None
 
 
 class WriteOutcomeUnknown(RuntimeError):
@@ -90,6 +121,11 @@ AUTO_MERGE_REFUSED_CHECKS = "auto-merge was refused: required checks are not pas
 AUTO_MERGE_REFUSED_MERGEABLE = "auto-merge was refused: the pull request is not mergeable"
 AUTO_MERGE_REFUSED_REPO = "auto-merge was refused: the repository does not allow auto-merge"
 AUTO_MERGE_REFUSED_BASE = "auto-merge was refused: the base branch does not allow auto-merge"
+# OPS-1191: not GitHub's wording, but the relay's own reading of the pull request.  GitHub takes an
+# enable on a pull request that can merge as it stands as having nothing left to wait for and
+# refuses it.  The same provider wording also covers a draft or a closed pull request, so the
+# state is read and the prose is not classified.
+AUTO_MERGE_REFUSED_READY = "auto-merge was refused: the pull request can be merged now"
 # OPS-1134: GitHub answers a merge blocked by unresolved review threads with a bare 405.  The relay
 # reads the threads itself and answers this fixed string, never the provider's text.
 MERGE_REFUSED_THREADS = "merge was refused and the pull request has unresolved review threads"
@@ -112,6 +148,31 @@ _AUTO_MERGE_REFUSAL_REASONS = (
 )
 
 
+_MERGE_QUEUE_STATES = ("AWAITING_CHECKS", "LOCKED", "MERGEABLE", "QUEUED", "UNMERGEABLE")
+
+
+def _queue_entry_receipt(entry):
+    """The cleaned merge-queue entry, or None when the shape is not one.
+
+    Mirrors the field validation wf_merge_queue_entry applies, so an answer
+    built from an entry carries the same fields that verb returns.
+    """
+    if not isinstance(entry, dict):
+        return None
+    if (
+        not isinstance(entry.get("id"), str)
+        or not entry["id"]
+        or entry.get("state") not in _MERGE_QUEUE_STATES
+        or isinstance(entry.get("position"), bool)
+        or not isinstance(entry.get("position"), int)
+        or entry["position"] < 1
+        or type(entry.get("jump")) is not bool
+        or not isinstance(entry.get("enqueuedAt"), str)
+    ):
+        return None
+    return {k: entry[k] for k in ("id", "state", "position", "jump", "enqueuedAt")}
+
+
 def _auto_merge_refusal(message):
     """The fixed reason for GitHub's refusal, classified from its own message.
 
@@ -132,15 +193,24 @@ _NODE_ID = re.compile(r"[A-Za-z0-9_/=+-]{1,200}")
 
 
 _SHA = re.compile(r"[0-9a-f]{40}")
+# The front receipt schema (historyActor in gr-workflow-v1.js) refuses logins matching its
+# metadataCredential shapes;  find_secret has no sk- shapes, so the actor login is also
+# checked against them here - one shared credential-shape policy in both layers, or the
+# relay could emit an actor the front then rejects for the whole history page.
+_ACTOR_CREDENTIAL_SHAPE = re.compile(
+    r"\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}|\bsk_(?:live|test)_[A-Za-z0-9]{16,}"
+)
 _REF = re.compile(r"[A-Za-z0-9._/-]{1,200}")
-_PATH = re.compile(r"[A-Za-z0-9._/+@~-]{1,1024}")
+_PATH = re.compile(r"[A-Za-z0-9._/+@~\[\]-]{1,1024}")
 _REPO = re.compile(r"[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}")
 MAX_FILE_RAW = 2 * 1024 * 1024
 MAX_FILE_B64 = 4 * ((MAX_FILE_RAW + 2) // 3)
-# A referenced blob is read back through GitHubClient._call, which rejects any
-# response body over 1 MiB (github_client.MAX_BODY).  700 KiB raw is ~934 KB of
-# base64 plus 60-column line wraps and JSON, which still fits under that cap.
-MAX_REF_BLOB_RAW = 700 * 1024
+# A referenced blob is read back through the Git Data blob route, whose
+# response bound is github_client.MAX_BLOB_BODY (4 MiB), not the generic
+# 1 MiB body bound.  2 MiB raw is ~2.8 MB of base64 plus 60-column line
+# wraps and JSON, which fits under that bound, and the cap matches the
+# per-file raw ceiling (MAX_FILE_RAW).
+MAX_REF_BLOB_RAW = 2 * 1024 * 1024
 MAX_PAGE = 50
 
 # Organization audit-log reads are narrowed to GitHub App installation
@@ -174,7 +244,14 @@ def _installation_binding(item):
     if len(set(candidates)) != 1:
         raise RelayGitHubError(502, "audit event installation binding conflicting")
     return candidates[0]
+
+
 COMPARE_FILES_CAP = 300  # GitHub returns at most 300 files from the compare endpoint
+# A ref create is weighed by the commits it introduces, so its workflow-touch proof reads
+# every introduced commit's own file list.  That scan is bounded:  at most this many
+# introduced commits are read one by one (the compare answer itself lists at most 250).
+# A longer range is not proven commit by commit, and the complete two-tree proof decides.
+INTRODUCED_COMMITS_CAP = 100
 # Fixed public refusal for an unverifiable workflow-touch pre-read.  The hosted
 # front maps exactly this fixed string to a caller-visible reason, so keep it
 # byte-stable:  rewording it silently returns callers to a bare relay_refused.
@@ -249,13 +326,35 @@ def _check_instant(value):
         return None, None
 
 
+def _check_receipt_detail(run):
+    started_at, started = _check_instant(run.get("started_at"))
+    output = run.get("output")
+    output = output if isinstance(output, dict) else {}
+    title, title_cut, title_held = _check_text(output.get("title"), CHECK_TITLE_MAX)
+    summary, summary_cut, summary_held = _check_text(output.get("summary"), CHECK_SUMMARY_MAX)
+    return {
+        "started_at": started_at,
+        "completed_at": _check_instant(run.get("completed_at"))[0],
+        "title": title,
+        "title_truncated": title_cut,
+        "summary": summary,
+        "summary_truncated": summary_cut,
+        "output_withheld": title_held or summary_held,
+    }, started
+
+
 MAX_WORKFLOW_TEXT = 40000
-# Opt-in bounded larger-text class (covers the 83854-byte mirror document class);
-# still UTF-8 validated and secret-scanned, refused not cropped.
-MAX_WORKFLOW_TEXT_LARGE = (
-    716800  # 700 KiB: one relay read answer (base64 of it) must fit the 1 MiB GitHub body bound
+# Opt-in bounded larger-text class (covers the 83854-byte mirror document class
+# and the ~1.1 MB BotFleet server file class); still UTF-8 validated and
+# secret-scanned, refused not cropped.  The ceiling is MAX_FILE_RAW (2 MiB):
+# a 2 MiB file's GitHub blob answer fits the blob route's 4 MiB body bound
+# (github_client.MAX_BLOB_BODY), and the base64 allowance below carries the
+# 60-column wrap headroom (raw // 30) the referenced-blob path also grants,
+# so a file at the ceiling still passes its own receipt check.
+MAX_WORKFLOW_TEXT_LARGE = 2 * 1024 * 1024
+MAX_WORKFLOW_TEXT_LARGE_B64 = (
+    4 * ((MAX_WORKFLOW_TEXT_LARGE + 2) // 3) + MAX_WORKFLOW_TEXT_LARGE // 30 + 8
 )
-MAX_WORKFLOW_TEXT_LARGE_B64 = 4 * ((MAX_WORKFLOW_TEXT_LARGE + 2) // 3) + 8
 MAX_FILES = 20
 MAX_FILES_RAW = 4 * 1024 * 1024
 MAX_FILES_B64 = 4 * ((MAX_FILES_RAW + 2) // 3) + 4 * MAX_FILES
@@ -474,6 +573,7 @@ SPECS = {
     "wf_file_patch": ({"contents": "write"}, True),
     "wf_merge_guarded": ({"contents": "write", "pull_requests": "write"}, True),
 }
+from .actions_policies_verbs import ACTIONS_POLICIES_SPECS, ActionsPoliciesVerbsMixin
 from .actions_settings_verbs import ACTIONS_SETTINGS_SPECS, ActionsSettingsVerbsMixin
 from .hook_verbs import HOOK_SPECS, HookVerbsMixin
 from .protection_verbs import PROTECTION_SPECS, ProtectionVerbsMixin
@@ -485,6 +585,7 @@ SPECS.update(HOOK_SPECS)
 SPECS.update(REPO_ADMIN_SPECS)
 SPECS.update(PROTECTION_SPECS)
 SPECS.update(ACTIONS_SETTINGS_SPECS)
+SPECS.update(ACTIONS_POLICIES_SPECS)
 ACTIONS = tuple(SPECS)
 
 
@@ -638,6 +739,17 @@ def _obj(data):
     if not isinstance(data, dict):
         raise RelayGitHubError(502, "unexpected upstream shape")
     return data
+
+
+# A job's own state, as the Actions job record names it (AFC-1014).  GitHub serves only the sealed
+# pages of a job log until the job completes, so a job-log page that reaches the end of the bytes
+# on offer carries this state, and `complete` is true only for a completed job.  The values are
+# tokens and not a list: a status GitHub adds later is passed through, never a failed log read.
+_JOB_STATE_RE = re.compile(r"[A-Za-z0-9_-]{1,40}")
+
+
+def _is_job_state(value):
+    return isinstance(value, str) and _JOB_STATE_RE.fullmatch(value) is not None
 
 
 def _sub(data, key):
@@ -861,11 +973,12 @@ def _bound_read_json(result, max_bytes=READ_MAX_BYTES):
 def _fit_comparison(comparison):
     """A compare answer bounded to READ_MAX_BYTES, saying what it left out.
 
-    Far-diverged branches (Congress.Trade, Socratic-Trade) answer with up to 250 full commit
-    objects and 300 files with patches, well over any read bound.  The counts and status are kept;
-    first the file list goes (``files_omitted``), then trailing commits (``commits_truncated``), so
-    the caller still gets ahead_by, behind_by, status and the commits that fit.  The full commit
-    list is paged by gr_wf_compare_commits_page.
+    Far-diverged branches (Congress.Trade, Socratic-Trade) can return up to 250 full commit
+    objects and, on comparison page one only, up to 300 files with patches.  The counts and status
+    are kept; first the file list goes (``files_omitted``), then trailing commits
+    (``commits_truncated``), so the caller still gets ahead_by, behind_by, status and commits that
+    fit.  The complete commit list is paged by gr_wf_compare_commits_page; GitHub does not repeat
+    the changed-file list on later pages.
     """
     if not isinstance(comparison, dict) or _read_size({"comparison": comparison}) <= READ_MAX_BYTES:
         return comparison
@@ -1048,10 +1161,10 @@ def _validate_read(action, result):
         "wf_org_installation_audit": {
             "events": lambda v: seq(
                 v,
-                lambda x: fields(
-                    x, {"action": text, "actor": text, "created_at": positive}
-                )
-                and ("installation_id" not in x or positive(x["installation_id"])),
+                lambda x: (
+                    fields(x, {"action": text, "actor": text, "created_at": positive})
+                    and ("installation_id" not in x or positive(x["installation_id"]))
+                ),
                 200,
             ),
             "complete": boolean,
@@ -1264,13 +1377,26 @@ _HOOK_SECRET_HOSTS = (
 )
 _HOOK_TOKEN_SEGMENT = re.compile(r"[A-Za-z0-9_~.-]{20,}")
 
-# The merge settings wf_repo_get copies from its settings-read response, and nothing else.
+# The merge settings wf_repo_get copies from its settings-read response, and nothing
+# else.  The first tuple is the boolean settings;  the second is the merge-commit
+# title/message formats, which GitHub reports as strings.  Together they are the
+# full merge-settings surface of GET /repos/{repo} (the same fields wf_repo_update
+# can set and wf_repo_settings projects):  a caller reading a repository through
+# wf_repo_get sees how it merges without a second settings call.
 _REPO_MERGE_SETTINGS = (
     "allow_merge_commit",
     "allow_squash_merge",
     "allow_rebase_merge",
     "allow_auto_merge",
     "delete_branch_on_merge",
+    "allow_update_branch",
+    "web_commit_signoff_required",
+)
+_REPO_MERGE_SETTING_ENUMS = (
+    "merge_commit_title",
+    "merge_commit_message",
+    "squash_merge_commit_title",
+    "squash_merge_commit_message",
 )
 
 
@@ -1290,6 +1416,7 @@ def _hook_url_carries_secret(url):
 
 class WorkflowVerbs(
     ActionsSettingsVerbsMixin,
+    ActionsPoliciesVerbsMixin,
     ProtectionVerbsMixin,
     RepoAdminVerbsMixin,
     HookVerbsMixin,
@@ -1627,6 +1754,159 @@ class WorkflowVerbs(
         except Exception:
             raise Unknown("own App credential unavailable") from None
         return token
+
+    def _bearer_for_ref_create(self, repo, branch, sha):
+        """Bearer for a wf_branch_create ref create at sha.
+
+        The default token is least permission. GitHub refuses a ref create that
+        introduces a change under .github/workflows/* unless the token also holds
+        workflows:write, so read what the new ref will introduce first and mint the
+        extra scope only when that touches the directory:  the introduced commit
+        range (default branch tip...sha), every introduced commit's own file list
+        included, because an edit a later commit reverts still makes the provider
+        refuse the create.  The complete two-tree diff is the fallback for a range
+        that cannot be read, never the first answer.  The default branch itself is
+        refused here, as the ref-move verb refuses it.  Fail closed: an unverifiable
+        proof writes nothing.  Still bounded by the seat ceiling.  A handle with no
+        minter keeps its own bearer.
+        """
+        elevation = getattr(self, "_elevation", None)
+        if elevation is None:
+            return self.bearer
+        minter, app_slug, ceiling = elevation
+
+        def read(path):
+            try:
+                return self._get(path)
+            except RelayGitHubError as exc:
+                if exc.code == "response_too_large":
+                    # Size will not shrink on retry: a definite, non-retryable refusal,
+                    # unlike a transient pre-read failure. Fails closed, nothing written.
+                    raise Refused(TOO_LARGE_TO_VERIFY) from None
+                if exc.status in (0, 408) or exc.status >= 500:
+                    raise PreReadUnavailable(
+                        "branch create pre-read unavailable; no write attempted"
+                    ) from None
+                raise
+
+        # A repository answer the relay cannot use is an unavailable pre-read, never a
+        # bare upstream 502:  the server holds a write's idempotency key as unknown for
+        # any 5xx raised during a write, and nothing was written here.
+        repository = read(f"/repos/{repo}")
+        if not isinstance(repository, dict):
+            raise PreReadUnavailable("branch create pre-read unavailable; no write attempted")
+        default_branch = repository.get("default_branch")
+        if _is_default_branch(branch, default_branch):
+            raise Refused("default branch mutation refused")
+        # The provider's own answer names the base:  the ref it returns must be the
+        # default branch that was asked for, and its object must be a commit sha, or
+        # the proof has no base and nothing is written.
+        tip = read(f"/repos/{repo}/git/ref/heads/{quote(default_branch, safe='/')}")
+        if _provider_ref_branch(tip) != default_branch:
+            raise Refused(TOO_LARGE_TO_VERIFY)
+        object_sha = tip["object"].get("sha") if isinstance(tip.get("object"), dict) else None
+        if not isinstance(object_sha, str) or not _SHA.fullmatch(object_sha):
+            raise Refused(TOO_LARGE_TO_VERIFY)
+        touches = self._introduced_range_touches_workflows(read, repo, object_sha, sha)
+        if touches is None:
+            touches = self._base_changes_touch_workflows_via_trees(
+                read, repo, head_sha=sha, base_sha=object_sha
+            )
+        if not touches:
+            return self.bearer
+        required = dict(SPECS["wf_branch_create"][0])
+        required["workflows"] = "write"
+        required.setdefault("metadata", "read")
+        if _perm_within_ceiling(required, ceiling):
+            raise CeilingDenied("seat permission ceiling insufficient")
+        try:
+            token, _ = minter.token_for(app_slug, repo, required)
+        except RelayGitHubError as exc:
+            if exc.code == "repository_moved":
+                raise
+            raise Unknown("own App credential unavailable") from None
+        except AppTokenError:
+            raise
+        except Exception:
+            raise Unknown("own App credential unavailable") from None
+        return token
+
+    def _introduced_range_touches_workflows(self, read, repo, base_sha, head_sha):
+        """True or False when the introduced commit range proves the workflow-touch answer.
+
+        The provider weighs a ref create by the commits it introduces, not only by the
+        trees at its two ends:  an introduced commit that changed .github/workflows/*
+        and a later one that reverted it leaves the head tree identical to the base
+        tree and is still refused without workflows:write.  So the range is read
+        first - the compare answer's net file list, then every introduced commit's
+        own file list - and the complete two-tree proof stays the fallback for a
+        range that cannot be read.  None means the range did not prove the answer:
+        an unreadable or malformed compare, a truncated range or commit file list, or
+        more introduced commits than the bounded scan reads.  A transport failure
+        still raises:  an unverifiable read writes nothing.
+        """
+
+        def touches(row):
+            for key in ("filename", "previous_filename"):
+                name = row.get(key)
+                if isinstance(name, str) and name.startswith(".github/workflows/"):
+                    return True
+            return False
+
+        try:
+            data = read(f"/repos/{repo}/compare/{base_sha}...{head_sha}")
+        except Refused as exc:
+            if str(exc) != TOO_LARGE_TO_VERIFY:
+                raise
+            return None
+        if not isinstance(data, dict):
+            return None
+        files, commits, total = data.get("files"), data.get("commits"), data.get("total_commits")
+        if not isinstance(files, list) or not isinstance(commits, list):
+            return None
+        # The compare lists at most 250 commits:  a total beyond the array means the
+        # range is truncated, and a total the relay cannot read means it cannot tell.
+        if (
+            len(commits) > INTRODUCED_COMMITS_CAP
+            or isinstance(total, bool)
+            or not isinstance(total, int)
+            or total > len(commits)
+        ):
+            return None
+        for row in files:
+            if not isinstance(row, dict):
+                return None
+            if touches(row):
+                return True
+        # A full compare page without a touch proves nothing, exactly as in the ref move.
+        if len(files) >= COMPARE_FILES_CAP:
+            return None
+        for row in commits:
+            commit_sha = row.get("sha") if isinstance(row, dict) else None
+            if not isinstance(commit_sha, str) or not _SHA.fullmatch(commit_sha):
+                return None
+            try:
+                commit = read(f"/repos/{repo}/commits/{commit_sha}")
+            except Refused as exc:
+                if str(exc) != TOO_LARGE_TO_VERIFY:
+                    raise
+                return None
+            # The answer must itself be the commit that was asked for.
+            if not isinstance(commit, dict) or commit.get("sha") != commit_sha:
+                return None
+            commit_files = commit.get("files")
+            if not isinstance(commit_files, list):
+                return None
+            for crow in commit_files:
+                if not isinstance(crow, dict):
+                    return None
+                if touches(crow):
+                    return True
+            # A commit's file list is one capped response too:  a full page without a
+            # touch proves nothing.
+            if len(commit_files) >= COMPARE_FILES_CAP:
+                return None
+        return False
 
     @staticmethod
     def _tree_rows(read, repo, ref_sha):
@@ -2422,9 +2702,7 @@ class WorkflowVerbs(
         _only(args, ("repo", "since", "until", "installation_id"))
         owner = repo.split("/")[0]
         target = args.get("installation_id")
-        if target is not None and (
-            type(target) is not int or not 0 < target <= 9007199254740991
-        ):
+        if target is not None and (type(target) is not int or not 0 < target <= 9007199254740991):
             raise Refused("installation_id must be a positive integer")
         since = args.get("since")
         until = args.get("until")
@@ -2796,13 +3074,14 @@ class WorkflowVerbs(
             raise WriteOutcomeUnknown("issue write outcome unverifiable") from exc
         return {"issue": summary}
 
-    def _issue_before_write(self, repo, number):
+    def _issue_before_write(self, repo, number, user_fallback=False):
         # Only this GET is caught.  No upstream write has been attempted here.
         # Existing held UNKNOWN rows are never cleared or reclassified.
         # Transient matches Relay.handle's classification (transport/timeout,
         # 408, 5xx):  any of them must release the key, never hold it unknown.
+        get = (lambda p: self._issues_get(repo, p)) if user_fallback else self._get
         try:
-            data = self._get(f"/repos/{repo}/issues/{number}")
+            data = get(f"/repos/{repo}/issues/{number}")
         except RelayGitHubError as exc:
             if exc.status in (0, 408) or exc.status >= 500:
                 raise PreReadUnavailable("issue pre-read unavailable; no write attempted") from None
@@ -2951,13 +3230,31 @@ class WorkflowVerbs(
         _only(args, ("repo", "number", "body"))
         number = _int(args, "number")
         body = self._issue_text(args, "body")
-        self._issue_before_write(repo, number)
-        result = self.client._call(
-            "POST",
-            f"/repos/{repo}/issues/{number}/comments",
-            {"body": body},
-            bearer=self.bearer,
-        )
+        self._issue_before_write(repo, number, user_fallback=True)
+        try:
+            result = self.client._call(
+                "POST",
+                f"/repos/{repo}/issues/{number}/comments",
+                {"body": body},
+                bearer=self.bearer,
+            )
+        except RelayGitHubError as exc:
+            if exc.status != 403:
+                raise
+            # Owner direction 2026-12-04:  a private-repo 403 posts under the
+            # owner account instead, with the seat's bracketed tag guaranteed
+            # by the same convention titles use (additive, never stripped).
+            # A generic 403 is never enough:  only a verified private
+            # visibility read gates owner-identity use.
+            if not self._private_repo_confirmed(repo):
+                raise
+            body, _tag_added = self.policy.apply_title_tag(self.seat, body)
+            result = self.client._call(
+                "POST",
+                f"/repos/{repo}/issues/{number}/comments",
+                {"body": body},
+                bearer=self._issues_bearer(),
+            )
         if (
             not isinstance(result, dict)
             or isinstance(result.get("id"), bool)
@@ -2965,6 +3262,47 @@ class WorkflowVerbs(
         ):
             raise WriteOutcomeUnknown("issue comment outcome unverifiable")
         return {"comment": {k: result.get(k) for k in ("id", "html_url")}}
+
+    # Owner direction 2026-12-04:  since ~2026-12-02 GitHub refuses App
+    # installation tokens on issues-scoped endpoints for private repositories
+    # only - public repos, every other permission class and the owner user
+    # token all still pass.  Comments on private repos go out under the owner
+    # account, keeping the seat's bracketed tag in the body.  The fallback
+    # fires only on an upstream 403, so a GitHub fix restores the App path
+    # unchanged and any other failure keeps its original classification.
+    # Omitting the bearer sends the owner token the client was built with; an
+    # empty-string bearer there still fails closed.
+    def _issues_bearer(self):
+        """Bearer for the issues fallback:  the classic-scope owner token when
+        provisioned on the client (issues_fallback_token), else None, which
+        sends the client's default owner token."""
+        return getattr(self.client, "issues_fallback_token", None)
+
+    def _private_repo_confirmed(self, repo):
+        """True only on a verified private visibility read.
+
+        Owner-identity fallback must never hinge on a generic 403:  the repo
+        visibility is read with the fallback bearer, and only an explicit
+        private=true confirms it.  A failed read or a public or malformed
+        answer is not confirmation.
+        """
+        try:
+            data = self.client._call("GET", f"/repos/{repo}", None, bearer=self._issues_bearer())
+        except RelayGitHubError:
+            return False
+        return type(data.get("private")) is bool and data["private"]
+
+    def _issues_get(self, repo, path):
+        """Issues-scoped GET, retried once under the owner token on a 403,
+        and only after the repository confirms private visibility."""
+        try:
+            return self._get(path)
+        except RelayGitHubError as exc:
+            if exc.status != 403:
+                raise
+            if not self._private_repo_confirmed(repo):
+                raise
+            return self.client._call("GET", path, None, bearer=self._issues_bearer())
 
     @staticmethod
     def _environment_name(args):
@@ -3279,7 +3617,28 @@ class WorkflowVerbs(
             or (commit is not None and (not isinstance(commit, str) or not _SHA.fullmatch(commit)))
         ):
             raise RelayGitHubError(502, "issue event metadata unverifiable")
-        return {"id": event_id, "event": data["event"], "created_at": created, "commit_id": commit}
+        actor = data.get("actor")
+        actor_out = None
+        if actor is not None:
+            if (
+                not isinstance(actor, dict)
+                or not isinstance(actor.get("login"), str)
+                or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}(?:\[bot\])?", actor["login"])
+                or find_secret(actor["login"])
+                or _ACTOR_CREDENTIAL_SHAPE.search(actor["login"])
+                or type(actor.get("id")) is not int
+                or actor["id"] < 1
+                or actor.get("type") not in ("User", "Bot", "Organization", "Mannequin")
+            ):
+                raise RelayGitHubError(502, "issue event metadata unverifiable")
+            actor_out = {"login": actor["login"], "id": actor["id"], "type": actor["type"]}
+        return {
+            "id": event_id,
+            "event": data["event"],
+            "created_at": created,
+            "commit_id": commit,
+            "actor": actor_out,
+        }
 
     def _issue_history(self, repo, args, timeline=False):
         _only(args, ("repo", "number", "per_page", "page"))
@@ -3287,7 +3646,9 @@ class WorkflowVerbs(
         limit = _page(args)
         page = _int(args, "page", 1, 1000) if "page" in args else 1
         suffix = "timeline" if timeline else "events"
-        data = self._get(f"/repos/{repo}/issues/{number}/{suffix}?per_page={limit}&page={page}")
+        data = self._issues_get(
+            repo, f"/repos/{repo}/issues/{number}/{suffix}?per_page={limit}&page={page}"
+        )
         if not isinstance(data, list):
             raise RelayGitHubError(502, "issue history page unverifiable")
         # The raw page is GitHub's (comment bodies, commit objects) and is projected down to
@@ -3672,18 +4033,56 @@ class WorkflowVerbs(
         return out
 
     def wf_job_log(self, repo, args):
-        """One job's plain-text log as a bounded UTF-8 byte range (untrusted text)."""
+        """One job's plain-text log as a bounded UTF-8 byte range (untrusted text).
+
+        A page that reaches the end of the bytes on offer also carries the job's own state
+        (AFC-1014)."""
         _only(args, ("repo", "job_id", "offset", "length"))
         job_id = _int(args, "job_id")
         offset, length = self._range(args)
-        # Fetch a little past the bound so a character wider than a tiny length still
-        # fits whole and next_offset always advances.
-        data, total = self.client.download_chunk(
-            f"/repos/{repo}/actions/jobs/{job_id}/logs",
-            self.bearer,
-            offset,
-            min(length + 3, MAX_DOWNLOAD_CHUNK),
-        )
+        path = f"/repos/{repo}/actions/jobs/{job_id}/logs"
+        span = min(length + 3, MAX_DOWNLOAD_CHUNK)
+        data, total = self._log_chunk(path, offset, span)
+        meta = self._text_range(job_id, offset, length, data, total)
+        if not meta["complete"]:
+            return meta
+        # The page reached the end of the bytes on offer.  For a running job that is only the
+        # end of its sealed pages, so the job's own state says whether the log ended here.
+        status, conclusion = self._job_state(repo, job_id)
+        meta.update(job_status=status, job_conclusion=conclusion, complete=False)
+        if status != "completed":
+            return meta
+        # The job has finished.  It may have finished between the download and the job read, so
+        # the bytes on offer may have grown since: read once more from where this page stopped
+        # before saying the log ended here.
+        more, total_now = self._log_chunk(path, meta["next_offset"], span)
+        if total_now is not None:
+            meta["total"] = total_now
+        if not more and (total_now is None or meta["next_offset"] >= total_now):
+            meta["complete"] = True
+        elif meta["next_offset"] == offset:
+            # This read brought nothing and the finished log has grown: serve what arrived now.
+            meta = self._text_range(job_id, offset, length, more, total_now)
+            meta.update(job_status=status, job_conclusion=conclusion, complete=False)
+        return meta
+
+    def _log_chunk(self, path, offset, length):
+        """One ranged read of a job log.
+
+        The download host refuses a range that starts at the end of the bytes on offer (416).
+        For a log that only says there is nothing more to read yet, which is where a poll of a
+        running job and the confirming read of a finished one both start, and where an empty
+        log starts too (AFC-1105)."""
+        try:
+            return self.client.download_chunk(path, self.bearer, offset, length)
+        except RangeNotSatisfiable as exc:
+            return b"", exc.total
+
+    def _text_range(self, job_id, offset, length, data, total):
+        """One page of a job log: at most `length` bytes from `offset`, cut on a UTF-8 boundary.
+
+        A little past the bound was fetched so a character wider than a tiny length still fits
+        whole and next_offset always advances."""
         if len(data) > length:
             end = length
             while end > 0 and (data[end] & 0xC0) == 0x80:
@@ -3709,6 +4108,23 @@ class WorkflowVerbs(
         meta = self._chunk_meta(offset, data, total)
         meta.update({"job_id": job_id, "content": text})
         return meta
+
+    def _job_state(self, repo, job_id):
+        """(status, conclusion) of one job, from the job's own record.
+
+        A status GitHub adds later is passed through, never a failed log read.  Only a record
+        that is not a job's state is an upstream error: a completed job names its conclusion and
+        no other status does, since `complete` rests on that (AFC-1014).
+        """
+        data = _obj(self._get(f"/repos/{repo}/actions/jobs/{job_id}"))
+        status, conclusion = data.get("status"), data.get("conclusion")
+        if (
+            not _is_job_state(status)
+            or (conclusion is not None and not _is_job_state(conclusion))
+            or (status == "completed") != (conclusion is not None)
+        ):
+            raise RelayGitHubError(502, "unexpected upstream shape")
+        return status, conclusion
 
     def _text(self, args, key, limit=32768):
         value = args.get(key)
@@ -3840,7 +4256,7 @@ class WorkflowVerbs(
         if not re.fullmatch(r"swu-[a-z0-9-]+/report", context) or (
             self.seat != "probe" and context != self.seat + "/report"
         ):
-            raise Refused("status context must be own App report namespace")
+            raise ReportNameRefused("status context must be own App report namespace")
         result = self._status_summary(
             self.client._call(
                 "POST",
@@ -3957,7 +4373,7 @@ class WorkflowVerbs(
         if not re.fullmatch(r"swu-[a-z0-9-]+/report", name) or (
             self.seat != "probe" and name != self.seat + "/report"
         ):
-            raise Refused("check name must be own App report namespace")
+            raise ReportNameRefused("check name must be own App report namespace")
         title = self._text(args, "title", 255)
         summary = self._text(args, "summary", 32768)
         status = _enum(args, "status", ("queued", "in_progress", "completed"))
@@ -4301,11 +4717,12 @@ class WorkflowVerbs(
         _only(args, ("repo", "branch", "sha"))
         branch, sha = _ref(args, "branch"), _sha(args, "sha")
         # Creation only: GitHub refuses an existing ref; never force/update/delete.
+        bearer = self._bearer_for_ref_create(repo, branch, sha)
         result = self.client._call(
             "POST",
             f"/repos/{repo}/git/refs",
             {"ref": "refs/heads/" + branch, "sha": sha},
-            bearer=self.bearer,
+            bearer=bearer,
         )
         if (
             not isinstance(result, dict)
@@ -5125,14 +5542,15 @@ class WorkflowVerbs(
             entry = self._queue_readback_after_definite_error(repo, number, exc)
             if entry is not None:
                 return {"entry": {"id": entry["id"], "pull_request_id": node}}
-            raise Refused("GitHub declined the enqueue and the PR is not queued") from None
+            raise QueueRefused(
+                "GitHub declined the enqueue and the PR is not queued",
+                code=getattr(exc, "code", None),
+            ) from None
         return {"entry": self._queue_receipt(result.get("mergeQueueEntry"), node)}
 
     # GraphQL error types GitHub uses for a definite refusal.  The error is kept only when every error in the
     # answer has the same one of these types (see _fixed_graph), never as provider text.
-    _QUEUE_DEFINITE_CODES = frozenset(
-        {"graphql_forbidden", "graphql_not_found", "graphql_unprocessable"}
-    )
+    _QUEUE_DEFINITE_CODES = QUEUE_GRAPHQL_CODES
 
     def _queue_readback_after_definite_error(self, repo, number, exc):
         """The PR's queue entry (or None) read back after a typed GraphQL refusal of a queue mutation.
@@ -5158,10 +5576,11 @@ class WorkflowVerbs(
         except RelayGitHubError as exc:
             entry = self._queue_readback_after_definite_error(repo, number, exc)
             # Either way GitHub declined and the read-back settles it: the PR is still queued, or it was not queued.
-            raise Refused(
+            raise QueueRefused(
                 "GitHub declined the dequeue and the PR is still queued"
                 if entry is not None
-                else "GitHub declined the dequeue and the PR is not queued"
+                else "GitHub declined the dequeue and the PR is not queued",
+                code=getattr(exc, "code", None),
             ) from None
         return {"entry": self._queue_receipt(result.get("mergeQueueEntry"), node)}
 
@@ -5310,14 +5729,17 @@ class WorkflowVerbs(
         """Read auto-merge after an uncertain enable.  None means still unreadable.
 
         False means a matching read showed it off.  "mismatch" means it is armed
-        with a different method.  A dict is the confirmed receipt for `method`.
+        with a different method.  A dict is the confirmed receipt for `method`,
+        or, on a merge-queue branch, the queue entry GitHub put the pull
+        request into instead of arming auto-merge (OPS-1166).
         The read is GraphQL: the REST auto_merge field can stay stale.
         """
         owner, name = repo.split("/", 1)
         query = (
             "query($owner:String!,$name:String!,$number:Int!){"
             "repository(owner:$owner,name:$name){pullRequest(number:$number){"
-            "id autoMergeRequest{enabledAt mergeMethod}}}}"
+            "id autoMergeRequest{enabledAt mergeMethod} "
+            "mergeQueueEntry{id state position jump enqueuedAt}}}}"
         )
         try:
             result = self._fixed_graph(
@@ -5333,6 +5755,14 @@ class WorkflowVerbs(
             return None
         arm = pull.get("autoMergeRequest")
         if arm is None:
+            # On a merge-queue branch GitHub enqueues an already-mergeable
+            # pull request directly and leaves autoMergeRequest null, so a
+            # queued entry is a successful enable, not a refusal (OPS-1166).
+            entry = _queue_entry_receipt(pull.get("mergeQueueEntry"))
+            if entry is not None:
+                return {"id": node, "mergeQueueEntry": entry}
+            if "mergeQueueEntry" in pull and pull["mergeQueueEntry"] is not None:
+                return None
             return False
         if not isinstance(arm, dict):
             return None
@@ -5352,7 +5782,8 @@ class WorkflowVerbs(
         query = (
             "mutation($id: ID!, $method: PullRequestMergeMethod!) { "
             "enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:$method}) { "
-            "pullRequest { id autoMergeRequest { enabledAt mergeMethod } } } }"
+            "pullRequest { id autoMergeRequest { enabledAt mergeMethod } "
+            "mergeQueueEntry { id state position jump enqueuedAt } } } }"
         )
         try:
             result = self._fixed_graph(
@@ -5364,6 +5795,12 @@ class WorkflowVerbs(
             pull = _sub(result, "pullRequest")
             arm = pull.get("autoMergeRequest")
             if pull.get("id") != node or not isinstance(arm, dict):
+                # A merge-queue branch can take the pull request straight
+                # into the queue:  the mutation succeeded, autoMergeRequest
+                # stays null, and the queue entry is the receipt (OPS-1166).
+                entry = _queue_entry_receipt(pull.get("mergeQueueEntry"))
+                if pull.get("id") == node and entry is not None:
+                    return {"pull": {"id": node, "mergeQueueEntry": entry}}
                 raise RelayGitHubError(502, "auto-merge outcome unverifiable")
             seen = arm.get("mergeMethod")
             if seen is not None and seen != method:
@@ -5387,9 +5824,30 @@ class WorkflowVerbs(
                     # GitHub's own reason, classified into a fixed string, so the
                     # caller knows whether to wait for checks, resolve a conflict
                     # or stop.  The provider's prose is not part of the answer.
-                    raise Refused(getattr(exc, "fixed_reason", None) or AUTO_MERGE_REFUSED)
+                    # A message that matches no known reason is not read as
+                    # mystery when the pull request can merge as it stands (OPS-1191).
+                    reason = getattr(exc, "fixed_reason", None)
+                    if reason is None and self._pr_can_merge_now(repo, number):
+                        reason = AUTO_MERGE_REFUSED_READY
+                    raise Refused(reason or AUTO_MERGE_REFUSED)
                 raise Refused(AUTO_MERGE_NOT_ARMED)
             return {"pull": settled}
+
+    def _pr_can_merge_now(self, repo, number):
+        """True when a fresh read shows the pull request can be merged as it stands.
+
+        The read is the REST one that precedes every pull-request write.  Any failure, and
+        any shape it does not know, answers False, so the generic refusal stands (OPS-1191).
+        """
+        try:
+            data = self._get(f"/repos/{repo}/pulls/{number}")
+        except RelayGitHubError:
+            return False
+        return (
+            isinstance(data, dict)
+            and data.get("mergeable") is True
+            and data.get("mergeable_state") == "clean"
+        )
 
     def _review_thread_state(self, repo, args, resolved):
         _only(args, ("repo", "number", "thread_id"))
@@ -5398,23 +5856,46 @@ class WorkflowVerbs(
         if not isinstance(thread, str) or not re.fullmatch(r"[A-Za-z0-9_/=+-]{1,200}", thread):
             raise Refused("invalid thread_id")
         # A caller node ID is never trusted as a global selector: first bind it to
-        # the chosen repository and PR. Refuse outside the bounded visible page.
+        # the chosen repository and PR.  The membership read pages the PR's review
+        # threads (100 per page, at most 50 pages) until the ID is found;  refuse a
+        # node ID outside that bounded membership.
         owner, name = repo.split("/")
-        query = "query($owner:String!, $name:String!, $number:Int!) { repository(owner:$owner,name:$name) { pullRequest(number:$number) { reviewThreads(first:100) { nodes { id } pageInfo { hasNextPage } } } } }"
-        try:
-            result = self._fixed_graph(
-                query, {"owner": owner, "name": name, "number": number}, "repository", write=False
-            )
-        except RelayGitHubError as exc:
-            if exc.status in (0, 408) or exc.status >= 500:
-                raise PreReadUnavailable(
-                    "thread membership pre-read unavailable; no write attempted"
-                ) from None
-            raise
-        threads = _sub(_sub(result, "pullRequest"), "reviewThreads").get("nodes")
-        if not isinstance(threads, list) or not any(
-            isinstance(x, dict) and x.get("id") == thread for x in threads
-        ):
+        query = "query($owner:String!, $name:String!, $number:Int!, $cursor:String) { repository(owner:$owner,name:$name) { pullRequest(number:$number) { reviewThreads(first:100, after:$cursor) { nodes { id } pageInfo { hasNextPage endCursor } } } } }"
+        cursor = None
+        found = False
+        for _page in range(50):
+            try:
+                result = self._fixed_graph(
+                    query,
+                    {"owner": owner, "name": name, "number": number, "cursor": cursor},
+                    "repository",
+                    write=False,
+                )
+            except RelayGitHubError as exc:
+                if exc.status in (0, 408) or exc.status >= 500:
+                    raise PreReadUnavailable(
+                        "thread membership pre-read unavailable; no write attempted"
+                    ) from None
+                raise
+            threads_page = _sub(_sub(result, "pullRequest"), "reviewThreads")
+            threads = threads_page.get("nodes")
+            if not isinstance(threads, list):
+                break
+            if any(isinstance(x, dict) and x.get("id") == thread for x in threads):
+                found = True
+                break
+            page_info = threads_page.get("pageInfo")
+            if not isinstance(page_info, dict):
+                raise Refused("invalid review thread pagination pageInfo")
+            has_next = page_info.get("hasNextPage")
+            if not isinstance(has_next, bool):
+                raise Refused("invalid review thread pagination hasNextPage")
+            if not has_next:
+                break
+            cursor = page_info.get("endCursor")
+            if not isinstance(cursor, str) or not cursor:
+                raise Refused("invalid review thread pagination endCursor")
+        if not found:
             raise Refused("thread not in bounded repository PR membership page")
         field = "resolveReviewThread" if resolved else "unresolveReviewThread"
         mutation = (
@@ -5892,7 +6373,7 @@ class WorkflowVerbs(
         )
         number = _int(args, "number")
         per_page = _page(args)
-        data = self._get(f"/repos/{repo}/issues/{number}/comments?per_page={per_page}")
+        data = self._issues_get(repo, f"/repos/{repo}/issues/{number}/comments?per_page={per_page}")
         return {"comments": _arr(data)[:MAX_PAGE], "complete": False}
 
     def wf_commit_get(self, repo, args):
@@ -5940,7 +6421,9 @@ class WorkflowVerbs(
         )
         base = quote(_ref(args, "base"), safe="")
         head = quote(_ref(args, "head"), safe="")
-        data = self._get(f"/repos/{repo}/compare/{base}...{head}")
+        data = self.client._call(
+            "GET", f"/repos/{repo}/compare/{base}...{head}", bearer=self.bearer, compare_read=True
+        )
         return {"comparison": _fit_comparison(_obj(data))}
 
     def wf_branch_get(self, repo, args):
@@ -5971,8 +6454,10 @@ class WorkflowVerbs(
     def _repo_settings_bearer(self, repo):
         """Bearer for wf_repo_get that lets GitHub show the merge settings.
 
-        GitHub leaves allow_merge_commit, allow_squash_merge, allow_rebase_merge,
-        allow_auto_merge and delete_branch_on_merge out of GET /repos/{repo} unless the
+        GitHub leaves the merge settings (allow_merge_commit, allow_squash_merge,
+        allow_rebase_merge, allow_auto_merge, delete_branch_on_merge,
+        allow_update_branch, web_commit_signoff_required and the merge-commit
+        title/message formats) out of GET /repos/{repo} unless the
         token can read the repository's settings (Administration read).  The least
         permission for wf_repo_get is metadata:read, so those keys were absent (callers
         saw null).  When the seat's ceiling already holds administration, mint
@@ -5996,7 +6481,7 @@ class WorkflowVerbs(
     def wf_repo_get(self, repo, args):
         _only(args, ("repo",))
         # The repository object always comes from the least-permission (metadata:read)
-        # token.  The settings-read token is used for one more read, and only the five
+        # token.  The settings-read token is used for one more read, and only the
         # merge settings are copied from it:  any other field GitHub shows only to a
         # settings reader (security_and_analysis, a filled temp_clone_token, ...) is
         # discarded with that response.
@@ -6010,6 +6495,9 @@ class WorkflowVerbs(
             if isinstance(wide, dict) and wide.get("id") == data.get("id"):
                 for key in _REPO_MERGE_SETTINGS:
                     if type(wide.get(key)) is bool:
+                        data[key] = wide[key]
+                for key in _REPO_MERGE_SETTING_ENUMS:
+                    if isinstance(wide.get(key), str):
                         data[key] = wide[key]
         # temp_clone_token is a short-lived clone credential;  it never leaves the relay.
         if data.get("temp_clone_token"):
@@ -6545,12 +7033,17 @@ class WorkflowVerbs(
         return self._pr_review_page(repo, args, False)
 
     def wf_compare_commits_page(self, repo, args):
-        """Exact SHA compare graph page only; GitHub cannot page all changed files."""
+        """Exact SHA commit page; GitHub includes changed files only on page one (up to 300)."""
         _only(args, ("repo", "base_sha", "head_sha", "page", "per_page"))
         base, head = _sha(args, "base_sha"), _sha(args, "head_sha")
         page = _int(args, "page", 1, 1000) if "page" in args else 1
         limit = _page(args)
-        value = self._get(f"/repos/{repo}/compare/{base}...{head}?per_page={limit}&page={page}")
+        value = self.client._call(
+            "GET",
+            f"/repos/{repo}/compare/{base}...{head}?per_page={limit}&page={page}",
+            bearer=self.bearer,
+            compare_read=True,
+        )
         if (
             not isinstance(value, dict)
             or value.get("status") not in ("ahead", "behind", "diverged", "identical")
@@ -6883,16 +7376,36 @@ class WorkflowVerbs(
     def wf_tree(self, repo, args):
         _only(args, ("repo", "ref"))
         ref = _ref(args, "ref")
-        data = _obj(self._get(f"/repos/{repo}/git/trees/{quote(ref, safe='')}?recursive=1"))
+        # Resolve the caller's ref to the tree SHA it names before the recursive
+        # read.  The relay's client bounds a recursive-tree answer by the larger
+        # tree budget only on the immutable SHA route (github_client.response_limit);
+        # a branch or tag ref takes the generic 1 MiB bound, so a large repo's raw
+        # recursive answer (over 1 MiB for AI-Fleet-Coordinator) was refused as
+        # unreadable and the caller saw the front's generic "unavailable".  The
+        # resolving read is the non-recursive tree object:  small, and its SHA is
+        # the root tree the recursive read then names.
+        resolved = _obj(self._get(f"/repos/{repo}/git/trees/{quote(ref, safe='')}"))
+        tree_sha = resolved.get("sha")
+        if not isinstance(tree_sha, str) or not _SHA.fullmatch(tree_sha):
+            raise RelayGitHubError(502, "tree ref unverifiable")
+        data = _obj(self._get(f"/repos/{repo}/git/trees/{tree_sha}?recursive=1"))
         tree = data.get("tree")
         if tree is not None and not isinstance(tree, list):
             raise RelayGitHubError(502, "unexpected upstream shape")
         return {
             "sha": (data or {}).get("sha"),
-            "truncated": bool((data or {}).get("truncated")) or len(tree or []) > 2000,
+            # The whole tree, never a slice:  the old 2,000-entry slice made the
+            # answer incomplete by construction, and the front's generic 1,000-key
+            # answer bound refused any tree past 1,000 entries as unreadable, so a
+            # large repository could not be read whole at all (AFC-1144).  The
+            # front now bounds a tree answer by its node and byte budgets instead
+            # (validWfV1Response in gr-workflow-v1.js), the raw GitHub answer
+            # keeps the client's recursive-tree budget, and truncated is GitHub's
+            # own flag, passed through untouched.
+            "truncated": bool((data or {}).get("truncated")),
             "entries": [
                 {"path": t.get("path"), "type": t.get("type"), "sha": t.get("sha")}
-                for t in (tree or [])[:2000]
+                for t in (tree or [])
             ],
         }
 
@@ -7351,10 +7864,16 @@ class WorkflowVerbs(
     def wf_check_run_get(self, repo, args):
         _only(args, ("repo", "check_run_id", "head_sha"))
         ident, head = _int(args, "check_run_id"), _sha(args, "head_sha")
-        row = self._check_run_metadata(self._get(f"/repos/{repo}/check-runs/{ident}"))
+        run = self._get(f"/repos/{repo}/check-runs/{ident}")
+        row = self._check_run_metadata(run)
         if row["id"] != ident or row["head_sha"] != head:
             raise RelayGitHubError(502, "check-run identity mismatch")
-        return {"check": row}
+        detail, _ = _check_receipt_detail(run)
+        slug = run["app"].get("slug")
+        if isinstance(slug, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", slug):
+            if not find_secret(slug) and not _CHECK_PROVIDER_SHAPES.search(slug):
+                row["app_slug"] = slug
+        return {"check": {**row, **detail}}
 
     def wf_checks(self, repo, args):
         """Check runs for one EXACT commit (Kody, Seer, merge-gate and Actions jobs
@@ -7435,29 +7954,17 @@ class WorkflowVerbs(
                 if latest and not isinstance(c.get("name"), str):
                     raise RelayGitHubError(502, "check run row unverifiable")
                 seen.add(c["id"])
-                started_at, started = _check_instant(c.get("started_at"))
-                output = c.get("output")
-                output = output if isinstance(output, dict) else {}
-                title, title_cut, title_held = _check_text(output.get("title"), CHECK_TITLE_MAX)
-                summary, summary_cut, summary_held = _check_text(
-                    output.get("summary"), CHECK_SUMMARY_MAX
-                )
+                detail, started = _check_receipt_detail(c)
                 checks.append(
                     {
                         "id": c["id"],
                         "name": c.get("name"),
                         "status": c.get("status"),
                         "conclusion": c.get("conclusion"),
-                        "started_at": started_at,
-                        "completed_at": _check_instant(c.get("completed_at"))[0],
                         "head_sha": c["head_sha"],
                         "app_id": app["id"],
                         "app_slug": app["slug"],
-                        "title": title,
-                        "title_truncated": title_cut,
-                        "summary": summary,
-                        "summary_truncated": summary_cut,
-                        "output_withheld": title_held or summary_held,
+                        **detail,
                     }
                 )
                 order.append((started is not None, started or _EPOCH, c["id"]))
@@ -8296,7 +8803,15 @@ class WorkflowVerbs(
         return {"blob": {"sha": sha, "size": len(raw)}}
 
     def _wf_git_blob_create_binary(self, repo, args):
-        if set(args) - {"repo", "content_b64"}:
+        # The verb's advertised schema carries allow_large_text alongside
+        # content_b64 (the hosted front offers it for the verb as a whole),
+        # so the binary path accepts and validates it exactly like the text
+        # path does instead of refusing every call that carries it.  The
+        # binary size cap below is separate and unchanged.
+        if set(args) - {"repo", "content_b64", "allow_large_text"}:
+            raise Refused("invalid blob content")
+        large = args.get("allow_large_text")
+        if large is not None and large is not True and large is not False:
             raise Refused("invalid blob content")
         b64 = args.get("content_b64")
         if not isinstance(b64, str) or len(b64) > ((MAX_REF_BLOB_RAW + 2) // 3) * 4 + 16:

@@ -97,6 +97,53 @@ class FetchNamedTests(KnobTestCase):
         self.assertNotIn("sentinel", str(ctx.exception))
         self.assertEqual(len(self.helper.calls), 1)
 
+    def test_helper_failure_keeps_the_http_status_when_it_is_a_real_one(self):
+        """AFC-1107:  the status says whether it was a rate limit, an outage or no answer at all."""
+        from os import environ
+
+        environ[source.ENV_KNOBS_TOKEN] = TOKEN
+
+        class StatusError(Exception):
+            def __init__(self, status):
+                super().__init__("provider body includes secret-like sentinel")
+                self.provider_status = status
+
+        cases = (
+            (429, "scoped-read-failed-http-429"),
+            (503, "scoped-read-failed-http-503"),
+            (0, "scoped-read-failed-http-0"),
+            (599, "scoped-read-failed-http-599"),
+            (600, "scoped-read-failed"),
+            (-1, "scoped-read-failed"),
+            (True, "scoped-read-failed"),
+            ("429", "scoped-read-failed"),
+            (None, "scoped-read-failed"),
+        )
+        for status, reason in cases:
+            with self.subTest(status=status):
+                self.helper.error = StatusError(status)
+                with self.assertRaises(source.FetchFailed) as ctx:
+                    source.fetch_named(("A",), project_id=PROJECT, path="/zulip")
+                self.assertEqual(ctx.exception.reason, reason)
+                self.assertNotIn("sentinel", str(ctx.exception))
+        reader = source._load_helper()
+        # A named read that was refused carries a status and no kind;  the verification step carries both.
+        named = "fetch-failed"
+        verification_failed = "token-verification-failed"
+        outage = "unavailable"
+        for error, reason in (
+            (reader.SecretsError(named, provider_status=429), "scoped-read-failed-http-429"),
+            (
+                reader.SecretsError(verification_failed, failure_kind=outage, provider_status=503),
+                "scoped-read-failed-unavailable-http-503",
+            ),
+        ):
+            with self.subTest(error=error.message):
+                self.helper.error = error
+                with self.assertRaises(source.FetchFailed) as ctx:
+                    source.fetch_named(("A",), project_id=PROJECT, path="/zulip")
+                self.assertEqual(ctx.exception.reason, reason)
+
     def test_helper_failure_keeps_only_its_closed_failure_kind(self):
         """AFC-957:  unavailable and refused need different fixes, so the kind survives;  nothing else does."""
         from os import environ

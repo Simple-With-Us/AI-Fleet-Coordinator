@@ -20,6 +20,7 @@ Python 3.11+, standard library only.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import hmac
 import http.client
@@ -678,6 +679,23 @@ class OpenRouterRunner:
 ROUTINE_CONTRACT = "simple-tools-wake/1"
 ROUTINE_RETRIES = 3  # retries after the first request:  at most 4 requests per wake
 ROUTINE_BACKOFF = (2.0, 5.0, 10.0)
+# A wake that is safe to send again (safe_to_resend) is kept and sent again with the same wake id
+# (AFC-1113, AFC-1138), after these waits and for at most UNSENT_CAP_SECONDS from the first
+# failure.  The 4 attempts above span about 17 seconds, far less than a router upgrade can keep
+# intake closed.
+UNSENT_FIRST_DELAY_SECONDS = 30.0
+UNSENT_MAX_DELAY_SECONDS = 300.0
+UNSENT_CAP_SECONDS = 1800.0
+# The connection was closed with no answer:  what a sender sees behind the router's TLS front when
+# the router is stopped or dies mid-send (AFC-1138).  The router may have stored the wake first.
+DROPPED_CONNECTION = (
+    "RemoteDisconnected",
+    "ConnectionResetError",
+    "ConnectionAbortedError",
+    "BrokenPipeError",
+    "SSLEOFError",
+    "SSLZeroReturnError",
+)
 ROUTINE_EXCERPT_LIMIT = 2000
 
 
@@ -939,11 +957,53 @@ class ReceiptRead:
     `request_refused`).  The answer is untrusted:  wakes.receipt_outcome decides what counts."""
 
     def __init__(
-        self, status: int | None = None, body: Any = None, error: str | None = None
+        self,
+        status: int | None = None,
+        body: Any = None,
+        error: str | None = None,
+        reason: str | None = None,
     ) -> None:
+        # `reason` (AFC-971) says why a read with an `error` failed (receipt_failure_reason), for
+        # the log only:  the `error` word is what the ledger and the read API keep.
         self.status = status
         self.body = body
         self.error = error
+        self.reason = reason
+
+
+#: The longest receipt_failure_reason (AFC-971);  it holds only letters, digits and dashes.
+RECEIPT_REASON_MAX = 80
+RECEIPT_REASON_RE = re.compile(rf"[A-Za-z0-9-]{{1,{RECEIPT_REASON_MAX}}}")
+_REASON_UNSAFE_RE = re.compile(r"[^A-Za-z0-9-]+")
+_SSL_REASON_RE = re.compile(r"[A-Z0-9_]{1,48}")
+
+
+def _reason_token(value: str, limit: int = 48) -> str:
+    return _REASON_UNSAFE_RE.sub("-", value).strip("-")[:limit].strip("-")
+
+
+def receipt_failure_reason(exc: BaseException) -> str:
+    """Why a receipt read failed (AFC-971), as letters, digits and dashes, at most
+    RECEIPT_REASON_MAX long:  the exception's class name, then for an OSError its errno name
+    (`ECONNREFUSED`) and for a TLS error its reason code (`CERTIFICATE-VERIFY-FAILED`).  A urllib
+    URLError is read through to the error it wraps.  Only those come from the exception, never its
+    message, so no URL, host, port, header, key or body can reach it."""
+    inner: BaseException = exc
+    wrapped = getattr(exc, "reason", None)
+    if isinstance(exc, urllib.error.URLError) and isinstance(wrapped, BaseException):
+        inner = wrapped
+    parts = [_reason_token(type(inner).__name__)]
+    if isinstance(inner, ssl.SSLError):
+        code = getattr(inner, "reason", None)
+        if isinstance(code, str) and _SSL_REASON_RE.fullmatch(code):
+            parts.append(_reason_token(code))
+    elif isinstance(inner, OSError):  # an SSLError's number is OpenSSL's, not an errno
+        number = inner.errno
+        name = errno.errorcode.get(number) if isinstance(number, int) else None
+        if name:
+            parts.append(_reason_token(name))
+    reason = "-".join(part for part in parts if part)
+    return reason[:RECEIPT_REASON_MAX].strip("-") or "unknown"
 
 
 def _read_by(response: Any, deadline: float, clock: Callable[[], float]) -> bytes:
@@ -959,6 +1019,32 @@ def _read_by(response: Any, deadline: float, clock: Callable[[], float]) -> byte
             break
         data += piece
     return bytes(data)
+
+
+def safe_to_resend(result: RoutineResult, *, router: bool) -> bool:
+    """True only when sending this wake again cannot run it twice.  Every attempt must have been a
+    refused connection (nothing was sent), or, for the one wake router (`router`), an HTTP 503 or a
+    dropped connection (AFC-1113, AFC-1138).  Neither of those two proves that the router stored
+    nothing.  Sending again is safe because the router takes a wake id once:  a repeat of one it
+    did store is answered from that record, or with another 503 while the record cannot be read
+    (Router.accept).  A timeout, any other status, or another receiver's 503 or dropped connection
+    does not count."""
+    safe = (
+        ("ConnectionRefusedError", 503, *DROPPED_CONNECTION)
+        if router
+        else ("ConnectionRefusedError",)
+    )
+    return (
+        not result.accepted
+        and bool(result.history)
+        and all(seen in safe for seen in result.history)
+    )
+
+
+def unsent_delay(tries: int) -> float:
+    """The wait before the next send of a wake re-armed `tries` times already:  30 seconds,
+    doubling to 5 minutes."""
+    return min(UNSENT_FIRST_DELAY_SECONDS * 2 ** min(max(tries, 0), 10), UNSENT_MAX_DELAY_SECONDS)
 
 
 def routine_surfaced(result: RoutineResult) -> bool:
@@ -1098,12 +1184,14 @@ class RoutineRunner:
         except urllib.error.HTTPError as exc:
             exc.close()  # only a 200 is a receipt, so an error answer's body is never read
             return ReceiptRead(status=int(exc.code))
-        except ValueError:
-            return ReceiptRead(error="request_refused")
+        except ValueError as exc:
+            return ReceiptRead(error="request_refused", reason=receipt_failure_reason(exc))
         except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
             reason = getattr(exc, "reason", exc)
             timed_out = isinstance(exc, TimeoutError) or isinstance(reason, TimeoutError)
-            return ReceiptRead(error="timeout" if timed_out else "network")
+            return ReceiptRead(
+                error="timeout" if timed_out else "network", reason=receipt_failure_reason(exc)
+            )
         body: Any = None
         if status == 200:
             try:
@@ -1266,6 +1354,9 @@ def routine_body(
         letter = str(row.get("reply_target_letter") or "").strip()
         if re.fullmatch(r"[A-Za-z0-9]{1,8}", letter):
             body["letter"] = letter
+            gen = row.get("reply_target_generation")
+            if type(gen) is int and gen > 0:
+                body["generation"] = gen
         body["linked_by"] = "reply"
     return body
 

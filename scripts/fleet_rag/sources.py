@@ -244,6 +244,8 @@ DOC_SKIPS: list[tuple[str, str]] = []
 DOC_EXCLUDED_NEW: list[tuple[str, pathlib.Path]] = []
 # doc_ids of diet excludes.  Ingest withholds them from prune until a migration.
 DOC_HELD_IDS: set[str] = set()
+# doc_ids held from prune for non-diet reasons (inventory, untracked paths, unreadable blobs).
+DOC_PRUNE_HOLD_IDS: set[str] = set()
 # {"kept": [Path], "excluded_new": [(reason, Path)]} from the last iter_docs, or None.
 LAST_DOC_WALK: dict | None = None
 SOURCE_READ_RECEIPTS: dict[str, dict] = {}
@@ -264,6 +266,13 @@ def take_held_doc_ids() -> set[str]:
     """Return and clear doc_ids the last doc walk excluded under the diet rules."""
     out = set(DOC_HELD_IDS)
     DOC_HELD_IDS.clear()
+    return out
+
+
+def take_prune_hold_ids() -> set[str]:
+    """Return and clear doc_ids held from prune for non-diet walk skips."""
+    out = set(DOC_PRUNE_HOLD_IDS)
+    DOC_PRUNE_HOLD_IDS.clear()
     return out
 
 
@@ -1125,13 +1134,14 @@ def _dedupe_docs(files: Iterable[pathlib.Path], repositories=()) -> list[pathlib
                 except (ValueError, UnicodeError):
                     authoritative = None
                 if authoritative is None:
-                    DOC_HELD_IDS.add(doc_id_for_path(f))
                     break
             if authoritative is not None:
                 reason = doc_exclude_reason(f, authoritative)
                 if reason is not None:
                     DOC_SKIPS.append((reason, str(f)))
-                    DOC_HELD_IDS.add(doc_id_for_path(f))
+                    if reason in DOC_DIET_REASONS and not _legacy_skip(f):
+                        DOC_EXCLUDED_NEW.append((reason, f))
+                        DOC_HELD_IDS.add(doc_id_for_path(f))
                     continue
                 key = fs_key(f)
                 if key not in seen:
@@ -1242,7 +1252,7 @@ def _doc_files(
                     repository.root != child for repository in repositories
                 ):
                     allowed = False
-                    DOC_HELD_IDS.add(doc_id_for_path(path))
+                    DOC_PRUNE_HOLD_IDS.add(doc_id_for_path(path))
                     DOC_SKIPS.append(("unapproved-repository-origin", str(path)))
             except (ValueError, IndexError):
                 pass
@@ -1260,7 +1270,7 @@ def _doc_files(
             except (ValueError, GitInventoryError):
                 allowed = False
             if not allowed:
-                DOC_HELD_IDS.add(doc_id_for_path(path))
+                DOC_PRUNE_HOLD_IDS.add(doc_id_for_path(path))
                 DOC_SKIPS.append(("untracked-or-unsafe-git-document", str(path)))
             break
         if allowed:
@@ -1396,6 +1406,7 @@ def iter_docs(
     DOC_SKIPS.clear()
     DOC_EXCLUDED_NEW.clear()
     DOC_HELD_IDS.clear()
+    DOC_PRUNE_HOLD_IDS.clear()
     files = _doc_files(
         repo,
         ops,
@@ -1429,7 +1440,7 @@ def iter_docs(
                 try:
                     text = docs_library.text_from_bytes(raw, p.suffix)
                 except (ValueError, UnicodeError):
-                    DOC_HELD_IDS.add("doc/" + repository.name + "/" + relative)
+                    DOC_PRUNE_HOLD_IDS.add("doc/" + repository.name + "/" + relative)
                     warn("doc: unreadable-or-excluded repository document; held from prune")
                     break
                 document = Doc(
@@ -1460,7 +1471,7 @@ def iter_docs(
         if document is not None:
             documents.append(document)
         elif repository_match:
-            DOC_HELD_IDS.add(doc_id_for_path(p))
+            DOC_PRUNE_HOLD_IDS.add(doc_id_for_path(p))
             warn("doc: untracked or unsafe repository document excluded and held from prune")
         else:
             documents.append(doc_from_file(p, app=app_from_path(p, fleet_ops=ops)))

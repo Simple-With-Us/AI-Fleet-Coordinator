@@ -50,7 +50,9 @@ A run does not clear the grid when it starts.  The cells keep the last run's an
 
 The manifest and the registry are read again before each run when either file's size or modification time changed, so a seat added to `fleet-seats.json` gets its row on the next run, and the watcher, which is armed again after every run, watches its paths.  A changed file that cannot be read is named, and the last copy that could be read keeps the roster.  The surfaces the engine names and does not check (the envelope's `uncovered`) and the fleet-wide rules it cannot run yet (`notImplemented`) are read too.  The MiniMax panel still treats a running engine as not answered, so it shows no hook proof and no answer time during a run.
 
-Under each seat's tag, a chip says where the seat runs.  When the seat's entry in `fleet-seats.json` has `runsOn`, the chip names those places in plain words:  On The Mac, On The Server, On A VM or In The Cloud, joined for a seat on several, such as On The Mac And The Server for CLAUDE and ZC.  A seat that runs somewhere other than the Mac says so on its row:  when the manifest has rules for it, as it has for MA's settings file on the Mac, the row says it runs on a VM and that only what the Mac holds for it is checked here;  when it has none, as for GROK-BOT, the row says it runs in the cloud and nothing here is checked for it, followed by its cover's own sentence.  A place word Muster does not know is skipped.  A seat with no `runsOn`, or none Muster can read, is a seat whose place is not known, and its chip says Place Not Known:  its place is never guessed from its rules.  Where its rules check is a separate fact, and only that is said:  the tooltip says its rules check files on the Mac, or that no rule checks anything on the Mac for it, and a seat with no rule says so on its row, followed by its cover's own sentence.  A seat the manifest does not name is Place Not Known too.  The chip is drawn plain only for a seat that runs on the Mac, such as CLAUDE and ZC, and marked for every other, a seat whose place is not known included, so it draws the eye.
+A chip under each seat’s tag shows where it runs.  Muster reads `runsOn` from `fleet-seats.json` and recognizes the Mac, the server, AWS, a VM and the cloud.  For two places it uses “And”.  For three or more it separates the places with commas and adds “And” before the last one.  CLAUDE and ZC both show “On The Mac, The Server, And AWS”.  Muster skips unknown locations and shows “Place Not Known” when it recognizes none.  A seat that runs on the Mac has a plain chip.  All other chips are marked, including unknown locations.
+
+The tooltip explains which files Muster checks on the Mac.  For example, MA runs on a VM, but Muster checks the settings file stored on the Mac.  GROK-BOT runs in the cloud and has no local checks.  The check locations never determine the seat’s chip.
 
 The detail panel reads the file a rule checks, and hides secret values first:  by key name (names ending `_KEY` or `_PAT` included), by the shape of a value, in lists and TOML inline tables (with or without spaces), after a flag such as `--token`, `--header` or curl's `-H`, and in a `Bearer` token, `Basic` credentials or an `Authorization:` value.  `-h`, and `Basic` or `Bearer` followed by an ordinary word, are not secrets.  A URL is a secret when it carries a password or a token before an `@`, a secret-named query value (`key`, `sig`, `signature` and `code` included), or a token-shaped path segment or query value, so `localhost:8080/mcp` shows.  A JSON file keeps its own bytes and a secret string is replaced where it stands, never in a key's place;  the file is rewritten only when that cannot be done.  A file is called redacted only when a value was hidden.  A path that is not there, one that is there and cannot be read, and a file that is not text are each told apart, and a cut inside a character still reads as text.  A note above the file says when it was rewritten for reading or cut off at the panel's limit.
 
@@ -91,7 +93,7 @@ Choose Quick Open in the toolbar or press Command-K.  Search by panel, topic, o
 - `Muster/` holds the app:  every panel in the table under Every Panel, the menu bar item, Settings, and the models behind them, which `MusterTests/` covers without a view.
 - `project.yml` is the XcodeGen source of truth.  The generated Xcode project is ignored.
 - Merged changes reach the owner's Mac through Sparkle 2 from releases `.github/workflows/muster-release.yml` signs, notarizes and staples on each merge to main.  `docs/AUTO-UPDATE.md` describes the route, the feed, the gate that holds an install while an action runs, and what is still missing.
-- `script/build_and_run.sh` is the developer route for trying an unmerged lane:  local project generation, signing, installation, and launch.
+- `script/build_and_run.sh` is the developer route for trying an unmerged lane:  local project generation, signing, installation into its own development copy, and launch.
 - The repository's `.codex/environments/environment.toml` exposes the same script through the Codex **Run** action.
 
 Muster has no sample fleet records and no inferred health state:  a source that cannot be read shows as unknown, never as a pass or a zero.  What it runs, and the two places it reads a credential, are under Every Panel.
@@ -180,7 +182,7 @@ The build number is the 12-digit `YYYYMMDDHHMM` time of the commit being built, 
 
 The default Release configuration builds `services.jays.Muster` with Developer ID signing and hardened runtime enabled.  App Sandbox is disabled to leave room for the separately owned CLI integration; the app currently has no capabilities or custom entitlements.
 
-The script installs the sole normal app copy at `~/Applications/Muster.app`, launches that bundle, and verifies its exact executable path with `--verify`.  Its `dist/` staging directory is removed when the script exits, including on failure.  Installation prepares and verifies a copy on the destination filesystem before replacing the installed bundle, and restores the previous bundle if replacement or verification fails.  Incremental build data stays under ignored `muster/.build/`.
+The script installs the development copy at `~/Applications/MusterDev.app`, launches that bundle, and verifies its exact executable path with `--verify`.  It never writes `~/Applications/Muster.app`:  the delivered copy there belongs to the release feed and to signed-ZIP recovery, never to this script.  Its `dist/` staging directory is removed when the script exits, including on failure.  Installation prepares and verifies a copy on the destination filesystem before replacing the installed bundle, and restores the previous bundle if replacement or verification fails.  Incremental build data stays under ignored `muster/.build/`.
 
 If Muster is already running, the script stops before building.  Quit it manually, or explicitly authorize this invocation to terminate only the installed copy:
 
@@ -200,7 +202,7 @@ Full local builds follow the repository build coordination protocol.  The scrip
 ./muster/script/build_and_run.sh --development --verify
 ```
 
-Debug uses `services.jays.Muster.dev`, a distinct development bundle ID.  Both configurations deliberately install to the same `~/Applications/Muster.app` path so they cannot leave multiple normal app copies.  Run the default Release command after quitting a development build to replace it with the stable identity.  A Debug build carries no update feed, so it never updates itself;  a Release lane build does, and the next release from main with a larger build number replaces it.
+Debug uses `services.jays.Muster.dev`, a distinct development bundle ID.  Both configurations deliberately install to the same `~/Applications/MusterDev.app` path, so the developer route leaves exactly one development copy and can never replace the delivered app at `~/Applications/Muster.app`.  Run the default Release command after quitting a development build to replace it with the stable identity.  A Debug build carries no update feed, so it never updates itself;  a Release lane build does, and the next release from main with a larger build number replaces the development copy.
 
 These bundle IDs are working choices pending product identity onboarding.  They are not a finalized fleet registry, Apple portal, or distribution registration.
 
@@ -219,12 +221,12 @@ The install transaction's synthetic tests touch no keychain, app or process, so 
 python3 -m unittest discover -s muster/script -t muster/script -v
 ```
 
-After a successful `--verify` run, independently inspect the installed signature and bundle metadata:
+After a successful `--verify` run, independently inspect the development copy's signature and bundle metadata:
 
 ```sh
-codesign --verify --strict --deep ~/Applications/Muster.app
-codesign -d --verbose=4 ~/Applications/Muster.app
-/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' ~/Applications/Muster.app/Contents/Info.plist
+codesign --verify --strict --deep ~/Applications/MusterDev.app
+codesign -d --verbose=4 ~/Applications/MusterDev.app
+/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' ~/Applications/MusterDev.app/Contents/Info.plist
 test ! -d muster/dist
 ```
 

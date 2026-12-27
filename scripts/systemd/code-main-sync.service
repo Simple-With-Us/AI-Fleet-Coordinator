@@ -1,0 +1,12 @@
+[Unit]
+Description=Fast-forward the clean Code checkouts on the server volume to origin/main (FleetLink fleet-share, fleet docs)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=jay
+Group=jay
+Environment=HOME=/home/jay
+Environment=PATH=/home/jay/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/home/jay/.local/bin/code-main-sync
+Nice=10

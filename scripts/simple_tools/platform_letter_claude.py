@@ -11,8 +11,9 @@ Code's own.
 - A chat ends for good on `/clear` and on logout, which frees its letter;  every other end keeps it for a resume.
   Archiving a chat sends no end reason of its own (it arrives as `other`, which an app quit or a dropped ssh
   connection also sends), so an archived chat's letter is freed by the hooks' gone report instead (`claude_gone`).
-- Only interactive chats take part:  CLAUDE_CODE_ENTRYPOINT `cli` or `claude-desktop`, not a `claude -p` or SDK run,
-  and not a session SIMPLE_TOOLS_ATTACH=0 or a launcher started.
+- Only interactive chats take part:  CLAUDE_CODE_ENTRYPOINT `cli` or `claude-desktop`, or a live Remote Control chat
+  (`claude remote-control` says `sdk-cli`, so its session record decides, `_remote_control_chat`), not a `claude -p`
+  or SDK run, and not a session SIMPLE_TOOLS_ATTACH=0 or a launcher started.
 
 The desktop app's record of a chat.  The app keeps one JSON file per chat on the Mac, at
 
@@ -77,7 +78,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 import subprocess
+import sys
 import time
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
@@ -209,7 +212,7 @@ ARCHIVE_SCAN_SECONDS = 2.0
 
 
 def _home(env: Mapping[str, str]) -> str:
-    return str(env.get("HOME") or os.path.expanduser("~"))
+    return PL.profile_home(env)
 
 
 def store_root(home: str) -> str:
@@ -659,19 +662,147 @@ def _runs_here(home: str, sid: str) -> bool:
     return record is not None and not record["remote"]
 
 
+def _windows_process_start(pid: int) -> str:
+    """Return a live process's creation FILETIME as Claude writes it, or "" for a dead PID."""
+    import ctypes
+    from ctypes import wintypes as W
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.argtypes = [W.DWORD, W.BOOL, W.DWORD]
+    kernel.OpenProcess.restype = W.HANDLE
+    kernel.CloseHandle.argtypes = [W.HANDLE]
+    kernel.CloseHandle.restype = W.BOOL
+    kernel.GetProcessTimes.argtypes = [W.HANDLE] + [ctypes.POINTER(W.FILETIME)] * 4
+    kernel.GetProcessTimes.restype = W.BOOL
+    kernel.WaitForSingleObject.argtypes = [W.HANDLE, W.DWORD]
+    kernel.WaitForSingleObject.restype = W.DWORD
+    # A query and a zero-time wait only.  os.kill(pid, 0) is unsafe on Windows.
+    handle = kernel.OpenProcess(0x1000 | 0x100000, False, pid)  # QUERY_LIMITED_INFORMATION | SYNCHRONIZE
+    if not handle:
+        error = ctypes.get_last_error()
+        if error == 87:  # ERROR_INVALID_PARAMETER for a PID that no longer exists
+            return ""
+        raise ctypes.WinError(error)
+    try:
+        times = [W.FILETIME() for _ in range(4)]
+        if not kernel.GetProcessTimes(handle, *(ctypes.byref(t) for t in times)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        state = kernel.WaitForSingleObject(handle, 0)
+        if state == 0:  # WAIT_OBJECT_0, the process has exited
+            return ""
+        if state != 258:  # WAIT_TIMEOUT, still running
+            raise ctypes.WinError(ctypes.get_last_error())
+        return str((times[0].dwHighDateTime << 32) | times[0].dwLowDateTime)
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def _windows_bridge(env: Mapping[str, str], sid: str) -> bool:
+    """Require a live, unambiguous bridge in Claude's per-process records on Windows."""
+    if env.get("CLAUDE_CODE_ENTRYPOINT") != "sdk-cli":
+        return False
+    config = (env.get("CLAUDE_CONFIG_DIR") or "").strip() or os.path.join(_home(env), ".claude")
+    folder = os.path.join(config, "sessions")
+    if not os.path.isabs(config) or config.replace("/", "\\").startswith("\\\\"):
+        return False
+    bridge = False
+    try:
+        for path in (config, folder):
+            info = os.lstat(path)
+            if (not stat.S_ISDIR(info.st_mode)
+                    or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                return False
+        deadline = time.monotonic() + 1
+        with os.scandir(folder) as entries:
+            for index, entry in enumerate(entries):
+                if index >= 512 or time.monotonic() >= deadline:
+                    return False  # an incomplete scan cannot rule out a concurrent headless resume
+                if not re.fullmatch(r"[0-9]+\.json", entry.name):
+                    continue
+                try:
+                    info = os.lstat(entry.path)
+                    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                        return False
+                    with open(entry.path, "rb") as stream:
+                        raw = stream.read(65537)
+                except FileNotFoundError:
+                    continue
+                if len(raw) > 65536:
+                    return False
+                record = json.loads(raw)
+                if not isinstance(record, dict) or not isinstance(record.get("sessionId"), str):
+                    return False
+                if record["sessionId"] != sid:
+                    continue
+                pid = record.get("pid")
+                if type(pid) is not int or not 0 < pid <= 0xFFFFFFFF or entry.name != f"{pid}.json":
+                    return False
+                start = _windows_process_start(pid)
+                if not start:
+                    continue
+                recorded = record.get("procStart")
+                if not isinstance(recorded, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", recorded):
+                    return False
+                if start != recorded:
+                    continue  # a reused PID
+                if record.get("kind") != "interactive":
+                    return False
+                value = record.get("bridgeSessionId")
+                if isinstance(value, str) and value.strip():
+                    bridge = True
+        return bridge
+    except (OSError, ValueError, RecursionError, OverflowError):
+        return False
+
+
+def _remote_control_chat(env: Mapping[str, str], sid: str) -> bool:
+    """A person drives this chat through Remote Control, from the Claude app on a phone or on the web:  a live process
+    on this host holds a session record (`~/.claude/sessions/<pid>.json`) with this session id and a bridge session,
+    and every live record of that id has `kind` "interactive", as `claude_wake` asks too:  a headless resume of the
+    chat shares its id, and a hook is told the session, not the process.  Such a chat's process says CLAUDE_CODE_ENTRYPOINT `sdk-cli`, as a `claude -p` run does, and
+    a run started inside the chat inherits its environment, so the record is what tells them apart (AFC-1086).  A
+    record that is not written yet is no answer now:  the chat's next prompt asks again.  Any doubt is False."""
+    sid = _session_id(sid)
+    if not sid:
+        return False
+    if sys.platform == "win32":
+        return _windows_bridge(env, sid)
+    from . import claude_wake as CW  # here:  only a chat whose entrypoint does not say pays for it
+
+    try:
+        records, _complete = CW.session_files(env)
+        live = [
+            record
+            for record in records
+            if record.get("sessionId") == sid
+            and type(record.get("pid")) is int
+            and record["pid"] > 0
+            and CW._alive(record["pid"], record.get("procStart"))
+        ]
+        return all(record.get("kind") == "interactive" for record in live) and any(
+            record.get("bridgeSessionId") for record in live
+        )
+    except Exception:  # noqa: BLE001 - Claude Code's private file;  a surprise registers nothing
+        return False
+
+
 def claude_kind(payload: Mapping[str, Any], env: Mapping[str, str]) -> str:
     """An interactive chat, or a headless run (`claude -p`, the SDK, a session the attach switch turns off).  A Grok
-    run that imports the Claude hooks and inherited CLAUDE_CODE_ENTRYPOINT is Grok's chat, never Claude's.
+    run that imports the Claude hooks and inherited CLAUDE_CODE_ENTRYPOINT is Grok's chat, never Claude's.  A Remote
+    Control chat is interactive whatever its entrypoint says (`_remote_control_chat`).
 
     Asked about a chat this hook did not fire for (`claude_chat_payload`), the answer is "chat" only for one the app
-    runs on this host:  the library would register it under this host's location, and a chat the app runs over ssh,
-    or one this host has no record of, is registered by its own hook where it runs."""
+    runs on this host, or a live Remote Control chat of this host:  the library would register it under this host's
+    location, and a chat the app runs over ssh, or one this host has no record of, is registered by its own hook
+    where it runs."""
     if str(env.get(I.ENV_ATTACH, "")).strip() == "0":
         return "headless"
     if env.get("GROK_HOOK_EVENT") or env.get("GROK_SESSION_ID"):
         return "headless"
     if env.get("CLAUDE_CODE_ENTRYPOINT") not in ENTRYPOINTS:
-        return "headless"
+        sid = PL.from_payload("session_id")(payload, env)
+        return "chat" if _remote_control_chat(env, sid) else "headless"
     if payload.get(ASKED_ABOUT) is True:
         sid = PL.from_payload("session_id")(payload, env)
         return "chat" if _runs_here(_home(env), sid) else "headless"
@@ -1033,6 +1164,7 @@ SPEC = PL.PlatformSpec(
     stored_title=claude_stored_title,
     events=EVENTS,
     close_reasons=CLOSE_REASONS,
+    locations=PL.LOCATIONS,
     title_in_output=True,
     output="hook",
     chat_payload=claude_chat_payload,

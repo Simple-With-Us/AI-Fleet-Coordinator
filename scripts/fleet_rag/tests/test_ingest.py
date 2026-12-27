@@ -1048,7 +1048,7 @@ class IngestTests(unittest.TestCase):
         self.assertEqual(diet["docs_excluded"], 2)
         self.assertGreater(diet["chunks_before"], diet["chunks_after"])
         self.assertGreaterEqual(diet["chunks_deduped"], 1)
-        self.assertEqual(diet["excluded_held"], 2)
+        self.assertEqual(diet["excluded_held"], 0)
         self.assertEqual(diet["excluded_released"], 0)
         stamp = self.state.parent / ingest.DIET_REPORT_NAME
         self.assertTrue(stamp.is_file())
@@ -1825,6 +1825,67 @@ class IngestTests(unittest.TestCase):
         self.assertTrue(rep["ok"], rep["errors"])
         self.assertIn("doc/b", json.loads(self.state.read_text()))
         self.assertTrue(any(t["reason"] == "code-root-unset" for t in rep["guard_trips"]))
+
+
+class DedupeRepositoryHoldTests(unittest.TestCase):
+    """Repository-branch dedupe diet holds (mirrors nightly symlink and generated cases)."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = pathlib.Path(self.tmp.name) / "DealDex"
+        self.repo.mkdir()
+        sources.DOC_HELD_IDS.clear()
+        sources.DOC_PRUNE_HOLD_IDS.clear()
+        sources.DOC_EXCLUDED_NEW.clear()
+        sources.DOC_SKIPS.clear()
+        self.addCleanup(sources.DOC_HELD_IDS.clear)
+        self.addCleanup(sources.DOC_PRUNE_HOLD_IDS.clear)
+
+    def _fake_repository(self):
+        repo_root = self.repo
+
+        class FakeRepository:
+            name = "DealDex"
+            owner = "Simple-With-Us"
+            commit = "c" * 40
+            root = repo_root
+
+            def blob(self, relative):  # noqa: ANN001
+                path = repo_root / relative
+                if not path.is_file():
+                    return None
+                return path.read_bytes()
+
+        return FakeRepository()
+
+    def test_symlink_alias_does_not_diet_hold_canonical_target(self) -> None:
+        canonical = self.repo / "ROOT_POLICY.md"
+        canonical.write_text("# Root policy\n\nFleet policy.\n")
+        alias = self.repo / "CLAUDE.md"
+        alias.symlink_to("ROOT_POLICY.md")
+        repository = self._fake_repository()
+        kept = sources._dedupe_docs(
+            sources._unique_paths([canonical, alias]), repositories=[repository]
+        )
+        self.assertEqual([path.name for path in kept], ["ROOT_POLICY.md"])
+        self.assertEqual(sources.DOC_HELD_IDS, set())
+        self.assertEqual(sources.DOC_PRUNE_HOLD_IDS, set())
+
+    def test_repository_generated_dir_is_a_diet_hold(self) -> None:
+        generated = self.repo / "docs" / "generated" / "api.md"
+        acc = self.repo
+        for part in ("docs", "generated"):
+            acc = acc / part
+            acc.mkdir()
+        generated.write_text("# API\n\nbuilt output.\n")
+        repository = self._fake_repository()
+        kept = sources._dedupe_docs([generated], repositories=[repository])
+        self.assertEqual(kept, [])
+        self.assertEqual(
+            sources.DOC_HELD_IDS,
+            {sources.doc_id_for_path(generated)},
+        )
 
 
 if __name__ == "__main__":

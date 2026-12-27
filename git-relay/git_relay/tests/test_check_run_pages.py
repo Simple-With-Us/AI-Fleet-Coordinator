@@ -60,6 +60,42 @@ class CheckPages(unittest.TestCase):
             with self.assertRaises(RelayGitHubError):
                 self.handle(Client(row), a).run(a, args)
 
+    def test_historical_receipt_matches_checks_and_pages_stay_lean(self):
+        action = "wf_check_run_get"
+        args = {"repo": REPO, "check_run_id": 7, "head_sha": SHA}
+        for title, summary in (
+            ("Code Review Complete", "Review finished successfully"),
+            ("x" * 256, "y" * 501),
+            ("Code Review Complete", "x" * 495 + "ghp_" + "Z" * 36),
+        ):
+            row = self.row(
+                app={"id": 8, "slug": "review-app"},
+                started_at="2026-01-01T12:00:00Z",
+                completed_at="invalid",
+                output={"title": title, "summary": summary, "text": "never return"},
+            )
+            page = {"total_count": 1, "check_runs": [row]}
+            expected = self.handle(Client(page), "wf_checks").run(
+                "wf_checks", {"repo": REPO, "ref": SHA}
+            )["checks"][0]
+            check = self.handle(Client(row), action).run(action, args)["check"]
+            self.assertEqual(check, expected)
+            self.assertEqual(check["title"], title[:255])
+            self.assertIsNone(check["completed_at"])
+            self.assertEqual(check["started_at"], row["started_at"])
+            if "ghp_" in summary:
+                self.assertTrue(check["output_withheld"])
+                self.assertNotIn("ghp_", check["summary"])
+            else:
+                self.assertEqual(check["summary"], summary[:500])
+                self.assertEqual(check["summary_truncated"], len(summary) > 500)
+            metadata = self.handle(Client(page), "wf_check_runs_page").run(
+                "wf_check_runs_page", self.args()
+            )["checks"][0]
+            self.assertEqual(
+                set(metadata), {"id", "head_sha", "name", "status", "conclusion", "app_id"}
+            )
+
     def test_malformed_or_scope_mismatched_page_not_skipped(self):
         for row in [
             self.row(name="other"),

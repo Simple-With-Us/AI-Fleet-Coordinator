@@ -1,0 +1,58 @@
+include:
+  - project.yml
+
+name: MusterUITests
+
+# Xcode builds every test bundle in a scheme before applying -only-testing.
+# The hosted widget tests use @testable import and belong to Debug only.
+schemes:
+  MusterReleaseJourney:
+    build:
+      targets:
+        MusterIOS: all
+        MusterJourneyTests: [test]
+    test:
+      config: Release
+      targets:
+        - MusterJourneyTests
+
+targets:
+  MusterIOS:
+    scheme:
+      testTargets:
+        - MusterWidgetTests
+        - MusterJourneyTests
+  MusterWidgetTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests/MusterKitTests/FleetWidgetProtectionTests.swift
+      - Tests/AppTests
+    dependencies:
+      - target: MusterIOS
+      - package: MusterKit
+        product: MusterKit
+      - package: MusterKit
+        product: MusterRemote
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: services.jays.Muster.ios.ci.WidgetTests
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) MUSTER_WIDGET_HOST_TEST"
+        GENERATE_INFOPLIST_FILE: 'YES'
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/MusterIOS.app/MusterIOS"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        TARGETED_DEVICE_FAMILY: '1,2'
+        SUPPORTED_PLATFORMS: iphonesimulator
+  MusterJourneyTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: MusterIOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: services.jays.Muster.ios.ci.JourneyTests
+        GENERATE_INFOPLIST_FILE: 'YES'
+        TEST_TARGET_NAME: MusterIOS
+        TARGETED_DEVICE_FAMILY: '1,2'
+        SUPPORTED_PLATFORMS: iphonesimulator

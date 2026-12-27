@@ -301,18 +301,25 @@ if [ -z "$_fleet_mod" ] || [ -z "$_fleet_py" ]; then
   _fleet_fail_open "no python or module"
   _fleet_exec "$_fleet_real" "$@"
 fi
-# Python keeps its own three second limit, but only once main() runs.  This one covers an interpreter that stalls before that.  It
-# runs in the background because POSIX sh has no timeout, with its own file descriptors so nothing can hold a caller's pipe open.
-# A sleep that could not run answers non-zero and kills nothing.  Callers parse git's output, and a broken interpreter talks (a loader
-# error, a traceback), so Python gets none of the caller's streams.  A deny reason comes back through a file, and is printed here.
-# mktemp honours TMPDIR, and a TMPDIR that names a missing folder makes it fail;  /tmp is the fallback, so a warning or a deny reason
-# is never lost to the environment.
+# Python keeps its own shorter limit (git_shim.TIME_LIMIT_S), but only once main() runs.  This one covers an interpreter that stalls
+# before that.  It runs in the background because POSIX sh has no timeout, with its own file descriptors so nothing can hold a
+# caller's pipe open.  A sleep that could not run answers non-zero and kills nothing.  Callers parse git's output, and a broken
+# interpreter talks (a loader error, a traceback), so Python gets none of the caller's streams.  A deny reason comes back through a
+# file, and is printed here.  mktemp honours TMPDIR, and a TMPDIR that names a missing folder makes it fail;  /tmp is the fallback,
+# so a warning or a deny reason is never lost to the environment.
+#
+# The watchdog is ten seconds (AFC-1020).  Four was shorter than a loaded machine needs to start the interpreter, so the guard was
+# killed before it could answer and the command ran unguarded:  846 of the 975 fail-opens in five weeks of one Mac's event log were
+# this watchdog.  A decision takes about a fifth of a second on a quiet host, so ten seconds leaves a slow start room and still
+# never holds git long.  It stays a fail-open:  a timeout runs the real git and logs, because a timeout that denied would stop every
+# clone on a loaded machine.
+_fleet_watchdog_s=10
 _fleet_note=$(/usr/bin/mktemp 2>/dev/null || /usr/bin/mktemp /tmp/fleet-git-shim.XXXXXX 2>/dev/null)
 FLEET_GIT_SHIM_DENY_NOTE=$_fleet_note "$_fleet_py" -I "$_fleet_mod" "$@" </dev/null >/dev/null 2>&1 &
 _fleet_pid=$!
 (
   exec </dev/null >/dev/null 2>&1
-  /bin/sleep 4 &
+  /bin/sleep "$_fleet_watchdog_s" &
   _fleet_timer=$!
   trap 'kill "$_fleet_timer"; exit 0' TERM
   if wait "$_fleet_timer"; then

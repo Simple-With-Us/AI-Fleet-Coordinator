@@ -463,11 +463,12 @@ class Writes(unittest.TestCase):
         import base64
         import json
 
-        from git_relay.github_client import MAX_BODY
+        from git_relay.github_client import response_limit
 
         # The largest accepted reference, as GitHub's JSON blob reply carries it
-        # (base64 wrapped at 60 columns, each newline escaped), fits the client's
-        # body bound, so the per-reference cap is reachable rather than dead code.
+        # (base64 wrapped at 60 columns, each newline escaped), fits the body
+        # bound the client applies to the blob route, so the per-reference cap
+        # is reachable rather than dead code.
         raw = b"a" * MAX_REF_BLOB_RAW
         b64 = base64.b64encode(raw).decode()
         wrapped = "\n".join(b64[i : i + 60] for i in range(0, len(b64), 60)) + "\n"
@@ -479,7 +480,8 @@ class Writes(unittest.TestCase):
             "content": wrapped,
             "encoding": "base64",
         }
-        self.assertLessEqual(len(json.dumps(reply).encode()), MAX_BODY)
+        bound = response_limit("GET", "/repos/%s/git/blobs/%s" % (REPO, "a" * 40))
+        self.assertLessEqual(len(json.dumps(reply).encode()), bound)
 
     def test_tree_blob_pre_read_failures_release_retryable(self):
         a = "wf_git_tree_create"

@@ -27,6 +27,17 @@ The source hash must match the pinned installed release. Missing/mismatched loca
 
 One immutable durable intent, one dispatch then query/store-only uncertainty. Queue-only, no preempt/guide/cancel/config/model changes, no standalone fallback, no legacy replay, no Mac route. ACK/admission, native persistence, turn execution, owning-alert retrieval and semantic handling remain separate. Consumer reports handling unverified. Cleanup rejection/hang/never-returned-ACK limitations remain.
 
+## The Router Copy In This Directory
+
+`wake_router_base.py` is a copy of the shared router, taken before AFC-976 and AFC-977, and it
+is not the behavioural reference:  the installed router is
+`scripts/simple_tools/wake_router.py`, which the server's wake service runs, one router per
+seat.  AFC-988 (the owner's rulings of Dec 10, 2026) changed the shared router's rules  (one
+work chat per topic, and an unmatched wake held for review instead of delivered to a default
+inbox), and this copy does not carry them.  Only the `full: true` wording was brought level
+here, because this copy's own turn text is what a native wake reads.  Replacing this copy with
+the shared router is what makes the candidate one implementation.
+
 Current qualification proposal: QUALIFICATION-PLAN.md. Detailed prior source design/tests: REVISION1113.md. Packaging and private-group policy: REVISION1122.md, supplemented by REVISION1126.md. Those reports are evidence and limits, never live authority. Publication/default-off merge is not whole-chain repair or production adoption.
 
 

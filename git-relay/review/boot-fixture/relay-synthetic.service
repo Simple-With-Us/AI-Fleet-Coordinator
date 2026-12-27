@@ -1,0 +1,20 @@
+[Unit]
+Description=Relay recovery simulation with synthetic credentials only
+After=local-fs.target
+RequiresMountsFor=/opt/relay-synthetic /var/lib
+[Service]
+Type=exec
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateNetwork=yes
+WorkingDirectory=/opt/relay-synthetic
+StateDirectory=relay-synthetic
+StateDirectoryMode=0700
+RuntimeDirectory=relay-synthetic
+RuntimeDirectoryMode=0700
+LoadCredential=seat-fixture:/opt/relay-synthetic/seat-fixture
+ExecStartPre=/usr/bin/python3 -IB /opt/relay-synthetic/guard.py preflight
+ExecStart=/usr/bin/python3 -IB /opt/relay-synthetic/guard.py intake
+Restart=no

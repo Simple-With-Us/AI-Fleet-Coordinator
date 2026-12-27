@@ -51,10 +51,39 @@ One line per check, OK, WARN or FAIL, and exit 1 on a FAIL on this host.  It co
 - that the shared catalogs ship with the runtime;
 - every tool in the registry (below), on each host;
 - each named seat's credentials (key names in Infisical, through that seat's own scoped service token);
-- each client's MCP registrations.
+- each client's MCP registrations;
+- with `--probe-families`, one harmless real call per tool family as each named seat (below).
 
-On the server, `fleet-tools-doctor.timer` runs it every hour as the `jay` login with `--post`, no `AGENT_SEAT` or automatic `--seats` MCP probes, and a dedicated service binding from `/etc/fleet-services/doctor.env`, from the same managed-runtime checkout as `fleet-cli-git-update` (`~/.local/share/fleet-cli/repo`).  It posts a new message to #Work-In-Progress, topic `fleet tools doctor`, only when the set of failing checks changes (a check fails or clears, including the all-clear), and keeps that message's id in `~/.local/state/fleet-tools-doctor.json`.  When the same checks still fail but a line's text changes (a newer latest version, say;  the elapsed-minute counter alone never counts), it edits that message through the dedicated service transport instead of posting again, so a standing problem stays one current message (owner, Oct 22).  If Zulip refuses the edit, for example past its edit window, it posts a new message and keeps the new id;  if the edit times out or hits a network error, it may already be applied, so nothing is posted and the next run edits the same message again.  Since AFC-461 the failing set also holds a required registry tool the server lacks (`gitleaks` today) and a fleet tool that is behind past its grace window.
+On the server, `fleet-tools-doctor.timer` runs it every hour as the `jay` login with `--post --probe-enrolled` and no `AGENT_SEAT`, using the managed-runtime checkout shared with `fleet-cli-git-update` (`~/.local/share/fleet-cli/repo`).  It posts a new message to #Work-In-Progress, topic `fleet tools doctor`, only when the set of failing checks changes (a check fails or clears, including the all-clear), and keeps that message's ID in `~/.local/state/fleet-tools-doctor.json`.  While the same checks still fail, it edits that message through the dedicated service transport when a failing line changes beyond the elapsed-minute counter.  If Zulip refuses the edit, for example past its edit window, it posts a new message and saves the new ID.  If the edit times out or hits a network error, it may already be applied, so the next run edits the same message again.  A listener outage is the exception to posting only on a change (AFC-1083):  the check tags the owner once per outage, and it sends that tagged post again on the next run when the earlier one may have been lost, because Zulip did not confirm it.  Since AFC-461 the failing set also holds a required registry tool the server lacks (`gitleaks` today) and a fleet tool that is behind past its grace window.
 
+### One Real Call Per Family (`--probe-families`)
+
+`--probe-families` makes one read per tool family for each seat explicitly named in `--seats`, through that seat's own route.  It writes `probe:<seat>:<family>` for each call and `probe:<seat>:tools` for the list.  Run this command for a manual probe.
+
+```bash
+python3 scripts/fleet-tools-doctor.py --seats CLAUDE,CODEX --probe-families
+```
+
+The hourly server run uses the same reads for seats explicitly approved in `FLEET_TOOLS_DOCTOR_PROBE_SEATS` in AI Fleet Coordinator prod `/fleet-tools-doctor`.  Bind the doctor's own read-only token for that folder as `FLEET_KNOBS_INFISICAL_TOKEN` through the existing protected service environment at `/etc/fleet-services/doctor.env`.  The alert transport has its own binding in the same service environment.  Enroll the seats whose assigned adapters are installed on this host.  The doctor runs up to four seats at a time and shares a six-minute probe budget between the batches, leaving four minutes for its other checks.  A larger enrollment gives each adapter a shorter deadline, so timeout rows identify probes that could not be verified within the budget.  An empty list or absent binding leaves scheduled probes disabled.  An unreadable or malformed enrollment with a bound reader fails without launching an adapter.  A missing or unsuitable adapter fails that seat's probes without starting a different route.
+
+The hourly run saves the scheduled probe states, failure codes and observation time to its private `~/.local/state/fleet-tools/scheduled-probes.json`.  The server's existing `--json` route adds fresh rows to the report Muster reads without making more probe calls.  A missing or unreadable snapshot is shown explicitly.  A snapshot older than two hours is stale, and its individual probe rows are omitted.
+
+| `probe` | `status`, `state` | Means |
+| --- | --- | --- |
+| `ok` | OK, `current` | The call answered.  A `whoami` row also names the seat it answered as, and another seat's name is a failure. |
+| `policy` | OK, `absent` | A deliberate exclusion:  `forbidden`, `seat_policy`, `seat_not_in_policy`, `paused`, `identity_not_allowed`, `fleetlink_seat_disabled`.  Information, not a failure. |
+| `config` | FAIL, `stale` | A credential or installation gap on the route the seat uses:  `not_authorized`, `not_configured`, `bearer_refused`, `bearer_rejected`, `no_app_credential`, or an adapter with no usable bearer file (`bearer_missing`, `bearer_custody`, `bearer_format`).  Red, because it is the gap Muster must show. |
+| `dispatch` | FAIL, `missing` | The route is broken:  an unknown tool, another protocol error, an upstream failure, a timeout, a server that will not start, or no route at all. |
+
+`policy` is only ever one of the codes named there (`POLICY_CODES` in the doctor);  every other refusal is `config`, and anything the doctor cannot place is `dispatch`, never a pass.  Beside the fields every row has, a probe row carries `probe`, `seat`, `family`, `route`, `code` and `toolsListed`;  Muster reads only the former, so these rows show there with no change.
+
+One route per seat.  The seat's assigned hosted adapter, `~/.local/libexec/<seat>-simple-tools`, is its bearer route, and the route to check:  when it is installed, all seven calls (Zulip `whoami`, Linear `linear_whoami`, Apple Notes `notes_list`, recall `recall_stats`, FleetLink `fleetlink_whoami`, the listener records' `eavesdropper_status` and the Git relay's `gr_wf_pr_get`, on this repo's pull request 3111) go through it in one process.  A seat with no adapter uses the stdio server, `simple-chat mcp --default-seat=<SEAT>`, started as `mcp-start:<SEAT>` starts it, for the other six;  the Git relay is hosted only, so that seat's `git` row is `dispatch` with no route.
+
+`probe:<seat>:tools` records, per seat, how many tools its route's `tools/list` answered (`stdioTools`, `hostedTools`).  Zero is red:  an events-only seat advertises none, and a client with a cached list then fails every call.
+
+The doctor reads no credential itself:  each server reads its own seat's, as it does for that seat's client.  The probe's environment carries no seat hint of the doctor's own session (`AGENT_SEAT`, `AGENT_TAG`, `AGENT_LAUNCH_SEAT`, `AGENT_LAUNCHER`):  an `AGENT_SEAT` left in the doctor's shell would otherwise outrank `--default-seat` and start another seat's server.  No tool result is written down:  only the state, a closed code, the seat a `whoami` named, and at most one cleaned line of a server's own stderr.
+
+A run costs each seat its seven calls on one route, capped at 150 seconds.  A seat with no adapter makes six on the stdio server, which adds its own bearer check (one hosted `whoami` before every `tools/call`).  Seats are probed four at a time, and the rows still come out in seat order.
 ### States
 
 `--no-registry` skips the registry (no `--version` probes) for a caller with a short time budget.
@@ -64,10 +93,10 @@ Every row keeps `check`, `status` and `detail` and adds `state`, `category`, `to
 | `state` | `status` | Means |
 | --- | --- | --- |
 | `current` | OK | Observed equal to the tip of main read from GitHub in this run, or to the latest version |
-| `stale` | WARN within grace, else FAIL (a registry tool is always WARN) | Installed but behind or different;  `grace` is true while the updater is expected to catch up |
-| `missing` | FAIL | A required command, file, wrapper or timer is absent |
+| `stale` | WARN within grace, else FAIL (a registry tool is always WARN) | Installed but behind or different;  `grace` is true while the updater is expected to catch up;  on a `probe:` row, a credential or installation gap on the seat's route (always FAIL) |
+| `missing` | FAIL | A required command, file, wrapper or timer is absent;  on a `probe:` row, the route is broken or there is none |
 | `unknown` | WARN | The doctor could not tell:  no network, a failed probe, an unrecognised answer, or an unreachable host |
-| `absent` | OK | An optional tool that is not installed (informational) |
+| `absent` | OK | An optional tool that is not installed (informational);  on a `probe:` row, a deliberate exclusion for that seat (informational too) |
 
 A fleet tool is never `current` from a local ref:  the expected revision is always `refs/heads/main` read with `git ls-remote` in the same run, and `--no-network` turns those rows `unknown`.  The Mac's runtime shares its object store with `~/Code` and every lane, so "the tip is already fetched" says nothing about the updater;  instead, behind is amber while the updater is healthy and its run counter moved since the previous report, and red once the runtime is still behind the same tip a report later.  A tip that failed the Mac's smoke test is amber (the updater waits for main to move);  on the server it is red.
 

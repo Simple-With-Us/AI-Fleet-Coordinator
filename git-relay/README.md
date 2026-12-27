@@ -112,7 +112,7 @@ is only a policy entry.
 | create_repo | seat's App, namespace token (not returned) | implemented |
 | create_release, rerun_workflow, cancel_workflow, set_labels, create_issue_comment, request_reviewers, set_branch_protection | seat's App | registered, refused until implemented |
 
-`create_repo` creates a repository under `Simple-With-Us` (organization) or `jaywedgeworth22` (user).  A seat needs `create_repo` in its own policy row; nothing grants it by default.  Visibility is private unless the request says `public` and that same row sets `create_repo_public` to true.  The relay reads the repository first, never follows a redirect, and returns `already_exists` when the repository is already there, so a second call does not create again.  The call uses a namespace installation token minted only for this verb (`organization_administration: write` plus `metadata: read` for the org, `administration: write` plus `metadata: read` for the user).  That token is not the seat's mint ceiling, `mint_token` cannot request those writes, the token is not cached, it is revoked when the call finishes, and it is never returned or written to the audit log.  GitHub's default for `private` is false, so the relay always sends `private: true` unless public was both requested and allowed.  The GitHub App installation has to already hold those administration permissions or GitHub refuses the mint.
+`create_repo` creates a repository under `Simple-With-Us` (organization) or `jaywedgeworth22` (user).  Authenticated seats do not need a per-seat action grant. Every seat must get Jay's explicit permission for the individual repository before calling this action.  Both visibilities are available to authenticated seats. Visibility is private unless the request explicitly says `public`.  The relay reads the repository first, never follows a redirect, and returns `already_exists` when the repository is already there, so a second call does not create again.  The call uses a namespace installation token minted only for this verb (`organization_administration: write` plus `metadata: read` for the org, `administration: write` plus `metadata: read` for the user).  That token is not the seat's mint ceiling, `mint_token` cannot request those writes, the token is not cached, it is revoked when the call finishes, and it is never returned or written to the audit log.  GitHub's default for `private` is false, so the relay always sends `private: true` unless public was requested explicitly.  The GitHub App installation has to already hold those administration permissions or GitHub refuses the mint.
 
 App-token minting:  GH_APP_<SLUG>_ID / GH_APP_<SLUG>_PRIVATE_KEY read together - one
 scoped Infisical read per App - from the /github-apps folder (GIT_RELAY_SECRETS_PATH
@@ -301,15 +301,15 @@ gap this attestation exists to close:
 | `scripts/test-lark-mm-bridge.py` | `287b0c42cb7234deb9fd03d359ed6e52fe40959e` | `f94d6ecb794baab74b2d43c97b7cf5efd8aab0e76bc42e2a6224eb2f4ddb5535` |
 | `scripts/test_operator_provenance.py` | `d3c23c8fd8b3ea6b73897c6ab456355a488e3f0a` | `a72e105b054617eecebdd2011dfca341e08dbc9377e378dccc8733aa7fea2c1b` |
 | `scripts/simple-tools-mcp/DEPLOY-PHASE0.md` | `cb10a4f133a5e90a1b3bdc77b1df818ad9dac0e9` | `5f85629a6a6979a763063ad3b79fd56b5d77ab93d2cd0e6da4c200485debca3f` |
-| `scripts/simple-tools-mcp/test/gr-assert.test.mjs` | `80f27a413e461e9adfc8924c881e29d4d9e2d21c` | `ecfa713b33754e1331a8fee0e07c67271fc186908a52830839f1b530a246dad8` |
-| `scripts/simple-tools-mcp/test/gr-front.test.mjs` | `3a7c6b485d91a7f2dfee5922b3d026450d087fb1` | `2e239b1be679263cd6418d7e4d897d98d6c4b0ecfe48812dd0c0b939e950e394` |
+| `scripts/simple-tools-mcp/test/gr-assert.test.mjs` | `954a2df1e231877cdc0b74da20f167ff06143966` | `51a80f236101c36a4b1273d46b874f9b34885943d5d2e02d8c3d4a9f9f4e9d6d` |
+| `scripts/simple-tools-mcp/test/gr-front.test.mjs` | `fbf700b8044d82c0746e1d7551211b86d14f3548` | `59c941792882ba6963f98447bca6ae42a0989f84c9ab88780779d4b9c12641c4` |
 | `scripts/simple-tools-mcp/test/gr-workflow-v1.test.mjs` | `804d547cb96bba4cade20a058e76ec32c1fa7022` | `8a0cf816252c39f32202429861483d0d128d4a30a7ff92e6cbbbad988ee7dad2` |
 | `scripts/simple-tools-mcp/test/integration.workerd.mjs` | `f122a279489d871d7fc3f71c97acd5e2ec9dcfaf` | `2b76ceeed6f6fdf66f6e04523d05cc9652e00377e82bcb55268ceaf143e10f8c` |
 | `scripts/simple_tools/tests/test_infisical_api_route.py` | `0c8b4ed4acf205c619f970824a7eba4d7e3a96b3` | `3ee7aac6e82c0f22bbadc29ba915cc05054c7d5e3c0962f9c84f9db5b8f94d88` |
 | `scripts/simple_tools/tests/test_mcp_extras.py` | `eaf0c913742de23ef19e5c655a01dc3e5ef071c7` | `d31c6f0a7f84f17dd0d480714a5d0be9f05fad97d3a3ef5d519da68b304bc95a` |
 | `scripts/fleet_lanes/tests/test_install_mcp.py` | `6b2392ff3238806f7ad251b347e424b8bb99b57d` | `a0b944f012a3fa8c27dfe52cab1c53ef8893ec4f945e6b62eb6c297f42e8853b` |
 
-The `gr-front.test.mjs` row was refreshed after merging main (with AFC-734, PR #1826) into AFC-727.  The bytes combine the `gr_create_repo` pinned name list (AFC-632), the AFC-734 not_configured reasons, and the intent-only `gr_workflow_dispatch` assertions from this branch.  Source blob `3a7c6b485d91a7f2dfee5922b3d026450d087fb1` supersedes the earlier attestations.
+The `gr-front.test.mjs` and `gr-assert.test.mjs` rows were refreshed on December 24, 2026 for PR #3305.  The `gr-front.test.mjs` bytes combine the `gr_create_repo` pinned name list (AFC-632), the AFC-734 not_configured reasons, the intent-only `gr_workflow_dispatch` assertions, the `resolveGrSecrets` transient re-read tests (PR #3285), and the signing-key re-read tests (AFC-1091).  The `gr-assert.test.mjs` bytes add that re-read's timing and resolver tests.  Source blobs `fbf700b8044d82c0746e1d7551211b86d14f3548` and `954a2df1e231877cdc0b74da20f167ff06143966` supersede the earlier attestations.
 
 The table records the thirteen AFC entries, not an installed-state claim.
 The additional CT entry is documented below.
@@ -363,6 +363,8 @@ only through the relay operator's normal review and authorizes no write by itsel
 On November 12, 2026 the `scripts/simple-tools-mcp/test/gr-front.test.mjs` row was refreshed to the exact bytes on PR #1826 after merging main (source blob `8b5c00c94f3bd0635335226e607bc0a94a3a8660`, SHA-256 `dc79d7b078aa35816ffc5ce35ee3c9c2dbaff5d4fdf47499f46f8480f6d478db`, 30639 UTF-8 bytes).  The prior digests attested AFC-632's `gr_create_repo` name list and the pre-merge AFC-734 copy separately.  The complete file was re-reviewed, not only the added lines.  Those lines are the not_configured reason tests and the pinned `gr_create_repo` tool name.  They name seat-bearer shapes and never a credential literal, and none of the added lines match a dedicated secret pattern.  The whole file still matches bearer_credential because of the synthetic bearer header fixtures the prior attestation already covered.  Changing one byte of this file fails closed.  This source change deploys only through the relay operator's normal review and authorizes no write by itself.
 On November 12, 2026 the `scripts/simple-tools-mcp/test/gr-front.test.mjs` row was refreshed to the AFC-727 bytes (source blob `6c5cae45145f20b36cf1641c59397c432cfb3784`, SHA-256 `34c5596e04e2352a729d0c377bfe15a5c8dc2a7a3fcef4bcadc1dd689833a46a`, 27,053 UTF-8 bytes).  The prior digest attested the pre-change bytes.  The whole file was re-checked.  The only delta is the dispatch-intent test now accepting `intent_id` without `expected_head_sha`, plus the paired call that follows it.  No credential literal was added or removed.  Dedicated shapes and loaded values still refuse, and any other byte still fails closed.
 After merging main (with PR #1826) into AFC-727, the row was refreshed again to the combined bytes (source blob `3a7c6b485d91a7f2dfee5922b3d026450d087fb1`, SHA-256 `2e239b1be679263cd6418d7e4d897d98d6c4b0ecfe48812dd0c0b939e950e394`, 30787 UTF-8 bytes).
+On December 23, 2026 the `scripts/simple-tools-mcp/test/gr-front.test.mjs` row was refreshed to the exact bytes on PR #3285 (source blob `9acd9e1e32c58f2e9e6ba0e286d88813e98363c0`, SHA-256 `0cd30728e4237b60ee67e563021e98c95fecc92a723c476d37d275296174ecf8`, 33957 UTF-8 bytes).  The complete file was re-reviewed, not only the added lines.  The added lines are the resolveGrSecrets transient re-read tests;  they use only placeholder values and introduce no new dedicated secret pattern.  Loaded values and Anthropic/OpenAI provider-key shapes still refuse, and any other byte still fails closed.
+On December 24, 2026 two rows were refreshed to the exact bytes on PR #3305:  `scripts/simple-tools-mcp/test/gr-front.test.mjs` (source blob `fbf700b8044d82c0746e1d7551211b86d14f3548`, SHA-256 `59c941792882ba6963f98447bca6ae42a0989f84c9ab88780779d4b9c12641c4`, 40740 UTF-8 bytes) and `scripts/simple-tools-mcp/test/gr-assert.test.mjs` (source blob `954a2df1e231877cdc0b74da20f167ff06143966`, SHA-256 `51a80f236101c36a4b1273d46b874f9b34885943d5d2e02d8c3d4a9f9f4e9d6d`, 17213 UTF-8 bytes).  Both complete files were re-reviewed, not only the added lines.  The added lines are the AFC-1091 tests for a signing key that could not be read;  they use only placeholder values and introduce no new dedicated secret pattern.  Loaded values and Anthropic/OpenAI provider-key shapes still refuse, and any other byte still fails closed.
 
 On December 1, 2026 two BotFleet whole-file rows were added for the BF-2709 replay
 families (the request is OPS-1151), and one match-pinned row was added for the
@@ -422,8 +424,8 @@ or returned.
 Request bodies are capped at 64 KiB, with narrow per-action envelopes above it (256 KiB for the
 binary release-asset upload, 6 MiB for the full-file writes `wf_file_put` and `wf_files_put` and
 the large-text git creates `wf_git_blob_create` and `wf_git_tree_create`, whose text the verbs
-bound at 700 KiB), text fields at 32 KiB, GitHub responses at 1 MiB (8 MiB for a
-paged GET other than a compare, whose raw rows are far larger than the rows the relay returns), and every
+bound at 700 KiB), text fields at 32 KiB, GitHub responses at 1 MiB (8 MiB for paged GETs and
+the first page of comparisons, whose provider response may include up to 300 changed files), and every
 GitHub call has a 30 s timeout.  Workflow-dispatch inputs are a flat object of at most 32 scalar
 values (strings capped at 1024 characters).  Neither the GitHub client nor the Infisical client
 follows 3xx redirects, so a bearer can never be forwarded to another origin.  A redirect GitHub
@@ -433,8 +435,11 @@ uses for a renamed or transferred repository (Location `/repositories/<id>/...`)
 it.  The name is read with one installation token limited to that repository and `metadata: read`,
 revoked after the read (OPS-1036).  A raw-JSON read answer is bounded like the hosted front's own
 check (depth 12, 50,000 nodes, 1,000 keys per object or list, 900,000 serialized bytes):  a
-compare over the bound drops its file list (`files_omitted`) and then trailing commits
+compare over the projected read bound drops its page-one file list (`files_omitted`) and then trailing commits
 (`commits_truncated`), and any other read over it answers 400 `workflow read result too large`.
+The provider's changed-file list appears only on comparison page one; later commit pages retain
+the 1 MiB raw response bound.  If page one's raw provider body exceeds 8 MiB, the relay refuses
+that read with the deterministic `response_too_large` code rather than substituting a later page.
 Errors: 401
 unauthenticated, 403 policy denial, 400 bad request or terminal GitHub refusal, 409 idempotent
 replay refusal (an identical request is in flight or its outcome is unknown), 429 GitHub rate
@@ -547,8 +552,8 @@ Build the reviewed public code separately from installation:
 python3 git-relay/build-runtime.py <full-source-commit> <new-absolute-artifact-root>
 ```
 
-The builder reads only one full immutable local Git commit and an explicit inventory of 38 code
-files: the existing launcher, 36 relay modules and the exact canonical client.  It writes the same
+The builder reads only one full immutable local Git commit and an explicit inventory of 47 code
+files: the existing launcher, 45 relay modules and the exact canonical client.  It writes the same
 monorepo-shaped layout plus `relay-runtime.json`, then verifies every mode, byte count and SHA-256
 and the complete finite inventory.  It refuses missing, oversized or symlinked source entries,
 existing destinations and symlinked or unsafe destination parents.  The artifact contains no live

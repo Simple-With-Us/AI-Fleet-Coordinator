@@ -509,7 +509,7 @@ test('relations title credential rejected and closed nongit Zod before dispatch'
 });
 
 test('history metadata closed own-bearer reads and nullable absent fields',async()=>{
- const event={id:1,event:'commented',created_at:null,commit_id:null};
+ const event={id:1,event:'commented',created_at:null,commit_id:null,actor:null};
  for(const action of ['wf_issue_events','wf_issue_timeline']){
  const args={repo,number:1,page:2,per_page:1};assert.ok(validWfV1Args(action,args));assert.ok(!validWfV1Args(action,{...args,page:1001}));assert.ok(!validWfV1Args(action,{...args,url:'https://evil.invalid'}));
  const t=harness(async(url,init)=>{assert.ok(url.endsWith('/v1/'+action));assert.equal(init.headers.Authorization,'Bearer '+'caller-own-bearer');assert.deepEqual(JSON.parse(init.body),args);return new Response(JSON.stringify({events:[event],page:2,has_more:true}));});assert.ok(!(await t.call('gr_'+action,args)).isError);
@@ -517,8 +517,18 @@ test('history metadata closed own-bearer reads and nullable absent fields',async
  }
 });
 
+test('history events carry the projected actor and refuse malformed actors',()=>{
+ const actor={id:2,login:'swu-rob[bot]',type:'Bot'};
+ const base={id:1,event:'auto_merge_disabled',created_at:'2026-12-23T09:09:02Z',commit_id:null,actor};
+ for(const action of ['wf_issue_events','wf_issue_timeline']){
+  assert.equal(validWfV1Response(action,{events:[base],page:1,has_more:false}),true);
+  assert.equal(validWfV1Response(action,{events:[{id:1,event:'closed',created_at:null,commit_id:null}],page:1,has_more:false}),true);
+  // Synthetic runtime-assembled credential shape; never a real credential.
+  for(const bad of [{...base,actor:{...actor,url:'https://evil.invalid'}},{...base,actor:{...actor,type:'App'}},{...base,actor:{...actor,id:true}},{...base,actor:{...actor,login:'ghp_'+'x'.repeat(36)}},{...base,actor:{...actor,login:'sk-ant-'+'x'.repeat(24)}}])assert.equal(validWfV1Response(action,{events:[bad],page:1,has_more:false}),false);
+ }
+});
 test('documented hyphenated timeline kinds pass receipt boundary',()=>{
- for(const event of ['cross-referenced','line-commented','commit-commented'])assert.ok(validWfV1Response('wf_issue_timeline',{events:[{event,id:null,created_at:null,commit_id:null}],page:1,has_more:false}));
+ for(const event of ['cross-referenced','line-commented','commit-commented'])assert.ok(validWfV1Response('wf_issue_timeline',{events:[{event,id:null,created_at:null,commit_id:null,actor:null}],page:1,has_more:false}));
 });
 // Synthetic runtime-assembled credential shapes below are never credentials.
 test('relations title credential rejected and closed nongit Zod before dispatch',()=>{
@@ -714,7 +724,7 @@ test('OPS-1146: a bare PEM marker is not a private key block; a marker with a bo
  assert.equal(validWfV1Response('wf_git_blob_get',{blob:{sha:'a'.repeat(40),size:full.length,text:full}}),true);// file content is not scanned
 });
 test('history endpoint-specific ID contract and preparse structural limits',async()=>{
- const noid={id:null,event:'cross-referenced',created_at:null,commit_id:null};
+ const noid={id:null,event:'cross-referenced',created_at:null,commit_id:null,actor:null};
  assert.equal(validWfV1Response('wf_issue_events',{events:[noid],page:1,has_more:false}),false);
  assert.equal(validWfV1Response('wf_issue_timeline',{events:[noid],page:1,has_more:false}),true);
  let calls=0;const t=harness(async()=>{calls++;throw Error('must not dispatch');});
@@ -917,8 +927,15 @@ test('check names fail closed before network and get binds head',async()=>{
  const args={repo,check_run_id:7,head_sha:row.head_sha};
  assert.equal(validWfV1Response('wf_check_run_get',{check:row},args),true);
  assert.equal(validWfV1Response('wf_check_run_get',{check:{...row,head_sha:'b'.repeat(40)}},args),false);
- let calls=0;const t=harness(async(url)=>{calls++;assert.ok(url.endsWith('/v1/wf_check_run_get'));return new Response(JSON.stringify({check:row}));});
- assert.ok(!(await t.call('gr_wf_check_run_get',args)).isError);assert.equal(calls,1);
+ const detail={...row,app_slug:'review-app',started_at:'2026-01-01T12:00:00Z',completed_at:null,
+  title:'Code Review Complete',summary:'Review finished successfully',title_truncated:false,summary_truncated:false,output_withheld:false};
+ for(const bad of [{...detail,id:8},{...detail,head_sha:'b'.repeat(40)},{...detail,text:'private'},{...detail,summary:'s'.repeat(1001)},{...row,title:'unguarded'}])
+  assert.equal(validWfV1Response('wf_check_run_get',{check:bad},args),false);
+ const page={checks:[detail],head_sha:row.head_sha,check_name:'test',page:1,has_more:false};
+ assert.equal(validWfV1Response('wf_check_runs_page',page,{repo,head_sha:row.head_sha,check_name:'test'}),false);
+ let calls=0;const t=harness(async(url)=>{calls++;assert.ok(url.endsWith('/v1/wf_check_run_get'));return new Response(JSON.stringify({check:detail}));});
+ const result=await t.call('gr_wf_check_run_get',args);
+ assert.deepEqual(JSON.parse(result.content[0].text),{check:detail});assert.equal(calls,1);
 });
 
 test('file history immutable range and path correlated strict metadata receipt',async()=>{
@@ -1075,7 +1092,7 @@ test('Git blob and commit receipts keep credential rejection through main valida
 });
 
 test('history receipts bind requested page size and conservative has_more',()=>{
- const row={id:1,event:'closed',created_at:null,commit_id:null};
+ const row={id:1,event:'closed',created_at:null,commit_id:null,actor:null};
  for(const action of ['wf_issue_events','wf_issue_timeline']){
   const args={repo:'o/r',number:1,page:2,per_page:1};
   const body={events:[row],page:2,has_more:true};
@@ -1321,7 +1338,8 @@ test('v2: opt-in larger-text class',()=>{
   const big='x'.repeat(83854);
   assert.ok(!validWfV1Args('wf_git_blob_create',{repo,text:big}));
   assert.ok(validWfV1Args('wf_git_blob_create',{repo,text:big,allow_large_text:true}));
-  assert.ok(!validWfV1Args('wf_git_blob_create',{repo,text:'x'.repeat(716801),allow_large_text:true}));
+  assert.ok(!validWfV1Args('wf_git_blob_create',{repo,text:'x'.repeat(2097153),allow_large_text:true}));
+  assert.ok(validWfV1Args('wf_git_blob_create',{repo,text:'x'.repeat(1125120),allow_large_text:true}));
   assert.ok(!validWfV1Args('wf_git_blob_create',{repo,text:big,allow_large_text:'yes'}));
   const files=[0,1,2].map(i=>({path:'f'+i+'.txt',text:'y'.repeat(20000),mode:'100644'}));
   assert.ok(!validWfV1Args('wf_git_tree_create',{repo,base_tree:S40,files}));
@@ -1330,6 +1348,11 @@ test('v2: opt-in larger-text class',()=>{
   const raw='x'.repeat(83854);
   assert.ok(validWfV1Response('wf_git_blob_get',{blob:{sha:S40,size:83854,text:raw}},{repo,sha:S40,allow_large_text:true}));
   assert.ok(!validWfV1Response('wf_git_blob_get',{blob:{sha:S40,size:83854,text:raw}},{repo,sha:S40}));
+  const serverFile='x'.repeat(1125120);
+  assert.ok(validWfV1Response('wf_git_blob_get',{blob:{sha:S40,size:1125120,text:serverFile}},{repo,sha:S40,allow_large_text:true}));
+  assert.ok(!validWfV1Response('wf_git_blob_get',{blob:{sha:S40,size:1125120,text:serverFile}},{repo,sha:S40}));
+  const over='x'.repeat(2097153);
+  assert.ok(!validWfV1Response('wf_git_blob_get',{blob:{sha:S40,size:2097153,text:over}},{repo,sha:S40,allow_large_text:true}));
 });
 test('v2: custody verbs dispatch end-to-end with args forwarded',async()=>{
   let seen=null;
@@ -1345,7 +1368,7 @@ test('v2: blob_create response size follows the allow_large_text opt-in',()=>{
   const mk=(size)=>({blob:{sha:S40b,size}});
   assert.equal(validWfV1Response('wf_git_blob_create',mk(50000),{repo,allow_large_text:true}),true);
   assert.equal(validWfV1Response('wf_git_blob_create',mk(50000),{repo}),false);
-  assert.equal(validWfV1Response('wf_git_blob_create',mk(716801),{repo,allow_large_text:true}),false);
+  assert.equal(validWfV1Response('wf_git_blob_create',mk(2097153),{repo,allow_large_text:true}),false);
   assert.equal(validWfV1Response('wf_git_blob_create',mk(40000),{repo}),true);
 });
 test('v2: blob_create custody dispatch end-to-end follows the opt-in',async()=>{

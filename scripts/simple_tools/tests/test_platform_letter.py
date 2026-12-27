@@ -42,7 +42,7 @@ PAIR = r"^[A-Z]{2}$"
 LABEL = r"^[A-Z]{1,2}$"
 # Whether this checkout's registry gives a closed chat a pair again when its old pair went to another chat.  The
 # registry of main before pair letters allocates a single letter there; the library refuses that (SpaceLost) and the
-# chat waits for a letter, where the pair-aware registry (it takes `pick` on reopen) answers with a new pair.
+# chat waits for a letter, where the pair-aware registry (it takes `pick` on reopen) answers with a pair again.
 REOPEN_KEEPS_SPACE = PL._accepts(OR.SessionRegistry.reopen, "pick")
 
 
@@ -99,6 +99,19 @@ class Base(unittest.TestCase):
         self.addCleanup(self.fake.uninstall)
         self.db = self.fake.db
         self.spec = make_spec()
+
+    def assert_mode(self, path: str, mode: int) -> None:
+        # Windows exposes the read-only attribute through chmod.  Its ACL is separate.
+        mask = stat.S_IREAD | stat.S_IWRITE if os.name == "nt" else 0o777
+        self.assertEqual(os.stat(path).st_mode & mask, mode & mask, path)
+
+    def launcher(self, home: str | None = None) -> str:
+        if sys.platform == "win32":
+            return subprocess.list2cmdline([
+                Path(sys.executable).as_posix(), "-I", "-B", "-Xutf8", "-c",
+                PL._WINDOWS_HOOK_LAUNCHER, ENTRY.as_posix(),
+            ])
+        return shlex.quote(os.path.join(home or self.home, ".local", "bin", "platform-letter"))
 
     def env(self, **extra: str) -> dict[str, str]:
         env = {"HOME": self.home, "SIMPLE_TOOLS_STATE_DIR": self.state, **self.fake.env()}
@@ -365,8 +378,8 @@ class SpecTests(unittest.TestCase):
 
     def test_a_note_stays_under_the_state_root(self) -> None:
         env = {"SIMPLE_TOOLS_STATE_DIR": "/state"}
-        self.assertEqual(PL.note_path(env, "CODEX", "s-0001"), "/state/CODEX/letters/s-0001.json")
-        self.assertEqual(PL.note_path(env, "../../tmp/x", "s-0001"), "/state/UNKNOWN/letters/s-0001.json")
+        self.assertEqual(PL.note_path(env, "CODEX", "s-0001"), os.path.join("/state", "CODEX", "letters", "s-0001.json"))
+        self.assertEqual(PL.note_path(env, "../../tmp/x", "s-0001"), os.path.join("/state", "UNKNOWN", "letters", "s-0001.json"))
 
     def test_adapters_are_found_by_a_checked_name(self) -> None:
         spec = make_spec(platform="testbot", seat="TESTBOT")
@@ -501,6 +514,45 @@ class RowContractTests(unittest.TestCase):
 
 
 class RegistrySideTests(Base):
+    def test_aws_end_policy_is_identical_on_the_client_and_server(self) -> None:
+        for reasons, expected in ((None, True), ((), False), (("logout",), False), (("clear",), True)):
+            with self.subTest(reasons=reasons):
+                spec = make_spec(locations=PL.LOCATIONS, events={"SessionEnd": "end"}, close_reasons=reasons)
+                env = self.env(SESSION_LETTER_CLOSE_ON="clear")
+                chat = PL.Chat(spec, env, "aws", "session-a", now=time.time(), seat="CODEX",
+                               transport=PL.registry_ssh("user@operator.test", env))
+                argv = chat.argv("close") + ["--end-reason=clear"]
+                with mock.patch.dict(PL.SPECS, {"codex": spec}):
+                    self.assertEqual(PL._forwardable(argv), expected)
+                with mock.patch.object(chat, "read", return_value={"state": "open"}), \
+                        mock.patch.object(chat, "write"), \
+                        mock.patch.object(chat, "registry", return_value={"closed": True}) as registry:
+                    self.assertEqual(PL.on_end(chat, {"reason": "clear"}), 0)
+                    if expected:
+                        registry.assert_called_once_with("close", end_reason="clear")
+                    else:
+                        registry.assert_not_called()
+
+    def test_aws_locator_comes_only_from_the_adapter_and_native_id(self) -> None:
+        sid = "sess_0000000001-0000-0000-0000-000000000000"
+        spec = make_spec(platform="zcode", seat="ZC", source="zcode-letter-hook", locations=PL.LOCATIONS)
+        argv = PL.Chat(spec, self.env(), "aws", sid, now=time.time(), seat="ZC").argv("register")
+        with mock.patch.dict(PL.SPECS, {"zcode": spec}):
+            self.assertFalse(PL._forwardable(argv + ["--thread-link=https://example.invalid"]))
+            for _ in range(2):
+                out = io.StringIO()
+                self.assertEqual(PL.registry_stdin(io.StringIO(json.dumps(argv)), out, self.env()), 0,
+                                 out.getvalue())
+                reg = OR.SessionRegistry(self.db)
+                try:
+                    row = reg.session_by_identity(platform="zcode", verified_host="aws", profile_scope=PL.SCOPE,
+                                                  native_session_id=sid)
+                    self.assertEqual(row["thread_link"], "zcode://session/" + sid)
+                    self.assertEqual(row["wake_capability"], "none")
+                finally:
+                    reg.close_db()
+                self.assertIsNone(self.lookup(sid, "server", "zcode"))
+
     def test_a_host_with_no_registry_api_is_not_configured_and_writes_nothing(self) -> None:
         other = os.path.join(self.tmp.name, "elsewhere")
         out = io.StringIO()
@@ -573,7 +625,9 @@ class RegistrySideTests(Base):
         if REOPEN_KEEPS_SPACE:
             self.assertEqual(code, 0)
             self.assertRegex(back["label"], PAIR)
-            self.assertNotEqual(back["label"], label)
+            # Its own pair and generation again, beside the chat that took the pair meanwhile (owner, Dec 17
+            # 2026):  never a single letter, and not another pair either.
+            self.assertEqual((back["label"], back["generation"], back["previous"]), (label, 1, label))
         else:
             # The registry of main before pair letters would allocate a single letter: the chat waits instead.
             self.assertEqual(code, 5)
@@ -767,8 +821,8 @@ class HookTests(Base):
     def test_the_note_is_private_and_where_the_claude_notes_are(self) -> None:
         self.start("s-0001")
         path = os.path.join(self.state, "CODEX", "letters", "s-0001.json")
-        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
-        self.assertEqual(os.stat(os.path.dirname(path)).st_mode & 0o777, 0o700)
+        self.assert_mode(path, 0o600)
+        self.assert_mode(os.path.dirname(path), 0o700)
         self.assertEqual(self.note("s-0001")["platform"], "codex")
 
     def test_mac_registers_through_the_api_like_every_host(self) -> None:
@@ -834,11 +888,12 @@ class HookTests(Base):
             self.assertIn("pair letter", out["additionalContext"])
             return
         new = self.label("s-0001")
-        self.assertNotEqual(new, old)
-        generation = self.lookup("s-0001")["generation"]
-        self.assertEqual(generation, 2)
-        self.assertEqual(out["sessionTitle"], "%sOld Name" % lead(new, generation))
-        self.assertIn("earlier letter %s went to another chat" % old, out["additionalContext"])
+        # The Operator is asked again, and the chat keeps its pair and generation (owner, Dec 17 2026):  the chat
+        # that took the pair meanwhile holds its next generation, so the title is already right and no letter changed.
+        self.assertEqual((new, self.lookup("s-0001")["generation"]), (old, 1))
+        self.assertEqual((self.label("s-0002"), self.lookup("s-0002")["generation"]), (old, 2))
+        self.assertNotIn("sessionTitle", out)  # already right
+        self.assertNotIn("went to another chat", out["additionalContext"])
         self.assertIn("  ", out["additionalContext"])  # rendered copy takes U+00A0 sentence gaps
 
     def test_exit_and_resume_keep_the_letter(self) -> None:
@@ -896,11 +951,12 @@ class HookTests(Base):
             self.assertEqual(out["sessionTitle"], "First Task")  # and the dead letter comes off its title
             return
         new = self.label("s-0001")
-        self.assertNotEqual(new, old)
-        # The pair was issued before:  this chat holds its next generation, and the title says so.
-        generation = self.lookup("s-0001")["generation"]
-        self.assertEqual(generation, 2)
-        self.assertEqual(out["sessionTitle"], "%sFirst Task" % lead(new, generation))
+        # The pair was issued to another chat while this one was closed, and this chat has its own pair and
+        # generation again (owner, Dec 17 2026):  the first beside the other chat's second, so the title is
+        # already right.
+        self.assertEqual((new, self.lookup("s-0001")["generation"]), (old, 1))
+        self.assertEqual((self.label("s-0002"), self.lookup("s-0002")["generation"]), (old, 2))
+        self.assertNotIn("sessionTitle", out)  # already right
         self.assertEqual(self.lookup("s-0001")["label"], new)
 
     def test_a_placeholder_is_never_taken_for_a_title(self) -> None:
@@ -1394,7 +1450,8 @@ class HookTests(Base):
         lines, scan = PL.read_new_lines(path, root, scan)
         self.assertEqual(lines, ["three AFC-3"])  # the line still being written waits
         self.assertEqual(PL.read_new_lines(path, root, scan)[0], [])
-        with mock.patch.object(PL, "ISSUE_SCAN_BYTES", 16):
+        # Include the preceding LF in the byte budget even when the file uses CRLF.
+        with mock.patch.object(PL, "ISSUE_SCAN_BYTES", len(b"line 49 AFC-49") + len(os.linesep) + 1):
             big = self.transcript(*["line %d AFC-%d" % (n, n) for n in range(50)], name="big.jsonl")
             lines, scan = PL.read_new_lines(big, root, None)
         self.assertEqual(lines, ["line 49 AFC-49"])  # only the tail, from its first whole line
@@ -3003,6 +3060,118 @@ class UnletteredRepairTests(Base):
         self.assertEqual(self.stamp()["outcome"], {"error": "the outcome could not be saved"})
 
 
+class BackfillRepairTests(Base):
+    """`repair --backfill` (owner ruling AFC-1009, December 16, 2026):  the drain of every chat whose title still
+    lacks its whole identity, however old, over the adapter's windowless listing, under its own stamp — a
+    backfill pass and a windowed pass never throttle each other, and a platform without a backfill listing
+    refuses the flag."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.backfill: list[str] = []
+        self.windowed: list[str] = []
+        self.listed = 0
+
+        def backfill_sessions(env):
+            self.listed += 1
+            return list(self.backfill)
+
+        def unlettered_sessions(env):
+            return list(self.windowed)
+
+        def chat_payload(sid):
+            return {"hook_event_name": "SessionStart", "source": "resume", "session_id": sid}
+
+        self.spec = make_spec(
+            platform="faux",
+            source="faux-hook",
+            display="Faux",
+            unlettered_sessions=unlettered_sessions,
+            backfill_sessions=backfill_sessions,
+            chat_payload=chat_payload,
+        )
+
+    def note_path(self, sid: str) -> str:
+        return os.path.join(self.state, "CODEX", "letters", sid + ".json")
+
+    def note(self, sid: str) -> dict:
+        with open(self.note_path(sid)) as fh:
+            return json.load(fh)
+
+    def drain_stamp(self) -> dict:
+        return PL._read_json(
+            PL.repair_stamp_path(self.server_env(), "CODEX", "faux", "server", kind="backfill")
+        )
+
+    def repair(self, *argv: str) -> str:
+        out = io.StringIO()
+        with mock.patch.dict(PL.SPECS, {"faux": self.spec}):
+            code = PL.repair_main(
+                list(argv), self.server_env(), out, platform="linux", transport=Calls(self),
+            )
+        self.assertEqual(code, 0)
+        return out.getvalue()
+
+    def test_the_drain_letters_a_chat_no_windowed_pass_would_reach(self) -> None:
+        self.backfill.append("b-0100")
+        self.repair("--backfill", "--platform", "faux", "--location", "server")
+        self.assertRegex(self.note("b-0100")["label"], PAIR)
+
+    def test_the_drain_keeps_its_own_stamp_beside_the_windowed_one(self) -> None:
+        self.backfill.append("b-0101")
+        self.repair("--backfill", "--platform", "faux", "--location", "server")
+        self.assertIn("at", self.drain_stamp())
+        # the drain never wrote the windowed stamp, so a windowed pass stays due on its own clock
+        self.assertEqual(
+            PL._read_json(PL.repair_stamp_path(self.server_env(), "CODEX", "faux", "server")), {}
+        )
+
+    def test_the_drain_throttles_itself_to_once_a_window(self) -> None:
+        self.backfill.append("b-0102")
+        self.repair("--backfill", "--platform", "faux", "--location", "server")
+        self.assertEqual(self.listed, 1)
+        out = self.repair("--backfill", "--platform", "faux", "--location", "server")
+        self.assertIn("skipped (not due)", out)
+        self.assertEqual(self.listed, 1)
+
+    def test_the_drain_reopens_a_settled_no_letter_note(self) -> None:
+        """A closed no-letter note is what a chat from before the hooks were installed carries:  the windowed
+        pass leaves it settled forever, and the drain is the one path whose job is to reopen it (AFC-1009)."""
+        sid = "b-0103"
+        os.makedirs(os.path.dirname(self.note_path(sid)), exist_ok=True)
+        with open(self.note_path(sid), "w") as fh:
+            json.dump({"state": "closed", "platform": "faux", "session_id": sid}, fh)
+        self.backfill.append(sid)
+        self.repair("--backfill", "--platform", "faux", "--location", "server")
+        self.assertRegex(self.note(sid)["label"], PAIR)
+
+    def test_the_windowed_pass_still_leaves_a_closed_note_alone(self) -> None:
+        sid = "b-0104"
+        os.makedirs(os.path.dirname(self.note_path(sid)), exist_ok=True)
+        with open(self.note_path(sid), "w") as fh:
+            json.dump({"state": "closed", "platform": "faux", "session_id": sid}, fh)
+        self.windowed.append(sid)
+        done = PL.repair_unlettered(
+            self.spec, self.server_env(), "CODEX", "server", now=time.time(), transport=Calls(self)
+        )
+        self.assertEqual(done["asked"], [])
+        self.assertEqual(json.load(open(self.note_path(sid)))["state"], "closed")
+
+    def test_a_platform_without_a_backfill_listing_refuses_the_flag(self) -> None:
+        windowed = make_spec(platform="faux", source="faux-hook", display="Faux")
+        out = io.StringIO()
+        with mock.patch.dict(PL.SPECS, {"faux": windowed}):
+            code = PL.repair_main(
+                ["--backfill", "--platform", "faux", "--location", "server"],
+                self.server_env(),
+                out,
+                platform="linux",
+                transport=Calls(self),
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("names no backfill chats", out.getvalue())
+
+
 class RepairCliTests(Base):
     """`platform-letter repair`:  the verb a host's own schedule ticks, so a chat whose hook never runs (an
     app-driven chat) still gets its start replayed, throttled by the stamp beside the notes."""
@@ -3174,6 +3343,10 @@ class RestoreLetterTests(Base):
         note = {"state": "open", "label": "AA"}
         self.assertFalse(PL.letter_lost(note, "AA.1.S: Fix login"))
         self.assertFalse(PL.letter_lost(note, "AA.1.S:"))
+        # An older form without the host code is lost too:  the restore brings it to the whole
+        # identity even on a chat nobody prompts again (owner ruling AFC-1009, December 16, 2026).
+        self.assertTrue(PL.letter_lost(note, "AA.1: Fix login"))
+        self.assertTrue(PL.letter_lost(note, "AA: Fix login"))
         self.assertTrue(PL.letter_lost(note, "Fix login"))
         self.assertTrue(PL.letter_lost(note, ""))
         self.assertFalse(PL.letter_lost(note, "??: Fix login"))
@@ -3334,6 +3507,271 @@ class RestoreLetterTests(Base):
         done = self.repair("s-0305", calls)
         self.assertEqual(done["repaired"], ["s-0305"])
         self.assertEqual(self.written[-1].title, lead(label) + "Fix login")
+
+
+class RestoreRetiredTests(Base):
+    """A retired chat (its note is closed, holds no letter, and keeps the letters it held and its generation) whose
+    title lost the identity it last showed gets that identity back from its own note, and is never replayed (owner
+    ruling AFC-1018, December 17, 2026:  a chat never loses its letter).  A replay would register the chat again and
+    take a letter from the pool for a chat that may be long over."""
+
+    WORDS = "Socratic-Trade Roadmap Handoff Takeover"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.unlettered: list[str] = []
+        self.backfill: list[str] = []
+        self.written: list[PL.TitleRequest] = []
+        self.titles: dict[str, str] = {}
+
+        def writer(request: PL.TitleRequest) -> bool:
+            self.written.append(request)
+            self.titles[request.session_id] = request.title
+            return True
+
+        def unlettered_sessions(env):
+            return list(self.unlettered)
+
+        def backfill_sessions(env):
+            return list(self.backfill)
+
+        def chat_payload(sid: str):
+            return {
+                "hook_event_name": "SessionStart",
+                "source": "resume",
+                "session_id": sid,
+                "title": self.titles.get(sid, ""),
+            }
+
+        self.chat_payload = chat_payload
+        self.spec = make_spec(
+            platform="faux",
+            source="faux-hook",
+            display="Faux",
+            unlettered_sessions=unlettered_sessions,
+            backfill_sessions=backfill_sessions,
+            chat_payload=chat_payload,
+            title_writer=writer,
+            current_title=lambda data, env: str(data.get("title") or ""),
+        )
+
+    def note_path(self, sid: str) -> str:
+        return os.path.join(self.state, "CODEX", "letters", sid + ".json")
+
+    def write_note(self, sid: str, note: dict) -> None:
+        os.makedirs(os.path.dirname(self.note_path(sid)), exist_ok=True)
+        with open(self.note_path(sid), "w", encoding="utf-8") as fh:
+            json.dump(note, fh)
+
+    def note(self, sid: str) -> dict:
+        with open(self.note_path(sid)) as fh:
+            return json.load(fh)
+
+    def retired(self, sid: str, *, label: str = "RR", generation: int = 3, extra: dict | None = None) -> str:
+        """A chat a gone report retired, as its note is left:  closed, holding no letter, keeping the letters it held,
+        its generation and the lettered title it last showed.  Answers that title."""
+        shown = lead(label, generation) + self.WORDS
+        note = {
+            "session_id": sid,
+            "platform": "faux",
+            "location": "server",
+            "state": "closed",
+            "label": "",
+            "labels": [label],
+            "generation": generation,
+            "title": self.WORDS,
+            "shown": shown,
+            "want": shown,
+            "titled": True,
+            "gone_at": 900.0,
+            "updated_at": 900.0,
+        }
+        note.update(extra or {})
+        self.write_note(sid, note)
+        return shown
+
+    def repair(self, sid: str, calls: Calls, *, backfill: bool = False) -> dict:
+        (self.backfill if backfill else self.unlettered).append(sid)
+        return PL.repair_unlettered(
+            self.spec, self.server_env(), "CODEX", "server", now=1000.0, transport=calls, force=True,
+            backfill=backfill,
+        )
+
+    def test_a_retired_chat_whose_title_lost_its_identity_gets_it_back(self) -> None:
+        shown = self.retired("s-0400")
+        self.titles["s-0400"] = self.WORDS  # an earlier client took the letter off the title
+        calls = Calls(self)
+        done = self.repair("s-0400", calls)
+        self.assertEqual(done["repaired"], ["s-0400"])
+        self.assertEqual(done["asked"], [])  # a restore is not a replay
+        self.assertEqual([(request.title, request.reason) for request in self.written], [(shown, "repair")])
+        # The chat takes no letter again:  the assigner is not called at all.
+        self.assertEqual(calls.ops(), [])
+        self.assertIsNone(self.lookup("s-0400", platform="faux"))
+        note = self.note("s-0400")
+        self.assertEqual((note["state"], note["label"]), ("closed", ""))
+        self.assertEqual((note["shown"], note["want"]), (shown, shown))
+        self.assertFalse(note.get("pending"))
+
+    def test_the_words_lose_the_no_letter_mark_and_any_letter_that_is_not_their_own(self) -> None:
+        # The identity put back is the one the note keeps, whatever is on the title now:  the no-letter mark, an
+        # older form of the chat's own letter, another generation of it, or another chat's whole identity all come
+        # off the words.  An acronym at the head of a title is the chat's own and stays.
+        for bare_title, words in (
+            ("??: " + self.WORDS, self.WORDS),
+            ("RR: " + self.WORDS, self.WORDS),
+            ("RR.3: " + self.WORDS, self.WORDS),
+            ("RR.2: " + self.WORDS, self.WORDS),
+            ("BB.5.M: " + self.WORDS, self.WORDS),
+            ("PR: Review the Login Flow", "PR: Review the Login Flow"),
+        ):
+            with self.subTest(bare_title=bare_title):
+                shown = self.retired("s-0401")
+                self.titles["s-0401"] = bare_title
+                done = self.repair("s-0401", Calls(self))
+                self.assertEqual(done["repaired"], ["s-0401"])
+                self.assertEqual(self.written[-1].title, "RR.3.S: " + words)
+                self.assertEqual(shown, "RR.3.S: " + self.WORDS)
+
+    def test_a_title_with_no_words_takes_the_words_the_note_keeps(self) -> None:
+        # No title at all, the placeholder, or a name in another script:  the words are the chat's own, the ones the
+        # note keeps of its title (every title this fleet writes is English), and the ones it wanted last.
+        for title in ("", PL.PLACEHOLDER, "\u4fee\u590d\u767b\u5f55"):
+            with self.subTest(title=title):
+                shown = self.retired("s-0402")
+                self.titles["s-0402"] = title
+                done = self.repair("s-0402", Calls(self))
+                self.assertEqual(done["repaired"], ["s-0402"])
+                self.assertEqual(self.written[-1].title, shown)
+        # A note that keeps no title of its own takes the words of the lettered title it wanted.
+        shown = self.retired("s-0403", extra={"title": ""})
+        self.titles["s-0403"] = ""
+        done = self.repair("s-0403", Calls(self))
+        self.assertEqual(done["repaired"], ["s-0403"])
+        self.assertEqual(self.written[-1].title, shown)
+
+    def test_a_chat_with_no_words_anywhere_carries_the_placeholder(self) -> None:
+        self.retired("s-0404", extra={"title": "", "shown": "", "want": ""})
+        self.titles["s-0404"] = ""
+        done = self.repair("s-0404", Calls(self))
+        self.assertEqual(done["repaired"], ["s-0404"])
+        self.assertEqual(self.written[-1].title, "RR.3.S: " + PL.PLACEHOLDER)
+
+    def test_a_title_that_already_carries_its_identity_is_left_alone(self) -> None:
+        shown = self.retired("s-0405")
+        self.titles["s-0405"] = shown
+        before = self.note("s-0405")
+        done = self.repair("s-0405", Calls(self))
+        self.assertEqual(done["repaired"], [])
+        self.assertEqual(done["asked"], [])
+        self.assertEqual(self.written, [])
+        self.assertEqual(self.note("s-0405"), before)
+        self.assertEqual(self.titles["s-0405"], shown)
+
+    def test_the_backfill_drain_restores_the_title_and_never_replays_the_chat(self) -> None:
+        # The drain replays every closed note it lists (AFC-1009).  A retired chat is the one it must not:  the
+        # replay would register it again.
+        shown = self.retired("s-0406")
+        self.titles["s-0406"] = self.WORDS
+        calls = Calls(self)
+        done = self.repair("s-0406", calls, backfill=True)
+        self.assertEqual(done["repaired"], ["s-0406"])
+        self.assertEqual(done["asked"], [])
+        self.assertEqual(calls.ops(), [])
+        self.assertEqual([request.title for request in self.written], [shown])
+        self.assertEqual(self.note("s-0406")["state"], "closed")
+
+    def test_a_closed_note_with_no_letter_history_is_not_restored(self) -> None:
+        # Nothing is known of an identity to put back, so nothing is put back in its name:  the windowed pass
+        # leaves the chat alone, and the drain replays it as it ever did.
+        self.assertEqual(PL.retired_prefix({"state": "closed"}), "")
+        self.assertEqual(PL.retired_prefix({"state": "closed", "labels": ["RR"]}), "")
+        self.assertEqual(PL.retired_prefix({"state": "closed", "labels": ["RR"], "generation": 0}), "")
+        self.write_note("s-0407", {"state": "closed", "platform": "faux", "session_id": "s-0407"})
+        self.unlettered.append("s-0407")
+        done = PL.repair_unlettered(
+            self.spec, self.server_env(), "CODEX", "server", now=1000.0, transport=Calls(self)
+        )
+        self.assertEqual((done["asked"], done["repaired"]), ([], []))
+        self.backfill.append("s-0407")
+        done = PL.repair_unlettered(
+            self.spec, self.server_env(), "CODEX", "server", now=1000.0, transport=Calls(self),
+            force=True, backfill=True,
+        )
+        self.assertEqual(done["asked"], ["s-0407"])
+        self.assertRegex(self.note("s-0407")["label"], PAIR)
+
+    def test_the_identity_is_the_newest_letter_with_its_generation_and_host(self) -> None:
+        note = {"state": "closed", "labels": ["BB", "AA"], "generation": 2, "location": "mac"}
+        self.assertEqual(PL.retired_prefix(note), "BB.2.M: ")
+        self.assertEqual(PL.retired_prefix(dict(note, location="server")), "BB.2.S: ")
+        self.assertEqual(PL.retired_prefix(dict(note, labels=["not a letter", "AA"])), "AA.2.M: ")
+        self.assertEqual(PL.retired_prefix(dict(note, labels=[])), "")
+        self.assertEqual(PL.retired_prefix(dict(note, labels="BB")), "")  # a history that is not a list is none
+        # A chat that holds a letter, one that ended for good, and a note another seat holds are another rule's.
+        self.assertEqual(PL.retired_prefix(dict(note, state="open", label="BB")), "")
+        self.assertEqual(PL.retired_prefix(dict(note, state="mismatch")), "")
+
+    def test_a_writer_that_refuses_the_title_leaves_the_chat_alone(self) -> None:
+        # The chat is not replayed either,  and the note keeps the pending stamp,  so a later pass tries again.
+        def refusing(request: PL.TitleRequest) -> bool:
+            self.written.append(request)
+            return False
+
+        self.spec = make_spec(
+            platform="faux", source="faux-hook", display="Faux", title_writer=refusing,
+            unlettered_sessions=lambda env: list(self.unlettered),
+            backfill_sessions=lambda env: list(self.backfill),
+            chat_payload=self.chat_payload,
+            current_title=lambda data, env: str(data.get("title") or ""),
+        )
+        shown = self.retired("s-0408")
+        self.titles["s-0408"] = self.WORDS
+        calls = Calls(self)
+        done = self.repair("s-0408", calls)
+        self.assertEqual((done["repaired"], done["asked"]), ([], []))
+        self.assertEqual(calls.ops(), [])
+        self.assertEqual([request.title for request in self.written], [shown])
+        note = self.note("s-0408")
+        self.assertEqual((note["state"], note["label"]), ("closed", ""))
+        self.assertTrue(note.get("pending"))
+        self.assertEqual(note["want"], shown)
+
+    def test_a_platform_with_no_title_writer_never_replays_a_retired_chat(self) -> None:
+        # Nothing can be put back on the record the app shows, and the chat is still never registered again.
+        self.spec = make_spec(
+            platform="faux", source="faux-hook", display="Faux", title_writer=None,
+            unlettered_sessions=lambda env: list(self.unlettered),
+            backfill_sessions=lambda env: list(self.backfill),
+            chat_payload=self.chat_payload,
+            current_title=lambda data, env: str(data.get("title") or ""),
+        )
+        shown = self.retired("s-0409")
+        self.titles["s-0409"] = self.WORDS
+        calls = Calls(self)
+        done = self.repair("s-0409", calls, backfill=True)
+        self.assertEqual((done["repaired"], done["asked"]), ([], []))
+        self.assertEqual(calls.ops(), [])
+        self.assertEqual(self.titles["s-0409"], self.WORDS)
+        self.assertEqual(self.note("s-0409")["shown"], shown)
+
+    def test_a_retired_chat_that_prompts_again_takes_a_letter_once_more(self) -> None:
+        # A restored title is history, not a registration:  a chat that is alive after all asks the assigner again
+        # on its next prompt, and its title takes the new letter over the same words.
+        self.retired("s-0410")
+        self.titles["s-0410"] = self.WORDS
+        calls = Calls(self)
+        self.repair("s-0410", calls)
+        self.assertEqual(self.titles["s-0410"], "RR.3.S: " + self.WORDS)
+        PL.hook(self.spec, self.server_env(), io.StringIO(json.dumps(
+            {"hook_event_name": "UserPromptSubmit", "session_id": "s-0410", "prompt": "go on"})), io.StringIO(),
+            now=1060.0, platform="linux", transport=calls)
+        note = self.note("s-0410")
+        self.assertTrue(PL.lettered(note))
+        self.assertNotIn("gone_at", note)
+        self.assertEqual(self.titles["s-0410"], lead(note["label"]) + self.WORDS)
+        self.assertEqual(calls.ops()[0], "register")
+        self.assertIn("RR", note["labels"])  # the letter it held is still in its history
 
 
 class GoneReportTests(Base):
@@ -3534,6 +3972,37 @@ class GoneReportTests(Base):
         self.start("s-0007", now)
         self.assertNotIn("s-0005", PL.quiet_chats(self.env(), "CODEX", "faux", "mac", now + 10))
 
+    def test_an_idle_chat_the_platform_does_not_name_is_not_reported_and_keeps_its_letter(self) -> None:
+        # An idle chat is not gone (owner ruling AFC-1018, December 17, 2026:  "idle chat should just keep its
+        # existing letter pair and generation for all platforms").  A platform that fires no hook while a chat is
+        # at work (ZCode inside one long turn) has chats that look idle for hours.  Idle is no evidence:  the
+        # platform does not say these chats are archived, so a start's report names neither, neither note is
+        # retired, and each keeps the lettered title it last showed.
+        self.start("s-0050", self.t0 - 7200)
+        self.start("s-0051", self.t0 - 30 * 86400)
+        idle = ("s-0050", "s-0051")
+        before = {sid: self.note(sid) for sid in idle}
+        self.gone = set()
+        with self.reports() as sent:
+            self.start("s-0052", self.t0 + self.window + 1)
+        self.assertEqual(sent, [])
+        self.assertTrue(set(idle) <= self.asked[-1])  # the adapter was asked, and named nothing
+        for sid in idle:
+            self.assertEqual(self.note(sid), before[sid])  # the note is left exactly as it was
+            self.assertEqual(self.row_state(sid), "active")
+            self.assertTrue(PL.lettered(self.note(sid)))
+            self.assertEqual(self.note(sid)["shown"], before[sid]["shown"])  # the lettered title it last showed
+
+    def test_an_archived_chat_is_gone_whatever_its_quiet_time(self) -> None:
+        # The platform's own word that a chat is archived is positive evidence, and it is the only evidence there
+        # is:  a chat archived a minute after its hook ran is gone all the same, and a quiet time never is.
+        self.spec = make_spec(
+            platform="faux", source="faux-hook", display="Faux", gone_sessions=lambda env, sids: set(sids),
+        )
+        self.start("s-0055", self.t0 - 60)  # idle for a minute only
+        gone = PL.gone_chats(self.spec, self.env(), "CODEX", "mac", self.t0)
+        self.assertEqual([row["session_id"] for row in gone], ["s-0055"])
+
     def test_a_refused_report_changes_no_note_and_the_next_one_names_what_the_assigner_allows(self) -> None:
         for sid in ("s-0001", "s-0002", "s-0003", "s-0004"):
             self.start(sid, self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
@@ -3565,26 +4034,43 @@ class GoneReportTests(Base):
         self.assertEqual(self.row_state("s-0001"), "closed")
         self.assertRegex(out["sessionTitle"], r"^[A-Z]{2}\.1\.M: New Chat$")
 
-    def test_retirement_removes_the_generation_qualified_prefix(self) -> None:
-        chat = PL.Chat(self.spec, self.env(), "mac", "s-retire", now=self.t0, transport=Calls(self), seat="CODEX")
-        note = {"state": "open", "label": "AA", "generation": 4, "labels": ["AA"], "title": "Fix Login", "shown": "AA.4: Fix Login"}
-        chat.write(note)
-        self.spec = make_spec(platform="faux", source="faux-hook", display="Faux", title_writer=lambda request: True)
-        chat.spec = self.spec
-        retired = PL._retire(chat, note, self.t0 + 1)
-        self.assertEqual(retired["label"], "")
-        self.assertEqual(retired["shown"], "Fix Login")
+    def test_retirement_keeps_the_generation_qualified_prefix(self) -> None:
+        # The title is not written when a chat is retired (owner ruling AFC-1018, December 17, 2026:  "we don't need
+        # ever strip now that we have generation number in there"):  the generation in the prefix is never issued
+        # twice,  so the chat that takes the letter later never shows the same identity.
+        written: list[PL.TitleRequest] = []
 
-    def test_retirement_removes_the_qualified_prefix_without_a_label_history(self) -> None:
-        """A note that lost its label history still clears the qualified prefix it shows."""
+        def writer(request: PL.TitleRequest) -> bool:
+            written.append(request)
+            return True
+
+        self.spec = make_spec(platform="faux", source="faux-hook", display="Faux", title_writer=writer)
         chat = PL.Chat(self.spec, self.env(), "mac", "s-retire", now=self.t0, transport=Calls(self), seat="CODEX")
-        note = {"state": "open", "label": "AA", "generation": 4, "labels": [], "title": "Fix Login", "shown": "AA.4: Fix Login"}
+        note = {"state": "open", "label": "AA", "generation": 4, "labels": ["AA"], "title": "Fix Login",
+                "shown": "AA.4: Fix Login", "want": "AA.4: Fix Login", "pending": True}
         chat.write(note)
+        retired = PL._retire(chat, note, self.t0 + 1)
+        self.assertEqual(written, [])  # nothing is asked of the platform's writer
+        self.assertEqual(retired["label"], "")  # the letter itself is released
+        self.assertEqual(retired["state"], "closed")
+        self.assertEqual(retired["labels"], ["AA"])  # the history of the letters it held is kept
+        self.assertEqual(retired["generation"], 4)  # and the generation it showed
+        self.assertEqual(retired["gone_at"], self.t0 + 1)
+        self.assertEqual((retired["shown"], retired["want"]), ("AA.4: Fix Login", "AA.4: Fix Login"))
+        self.assertFalse(retired["pending"])  # a pending write would be the lettered title:  nothing is pending
+        self.assertNotIn("title_pending", retired)
+
+    def test_retirement_keeps_the_qualified_prefix_without_a_label_history(self) -> None:
+        """A note that lost its label history still releases its letter, and the title keeps the prefix it shows."""
         self.spec = make_spec(platform="faux", source="faux-hook", display="Faux", title_writer=lambda request: True)
-        chat.spec = self.spec
+        chat = PL.Chat(self.spec, self.env(), "mac", "s-retire", now=self.t0, transport=Calls(self), seat="CODEX")
+        note = {"state": "open", "label": "AA", "generation": 4, "labels": [], "title": "Fix Login",
+                "shown": "AA.4: Fix Login"}
+        chat.write(note)
         retired = PL._retire(chat, note, self.t0 + 1)
         self.assertEqual(retired["label"], "")
-        self.assertEqual(retired["shown"], "Fix Login")
+        self.assertEqual(retired["labels"], ["AA"])  # the letter it held goes into the history
+        self.assertEqual(retired["shown"], "AA.4: Fix Login")
 
     def test_a_start_still_succeeds_when_the_report_fails(self) -> None:
         self.start("s-0001", self.t0, spec=make_spec(platform="faux", source="faux-hook", display="Faux"))
@@ -4199,7 +4685,7 @@ class RetiredNoteTests(Base):
         self.assertEqual(note["updated_at"], 7.0)  # a read is not a hook event:  the old client's stamp stays
         self.assertEqual({k: note[k] for k in ("label", "state", "title", "record_id", "generation")},
                          {"label": "QR", "state": "open", "title": "Fix Login", "record_id": "rec-1", "generation": 2})
-        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        self.assert_mode(path, 0o600)
         # A second read changes nothing, and a note of this client is never touched.
         before = os.stat(path).st_mtime_ns
         self.assertEqual(chat.read(), note)
@@ -4428,7 +4914,8 @@ class ParentTests(Base):
         script = PL.checkout_script()
         self.assertEqual(
             PL.parent_key_line(),
-            'restrict,from="<server-ip>",command="%s parent-ssh-gate" <key-type> <public-key> letter-parent' % script,
+            'restrict,from="<server-ip>",command="%s parent-ssh-gate" <key-type> <public-key> letter-parent'
+            % ("<absolute path of scripts/platform-letter>" if os.name == "nt" else script),
         )
         # It names the checkout's own script by absolute path, not the host's wrapper that sources the registry
         # settings, and that path exists and runs.
@@ -4490,7 +4977,7 @@ class ParentTests(Base):
                 hooks = json.load(fh)["hooks"]
             return {h["command"] for groups in hooks.values() for group in groups for h in group["hooks"]}
 
-        entry = shlex.quote(os.path.join(self.home, ".local", "bin", "platform-letter"))
+        entry = self.launcher()
         code, answer = install("--location", "server", "--mac-ssh", "jay@mac.example")
         self.assertEqual(code, 0, answer)
         want = entry + " hook --platform faux --location server --mac-ssh jay@mac.example"
@@ -4512,8 +4999,8 @@ class ParentTests(Base):
             code, answer = install("--mac-ssh=" + bad)
             self.assertEqual((code, answer), (2, {"error": "--mac-ssh must name an ssh destination"}), bad)
         self.assertEqual(commands(), {entry + " hook --platform faux --location server --mac-ssh mini"})
-        self.assertEqual(PL.command_for("/h", "faux", "server", "-bad"), "/h/.local/bin/platform-letter hook "
-                         "--platform faux --location server")
+        self.assertEqual(PL.command_for("/h", "faux", "server", "-bad"),
+                         self.launcher("/h") + " hook --platform faux --location server")
 
 
 class RetiredClientTests(Base):
@@ -4641,7 +5128,8 @@ class RetiredClientTests(Base):
         self.assertEqual(hooks["PreToolUse"], [{"matcher": "Bash", "hooks": [{"type": "command",
                                                                              "command": "other-tool check"}]}])
         self.assertEqual(text.count("other-tool stop"), 1)
-        self.assertEqual(text.count("platform-letter hook --platform minimax"), 2)
+        launcher = self.launcher() + " hook --platform minimax"
+        self.assertEqual(sum(cmd.startswith(launcher) for cmd in PL._strings(hooks)), 2)
         self.assertEqual(self.install("--check"), (0, {
             "platform": "minimax", "path": os.path.join(self.home, ".minimax", "hooks.json"),
             "installed": {"SessionStart": True, "Stop": True}, "current": {"SessionStart": True, "Stop": True},
@@ -4664,7 +5152,7 @@ class RetiredClientTests(Base):
             with open(os.path.join(bin_dir, name), "w", encoding="utf-8") as fh:
                 fh.write("#!/bin/sh\n")
             os.chmod(os.path.join(bin_dir, name), 0o755)
-        old = os.path.join(bin_dir, "simple-chat") + " letter hook"
+        old = shlex.quote(Path(bin_dir, "simple-chat").as_posix()) + " letter hook"
         entry = lambda command: [{"hooks": [{"type": "command", "command": command}]}]  # noqa: E731
         settings = {"env": {"CLAUDE_LETTER_LOCATION": "server", "CLAUDE_LETTER_REMOTE": "fixture@mac"},
                     "hooks": {"SessionStart": entry(old), "UserPromptSubmit": entry(old), "SessionEnd": entry(old),
@@ -4689,7 +5177,8 @@ class RetiredClientTests(Base):
             hooks = json.load(fh)["hooks"]
         self.assertNotIn("simple-chat letter hook", json.dumps(hooks))  # replaced in place, and the stray one gone
         self.assertNotIn("PreToolUse", hooks)
-        self.assertEqual(json.dumps(hooks).count("platform-letter hook --platform claude"), 4)
+        launcher = self.launcher() + " hook --platform claude"
+        self.assertEqual(sum(cmd.startswith(launcher) for cmd in PL._strings(hooks)), 4)
         for event in ("SessionStart", "UserPromptSubmit", "SessionEnd"):
             command = PL.installed_command(hooks[event][0], "claude")
             self.assertEqual(PL._flag(command, "--location"), "server")
@@ -4716,9 +5205,11 @@ class RetiredClientTests(Base):
             with open(wrapper, "w") as fh:
                 fh.write("#!/bin/sh\n")
         code, answer = self.install("--check")
-        self.assertEqual((code, answer["retired"]), (1, {"hooks": [], "files": wrappers}))
+        retired = [os.path.normpath(name) for name in answer["retired"]["files"]]
+        self.assertEqual((code, answer["retired"]["hooks"], retired), (1, [], wrappers))
         code, answer = self.install()
-        self.assertEqual((code, answer["changed"], answer["retired_files"]), (0, [], wrappers))
+        self.assertEqual((code, answer["changed"], list(map(os.path.normpath, answer["retired_files"]))),
+                         (0, [], wrappers))
         self.assertTrue(all(os.path.exists(wrapper) for wrapper in wrappers))  # the owner retires them, not this
         for wrapper in wrappers:
             os.remove(wrapper)
@@ -4850,8 +5341,7 @@ class ShowTests(Base):
 
 
 class DurableWriteTests(Base):
-    """A file renamed into place survives a crash only when its folder is flushed too:  the note, the gone stamp and
-    a platform's hook file are each fsynced, renamed, and then their folder is fsynced."""
+    """Flush file content before replacing a note, stamp or hook file.  On POSIX, also flush the directory."""
 
     @contextmanager
     def writes(self):
@@ -4877,11 +5367,17 @@ class DurableWriteTests(Base):
         info = os.stat(os.path.dirname(path))
         return info.st_dev, info.st_ino
 
+    def write_events(self, path: str) -> list[tuple[str, object]]:
+        events: list[tuple[str, object]] = [("file", None), ("replace", path)]
+        if os.name != "nt":  # Windows cannot open a directory for fsync.
+            events.append(("folder", self.folder_id(path)))
+        return events
+
     def test_a_note_is_fsynced_renamed_and_then_its_folder_is_fsynced(self) -> None:
         chat = PL.Chat(self.spec, self.env(), "mac", "s-0001", now=1.0)
         with self.writes() as seen:
             self.assertTrue(chat.write({"state": "open", "label": "AA"}))
-        self.assertEqual(seen, [("file", None), ("replace", chat.path), ("folder", self.folder_id(chat.path))])
+        self.assertEqual(seen, self.write_events(chat.path))
         self.assertEqual(chat.read()["label"], "AA")
 
     def test_a_note_is_not_written_through_a_link_in_its_folder_path(self) -> None:
@@ -4912,7 +5408,7 @@ class DurableWriteTests(Base):
         path = PL.gone_stamp_path(self.env(), "CODEX", "codex", "mac")
         with self.writes() as seen:
             self.assertTrue(PL._save_json(path, {"at": 1.0}))
-        self.assertEqual(seen, [("file", None), ("replace", path), ("folder", self.folder_id(path))])
+        self.assertEqual(seen, self.write_events(path))
 
     def test_a_hook_file_is_fsynced_renamed_and_then_its_folder_is_fsynced(self) -> None:
         # The file is written where the path really leads (a link in the way is written through).
@@ -4920,13 +5416,14 @@ class DurableWriteTests(Base):
         out = io.StringIO()
         with self.writes() as seen:
             self.assertEqual(PL.install_main(["--platform", "claude"], self.env(), out), 0)
-        self.assertEqual(seen[-3:], [("file", None), ("replace", path), ("folder", self.folder_id(path))])
+        expected = self.write_events(path)
+        self.assertEqual(seen[-len(expected):], expected)
         # The same holds when the file is there already (it is backed up first, then replaced).
         with open(path, "w", encoding="utf-8") as fh:
             json.dump({"hooks": {}}, fh)
         with self.writes() as seen:
             self.assertEqual(PL.install_main(["--platform", "claude"], self.env(), out), 0)
-        self.assertEqual(seen[-2:], [("replace", path), ("folder", self.folder_id(path))])
+        self.assertEqual(seen[-len(expected):], expected)
         # A folder that cannot be flushed is an install that failed, not one reported as done.
         with open(path, "w", encoding="utf-8") as fh:
             json.dump({"hooks": {}}, fh)
@@ -5013,9 +5510,25 @@ class InstallTests(Base):
                 self.assertEqual(PL._flag(command, "--mac-ssh"), "")
 
 
+    def test_windows_aws_reserve_respects_the_cap_and_the_inherited_location(self) -> None:
+        installer = self.installer(timeout_cap=22)
+        with mock.patch.object(PL.sys, "platform", "win32"), mock.patch.object(
+            PL.sys, "executable", "C:/Python/python.exe"
+        ), mock.patch.object(
+            PL, "checkout_script", return_value="C:/Fleet Tools/scripts/platform-letter"
+        ):
+            for where in ("", "mac", "server"):
+                self.assertIs(installer.for_host("codex", where), installer)
+            self.assertEqual(self.installer().for_host("codex", "aws").events["SessionStart"], 25)
+            self.assertEqual(self.run_install(installer, location="aws", registry_ssh="user@operator.test")[0], 0)
+            entry = self.load()["hooks"]["SessionStart"][0]["hooks"][0]
+            self.assertEqual(entry["timeout"], 22)
+            self.assertEqual(self.run_install(installer)[1]["changed"], [])
+            self.assertEqual(self.run_install(installer, check=True)[0], 0)
+
     def test_the_installer_refuses_a_timeout_the_runtime_would_reject(self) -> None:
         # A runtime that refuses the timeout never runs the hook, so the installer writes nothing at all.
-        code, out = self.run_install(self.installer(events={"SessionStart": 20}, timeout_cap=10))
+        code, out = self.run_install(self.installer(events={"SessionStart": 20}, timeout_cap=10), platform="faux")
         self.assertEqual(code, 1)
         self.assertEqual(out["refused"], "timeout_over_cap")
         self.assertEqual((out["cap"], out["timeouts"]), (10, {"SessionStart": 20}))
@@ -5025,13 +5538,13 @@ class InstallTests(Base):
         # The entry is installed and reads as right, and the runtime refuses its timeout:  it is not current, and the
         # answer says which timeout the runtime would not take.
         installer = self.installer(events={"SessionStart": 10}, timeout_cap=10)
-        self.assertEqual(self.run_install(installer)[0], 0)
+        self.assertEqual(self.run_install(installer, platform="faux")[0], 0)
         doc = self.load()
         for group in doc["hooks"]["SessionStart"]:
             for hook in group["hooks"]:
                 hook["timeout"] = 20
         self.seed(doc)
-        code, out = self.run_install(installer, check=True)
+        code, out = self.run_install(installer, platform="faux", check=True)
         self.assertEqual(code, 1)
         self.assertEqual(out["over_cap"], {"SessionStart": [20]})
         self.assertFalse(out["current"]["SessionStart"])
@@ -5039,15 +5552,15 @@ class InstallTests(Base):
     def test_an_install_replaces_a_longer_installed_timeout(self) -> None:
         # The entry the runtime refuses is replaced in place by one it runs.
         installer = self.installer(events={"SessionStart": 10}, timeout_cap=10)
-        self.assertEqual(self.run_install(installer)[0], 0)
+        self.assertEqual(self.run_install(installer, platform="faux")[0], 0)
         doc = self.load()
         for group in doc["hooks"]["SessionStart"]:
             for hook in group["hooks"]:
                 hook["timeout"] = 20
         self.seed(doc)
-        code, out = self.run_install(installer)
+        code, out = self.run_install(installer, platform="faux")
         self.assertEqual((code, out["changed"]), (0, ["SessionStart"]))
-        self.assertEqual(self.run_install(installer, check=True)[0], 0)
+        self.assertEqual(self.run_install(installer, platform="faux", check=True)[0], 0)
         for group in self.load()["hooks"]["SessionStart"]:
             for hook in group["hooks"]:
                 self.assertEqual(hook["timeout"], 10)
@@ -5058,16 +5571,15 @@ class InstallTests(Base):
         code, out = self.run_install(location="server")
         self.assertEqual((code, sorted(out["changed"])), (0, ["SessionEnd", "SessionStart", "UserPromptSubmit"]))
         self.assertEqual(out["trust"], "re-trust the new hook entries")
-        self.assertEqual(os.stat(out["backup"]).st_mode & 0o777, 0o600)  # a backup is private whatever the source
-        self.assertEqual(os.stat(self.hooks_path()).st_mode & 0o777, 0o640)  # the file keeps its own mode
+        self.assert_mode(out["backup"], 0o600)  # a backup is private whatever the source
+        self.assert_mode(self.hooks_path(), 0o640)  # the file keeps its own mode
         doc = self.load()
         self.assertEqual(doc["features"], {"hooks": True})
         self.assertEqual(doc["hooks"]["SessionStart"][0], other)
         entry = doc["hooks"]["SessionEnd"][0]["hooks"][0]
         self.assertEqual(
             entry["command"],
-            "%s hook --platform codex --location server"
-            % os.path.join(self.home, ".local", "bin", "platform-letter"),
+            self.launcher() + " hook --platform codex --location server",
         )
         self.assertEqual(entry["timeout"], 15)
         again = self.run_install(location="server")[1]
@@ -5138,7 +5650,7 @@ class InstallTests(Base):
             doc = json.load(fh)
         self.assertEqual(doc["features"], {"hooks": True})
         self.assertIn("SessionStart", doc["hooks"])  # the real file holds the new entries
-        self.assertEqual(os.stat(real).st_mode & 0o777, 0o640)  # and keeps its mode
+        self.assert_mode(real, 0o640)  # and keeps its mode
         self.assertEqual(sorted(n for n in os.listdir(elsewhere) if n.startswith(".letter-")), [])
         code, out = self.run_install(location="server", remove=True)
         self.assertEqual(code, 0, out)
@@ -5205,8 +5717,8 @@ class InstallTests(Base):
             PL.install_json_hooks(self.installer(), PL.InstallOptions("codex", "mac"), {"HOME": fresh}, out), 0
         )
         path = os.path.join(fresh, ".codex", "hooks.json")
-        self.assertEqual(os.stat(os.path.dirname(path)).st_mode & 0o777, 0o700)
-        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        self.assert_mode(os.path.dirname(path), 0o700)
+        self.assert_mode(path, 0o600)
         self.assertEqual(json.loads(out.getvalue())["backup"], "")  # nothing to back up
 
     def test_the_hook_file_is_never_written_through_a_planted_symlink(self) -> None:
@@ -5224,11 +5736,13 @@ class InstallTests(Base):
         with open(victim) as fh:
             self.assertEqual(fh.read(), "keep me")
         self.assertTrue(os.path.exists(path))
-        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        self.assert_mode(path, 0o600)
 
     def test_check_and_remove_on_an_absent_file_write_nothing(self) -> None:
         self.assertEqual(self.run_install(check=True)[0], 1)
-        self.assertEqual(self.run_install(remove=True), (0, {"platform": "codex", "changed": [], "path": self.hooks_path()}))
+        code, result = self.run_install(remove=True)
+        self.assertEqual(Path(result.pop("path")), Path(self.hooks_path()))
+        self.assertEqual((code, result), (0, {"platform": "codex", "changed": []}))
         self.assertFalse(os.path.exists(self.hooks_path()))
 
     def test_a_file_of_named_groups(self) -> None:
@@ -5260,10 +5774,10 @@ class InstallTests(Base):
         out = self.run_install(installer, platform="grok", remove=True)[1]
         self.assertTrue(out["removed_file"])
         self.assertFalse(os.path.exists(path))
-        self.assertEqual(os.stat(out["backup"]).st_mode & 0o777, 0o600)
+        self.assert_mode(out["backup"], 0o600)
 
     def ours(self, timeout: int = 1, platform: str = "codex") -> dict:
-        command = "%s hook --platform %s" % (os.path.join(self.home, ".local", "bin", "platform-letter"), platform)
+        command = "%s hook --platform %s" % (self.launcher(), platform)
         return {"type": "command", "command": command, "timeout": timeout}
 
     def test_a_group_that_holds_another_tools_hook_keeps_it_and_its_matcher(self) -> None:
@@ -5297,8 +5811,8 @@ class InstallTests(Base):
         self.seed({"hooks": {"SessionStart": [{"hooks": [self.ours()]}, {"hooks": [self.ours(), foreign]}]}})
         self.run_install()
         self.assertEqual(
-            [[h["command"].split()[0] for h in g["hooks"]] for g in self.load()["hooks"]["SessionStart"]],
-            [[os.path.join(self.home, ".local", "bin", "platform-letter")], ["/opt/other/keep-me.sh"]],
+            [[h["command"] for h in g["hooks"]] for g in self.load()["hooks"]["SessionStart"]],
+            [[self.launcher() + " hook --platform codex"], ["/opt/other/keep-me.sh"]],
         )
 
     def test_a_whole_file_adapter_keeps_a_file_that_still_holds_other_hooks(self) -> None:
@@ -5331,13 +5845,13 @@ class InstallTests(Base):
         with open(second, "rb") as fh:
             self.assertIn(b"platform-letter", fh.read())
         for name in (first, second, third):
-            self.assertEqual(os.stat(name).st_mode & 0o777, 0o600)
+            self.assert_mode(name, 0o600)
 
     def test_the_command_names_this_hosts_own_script(self) -> None:
-        self.assertEqual(PL.command_for("/h", "codex"), "/h/.local/bin/platform-letter hook --platform codex")
+        self.assertEqual(PL.command_for("/h", "codex"), self.launcher("/h") + " hook --platform codex")
         self.assertEqual(
             PL.command_for("/my home", "codex", "server"),
-            "'/my home/.local/bin/platform-letter' hook --platform codex --location server",
+            self.launcher("/my home") + " hook --platform codex --location server",
         )
 
     def test_install_main_finds_the_adapter(self) -> None:
@@ -5392,7 +5906,8 @@ class EntryScriptTests(unittest.TestCase):
                 [sys.executable, "-I", "-B", str(ENTRY), "registry", "touch", "--platform", "codex",
                  "--location", "server", "--session-id", "s-0001"],
                 capture_output=True, text=True, timeout=60,
-                env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp, "SIMPLE_TOOLS_STATE_DIR": tmp},
+                env={**{k: os.environ[k] for k in ("PATH", "SystemRoot") if k in os.environ},
+                     "HOME": tmp, "USERPROFILE": tmp, "SIMPLE_TOOLS_STATE_DIR": tmp},
             )
             self.assertEqual(result.returncode, 5)
             self.assertIn("not_configured", result.stdout)
@@ -5400,9 +5915,8 @@ class EntryScriptTests(unittest.TestCase):
 
 
 class HostWrapperTests(Base):
-    """A hook is launched with no profile, so the registry settings reach it only through the host's own
-    `platform-letter` (a script of the host's, outside this repository, that sets them and runs the checkout's).
-    Every installed hook therefore runs that path, and the retired `simple-chat letter` line is re-run through it."""
+    """A hook launches without a shell profile.  Require the host wrapper on POSIX and the isolated
+    interpreter and installed script on Windows, including when replacing a retired command."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -5458,11 +5972,13 @@ class HostWrapperTests(Base):
                             continue
                         for old in ("zc-letter", "mm-session-letter", "operator-registry-env", "mm-registry-env"):
                             self.assertNotIn(old, text, (file, old))
-                        found += re.findall(r"\S*platform-letter(?= hook)", text.replace("\\/", "/"))
+                        # JSON escapes quoted launcher paths, which can include spaces.
+                        plain = text.replace("\\/", "/").replace('\\"', '"')
+                        for match in re.finditer(r"""platform-letter['"]?(?= hook)""", plain):
+                            self.assertTrue(plain[:match.end()].endswith(self.launcher(home)), platform)
+                            found.append(file)
                 if found:
                     installed.append(platform)
-                for program in found:
-                    self.assertEqual(program.strip("'\""), mine, platform)
         # The hook-file platforms are all among them, Claude, MiniMax and ZCode included.
         for platform in ("claude", "minimax", "zcode", "codex"):
             self.assertIn(platform, installed)
@@ -5470,7 +5986,7 @@ class HostWrapperTests(Base):
     def test_an_entry_that_does_not_go_through_the_wrapper_is_not_current_and_is_replaced(self) -> None:
         installer = PL.JsonHookInstaller(path=os.path.join(".faux", "hooks.json"), events={"SessionStart": 20, "Stop": 15})
         path = os.path.join(self.home, ".faux", "hooks.json")
-        want = "%s hook --platform faux --location server" % self.wrapper_path()
+        want = "%s hook --platform faux --location server" % self.launcher()
         os.makedirs(os.path.dirname(self.wrapper_path()), exist_ok=True)
         with open(self.wrapper_path(), "w", encoding="utf-8") as fh:
             fh.write("#!/bin/sh\n")
@@ -5478,7 +5994,8 @@ class HostWrapperTests(Base):
         retired = (
             "/runtime/scripts/platform-letter hook --platform faux --location server",
             "python3 -I -B /runtime/scripts/platform-letter hook --platform faux --location server",
-            "%s hook --platform faux --location server" % os.path.join(self.home, ".local", "bin", "zc-letter", "platform-letter"),
+            "%s hook --platform faux --location server" % shlex.quote(
+                Path(self.home, ".local", "bin", "zc-letter", "platform-letter").as_posix()),
             "/opt/homebrew/bin/python3 /runtime/scripts/platform-letter hook --platform faux",
         )
 
@@ -5650,7 +6167,7 @@ class TitleIdentityTest(unittest.TestCase):
         self.assertEqual(PL.label_prefix("AA"), "AA.1: ")
 
     def test_every_host_code(self) -> None:
-        for location, host in (("mac", "M"), ("server", "S"), ("cloud", "C")):
+        for location, host in (("mac", "M"), ("server", "S"), ("cloud", "C"), ("aws", "A")):
             with self.subTest(location=location):
                 self.assertEqual(PL.compose("PP", "Words", generation=2, location=location), "PP.2.%s: Words" % host)
                 note = {"state": "open", "label": "CC", "generation": 3, "location": location}
@@ -5668,7 +6185,7 @@ class TitleIdentityTest(unittest.TestCase):
 
     def test_old_forms_are_replaced_without_nesting(self) -> None:
         note = {"state": "open", "label": "AA", "generation": 4, "location": "server"}
-        for old in ("AA: X", "AA.4: X", "AA.1: X", "AA.4.S: X", "AA.2.M: X"):
+        for old in ("AA: X", "AA.4: X", "AA.1: X", "AA.4.S: X", "AA.2.M: X", "AA.2.A: X"):
             with self.subTest(old=old):
                 words = PL.bare(old, ("AA",))
                 self.assertEqual(words, "X")
@@ -5692,11 +6209,17 @@ class TitleIdentityTest(unittest.TestCase):
 
     def test_every_form_carries_the_letter(self) -> None:
         note = {"state": "open", "label": "AA", "generation": 2, "location": "server"}
-        for title in ("AA: Fix", "AA.2: Fix", "AA.2.S: Fix", "AA.7.M: Fix", "AA:", "AA.2.S:"):
+        # The whole identity finishes the title (AFC-974);  an older form still carries the letter but is
+        # lost to the restore, which brings it up even on a chat nobody prompts again (AFC-1009).
+        for title in ("AA.2.S: Fix", "AA.7.M: Fix", "AA.2.S:"):
             with self.subTest(title=title):
                 self.assertFalse(PL.letter_lost(note, title))
                 self.assertTrue(PL.carries_letter(title, ("AA",)))
-        for title in ("Fix", "AB.2.S: Fix", "AAA: Fix", "AA.2.X: Fix", "AA.0: Fix"):
+        for title in ("AA: Fix", "AA.2: Fix", "AA:"):
+            with self.subTest(title=title):
+                self.assertTrue(PL.letter_lost(note, title))
+                self.assertTrue(PL.carries_letter(title, ("AA",)))
+        for title in ("Fix", "AB.2.S: Fix", "AAA: Fix", "AA.2.X: Fix", "AA.0: Fix", "AA.0.S: Fix"):
             with self.subTest(title=title):
                 self.assertTrue(PL.letter_lost(note, title))
                 self.assertFalse(PL.carries_letter(title, ("AA",)))
@@ -6092,8 +6615,8 @@ class ReconcileHookFileTests(Base):
             raise AssertionError("the hooks directory is a link")
         os.makedirs(folder, mode=0o700, exist_ok=True)
         self.assertFalse(os.path.islink(folder))
-        self.assertEqual(os.stat(folder).st_mode & 0o777, 0o700)
-        command = "%s hook --platform minimax" % os.path.join(self.home, ".local", "bin", "platform-letter")
+        self.assert_mode(folder, 0o700)
+        command = "%s hook --platform minimax" % self.launcher()
         doc = {
             "enabled": True,
             "hooks": {
@@ -6169,7 +6692,7 @@ class ReconcileHookFileTests(Base):
         doc = self.load(path)
         self.assertEqual(
             doc["hooks"]["SessionStart"][0]["hooks"][0]["command"],
-            "%s hook --platform minimax" % os.path.join(self.home, ".local", "bin", "platform-letter"),
+            "%s hook --platform minimax" % self.launcher(),
         )
         # Nothing is left to do, and a second pass leaves the file exactly as it is.
         with open(path) as fh:

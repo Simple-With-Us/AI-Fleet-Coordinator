@@ -29,16 +29,30 @@ function sameChannel(a, b) {
 export const OWNER_ID = 1211974;
 export const BOT_EMAIL = "grok-web-bot@simplewithus.zulipchat.com";
 
-/** A fresh 32-character mixed-case key that is nobody's. */
+/** A fresh 32-character mixed-case key that is nobody's.  Digits are forced at
+ * fixed positions so the key can never parse as a strict CamelCase identifier
+ * (the scanner exempts that shape, OPS-1144).  The forced positions are the
+ * guarantee, not a segment count:  drawn digits can merge with a forced one,
+ * but for the digit runs to fall to the exemption's bound of two, the drawn
+ * characters would have to bridge four of the five gaps between forced
+ * digits, leaving letters only in the 2-character head, at most one
+ * 4-character gap and the 4-character tail - at most two words of three or
+ * more letters, below the exemption's three. */
 export function zulipShapedKey(seed = 1) {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  const digits = "0123456789";
   let out = "Aa1";
   let x = seed * 7919;
   while (out.length < 32) {
     x = (x * 1103515245 + 12345) % 2147483648;
     out += chars[x % chars.length];
   }
-  return out;
+  const arr = out.split("");
+  for (const i of [7, 12, 17, 22, 27]) {
+    x = (x * 1103515245 + 12345) % 2147483648;
+    arr[i] = digits[x % digits.length];
+  }
+  return arr.join("");
 }
 
 export class FakeZulip {

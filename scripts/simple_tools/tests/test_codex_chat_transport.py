@@ -503,13 +503,15 @@ class TransportTests(unittest.TestCase):
             self.assertEqual(factory.call_count, 2)
 
     def test_receipt_finds_last_page_and_bounds_requests(self):
+        self.assertEqual(self.adapter.receipt_state(self.binding, "nudge"), "absent")
+        self.calls.clear()
         self.queued = [{} for _ in range(module.QUEUE_CAPACITY - 1)] + [
             {
                 "clientUserMessageId": message_id(self.binding, "nudge"),
                 "input": [{"type": "text", "text": "nudge", "text_elements": []}],
             }
         ]
-        self.assertTrue(self.adapter.receipt(self.binding, "nudge"))
+        self.assertEqual(self.adapter.receipt_state(self.binding, "nudge", fresh=True), "queued")
         pages = [p for m, p in self.calls if m == "thread/queue/list"]
         self.assertEqual(len(pages), module.QUEUE_CAPACITY // module.QUEUE_PAGE_SIZE)
         self.assertEqual(pages[-1]["cursor"], "90")

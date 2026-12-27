@@ -11,6 +11,8 @@ const pv=readFileSync(new URL('../../../git-relay/git_relay/protection_verbs.py'
 const pvNames=[...pv.slice(pv.indexOf('PROTECTION_SPECS = {'),pv.indexOf('PROTECTION_READS')).matchAll(/"(wf_[a-z_]+)":/g)].map(m=>m[1]);
 const as=readFileSync(new URL('../../../git-relay/git_relay/actions_settings_verbs.py',import.meta.url),'utf8');
 const asNames=[...as.slice(as.indexOf('ACTIONS_SETTINGS_SPECS = {'),as.indexOf('_ALLOWED_ACTIONS =')).matchAll(/"(wf_[a-z_]+)":/g)].map(m=>m[1]);
+const ap=readFileSync(new URL('../../../git-relay/git_relay/actions_policies_verbs.py',import.meta.url),'utf8');
+const apNames=[...ap.slice(ap.indexOf('ACTIONS_POLICIES_SPECS = {'),ap.indexOf('class ActionsPoliciesVerbsMixin')).matchAll(/"(wf_[a-z_]+)":/g)].map(m=>m[1]);
 const hookNames=[...hv.slice(hv.indexOf('HOOK_SPECS = {'),hv.indexOf('HOOK_READS')).matchAll(/"(wf_[a-z_]+)":/g)].map(m=>m[1]);
 const scopes=[...sv.matchAll(/^    "((?:org|repo|env)_[a-z]+)": \(/gm)].map(m=>m[1]);
 const secretNames=scopes.flatMap(s=>['wf_secrets_','wf_secret_key_','wf_secret_put_','wf_secret_delete_',...(s.startsWith('org_')?['wf_secret_repos_','wf_secret_repos_set_']:[])].map(p=>p+s)).concat(['wf_org_variables','wf_org_variable_set','wf_org_variable_delete','wf_org_variable_repos','wf_org_variable_repos_set']);
@@ -21,9 +23,9 @@ const secretOnly=action=>{
     wf_org_variables:['repo','per_page','page'],wf_org_variable_set:['repo','name','value','visibility','selected_repository_ids'],wf_org_variable_delete:['repo','name'],wf_org_variable_repos:['repo','name','per_page','page'],wf_org_variable_repos_set:['repo','name','selected_repository_ids']};
   return (table[action]||table[k]||null)&&(table[action]||table[k]).slice().sort();
 };
-const specs=[...py.slice(py.indexOf('SPECS = {'),py.indexOf('from .secret_verbs')).matchAll(/"(wf_[a-z_]+)":/g)].map(m=>m[1]).concat(secretNames,hookNames,raNames,pvNames,asNames);
+const specs=[...py.slice(py.indexOf('SPECS = {'),py.indexOf('from .secret_verbs')).matchAll(/"(wf_[a-z_]+)":/g)].map(m=>m[1]).concat(secretNames,hookNames,raNames,pvNames,asNames,apNames);
 const onlyOf=name=>{
-  const body=(py+hv+ra+pv+as).split(/\n    def /).find(b=>b.startsWith(name+'('));
+  const body=(py+hv+ra+pv+as+ap).split(/\n    def /).find(b=>b.startsWith(name+'('));
   const m=body&&body.match(/_only\(\s*args,\s*\(([^)]*)\),?\s*\)/);
   if(m)return [...m[1].matchAll(/"([a-z0-9_]+)"/g)].map(x=>x[1]).sort();
   // actions settings setters: _only(args, ("repo",) + keys), keys a tuple literal or the module tuple
@@ -35,8 +37,25 @@ const onlyOf=name=>{
   }
   return null;
 };
-test('names equal the relay SPECS',()=>{
-  const rel=specs.slice().sort();
+// AFC-584 stage 1: this one metadata read lives on the Relay before the
+// hosted catalog exposes it. Remove the exception in the catalog PR after
+// verifying the deployed backend. This is not a general parity exemption.
+const backendOnlySelection='wf_installation_repository_selection';
+test('staged repository-selection read is present on Relay but not advertised or callable through the Worker',async()=>{
+  assert.equal(specs.filter(a=>a===backendOnlySelection).length,1);
+  assert.match(py,/^    "wf_installation_repository_selection": \(\{"metadata": "read"\}, False\),$/m);
+  assert.ok(!WF_V1_ACTIONS.includes(backendOnlySelection));
+  assert.ok(!WF_V1_TOOLS.some(t=>t.name==='gr_'+backendOnlySelection));
+  assert.ok(!HOSTED_READ_TOOLS.has('gr_'+backendOnlySelection));
+  assert.ok(!HOSTED_WRITE_TOOLS.has('gr_'+backendOnlySelection));
+  assert.ok(!validWfV1Args(backendOnlySelection,{repo}));
+  let relayCalls=0;
+  await assert.rejects(harness(async()=>{relayCalls++; throw new Error('unexpected Relay call');})
+    .call('gr_'+backendOnlySelection,{repo}),/unknown tool/);
+  assert.equal(relayCalls,0);
+});
+test('names equal the relay SPECS except the explicitly staged backend read',()=>{
+  const rel=specs.filter(a=>a!==backendOnlySelection).sort();
   assert.deepEqual([...WF_V1_ACTIONS].sort(),rel);
   assert.equal(WF_V1_TOOLS.length,rel.length-1);
   assert.ok(!WF_V1_TOOLS.some(t=>t.name==="gr_wf_pr_create"));
@@ -214,6 +233,38 @@ test('valid refusal context is stripped without losing status or retry semantics
  }
 });
 
+test('deterministic oversized provider read becomes a precise non-retryable refusal',async()=>{
+ const tools=harness(async()=>new Response(JSON.stringify({
+  error:'github response failed deterministic validation',github_status:0,
+  github_code:'response_too_large',retryable:false,provider_message:'private-provider-text',
+ }),{status:502}));
+ const result=await tools.call('gr_wf_compare_commits_page',{
+  repo,base_sha:'a'.repeat(40),head_sha:'b'.repeat(40),page:1,per_page:4,
+ });
+ assert.equal(result.isError,true);
+ const error=JSON.parse(result.content[0].text);
+ assert.equal(error.code,'relay_refused');
+ assert.equal(error.reason,'read_too_large');
+ assert.equal(error.retryable,false);
+ assert.match(error.message,/larger than git-relay's read bound/);
+ assert.doesNotMatch(JSON.stringify(result),/private-provider-text/);
+});
+
+test('unrecognized deterministic provider code remains generic',async()=>{
+ const tools=harness(async()=>new Response(JSON.stringify({
+  error:'github response failed deterministic validation',github_status:0,
+  github_code:'response_invalid_unicode',retryable:false,
+ }),{status:502}));
+ const result=await tools.call('gr_wf_compare_commits_page',{
+  repo,base_sha:'a'.repeat(40),head_sha:'b'.repeat(40),page:1,per_page:4,
+ });
+ assert.equal(result.isError,true);
+ const error=JSON.parse(result.content[0].text);
+ assert.equal(error.code,'unavailable');
+ assert.match(error.message,/could not read/);
+ assert.equal(error.retryable,false);
+});
+
 test('typed and workflow discovery gates have independent cache keys',()=>{
  const flags={grWorkflowEnabled:true,grTypedEnabled:true};
  assert.equal(toolListFor('JET-CHAT',flags).list.filter(t=>t.name.startsWith('gr_wf_')).length,WF_V1_TOOLS.length);
@@ -293,6 +344,53 @@ test('binary and content tools: schemas, per-action input limit, response envelo
   assert.ok(validWfV1Response('wf_release_asset_delete',{deleted:true,asset_id:7}));
   assert.ok(!validWfV1Response('wf_release_asset_delete',{deleted:false,asset_id:7}));
   assert.ok(validWfV1Response('wf_release_asset_update',{asset:{id:7,name:'a',state:'uploaded',size:1}}));
+});
+
+test('tree response bound admits a whole large tree and still caps by nodes',async()=>{
+  // AFC-1144:  the generic 1,000-key bound refused every tree past 1,000 entries.
+  // A tree answer is bounded by the node and byte budgets instead:  1,500 entries
+  // validate, and 13,000 entries (52,000 nodes) still refuse.
+  const sha='a'.repeat(40);
+  const entry={path:'src/a.js',type:'blob',sha};
+  assert.ok(validWfV1Response('wf_tree',{sha,truncated:false,entries:Array.from({length:1500},()=>({...entry}))}));
+  assert.ok(!validWfV1Response('wf_tree',{sha,truncated:false,entries:Array.from({length:13000},()=>({...entry}))}));
+  // Past the generic 1 MiB byte budget but inside the tree budget (the backend's
+  // own 2 MiB raw-tree budget):  9,000 long-path entries carry ~1.4 MB of strings.
+  const wide={sha,truncated:false,entries:Array.from({length:9000},(_,i)=>({path:'src/'+'d'.repeat(90)+i+'.js',type:'blob',sha}))};
+  assert.ok(validWfV1Response('wf_tree',wide));
+});
+
+test('job log page carries the job state that says why it is or is not complete',async()=>{
+  // AFC-1014: GitHub serves only the sealed pages of a job log until the job completes.
+  const mid={offset:0,next_offset:3,total:3,complete:false,job_id:4,content:'hi'};
+  const running={offset:0,next_offset:2110488,total:2110488,complete:false,job_id:4,content:'x',job_status:'in_progress',job_conclusion:null};
+  const nothingNew={offset:2110488,next_offset:2110488,total:null,complete:false,job_id:4,content:'',job_status:'in_progress',job_conclusion:null};
+  const done={...mid,complete:true,job_status:'completed',job_conclusion:'success'};
+  // A finished log and a relay that predates the keys pass, and so does a status GitHub adds later.
+  for(const good of [running,nothingNew,done,{...mid,complete:true},{offset:3,next_offset:3,total:null,complete:true,job_id:4,content:'',job_status:'completed',job_conclusion:'failure'},{...running,job_status:'queued_for_runner'},{...done,job_conclusion:'a_new_conclusion'}])
+    assert.equal(validWfV1Response('wf_job_log',good),true,JSON.stringify(good));
+  // The other three binary reads keep their rule: a page that does not advance must be complete.
+  assert.equal(validWfV1Response('wf_run_logs',{offset:3,next_offset:3,total:null,complete:false,run_id:9,content_b64:'',job_status:'in_progress'}),false);
+  assert.equal(validWfV1Response('wf_run_logs',{offset:3,next_offset:3,total:null,complete:false,run_id:9,content_b64:''}),false);
+  for(const bad of [
+    {...running,complete:true},                                  // a running job is never complete
+    {...done,job_conclusion:null},                               // a completed job has a conclusion
+    {...running,job_conclusion:'success'},                       // a running job has none
+    {...running,job_status:''},                                  // a status is a token
+    {...running,job_status:'in progress'},
+    {...running,job_status:'x'.repeat(41)},
+    {...done,job_conclusion:'not a token'},                      // a conclusion is a token too
+    {...mid,job_status:'in_progress'},                           // a status without its conclusion
+    {...mid,job_conclusion:null},                                // a conclusion without its status
+    {...nothingNew,job_status:undefined,job_conclusion:undefined}, // nothing new and no state to say why
+    {...running,extra:1},                                        // still strict
+    {...running,offset:2110489},                                 // next_offset never precedes offset
+  ]) assert.equal(validWfV1Response('wf_job_log',bad),false,JSON.stringify(bad));
+  // Through the hosted call path: the running page is an answer and a contradictory one is not.
+  for(const [reply,wantError] of [[running,false],[done,false],[{...running,complete:true},true]]){
+    const t=harness(async(u,i)=>{assert.ok(u.endsWith('/v1/wf_job_log'));assert.equal(i.headers.Authorization,'Bearer '+'caller-own-bearer');return new Response(JSON.stringify(reply));});
+    assert.equal(Boolean((await t.call('gr_wf_job_log',{repo,job_id:4})).isError),wantError,JSON.stringify(reply));
+  }
 });
 
 test('review lifecycle closed args and receipt validation',()=>{
@@ -509,7 +607,7 @@ test('relations title credential rejected and closed nongit Zod before dispatch'
 });
 
 test('history metadata closed own-bearer reads and nullable absent fields',async()=>{
- const event={id:1,event:'commented',created_at:null,commit_id:null};
+ const event={id:1,event:'commented',created_at:null,commit_id:null,actor:null};
  for(const action of ['wf_issue_events','wf_issue_timeline']){
  const args={repo,number:1,page:2,per_page:1};assert.ok(validWfV1Args(action,args));assert.ok(!validWfV1Args(action,{...args,page:1001}));assert.ok(!validWfV1Args(action,{...args,url:'https://evil.invalid'}));
  const t=harness(async(url,init)=>{assert.ok(url.endsWith('/v1/'+action));assert.equal(init.headers.Authorization,'Bearer '+'caller-own-bearer');assert.deepEqual(JSON.parse(init.body),args);return new Response(JSON.stringify({events:[event],page:2,has_more:true}));});assert.ok(!(await t.call('gr_'+action,args)).isError);
@@ -517,8 +615,18 @@ test('history metadata closed own-bearer reads and nullable absent fields',async
  }
 });
 
+test('history events carry the projected actor and refuse malformed actors',()=>{
+ const actor={id:2,login:'swu-rob[bot]',type:'Bot'};
+ const base={id:1,event:'auto_merge_disabled',created_at:'2026-12-23T09:09:02Z',commit_id:null,actor};
+ for(const action of ['wf_issue_events','wf_issue_timeline']){
+  assert.equal(validWfV1Response(action,{events:[base],page:1,has_more:false}),true);
+  assert.equal(validWfV1Response(action,{events:[{id:1,event:'closed',created_at:null,commit_id:null}],page:1,has_more:false}),true);
+  // Synthetic runtime-assembled credential shape; never a real credential.
+  for(const bad of [{...base,actor:{...actor,url:'https://evil.invalid'}},{...base,actor:{...actor,type:'App'}},{...base,actor:{...actor,id:true}},{...base,actor:{...actor,login:'ghp_'+'x'.repeat(36)}},{...base,actor:{...actor,login:'sk-ant-'+'x'.repeat(24)}}])assert.equal(validWfV1Response(action,{events:[bad],page:1,has_more:false}),false);
+ }
+});
 test('documented hyphenated timeline kinds pass receipt boundary',()=>{
- for(const event of ['cross-referenced','line-commented','commit-commented'])assert.ok(validWfV1Response('wf_issue_timeline',{events:[{event,id:null,created_at:null,commit_id:null}],page:1,has_more:false}));
+ for(const event of ['cross-referenced','line-commented','commit-commented'])assert.ok(validWfV1Response('wf_issue_timeline',{events:[{event,id:null,created_at:null,commit_id:null,actor:null}],page:1,has_more:false}));
 });
 // Synthetic runtime-assembled credential shapes below are never credentials.
 test('relations title credential rejected and closed nongit Zod before dispatch',()=>{
@@ -652,7 +760,9 @@ test('commit status own report namespace strict receipts and own bearer',async()
  const args={repo,sha:'a'.repeat(40),context:'swu-wise/report',state:'pending',description:'queued'};
  const status={id:2,state:'pending',context:'swu-wise/report',description:'queued',created_at:null};
  assert.equal(validWfV1Args('wf_commit_status_create',args),true);
- for(const context of ['test','gitleaks'])assert.equal(validWfV1Args('wf_commit_status_create',{...args,context}),false);
+ // Another context is no longer refused locally:  the relay refuses it with check_name_not_own_app and the expected name.
+ for(const context of ['test','gitleaks'])assert.equal(validWfV1Args('wf_commit_status_create',{...args,context}),true);
+ for(const context of ['','x'.repeat(256)])assert.equal(validWfV1Args('wf_commit_status_create',{...args,context}),false);
  for(const bad of [{...status,id:true},{...status,context:' '},{...status,description:3},{...status,created_at:false},{...status,secret:1}])assert.equal(validWfV1Response('wf_commit_status_create',{status:bad}),false);
  const t=harness(async(u,i)=>{assert.ok(u.endsWith('/v1/wf_commit_status_create'));assert.equal(i.headers.Authorization,'Bearer '+'caller-own-bearer');return new Response(JSON.stringify({status}));});assert.ok(!(await t.call('gr_wf_commit_status_create',args)).isError);
 });
@@ -714,7 +824,7 @@ test('OPS-1146: a bare PEM marker is not a private key block; a marker with a bo
  assert.equal(validWfV1Response('wf_git_blob_get',{blob:{sha:'a'.repeat(40),size:full.length,text:full}}),true);// file content is not scanned
 });
 test('history endpoint-specific ID contract and preparse structural limits',async()=>{
- const noid={id:null,event:'cross-referenced',created_at:null,commit_id:null};
+ const noid={id:null,event:'cross-referenced',created_at:null,commit_id:null,actor:null};
  assert.equal(validWfV1Response('wf_issue_events',{events:[noid],page:1,has_more:false}),false);
  assert.equal(validWfV1Response('wf_issue_timeline',{events:[noid],page:1,has_more:false}),true);
  let calls=0;const t=harness(async()=>{calls++;throw Error('must not dispatch');});
@@ -917,8 +1027,15 @@ test('check names fail closed before network and get binds head',async()=>{
  const args={repo,check_run_id:7,head_sha:row.head_sha};
  assert.equal(validWfV1Response('wf_check_run_get',{check:row},args),true);
  assert.equal(validWfV1Response('wf_check_run_get',{check:{...row,head_sha:'b'.repeat(40)}},args),false);
- let calls=0;const t=harness(async(url)=>{calls++;assert.ok(url.endsWith('/v1/wf_check_run_get'));return new Response(JSON.stringify({check:row}));});
- assert.ok(!(await t.call('gr_wf_check_run_get',args)).isError);assert.equal(calls,1);
+ const detail={...row,app_slug:'review-app',started_at:'2026-01-01T12:00:00Z',completed_at:null,
+  title:'Code Review Complete',summary:'Review finished successfully',title_truncated:false,summary_truncated:false,output_withheld:false};
+ for(const bad of [{...detail,id:8},{...detail,head_sha:'b'.repeat(40)},{...detail,text:'private'},{...detail,summary:'s'.repeat(1001)},{...row,title:'unguarded'}])
+  assert.equal(validWfV1Response('wf_check_run_get',{check:bad},args),false);
+ const page={checks:[detail],head_sha:row.head_sha,check_name:'test',page:1,has_more:false};
+ assert.equal(validWfV1Response('wf_check_runs_page',page,{repo,head_sha:row.head_sha,check_name:'test'}),false);
+ let calls=0;const t=harness(async(url)=>{calls++;assert.ok(url.endsWith('/v1/wf_check_run_get'));return new Response(JSON.stringify({check:detail}));});
+ const result=await t.call('gr_wf_check_run_get',args);
+ assert.deepEqual(JSON.parse(result.content[0].text),{check:detail});assert.equal(calls,1);
 });
 
 test('file history immutable range and path correlated strict metadata receipt',async()=>{
@@ -1075,7 +1192,7 @@ test('Git blob and commit receipts keep credential rejection through main valida
 });
 
 test('history receipts bind requested page size and conservative has_more',()=>{
- const row={id:1,event:'closed',created_at:null,commit_id:null};
+ const row={id:1,event:'closed',created_at:null,commit_id:null,actor:null};
  for(const action of ['wf_issue_events','wf_issue_timeline']){
   const args={repo:'o/r',number:1,page:2,per_page:1};
   const body={events:[row],page:2,has_more:true};
@@ -1321,7 +1438,8 @@ test('v2: opt-in larger-text class',()=>{
   const big='x'.repeat(83854);
   assert.ok(!validWfV1Args('wf_git_blob_create',{repo,text:big}));
   assert.ok(validWfV1Args('wf_git_blob_create',{repo,text:big,allow_large_text:true}));
-  assert.ok(!validWfV1Args('wf_git_blob_create',{repo,text:'x'.repeat(716801),allow_large_text:true}));
+  assert.ok(!validWfV1Args('wf_git_blob_create',{repo,text:'x'.repeat(2097153),allow_large_text:true}));
+  assert.ok(validWfV1Args('wf_git_blob_create',{repo,text:'x'.repeat(1125120),allow_large_text:true}));
   assert.ok(!validWfV1Args('wf_git_blob_create',{repo,text:big,allow_large_text:'yes'}));
   const files=[0,1,2].map(i=>({path:'f'+i+'.txt',text:'y'.repeat(20000),mode:'100644'}));
   assert.ok(!validWfV1Args('wf_git_tree_create',{repo,base_tree:S40,files}));
@@ -1330,6 +1448,11 @@ test('v2: opt-in larger-text class',()=>{
   const raw='x'.repeat(83854);
   assert.ok(validWfV1Response('wf_git_blob_get',{blob:{sha:S40,size:83854,text:raw}},{repo,sha:S40,allow_large_text:true}));
   assert.ok(!validWfV1Response('wf_git_blob_get',{blob:{sha:S40,size:83854,text:raw}},{repo,sha:S40}));
+  const serverFile='x'.repeat(1125120);
+  assert.ok(validWfV1Response('wf_git_blob_get',{blob:{sha:S40,size:1125120,text:serverFile}},{repo,sha:S40,allow_large_text:true}));
+  assert.ok(!validWfV1Response('wf_git_blob_get',{blob:{sha:S40,size:1125120,text:serverFile}},{repo,sha:S40}));
+  const over='x'.repeat(2097153);
+  assert.ok(!validWfV1Response('wf_git_blob_get',{blob:{sha:S40,size:2097153,text:over}},{repo,sha:S40,allow_large_text:true}));
 });
 test('v2: custody verbs dispatch end-to-end with args forwarded',async()=>{
   let seen=null;
@@ -1345,7 +1468,7 @@ test('v2: blob_create response size follows the allow_large_text opt-in',()=>{
   const mk=(size)=>({blob:{sha:S40b,size}});
   assert.equal(validWfV1Response('wf_git_blob_create',mk(50000),{repo,allow_large_text:true}),true);
   assert.equal(validWfV1Response('wf_git_blob_create',mk(50000),{repo}),false);
-  assert.equal(validWfV1Response('wf_git_blob_create',mk(716801),{repo,allow_large_text:true}),false);
+  assert.equal(validWfV1Response('wf_git_blob_create',mk(2097153),{repo,allow_large_text:true}),false);
   assert.equal(validWfV1Response('wf_git_blob_create',mk(40000),{repo}),true);
 });
 test('v2: blob_create custody dispatch end-to-end follows the opt-in',async()=>{

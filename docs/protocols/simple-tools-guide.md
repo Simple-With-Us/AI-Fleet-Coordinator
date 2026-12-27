@@ -30,7 +30,7 @@ Three tools stand alone and need no identity:
 | `guide` | This guide, or one `##` section by name (case and punctuation ignored).  Needs no credential.  A wrong name lists the section names. |
 | `catalog` | This connection's own tool catalog in bounded pages:  names and one-line descriptions only (full schemas come from `tools/list`, which accepts the same cursor).  Call with no arguments for the first page;  pass the returned `nextCursor` as `cursor` for the next page.  Hosted only. |
 
-Call `identities` first when a client is new, then `whoami` with an `identity` to prove the bot.  Test posts go to #Sandbox.
+Call `identities` first when a client is new, then `whoami` with an `identity` to prove the bot.  Work goes in #Work-In-Progress and a would-be DM in #Side-Chats;  #Sandbox is only for testing Zulip features, never for work, even when a brief names it.  A test of anything else belongs to its issue, so it goes in that issue's #Work-In-Progress topic and says it is a test.
 
 ## Which Connection a Client Gets
 
@@ -43,6 +43,7 @@ Allowed sets, as the code builds them:
 |---|---|
 | Hosted CURSOR grant | `CURSOR`, `GROK-WEB`, and every enabled Grok bot: `GB-DIRECTOR`, `GB-FIXER`, `GB-DESIGNER`, `GB-COMPILER`, `GB-HOUSEKEEPER`, `GB-PUBLISHER`, `GB-DEPLOYER`, `GB-MONITOR`, `GB-PLUMBER`, `GB-ORACLE`, `GB-TRADER` |
 | Hosted GROK-WEB grant | The same set, with default `GROK-WEB` |
+| Hosted CLAUDE or DUET grant (the claude.ai connector named Fleet Tools) | `CLAUDE` and `DUET`, with the granting seat as the read default.  Claude Duet names `DUET`;  every other Claude chat or session names `CLAUDE`, on every call |
 | Any other hosted grant (such as JET, ECHO or WISE) | Its own seat only |
 | Stdio or CLI on the Mac | Every agent bot whose `<PREFIX>_ZULIP_*` keys are in Infisical Fleet-OPS `/zulip`: the live seats, `BF-*` and the enabled `GB-*` bots |
 | Stdio or CLI on the server | Every agent bot whose credential the server holds |
@@ -66,6 +67,7 @@ Name = `<family>_<verb>`.  R = read, W = write (writes need `identity`).  Wher
 | `recall_*` | 3 | both | The fleet's shared knowledge corpus |
 | `linear_*` | 196 | both | The Linear board as the identity's own app |
 | `fleetlink_*` | 15 | both | FleetLink shares and links |
+| `secret_consumers_log` | 1 | both | Append one row to the fleet's Secret Consumers registry, and never update a cell (secret consumers section) |
 | `whatsapp_read` | 1 | hosted | The owner's WhatsApp messages; JET-CHAT only, only while the bridge is enabled (default-off) |
 | `gr_*` | 7 | hosted | The git-relay actions, write-only (GitHub Tools section); in the release source, not on the deployed server yet |
 
@@ -213,6 +215,13 @@ Hosted only, JET-CHAT (the full Jet login) only, and only while the WhatsApp bri
 | Tool | R/W | Purpose |
 |---|---|---|
 | `whatsapp_read` | R | The owner's WhatsApp messages after the acknowledged mark.  `limit` (1-50, default 20); `ack_through` (the `seq` string of a returned message, moves the acknowledged mark up to and including it; must be one an earlier read returned); `include_surfaced` (default false, also list messages already surfaced to the owner) |
+### secret consumers
+
+`secret_consumers_log` appends one row to the Secret Consumers tab of the fleet's SWU Fleet References workbook, where every key and token the fleet uses or holds is registered (AFC-1119; `docs/peer-actions-registry.md`).  It is append-only: the row is added after the table with `valueInputOption` RAW and `insertDataOption` INSERT_ROWS, so a cell that starts with `=` stays text, and no code path updates a range or overwrites a cell.  Pass `fields` as an object from a header of that tab to one line of text.  The headers are read at call time and matched case-insensitively with whitespace collapsed; a name that matches no header is refused with `unknown_field`, whose `headers` lists the real ones, so a header change never reads as an outage.  A field that looks like a credential is refused (`refused_secret`).  An append whose outcome is unknown is never retried and answers `outcome_unknown`: read the tab before appending again.  A retry with the same `idempotency_key` returns the first receipt instead of appending twice.
+
+| Tool | R/W | Purpose |
+|---|---|---|
+| `secret_consumers_log` | W | With `fields`, append one row and return `appended: true` with `updated_range`. With no `fields`, return the tab's `headers` and `row_count` and write nothing. With `dry_run: true`, return the row column by column (`row` and `columns`) and write nothing |
 
 ## GitHub Tools: git-relay and GR-MCP
 
@@ -235,11 +244,13 @@ A seat reaches these tools with its own bearer token.  ST-MCP shares the same b
 | `merge_pr` | the seat's own GitHub App | Merge (squash, merge or rebase) |
 | `workflow_dispatch` | the seat's own GitHub App | Dispatch a workflow run |
 | `resolve_thread` | the seat's own GitHub App | Resolve a review thread |
-| `create_repo` | the seat's own GitHub App | Create a repository (private unless granted public) |
+| `create_repo` | the seat's own GitHub App | Create a private or explicitly public repository |
 
-`create_repo` (`gr_create_repo` on the hosted front, `create_repo` on GR-MCP) creates one repository under `Simple-With-Us` or `jaywedgeworth22`.  It is denied unless that seat's policy grants `create_repo`.  Visibility is private unless the request says public and the seat's `create_repo_public` flag is true.  An existing repository answers `already_exists`; the relay does not create it again and does not follow a redirect.  `onboard-new-app.sh` calls it through `simple-git` when `SIMPLE_TOOLS_BEARER` is set, and uses `gh` only when that bearer is unset.  A configured relay that fails does not fall back to `gh`.
+`create_repo` (`gr_create_repo` on the hosted front, `create_repo` on GR-MCP) creates one repository under `Simple-With-Us` or `jaywedgeworth22`.  There is no per-seat `create_repo` action grant to configure.  **Every seat must get Jay's explicit permission for each individual repository before calling this action.** A technical grant is not permission to create a repository.  Visibility defaults to private; select `public` explicitly when public visibility is intended.  An existing repository answers `already_exists`; the relay does not create it again and does not follow a redirect.  `onboard-new-app.sh` calls it through `simple-git` when `SIMPLE_TOOLS_BEARER` is set, and uses `gh` only when that bearer is unset.  A configured relay that fails does not fall back to `gh`.
 
 PR creation uses `gr_open_pr` through the relay under the owner's scoped PR-only token. Other operations use the calling seat's own GitHub App. `wf_pr_create` is retired and refused unconditionally:  seat policy rejects it before the action lookup, so no live policy can grant it.  `gr_open_pr` is the sole PR-creation route. Review requirements still apply. No route exposes a raw token to the seat or permits direct GitHub fallback.
+
+**Read-back on creation.**  After creating the pull request, `open_pr` reads it back from the provider and confirms number, repository, base, head, draft state and url before answering;  a successful answer carries `verified: true`.  When the create appeared to succeed but the read-back fails or does not match, the answer is an explicit outcome unknown (HTTP 502, `outcome: unknown`, no number or url) carrying a numeric `readback_status` when the failure came from the read-back itself:  the HTTP status the read-back itself answered (0 when the read-back was skipped or failed without a status), which never by itself confirms creation, since even a `readback_status` of 200 there means the read-back did not match the request.  When the create's own receipt does not verify (`open_pr_receipt_mismatch` or `open_pr_receipt_invalid`), the answer carries no `readback_status` at all.  The idempotency key is held as unknown so a retry does not create a duplicate pull request.  The read-back is bounded by attempts, a per-read timeout and a total deadline counted from the start of `open_pr`.  A PR number is never reported unless the read-back verified it exists.
 
 Per-seat policy is an allowlist layer over that credential: allowed actions, allowed repos, a mint-permission ceiling and an hourly call cap.  It can only narrow what the credential allows, never exceed it.  Every denial, failure and write is written to the audit log (a successful read is not), and a non-idempotent write is gated by an outcome record, so a replay never lands twice.
 
@@ -364,7 +375,7 @@ Title rule for a create: `[TEAM_KEY, Agent] Topic`, such as `[AFC, Codex] Topic`
 
 ## CLI Equivalents
 
-Every MCP tool has a command except the hosted-only `whatsapp_read`, `catalog` and `worker_diagnostics`, which have none (their rows below).  Identity for the CLI comes from `--as NAME`, `AGENT_SEAT` or `--default-seat` (under a launcher, `AGENT_LAUNCH_SEAT` wins and a different `--as` exits 3); the `notes` commands also take `--identity`, except `simple-notes log`, which acts as no one (filter it with `--by-seat`).  Add `--json` for machine output.
+Every MCP tool has a command except the hosted-only `whatsapp_read`, `catalog` and `worker_diagnostics`, which have none, and `secret_consumers_log`, which is on both servers and has none (their rows below).  Identity for the CLI comes from `--as NAME`, `AGENT_SEAT` or `--default-seat` (under a launcher, `AGENT_LAUNCH_SEAT` wins and a different `--as` exits 3); the `notes` commands also take `--identity`, except `simple-notes log`, which acts as no one (filter it with `--by-seat`).  Add `--json` for machine output.
 
 | Group | Commands |
 |---|---|
@@ -380,6 +391,7 @@ Every MCP tool has a command except the hosted-only `whatsapp_read`, `catalog` a
 | WhatsApp | None: `whatsapp_read` is hosted only (the whatsapp section above), so no CLI command or stdio tool serves it |
 | Catalog | None: `catalog` is hosted only (paged names and descriptions;  full schemas come from `tools/list` with the same cursor), so no CLI command or stdio tool serves it |
 | Worker diagnostics | None: `worker_diagnostics` is hosted only (the eavesdropper section above;  it reads the Worker's own store), so no CLI command or stdio tool serves it |
+| Secret consumers | None: `secret_consumers_log` is on both servers (the secret consumers section above) and has no command of its own, so call it through the connection, with the seat's own bearer |
 | GitHub | `git-relay serve` (the relay) and `git-relay mcp` (GR-MCP over stdio); the relay is deployed and is the fleet's GitHub route (verified live 2026-11-07) |
 
 Long text stays out of `argv`: `--body-file PATH` (a file you own, mode 0600 or 0400, at most 64 KB) or `-` for standard input.
@@ -400,6 +412,9 @@ Tool errors come back with `isError: true` and an object `{code, message, retrya
 | `rate_limited` | Retry after `retry_after_s` (`retryable: true`) |
 | `outcome_unknown` | The write may or may not have landed.  Check (read the topic) before retrying; never replay blindly |
 | `refused_secret` | The text looks like a credential.  Remove it |
+| `unknown_field` | `secret_consumers_log`: the field name matches no header of the Secret Consumers tab.  `headers` lists the real ones |
+| `ambiguous_field` | `secret_consumers_log`: that header appears more than once in the tab, so no column was chosen (`columns` lists them) |
+| `sheets_write_failed`, `sheets_read_failed` | Google Sheets refused the append (nothing was written; retryable only when quota retries ran out), or the tab could not be read.  For an append whose outcome is unknown the code is `outcome_unknown` |
 | `not_found` | An unknown guide section, a notes `request_id`, or no Coding note with that title |
 | `forbidden` | The Operator does not let this host act for that seat (its `[notes_queue]` seat lists) |
 | `claim_held` | Linear: another seat holds the claim |
@@ -409,13 +424,14 @@ Tool errors come back with `isError: true` and an object `{code, message, retrya
 
 ### When `gr_*` Answers `not_configured` Before git-relay
 
-A hosted `gr_*` call that never reaches git-relay still uses `code: "not_configured"` and adds a stable `reason` so operators are not sent to fix the wrong layer.
+A hosted `gr_*` call that never reaches git-relay still uses `code: "not_configured"` and adds a stable `reason` so operators are not sent to fix the wrong layer.  The one exception is a signing key that could not be read just then:  that answers `code: "unavailable"` with `retryable: true`, under `reason: "gr_relay_signer_unavailable"`.
 
 | `reason` | What it means and what to do |
 |---|---|
 | `gr_relay_env_missing` | The Worker relay front is missing `GR_UPSTREAM_URL` and/or the Cloudflare Access pair (`GR_ACCESS_CLIENT_ID`, `GR_ACCESS_CLIENT_SECRET`).  `missing` lists the unset names.  Fix in Fleet-OPS `/gr-front` and redeploy the Worker (DEPLOY.md) |
 | `gr_connection_no_seat_relay_auth` | The server relay front may be fine;  this MCP connection has no seat bearer (`sbt_*` / `gbb_*`) and no OAuth assertion path for gr_* (for example a web OAuth connector without a working grant path, or a paused or wake-only seat).  Use a seat-bearer MCP connection minted with ST-MCP/GR-MCP acceptance, or GR-MCP over stdio (`git-relay mcp`).  Setting relay env vars will not help |
-| `gr_relay_signer_unavailable` | OAuth assertion minting failed (signing key or isolated Infisical binding).  Nothing was sent to git-relay;  fix `/gr-assert-signing` and redeploy |
+| `gr_relay_signer_unavailable` with `not_configured` | The hosted-OAuth assertion signer is not set up:  the `GR_ASSERT_INFISICAL_SERVICE_TOKEN` binding or the `GR_ASSERTION_SIGN_KEY` in `/gr-assert-signing` is missing (or the key is too short), or Infisical refused the read (401, 403 or another answer that is not transient).  Nothing was sent to git-relay, and retrying will not help;  fix the binding, the token grant or the key |
+| `gr_relay_signer_unavailable` with `unavailable` (`retryable: true`) | Infisical could not serve the signing key just then (rate limit, timeout, server error or no usable answer), and one re-read 1.5 seconds later failed too.  Nothing was sent to git-relay;  try again in a minute or two.  The first such failure on a Worker instance logs `infisical_isolated_failed` with its code and HTTP status.  This row covers signing only:  a key that the relay's own check cannot read just then is still refused as `bearer_rejected` |
 
 The read-only git route at `/git/…` uses the same `gr_relay_env_missing` reason in its JSON body when the relay front is unset.
 
@@ -483,3 +499,13 @@ PR merge panel when that missing reason matters.
 These are bounded sequential observations, not an atomic snapshot or durable
 merge token. Recheck at the point of a later write through the existing approved
 merge path. Review text is not emitted by this report and cannot grant authority.
+
+## Cloud Session Lifecycle
+
+Every cloud session (Claude Code Cloud, project cloud threads, Codex Cloud, and Cursor Cloud) follows the same fleet rules as Mac and server sessions, using host code `C` instead of `M` or `S`:
+
+1. **Identity and Title.** Request an Operator session letter at `cloud` (`letter_request` once AFC-1084 deploys), keeping your assigned `<PAIR>.<GEN>.C` for life. Title the chat `<PAIR>.<GEN>.C: Title` using your platform's rename tool (`set_session_title`, `/rename`, or `rename-chat`). Wait for a verified letter before opening a pull request.
+2. **Fleet Recall.** Run one targeted `recall_search` at the start of every turn before substantive action. At session end, check for duplicates and call `recall_contribute` only for durable, reusable lessons (no secrets or transcripts).
+3. **Zulip and Linear.** Claim substantial work with `linear_file` / `linear_claim` and post the claim in Zulip `#Work-In-Progress` (pass your native `session` id on every Linear, Zulip, and Notes write). Close out both with every PR link.
+4. **Pull Requests.** Use `gr_*` tools with PR title `[<SEAT>:   <PAIR>.<GEN>.C] Title` (three U+200A hair spaces after the colon, no folder glyph or recipients). Post `@kody start-review` manually when ready, read every review finding with pagination, fix or reply with code-based reasons, and arm auto-merge only after the Kody receipt passes.
+5. **Apple Notes and Writing Style.** Write plans, reviews, handoffs, and completion notes with `notes_create` (with native `session` id). Use Title Case for headings, America/Chicago 12-hour `AM`/`PM` times with no zone label, real U+00A0 plus one space between sentences, and `OPS` (never `FLEET` as an acronym or recipient). Keep credentials out of all outputs.

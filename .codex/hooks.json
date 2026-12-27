@@ -1,0 +1,37 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/plugins/fleet-cloud/hooks/cloud_session.py\" session-start codex || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/plugins/fleet-cloud/hooks/cloud_session.py\" prompt codex || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/plugins/fleet-cloud/hooks/cloud_session.py\" stop codex || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

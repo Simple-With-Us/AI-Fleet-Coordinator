@@ -1,0 +1,97 @@
+name: MusterIOS
+options:
+  minimumXcodeGenVersion: 2.38.0
+  deploymentTarget:
+    iOS: '18.0'
+packages:
+  MusterKit:
+    path: .
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    CODE_SIGNING_ALLOWED: 'NO'
+    CODE_SIGNING_REQUIRED: 'NO'
+targets:
+  MusterIOS:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - package: MusterKit
+        product: MusterKit
+      - package: MusterKit
+        product: MusterRemote
+      - package: MusterKit
+        product: MusterPairing
+      - target: MusterWidgets
+        embed: true
+      - target: MusterNotifications
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: services.jays.Muster.ios.ci
+        CODE_SIGN_ENTITLEMENTS: Device/Muster.entitlements
+        GENERATE_INFOPLIST_FILE: 'YES'
+        INFOPLIST_KEY_CFBundleDisplayName: Muster
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: 'YES'
+        INFOPLIST_KEY_UILaunchScreen_Generation: 'YES'
+        INFOPLIST_KEY_UILaunchScreen_UIColorName: LaunchBackground
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_KEY_NSFaceIDUsageDescription: Muster uses Face ID to approve one plan before anything runs.
+        INFOPLIST_KEY_NSCameraUsageDescription: Muster uses the camera to scan the pairing code shown on the Mac.
+        INFOPLIST_KEY_NSSupportsLiveActivities: 'YES'
+        TARGETED_DEVICE_FAMILY: '1,2'
+        SUPPORTED_PLATFORMS: iphonesimulator
+        MARKETING_VERSION: '0.1.0'
+        CURRENT_PROJECT_VERSION: '1'
+    scheme: {}
+  MusterWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [Widgets]
+    dependencies:
+      - package: MusterKit
+        product: MusterKit
+    info:
+      path: .build/MusterWidgets-Info.plist
+      properties:
+        CFBundleDisplayName: Muster
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: services.jays.Muster.ios.ci.Widgets
+        CODE_SIGN_ENTITLEMENTS: Device/Muster.entitlements
+        APPLICATION_EXTENSION_API_ONLY: 'YES'
+        TARGETED_DEVICE_FAMILY: '1,2'
+        SUPPORTED_PLATFORMS: iphonesimulator
+        MARKETING_VERSION: '0.1.0'
+        CURRENT_PROJECT_VERSION: '1'
+  MusterNotifications:
+    type: app-extension
+    platform: iOS
+    sources: [NotificationService]
+    dependencies:
+      - package: MusterKit
+        product: MusterRemote
+    info:
+      path: .build/MusterNotifications-Info.plist
+      properties:
+        CFBundleDisplayName: Muster
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: services.jays.Muster.ios.ci.Notifications
+        CODE_SIGN_ENTITLEMENTS: Device/Muster.entitlements
+        APPLICATION_EXTENSION_API_ONLY: 'YES'
+        TARGETED_DEVICE_FAMILY: '1,2'
+        SUPPORTED_PLATFORMS: iphonesimulator
+        MARKETING_VERSION: '0.1.0'
+        CURRENT_PROJECT_VERSION: '1'

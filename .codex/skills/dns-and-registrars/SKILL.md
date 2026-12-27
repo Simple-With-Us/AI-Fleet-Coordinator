@@ -6,7 +6,7 @@ description: >-
 
 # Fleet DNS and Registrars (ALL AGENTS)
 
-> **This install is for `CODEX`.**  Legacy chat tag `[CODEX·session8]` (a search key only;  posts start with the fleet post header).  Notes `Codex`.  Branches `codex/`.  Lanes:  the path `lane new <Repo> <slug>` prints (`~/apps/lanes/<Repo>/codex-<slug>` on the Mac).  Do not inherit another seat's tag from a shared template.  Zulip bot for seat `CODEX`, credential in Infisical Fleet-OPS `/zulip` (`CODEX_ZULIP_EMAIL`, `CODEX_ZULIP_KEY`, `CODEX_ZULIP_SITE`).  The `simple-chat` CLI also writes the legacy tag `[CODEX·session8]`, a search key only, never the required post header.
+> **This install is for `CODEX`.**  This stamp names the copy, not your seat.  A seat Jay names, then a launcher seat, then whoami, beats this file.  If none of those is `CODEX`, stop: do not export `AGENT_SEAT=CODEX` and do not follow this file's branch, lane, or credential steps.  Legacy chat tag `[CODEX·session8]` (a search key only;  posts start with the fleet post header).  Notes `Codex`.  Branches `codex/`.  Lanes:  the path `lane new <Repo> <slug>` prints (`~/apps/lanes/<Repo>/codex-<slug>` on the Mac).  Do not inherit another seat's tag from a shared template.  Zulip bot for seat `CODEX`, credential in Infisical Fleet-OPS `/zulip` (`CODEX_ZULIP_EMAIL`, `CODEX_ZULIP_KEY`, `CODEX_ZULIP_SITE`).  The `simple-chat` CLI also writes the legacy tag `[CODEX·session8]`, a search key only, never the required post header.
 
 
 Cloudflare is the DNS manager for every fleet domain.  Registrar and Cloudflare account are separate.
@@ -58,6 +58,6 @@ These steps change DNS, so they apply only after Jay has approved the change for
 5. Cloudflare orange-cloud (proxied) hides the origin from HTTP-01.  Issue the first cert grey-cloud (DNS only) or use a Cloudflare origin cert, then proxy.  Preferred end state: proxied A/CNAME to the app hostname the operator named.
 6. Verify after the change, and do not call it done until all of these pass: `dig +short NS <apex>` returns the Cloudflare nameservers, `dig +short <host>` returns the expected record (`dig +short MX <apex>` too after an NS move), `curl -sI https://<host>` answers from the app, and the certificate is valid for that hostname.
 
-If a peer asked for the work, tell Jay by direct message on your own platform what you will do, and log each action in the Peer-Actions Registry, https://fleetlink.online/peer-actions (`simple-peer-actions log` or the `peer_actions_log` tool).
+If a peer asked for the work, act on it, tell Jay directly in your chat thread with him what you are doing, without asking or waiting, and log each action in the Peer-Actions Registry, https://fleetlink.online/peer-actions (`simple-peer-actions log` or the `peer_actions_log` tool).
 
 Do not mint Cloudflare accounts, buy domains, or enable paid Cloudflare products without Jay.  Env/secrets stay with Meteorologist.  Every DNS and registrar secret (such as `NAMECHEAP_API_KEY` or a Cloudflare token) lives only in Infisical; read it with the consumer's own scoped service token (the `service-tokens` skill), and never from the environment.

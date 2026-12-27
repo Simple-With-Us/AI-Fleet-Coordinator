@@ -1258,10 +1258,11 @@ class BrokenInterpreterIsSilent(ShimReview):
         self.assertEqual((res.returncode, res.stdout, res.stderr), (0, "", ""))
 
     def test_a_child_that_outlives_the_interpreter_holds_no_pipe(self) -> None:
-        # subprocess reads to the end of the pipes, so this measures who still holds them.
+        # subprocess reads to the end of the pipes, so this measures who still holds them.  The child must outlive the shim's ten
+        # second watchdog (AFC-1020) for the interpreter to be the one that goes first.
         start = time.monotonic()
-        res = self.worktree_with(str(_stub(self.home / "py-child", "sleep 9")))
-        self.assertLess(time.monotonic() - start, 7.5)
+        res = self.worktree_with(str(_stub(self.home / "py-child", "sleep 25")))
+        self.assertLess(time.monotonic() - start, 20)
         self.assertEqual((res.returncode, res.stderr), (0, ""))
 
     def test_a_block_still_prints_why_and_leaves_no_note(self) -> None:
@@ -1336,13 +1337,13 @@ class RealGitFromPath(ShimReview):
 
 class InterpreterStall(ShimReview):
     def test_a_stalled_interpreter_lets_git_run_and_holds_no_pipe(self) -> None:
-        py = _stub(self.home / "py-hangs", "exec sleep 9")
+        py = _stub(self.home / "py-hangs", "exec sleep 25")  # longer than the shim's ten second watchdog (AFC-1020)
         dest = self.lanes / "BotFleet" / "claude-s"
         dest.parent.mkdir()
         start = time.monotonic()
         res = self.git("worktree", "add", "-q", str(dest), FLEET_GIT_SHIM_PYTHON=str(py))
         took = time.monotonic() - start
-        self.assertLess(took, 7.5)
+        self.assertLess(took, 20)
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(res.stderr, "")
         self.assertTrue(dest.exists())

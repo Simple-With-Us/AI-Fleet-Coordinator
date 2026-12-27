@@ -44,11 +44,15 @@ function fencedItems(result) {
 const HOSTED_NAMES = ["whoami", "identities", "guide", "catalog", "zulip_topics", "zulip_read_topic", "zulip_inbox", "zulip_post", "zulip_reply", "zulip_react", "zulip_dm_list", "zulip_dm_read", "zulip_dm_send", "recall_search", "recall_stats", "recall_contribute", "recall_correct", "recall_retract", "linear_whoami", "linear_list", "linear_show", "linear_file", "linear_claim", "linear_comment", "linear_status", "linear_schema", "linear_query", "linear_mutation", ...LINEAR_NAMED_TOOLS.map((t) => t.name), ...LINEAR_MCP_TOOLS.map((t) => t.name), ...FLEETLINK_TOOLS.map((t) => t.name),
   // AFC-330:  the rest of Zulip (every tools.json tool after the first ten) and the read-only eavesdropper tools.
   ...TOOLS.slice(12).map((t) => t.name), "eavesdropper_status", "eavesdropper_inbox", "operator_inbox_pending", "eavesdropper_owner_queue", "eavesdropper_wakes", "eavesdropper_held_back", "worker_diagnostics", "notes_create", "notes_update", "notes_pin", "notes_delete", "notes_unpin", "notes_read", "notes_list", "notes_status", "notes_log", "peer_actions_log",
+  // AFC-1084:  letter_request, the one lettering route for a chat that runs no fleet hook.
+  "letter_request",
   // The GR-MCP front (gr-tools.js):  listed like every other family;  without
   // GR_UPSTREAM_URL the calls answer not_configured.  The committed config
   // enables the gr_wf_ workflow verb tools (GR_WORKFLOW_TOOLS "on", matching
   // production), so they are listed after the front.
-  "gr_open_pr", "gr_edit_pr", "gr_reply_thread", "gr_comment_pr", "gr_merge_pr", "gr_workflow_dispatch", "gr_resolve_thread", "gr_create_repo", ...WF_V1_TOOLS.map((t) => t.name)];
+  "gr_open_pr", "gr_edit_pr", "gr_reply_thread", "gr_comment_pr", "gr_merge_pr", "gr_workflow_dispatch", "gr_resolve_thread", "gr_create_repo", ...WF_V1_TOOLS.map((t) => t.name),
+  // AFC-1119:  secret_consumers_log, the append-only row for the Secret Consumers tab.
+  "secret_consumers_log"];
 const JET_KEY = zulipShapedKey(11);
 // Jet's bot login comes from the committed var, never a literal copy:  it is not a secret, and the bot-email check, the
 // openai-dot tag mapping and seatProblem accept no other address, so a synthetic one cannot stand in (kody, PR 889).
@@ -290,7 +294,7 @@ function startWorker(upstream, bindingOverrides = {}) {
         compatibilityFlags: w.compatibility_flags,
         kvNamespaces: ["OAUTH_KV"],
         durableObjects: { SEAT_GATE: { className: "SeatGate", useSQLite: true } },
-        bindings: testEnv({ ACCESS_AUD: AUD, HOSTED_SEATS: "JET,JET-CHAT,GROK-WEB,ECHO,WISE,CURSOR,CLAUDE", EVENTS_ONLY_SEATS: "JET", SEATS: { ...wranglerConfig().vars.SEATS, "JET-CHAT": { redirect_uris: [JETCHAT_REDIRECT], cimd_client_ids: [JETCHAT_CLIENT] } }, ZULIP_KEY_JET_CHAT: JET_KEY, ZULIP_EMAIL_JET_CHAT: JET_EMAIL, ZULIP_KEY_CURSOR: CURSOR_KEY, ZULIP_CLAUDE_API_KEY: CLAUDE_KEY, ZULIP_KEY_GROK_WEB: zulip.key, ZULIP_KEY_JET: JET_KEY, [BOT_NAMES.zulipEmail]: BOT_EMAIL, [BOT_NAMES.zulipKey]: BOT_KEY, [BOT_NAMES.linearClientId]: "workerd-bot-linear-id", [BOT_NAMES.linearClientSecret]: "workerd-bot-linear-secret", WAKE_HMAC_KEY_JET: WAKE_KEY_JET, SPIKE_HMAC_KEY: SPIKE_KEY, LINEAR_GROK_WEB_CLIENT_ID: "workerd-linear-client-id", LINEAR_GROK_WEB_CLIENT_SECRET: "workerd-linear-client-secret", LINEAR_TOOLS_WRITES: "1", ...bindingOverrides }),
+        bindings: testEnv({ ACCESS_AUD: AUD, HOSTED_SEATS: "JET,JET-CHAT,GROK-WEB,ECHO,WISE,CURSOR,CLAUDE", EVENTS_ONLY_SEATS: "JET", SEATS: { ...wranglerConfig().vars.SEATS, "JET-CHAT": { redirect_uris: [JETCHAT_REDIRECT], cimd_client_ids: [JETCHAT_CLIENT] } }, ZULIP_KEY_JET_CHAT: JET_KEY, ZULIP_EMAIL_JET_CHAT: JET_EMAIL, ZULIP_KEY_CURSOR: CURSOR_KEY, ZULIP_CLAUDE_API_KEY: CLAUDE_KEY, ZULIP_KEY_GROK_WEB: zulip.key, ZULIP_KEY_JET: JET_KEY, [BOT_NAMES.zulipEmail]: BOT_EMAIL, [BOT_NAMES.zulipKey]: BOT_KEY, [BOT_NAMES.linearClientId]: "workerd-bot-linear-id", [BOT_NAMES.linearClientSecret]: "workerd-bot-linear-secret", SPIKE_HMAC_KEY: SPIKE_KEY, INFISICAL_MODE: "fallback", INFISICAL_SERVICE_TOKEN: "offline-fixture", INFISICAL_WORKSPACE_ID: "offline-workspace", INFISICAL_BASE_URL: "https://offline-infisical.example", LINEAR_GROK_WEB_CLIENT_ID: "workerd-linear-client-id", LINEAR_GROK_WEB_CLIENT_SECRET: "workerd-linear-client-secret", LINEAR_TOOLS_WRITES: "1", ...bindingOverrides }),
         outboundService: outboundFetch,
       },
     ],
@@ -312,6 +316,11 @@ function startWorker(upstream, bindingOverrides = {}) {
     await raw.dispose();
   }
 }
+
+// AFC-1001:  wake keys resolve only from Infisical, so JET's wake key is
+// served from the fake Infisical /wake folder - no WAKE_HMAC_KEY_JET Worker
+// binding exists anywhere in this suite.
+infisicalFixture = { "/wake": [{ secretKey: "WAKE_HMAC_KEY_JET", secretValue: WAKE_KEY_JET }] };
 
 let mf = startWorker(HOST);
 
@@ -661,7 +670,9 @@ try {
       const inputSchema = { ...served.inputSchema, properties: rest, ...(spec.inputSchema.required ? { required } : {}) };
       if (!spec.inputSchema.required) delete inputSchema.required;
       // A fenced read is served without its outputSchema (AFC-637);  every other key is the shared spec's.
-      const expected = FENCED_READS.has(spec.name) ? (({ outputSchema: _counts, ...rest }) => rest)(spec) : spec;
+      const shared = FENCED_READS.has(spec.name) ? (({ outputSchema: _counts, ...rest }) => rest)(spec) : spec;
+      // The hosted list also states destructiveHint on every tool (src/tool-hints.js).
+      const expected = { ...shared, annotations: { destructiveHint: false, ...shared.annotations } };
       assert.deepEqual(Object.fromEntries(Object.keys(expected).map((key) => [key, key === "inputSchema" ? inputSchema : served[key]])), expected, spec.name);
       if (FENCED_READS.has(spec.name)) assert.equal(served.outputSchema, undefined, spec.name);
     }
@@ -1726,13 +1737,14 @@ try {
     // Another seat's wake key is refused too, while JET's own key differs from it.
     const otherWakeKey = randomBytes(32).toString("hex");
     await mf.dispose();
-    mf = startWorker(HOST, { SPIKE_EXTRA_EVENTS: "on", SPIKE_HMAC_KEY: otherWakeKey, WAKE_HMAC_KEY_GROK_WEB: otherWakeKey });
+    infisicalFixture = { "/wake": [{ secretKey: "WAKE_HMAC_KEY_JET", secretValue: WAKE_KEY_JET }, { secretKey: "WAKE_HMAC_KEY_GROK_WEB", secretValue: otherWakeKey }] };
+    mf = startWorker(HOST, { SPIKE_EXTRA_EVENTS: "on", SPIKE_HMAC_KEY: otherWakeKey });
     const crossSeat = await spikePost("JET", spikeBytes(), { key: otherWakeKey });
     assert.equal(crossSeat.status, 404, "no seat's wake key signs a spike");
     await crossSeat.arrayBuffer();
     // And with a key of its own, the same instance answers (401 here:  the signature is wrong).
     await mf.dispose();
-    mf = startWorker(HOST, { SPIKE_EXTRA_EVENTS: "on", WAKE_HMAC_KEY_GROK_WEB: otherWakeKey });
+    mf = startWorker(HOST, { SPIKE_EXTRA_EVENTS: "on" });
     const own = await spikePost("JET", spikeBytes(), { key: otherWakeKey });
     assert.equal(own.status, 401, "SPIKE_HMAC_KEY is set and distinct, so the route is open and the wrong key is refused");
     await own.arrayBuffer();
@@ -2016,6 +2028,13 @@ try {
     const bridgeKey = randomBytes(32).toString("hex");
     const operatorKey = randomBytes(32).toString("hex");
     const agentHash = "a".repeat(64), senderHash = "b".repeat(64);
+    // AFC-1001:  the WA keys are declared in /wake and resolve through
+    // Infisical, so the fixture serves this step's keys from /wake too.
+    infisicalFixture = { "/wake": [
+      { secretKey: "WAKE_HMAC_KEY_JET", secretValue: WAKE_KEY_JET },
+      { secretKey: "WA_BRIDGE_HMAC_KEY_JET", secretValue: bridgeKey },
+      { secretKey: "WA_OPERATOR_HMAC_KEY_JET", secretValue: operatorKey },
+    ] };
     mf = startWorker(HOST, {
       WHATSAPP_BRIDGE_ENABLED: "on", WHATSAPP_BRIDGE_WAKE_ENABLED: "on",
       WA_BRIDGE_HMAC_KEY_JET: bridgeKey, WA_OPERATOR_HMAC_KEY_JET: operatorKey,

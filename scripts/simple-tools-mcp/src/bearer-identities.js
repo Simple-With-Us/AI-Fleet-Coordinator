@@ -19,6 +19,9 @@ export const BEARER_ONLY_SEATS = Object.freeze({
 // Explicit BotFleet roles: BotFleet server/launch-identity.ts at
 // 79348fc2778a8ca31ce69c612c2f9822c21652ac, cross-checked against active
 // realm bot metadata on 2026-10-26. No wildcard or caller-supplied role.
+// These are BotFleet's own bots, distinct from the GB-* Grok Bot seats:  the
+// two families share only role names, and a BF identity's bearer record is
+// its own SeatGate, never a GB gate's.
 export const BF_BEARER_SEATS = Object.freeze({
   "BF-BUILDER": Object.freeze({ prefix: "BF_BUILDER", email: "bf-builder-bot@simplewithus.zulipchat.com" }),
   "BF-COMPILER": Object.freeze({ prefix: "BF_COMPILER", email: "bf-compiler-bot@simplewithus.zulipchat.com" }),

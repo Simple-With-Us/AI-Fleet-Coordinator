@@ -40,7 +40,7 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import git_read, service_read
+from . import git_read, handbook_scope, service_read
 from .app_tokens import AppTokenError, missing_app_credential
 from .audit import AuditLog, BootstrapDenialAuditor, UnauthorizedAuditor
 from .github_client import (
@@ -60,6 +60,35 @@ from .policy import (
 from .policy_input import seats_json_from_env
 from .pr_owners import PROwnerStore
 from .secret_scan import MAX_SCAN_NODES, find_secret, reject_secrets, scan_args
+
+# Typed provider codes a definite refusal may carry into its body as
+# github_code (today:  a merge-queue decline's GraphQL error type).  Mirrors
+# workflow_verbs.QUEUE_GRAPHQL_CODES;  the front validates against the same
+# closed set before surfacing it.
+_REFUSAL_GITHUB_CODES = frozenset(
+    {"graphql_forbidden", "graphql_not_found", "graphql_unprocessable"}
+)
+
+# The one name a refused check or status may carry back:  an own-App slug
+# (policy requires the swu- prefix) plus /report, no longer than the 100
+# characters the check and status verbs accept for a name, so no name we tell a
+# seat to use is one the verb then refuses.  A name too long for a front refusal
+# field still travels in the message text.
+_REPORT_NAME = re.compile(r"swu-[a-z0-9-]{1,89}/report")
+
+
+def _with_report_name(payload, exc, seat):
+    """Add the one name a refused check or status would have been accepted under.
+
+    Only the check-name and status-context refusal gets it, and only the
+    authenticated seat's own App slug plus /report, never any caller input.
+    Everything else keeps its flat answer."""
+    if getattr(exc, "report_name_refusal", False):
+        name = f"{seat}/report"
+        if isinstance(seat, str) and _REPORT_NAME.fullmatch(name):
+            payload["expected_report_name"] = name
+    return payload
+
 
 MAX_REQUEST_BYTES = 64 * 1024
 # Only the binary release-asset upload may exceed MAX_REQUEST_BYTES (base64 of 180 KiB).
@@ -549,6 +578,7 @@ class Relay:
         # finally block below:  no branch (including an unexpected exception
         # from key_for, the outcome store, or dispatch) can skip it or double it.
         outcome = "ok"
+        outcome_record_failed = False
         detail: dict = {}
         title_prefixed = False
         key_title = None
@@ -592,6 +622,10 @@ class Relay:
                     if not isinstance(args.get("repo"), str) or not args["repo"]:
                         raise ValueError("repo is required")
                     canonical = dict(args)
+                    # The installed publisher's close call predates the explicit
+                    # base field. Its only permitted base is a Relay-owned constant.
+                    if seat == handbook_scope.SEAT and action == handbook_scope.CLOSE:
+                        canonical.setdefault("expected_base_ref", handbook_scope.BASE)
                     # Shape-check before any policy quota, outcome row or upstream call.
                     from .workflow_verbs import WorkflowVerbs
 
@@ -616,15 +650,13 @@ class Relay:
                         # The prefix itself may not push the field past the
                         # bound _validate_args enforced on the original.
                         raise ValueError("title exceeds the 32 KiB bound")
+                if seat == handbook_scope.SEAT and not handbook_scope.args_allowed(
+                    action, canonical
+                ):
+                    raise PolicyDenied(handbook_scope.DENIAL)
                 denial = self.policy.authorize(seat, action, canonical["repo"])
                 if denial:
                     raise PolicyDenied(denial)
-                if (
-                    action == "create_repo"
-                    and canonical.get("visibility") == "public"
-                    and not self.policy.public_repo_allowed(seat)
-                ):
-                    raise PolicyDenied("action 'create_repo_public' not allowed for this seat")
             except PolicyDenied as exc:
                 outcome = "denied"
                 detail = {"reason": str(exc)}
@@ -632,7 +664,7 @@ class Relay:
             except ValueError as exc:
                 outcome = "bad_request"
                 detail = {"reason": str(exc)}
-                return 400, {"error": str(exc)}
+                return 400, _with_report_name({"error": str(exc)}, exc, seat)
             if action != "mint_token" and not self._is_workflow_read(action):
                 # Idempotency gate for non-idempotent writes:  mint_token is exempt
                 # because it returns a credential (a replay could only be served
@@ -647,8 +679,18 @@ class Relay:
                 )
                 try:
                     attempt_corr = uuid.uuid4().hex
+                    # A workflow_dispatch with no intent_id is a new operation
+                    # every time (each call is meant to start a new run), so a
+                    # verified success must not answer the next identical call
+                    # from the store: begin() re-applies it like a state setter
+                    # below, while a pending or unknown row still holds.  With
+                    # an intent_id the caller bound idempotency to that intent
+                    # alone (key_for), and the replay path below still dedupes.
                     prior = self.outcomes.begin(
-                        key, reapply_ok=action in _REAPPLY_STATE_ACTIONS, corr=attempt_corr
+                        key,
+                        reapply_ok=action in _REAPPLY_STATE_ACTIONS
+                        or (action == "workflow_dispatch" and not canonical.get("intent_id")),
+                        corr=attempt_corr,
                     )
                     if prior is not None:
                         # The audit binds the ORIGINAL attempt's id, not a new one.
@@ -711,6 +753,33 @@ class Relay:
                         "retryable": False,
                     }
             try:
+                if seat == handbook_scope.SEAT and self.policy.is_write(action):
+                    if self.app_minter is None:
+                        raise ServerUnavailable("handbook publisher App minting unavailable")
+                    try:
+                        proof_bearer, _ = self.app_minter.token_for(
+                            handbook_scope.SEAT,
+                            handbook_scope.TARGET,
+                            {"contents": "read", "pull_requests": "read", "metadata": "read"},
+                        )
+                        if not proof_bearer:
+                            raise ServerUnavailable("handbook publisher proof_bearer unavailable")
+                        handbook_scope.Proof(
+                            lambda path: self.client._call("GET", path, bearer=proof_bearer)
+                        ).check(action, canonical)
+                    except handbook_scope.OutOfScope:
+                        raise PolicyDenied(handbook_scope.DENIAL) from None
+                    except RelayGitHubError as exc:
+                        # Missing targets and definite auth/rate/redirect refusals
+                        # keep their typed responses and release the reservation.
+                        if exc.status in (401, 403, 404, 429) or exc.code in {
+                            "invalid_grant",
+                            "repository_moved",
+                        }:
+                            raise
+                        # No mutation has happened yet, even after a transport
+                        # failure or 5xx. Do not hold the write key as unknown.
+                        raise PreReadUnavailable() from None
                 if action == "open_pr" and self.pr_owners is not None:
                     # The creation fence is durable BEFORE the upstream
                     # create, so even total disk failure after a known
@@ -766,7 +835,15 @@ class Relay:
                 self._release(key, "refused")
                 outcome = "bad_request"
                 detail = _denied_audit_detail(action, canonical, exc)
-                return 400, {"error": str(exc)}
+                payload = {"error": str(exc)}
+                # A refusal that carries a typed provider code (a merge-queue
+                # decline's GraphQL error type) passes it through as data, from
+                # the same closed set the front validates against.  The code is
+                # a fixed value, never provider prose.
+                code = getattr(exc, "code", None)
+                if code in _REFUSAL_GITHUB_CODES:
+                    payload["github_code"] = detail["github_code"] = code
+                return 400, _with_report_name(payload, exc, seat)
             except RelayGitHubError as exc:
                 # Audit only allow-listed scalar fields:  an upstream error message
                 # can carry response-body content, so it is never logged.
@@ -927,7 +1004,15 @@ class Relay:
                     }
                 )
             if key is not None:
-                self.outcomes.finish(key, "ok", result)
+                try:
+                    self.outcomes.finish(key, "ok", result)
+                except (OSError, OutcomeStoreError):
+                    # The upstream call already completed, so a failed outcome
+                    # record must not turn its answer into a server error the
+                    # front can only report as outcome_unknown.  The result
+                    # stands, the audit detail below names the lost record, and
+                    # the still-pending row keeps refusing a blind replay.
+                    outcome_record_failed = True
             owner_recorded = None
             if action == "open_pr" and type(result.get("number")) is int:
                 # Bind the returned PR to the authenticated seat in the
@@ -951,6 +1036,8 @@ class Relay:
                     detail["title_prefixed"] = True
                 if owner_recorded is not None:
                     detail["owner_recorded"] = owner_recorded
+            if outcome_record_failed:
+                detail = {**detail, "outcome_record_failed": True}
             return 200, result
         except Exception as exc:
             # An unexpected relay failure:  whether GitHub was reached is
@@ -1039,6 +1126,55 @@ class Relay:
             # rebuild` repairs the index from the audit log.
             return False
         return True
+
+    def _private_comment_route(self, seat: str, repo: str, token: str, body: str) -> tuple:
+        """Owner direction 2026-12-04:  on private repositories comment_pr and
+        reply_thread go out under the owner account (the classic-scope token when
+        provisioned on the client, since fine-grained credentials are refused on
+        these routes), with the seat's bracketed tag always added - not only on a
+        403.  Public repos keep the App path and body unchanged.  A failed
+        visibility read keeps the App path and the untagged body rather than
+        guessing the wrong identity."""
+        try:
+            data = self.client._call(
+                "GET",
+                f"/repos/{repo}",
+                None,
+                bearer=getattr(self.client, "issues_fallback_token", None),
+            )
+        except RelayGitHubError:
+            return body, token
+        if type(data.get("private")) is not bool or not data["private"]:
+            return body, token
+        body = self._tag_private_comment_body(seat, body)
+        return body, getattr(self.client, "issues_fallback_token", None)
+
+    def _tag_private_comment_body(self, seat: str, body: str) -> str:
+        """Tag a private-repo comment body, keeping a leading Kody command first.
+
+        Kody reacts only to a comment whose first line is the command itself,
+        and the auto-merge gate's request pattern tests each line from its
+        start, so a seat tag prepended to "@kody ..." hides the request
+        (OPS-1193).  When the first line is the Kody command - bare, or
+        already carrying a bracketed tag - keep that line first and put the
+        seat's tag at the start of the next line instead.
+        """
+        first, sep, rest = body.partition("\n")
+        stripped = first.strip()
+        kody_line = None
+        if stripped == "@kody" or stripped.startswith("@kody "):
+            kody_line = stripped
+        else:
+            match = re.match(r"^\[[^\]]+\]\s+(@kody(?:\s.*)?)$", stripped)
+            if match is not None:
+                kody_line = match.group(1)
+        if kody_line is None:
+            tagged, _added = self.policy.apply_title_tag(seat, body)
+            return tagged
+        tag = self.policy.title_tag(seat)
+        if sep and rest:
+            return f"{kody_line}\n[{tag}] {rest}"
+        return f"{kody_line}\n[{tag}]"
 
     def _dispatch(
         self,
@@ -1133,6 +1269,10 @@ _REAPPLY_STATE_ACTIONS = frozenset(
         "wf_repo_update",
         "wf_ruleset_enforcement_set",
         "wf_org_ruleset_enforcement_set",
+        "wf_ruleset_create",
+        "wf_org_ruleset_create",
+        "wf_ruleset_update",
+        "wf_org_ruleset_update",
         "wf_repo_topics_set",
         "wf_deploy_key_delete",
         "wf_environment_put",
@@ -1185,6 +1325,27 @@ _REAPPLY_STATE_ACTIONS = frozenset(
         "wf_actions_fork_workflows_set",
         "wf_actions_selected_actions_set",
         "wf_actions_workflow_permissions_set",
+        # An Actions policy create or delete is per-policy state, like the
+        # ruleset create:  a create after a delete (or a delete after a
+        # create) is a new desired state, not a replay of the stored
+        # success, and each verb verifies its own outcome against a fresh
+        # read before reporting it.
+        "wf_actions_policy_create",
+        "wf_actions_policy_delete",
+        # Branch creation is a fenced state setter, not a one-shot event: a
+        # branch deleted after a verified create must reach GitHub again
+        # instead of being answered from the stored success (the Dec 12, 2026
+        # ST lane replay).  The verb is creation-only and refuses an
+        # existing ref, so re-applying cannot duplicate the effect.  Contents
+        # writes stay out: each put is a new commit, and their strict
+        # idempotency is pinned by test_state_reapply and test_workflow_wiring.
+        "wf_branch_create",
+        # A queue entry is per-PR state: enqueue after a dequeue (or a
+        # dequeue after an enqueue) is a new desired state, and GitHub
+        # refuses a duplicate entry, so re-applying is safe (the Dec 9, 2026
+        # merge-queue replay).
+        "wf_merge_queue_enqueue",
+        "wf_merge_queue_dequeue",
     }
 )
 
@@ -1216,6 +1377,7 @@ _WORKFLOW_AUDIT_SCALARS = (
     "asset_id",
     "workflow_id",
     "ruleset_id",
+    "policy_id",
     "enforcement",
     "artifact_id",
     "per_page",
@@ -1423,19 +1585,23 @@ def _app_dispatch(self, seat: str, action: str, args: dict, repo: str) -> dict:
             bearer=token,
         )
     if action == "reply_thread":
+        body = _clean_text(args.get("body"), "body")
+        body, bearer = self._private_comment_route(seat, repo, token, body)
         return self.client.reply_thread(
             repo,
             _number(args.get("number"), "number"),
             _number(args.get("comment_id"), "comment_id"),
-            _clean_text(args.get("body"), "body"),
-            bearer=token,
+            body,
+            bearer=bearer,
         )
     if action == "comment_pr":
+        body = _clean_text(args.get("body"), "body")
+        body, bearer = self._private_comment_route(seat, repo, token, body)
         return self.client.comment_pr(
             repo,
             _number(args.get("number"), "number"),
-            _clean_text(args.get("body"), "body"),
-            bearer=token,
+            body,
+            bearer=bearer,
         )
     if action == "merge_pr":
         return self.client.merge_pr(
@@ -1947,6 +2113,10 @@ def from_env() -> Relay:
         except (AppTokenError, ValueError) as exc:
             raise SystemExit(f"git-relay config: {exc}") from exc
     client = GitHubClient(_owner_token_from_cli())
+    comments_token = _owner_comments_token_from_cli()
+    if comments_token:
+        # Private-repo issues fallback identity (owner direction 2026-12-04).
+        client.issues_fallback_token = comments_token
     app_minter = None
     if app_source is not None:
         app_minter = AppTokenMinter(
@@ -2012,6 +2182,35 @@ def _credential_file_for(scope: str, env_var: str, default_name: str) -> str | N
         f"set {env_var} or run under systemd LoadCredential "
         f"(CREDENTIALS_DIRECTORY/{default_name})"
     )
+
+
+def _owner_comments_token_from_cli() -> str | None:
+    """Optional classic-scope owner token for the private-repo issues fallback
+    (owner direction 2026-12-04).  Since ~2026-12-02 fine-grained credentials -
+    App installation tokens and the fine-grained owner PAT alike - get 403 on
+    issues-scoped endpoints for private repos while classic OAuth scopes pass.
+    An absent secret leaves the fallback on the default owner token.  Same
+    source, folder and custody rules as the owner token itself.
+    """
+    from .app_tokens import AppTokenError, InfisicalSource
+
+    explicit = os.environ.get("GIT_RELAY_OWNER_CREDENTIAL_FILE")
+    if explicit is not None and not explicit.strip():
+        raise SystemExit("git-relay config: GIT_RELAY_OWNER_CREDENTIAL_FILE is set but empty")
+    if explicit is None and not os.environ.get("CREDENTIALS_DIRECTORY", "").strip():
+        return None  # no binding configured: the fallback stays off
+    source = InfisicalSource(
+        path="/git-relay-owner",
+        credential_file=_credential_file_for(
+            "the /git-relay-owner source",
+            "GIT_RELAY_OWNER_CREDENTIAL_FILE",
+            "git-relay-owner-token",
+        ),
+    )
+    try:
+        return source.verified_secret("GITHUB_TOKEN_CLASSIC")
+    except AppTokenError:
+        return None
 
 
 def _owner_token_from_cli() -> str:

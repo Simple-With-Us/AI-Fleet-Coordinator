@@ -98,7 +98,7 @@ class Caps(_RouterBase):
         router = self.router(
             deliver=self.busy_on_a("unavailable"), busy_ceiling_seconds=600, max_age_seconds=5000
         )
-        router.accept(self.wake("w-1", topic="unrelated"))
+        router.accept(self.wake("w-1", topic="chat"))
         self.drain(router)
         self.clock.now += 1
         router.accept(self.wake("w-2", letter="AA"))
@@ -116,7 +116,7 @@ class Caps(_RouterBase):
                     for path in (self.state / folder).glob("*.json"):
                         path.unlink()
                 router = self.router(deliver=self.busy_on_a(code), busy_ceiling_seconds=600)
-                router.accept(self.wake(topic="unrelated"))
+                router.accept(self.wake(topic="chat"))
                 self.step(router, WR.BUSY_BACKOFF_MAX_SECONDS, 6)
                 receipt = self.done()
                 self.assertEqual((receipt["status"], receipt["session_id"]), ("delivered", SID_B))
@@ -139,7 +139,7 @@ class Caps(_RouterBase):
 
     def test_an_unaddressed_wake_is_picked_again_at_the_ceiling(self) -> None:
         router = self.router(deliver=self.busy_on_a("chat-live"), busy_ceiling_seconds=600)
-        router.accept(self.wake(topic="unrelated"))
+        router.accept(self.wake(topic="chat"))
         self.step(router, 300, 6)
         receipt = self.done()
         self.assertEqual((receipt["status"], receipt["session_id"]), ("delivered", SID_B))
@@ -154,7 +154,7 @@ class Caps(_RouterBase):
             return WR.Delivery("busy", "fake", code="session-busy")
 
         router = self.router(deliver=deliver, busy_ceiling_seconds=60, max_attempts=1)
-        router.accept(self.wake(topic="unrelated"))
+        router.accept(self.wake(topic="chat"))
         self.step(router, 600, 10)
         receipt = self.done()
         self.assertEqual((receipt["status"], receipt["code"]), ("dead", WR.BUSY_CEILING))
@@ -212,58 +212,111 @@ class Caps(_RouterBase):
             self.clock.now = entry["next_at"]
         self.assertEqual(waits, [30, 60, 120, 180, 30, 60])
 
-    def test_followers_of_a_head_at_the_ceiling_settle_with_it(self) -> None:
+    def test_a_follower_never_ends_for_its_heads_ceiling(self) -> None:
+        # AFC-1121:  18 wakes for one stuck chat ended together, 17 of them never tried.
         router = self.router(deliver=self.busy_on_a("session-busy"), busy_ceiling_seconds=1200)
         router.accept(self.wake("w-1", letter="AA"))
         self.clock.now += 1
         router.accept(self.wake("w-2", letter="AA"))
-        self.step(router, 300, 8)
+        self.step(router, 300, 6)
         receipt = self.done("w-1")
         self.assertEqual((receipt["status"], receipt["code"]), ("dead", WR.BUSY_CEILING))
-        # The follower did not wait the ceiling itself, and its receipt says it ended with its head.
+        self.assertTrue(self.pending("w-2").exists())
+        self.assertIn((SID_A, "w-2"), self.delivered)  # it had a try of its own
+        self.step(router, 300, 6)  # and ends only after waiting the ceiling itself
         follower = self.done("w-2")
-        self.assertEqual((follower["status"], follower["code"]), ("dead", WR.BUSY_CEILING_HEAD))
-        self.assertNotIn("w-2", [wake_id for _, wake_id in self.delivered])
+        self.assertEqual((follower["status"], follower["code"]), ("dead", WR.BUSY_CEILING))
+        self.assertEqual({sid for sid, _ in self.delivered}, {SID_A})  # addressed:  never moved
+
+    def test_a_follower_is_delivered_when_the_chat_frees_after_its_head_ended(self) -> None:
+        busy = [True]
+
+        def deliver(target, wake, host=""):
+            self.delivered.append((target.session_id, wake.wake_id))
+            if busy[0]:
+                return WR.Delivery("busy", "fake", code="session-busy")
+            return WR.Delivery("completed", "fake", ack="confirmed")
+
+        router = self.router(deliver=deliver, busy_ceiling_seconds=1200)
+        router.accept(self.wake("w-1", letter="AA"))
+        self.clock.now += 1
+        router.accept(self.wake("w-2", letter="AA"))
+        self.step(router, 300, 6)
+        self.assertEqual(self.done("w-1")["code"], WR.BUSY_CEILING)
+        busy[0] = False
+        self.step(router, 300, 2)
+        follower = self.done("w-2")
+        self.assertEqual((follower["status"], follower["session_id"]), ("delivered", SID_A))
+
+    def test_a_queue_behind_a_chat_that_never_frees_drains_to_receipts(self) -> None:
+        router = self.router(
+            deliver=self.busy_on_a("session-busy"),
+            max_age_seconds=3600,
+            busy_ceiling_seconds=1200,
+        )
+        ids = ["w-%d" % n for n in range(1, 7)]
+        for wake_id in ids:
+            router.accept(self.wake(wake_id, letter="AA"))
+            self.clock.now += 1
+        self.step(router, 300, 20)  # well past the ceiling plus the age limit
+        ends = [(self.done(wake_id)["status"], self.done(wake_id)["code"]) for wake_id in ids]
+        self.assertEqual({status for status, _ in ends}, {"dead"})
+        self.assertEqual({code for _, code in ends}, {WR.BUSY_CEILING, WR.EXPIRED})
+        self.assertEqual(router.pending_health()["pending"], 0)
+
+    def test_an_unaddressed_follower_with_no_other_chat_waits_for_its_own_try(self) -> None:
+        self.registry.rows = [row(SID_A, "AA", "Only chat", assigned_at=NEWER)]
+        router = self.router(deliver=self.busy_on_a("session-busy"), busy_ceiling_seconds=1200)
+        router.accept(self.wake("w-1", letter="AA"))
+        self.clock.now += 1
+        router.accept(self.wake("w-2", topic="only chat"))
+        self.step(router, 300, 6)
+        self.assertEqual(self.done("w-1")["code"], WR.BUSY_CEILING)
+        self.assertIsNone(self.done_or_none("w-2"))
+        self.assertIn((SID_A, "w-2"), self.delivered)
+        self.step(router, 300, 6)
+        follower = self.done("w-2")
+        self.assertEqual((follower["status"], follower["code"]), ("dead", WR.BUSY_CEILING))
 
     def test_an_unaddressed_follower_moves_when_its_head_ends_at_the_ceiling(self) -> None:
         router = self.router(deliver=self.busy_on_a("session-busy"), busy_ceiling_seconds=1200)
         router.accept(self.wake("w-1", letter="AA"))
         self.clock.now += 1
-        router.accept(self.wake("w-2", topic="unrelated"))  # picks the newest chat, AA
+        router.accept(self.wake("w-2", topic="chat"))  # picks the newest chat, AA
         self.step(router, 300, 8)
         self.assertEqual(self.done("w-1")["code"], WR.BUSY_CEILING)
         follower = self.done("w-2")
         self.assertEqual((follower["status"], follower["session_id"]), ("delivered", SID_B))
         self.assertEqual(follower["rejected_targets"][0]["code"], WR.BUSY_CEILING_HEAD)
 
-    def test_settling_followers_never_releases_one_another_worker_took(self) -> None:
+    def test_moving_followers_never_releases_one_another_worker_took(self) -> None:
         router = self.router(deliver=self.busy_on_a("session-busy"), busy_ceiling_seconds=1200)
         router.accept(self.wake("w-1", letter="AA"))
         for wake_id in ("w-2", "w-3"):
             self.clock.now += 1
-            router.accept(self.wake(wake_id, topic="unrelated"))  # both pick AA, behind w-1
+            router.accept(self.wake(wake_id, topic="chat"))  # both pick AA, behind w-1
         self.step(router, 300, 4)  # w-1 waits on AA;  w-2 and w-3 queue behind it
         self.assertEqual(self.delivered, [(SID_A, "w-1")] * 4)
         taken = []
-        real = router._end_wait
+        real = router._move_follower
 
-        def end_wait(entry, *args, **kwargs):
-            real(entry, *args, **kwargs)
+        def move_follower(entry):
+            real(entry)
             if entry["wake"]["wake_id"] == "w-2":
-                # Another worker takes w-2 the moment it is released, before w-3 settles.
+                # Another worker takes w-2 the moment it is released, before w-3 moves.
                 with router._cond:
                     taken.append(router._claim())
 
-        router._end_wait = end_wait
+        router._move_follower = move_follower
         self.clock.now += 300
-        self.assertTrue(router.run_once())  # w-1 reaches the ceiling:  its followers settle first
+        self.assertTrue(router.run_once())  # w-1 reaches the ceiling:  its followers move first
         self.assertEqual([e["wake"]["wake_id"] for e in taken if e], ["w-2"])
         self.assertIs(taken[0]["running"], True)  # still the other worker's:  nobody released it
 
     def test_the_only_chat_staying_busy_ends_the_wake_at_the_ceiling(self) -> None:
         self.registry.rows = [row(SID_A, "AA", "Only chat", assigned_at=NEWER)]
         router = self.router(deliver=self.busy_on_a("session-busy"), busy_ceiling_seconds=600)
-        router.accept(self.wake(topic="unrelated"))
+        router.accept(self.wake(topic="only chat"))
         self.step(router, 300, 4)
         receipt = self.done()
         self.assertEqual((receipt["status"], receipt["code"]), ("dead", WR.BUSY_CEILING))
@@ -271,7 +324,7 @@ class Caps(_RouterBase):
 
     def test_a_parked_wake_is_never_moved_and_its_end_says_unknown(self) -> None:
         router = self.router(deliver=self.busy_on_a("chat-live-parked"), busy_ceiling_seconds=600)
-        router.accept(self.wake(topic="unrelated"))
+        router.accept(self.wake(topic="chat"))
         self.step(router, 300, 6)
         receipt = self.done()
         self.assertEqual((receipt["status"], receipt["code"]), ("unknown", WR.BUSY_CEILING))
@@ -319,7 +372,7 @@ class Caps(_RouterBase):
         router = self.platform_router(
             self.busy_on_a("native-request-pending"), busy_ceiling_seconds=600
         )
-        router.accept(self.wake(topic="unrelated"))
+        router.accept(self.wake(topic="chat"))
         self.step(router, 300, 6)
         receipt = self.done()
         self.assertEqual((receipt["status"], receipt["delivered"]), ("unknown", None))
@@ -333,7 +386,7 @@ class Caps(_RouterBase):
             WR.Delivery("completed", "fake", ack="confirmed"),
         ]
         router = self.router(busy_retry_seconds=30)
-        router.accept(self.wake())
+        router.accept(self.wake(topic="only chat"))
         self.drain(router)
         self.clock.now += 31
         self.registry.rows = [row(SID_A, "AA", "Only chat", generation=4)]
@@ -351,7 +404,7 @@ class Caps(_RouterBase):
             WR.Delivery("completed", "fake", ack="confirmed"),
         ]
         router = self.router(busy_retry_seconds=30)
-        router.accept(self.wake())
+        router.accept(self.wake(topic="only chat"))
         self.drain(router)
         self.clock.now += 31
         self.registry.rows = [row(SID_B, "BB", "Other chat", generation=1)]
@@ -368,7 +421,7 @@ class Caps(_RouterBase):
             return answers.pop(0) if answers else WR.Delivery("refused", "fake", code=DECLARED)
 
         router = self.declaring(deliver=deliver)
-        router.accept(self.wake(topic="unrelated"))
+        router.accept(self.wake(topic="chat"))
         self.step(router, 300, 3)
         self.assertEqual({sid for sid, _ in self.delivered}, {SID_A})
         receipt = self.done()
@@ -491,7 +544,8 @@ class Caps(_RouterBase):
     def test_health_reports_the_oldest_pending_age_and_the_stuck_count(self) -> None:
         router = self.router(deliver=self.busy_on_a("session-busy"))
         self.assertEqual(
-            router.pending_health(), {"pending": 0, "oldest_pending_seconds": 0, "stuck": 0}
+            router.pending_health(),
+            {"pending": 0, "oldest_pending_seconds": 0, "stuck": 0, "held": 0},
         )
         router.accept(self.wake("w-1", letter="AA"))
         self.clock.now += WR.STUCK_AFTER_SECONDS + 1
@@ -517,7 +571,7 @@ class Caps(_RouterBase):
 
     def test_a_declared_refusal_re_picks_at_once(self) -> None:
         router = self.declaring(deliver=self.busy_on_a(DECLARED, outcome="refused"))
-        router.accept(self.wake(topic="unrelated"))
+        router.accept(self.wake(topic="chat"))
         self.drain(router)  # no clock step:  the re-pick has no backoff
         receipt = self.done()
         self.assertEqual((receipt["status"], receipt["session_id"]), ("delivered", SID_B))
@@ -525,7 +579,7 @@ class Caps(_RouterBase):
 
     def test_an_undeclared_never_run_refusal_stays_final(self) -> None:
         router = self.declaring(deliver=self.busy_on_a("archived", outcome="refused"))
-        router.accept(self.wake(topic="unrelated"))
+        router.accept(self.wake(topic="chat"))
         self.drain(router)
         receipt = self.done()
         self.assertEqual((receipt["status"], receipt["code"]), ("dead", "archived"))
@@ -541,9 +595,9 @@ class Caps(_RouterBase):
 
     def test_later_unaddressed_wakes_skip_a_remembered_target_until_it_expires(self) -> None:
         router = self.declaring(deliver=self.busy_on_a(DECLARED, outcome="refused"))
-        router.accept(self.wake("w-1", topic="unrelated"))
+        router.accept(self.wake("w-1", topic="chat"))
         self.drain(router)
-        router.accept(self.wake("w-2", topic="unrelated"))
+        router.accept(self.wake("w-2", topic="chat"))
         self.drain(router)
         self.assertEqual(self.delivered, [(SID_A, "w-1"), (SID_B, "w-1"), (SID_B, "w-2")])
         # An addressed wake still goes to the chat it names, and says why it could not.
@@ -551,9 +605,14 @@ class Caps(_RouterBase):
         self.drain(router)
         self.assertEqual(self.done("w-3")["code"], DECLARED)
         self.clock.now += WR.INELIGIBLE_MEMORY_SECONDS + 1
-        router.accept(self.wake("w-4", topic="unrelated"))
+        # The topic "chat" now follows the chat that took its wakes (AFC-1115:  a refusal unbinds
+        # the refusing chat), so a new topic shows the memory has expired.
+        router.accept(self.wake("w-4", topic="another chat"))
         self.drain(router)
         self.assertEqual(self.delivered[-2:], [(SID_A, "w-4"), (SID_B, "w-4")])
+        router.accept(self.wake("w-5", topic="chat"))
+        self.drain(router)
+        self.assertEqual(self.delivered[-1], (SID_B, "w-5"))
 
     def test_a_new_chat_does_not_inherit_the_busy_time_of_an_ineligible_one(self) -> None:
         answers = ["busy"]
@@ -568,7 +627,7 @@ class Caps(_RouterBase):
             return WR.Delivery("busy", "fake", code="session-busy")
 
         router = self.declaring(deliver=deliver, busy_ceiling_seconds=3600)
-        router.accept(self.wake(topic="unrelated"))
+        router.accept(self.wake(topic="chat"))
         self.drain(router)  # A answers busy
         self.clock.now += 3000
         self.drain(router)  # A refuses as ineligible, and B answers busy
@@ -585,17 +644,17 @@ class Caps(_RouterBase):
 
         self.registry.rows = [row(SID_A, "AA", "Only chat", assigned_at=NEWER)]
         router = self.declaring(deliver=deliver)
-        router.accept(self.wake("w-1", topic="unrelated"))
+        router.accept(self.wake("w-1", topic="only chat"))
         self.drain(router)
         self.assertEqual(len(router._ineligible), 1)
-        router.accept(self.wake("w-2", topic="unrelated"))
+        router.accept(self.wake("w-2", topic="only chat"))
         self.drain(router)  # the remembered chat is the only one, so it is tried anyway
         self.assertEqual(self.done("w-2")["status"], "delivered")
         self.assertEqual(router._ineligible, {})  # and its answer forgets it
 
     def test_a_pending_wake_with_a_platform_code_replays_on_a_plain_router(self) -> None:
         router = self.declaring(deliver=self.busy_on_a(DECLARED, outcome="refused"))
-        router.accept(self.wake(topic="unrelated"))
+        router.accept(self.wake(topic="chat"))
         self.assertTrue(router.run_once())
         saved = json.loads(self.pending().read_text(encoding="utf-8"))
         self.assertEqual(saved["rejected_targets"][0]["code"], DECLARED)
@@ -731,9 +790,9 @@ class TargetIneligibleValidator(unittest.TestCase):
             WSVC._target_ineligible(module, frozenset({"archived"}))
 
     def test_every_platform_declaration_passes_its_own_check(self) -> None:
-        from simple_tools import antigravity_wake, codex_wake, minimax_wake, muse_wake
+        from simple_tools import antigravity_wake, claude_wake, codex_wake, minimax_wake, muse_wake
 
-        for module in (codex_wake, muse_wake, antigravity_wake, minimax_wake):
+        for module in (claude_wake, codex_wake, muse_wake, antigravity_wake, minimax_wake):
             declared = WSVC._target_ineligible(module, WSVC._never_ran(module))
             self.assertTrue(declared, module.__name__)
             self.assertLessEqual(declared, module.NEVER_RAN)

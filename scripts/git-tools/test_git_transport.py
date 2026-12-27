@@ -528,7 +528,13 @@ class Publish(unittest.TestCase):
             if name == "gr_wf_branch_get":
                 return {"structured": {"branch": {"commit": {"sha": "a" * 40}}}}
             if name == "gr_wf_tree":
-                return {"structured": {"tree": [{"type": "blob", "path": "same", "sha": blob}]}}
+                return {
+                    "structured": {
+                        "sha": "c" * 40,
+                        "truncated": False,
+                        "entries": [{"type": "blob", "path": "same", "sha": blob}],
+                    }
+                }
             return {"structured": {"commit": "b" * 40}}
 
         tools = {

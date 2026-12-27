@@ -134,6 +134,15 @@ test("a token inside prose, markdown and a code block is still refused", () => {
   }
 });
 
+test("a Zulip-shaped key is refused even though its letters group into words", () => {
+  // Built at run time, like the samples above:  letter runs of three or more separated
+  // by single digits (seven digit segments) are a key, not an identifier (OPS-1144).
+  const key = "Rt7" + "Wqmx2" + "Lmx9" + "Xvz3" + "Bpy6" + "Znw4" + "Cka1" + "Dyq8";
+  assert.equal(key.length, 32);
+  assert.equal(scanForCredential(`the key ${key} was posted`), "a Zulip-shaped API key");
+  assert.equal(scanMcp(`the key ${key} was posted`), "a Zulip-shaped API key");
+});
+
 test("the answer names the kind and never the value", () => {
   const sample = "lin_" + "api_" + "Ab12".repeat(8);
   const kind = scanForCredential(`token is ${sample}`);

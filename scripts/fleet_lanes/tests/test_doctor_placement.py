@@ -153,6 +153,50 @@ class FullCloneInLane(Case):
         self.assertIs(self.co(rep, ok)["placement_violation"], False)
 
 
+class FlatInLanes(Case):
+    """A linked worktree the integration tree lists, sitting directly under the lanes root with no `<Repo>/` level.  The guard
+    names that `elsewhere` (test_guard_placement.FlatInLanes);  the doctor already called it misplaced, and these keep it so."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.flat = self.lanes / "botflat-x"
+        git(["worktree", "add", "-q", "-b", "botflat-x", str(self.flat)], self.repo)
+
+    def test_it_is_never_correct_and_is_a_misplaced_placement(self) -> None:
+        rep = self.report()
+        co = self.co(rep, self.flat)
+        self.assertEqual((co["kind"], co["location_class"]), ("LINKED-WORKTREE", "UNSANCTIONED"))
+        self.assertNotEqual(co["layout_status"], "correct")
+        self.assertEqual((co["layout_status"], co["layout_reasons"]), ("unsanctioned", ["lanes-root-entry-outside-the-map"]))
+        self.assertIs(co["sanctioned"], False)
+        self.assertIs(co["placement_violation"], True)
+        self.assertEqual(co["placement_reason"], "lanes-root-entry-outside-the-map")
+        self.assertEqual(self.anomalies(rep, "MISPLACED"), [os.path.realpath(self.flat)])
+
+    def test_both_strict_flags_fail_on_it(self) -> None:
+        out = open(os.devnull, "w", encoding="utf-8")
+        self.addCleanup(out.close)
+        base = ["--home", str(self.home), "--no-gh", "--json", "--tmp-root", str(self.home / "none")]
+        kw = {"env": self.vars, "cwd": str(self.home), "lsof_cwds": lambda: [], "stdout": out, "stderr": out}
+        self.assertEqual(D.main([*base], **kw), 0)
+        self.assertEqual(D.main([*base, "--strict"], **kw), 2)
+        self.assertEqual(D.main([*base, "--strict-placement"], **kw), 2)
+
+    def test_the_legacy_shapes_keep_their_status(self) -> None:
+        (self.lanes / "botfleet").mkdir()
+        old = self.lanes / "botfleet" / "claude-x"
+        old_flat = self.home / "apps" / "botfleet-claude-y"
+        for path, branch in ((old, "claude/x"), (old_flat, "claude/y")):
+            git(["worktree", "add", "-q", "-b", branch, str(path)], self.repo)
+        rep = self.report()
+        for path in (old, old_flat):
+            co = self.co(rep, path)
+            self.assertEqual(co["layout_status"], "legacy-migrate", path)
+            self.assertIs(co["sanctioned"], True)
+            self.assertIs(co["placement_violation"], False, path)
+            self.assertNotIn(os.path.realpath(path), self.anomalies(rep, "MISPLACED"))
+
+
 class MainClones(Case):
     def state(self, rep: dict, name: str = "BotFleet") -> dict:
         return next(r for r in rep["main_clones"] if r["repo"] == name)

@@ -3,8 +3,9 @@
 
 Every operation is remote.  The endpoints are the fixed constants below (no environment override) and the
 bearer is the CLI user's OWN credential:  it comes from SIMPLE_TOOLS_BEARER in the environment (automation)
-or one hidden interactive prompt (no echo - never an argument, history, a file or a log line here), and
-there is no direct path, no credential minting and no other credential source.  The server, never this
+or the existing interactive intake. The explicit --interactive-infisical mode instead reads one fixed seat's
+credential directly from Infisical; it never falls back to environment, a bearer file or a prompt. There is
+no direct GitHub path or credential minting.  The server, never this
 client, decides who the bearer is and what it may do.
 
 The tool surface is DISCOVERED at run time:  every list/show/call first performs tools/list on this caller's
@@ -49,6 +50,7 @@ import io
 import importlib.util
 import json
 import os
+import pwd
 from pathlib import Path
 import re
 import shutil
@@ -168,6 +170,7 @@ _REMOTE_CODES = frozenset(
         "document_changed",
         "channel_not_allowed",
         "claim_held",
+        "claim_unverifiable",
         "zulip_error",
         "writes_disabled",
         "unknown_tool",
@@ -187,6 +190,26 @@ _REMOTE_CODES = frozenset(
         "sheets_auth_failed",
         "invalid_response",
         "invalid_secret",
+        # secret_consumers_log (AFC-1119):  a field that matches no header, a header that matches twice, and a
+        # read of the tab that failed.
+        "unknown_field",
+        "ambiguous_field",
+        "sheets_read_failed",
+        # letter_request (AFC-1084):  a seat whose cloud sessions cannot ask is refused with this code.
+        "unsupported_seat",
+        # The registry codes a letter_request refusal can carry (listener_registry request op).
+        "request_lettered_elsewhere",
+        "request_cloud_only",
+        "request_platform_not_allowed",
+        "platform_unknown",
+        "invalid_title",
+        "seat_platform_mismatch",
+        "seat_mismatch",
+        "labels_exhausted",
+        "principal_unknown",
+        "not_registered",
+        "closed_session",
+        "session_unknown",
     )
 )
 _REMOTE_CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
@@ -344,6 +367,75 @@ def _own_seat_file_bearer() -> str:
         return ""
     file_seat = (match[1] or ("gb-" + match[2])).lower()
     return raw if file_seat == stem else ""
+
+
+def _interactive_binding(home: Path, client) -> str:
+    """Read a fixed per-OS-account seat through the shared protected file reader."""
+    raw = client._protected_read(
+        str(home / ".config/fleet-cli/interactive-seat"), 21, private=True
+    )
+    seat = raw.decode("ascii").removesuffix("\n")
+    if not re.fullmatch(r"[A-Z][A-Z0-9-]{1,19}", seat):
+        raise ValueError
+    return seat
+
+
+def _scoped_client():
+    path = Path(__file__).resolve().parent.parent / "fleet_infisical.py"
+    spec = importlib.util.spec_from_file_location("_simple_git_scoped_client", path)
+    if spec is None or spec.loader is None:
+        raise ValueError
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def interactive_infisical_bearer(declared: str | None) -> tuple[str, str]:
+    """Opt-in CLI-only route. The environment cannot choose the seat, grant or endpoint."""
+    if not _prompt_terminal_available():
+        die("interactive Infisical mode requires a controlling terminal", EXIT_NO_CREDS)
+    if env(REMOTE_BEARER_ENV):
+        die("remove the inherited bearer before using interactive Infisical mode", EXIT_NO_CREDS)
+    try:
+        home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+        if not home.is_absolute() or home == Path("/") or ".." in home.parts:
+            raise ValueError
+        client = _scoped_client()
+        seat = _interactive_binding(home, client)
+    except Exception:
+        die("interactive Infisical seat binding unavailable or unsafe", EXIT_NO_CREDS)
+    if declared is not None and declared != seat:
+        die("declared seat conflicts with the installed interactive seat binding", EXIT_AUTH)
+    stem = seat.lower()
+    account = "fleet-tools-interactive-" + stem
+    try:
+        # No ambient project/provider/scope/auth overrides. The project ID is the
+        # established Fleet-OPS metadata file under the same OS account's home.
+        bindings = {"HOME": str(home)}
+        token, status = client.token_from_store(
+            account, bindings, home=home, bounded_keychain=sys.platform == "darwin"
+        )
+        if status != "ok" or not token:
+            raise ValueError
+        raw_project = client._protected_read(str(home / client.PROJECT_FILE), 4096, private=False)
+        lines = raw_project.decode("ascii").strip().splitlines()
+        if len(lines) != 1 or not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", lines[0]):
+            raise ValueError
+        key = "SIMPLE_TOOLS_BEARER"
+        values = client.bounded_fetch_project(
+            lines[0], "/fleet-tools-interactive/" + stem, {}, token=token,
+            names=(key,), timeout=10.0, strict_records=True, max_output_bytes=4096,
+            require_finite_expiry=True,
+        )
+        bearer = values[key]
+    except Exception:
+        # Faults can contain provider/credential details. Never pass them through.
+        die("interactive Infisical credential unavailable or refused", EXIT_NO_CREDS)
+    match = _SEAT_TOKEN.fullmatch(bearer) if isinstance(bearer, str) else None
+    if match is None or (match[1] or ("gb-" + match[2])) != stem:
+        die("interactive Infisical bearer does not match the installed seat", EXIT_AUTH)
+    return bearer, seat
 
 
 def remote_bearer() -> str:
@@ -553,6 +645,7 @@ _REFUSAL_REASONS = frozenset(
         "no_app_credential",
         "repository_moved",
         "read_too_large",
+        "check_name_not_own_app",
         "bad_request_auto_merge_method_mismatch",
         "bad_request_auto_merge_not_armed",
         "bad_request_merge_unresolved_threads",
@@ -560,6 +653,7 @@ _REFUSAL_REASONS = frozenset(
         "bad_request_auto_merge_not_mergeable",
         "bad_request_auto_merge_checks_not_passing",
         "bad_request_auto_merge_base_not_allowed",
+        "bad_request_auto_merge_ready",
         "bad_request_base_unverifiable",
         "bad_request_auto_merge_refused",
         "bad_request_content_too_large",
@@ -577,6 +671,7 @@ _REFUSAL_REASONS = frozenset(
         "bad_request_pr_not_issue_target",
         "bad_request_pr_not_open",
         "bad_request_review_not_pending",
+        "bad_request_thread_not_in_pr",
         "bad_request_unsupported_action",
         "bad_request_workflow_attempt_not_completed",
         "bad_request_workflow_path_permission",
@@ -585,6 +680,8 @@ _REFUSAL_REASONS = frozenset(
 
 
 _MOVED_SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!.*\.\.)[A-Za-z0-9_.-]{1,100}")
+# The own-App report name a refused check or status names (same shape the hosted front accepts).
+_REPORT_NAME = re.compile(r"swu-[a-z0-9-]{1,49}/report")
 
 
 def _refusal_detail_of(result: dict) -> str:
@@ -621,6 +718,11 @@ def _refusal_detail_of(result: dict) -> str:
                 # A renamed or transferred repository (OPS-1036):  name its current owner/name,
                 # validated as strictly as the hosted front does, so a caller can retry with it.
                 return f" (reason={reason}, moved_to={moved})"
+            named = cand.get("expected_name")
+            if reason == "check_name_not_own_app" and isinstance(named, str) and _REPORT_NAME.fullmatch(named):
+                # A check name or status context outside the seat's own App namespace:  name the one
+                # value that would be accepted, validated as strictly as the hosted front does.
+                return f" (reason={reason}, expected_name={named})"
             status = cand.get("github_status")
             if type(status) is int and 400 <= status <= 499 and status != 429:
                 return f" (reason={reason}, github_status={status})"
@@ -1148,12 +1250,19 @@ def discover_tools(bearer: str, deadline: float | None = None) -> dict:
 
 _PATTERN_CHECK_MAX_S = 5  # per-validation wall-clock cap on ALL pattern work, inside the overall budget
 
-# The exact contract for untrusted patterns:  only these 23 patterns - the reviewed catalog's complete
+# The exact contract for untrusted patterns:  only these 26 patterns - the reviewed catalog's complete
 # set, sha256 of the pattern text - may ever be compiled or searched.  Anything unrecognized fails
 # closed, on every platform.  There is NO heuristic:  widening this set is a reviewed code change, and
 # each member's compile size and match cost are verified facts, not estimates.
 _KNOWN_PATTERN_DIGESTS = frozenset(
     (
+    # gr_wf_actions_policy_create workflow_path:
+    # ^\.github/workflows/[A-Za-z0-9][A-Za-z0-9._-]*\.ya?ml$
+    # Reviewed Dec 2026: anchored, no groups and no alternation beyond the
+    # fixed ya?ml ending, one bounded character-class repeat after a literal
+    # prefix, so an input splits in exactly one way and the search is linear;
+    # matching inspects at most the 1024 characters the schema allows.
+    "eeec12a84a5935dc7fa2103b6389cff627beb28bc3395b59a35c14b48dacbcad",
     # Native origin fields: anchored single character-class bounded repeats,
     # no groups, alternation, nested or unbounded repeats. Matching inspects at
     # most 128 session characters or two letter characters before the end check.
@@ -1189,9 +1298,23 @@ _KNOWN_PATTERN_DIGESTS = frozenset(
     "ab10742c40c95e23b40b24a42ff97316a3eaa79654b6afb5f2decd39f1ec47f6",
     "b9c4b86e8e227fb8026d44a0115b4e31e00ec77b831c6c430431d5dc6be67a67",
     "c6a7ec8f6b892580934b579c27e0cdce61bbf2fb611904b5961f7871b455bd4a",
+    # The rules[].type field of gr_wf_ruleset_create, gr_wf_org_ruleset_create, gr_wf_ruleset_update and
+    # gr_wf_org_ruleset_update:  ^[a-z][a-z0-9_]{0,63}$   Reviewed Dec 2026.  Anchored, no group and no
+    # alternation:  one lowercase letter, then a single bounded repeat (at most 63) of one character class,
+    # so an input splits in exactly one way and the search is linear;  matching inspects at most the 64
+    # characters of a well-formed rule type before the end check.
+    "dc9f5774024aebc70fcba0d0d932e1d9ab0ed7b42bcd1f45b1c9604f92618a6f",
     "efcdbef2487e6736c09187488425ab45b044c6e7833c0039c43dd94cd4fe3d2b",
     "f0e2589feb4a3846c8c810fd5a17c9c24747122ddbc23d5865bbb8710038975d",
-    "f755b5cc0997d16521245eb191dba503d456297b4e110a6ed421770e81ddd67c"
+    "f755b5cc0997d16521245eb191dba503d456297b4e110a6ed421770e81ddd67c",
+    # The path field of the gr_wf_ file verbs (wf_file_get, wf_file_put, wf_file_patch, wf_files_put,
+    # wf_git_tree_create, wf_file_history, wf_file_rename, wf_file_delete, wf_review_inline, wf_commits):
+    # the long-reviewed path pattern above with square brackets added to the final character class, so
+    # bracketed dynamic-route segments ([domain], [slug]) validate.  Reviewed Dec 2026:  the change adds
+    # two literal characters to one character class and nothing else - same anchored shape, same fixed
+    # lookaheads, same single unbounded repeat of one class, so an input still splits in exactly one way
+    # and the search stays linear;  the schema bounds the value at 1024 characters.
+    "3d2f19c09885449d327ad88fd1dacd668b857be41912716357b3c7c046bf88b2"
 )
 )
 
@@ -2397,7 +2520,7 @@ def _git_blob_sha(data: bytes) -> str:
     return hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data, usedforsecurity=False).hexdigest()
 
 
-_PUBLISH_PATH = re.compile(r"^(?!/)(?!.*//)(?!.*(?:^|/)[.]{1,2}(?:/|$))(?!.*[/]$)[A-Za-z0-9._/+@~-]{1,1024}$")
+_PUBLISH_PATH = re.compile(r"^(?!/)(?!.*//)(?!.*(?:^|/)[.]{1,2}(?:/|$))(?!.*[/]$)[A-Za-z0-9._/+@~\[\]-]{1,1024}$")
 
 
 def _publish_path_check(path: str) -> None:
@@ -2584,16 +2707,21 @@ def _remote_tree_shas(tools: dict, repo: str, head: str, bearer: str, seat: str,
     try:
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            out = _tool_call(tools, "gr_wf_tree", {"repo": repo, "sha": head, "recursive": True}, bearer, seat, deadline)
+            out = _tool_call(tools, "gr_wf_tree", {"repo": repo, "ref": head}, bearer, seat, deadline)
     except SystemExit:
         return None
     structured = out.get("structured") if isinstance(out, dict) else None
-    tree = structured.get("tree") if isinstance(structured, dict) else None
-    if not isinstance(tree, list):
+    if not isinstance(structured, dict):
+        return None
+    # The verb's answer is {sha, truncated, entries}:  entries is capped, and a truncated
+    # answer cannot prove a path absent, so it is unverified (None) - never a reason to
+    # recommit a batch the ledger already records as landed.
+    entries = structured.get("entries")
+    if structured.get("truncated") is not False or not isinstance(entries, list):
         return None
     return {
         item["path"]: item["sha"]
-        for item in tree
+        for item in entries
         if isinstance(item, dict)
         and item.get("type") == "blob"
         and isinstance(item.get("path"), str)
@@ -3521,12 +3649,19 @@ def cmd_push(tools: dict, a, bearer: str, seat: str, deadline: float) -> int:
             if plan["batches"]:
                 built = plan["base"]
                 for new in (f for files, _large in plan["batches"] for f in files if "bin" in f):
-                    # A binary file is made as a blob first, then named by sha in the tree call.
+                    # A binary file is made as a blob first, then named by sha in the tree call.  The large
+                    # class is named for every binary blob:  the hosted front verifies a blob receipt against
+                    # the 40,000-byte default class unless the call names the large class, for binary as well
+                    # as for text, and reports a larger binary's write as outcome_unknown without it.
                     made_blob = _push_step(
                         label,
                         lambda: call(
                             "gr_wf_git_blob_create",
-                            {"repo": repo, "content_b64": base64.b64encode(new["bin"]).decode("ascii")},
+                            {
+                                "repo": repo,
+                                "content_b64": base64.b64encode(new["bin"]).decode("ascii"),
+                                "allow_large_text": True,
+                            },
                         ),
                         paths=[new["path"]],
                     )
@@ -4079,6 +4214,10 @@ def build_parser() -> argparse.ArgumentParser:
         "with no GitHub token on this machine.  push replays local commits through the relay's tools;  "
         "there is no git push.",
     )
+    p.add_argument(
+        "--interactive-infisical", action="store_true",
+        help="use the installed interactive seat's scoped Infisical credential, with no fallback",
+    )
     sub = p.add_subparsers(dest="cmd", required=True)
     pl = sub.add_parser(
         "list", help="list the git tools the server advertises right now", allow_abbrev=False
@@ -4215,12 +4354,15 @@ def main(argv: list[str] | None = None) -> int:
     # all draw from it, and a request that cannot start inside it is never sent.  A push is many calls.
     overall_deadline = time.monotonic() + (PUSH_DEADLINE_S if a.cmd == "push" else OVERALL_DEADLINE_S)
     args = None
-    bearer = remote_bearer()
+    declared = declared_seat()  # refuse malformed assertions before credential access
+    if a.interactive_infisical:
+        bearer, declared = interactive_infisical_bearer(declared)
+    else:
+        bearer = remote_bearer()
     whoami_out = None
     # Exactly one identities result before ANY discovery, display or target call:  it establishes the
     # actor (the server's own principal - an undeclared caller is never anonymous and never picks the
     # identity) and a declared seat must match it.
-    declared = declared_seat()  # a broken declaration is refused before anything leaves
     whoami_out = remote_call(IDENTITIES_TOOL, {}, False, bearer, overall_deadline)
     server_seat = establish_principal(whoami_out)
     if declared is not None and declared != server_seat:

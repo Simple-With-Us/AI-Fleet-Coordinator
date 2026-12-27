@@ -18,6 +18,27 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
+# Qualification is explicit and uses only scratch trees made by the test.
+# This does not opt the installer into publishing against a real target.
+if [[ "${1:-}" == "--qualify-offline" ]]; then
+  [[ "$#" -eq 1 ]] || { echo "--qualify-offline takes no target or activation arguments" >&2; exit 2; }
+  exec python3 "$HERE/test_freshness_installer_wiring.py" -v
+fi
+case "${1:-}" in
+  --publish-qualified|--verify-qualified|--recover-qualified|--rollback-qualified|--follow-qualified)
+    [[ "$#" -eq 1 ]] || { echo "qualified action takes no extra arguments" >&2; exit 2; }
+    action="${1#--}"
+    exec /opt/homebrew/bin/python3 -I -B "$HERE/publish_freshness_revision.py" "${action%-qualified}"
+    ;;
+esac
+# This registered path is created only in an authorized writer cutover. Every
+# current installer copy then refuses the legacy path. Old copies cannot honor
+# this marker; verified retirement of their callers is a separate admission gate.
+cutover="$HOME/.fleet-deploy/ios-testflight-freshness-cutover.json"
+if [[ -e "$cutover" || -L "$cutover" ]]; then
+  echo "legacy freshness install refused after qualified writer cutover" >&2
+  exit 2
+fi
 DEST="${IOS_FLEET_DIR:-$HOME/apps/ios-fleet}"
 LABEL="com.jay.ios-testflight-freshness"
 PLIST_SRC="$REPO/scripts/launchd/$LABEL.plist"

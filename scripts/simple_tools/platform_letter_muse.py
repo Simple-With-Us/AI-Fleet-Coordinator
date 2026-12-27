@@ -1,7 +1,7 @@
 """`platform-letter` adapter for Muse Code (seat MC, platform `muse`; AFC-564, owner request Oct 29, 2026).
 
 Muse Code takes hooks from a plugin, never from a settings file, so this adapter is a plugin bundle named
-`session-letter` whose three hooks (SessionStart, UserPromptSubmit, SessionEnd) run `platform-letter hook --platform
+`session-letter` whose four hooks (SessionStart, UserPromptSubmit, PreToolUse, SessionEnd) run `platform-letter hook --platform
 muse`.  The library does the rest (the registry, the letter, the note, the context line);  this file holds what is
 Muse's own.
 
@@ -95,6 +95,7 @@ PLUGIN_ID = "session-letter"
 HOOKS = (
     ("letter-start", "SessionStart", "Getting the Operator session letter"),
     ("letter-prompt", "UserPromptSubmit", ""),
+    ("letter-tool", "PreToolUse", ""),
     ("letter-end", "SessionEnd", ""),
 )
 VERSION = "1.0.0"
@@ -353,6 +354,7 @@ SPEC = PL.PlatformSpec(
     parent_id=muse_parent,
     kind=muse_kind,
     stored_title=muse_stored_title,
+    events={**PL.DEFAULT_EVENTS, "PreToolUse": "tool"},
     close_reasons=(),
     title_writer=muse_rename,
     hook_budget=PL.tightest_budget(PL.HOOK_TIMEOUTS),

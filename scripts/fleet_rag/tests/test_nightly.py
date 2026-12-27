@@ -73,6 +73,32 @@ def _ready(tmp: Path) -> dict:
     }
 
 
+class LinearMonitoringProjectionTests(unittest.TestCase):
+    def test_only_same_run_structured_observation_is_attested(self):
+        self.assertEqual(nightly_job.linear_monitor({
+            "warnings": ["linear: reading Linear as BF-ORACLE"], "sources": ["linear"],
+        }), {"result": "unknown"})
+        self.assertEqual(nightly_job.linear_monitor({
+            "dry_run": False, "ok": False,
+            "linear_read_receipt": {"source_ok": True, "observed_seat": "GB-ORACLE", "issues": {}},
+        }), {"result": "ok", "observedSeat": "GB-ORACLE"})
+        self.assertEqual(nightly_job.linear_monitor({
+            "dry_run": False, "linear_read_receipt": {"source_ok": False},
+        }), {"result": "failed"})
+        self.assertEqual(nightly_job.linear_monitor({
+            "dry_run": True, "linear_read_receipt": {"source_ok": True, "observed_seat": "BF-ORACLE"},
+        }), {"result": "unknown"})
+
+    def test_finish_records_skipped_and_failed_before_ingest(self):
+        value = nightly_job._base(True)
+        nightly_job.finish_monitor(value)
+        self.assertEqual(value["linearIngest"]["nightlyResult"], "not_run")
+        value.update(ran=True, ok=False)
+        nightly_job.finish_monitor(value)
+        self.assertEqual(value["linearIngest"]["nightlyResult"], "failed")
+        self.assertEqual(value["linearIngest"]["result"], "not_run")
+
+
 class NightlyJobTests(unittest.TestCase):
     def test_disabled_does_not_fetch_sync_or_alert(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

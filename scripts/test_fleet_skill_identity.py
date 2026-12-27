@@ -83,7 +83,10 @@ def _arm(tag: str) -> str:
 
 
 def _ordinary(notes: str, tag: str) -> str:
-    return f"this is an ordinary {notes} session, and your seat is **{tag}**"
+    return (
+        f"your platform default is **{tag}** only when whoami is **{tag}** "
+        f"and this is an ordinary {notes} session."
+    )
 
 
 class SpecializeTests(unittest.TestCase):
@@ -836,6 +839,7 @@ class ZulipIdentityAndRetirementTests(unittest.TestCase):
         "MA",
         "KIMI",
         "ZC",
+        "OPENCODE",
     }
 
     def test_grok_roster_mention_is_grok_build_not_grok_build_tag(self) -> None:
@@ -1255,8 +1259,26 @@ class RepoPlatformCopiesTests(unittest.TestCase):
             want = os.path.join(ROOT, *seat.dest[2:].split("/"))
             if seat.seat_key in ("claude", "grok-build"):
                 continue  # deliberate exclusions, see NO_REPO_TREE
+            if seat.repo_tree:
+                want = os.path.join(ROOT, *seat.repo_tree.split("/"))
             self.assertIn(want, by_dest, f"{seat.seat_key} has no repo tree")
             self.assertIs(by_dest[want], seat, want)
+
+    def test_opencode_project_tree_is_not_a_home_mirror(self) -> None:
+        seat = SEATS["opencode"]
+        self.assertEqual(seat.dest, "~/.config/opencode/skills")
+        self.assertEqual(seat.repo_tree, ".opencode/skills")
+        copies = {dest: row for dest, row in repo_platform_copies(ROOT)}
+        project = os.path.join(ROOT, ".opencode", "skills")
+        mirror = os.path.join(ROOT, ".config", "opencode", "skills")
+        self.assertIs(copies[project], seat)
+        self.assertNotIn(mirror, copies)
+        out = specialize_from_monet(_session(), seat, skill_name="session-start")
+        self.assertIn("This stamp names the copy, not your seat.", out)
+        self.assertIn(_arm("OPENCODE"), out)
+        self.assertIn(_ordinary("OpenCode", "OPENCODE"), out)
+        self.assertNotIn("your seat is **CLAUDE**", out)
+        self.assertIn("never CLAUDE, CODEX, or GROK", out)
 
     def test_repo_trees_are_distinct(self) -> None:
         dests = [dest for dest, _seat in repo_platform_copies(ROOT)]
@@ -2036,7 +2058,6 @@ class PrivateInventoryTests(unittest.TestCase):
         "docs/EFFORT-LOG.md": "history: a record of what was done, never rewritten",
         "docs/RAG-FLEET-INFRA.md": "AFC-966: the row names Tailscale's published mesh range, not a live address",
         "docs/operator-listener-hosting.md": "AFC-505: the hosting table names a live address",
-        "docs/rollouts/2026-09-01-dsh-tailscale-shellular-thinking.md": "history: a rollout record",
         "scripts/simple_tools/tests/test_wake_alerter.py": "AFC-505: a fixture that names the address it alerts on",
         "scripts/fleet_config/tests/test_compliance.py": "AFC-400: a fixture for the internal address shape the rule looks for",
         "scripts/simple_tools/wake_alerter.py": "AFC-505: a live script that reads the address it alerts on",

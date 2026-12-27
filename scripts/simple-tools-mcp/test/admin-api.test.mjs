@@ -42,6 +42,28 @@ test("bearerStatusRows covers every identity, isolates failures and carries no s
   assert.ok(!JSON.stringify(rows).includes('"key"'));
 });
 
+test("bearerStatusRows judges a BF role on its own gate, never a GB gate", async () => {
+  // The BF-* BotFleet bots and the GB-* Grok Bot seats are separate bots that share only
+  // role names:  a bearer on a GB gate says nothing about a BF bot's own access.
+  const seen = [];
+  const rows = await bearerStatusRows({
+    now: NOW,
+    gateFor: (id) => {
+      seen.push(id);
+      return {
+        // A GB gate would report an active bearer; every BF gate here holds none.
+        gbBearerStatus: async () => (id.startsWith("GB-") ? good : { active: false }),
+        gbBearerMismatches: async () => ({ [id]: { count: 0 } }),
+        getState: async () => ({}),
+      };
+    },
+    resolveCredentials: async () => ({ key: "k", email: "e" }),
+  });
+  const by = Object.fromEntries(rows.map((r) => [r.identity, r]));
+  assert.equal(by["BF-FIXER"].problem, "no_bearer");
+  assert.ok(seen.every((id) => !id.startsWith("GB-")), "no row reads a GB gate");
+});
+
 test("CODEX and MA record names follow hosting", () => {
   assert.deepEqual(seatCredentialRecordNames("MA", { hostedSeats: [] }).names, ["MA_ZULIP_KEY", "MA_ZULIP_EMAIL"]);
   assert.notDeepEqual(seatCredentialRecordNames("MA", { hostedSeats: ["MA"] }).names, ["MA_ZULIP_KEY", "MA_ZULIP_EMAIL"]);

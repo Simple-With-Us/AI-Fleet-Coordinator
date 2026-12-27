@@ -62,13 +62,14 @@ class ShippedFile(unittest.TestCase):
         for want in ("{apps}/botfleet-server", "{apps}/clutch-runtime", "{lanes}/_managed/fleet/simple-tools-runtime",
                      "{home}/.codex/.tmp", "{home}/.claude/plugins", "{home}/.grok/marketplace-cache",
                      "**/SourcePackages/checkouts", "{home}/.botfleet/workspaces", "{home}/BotFleet-migration-backups",
-                     "{code}/BotFleet-server"):
+                     "{apps}/runtime/botfleet-server/code"):
             self.assertIn(want, patterns)
 
     def test_a_service_pinned_clone_carries_its_reason(self) -> None:
-        pinned = [r for r in self.data["exceptions"] if r["pattern"] == "{code}/BotFleet-server"][0]
+        pinned = [r for r in self.data["exceptions"] if r["pattern"] == "{apps}/runtime/botfleet-server/code"][0]
         self.assertEqual((pinned["class"], pinned["hosts"]), ("service", ["server"]))
         self.assertIn("Pinned", pinned["reason"])
+        self.assertNotIn("{code}/BotFleet-server", {r["pattern"] for r in self.data["exceptions"]})
 
     def test_no_row_excuses_the_two_repo_local_leaks(self) -> None:
         for r in self.data["exceptions"]:

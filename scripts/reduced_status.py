@@ -55,7 +55,7 @@ The document:
                           "cap_hour": null, "source": token | null, "reason": token | null},
                 "leases": [{"letter": "A".."ZZ" | null, "platform": token | null,
                             "alive": bool | null, "pending": int | null,
-                            "verified_host": "mac" | "server" | "cloud" | null,
+                            "verified_host": "mac" | "server" | "cloud" | "aws" | null,
                             "why": token | null, "topics": int | null,
                             "watcher": bool | null}],
                 "letters": {"known": bool, "why": "partial" | null},
@@ -182,7 +182,8 @@ What the source does NOT carry, and so is null here (or never produced) whatever
     source's own `pause` value is the wrong shape.
 
 Deliberately never read: `config_errors`, `reload_refused`, `reload_at`, `partition_file`,
-`owner_user_id`, `loop_guard`, `chat_nudges`, `pid`, `version`, `started`, each
+`owner_user_id`, `loop_guard`, `chat_nudges`, `pid`, `version`, `started`, the top-level
+`stale_after_minutes` (the wake window), each
 canonical settings revision (`operator_settings_revision`, `operator_settings_snapshot_revision`)
 and `channel_names`, which only the separately authenticated settings editor reads, each
 seat's `creds`, `cursor` and its `webhook_high_water` (both internal ingestion positions), `claude`, `muse`, `pin`, `pinned`, `model`, `red`, `live`,
@@ -281,7 +282,7 @@ _ST_PREFIX_RE = re.compile(r"st\.", re.IGNORECASE)
 _LABEL_SPLIT_RE = re.compile(r"[:=]")
 
 _WAKES = ("inbox", "muse", "http", "claude", "openrouter", "mcode", "fallback")
-_HOSTS = ("mac", "server", "cloud")
+_HOSTS = ("mac", "server", "cloud", "aws")
 # The source's liveness reasons (`Daemon.lease_alive`), and the token each one becomes.
 _LEASE_WHY = {
     "ok": "ok",

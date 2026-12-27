@@ -2,8 +2,7 @@
 # Install the one wake router and its TLS front as systemd --user units (OPS-1048, AFC-694).
 #
 #   bash scripts/simple_tools/server/install-wake-router.sh --dry-run --tailnet-addr 100.x.y.z
-#   bash scripts/simple_tools/server/install-wake-router.sh --tailnet-addr 100.x.y.z \
-#        --tls-cert CERT --tls-key KEY
+#   bash scripts/simple_tools/server/install-wake-router.sh --tailnet-addr 100.x.y.z
 #   bash scripts/simple_tools/server/install-wake-router.sh --start
 #   bash scripts/simple_tools/server/install-wake-router.sh --uninstall
 #
@@ -14,7 +13,8 @@
 #
 # What it does.  It checks everything first and changes nothing until every check passes;  a
 # real run that finds a problem lists them all and stops.  Then it:
-#   1. fetches origin/main in the checkout this script came from (or --repo) and installs a clean
+#   1. fetches origin/main through the installed seat's simple-git in the checkout this script
+#      came from (or --repo) and installs a clean
 #      `git archive` of origin/main's scripts/ into ~/.local/share/afc-wake-router/releases/<sha>,
 #      with ~/.local/share/afc-wake-router/current pointing at it.  Nothing is imported or run from
 #      a working checkout;  the knob check below runs the archive's code.  The router's ExecStart
@@ -28,9 +28,11 @@
 #      ~/.config/afc-wake-router/env, mode 0600.  That file may hold only
 #      FLEET_KNOBS_INFISICAL_TOKEN (the read-only token afc-wake-router-ro, scoped prod:/wake-router),
 #      comments and blank lines;  an "export " prefix or any other name is refused;
-#   4. copies the tailnet certificate and key (--tls-cert, --tls-key) to
-#      ~/.local/state/afc-wake-router/tls/ (key 0600) for the front;
-#   5. runs `systemctl --user daemon-reload` and enables both units.
+#   4. runs `systemctl --user daemon-reload` and enables both units.
+# The front serves the certificate and key the root timer afc-wake-tls-renew (AFC-1111) keeps in
+# /etc/afc-wake-router/tls;  this script never writes them.  It refuses until that folder is a
+# real folder owned by root, group this user's primary group, mode 0750, holding a certificate
+# 0644 and a key 0640, both of them regular files this user can read.
 # It checks that lingering is on for the user, that no root unit named *wake-router* is left in
 # /etc/systemd/system, and that /wake-router holds WAKE_ROUTER_DELIVERY_ENABLED, WAKE_ROUTER_KEY
 # and WAKE_ROUTER_MAC_SSH (which must be mac-wake), by name through fleet_knobs:  presence only, no
@@ -48,11 +50,18 @@
 #                      refuses rather than swap the running program silently
 #   --uninstall        stop, disable and remove exactly what this script installed, and move the
 #                      token back to the staging file
+#   --controlled-upgrade   with --start and the installed token and certificate:  replace the running
+#                      router, starting the new release quiesced until its health is checked.  A failure
+#                      after the verified stop and before activation, with custody unchanged, starts
+#                      the old service again and says whether it is healthy;  a failure before any stop
+#                      changes nothing;  any other failure starts nothing and needs a person.  The exit is
+#                      nonzero either way.  Once a failure after a stop is being handled, SIGHUP and
+#                      SIGTERM are ignored until the outcome is said.  See docs/operator-wake-canary.md.
 #   --tailnet-addr A   the server's tailnet IPv4 address (Tailscale's CGNAT /10);  default: `tailscale ip -4`
-#   --tls-cert F, --tls-key F   the tailnet certificate and key the front serves (needed on the
-#                      first install;  later runs keep the installed copies)
+#   --tls-cert F, --tls-key F   retired (refused):  the root timer renews the certificate
 #   --staged F         the staged token file (default ~/.config/infisical-staging/afc-wake-router.env)
 #   --repo DIR         the git checkout to read origin/main from (default: the one holding this file)
+#   --expected-sha SHA refuse before archiving if fetched origin/main differs from this full commit ID
 #   --bind A, --port N, --front-port N   defaults 127.0.0.1, 8794, 8795.  The router binds
 #                      loopback only;  ports are plain decimal, 1025-65535, never 8793
 #
@@ -82,6 +91,7 @@ import pwd
 import re
 import secrets
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -106,7 +116,7 @@ STOPPED_CODES = frozenset({3, 4})
 SYSTEMCTL_TIMEOUT = 1100
 TEMPLATE_BIND = "--bind 127.0.0.1 --port 8794"
 TEMPLATE_ENV = "EnvironmentFile=-%h/.config/afc-wake-router/env"
-TOKEN = "FLEET_KNOBS_INFISICAL_TOKEN"
+KNOBS_BINDING_NAME = "FLEET_KNOBS_INFISICAL_TOKEN"
 STAGED_NAME = "afc-wake-router.env"
 REQUIRED = ("WAKE_ROUTER_DELIVERY_ENABLED", "WAKE_ROUTER_KEY", "WAKE_ROUTER_MAC_SSH")
 REPORTED = (
@@ -120,6 +130,15 @@ LOOPBACK_ALLOWED = frozenset({"127.0.0.1"})
 TAILNET = ipaddress.ip_network((0x64400000, 10))  # Tailscale's CGNAT range, the /10 at 100.64
 PORT_RE = re.compile(r"[1-9][0-9]{3,4}")
 TEST_ROOT_ENV = "WAKE_ROUTER_TEST_ROOT"
+# Relative to /etc:  the folder the root timer afc-wake-tls-renew renews and the front reads.
+SYSTEM_TLS_DIR = "afc-wake-router/tls"
+# The copy older installs made in the home;  --uninstall still removes it.
+LEGACY_TLS_DIR = ".local/state/afc-wake-router/tls"
+SEAT_DECLARATIONS = ("AGENT_LAUNCHER", "AGENT_LAUNCH_SEAT", "AGENT_SEAT", "AGENT_TAG")
+AFC_ORIGINS = ("https://github.com/Simple-With-Us/AI-Fleet-Coordinator",
+               "git@github.com:Simple-With-Us/AI-Fleet-Coordinator")
+MAIN_REFSPEC = "refs/heads/main:refs/remotes/origin/main"
+RELEASE_SHA = re.compile(r"[0-9a-f]{40}")
 
 # Runs in a child Python with the archive's scripts/ first on sys.path.  The token comes in on
 # stdin and goes only into this process's environment, the way fleet_knobs reads it.  It prints
@@ -127,11 +146,12 @@ TEST_ROOT_ENV = "WAKE_ROUTER_TEST_ROOT"
 KNOB_CHECK = r"""
 import json, os, sys
 sys.path.insert(0, sys.argv[1])
-token = sys.stdin.readline().strip()
-os.environ["FLEET_KNOBS_INFISICAL_TOKEN"] = token
-del token
+os.environ["FLEET_KNOBS_INFISICAL_TOKEN"] = sys.stdin.readline().strip()
 from fleet_knobs import knobs
 from fleet_knobs.registry import BY_NAME
+from simple_tools import wake_settings
+knobs.refresh()  # a deliberate read:  a running router's failed reads must not skip it (AFC-1107)
+wake_settings.preflight()  # a failed or rate-limited read is tried again, as at router start (AFC-1129)
 out = {"names": {}, "armed": None, "mac_ssh": "missing", "folder": "/wake-router"}
 for name in json.loads(sys.argv[2]):
     spec = BY_NAME.get(name)
@@ -165,6 +185,23 @@ def say(message):
     print("%s: %s" % (NAME, message))
 
 
+def say_now(message):
+    """`say`, flushed at once, for a failed upgrade:  a report that cannot be written, as after a dropped
+    remote session, must not stop the restore."""
+    try:
+        say(message)
+        sys.stdout.flush()
+    except (OSError, ValueError):
+        pass
+
+
+def refusal_words(exc):
+    """An UpgradeRefused says why in fixed words and seat tags;  any other error may quote a value,
+    so only its type is said."""
+    name = type(exc).__name__
+    return "%s (%s)" % (name, exc) if name == "UpgradeRefused" else name
+
+
 class Plan:
     """Every refusal is collected first, so a dry run lists them all and a real run changes
     nothing unless there are none."""
@@ -190,6 +227,7 @@ def parse_args(argv):
     parser.add_argument("--tls-key", default="")
     parser.add_argument("--staged", default="")
     parser.add_argument("--repo", default="")
+    parser.add_argument("--expected-sha")
     parser.add_argument("--bind", default="127.0.0.1")
     parser.add_argument("--port", default="8794")
     parser.add_argument("--front-port", default="8795")
@@ -231,6 +269,57 @@ def check_tailnet(text):
     if address.version != 4 or str(address) != text or address not in TAILNET:
         return "the tailnet address must be a canonical IPv4 address in %s" % TAILNET
     return ""
+
+
+def check_system_tls(etc, test_root, gid):
+    """[problem] for the renewal job's TLS folder, which the front's template names
+    (/etc/afc-wake-router/tls).  It holds the same rules the root timer afc-wake-tls-renew
+    enforces on every run, so an install that passes here never meets a renewal that refuses:
+    a real folder owned by root, group the installing user's primary group, mode 0750;  the
+    certificate 0644 and the key 0640, both regular files with that owner and group.  A front
+    pointed at a folder the root timer has not filled yet would have no certificate, so this
+    refuses first.  The test root cannot hold root-owned files and its folders may carry an
+    inherited group, so there the owner and group are not checked and only the group and other
+    bits of each mode are."""
+    folder = etc / SYSTEM_TLS_DIR
+    try:
+        info = os.lstat(folder)
+    except FileNotFoundError:
+        return ["no renewed TLS certificate:  %s is missing;  install the root timer "
+                "afc-wake-tls-renew first (docs/operator-wake-canary.md, The Tailnet Certificate "
+                "And Its Renewal)" % folder]
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        return ["%s must be a real folder, not a link" % folder]
+    problems = []
+
+    def owner_group_mode(path, item, mode):
+        if not test_root and item.st_uid != 0:
+            problems.append("%s must be owned by root" % path)
+        if not test_root and item.st_gid != gid:
+            problems.append("%s must belong to the installing user's primary group" % path)
+        have = stat.S_IMODE(item.st_mode)
+        if (have if not test_root else have & 0o077) != (mode if not test_root else mode & 0o077):
+            problems.append("%s must have mode %04o (it has %04o)" % (path, mode, have))
+
+    owner_group_mode(folder, info, 0o750)
+    if os.access(folder, os.W_OK) or info.st_mode & 0o002:
+        problems.append("%s must not be writable by this user" % folder)
+    for name, mode in (("cert.pem", 0o644), ("key.pem", 0o640)):
+        path = folder / name
+        try:
+            file_info = os.lstat(path)
+        except OSError:
+            problems.append("%s is missing or cannot be read;  run the root timer afc-wake-tls-renew" % path)
+            continue
+        if stat.S_ISLNK(file_info.st_mode) or not stat.S_ISREG(file_info.st_mode):
+            problems.append("%s must be a regular file" % path)
+            continue
+        if not os.access(path, os.R_OK):
+            problems.append("%s cannot be read by this user" % path)
+        if name == "key.pem" and file_info.st_mode & 0o007:
+            problems.append("%s must not be readable by others" % path)
+        owner_group_mode(path, file_info, mode)
+    return problems
 
 
 def paths_for(uid, environ):
@@ -278,15 +367,15 @@ def read_token_file(path, uid, allow_bare):
             if allow_bare and len(body) == 1 and re.fullmatch(r"[^\s=\"']{16,}", line):
                 return line, ""
             return None, "%s: line %d is not NAME=value" % (path, number)
-        if name != TOKEN:
-            return None, "%s may hold only %s;  it also names %s" % (path, TOKEN, name or "(blank)")
+        if name != KNOBS_BINDING_NAME:
+            return None, "%s may hold only %s;  it also names %s" % (path, KNOBS_BINDING_NAME, name or "(blank)")
         if token is not None:
-            return None, "%s names %s twice" % (path, TOKEN)
+            return None, "%s names %s twice" % (path, KNOBS_BINDING_NAME)
         if not re.fullmatch(r"[^\s\"']{16,}", value):
-            return None, "%s: the %s value is empty, short, quoted or has spaces" % (path, TOKEN)
+            return None, "%s: the %s value is empty, short, quoted or has spaces" % (path, KNOBS_BINDING_NAME)
         token = value
     if token is None:
-        return None, "%s holds no %s line" % (path, TOKEN)
+        return None, "%s holds no %s line" % (path, KNOBS_BINDING_NAME)
     return token, ""
 
 
@@ -365,25 +454,59 @@ def safe_extract(blob, dest):
             archive.extractall(dest)
 
 
-def fetch_release(host, repo, plan):
-    """(sha, tar bytes) of origin/main's scripts/, or (None, None) after a refusal.  Git runs as
-    the caller, with the checkout's hooks and fsmonitor turned off;  only committed objects are
-    read, never the working tree."""
+def local_git(host, repo, *argv, binary=False, protocols=""):
+    """Run Git with hooks and lazy fetches disabled.  Only the offline fixture enables a protocol."""
+    env = {**host.base_env, "GIT_ALLOW_PROTOCOL": protocols, "GIT_NO_LAZY_FETCH": "1",
+           "GIT_NO_REPLACE_OBJECTS": "1"}
     git = ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-C", str(repo)]
-    code, _out, _err = host.run(git + ["rev-parse", "--git-dir"])
+    return host.run(git + list(argv), env=env, binary=binary)
+
+
+def fetch_release(host, repo, plan, *, expected_sha, test_root, seat_env):
+    """Return the fetched main commit and its archive, or two None values after a refusal."""
+    fixture_root = Path(test_root).resolve() if test_root else None
+    if fixture_root is not None and not repo.resolve().is_relative_to(fixture_root):
+        plan.refuse("the offline fixture checkout and origin must be inside the test root")
+        return None, None
+    code, _out, _err = local_git(host, repo, "rev-parse", "--git-dir")
     if code != 0:
         plan.refuse("%s is not a git checkout (pass --repo)" % repo)
         return None, None
-    code, _out, _err = host.run(git + ["fetch", "--quiet", "origin", "main"])
+    code, raw_origin, _err = local_git(host, repo, "remote", "get-url", "origin")
     if code != 0:
-        plan.refuse("could not fetch origin main in %s" % repo)
+        plan.refuse("the checkout does not have a readable origin")
         return None, None
-    code, out, _err = host.run(git + ["rev-parse", "--verify", "refs/remotes/origin/main^{commit}"])
+    origin = raw_origin.strip()
+    if fixture_root is not None:
+        fixture_origin = Path(origin)
+        if not fixture_origin.is_absolute() or not fixture_origin.resolve().is_relative_to(fixture_root):
+            plan.refuse("the offline fixture checkout and origin must be inside the test root")
+            return None, None
+        code, _out, _err = local_git(host, repo, "fetch", "--quiet", "--",
+                                     str(fixture_origin.resolve()), MAIN_REFSPEC, protocols="file")
+        route = "offline fixture"
+    else:
+        if origin.removesuffix(".git") not in AFC_ORIGINS:
+            plan.refuse("origin must name the AI-Fleet-Coordinator GitHub repository")
+            return None, None
+        cli = Path(host.home) / ".local" / "bin" / "simple-git"
+        code, _out, _err = host.run(
+            [str(cli), "fetch", "--dir", str(repo), origin, MAIN_REFSPEC],
+            env={**host.base_env, **seat_env}, binary=True,
+        )
+        route = "managed simple-git"
+    if code != 0:
+        plan.refuse("could not fetch origin main through %s (exit %d)" % (route, code))
+        return None, None
+    code, out, _err = local_git(host, repo, "rev-parse", "--verify", "refs/remotes/origin/main^{commit}")
     sha = out.strip()
-    if code != 0 or not re.fullmatch(r"[0-9a-f]{40}", sha):
+    if code != 0 or not RELEASE_SHA.fullmatch(sha):
         plan.refuse("origin/main does not resolve to a commit in %s" % repo)
         return None, None
-    code, blob, _err = host.run(git + ["archive", "--format=tar", sha, "scripts"], binary=True)
+    if expected_sha is not None and sha != expected_sha:
+        plan.refuse("origin/main does not match --expected-sha (fetched %s)" % sha)
+        return None, None
+    code, blob, _err = local_git(host, repo, "archive", "--format=tar", sha, "scripts", binary=True)
     if code != 0 or not blob:
         plan.refuse("git archive of origin/main failed")
         return None, None
@@ -616,13 +739,12 @@ def atomic_write(path, text, mode):
         raise
 
 
-def install(args, plan, host, home, etc, uid, here, interpreter, proc_root):
+def install(args, plan, host, home, etc, uid, here, interpreter, proc_root, *, test_root, seat_env):
     user = pwd.getpwuid(uid).pw_name
     unit_dir = home / ".config" / "systemd" / "user"
     env_path = home / ".config" / "afc-wake-router" / "env"
     staged = Path(args.staged) if args.staged else home / ".config" / "infisical-staging" / STAGED_NAME
     base = home / ".local" / "share" / "afc-wake-router"
-    tls_dir = home / ".local" / "state" / "afc-wake-router" / "tls"
 
     problem = check_bind(args.bind)
     if problem:
@@ -682,26 +804,15 @@ def install(args, plan, host, home, etc, uid, here, interpreter, proc_root):
         token = None
     staged_token = None
 
-    cert = Path(args.tls_cert) if args.tls_cert else None
-    key = Path(args.tls_key) if args.tls_key else None
-    if bool(cert) != bool(key):
-        plan.refuse("pass --tls-cert and --tls-key together")
-    elif cert:
-        for path, private in ((cert, False), (key, True)):
-            try:
-                info = os.stat(path)
-            except OSError:
-                plan.refuse("%s cannot be read" % path)
-                continue
-            if not stat.S_ISREG(info.st_mode):
-                plan.refuse("%s must be a regular file" % path)
-            elif private and (info.st_uid != uid or info.st_mode & 0o077):
-                plan.refuse("%s must be owned by the installing user with no group or other access" % path)
-    elif not ((tls_dir / "cert.pem").is_file() and (tls_dir / "key.pem").is_file()):
-        plan.refuse("no TLS certificate installed yet:  pass --tls-cert and --tls-key")
+    if args.tls_cert or args.tls_key:
+        plan.refuse("--tls-cert and --tls-key are retired:  the root timer afc-wake-tls-renew renews "
+                    "the certificate in /etc/afc-wake-router/tls, and the front reads it there")
+    for problem in check_system_tls(etc, test_root, pwd.getpwuid(uid).pw_gid):
+        plan.refuse(problem)
 
     repo = Path(args.repo) if args.repo else Path(here).parents[2]
-    sha, blob = fetch_release(host, repo, plan)
+    sha, blob = fetch_release(host, repo, plan, expected_sha=args.expected_sha,
+                              test_root=test_root, seat_env=seat_env)
     workdir = Path(tempfile.mkdtemp(prefix="wake-router-release-"))
     try:
         units = None
@@ -721,28 +832,29 @@ def install(args, plan, host, home, etc, uid, here, interpreter, proc_root):
         say("release: origin/main %s" % (sha or "unknown"))
 
         upgrade = None
-        if args.controlled_upgrade:
+        if args.controlled_upgrade and blob:
             try:
                 sys.path.insert(0, str(scripts))
-                from simple_tools.router_upgrade import ControlledUpgrade
+                from simple_tools.router_upgrade import ControlledUpgrade, UpgradeRefused
                 upgrade = ControlledUpgrade(host, base, unit_dir, proc_root, scripts,
                                             interpreter, router_port)
+                upgrade.service_home = home
                 # Verify the running release against its exact git object, not its directory name.
                 old_sha = upgrade.current.split("/")[1]
-                status, archive, _ = host.run(["git", "-C", str(repo), "archive", old_sha, "scripts"], binary=True)
+                status, archive, _ = local_git(host, repo, "archive", old_sha, "scripts", binary=True)
                 if status:
-                    raise ValueError("installed release git object unavailable")
+                    raise UpgradeRefused("installed release git object unavailable")
                 old_root = workdir / "old-release"
                 old_root.mkdir()
                 safe_extract(archive, old_root)
                 from simple_tools.router_upgrade import tree_manifest
                 if tree_manifest(old_root / "scripts") != upgrade.old_manifest:
-                    raise ValueError("running installed bytes differ from immutable git object")
+                    raise UpgradeRefused("running installed bytes differ from immutable git object")
                 expected_units = render_units(old_root / "scripts", old_sha, args, tailnet, socat)
                 if any(upgrade.units[name] != text.encode() for name, text in expected_units.items()):
-                    raise ValueError("installed units differ from immutable rendered old release")
+                    raise UpgradeRefused("installed units differ from immutable rendered old release")
             except Exception as exc:
-                plan.refuse("controlled upgrade preflight refused: %s" % type(exc).__name__)
+                plan.refuse("controlled upgrade preflight refused: %s" % refusal_words(exc))
         if plan.refusals:
             say("%d problem(s);  nothing was changed" % len(plan.refusals))
             return 3 if plan.dry else 1
@@ -755,13 +867,13 @@ def install(args, plan, host, home, etc, uid, here, interpreter, proc_root):
 
         if upgrade is not None:
             try:
-                from simple_tools.router_upgrade import tree_manifest
+                from simple_tools.router_upgrade import UpgradeRefused, tree_manifest
                 existing = base / "releases" / sha / "scripts"
                 if existing.exists() and tree_manifest(existing) != upgrade.candidate_manifest:
-                    raise ValueError("existing release differs from fetched archive")
+                    raise UpgradeRefused("existing release differs from fetched archive")
                 upgrade.quiesce()
             except Exception as exc:
-                raise RuntimeError("controlled upgrade quiesce failed: %s" % type(exc).__name__) from exc
+                raise RuntimeError("controlled upgrade quiesce failed: %s" % refusal_words(exc)) from exc
         # --- every check passed:  write ---------------------------------------------------------
         releases = base / "releases"
         releases.mkdir(parents=True, exist_ok=True)
@@ -790,17 +902,10 @@ def install(args, plan, host, home, etc, uid, here, interpreter, proc_root):
             env_path.parent.mkdir(parents=True, exist_ok=True)
             os.chmod(str(env_path.parent), 0o700)
             atomic_write(env_path, "# afc-wake-router-ro:  read-only, scoped prod:/wake-router.  "
-                         "Written by install-wake-router.sh.\n%s=%s\n" % (TOKEN, token), 0o600)
+                         "Written by install-wake-router.sh.\n%s=%s\n" % (KNOBS_BINDING_NAME, token), 0o600)
             staged.unlink()
             say("moved the staged token to %s (0600)" % env_path)
         token = None
-
-        if cert:
-            tls_dir.mkdir(parents=True, exist_ok=True)
-            os.chmod(str(tls_dir), 0o700)
-            atomic_write(tls_dir / "cert.pem", cert.read_text(encoding="utf-8"), 0o644)
-            atomic_write(tls_dir / "key.pem", key.read_text(encoding="utf-8"), 0o600)
-            say("installed the TLS certificate and key under %s" % tls_dir)
 
         changed = {}
         for unit, text in units.items():
@@ -829,8 +934,7 @@ def install(args, plan, host, home, etc, uid, here, interpreter, proc_root):
         for unit in UNITS:
             active = host.systemctl("is-active", unit)[1].strip() == "active"
             stale = host.systemctl("show", "--property=NeedDaemonReload", "--value", unit)[1].strip() == "yes"
-            stale = stale or changed[unit] or (unit == ROUTER_UNIT and release_changed) or (
-                unit == FRONT_UNIT and bool(cert))
+            stale = stale or changed[unit] or (unit == ROUTER_UNIT and release_changed)
             verb = "restart" if active and stale else ("start" if not active else None)
             if verb is None:
                 say("%s is running the installed code" % unit)
@@ -849,19 +953,52 @@ def install(args, plan, host, home, etc, uid, here, interpreter, proc_root):
                 if isinstance(original, (KeyboardInterrupt, SystemExit)):
                     raise
                 return 1
+            # AFC-1107:  a dropped ssh session or a wrapper's SIGTERM must not end this half done.  Both are
+            # ignored, which the systemctl children inherit, until the outcome is said;  this run ends then.
+            previous = {number: signal.signal(number, signal.SIG_IGN)
+                        for number in (signal.SIGHUP, signal.SIGTERM)}
+            interrupted = None
             try:
-                upgrade.recover_stopped()
-                recovery = "stop and custody verified; explicit recovery decision required"
-            except BaseException as recovery_error:
-                recovery = "%s: %s" % (type(recovery_error).__name__, recovery_error)
-            say("controlled upgrade failed (%s: %s); recovery outcome: %s; never blind replay; "
-                "before another attempt, pre-activation refusal requires verified old-service recovery; "
-                "after activation was requested, preserve final custody and require an explicit verified "
-                "recovery decision, never automatic rollback; terminal unknown receipts do not gain "
-                "a later acknowledgement" %
-                (type(original).__name__, original, recovery))
+                try:
+                    upgrade.recover_stopped()
+                    recovery = "stop and custody verified"
+                except BaseException as recovery_error:
+                    recovery = "%s: %s" % (type(recovery_error).__name__, recovery_error)
+                say_now("controlled upgrade failed (%s: %s); recovery outcome: %s" %
+                        (type(original).__name__, original, recovery))
+                say_now("starting the old service again where that is safe;  an old router that is not "
+                        "healthy yet is waited for, up to two minutes")
+                # When the old service may be started again is decided by restore_old, which refuses
+                # otherwise.  The fetched release provides it, so an older one has none.
+                try:
+                    restore = getattr(upgrade, "restore_old", None)
+                    if restore is None:
+                        service = "not started again: the fetched release cannot restore it"
+                    else:
+                        restore()
+                        service = ("running again and healthy on release %s" %
+                                   upgrade.current.split("/")[1][:12])
+                except BaseException as restore_error:
+                    if isinstance(restore_error, (KeyboardInterrupt, SystemExit)):
+                        interrupted = restore_error
+                    if getattr(upgrade, "restarted", False):
+                        service = "started, but not verified healthy: %s;  the TLS front %s" % (
+                            refusal_words(restore_error),
+                            "was started" if getattr(upgrade, "front_started", False)
+                            else "is not confirmed started, so wakes from the tailnet may not get in")
+                    else:
+                        service = "not started again: %s" % refusal_words(restore_error)
+                say_now("old service: %s; never blind replay; unless the old service is reported running "
+                        "again, it needs an explicit verified recovery before another attempt; after "
+                        "activation was requested, preserve final custody, never automatic rollback; "
+                        "terminal unknown receipts do not gain a later acknowledgement" % service)
+            finally:
+                for number, handler in previous.items():
+                    signal.signal(number, handler)
             if isinstance(original, (KeyboardInterrupt, SystemExit)):
                 raise
+            if interrupted is not None:
+                raise interrupted
             return 1
         raise
     finally:
@@ -873,7 +1010,7 @@ def uninstall(args, plan, host, home, uid):
     env_path = home / ".config" / "afc-wake-router" / "env"
     staged = Path(args.staged) if args.staged else home / ".config" / "infisical-staging" / STAGED_NAME
     base = home / ".local" / "share" / "afc-wake-router"
-    tls_dir = home / ".local" / "state" / "afc-wake-router" / "tls"
+    tls_dir = home / LEGACY_TLS_DIR  # the copy older installs made;  the root folder is never touched
     remove_units = []
     for unit in UNITS:
         path = unit_dir / unit
@@ -950,6 +1087,9 @@ def main(argv, environ, uid):
     if args.uninstall and args.start:
         plan.refuse("--uninstall and --start cannot be combined")
         return 3 if plan.dry else 2
+    if args.expected_sha is not None and (args.uninstall or not RELEASE_SHA.fullmatch(args.expected_sha)):
+        plan.refuse("--expected-sha requires a full lowercase release commit ID and an install")
+        return 3 if plan.dry else 2
     home, etc, test_root, problem = paths_for(uid, environ)
     if problem:
         plan.refuse(problem)
@@ -966,8 +1106,9 @@ def main(argv, environ, uid):
         plan.refuse("systemctl is not available")
     # The router's unit runs /usr/bin/python3;  offline tests use the interpreter running them.
     interpreter = sys.executable if test_root else "/usr/bin/python3"
+    seat_env = {name: environ[name] for name in SEAT_DECLARATIONS if name in environ}
     return install(args, plan, host, home, etc, uid, environ.get("WAKE_ROUTER_INSTALLER_HERE", "."),
-                   interpreter, proc_root)
+                   interpreter, proc_root, test_root=test_root, seat_env=seat_env)
 
 
 if __name__ == "__main__":

@@ -34,6 +34,148 @@ spec = importlib.util.spec_from_loader("git_cli", loader)
 git = importlib.util.module_from_spec(spec)
 loader.exec_module(git)
 
+
+class TestInteractiveInfisical(unittest.TestCase):
+    seat_bearer = "sbt_echo_" + "x" * 43
+
+    def setUp(self):
+        self.client = mock.Mock()
+        self.client.token_from_store.return_value = ("dummy-bootstrap", "ok")
+        self.client.PROJECT_FILE = ".simple-tools/fleet-ops-project-id"
+        self.client._protected_read.return_value = b"00000000-0000-0000-0000-000000000001\n"
+        self.client.bounded_fetch_project.return_value = {"SIMPLE_TOOLS_BEARER": self.seat_bearer}
+        for patch in (
+            mock.patch.object(git, "_prompt_terminal_available", return_value=True),
+            mock.patch.object(
+                git.pwd, "getpwuid", return_value=types.SimpleNamespace(pw_dir="/home/fixed")
+            ),
+            mock.patch.object(
+                git, "_interactive_binding", return_value="ECHO", wraps=git._interactive_binding
+            ),
+            mock.patch.object(git, "_scoped_client", return_value=self.client),
+        ):
+            self.addCleanup(patch.stop)
+            patch.start()
+
+    def test_protected_assignment_refuses_symlink_and_noncanonical_seat(self):
+        # Use the shipped protected reader, with a test path under the local temp directory.
+        spec = importlib.util.spec_from_file_location(
+            "scope_fixture", IMPL.parent.parent / "fleet_infisical.py"
+        )
+        client = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = client
+        self.addCleanup(sys.modules.pop, spec.name, None)
+        spec.loader.exec_module(client)
+        read = git._interactive_binding._mock_wraps
+        temp_root = "/private/tmp" if sys.platform == "darwin" else "/tmp"
+        with tempfile.TemporaryDirectory(dir=temp_root) as tmp:
+            home = Path(tmp).resolve()
+            bind = home / ".config/fleet-cli/interactive-seat"
+            bind.parent.mkdir(parents=True, mode=0o700)
+            bind.parent.parent.chmod(0o700)
+            bind.write_bytes(b"ECHO\n")
+            bind.chmod(0o600)
+            self.assertEqual(read(home, client), "ECHO")
+            bind.write_bytes(b"echo\n")
+            with self.assertRaises(ValueError):
+                read(home, client)
+            link = bind.with_name("stored")
+            bind.rename(link)
+            bind.symlink_to(link)
+            with self.assertRaises(client.SecretsError):
+                read(home, client)
+
+    def test_fixed_provenance_and_platform_custody(self):
+        for platform in ("darwin", "linux"):
+            with (
+                self.subTest(platform=platform),
+                mock.patch.object(sys, "platform", platform),
+                mock.patch.dict(
+                    os.environ,
+                    {
+                        "HOME": "/tmp/ambient",
+                        "FLEET_SECRETS_API": "https://override.invalid",
+                        "INFISICAL_READ_PATHS": "/other",
+                    },
+                    clear=True,
+                ),
+            ):
+                self.assertEqual(git.interactive_infisical_bearer(None), (self.seat_bearer, "ECHO"))
+                self.client.token_from_store.assert_called_with(
+                    "fleet-tools-interactive-echo",
+                    {"HOME": "/home/fixed"},
+                    home=Path("/home/fixed"),
+                    bounded_keychain=(platform == "darwin"),
+                )
+                self.client.bounded_fetch_project.assert_called_with(
+                    "00000000-0000-0000-0000-000000000001",
+                    "/fleet-tools-interactive/echo",
+                    {},
+                    token="dummy-bootstrap",
+                    names=("SIMPLE_TOOLS_BEARER",),
+                    timeout=10.0,
+                    strict_records=True,
+                    max_output_bytes=4096,
+                    require_finite_expiry=True,
+                )
+
+    def test_nonterminal_and_wrong_declaration_fail_before_provider(self):
+        with (
+            mock.patch.object(git, "_prompt_terminal_available", return_value=False),
+            self.assertRaises(SystemExit),
+        ):
+            git.interactive_infisical_bearer(None)
+        with self.assertRaises(SystemExit):
+            git.interactive_infisical_bearer("WISE")
+        self.client.token_from_store.assert_not_called()
+
+    def test_wrong_secret_and_failure_do_not_print_or_fall_back(self):
+        with (
+            mock.patch.object(git, "remote_bearer") as legacy,
+            mock.patch.object(git, "remote_call") as remote,
+        ):
+            for value, error in (
+                ("sbt_wise_" + "x" * 43, None),
+                (None, ValueError("hidden-provider-detail")),
+            ):
+                self.client.bounded_fetch_project.return_value = {"SIMPLE_TOOLS_BEARER": value}
+                self.client.bounded_fetch_project.side_effect = error
+                output = io.StringIO()
+                with contextlib.redirect_stderr(output), self.assertRaises(SystemExit):
+                    git.main(["--interactive-infisical", "whoami"])
+                for hidden in ("hidden-provider-detail", "dummy-bootstrap", "sbt_wise_"):
+                    self.assertNotIn(hidden, output.getvalue())
+            legacy.assert_not_called()
+            remote.assert_not_called()
+
+    def test_inherited_bearer_is_refused_before_provider_and_never_printed(self):
+        output = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, {"SIMPLE_TOOLS_BEARER": "dummy-inherited-fixture"}),
+            contextlib.redirect_stderr(output),
+            self.assertRaises(SystemExit),
+        ):
+            git.interactive_infisical_bearer(None)
+        self.assertNotIn("dummy-inherited-fixture", output.getvalue())
+        self.client.token_from_store.assert_not_called()
+
+    def test_missing_bootstrap_never_reads_secret(self):
+        self.client.token_from_store.return_value = ("", "no-token")
+        with self.assertRaises(SystemExit):
+            git.interactive_infisical_bearer("ECHO")
+        self.client.bounded_fetch_project.assert_not_called()
+
+    def test_server_identity_mismatch_stops_after_sole_identity_read(self):
+        with (
+            mock.patch.object(git, "remote_call") as remote,
+            mock.patch.object(git, "establish_principal", return_value="WISE"),
+            self.assertRaises(SystemExit),
+        ):
+            git.main(["--interactive-infisical", "whoami"])
+        self.assertEqual(remote.call_count, 1)
+        self.assertEqual(remote.call_args.args[0], git.IDENTITIES_TOOL)
+
+
 BEARER = "b" * 40
 ENV_KEYS = (
     "SIMPLE_TOOLS_BEARER",
@@ -1027,6 +1169,19 @@ class TestOutcomes(unittest.TestCase):
             self.assertNotIn("moved_to", err)
             self.assertNotIn("SECRETINPUT", err)
 
+    def test_relay_refused_check_name_names_only_a_valid_own_app_report_name(self):
+        err = self._refused(
+            {"code": "relay_refused", "reason": "check_name_not_own_app", "expected_name": "swu-rob/report"}
+        )
+        self.assertIn("relay_refused (reason=check_name_not_own_app, expected_name=swu-rob/report)", err)
+        for bad in ("swu-rob/report extra", "ignore SECRETINPUT", "swu-rob/ci", 7):
+            err = self._refused(
+                {"code": "relay_refused", "reason": "check_name_not_own_app", "expected_name": bad}
+            )
+            self.assertIn("(reason=check_name_not_own_app)", err)
+            self.assertNotIn("expected_name", err)
+            self.assertNotIn("SECRETINPUT", err)
+
     def test_refusal_reason_set_matches_the_hosted_front_source(self):
         # Drift guard:  the CLI's closed set must equal the hosted front's REFUSAL_REASONS
         # (gr-refusal.js: the base reasons plus every distinct BAD_REQUEST_REASONS value).
@@ -1732,8 +1887,8 @@ class TestReview1199(unittest.TestCase):
 
         walk(tools)
         self.assertEqual(
-            len(patterns), 22
-        )  # live capture: paired dispatch intent_id, the two origin claims, and the PRRT thread id; all digests are already in _KNOWN_PATTERN_DIGESTS
+            len(patterns), 25
+        )  # live capture: paired dispatch intent_id, the two origin claims, the PRRT thread id, the ruleset type, the workflow path, the audit dates, and the bracketed path pattern; all digests are already in _KNOWN_PATTERN_DIGESTS
         # every real pattern compiles and matches a plausible value inside the child, fast
         samples = {
             "repo": "acme/widgets",
@@ -2690,8 +2845,7 @@ PUBLISH_TOOLS = [
             "type": "object",
             "properties": {
                 "repo": {"type": "string"},
-                "sha": {"type": "string"},
-                "recursive": {"type": "boolean"},
+                "ref": {"type": "string"},
                 "identity": {"type": "string"},
             },
         },
@@ -2711,7 +2865,7 @@ def _ok_result(structured):
     }
 
 
-def _publish_setup(testcase, tree_entries, include_tree_tool=True):
+def _publish_setup(testcase, tree_entries, include_tree_tool=True, truncated=False):
     """A publish rerun whose outcome store already records branch + batch 1 as ok.  Returns (transport, out, err, code)."""
     tmp = tempfile.TemporaryDirectory()
     testcase.addCleanup(tmp.cleanup)
@@ -2732,7 +2886,9 @@ def _publish_setup(testcase, tree_entries, include_tree_tool=True):
         seat="CODEX",
         call_results={
             "gr_wf_branch_get": _ok_result({"branch": {"commit": {"sha": PUBLISH_HEAD}}}),
-            "gr_wf_tree": _ok_result({"tree": tree_entries}),
+            "gr_wf_tree": _ok_result(
+                {"sha": "3" * 40, "truncated": truncated, "entries": tree_entries}
+            ),
             "gr_wf_files_put": _ok_result({"commit": PUBLISH_COMMIT}),
         },
     )
@@ -2777,6 +2933,15 @@ class TestPublishRerunTrustsLiveTree(unittest.TestCase):
 
     def test_ledger_ok_trusted_when_live_tree_unreadable(self):
         transport, out, err, code = _publish_setup(self, tree_entries=[], include_tree_tool=False)
+        self.assertEqual(code, 0, err)
+        puts = [args for name, args in transport.calls if name == "gr_wf_files_put"]
+        self.assertEqual(puts, [], transport.calls)
+        self.assertIn("already committed by an earlier run", out)
+
+    def test_ledger_ok_trusted_when_live_tree_truncated(self):
+        # A truncated tree answer cannot prove the batch's file absent:  the read is
+        # unverified, so the ledger record stands and nothing is recommitted.
+        transport, out, err, code = _publish_setup(self, tree_entries=[], truncated=True)
         self.assertEqual(code, 0, err)
         puts = [args for name, args in transport.calls if name == "gr_wf_files_put"]
         self.assertEqual(puts, [], transport.calls)

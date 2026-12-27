@@ -22,7 +22,9 @@ writes (a root, a state folder, a registry, a credential file, the systemd units
 that does not pass its own environment would otherwise follow them to the live copy.  Every other FLEET_ variable the tools read is
 a flag, a counter, a note, a URL, a program to run or a chat target;  those are NOT_LOCATIONS, each with its reason.  The two
 tables together are the audit, and test_hermetic.py scans the package and fails when a FLEET_ name the tools read is in neither,
-so a new variable is classified in the pull request that adds it.
+so a new variable is classified in the pull request that adds it.  OTHER_LOCATION_VARS holds the location variables that are not
+FLEET_ names (XDG_CONFIG_HOME, where OpenCode keeps opencode.json);  the scan cannot see those, so they are listed by hand and
+cleared with the roots.
 """
 
 from __future__ import annotations
@@ -56,6 +58,17 @@ FLEET_ROOT_VARS: tuple[str, ...] = (
     "FLEET_SCRIPTS_DIR",
 )
 
+# Variables another tool's own convention uses to point the lane tools at a folder.  They are not FLEET_ names, so the
+# audit scan in test_hermetic.py cannot find them:  each is listed here by hand and cleared with the roots.
+OTHER_LOCATION_VARS: tuple[str, ...] = (
+    # where OpenCode keeps opencode.json ($XDG_CONFIG_HOME/opencode), the file `apply opencode` merges.  A test process
+    # that carried one would plan, write and verify the real file of whatever account set it, not the fake home's.
+    "XDG_CONFIG_HOME",
+)
+
+# Every variable cleared from a test process:  the fleet roots, and the other tools' location variables.
+LOCATION_VARS: tuple[str, ...] = FLEET_ROOT_VARS + OTHER_LOCATION_VARS
+
 # The other FLEET_ variables the tools read, and why none of them is a place a test could reach the live machine through.
 NOT_LOCATIONS: dict[str, str] = {
     "FLEET_BUILD_SHIM_DENY_NOTE": "the text the build shim shows when it refuses",
@@ -76,9 +89,10 @@ NOT_LOCATIONS: dict[str, str] = {
 
 
 def clear(env: MutableMapping[str, str] | None = None) -> list[str]:
-    """Remove the fleet roots from ENV (default: the process environment); return the names that were set."""
+    """Remove the fleet roots and the other tools' location variables from ENV (default: the process environment);
+    return the names that were set."""
     target = os.environ if env is None else env
-    return [name for name in FLEET_ROOT_VARS if target.pop(name, None) is not None]
+    return [name for name in LOCATION_VARS if target.pop(name, None) is not None]
 
 
 @contextlib.contextmanager
@@ -92,7 +106,7 @@ def without_fleet_roots() -> Iterator[None]:
 def leaked(env: Mapping[str, str] | None = None) -> list[str]:
     """The fleet roots set in ENV (default: the process environment)."""
     source = os.environ if env is None else env
-    return [name for name in FLEET_ROOT_VARS if source.get(name) is not None]
+    return [name for name in LOCATION_VARS if source.get(name) is not None]
 
 
 def assert_inside(root: str | os.PathLike[str], *paths: str | os.PathLike[str] | None) -> None:

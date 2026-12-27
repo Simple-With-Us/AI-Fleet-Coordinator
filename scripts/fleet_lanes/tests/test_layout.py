@@ -2445,6 +2445,27 @@ class LayoutStatusTests(HomeCase):
             self.status(self.home / "apps" / "lanes" / "BotFleet")[0], "unsanctioned"
         )
 
+    def test_a_checkout_directly_in_the_lanes_root_is_never_correct(self) -> None:
+        # No <Repo>/ level, so the Lane Map gives it no shape (the guard calls it `elsewhere`).
+        # It reads unsanctioned, which the doctor reports as a MISPLACED placement;  a legacy
+        # prefix folder one level down keeps its legacy status.
+        for name in ("botflat-x", "claude-x", "BotFleet"):
+            for ci in (False, True):
+                st, res = self.status(
+                    self.checkout("apps", "lanes", name, git_file=True), ci
+                )
+                self.assertEqual(
+                    (st, res.reasons, res.location, res.target),
+                    ("unsanctioned", ("lanes-root-entry-outside-the-map",), LC.UNSANCTIONED, None),
+                    (name, ci),
+                )
+        self.assertEqual(
+            self.status(
+                self.checkout("apps", "lanes", "botfleet", "claude-x", git_file=True)
+            )[0],
+            "legacy-migrate",
+        )
+
     def test_codex_managed_legacy_and_tool_managed(self) -> None:
         self.assertEqual(
             self.status(self.home / "apps" / "lanes" / "_codex" / "slug" / "BotFleet")[

@@ -57,6 +57,14 @@ SETTINGS = {
     "allow_rebase_merge": False,
     "allow_auto_merge": True,
     "delete_branch_on_merge": True,
+    "allow_update_branch": True,
+    "web_commit_signoff_required": False,
+}
+MERGE_ENUMS = {
+    "merge_commit_title": "PR_TITLE",
+    "merge_commit_message": "PR_BODY",
+    "squash_merge_commit_title": "COMMIT_OR_PR_TITLE",
+    "squash_merge_commit_message": "BLANK",
 }
 
 
@@ -211,8 +219,8 @@ class RuleReadTests(unittest.TestCase):
 WIDE_BODY = dict(
     REPO_BODY,
     **SETTINGS,
+    **MERGE_ENUMS,
     security_and_analysis={"secret_scanning": {"status": "enabled"}},
-    allow_update_branch=True,
     temp_clone_token="AABBCC",
 )
 
@@ -236,7 +244,7 @@ class RepoSettingsTests(unittest.TestCase):
         )
         return handle.run("wf_repo_get", {"repo": REPO}), client, minter
 
-    def test_only_the_five_merge_settings_come_from_the_settings_read(self):
+    def test_only_the_merge_settings_come_from_the_settings_read(self):
         out, client, minter = self.run_get([dict(REPO_BODY), WIDE_BODY], CEILING)
         self.assertEqual(
             [m[2] for m in minter.calls],
@@ -247,8 +255,8 @@ class RepoSettingsTests(unittest.TestCase):
             [("/repos/" + REPO, "base-bearer"), ("/repos/" + REPO, "settings-bearer")],
         )
         repo = out["repository"]
-        self.assertEqual(repo, dict(REPO_BODY, **SETTINGS))
-        for key in ("security_and_analysis", "allow_update_branch", "temp_clone_token"):
+        self.assertEqual(repo, dict(REPO_BODY, **SETTINGS, **MERGE_ENUMS))
+        for key in ("security_and_analysis", "temp_clone_token"):
             self.assertNotIn(key, repo, key)
 
     def test_least_permission_only_without_administration_ceiling(self):
@@ -282,6 +290,11 @@ class RepoSettingsTests(unittest.TestCase):
         self.assertEqual(out["repository"], REPO_BODY)
         out, _, _ = self.run_get(
             [dict(REPO_BODY), dict(REPO_BODY, allow_squash_merge="yes", allow_auto_merge=None)],
+            CEILING,
+        )
+        self.assertEqual(out["repository"], REPO_BODY)
+        out, _, _ = self.run_get(
+            [dict(REPO_BODY), dict(REPO_BODY, merge_commit_title=7, allow_update_branch="yes")],
             CEILING,
         )
         self.assertEqual(out["repository"], REPO_BODY)

@@ -49,7 +49,7 @@ const RECONCILE_CAP = 20;
 // Every repo with a pr-autofix caller whose effective allowed_bots includes
 // swu-echo[bot].  homebrew-tap's caller names an explicit list without it, so the
 // tag would never fire there;  FleetLink has no pr-autofix caller.
-const DEFAULT_REPOS = [
+const DEFAULT_SCAN_REPOS = [
   'AI-Fleet-Coordinator',
   'BotFleet',
   'Clutch',
@@ -64,6 +64,9 @@ const DEFAULT_REPOS = [
   'Socratic-Trade',
   'Usage-Monitor',
 ];
+// Keep paused targets in the scan set for busy detection and tally recovery.
+// Changing this list is explicit: a minutes reset does not change it automatically.
+const PAUSED_DISPATCH_REPOS = new Set(['Kodus-Config'].map((repo) => repo.toLowerCase()));
 
 const { values: args } = parseArgs({
   options: {
@@ -157,6 +160,7 @@ function findCandidates(repos) {
         tagged.push({ repo, number: pr.number, url: pr.html_url, comment_url: dispatched.html_url });
         continue;
       }
+      if (PAUSED_DISPATCH_REPOS.has(repo.toLowerCase())) continue;
       if (hasAnyAutofixMarker(issueComments)) continue;
       const reviewComments = ghApiList(
         `repos/${OWNER}/${repo}/pulls/${pr.number}/comments?per_page=100`,
@@ -245,6 +249,9 @@ function print(result, asJson) {
   }
   process.stdout.write(`busy: ${result.busy.length} active autofix run(s)\n`);
   for (const run of result.busy) process.stdout.write(`  ${run.repo} run ${run.run_id} ${run.status}\n`);
+  for (const repo of result.paused) {
+    process.stdout.write(`  ${repo}: excluded from new dispatch picks (paused)\n`);
+  }
   process.stdout.write(`candidates: ${result.candidate_count}\n`);
   process.stdout.write(`pick: ${result.pick ? `${result.pick.repo}#${result.pick.number} (${result.pick.created_at})` : 'none'}\n`);
   process.stdout.write(`dispatched: ${result.dispatched}\n`);
@@ -269,8 +276,9 @@ function newTallyRow(repo, number, prUrl, commentUrl) {
 function main() {
   const repos = args.repos
     ? args.repos.split(',').map((name) => name.trim()).filter(Boolean)
-    : DEFAULT_REPOS;
-  const result = { busy: [], candidate_count: 0, pick: null, dispatched: false };
+    : DEFAULT_SCAN_REPOS;
+  const paused = repos.filter((repo) => PAUSED_DISPATCH_REPOS.has(repo.toLowerCase()));
+  const result = { busy: [], paused, candidate_count: 0, pick: null, dispatched: false };
   // A dry run neither reads nor writes the tally, so it reports no totals: an empty
   // stand-in would print a false $0.0000 over a state branch that holds real spend.
   const tally = args['dry-run'] ? { entries: [], sha: null, ok: false } : loadTally();

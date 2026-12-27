@@ -3,13 +3,12 @@
 import hashlib
 import json
 import unittest
+from hashlib import sha256 as _sha256
 from pathlib import Path
 from unittest.mock import patch
 
 from git_relay import patch_secretscan as relay
 from git_relay.reviewed_fixtures import unreviewed_file_secret
-
-from hashlib import sha256 as _sha256
 
 _FX = _sha256(b"ops-1151-fixture-value").hexdigest()[:40]
 
@@ -114,7 +113,17 @@ class MatchPinnedReview(unittest.TestCase):
     def test_actual_registry_and_preserved_admissions(self):
         self.assertEqual(len(relay._REVIEWED_GENERIC_FIXTURES), 5)
         self.assertEqual(len(relay._REVIEWED_PUBLIC_INTEGRITIES), 4)
-        self.assertEqual(len(relay._REVIEWED_GENERIC_MATCHES), 11)
+        self.assertEqual(len(relay._REVIEWED_GENERIC_MATCHES), 12)
+        scope_fixture_key = (
+            "Simple-With-Us/AI-Fleet-Coordinator",
+            "scripts/git-tools/test_git_remote.py",
+            "b55735a5bdbad49ba73675f07e8f236eac7b1e29317159b56019b19429f98d2e",
+        )
+        self.assertEqual(
+            relay._REVIEWED_GENERIC_MATCHES[scope_fixture_key],
+            frozenset({("assigned secret", 5023, 5049, 5030, 5049)}),
+        )
+        self.assertNotIn(scope_fixture_key, relay._REVIEWED_GENERIC_FIXTURES)
         server_key = (
             "Simple-With-Us/AI-Fleet-Coordinator",
             "git-relay/git_relay/server.py",
@@ -466,16 +475,11 @@ class WakeRouterInstallerAdmissionTests(unittest.TestCase):
         self.assertEqual(relay._REVIEWED_GENERIC_MATCHES[self.key], census)
         self.assertNotIn(self.key, relay._REVIEWED_GENERIC_FIXTURES)
 
-    def test_admitted_bytes_are_admitted(self):
-        # The reviewed bytes are the version on main, so the checkout holds
-        # them and the census is re-runnable against the real file.
+    def test_current_installer_passes_without_admission(self):
         root = Path(__file__).resolve().parents[3]
-        raw = (root / self.key[1]).read_bytes()
-        self.assertEqual(hashlib.sha256(raw).hexdigest(), self.key[2])
-        self.assertEqual(len(raw), 48068)
-        self.assertIsNone(relay.scan_file(self.key[0], self.key[1], raw.decode("utf-8")))
-        computed = MatchPinnedReview().metadata(relay, raw.decode("utf-8"))
-        self.assertEqual(computed, self.census)
+        body = (root / self.key[1]).read_text(encoding="utf-8")
+        self.assertIsNone(relay.scan(body))
+        self.assertFalse(MatchPinnedReview().metadata(relay, body))
 
     def test_stale_or_incomplete_census_refuses(self):
         body = "const secret = '" + "a" + _FX[:23] + "';"

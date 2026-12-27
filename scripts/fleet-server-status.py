@@ -2,7 +2,7 @@
 """fleet-server-status:  what the server is doing,  and where its config has drifted.
 
 One JSON report for Muster to read:
-`/root/.local/state/fleet-tools/server-status.json`  (mode 0600, written atomically).
+`~/.local/state/fleet-tools/server-status.json`  (mode 0600, written atomically in jay's state directory).
 
   python3 scripts/fleet-server-status.py [--home PATH] [--code-root PATH] [--control PATH]
                                          [--snapshot PATH] [--output PATH] [--dry-run]
@@ -2426,6 +2426,54 @@ def previous_host_config(path):
 # MARK: - The report
 
 
+def collect_nightly_linear(home, *, now=None):
+    """Read the existing private nightly summary and forward only a small fixed contract."""
+    path = Path(home) / ".local/state/fleet-rag-nightly/last.json"
+    data = read_bounded(path, limit=64 * 1024)
+    if data is None:
+        return None
+    try:
+        doc = json.loads(data)
+    except (UnicodeError, ValueError, RecursionError):
+        return None
+    # Nightly and incremental summaries share this payload shape. Trust the recorded
+    # run mode, not just the filename (the writer supports a configured path).
+    if not isinstance(doc, dict) or doc.get("mode") != "nightly":
+        return None
+    value = doc.get("linearIngest")
+    if (
+        not isinstance(value, dict)
+        or type(value.get("schemaVersion")) is not int
+        or value["schemaVersion"] != 1
+    ):
+        return None
+    moment = time.time() if now is None else now
+    finished = value.get("finishedAt")
+    result = value.get("result")
+    nightly = value.get("nightlyResult")
+    if (
+        type(finished) is not int
+        or not 0 < finished <= moment
+        or result not in ("ok", "failed", "not_run", "unknown")
+        or nightly not in ("ok", "failed", "not_run")
+    ):
+        return None
+    seat = value.get("observedSeat")
+    if (result == "ok" and seat not in ("BF-ORACLE", "GB-ORACLE")) or (
+        nightly == "not_run" and result != "not_run"
+    ):
+        return None
+    public = {
+        "schemaVersion": 1,
+        "finishedAt": finished,
+        "result": result,
+        "nightlyResult": nightly,
+    }
+    if result in ("ok", "failed") and seat in ("BF-ORACLE", "GB-ORACLE"):
+        public["observedSeat"] = seat
+    return public
+
+
 def previous_document(path):
     """The previous report,  or an empty one when it cannot be read."""
     try:
@@ -2658,6 +2706,7 @@ def build_report(
     updates=None,
     coolify_settings=None,
     botfleet_vm=None,
+    nightly_linear_ingest=None,
 ):
     """The report,  as Muster reads it.
 
@@ -2727,6 +2776,8 @@ def build_report(
         document["coolifySettings"] = coolify_settings
     if botfleet_vm is not None:
         document["botfleetVm"] = botfleet_vm
+    if nightly_linear_ingest is not None:
+        document["nightlyLinearIngest"] = nightly_linear_ingest
     return document
 
 
@@ -2969,6 +3020,7 @@ def main(argv=None, run_command=run, proc=Path("/proc")):
         ),
         coolify_settings=coolify_settings,
         botfleet_vm=collect_botfleet_vm(args.control, run_command=run_command),
+        nightly_linear_ingest=collect_nightly_linear(args.home),
     )
 
     if args.dry_run:
