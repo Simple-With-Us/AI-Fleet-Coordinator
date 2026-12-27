@@ -23,13 +23,17 @@
 # start for the same APP_NAME waits for the lock.  Different APP_NAME values
 # (socratic-app vs usage-monitor) have different state dirs and run together.
 #
-# Run guard (opt-in, per instance; unset RUN_GUARD_DB = old behaviour):
+# Run guard (opt-in, per instance; unset RUN_GUARD_DB and RUN_GUARD_LOCK_DIR =
+# old behaviour):
 
 #           RUN_GUARD_DB                 host path to the app's SQLite DB
 #           RUN_GUARD_MAX_DEFER_SEC      cap from the first deferral (default 900)
 #           RUN_GUARD_RUNNING_MAX_AGE_SEC ignore older status='running' rows (default 10800)
 #           RUN_GUARD_QUERY_TIMEOUT_SEC  hard limit on the sqlite3 read (default 10)
 #           RUN_GUARD_BUSY_MS            sqlite busy timeout (default 2000)
+#           RUN_GUARD_LOCK_DIR           host path to a dir of *.lock files held with
+#                                        flock(2) while a long job runs (usage-monitor
+#                                        R2 archive work dir); a held lock defers
 #  When a restart is due and the DB shows a strategy run in progress (a
 #  strategy_runs row with status='running', or an unexpired
 #  settings.strategy_run_lock:* lease), the restart is deferred and logged,
@@ -339,6 +343,49 @@ run_guard_state() {
   fi
 }
 
+# Read-only probe of a job lock dir: prints "running lock=<name>", "idle" or
+# "unknown <reason>".  A lock FILE left by a dead run is not held, so it reads
+# idle.  Files are opened read-only (never created) and a shared lock is taken
+# only for the instant of the probe.
+run_guard_lock_state() {
+  local dir="$1" f rc
+  if ! command -v flock >/dev/null 2>&1; then
+    echo "unknown flock-missing"; return 0
+  fi
+  if [[ ! -d "$dir" || ! -r "$dir" || ! -x "$dir" ]]; then
+    echo "unknown lock-dir-unreadable"; return 0
+  fi
+  for f in "$dir"/*.lock; do
+    [[ -e "$f" ]] || continue
+    rc=0
+    ( exec 9<"$f" || exit 3; flock -s -n -E 4 9 ) 2>/dev/null || rc=$?
+    case "$rc" in
+      0) ;;
+      4) echo "running lock=${f##*/}"; return 0 ;;
+      *) if [[ -e "$f" ]]; then echo "unknown lock-probe-failed"; return 0; fi ;;
+    esac
+  done
+  echo "idle"
+}
+
+# Combined state of the configured probes: any "running" wins, then
+# "unknown", else "idle".
+#   run_guard_probe <app-db-or-empty> <lock-dir-or-empty>
+run_guard_probe() {
+  local db="$1" dir="$2" db_state="idle" lock_state="idle"
+  if [[ -n "$db" ]]; then
+    db_state=$(run_guard_state "$db") || db_state="unknown state-probe-failed"
+    [[ -n "$db_state" ]] || db_state="unknown empty-state"
+  fi
+  if [[ -n "$dir" ]]; then
+    lock_state=$(run_guard_lock_state "$dir") || lock_state="unknown lock-probe-failed"
+    [[ -n "$lock_state" ]] || lock_state="unknown empty-state"
+  fi
+  case "$db_state" in running*) echo "$db_state"; return 0 ;; esac
+  case "$lock_state" in running*) echo "$lock_state"; return 0 ;; esac
+  if [[ "$db_state" != "idle" ]]; then echo "$db_state"; else echo "$lock_state"; fi
+}
+
 # Decide whether to defer a due restart.  Uses/updates RUN_GUARD_DEFER_SINCE.
 # Returns 0 = defer now, 1 = proceed with the restart.
 #   run_guard_should_defer <state-line> <now-epoch>
@@ -358,7 +405,7 @@ run_guard_should_defer() {
   fi
   local waited=$(( now_ts - RUN_GUARD_DEFER_SINCE ))
   if [[ "$waited" -lt "$cap" ]]; then
-    log "remediate: deferred (strategy run guard: ${state}; waited ${waited}s of ${cap}s)"
+    log "remediate: deferred (run guard: ${state}; waited ${waited}s of ${cap}s)"
     return 0
   fi
   log "remediate: run guard cap reached (${state}; waited ${waited}s >= ${cap}s); restarting anyway"
@@ -406,6 +453,12 @@ if [ "${1:-}" = "--check-body" ]; then
 fi
 #   bash fleet-health-recover.sh --run-guard-state <app.db>   # prints running|idle|unknown
 #   bash fleet-health-recover.sh --run-guard-defer <state> <since> <now>  # 0 = defer
+#   bash fleet-health-recover.sh --run-guard-probe <app-db|""> <lock-dir|"">
+if [ "${1:-}" = "--run-guard-probe" ]; then
+  log() { :; }
+  run_guard_probe "${2:-}" "${3:-}"
+  exit 0
+fi
 if [ "${1:-}" = "--run-guard-state" ]; then
   log() { :; }
   run_guard_state "${2:-}"
@@ -523,6 +576,7 @@ if [ "${1:-}" != "--find-container" ]; then
 fi
 FAILS=0
 RUN_GUARD_DB="${RUN_GUARD_DB:-}"
+RUN_GUARD_LOCK_DIR="${RUN_GUARD_LOCK_DIR:-}"
 RUN_GUARD_DEFER_SINCE=0
 STARTED_AT=$(date +%s)
 
@@ -757,9 +811,9 @@ remediate() {
     return 0
   fi
 
-  if [[ -n "$RUN_GUARD_DB" ]]; then
+  if [[ -n "$RUN_GUARD_DB" || -n "$RUN_GUARD_LOCK_DIR" ]]; then
     local guard_state guard_rc=0
-    guard_state=$(run_guard_state "$RUN_GUARD_DB") || guard_state="unknown state-probe-failed"
+    guard_state=$(run_guard_probe "$RUN_GUARD_DB" "$RUN_GUARD_LOCK_DIR") || guard_state="unknown state-probe-failed"
     [[ -n "$guard_state" ]] || guard_state="unknown empty-state"
     run_guard_decide "$guard_state" "$(now)" || guard_rc=$?
     if [[ "$guard_rc" -eq 0 ]]; then
@@ -813,7 +867,7 @@ if [ "${1:-}" = "--find-container" ]; then
   exit 0
 fi
 
-log "start app=$APP_NAME resource=$RESOURCE_NAME health=$INTERNAL_HEALTH_URL interval=${CHECK_INTERVAL_SEC}s run_guard=${RUN_GUARD_DB:-off}"
+log "start app=$APP_NAME resource=$RESOURCE_NAME health=$INTERNAL_HEALTH_URL interval=${CHECK_INTERVAL_SEC}s run_guard=${RUN_GUARD_DB:-off} lock_guard=${RUN_GUARD_LOCK_DIR:-off}"
 
 while true; do
   if [[ $(( $(now) - STARTED_AT )) -lt $STARTUP_GRACE_SEC ]]; then

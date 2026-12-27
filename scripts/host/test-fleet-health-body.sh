@@ -191,4 +191,25 @@ gate skip_cooldown 1900 || { echo "FAIL skip at the interval should emit again" 
 gate skip_deploy_active 1001 || { echo "FAIL a different action has its own gate" >&2; exit 1; }
 echo "ok  sentry skip events are rate-gated per action"
 
+# Job-lock guard (usage-monitor R2 archive): only a HELD flock defers.
+if command -v flock >/dev/null 2>&1; then
+  lockdir="${tmp}/archive-work"
+  mkdir -p "$lockdir"
+  probe() { bash "$RECOVER" --run-guard-probe "" "$1"; }
+  [[ "$(probe "$lockdir")" == "idle" ]] || { echo "FAIL empty lock dir must be idle" >&2; exit 1; }
+  : > "${lockdir}/prod-old.lock"
+  [[ "$(probe "$lockdir")" == "idle" ]] || { echo "FAIL leftover unheld lock must be idle" >&2; exit 1; }
+  : > "${lockdir}/prod-live.lock"
+  exec 8<"${lockdir}/prod-live.lock"
+  flock -x 8
+  [[ "$(probe "$lockdir")" == "running lock=prod-live.lock" ]] || { echo "FAIL held lock must read running" >&2; exit 1; }
+  exec 8<&-
+  [[ "$(probe "$lockdir")" == "idle" ]] || { echo "FAIL released lock must be idle" >&2; exit 1; }
+  [[ "$(probe "${tmp}/no-such-dir")" == "unknown lock-dir-unreadable" ]] || { echo "FAIL missing lock dir must be unknown" >&2; exit 1; }
+  [[ ! -e "${tmp}/no-such-dir" ]] || { echo "FAIL probe must not create paths" >&2; exit 1; }
+  echo "ok  run-guard-probe (job lock)"
+else
+  echo "skip run-guard-probe (no flock)"
+fi
+
 echo "ok  health-body $(bash -n "$RECOVER" && echo 'bash -n clean')"
