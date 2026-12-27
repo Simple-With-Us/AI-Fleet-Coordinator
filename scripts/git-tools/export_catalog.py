@@ -45,6 +45,7 @@ WF_V1_READ_ACTIONS = [
     "wf_env_branch_policies",
     "wf_env_variables",
     "wf_installation_metadata",
+    "wf_installation_repository_selection",
     "wf_pr_commits_page",
     "wf_pr_review_get",
     "wf_release_latest",
