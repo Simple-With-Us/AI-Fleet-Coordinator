@@ -126,12 +126,8 @@ class FileGetMainReads(unittest.TestCase):
             return dict(reply)
 
         main_client, sha_client = RoutingClient(handler), RoutingClient(handler)
-        at_main = handle(main_client, "wf_file_get").run(
-            "wf_file_get", dict(args, ref="main")
-        )
-        at_sha = handle(sha_client, "wf_file_get").run(
-            "wf_file_get", dict(args, ref="c" * 40)
-        )
+        at_main = handle(main_client, "wf_file_get").run("wf_file_get", dict(args, ref="main"))
+        at_sha = handle(sha_client, "wf_file_get").run("wf_file_get", dict(args, ref="c" * 40))
         # Each read went out on its own ref's route, exactly once.
         self.assertEqual([c[1] for c in main_client.calls], [route + "main"])
         self.assertEqual([c[1] for c in sha_client.calls], [route + "c" * 40])
