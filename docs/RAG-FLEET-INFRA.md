@@ -496,8 +496,9 @@ written to disk.  A full `socratic-trade` snapshot was 31.7 GB on December 26, 
 of the live collection.
 
 The older local copy stays until the new one is off the box, so the backup volume needs room for
-both.  Before each snapshot the job compares free space with the size it expects plus 10% and
-2 GiB (OPS-1198).  When it does not fit, or cannot be measured, the job skips that collection,
+both.  Qdrant also builds each snapshot in its temp folder on the main disk first: a whole extra copy
+for about 6 minutes, on every night from December 19 to 26, 2026.  Before each snapshot the job
+compares free space on both disks with the size it expects plus 10% and 2 GiB (OPS-1198).  When it does not fit, or cannot be measured, the job skips that collection,
 deletes nothing, tries to post in `#alerts` and exits nonzero.  A post that fails is in the run's log
 only.  A second run that starts while one is going stops at once.
 

@@ -162,9 +162,11 @@ qdrant_expected_bytes() {
 # stays until the new one is off the box, so the new one needs room of its own (OPS-1198).
 # Returns 1 with the reason in ROOM_REASON when it does not fit, or when anything needed to
 # answer cannot be measured: a full volume would take the databases on it down as well.
+# That includes the disk Qdrant builds the snapshot on, which is not the backup disk here: a whole
+# copy sat on the main disk for about 6 minutes on every night from 2026-12-19 to 2026-12-26.
 ROOM_REASON=""
 qdrant_room_for() {
-  local expected needed free where
+  local expected needed free where disk
   expected="$(qdrant_expected_bytes "$1" "$2")"
   if [ -z "$expected" ]; then
     ROOM_REASON="its size could not be measured"
@@ -173,15 +175,28 @@ qdrant_room_for() {
   # 10% plus 2 GiB for growth and for whatever else is writing: the same reserve as
   # fleet-sqlite-backup.sh (CT-2530).
   needed=$((expected + expected / 10 + 2 * 1024 * 1024 * 1024))
-  # Qdrant writes the snapshot in the first folder and it ends in the second.
-  for where in "$VOLUME_NAME/snapshots" "$2"; do
-    free="$(df -B1 --output=avail -- "$where" 2>/dev/null | tail -n 1 | tr -dc '0-9')" || true
+  # Qdrant builds the snapshot in its temp folder (the storage volume unless it is told
+  # otherwise), puts it in the snapshots folder, and it ends in the backup folder.
+  for where in build "$VOLUME_NAME/snapshots" "$2"; do
+    if [ "$where" = build ]; then
+      disk="the disk Qdrant builds it on"
+      # The container's own shell expands the variable.
+      # shellcheck disable=SC2016
+      free="$(docker exec "$CONTAINER_NAME" sh -c 'df -B1 --output=avail -- "${QDRANT__STORAGE__TEMP_PATH:-/qdrant/storage}"' 2>/dev/null | tail -n 1 | tr -dc '0-9')" || true
+    elif [ "$where" = "$2" ]; then
+      disk="the backup disk"
+      free="$(df -B1 --output=avail -- "$where" 2>/dev/null | tail -n 1 | tr -dc '0-9')" || true
+    else
+      # Not "the storage volume": here that is the main disk, and this folder is a mount of its own.
+      disk="the disk with Qdrant's snapshots folder"
+      free="$(df -B1 --output=avail -- "$where" 2>/dev/null | tail -n 1 | tr -dc '0-9')" || true
+    fi
     if ! [[ "$free" =~ ^[0-9]+$ ]]; then
-      ROOM_REASON="the free space for it could not be measured"
+      ROOM_REASON="the free space on $disk could not be measured"
       return 1
     fi
     if [ "$free" -lt "$needed" ]; then
-      ROOM_REASON="it needs $((needed / 1000000000)) GB free and there is $((free / 1000000000)) GB"
+      ROOM_REASON="it needs $((needed / 1000000000)) GB free on $disk and there is $((free / 1000000000)) GB"
       return 1
     fi
   done
@@ -199,7 +214,7 @@ qdrant_alert() {
   code="$(printf 'user = "%s:%s"\n' "$(sed -n 's/^email=//p' "$zrc" | head -n 1)" "$(sed -n 's/^key=//p' "$zrc" | head -n 1)" |
     curl -sS -m 15 -K - -o /dev/null -w '%{http_code}' "$(sed -n 's/^site=//p' "$zrc" | head -n 1)/api/v1/messages" \
       --data-urlencode "type=stream" --data-urlencode "to=alerts" --data-urlencode "topic=host-disk-guardrail" \
-      --data-urlencode "content=**The $1 Qdrant snapshot was skipped**:  $2.${gap}Nothing was deleted.${gap}Free some space on that volume, then run \`fleet-qdrant-snapshot.sh\` with the settings in \`/etc/cron.d/fleet-qdrant\`. @**Jay Wedgeworth|1211974**" 2>/dev/null)" || true
+      --data-urlencode "content=**The $1 Qdrant snapshot was skipped**:  $2.${gap}Nothing was deleted.${gap}Free some space on that disk, then run \`fleet-qdrant-snapshot.sh\` with the settings in \`/etc/cron.d/fleet-qdrant\`. @**Jay Wedgeworth|1211974**" 2>/dev/null)" || true
   case "$code" in
     2??) return 0 ;;
   esac

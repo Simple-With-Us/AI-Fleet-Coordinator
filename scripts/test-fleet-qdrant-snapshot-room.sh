@@ -16,7 +16,8 @@ cat > "$work/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
   inspect) echo "QDRANT__SERVICE__API_KEY=fixture" ;;
-  exec) [ -n "${LIVE_KB:-}" ] || exit 1; printf '%s\t%s\n' "$LIVE_KB" "${!#}"; exit "${DU_EXIT:-0}" ;;
+  exec) case "$*" in *"df -B1"*) [ "${FREE_BUILD:-}" != unreadable ] || exit 1; printf 'Avail\n%s\n' "${FREE_BUILD:-50000000000}"; exit 0 ;; esac
+    [ -n "${LIVE_KB:-}" ] || exit 1; printf '%s\t%s\n' "$LIVE_KB" "${!#}"; exit "${DU_EXIT:-0}" ;;
   *) exit 1 ;;
 esac
 EOF
@@ -65,7 +66,7 @@ run() {
   touch -d '1 day ago' "$W/backups/socratic-trade/$OLD"
   printf 'email=fixture@example.com\nkey=fixture-key\nsite=https://zulip.example.com\n' > "$W/zuliprc"
   rc=0
-  env -u DU_EXIT -u ALERT_HTTP -u API_FAILS -u UPLOAD_EXIT -u FREE_BACKUPS PATH="$work/bin:$PATH" \
+  env -u DU_EXIT -u ALERT_HTTP -u API_FAILS -u UPLOAD_EXIT -u FREE_BACKUPS -u FREE_BUILD PATH="$work/bin:$PATH" \
     QDRANT_CONTAINER=fixture QDRANT_API=http://qdrant.example.com QDRANT_VOLUME="$W/volume" QDRANT_BACKUP_ROOT="$W/backups" \
     QDRANT_LOG_DIR="$W/logs" QDRANT_LOCK="$work/lock" QDRANT_ALERT_ZRC="$W/zuliprc" QDRANT_KEEP_LOCAL=1 QDRANT_KEEP_REMOTE_DAYS=2 \
     LIVE_KB=30979652 FREE=$((50 * GB)) "$@" bash "$SCRIPT" > "$W/out" 2>&1 || rc=$?
@@ -84,8 +85,8 @@ run FREE=29115977728
 is "$rc" 1 "without room, the run fails"
 is "$(cat "$W/made")" "" "without room, Qdrant is never asked for a snapshot"
 is "$(kept)" yes "without room, the older copy stays"
-has "$W/out" "FAIL socratic-trade not started: it needs 37 GB free and there is 29 GB" "without room, the log says how much was missing"
-has "$W/alert.args" "it needs 37 GB free and there is 29 GB" "without room, an alert says so"
+has "$W/out" "FAIL socratic-trade not started: it needs 37 GB free on the disk with Qdrant's snapshots folder and there is 29 GB" "without room, the log says how much was missing"
+has "$W/alert.args" "it needs 37 GB free on the disk with Qdrant's snapshots folder and there is 29 GB" "without room, an alert says so"
 is "$(grep -c fixture-key "$W/alert.args" || true)" 0 "the alert key is never in curl's arguments"
 has "$W/alert.stdin" "fixture-key" "the alert key goes to curl on stdin"
 
@@ -96,8 +97,19 @@ run FREE=37042963659
 is "$rc" 1 "one byte short is short"
 run FREE_BACKUPS=$((5 * GB))
 is "$rc" 1 "a full backup volume stops it when the snapshots are on another one"
+has "$W/out" "it needs 37 GB free on the backup disk and there is 5 GB" "a full backup volume is named as the backup disk"
 run FREE=unreadable
 is "$rc,$(kept),$(cat "$W/made")" "1,yes," "free space that cannot be read means no snapshot"
+# The disk Qdrant builds on is another one: 31 GB free there, and all the room it wants here.
+run FREE_BUILD=$((31 * GB))
+is "$rc,$(kept),$(cat "$W/made")" "1,yes," "a full build disk starts nothing and deletes nothing"
+has "$W/out" "it needs 37 GB free on the disk Qdrant builds it on and there is 31 GB" "the log names the build disk"
+run FREE_BUILD=37042963660
+is "$rc" 0 "exactly enough room on the build disk is enough"
+run FREE_BUILD=37042963659
+is "$rc" 1 "one byte short on the build disk is short"
+run FREE_BUILD=unreadable
+is "$rc,$(kept),$(cat "$W/made")" "1,yes," "a build disk that cannot be read means no snapshot"
 run LIVE_KB= FREE=$((5 * GB))
 has "$W/out" "OK socratic-trade ->" "with no live size, the newest snapshot's size is used"
 has "$W/out" "FAIL fleet-agents not started: its size could not be measured" "with neither size, the snapshot is refused"
