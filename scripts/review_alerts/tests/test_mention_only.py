@@ -171,6 +171,16 @@ class MentionOnlySeat(unittest.TestCase):
         )
         self.assertEqual(service.seat_for("swu-gb-publisher", {}), "")
 
+    def test_wise_app_slug_mentions_the_wise_bot(self):
+        from review_alerts import service
+
+        # swu-wise is WISE's App slug and is not in RA_SEAT_MAP_JSON, so without the
+        # alias the destination was the raw slug and every alert waited as bot-not-found.
+        for slug in ("swu-wise", "SWU-WISE"):
+            owner = {"seat": slug}
+            self.assertTrue(service.is_mention_only(owner, {"swu-echo": "ECHO"}))
+            self.assertEqual(service.mention_origin(owner, {"swu-echo": "ECHO"})["seat"], "WISE")
+
     def test_exempt_seats_match_session_ids(self):
         import pathlib
         import re
