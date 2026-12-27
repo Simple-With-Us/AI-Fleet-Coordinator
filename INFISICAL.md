@@ -39,6 +39,21 @@ Owner rule, Nov 11, 2026.  Infisical is the sole source of truth for every secre
 
 Secret values are NEVER invented, guessed, or copied from anywhere: the six secret keys above are not yet created in the project and are documented here as "to be filled by admin".  (The Infisical CLI rejects empty values, so they cannot exist as empty placeholders.)
 
+## Interactive Fleet Tools bearer
+
+`simple-git --interactive-infisical whoami` opts into a terminal-only route. It uses the OS account's
+private `~/.config/fleet-cli/interactive-seat` assignment (one canonical uppercase seat, never a CLI
+seat picker) and the recorded Fleet-OPS project ID. Provision each seat separately, with only one
+`SIMPLE_TOOLS_BEARER` in Fleet-OPS `prod` `/fleet-tools-interactive/<lowercase-seat>` and only one
+finite, read-only, exact-folder service grant. The scoped bootstrap account name is
+`fleet-tools-interactive-<lowercase-seat>`. On Mac use the login Keychain with no file fallback; on
+Linux use the existing private scoped token store. Never put an agent bearer into a service or
+scheduled task. The CLI will refuse an absent or invalid assignment, scope, named secret, terminal or
+server identity. It never reads a local bearer or prompts for one in this mode, and refuses to run
+with an inherited bearer. Commands without the flag retain their current behavior. No namespace, grant or host setup is
+created by the CLI. When staging rollouts, regenerate the managed `simple-git` wrapper before using
+this mode if an older wrapper invokes the local seat helper unconditionally.
+
 ## Git Relay Outcome Capacity
 
 This nonsecret startup policy belongs to **Fleet-OPS**, `prod`, in the relay's existing App-source folder, normally `/github-apps`.  The relay reads it through the same configured Source and protected credential binding as its App keys, using the folder-proven `verified_secret` method.  It does not read an environment override, use another source or acquire a new grant.
