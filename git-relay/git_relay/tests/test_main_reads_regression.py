@@ -9,9 +9,13 @@ returned sha.  Pinned here at the verb layer with a stubbed client.
 Defect 2 — ``wf_tree`` failed as unreadable on large repositories.  The
 verb must resolve the caller's ref to the tree SHA it names and read the
 recursive tree through that immutable SHA route (the route the client
-budgets for recursive trees), then trim the answer to 2,000 entries with
-``truncated`` set.  A regression to reading the recursive tree by the
-caller's branch ref — or to returning the untrimmed tree — fails here.
+budgets for recursive trees).  A regression to reading the recursive
+tree by the caller's branch ref fails here.  The answer itself is the
+whole tree (AFC-1144):  the earlier 2,000-entry trim made the answer
+incomplete by construction, and the front's generic 1,000-key answer
+bound refused any tree past 1,000 entries as unreadable, so the trim
+could not be served either;  the front now bounds a tree answer by its
+node and byte budgets instead, and ``truncated`` is GitHub's own flag.
 """
 
 import base64
@@ -144,7 +148,7 @@ class FileGetMainReads(unittest.TestCase):
 
 
 class TreeLargeRepoReads(unittest.TestCase):
-    def test_large_tree_reads_via_resolved_sha_and_trims(self):
+    def test_large_tree_reads_via_resolved_sha_and_returns_the_whole_tree(self):
         big_tree = [
             {
                 "path": f"dir{i % 40}/file{i}.py",
@@ -162,13 +166,18 @@ class TreeLargeRepoReads(unittest.TestCase):
         # names the resolved tree SHA — never the branch ref.
         self.assertIn("/git/trees/main", client.calls[0][1])
         self.assertIn(f"/git/trees/{ROOT_SHA}?recursive=1", client.calls[1][1])
-        # A readable, bounded answer:  2,000 entries, truncation declared.
+        # The whole tree, complete (AFC-1144):  every entry GitHub
+        # served, with the upstream truncated flag passed through.
         self.assertEqual(result["sha"], ROOT_SHA)
-        self.assertEqual(len(result["entries"]), 2000)
-        self.assertTrue(result["truncated"])
+        self.assertEqual(len(result["entries"]), 2500)
+        self.assertFalse(result["truncated"])
         self.assertEqual(
             result["entries"][0],
             {"path": "dir0/file0.py", "type": "blob", "sha": f"{0:040x}"},
+        )
+        self.assertEqual(
+            result["entries"][2499],
+            {"path": "dir19/file2499.py", "type": "blob", "sha": f"{2499:040x}"},
         )
 
 
