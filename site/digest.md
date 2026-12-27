@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-27 03:24 CST · timezone America/Chicago_
+_Generated 2026-12-27 08:43 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,13 +11,15 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-27
 
-*14 PRs merged · 0 issues opened · 2 issues closed*
+*17 PRs merged · 0 issues opened · 2 issues closed*
 
 ### Merged PRs
 
 - **AFC** `Instinct` [#3018](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3018): Read the Caller App Repository Selection Mode _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#3025](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3025): Add scoped Infisical mode to interactive Fleet Tools _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3216](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3216): Sample Worker Traffic Shape Before Free-Tier Changes _(by jaywedgeworth22)_
 - **AFC** `Instinct` `Grok Bot` [#3280](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3280): Resolve the — review alert mention alias _(by jaywedgeworth22)_
+- **AFC** `Instinct` [#3281](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3281): Use the Operator Linear app actor with automatic token renewal _(by jaywedgeworth22)_
 - **AFC** [#3364](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3364): chore: record com.socratictrade.ios 0.1.0 in the fleet iOS manifest _(by jaywedgeworth22)_
 - **AFC** [#3369](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3369): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **BF** `ChatGPT` [#2419](https://github.com/Simple-With-Us/BotFleet/pull/2419): Verify exact BotFleet TestFlight build reachability _(by jaywedgeworth22)_
@@ -27,6 +29,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **HH** [#483](https://github.com/Simple-With-Us/HogHunter/pull/483): [ROB] HH-278 Activity Focus Live Interface — Held Draft, Do Not Merge _(by jaywedgeworth22)_
 - **HH** `Instinct` [#493](https://github.com/Simple-With-Us/HogHunter/pull/493): HH-293 / HH-294: Add cloud resources and host widgets _(by jaywedgeworth22)_
 - **PS** `Codex` [#394](https://github.com/Simple-With-Us/Personal-Site/pull/394): Use Property in Map Controls and Keep Location Out of Prints _(by jaywedgeworth22)_
+- **PS** `Codex` [#395](https://github.com/Simple-With-Us/Personal-Site/pull/395): Credit Surrounding Imagery and Clarify Mapped Acres _(by jaywedgeworth22)_
 - **UM** `Muse Assist` [#2187](https://github.com/Simple-With-Us/Usage-Monitor/pull/2187): [ROB] — collector: separate ingest persistence verdict with alert-once BLOCKED state _(by jaywedgeworth22)_
 - **UM** [#2188](https://github.com/Simple-With-Us/Usage-Monitor/pull/2188): [ROB] UM-1716 Cache pricing corrections for all platforms _(by jaywedgeworth22)_
 
