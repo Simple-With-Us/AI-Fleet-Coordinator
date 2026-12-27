@@ -72,17 +72,13 @@ class Minter:
 
 
 def handle(client, action):
-    return WorkflowVerbs.for_action(
-        client, Policy(), Minter(), "swu-rob", action, REPO
-    )
+    return WorkflowVerbs.for_action(client, Policy(), Minter(), "swu-rob", action, REPO)
 
 
 class FileGetMainReads(unittest.TestCase):
     def test_main_read_matches_immutable_read_byte_for_byte(self):
         payload_bytes = b'{\n  "count": 10,\n  "generated_by": "test"\n}\n'
-        blob_sha = hashlib.sha1(
-            b"blob %d\0" % len(payload_bytes) + payload_bytes
-        ).hexdigest()
+        blob_sha = hashlib.sha1(b"blob %d\0" % len(payload_bytes) + payload_bytes).hexdigest()
         reply = {
             "type": "file",
             "path": "scripts/linear-board/catalog/core-tools.json",
@@ -127,9 +123,7 @@ class TreeLargeRepoReads(unittest.TestCase):
             {"sha": ROOT_SHA, "tree": []},
             {"sha": ROOT_SHA, "truncated": False, "tree": big_tree},
         )
-        result = handle(client, "wf_tree").run(
-            "wf_tree", {"repo": REPO, "ref": "main"}
-        )
+        result = handle(client, "wf_tree").run("wf_tree", {"repo": REPO, "ref": "main"})
         # The resolving read names the caller's ref; the recursive read
         # names the resolved tree SHA — never the branch ref.
         self.assertIn("/git/trees/main", client.calls[0][1])
