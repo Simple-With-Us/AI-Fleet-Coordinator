@@ -7,6 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { SUPPORTED_PROTOCOL_VERSIONS } from "@modelcontextprotocol/server";
 import { answerLifecycle, LIFECYCLE_MAX_BYTES } from "../src/mcp-lifecycle.js";
+import { profileTraffic } from "../src/traffic-profile.js";
 import { serveMcpRequest } from "../src/mcp.js";
 import { HostedTools } from "../src/hosted-tools.js";
 import { IdentityRouter } from "../src/delegated-identities.js";
@@ -263,4 +264,19 @@ test("catalog and identities write no audit row on success (owner 2026-11-06), o
   assert.ok(badIds.isError);
   assert.equal(rows.length, 2, "a failed identities read still audits");
   assert.equal(rows[1].tool, "identities");
+});
+
+
+test("sampled lifecycle keeps the exact SDK response, and classifies the already parsed body", async () => {
+  const logs = [];
+  const frame = { jsonrpc: "2.0", id: 18, method: "tools/list" };
+  const req = request(frame);
+  const resp = await profileTraffic(req, async () => (await answerLifecycle(req, { seat: "CODEX", config })).response, {
+    random: () => 0, log: (line) => logs.push(JSON.parse(line)),
+  });
+  const real = await sdk("CODEX", request(frame));
+  assert.equal(resp.status, real.status);
+  assert.deepEqual(flat(resp), flat(real));
+  assert.equal(await resp.text(), await real.text());
+  assert.deepEqual(logs.map(({ rpc, status }) => [rpc, status]), [["list", 200]]);
 });
