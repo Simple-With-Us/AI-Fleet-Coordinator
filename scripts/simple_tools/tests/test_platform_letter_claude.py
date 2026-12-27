@@ -509,6 +509,126 @@ class HookBase(TableBase):
         return self.fake.lookup("claude", location, PL.SCOPE, sid)
 
 
+class WindowsHookTests(HookBase):
+    def test_windows_sdk_cli_requires_one_live_interactive_bridge_and_no_print_resume(self) -> None:
+        env = self.env(USERPROFILE=self.home, CLAUDE_CODE_ENTRYPOINT="sdk-cli", SESSION_LETTER_LOCATION="aws")
+        folder = Path(self.home, ".claude", "sessions")
+        folder.mkdir(parents=True)
+        payload = {"session_id": PARENT_CLI}
+        record = {"sessionId": PARENT_CLI, "pid": 42, "kind": "interactive",
+                  "bridgeSessionId": "session_bridge", "procStart": "100"}
+        path = folder / "42.json"
+
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.object(
+            PC, "_windows_process_start", return_value="100"
+        ) as process:
+            self.assertEqual(PC.claude_kind(payload, env), "headless")
+            for change in ({"bridgeSessionId": ""}, {"sessionId": CHILD_CLI}, {"procStart": "99"},
+                           {"procStart": None}, {"pid": 43}, {"pid": True}, {"kind": "print"}):
+                with self.subTest(change=change):
+                    path.write_text(json.dumps({**record, **change}))
+                    self.assertEqual(PC.claude_kind(payload, env), "headless")
+            path.write_text(json.dumps(record))
+            self.assertEqual(PC.claude_kind(payload, env), "chat")
+            self.assertEqual(PC.claude_kind(payload, dict(env, SIMPLE_TOOLS_ATTACH="0")), "headless")
+            self.assertEqual(PC.claude_kind(payload, dict(env, CLAUDE_CODE_ENTRYPOINT="sdk-py")), "headless")
+            other = folder / "43.json"
+            other.write_text(json.dumps(dict(record, pid=43, kind="print")))
+            self.assertEqual(PC.claude_kind(payload, env), "headless")
+            other.write_text("{")
+            self.assertEqual(PC.claude_kind(payload, env), "headless")
+            other.unlink()
+            process.return_value = ""
+            self.assertEqual(PC.claude_kind(payload, env), "headless")
+            process.side_effect = PermissionError
+            self.assertEqual(PC.claude_kind(payload, env), "headless")
+
+    @unittest.skipUnless(sys.platform == "win32", "native Windows process creation time")
+    def test_windows_live_process_time_distinguishes_a_stale_bridge(self) -> None:
+        env = self.env(USERPROFILE=self.home, CLAUDE_CODE_ENTRYPOINT="sdk-cli", SESSION_LETTER_LOCATION="aws")
+        folder = Path(self.home, ".claude", "sessions")
+        folder.mkdir(parents=True)
+        pid = os.getpid()
+        start = PC._windows_process_start(pid)
+        self.assertTrue(start.isdigit())
+        path = folder / f"{pid}.json"
+        record = {"sessionId": PARENT_CLI, "pid": pid, "kind": "interactive",
+                  "bridgeSessionId": "session_bridge", "procStart": start}
+        path.write_text(json.dumps(record))
+        self.assertEqual(PC.claude_kind({"session_id": PARENT_CLI}, env), "chat")
+        path.write_text(json.dumps(dict(record, procStart=str(int(start) - 1))))
+        self.assertEqual(PC.claude_kind({"session_id": PARENT_CLI}, env), "headless")
+
+    def test_cli_uses_aws_transport_and_closes_only_on_explicit_end(self) -> None:
+        env = self.env(CLAUDE_CODE_ENTRYPOINT="cli", SESSION_LETTER_LOCATION="aws",
+                       SESSION_LETTER_CLOSE_ON="shutdown", ProgramFiles=os.path.join(self.home, "Program Files"))
+        transport = PL.registry_ssh("user@operator.test", env)
+        sent = []
+
+        def ssh(cmd, **kwargs):
+            self.assertEqual(cmd[0], os.path.join(env["ProgramFiles"], "Tailscale", "tailscale.exe"))
+            payload = kwargs["input"].decode("ascii")
+            sent.append(json.loads(payload))
+            out = io.StringIO()
+            status = PL.registry_stdin(io.StringIO(payload), out, self.env())
+            return subprocess.CompletedProcess(cmd, status, out.getvalue().encode())
+
+        with mock.patch.object(PL.sys, "platform", "win32"), mock.patch.object(
+            PL.subprocess, "run", side_effect=ssh
+        ):
+            answer = self.begin(PARENT_CLI, env=env, transport=transport)
+            self.assertIn("AA.1.A", answer["sessionTitle"])
+            self.assertIn("AWS", answer["additionalContext"])
+            self.assertEqual(self.note("CLAUDE", PARENT_CLI)["location"], "aws")
+            self.assertEqual([a[0] for a in sent], ["register"])
+            self.assertFalse(PL._forwardable(sent[0] + ["--seat", "CODEX"]))
+            self.assertFalse(PL._forwardable(["report-gone", *sent[0][1:]]))
+            self.assertFalse(PL._forwardable(["close", *sent[0][1:]]))
+            self.assertFalse(PL._forwardable(["close", *sent[0][1:], "--end-reason=shutdown"]))
+            end = {"hook_event_name": "SessionEnd", "session_id": PARENT_CLI}
+            self.answer(dict(end, reason="shutdown"), env=env, transport=transport)
+            self.assertEqual([a[0] for a in sent], ["register"])
+            self.answer(dict(end, reason="logout"), env=env, transport=transport)
+            self.assertEqual([a[0] for a in sent], ["register", "close"])
+            self.assertEqual(self.note("CLAUDE", PARENT_CLI)["state"], "closed")
+
+    def test_installer_and_reconcile_use_the_native_windows_profile(self) -> None:
+        profile = Path(self.home, "Native Profile")
+        env = self.env(USERPROFILE=str(profile))
+        settings = profile / ".claude" / "settings.json"
+        settings.parent.mkdir(parents=True)
+        other = {"mcpServers": {"existing": {"command": "example"}}}
+        settings.write_text(json.dumps(other))
+        with mock.patch.object(PL.sys, "platform", "win32"), mock.patch.object(
+            PL.sys, "executable", "C:/Python/python.exe"
+        ), mock.patch.object(PL, "checkout_script", return_value="C:/Fleet Tools/scripts/platform-letter"):
+            args = ["--platform", "claude"]
+            out = io.StringIO()
+            self.assertEqual(PL.install_main(args + ["--location", "aws", "--registry-ssh", "user@operator.test"],
+                                             env, out), 0, out.getvalue())
+            self.assertEqual(PC._home(env), str(profile))
+            self.assertFalse(Path(self.home, ".claude").exists())
+            saved = json.loads(settings.read_text())
+            self.assertEqual(saved["mcpServers"], other["mcpServers"])
+            del saved["hooks"]["Stop"]
+            settings.write_text(json.dumps(saved))
+            PL.reconcile_hooks("claude", env)
+            self.assertIn("Stop", json.loads(settings.read_text())["hooks"])
+            self.assertEqual(PL.install_main(args + ["--check"], env, io.StringIO()), 0)
+            self.assertEqual(PL.install_main(args + ["--remove"], env, io.StringIO()), 0)
+            self.assertFalse(json.loads(settings.read_text()).get("hooks"))
+            self.assertFalse(Path(self.home, ".claude").exists())
+
+    def test_headless_windows_entrypoint_does_not_register(self) -> None:
+        env = self.env(CLAUDE_CODE_ENTRYPOINT="sdk-py", SESSION_LETTER_LOCATION="aws")
+        calls = mock.Mock()
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.object(sys, "stderr", io.StringIO()) as err:
+            self.assertEqual(PC.claude_kind({"session_id": PARENT_CLI}, env), "headless")
+            self.assertEqual(self.begin(PARENT_CLI, env=env, transport=calls), {})
+            self.assertEqual(err.getvalue(), "")
+        calls.assert_not_called()
+
+
 class SubThreadTests(HookBase):
     """A chat the app started from another chat takes the pair after its parent's, and its parent is registered
     first when this host's app runs it and it holds no letter yet."""
@@ -1920,6 +2040,107 @@ class StoredTitleTests(HookBase):
                                {"type": "user", "message": {"content": "/clear"}},
                                {"type": "user", "message": {"content": "review the parser"}})
         self.assertEqual(self.title(path), "Review the Parser")
+
+
+class RemoteControlChatTests(HookBase):
+    """A Remote Control chat (`claude remote-control`, on the server) says CLAUDE_CODE_ENTRYPOINT `sdk-cli`, as a
+    `claude -p` run does;  its own session record says a person drives it (AFC-1086)."""
+
+    def session_record(self, sid: str, *, pid: int | None = None, kind: str = "interactive",
+                       bridge: str | None = "session_01TestBridge", **extra) -> None:
+        """Claude Code's record of a live process, `~/.claude/sessions/<pid>.json`, for this test's process."""
+        pid = os.getpid() if pid is None else pid
+        body = {"pid": pid, "sessionId": sid, "kind": kind, "entrypoint": "sdk-cli", **extra}
+        if bridge is not None:
+            body["bridgeSessionId"] = bridge
+        folder = os.path.join(self.home, ".claude", "sessions")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "%d.json" % pid), "w", encoding="utf-8") as fh:
+            json.dump(body, fh)
+
+    def remote_env(self, **extra: str) -> dict[str, str]:
+        return self.env(CLAUDE_CODE_ENTRYPOINT="sdk-cli", SESSION_LETTER_LOCATION="server", **extra)
+
+    def kind(self, sid: str, **extra: str) -> str:
+        return PC.claude_kind({"session_id": sid}, self.remote_env(**extra))
+
+    def test_a_remote_control_chat_takes_a_letter_and_a_title(self) -> None:
+        self.session_record("r-0001")
+        start = self.begin("r-0001", env=self.remote_env())
+        row = self.row("r-0001", "server")
+        self.assertEqual((row["state"], row["seat"]), ("active", "CLAUDE"))
+        self.assertEqual(start["sessionTitle"], "%sNew Chat" % lead(row["label"], location="server"))
+
+    def test_a_record_written_after_the_start_gets_its_letter_at_the_first_prompt(self) -> None:
+        self.begin("r-0001", env=self.remote_env())
+        self.assertIsNone(self.row("r-0001", "server"))
+        self.session_record("r-0001")
+        self.ask("r-0001", "fix the relay", env=self.remote_env())
+        self.assertEqual(self.row("r-0001", "server")["state"], "active")
+
+    def test_only_a_live_interactive_bridge_record_of_this_chat_counts(self) -> None:
+        self.assertEqual(self.kind("r-0001"), "headless")  # no record:  a `claude -p` or SDK run
+        self.session_record("r-0001", bridge=None)
+        self.assertEqual(self.kind("r-0001"), "headless")  # nobody drives it from the app
+        self.session_record("r-0001", bridge="")
+        self.assertEqual(self.kind("r-0001"), "headless")
+        self.session_record("r-0001", kind="print")
+        self.assertEqual(self.kind("r-0001"), "headless")
+        self.session_record("r-0001")
+        self.assertEqual(self.kind("r-0001"), "chat")
+        # A run started inside that chat inherits its environment and has an id of its own.
+        self.assertEqual(self.kind("n-0001"), "headless")
+        # The attach switch (a wake's resume sets it) and Grok's imported hooks still come first.
+        self.assertEqual(self.kind("r-0001", SIMPLE_TOOLS_ATTACH="0"), "headless")
+        self.assertEqual(self.kind("r-0001", GROK_SESSION_ID="g-0001"), "headless")
+
+    def test_a_headless_resume_sharing_the_chats_id_is_not_taken_for_the_chat(self) -> None:
+        other = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE)
+        self.addCleanup(other.communicate)
+        self.session_record("r-0001")
+        self.assertEqual(self.kind("r-0001"), "chat")
+        self.session_record("r-0001", pid=other.pid, kind="print", bridge=None)
+        self.assertEqual(self.kind("r-0001"), "headless")
+
+    def test_a_stale_retired_location_is_ignored_when_asking_by_hand(self) -> None:
+        env = self.env(CLAUDE_LETTER_LOCATION="laptop")
+        self.assertEqual(PL._asked_location(PC.SPEC, env, "darwin"), "mac")
+        self.assertIsNone(PL._asked_location(PC.SPEC, env, "linux"))
+
+    def test_a_record_left_by_a_process_that_ended_is_no_chat(self) -> None:
+        done = subprocess.Popen([sys.executable, "-c", ""])
+        done.wait()
+        self.session_record("r-0001", pid=done.pid)
+        self.assertEqual(self.kind("r-0001"), "headless")
+
+    def test_a_record_that_cannot_be_read_registers_nothing(self) -> None:
+        self.session_record("r-0001")
+        with mock.patch("simple_tools.claude_wake.session_files", side_effect=RuntimeError("changed")):
+            self.assertEqual(self.kind("r-0001"), "headless")
+
+    def test_a_remote_control_parent_asked_about_is_a_chat_only_with_its_record(self) -> None:
+        payload = PC.SPEC.chat_payload("r-0001")
+        self.assertEqual(PC.claude_kind(payload, self.remote_env()), "headless")
+        self.session_record("r-0001")
+        self.assertEqual(PC.claude_kind(payload, self.remote_env()), "chat")
+
+    def test_the_chats_own_shell_can_ask_with_only_the_retired_location_setting(self) -> None:
+        self.session_record("r-0001")
+        env = self.env(CLAUDE_CODE_ENTRYPOINT="sdk-cli", CLAUDE_CODE_SESSION_ID="r-0001")
+
+        def request(**extra: str) -> tuple[int, str]:
+            out = io.StringIO()
+            code = PL.request_main(["--platform", "claude"], dict(env, **extra), out, platform="linux")
+            return code, out.getvalue()
+
+        code, line = request()
+        self.assertEqual(code, 1)
+        self.assertIn("location is not stated", line)
+        code, line = request(CLAUDE_LETTER_LOCATION="server")
+        row = self.row("r-0001", "server")
+        self.assertEqual((code, line), (0, "letter %s: Claude chat r-0001\n" % row["label"]))
+        # The chat holds a note now, and asking again reads the location from it.
+        self.assertEqual(request(), (0, line))
 
 
 if __name__ == "__main__":

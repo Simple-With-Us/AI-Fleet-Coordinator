@@ -35,10 +35,13 @@ UNRESOLVED_REFERENCE = re.compile(r"^\$\{[^}]+\}$")
 
 
 ENV_TOKEN = "INFISICAL_TOKEN"
+# scan:allow(variable names)
 ENV_AI_FLEET_COORDINATOR_TOKEN = "INFISICAL_AI_FLEET_COORDINATOR_TOKEN"
+# scan:allow(variable names)
 ENV_KNOBS_TOKEN = "FLEET_KNOBS_INFISICAL_TOKEN"
 # Legacy identity names are stripped from helper environments and never authenticate a request.
 ENV_AUTOMATION_ID = "INFISICAL_AUTOMATION_CLIENT_ID"
+# scan:allow(variable names)
 ENV_AUTOMATION_SECRET = "INFISICAL_AUTOMATION_CLIENT_SECRET"
 
 _HELPER_LOCK = threading.RLock()
@@ -48,11 +51,13 @@ _MAX_HELPER_BYTES = 2 * 1024 * 1024
 
 
 class FetchFailed(Exception):
-    """The fetch did not produce a usable answer.  `reason` is a short token, never output."""
+    """The fetch did not produce a usable answer.  `reason` is a short token, never output.  `retry_after` is the
+    whole seconds a rate-limited provider asked for, already bounded by the reader, or None."""
 
-    def __init__(self, reason: str) -> None:
+    def __init__(self, reason: str, retry_after: int | None = None) -> None:
         super().__init__(reason)
         self.reason = reason
+        self.retry_after = retry_after if type(retry_after) is int and retry_after > 0 else None
 
 
 def environment_refusal() -> str | None:
@@ -162,21 +167,27 @@ def _scoped_fetch(
     except Exception as exc:
         if getattr(exc, "reason", None) == "token-expired-or-invalid":
             raise FetchFailed("token-expired-or-invalid") from None
-        raise FetchFailed(_failure_reason(exc)) from None
+        raise FetchFailed(_failure_reason(exc), getattr(exc, "retry_after", None)) from None
     return _pick(result, wanted)
 
 
 def _failure_reason(exc: Exception) -> str:
-    """`scoped-read-failed`, with the helper's failure kind when it gave one (AFC-957).
+    """`scoped-read-failed`, with the helper's failure kind and HTTP status when it gave them (AFC-957, AFC-1107).
 
     `unavailable` (Infisical could not be reached or answered late) and `refused` (it answered no) need different
-    fixes, so the kind is kept.  Only those two closed words are used:  never the exception's text, which may hold
-    a response body.
+    fixes, so the kind is kept.  The status is kept as `-http-<number>` because a rate limit, a refusal and an outage
+    look the same without it;  `-http-0` means no usable HTTP answer came back.  Only those two closed words and a
+    whole number from 0 to 599 are used:  never the exception's text, which may hold a response body.  An error that
+    carries neither keeps the plain reason.
     """
+    reason = "scoped-read-failed"
     kind = getattr(exc, "failure_kind", None)
     if isinstance(kind, str) and kind in ("unavailable", "refused"):
-        return "scoped-read-failed-" + kind
-    return "scoped-read-failed"
+        reason += "-" + kind
+    status = getattr(exc, "provider_status", None)
+    if type(status) is int and 0 <= status <= 599:
+        reason += f"-http-{status}"
+    return reason
 
 
 def _load_helper() -> ModuleType | None:

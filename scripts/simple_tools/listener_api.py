@@ -28,6 +28,10 @@ the Linear project webhook (AFC-565, linear_projects_hook.py) under /linear/v1/ 
 verified by the Linear-Signature.  It likewise carries the Operator's session registry
 (listener_registry.py) under /registry/v1/ when given one:  GET reads and POST writes there, with its
 own principals and signature.  Everything else stays GET only.  Python 3.11+, standard library only.
+
+At most MAX_REQUESTS requests run at once.  One more is answered 503 with Retry-After and the code
+`busy` before anything of it is handled, so it is safe to send again.  Its error is `unavailable`,
+which the notes clients already read as a definite refusal.
 """
 
 from __future__ import annotations
@@ -36,6 +40,7 @@ import hashlib
 import hmac
 import json
 import re
+import socket
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -56,6 +61,30 @@ MIN_KEY_LEN = 32
 MAX_QUERY = 512
 REQUEST_TIMEOUT_SECONDS = 5.0
 DEFAULT_PORT = 8788
+MAX_REQUESTS = 8
+BUSY_RETRY_SECONDS = 1
+# A busy answer is written at once;  what the caller sent is then read and dropped for at most this
+# long, because closing a socket with unread bytes resets it and the caller would lose the answer.
+BUSY_DRAIN_SECONDS = 2.0
+# Busy answers in flight at once.  Past this many a connection is closed unanswered.
+BUSY_ANSWERS = 8
+_BUSY_BODY = json.dumps(
+    {
+        "error": "unavailable",
+        "code": "busy",
+        "message": "the listener is busy;  send the request again",
+        "retryable": True,
+    },
+    separators=(",", ":"),
+).encode("utf-8")
+_BUSY_RESPONSE = (
+    "HTTP/1.1 503 Service Unavailable\r\n"
+    "Content-Type: application/json\r\n"
+    f"Content-Length: {len(_BUSY_BODY)}\r\n"
+    f"Retry-After: {BUSY_RETRY_SECONDS}\r\n"
+    "Cache-Control: no-store\r\n"
+    "Connection: close\r\n\r\n"
+).encode("ascii") + _BUSY_BODY
 _PATH_RE = re.compile(
     r"^/listener/v1/([A-Z0-9][A-Z0-9_-]{0,31})/(status|inbox|pending-inbox|owner-queue|wakes|held-back)$"
 )
@@ -120,6 +149,23 @@ def _parse_content_length(raw: str | None) -> int | None:
         return None
 
 
+def answer_busy(connection: socket.socket) -> None:
+    """Tell one caller to try again, without handling its request, and close the connection."""
+    deadline = time.monotonic() + BUSY_DRAIN_SECONDS
+    try:
+        connection.settimeout(BUSY_DRAIN_SECONDS)
+        connection.sendall(_BUSY_RESPONSE)
+        connection.shutdown(socket.SHUT_WR)
+        while (left := deadline - time.monotonic()) > 0:
+            connection.settimeout(left)
+            if not connection.recv(65536):
+                return
+    except OSError:
+        return  # the caller left, or never finished sending:  there is nobody to tell
+    finally:
+        connection.close()
+
+
 def signing_string(path: str, query: str, timestamp: str) -> bytes:
     return ("%s\nGET\n%s\n%s\n%s" % (CONTRACT, path, query, timestamp)).encode("utf-8")
 
@@ -177,7 +223,8 @@ class ListenerReadApi:
             daemon_threads = True
             allow_reuse_address = True
             request_queue_size = 16
-            _slots = threading.BoundedSemaphore(8)
+            _slots = threading.BoundedSemaphore(MAX_REQUESTS)
+            _busy_slots = threading.BoundedSemaphore(BUSY_ANSWERS)
 
             def get_request(self):
                 request, address = super().get_request()
@@ -185,10 +232,28 @@ class ListenerReadApi:
                 return request, address
 
             def process_request(self, request, client_address):
-                if not self._slots.acquire(blocking=False):
+                if self._slots.acquire(blocking=False):
+                    super().process_request(request, client_address)
+                    return
+                if not self._busy_slots.acquire(blocking=False):
                     request.close()
                     return
-                super().process_request(request, client_address)
+                # Off the accept thread:  a slow caller must not hold up the next connection.
+                try:
+                    threading.Thread(target=self._say_busy, args=(request,), daemon=True).start()
+                except RuntimeError:  # no thread to be had:  close it, and keep the slot count
+                    self._busy_slots.release()
+                    request.close()
+
+            def _say_busy(self, request):
+                # The log is written here, where a failure to write it cannot keep the slot.
+                try:
+                    owner.log("listener-api-busy")
+                finally:
+                    try:
+                        answer_busy(request)
+                    finally:
+                        self._busy_slots.release()
 
             def process_request_thread(self, request, client_address):
                 try:

@@ -130,7 +130,7 @@ def _own_intro_re(seat: str):
         r"^(?:(?:👀|:eyes:)\s*)?(?:"
         r"\[" + s + r"(?:\]|\s*(?:→|->)|·)"
         r"|"
-        r"\[\s*" + s + r"(?:\s*:\s*[A-Za-z0-9]+(?:[.-]\d+[.-][MSC]|-\d+-[MSC]))?\s+[📁📂]"
+        r"\[\s*" + s + r"(?:\s*:\s*[A-Za-z0-9]+(?:[.-]\d+[.-][MSCA]|-\d+-[MSCA]))?\s+[📁📂]"
         r")"
     )
 
@@ -239,7 +239,7 @@ def is_own_post(text: str, seat: str) -> bool:
 
 # One recipient token after → / ->: plain seat, @SEAT, or Zulip bold @**Name**.
 _RECIPIENT_TOKEN = (
-    r"(?:@\*\*[^*\r\n]+\*\*|@?[A-Za-z][A-Za-z0-9_-]*(?:[ ]+[A-Z]{1,2}(?:\.\d+\.[MSC])?)?)"
+    r"(?:@\*\*[^*\r\n]+\*\*|@?[A-Za-z][A-Za-z0-9_-]*(?:[ ]+[A-Z]{1,2}(?:\.\d+\.[MSCA])?)?)"
 )
 
 

@@ -22,6 +22,7 @@ from unittest import mock
 from simple_tools import adapters as A
 from simple_tools import daemon as D
 from simple_tools import heldback as HELD
+from simple_tools import listener_cli as LC
 from simple_tools import live as L
 from simple_tools import wakes as W
 from simple_tools import zulip as Z
@@ -1779,6 +1780,48 @@ class ThreadedRunTests(DaemonHarness):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProbeTests(DaemonHarness):
+    """`simple-chat status --probe`:  a delivery proof is work, so it posts in #Work-In-Progress, never
+    in #Sandbox (owner, Dec 25, 2026), and the listener looks for it where the command posts it."""
+
+    def noted(self) -> list[int]:
+        return L.read_json(os.path.join(L.listener_dir(self.state_dir), "probe.json")).get("CLAUDE") or []
+
+    def test_the_probe_posts_in_the_work_channel_and_the_listener_notes_it(self) -> None:
+        daemon = self.started()
+        posted: list[dict] = []
+
+        class Client:
+            def __init__(client, *args, **kwargs) -> None:
+                pass
+
+            def post(client, path: str, params: dict) -> dict:
+                posted.append(params)
+                return {"id": self.fake.add_message("Claude", params["to"], params["topic"], params["content"])}
+
+        rt = SimpleNamespace(env={}, timeout=1.0, sleep=None)
+        with (
+            mock.patch.object(LC, "_seat", return_value="CLAUDE"),
+            mock.patch.object(LC, "_load", return_value=SimpleNamespace(seats={"CLAUDE": object()})),
+            mock.patch.object(LC, "_secrets_dir", return_value=None),
+            mock.patch.object(LC.C, "seat_credentials", return_value=None),
+            mock.patch.object(LC.Z, "realm_url", return_value="https://zulip.example"),
+            mock.patch.object(LC.Z, "verify_realm"),
+            mock.patch.object(LC.Z, "ZulipClient", Client),
+        ):
+            answer = LC.run_probe(rt, SimpleNamespace(probe_timeout=0.01), str(self.state_dir), True)
+        self.assertEqual([(p["to"], p["topic"]) for p in posted], [("Work-In-Progress", "listener probe")])
+        self.assertIn("test:", posted[0]["content"], "a test says it is a test")
+        self.pump_until(daemon, lambda: self.noted() == [answer["id"]])
+
+    def test_a_post_in_the_same_topic_elsewhere_is_not_a_probe(self) -> None:
+        daemon = self.started()
+        self.fake.add_message("Claude", "sandbox", "listener probe", "x")
+        mid = self.fake.add_message("Claude", "Work-In-Progress", "listener probe", "x")
+        self.pump_until(daemon, lambda: mid in self.noted())
+        self.assertEqual(self.noted(), [mid])
 
 
 class AutoSubscribeTests(DaemonHarness):

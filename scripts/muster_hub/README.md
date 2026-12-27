@@ -10,10 +10,10 @@ The code enforces that posture:
 
 - **Blob opacity.** Envelope blobs, read-request blobs, job blobs and trust-list chains are stored and returned byte-identical.  The hub decodes the transport base64 and nothing else;  it never parses, interprets or indexes blob contents.
 - **No signature checks.** The hub never verifies device, publisher, executor or owner signatures.  Verification belongs to Muster, `muster-pub`, `muster-exec` and the helper.
-- **Minimal metadata.** The hub stores only what routing needs: device ids, executor ids, cursors, timestamps and heartbeat last-seens.
+- **Minimal metadata.** The hub stores routing metadata plus public enrollment records and digests of the enrollment credentials.  Readings stay sealed.
 - **Audit rows carry the design's seven fields and nothing more** (Hub Audit Rows below).
 
-Stdlib Python 3.10+ only;  no third-party dependencies.
+Stdlib Python 3.10+ only.  The container uses Python 3.12.
 
 ## The Deployment Shape (design notes only)
 
@@ -30,7 +30,9 @@ Stdlib Python 3.10+ only;  no third-party dependencies.
 | `MUSTER_HUB_BIND` | For `serve` | Address to bind.  The hub refuses to start when it is unset. |
 | `MUSTER_HUB_PORT` | For `serve` | TCP port, 1 to 65535. |
 | `MUSTER_HUB_DB` | Always | Absolute path to the SQLite file on the volume.  Relative paths and `:memory:` are refused. |
-| `MUSTER_HUB_READ_TOKEN` | Always | Bearer token every route except `/healthz` demands.  The deployment injects it from Infisical; the repo holds no value. |
+| `MUSTER_HUB_READ_TOKEN` | Always | Operator and service bearer.  The deployment injects it from Infisical.  Phones use scoped device credentials. |
+| `MUSTER_HUB_PAIRING_TOKEN` | For Mac pairing and publication | Distinct Mac bearer for invites, pending/reviewed enrollment, trust reads/writes and sealed envelope uploads. |
+| `MUSTER_HUB_PUBLISHER_TOKEN` | For unattended server publication | Distinct bearer for trust reads, sealed envelope uploads and publisher heartbeats. |
 | `MUSTER_HUB_MAX_BODY_BYTES` | No | Request body cap in bytes.  Default 4 MiB, hard ceiling 64 MiB. |
 | `MUSTER_HUB_WAIT_CAP_SECONDS` | No | Long-poll ceiling in seconds.  Default 25.  A configured value may lower the ceiling, never raise it above 25. |
 
@@ -48,7 +50,7 @@ MUSTER_HUB_BIND=127.0.0.1 MUSTER_HUB_PORT=8080 MUSTER_HUB_DB=/path/on/a/volume/h
 The test suite:
 
 ```
-python3 -m unittest discover -s scripts/muster_hub/tests -t .
+cd scripts && python3 -m unittest discover -s muster_hub/tests -t .
 ```
 
 Tests bind 127.0.0.1 on ephemeral ports only and use throwaway SQLite files;  they make no other network calls.
@@ -113,7 +115,15 @@ States include `queued` and `claimed` for requests and jobs, `reclaimed` for a r
 
 ## Devices, Pairing And Revocation
 
-Device ids follow the design's shape: `d-` followed by 24 lowercase hex characters (the spec's `deviceId` contract, the first 24 hex of the approval key's DER).  Rows carry the id, the public key fingerprint, `added_at` and a `revoked` flag.  Revocation has no HTTP endpoint in this build: it is an operator action on the volume (`muster_hub.db.Database.set_device_revoked`), because revocation belongs to the trust-list machinery, not to the reachable surface.  A revoked device can neither store nor fetch envelopes and is refused with 403.
+The Mac uses the scoped pairing service bearer to create an invite with `POST /v1/pairings/invites` and `{}`.  The uncached response contains `pairingToken` (32 random bytes, unpadded base64url) and `expiresAt` (whole-second RFC 3339, ten minutes after issuance).  Use the invite in the QR alongside the HTTPS Hub URL and the owner's pinned key fingerprint.
+
+The phone redeems with `POST /v1/pairings/redeem` and `Authorization: Bearer <pairingToken>`.  The JSON object contains `device` (`deviceId`, `name`, `approvalKey`, `requestKey`, `readingKey`, `notificationKey`) and `readTokenSHA256`.  Each public key is a canonical unpadded base64url P-256 SPKI.  `deviceId` is `d-` plus the first 24 lowercase hex digits of the SHA-256 of the approval key's DER.  The phone creates and saves its own independent 32 random byte credential, encoded as unpadded base64url.  Send the lowercase SHA-256 hex of those ASCII characters as `readTokenSHA256`.  The same request can be retried until the invite expires, including after a lost response.  A successful response contains only `ok` and `deviceId`.  Changed retries return 409.  The Hub stores only digests of the invite and read credential.
+
+The owner fetches `GET /v1/pairings/pending` with the pairing service bearer.  Compare the full SHA-256 fingerprint of the ordered approval, request, reading and notification public keys, independently on the Mac and phone.  The exact fingerprint input is the ASCII prefix `muster-pairing-keys/1\n` followed by each canonical base64url key and a line feed, in that order.  Upon approval, publish the complete signed chain from genesis as the raw standard-base64 body of `POST /v1/trust-chains`.  The decoded canonical object is `{"chain":[...]}` or the same object with `"protocol":"muster-helper/1"`.  The phone independently verifies the pinned owner key, signed chain and all four enrolled device keys.  Once the owner has published the signed entry, `POST /v1/pairings/<deviceId>/reviewed` removes the record from the pending list.  This acknowledgment affects the pending list only.
+
+The phone sends its saved read credential as the bearer for `GET /v1/trust-chains/latest` and its own `GET /v1/envelopes/<deviceId>`.  Neither route grants device, publisher or job authority.  Reading responses are uncached and support conditional GET.  Enrolled mailboxes retain up to 256 snapshots and 16 MiB per device.  A page contains up to 5 MiB of sealed bytes before base64 encoding, with the cursor of the final returned row.  When an offline phone falls behind retention, it receives the most recent retained history as it pages forward.  Transport supports up to 64 active scoped credentials.  Existing operator-bearer routes retain their legacy behavior.
+
+Remove an enrolled phone from the owner-signed list as the trust rules allow.  The operator can also revoke its Hub transport registration using `muster_hub.db.Database.set_device_revoked` on the volume.  This invalidates the scoped bearer and clears its enrolled mailbox.  Re-enabling a legacy device row cannot restore an invalidated scoped bearer.  The Hub has no revocation HTTP route.
 
 ## Decisions (ambiguities resolved fail-closed)
 

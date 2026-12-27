@@ -61,6 +61,7 @@ struct RouteLink<Content: View>: View {
 @MainActor
 struct RootTabs: View {
     @Bindable var store: CompanionStore
+    @Environment(ReadOnlyConnection.self) private var connection
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.scenePhase) private var scenePhase
@@ -108,9 +109,22 @@ struct RootTabs: View {
         .environment(preferences)
         .environment(evidenceSessions)
         .background(shortcuts)
-        .task {
-            await store.restoreCachedSnapshot()
-            didRestore = true
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            if !didRestore {
+                #if DEBUG
+                await store.restoreCachedSnapshot()
+                #else
+                await connection.restore(store)
+                #endif
+                didRestore = true
+            }
+            #if !DEBUG
+            while !Task.isCancelled {
+                await connection.refresh(store)
+                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+            }
+            #endif
         }
         .sheet(item: Binding(get: { store.plan }, set: { if $0 == nil { store.cancelPlan() } })) { plan in
             PlanReviewSheet(plan: plan, store: store)
@@ -173,10 +187,19 @@ struct RootTabs: View {
             })
         }
         .safeAreaInset(edge: .bottom) {
-            // A dismissed explanation never becomes a dead end: while the phone is
-            // disconnected, this bar opens it and the pairing screen again.
-            if store.snapshot.connection == .disconnected && onboarding.isDismissed {
+            // The saved flag controls the next launch.  Observe the cover itself here
+            // so closing it immediately restores Get Started, even if saving failed.
+            if didRestore && !showingOnboarding && store.snapshot.connection == .disconnected {
                 PairingReminderBar { showingOnboarding = true }
+            } else if store.samplePreviewActive {
+                Button { store.stopSamplePreview() } label: {
+                    Label("End Sample Preview", systemImage: "stop.circle")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .disabled(store.isAuthenticating || store.inFlight)
+                .background(.regularMaterial)
+                .accessibilityIdentifier("preview.end")
             }
         }
         .overlay {
@@ -188,7 +211,10 @@ struct RootTabs: View {
     }
 
     private func updateProgress() {
-        ReceiptProgress.shared.update(receipts: store.receipts, snapshot: store.snapshot)
+        // This enrollment authorizes health inside the unlocked app, not lock-screen publication.
+        let snapshot: CompanionSnapshot = connection.enrolled && store.snapshot.connection == .reported
+            ? .disconnected : store.snapshot
+        ReceiptProgress.shared.update(receipts: store.receipts, snapshot: snapshot)
     }
 
     private var followUps: Int { store.receipts.filter { $0.isPending || store.needsFollowUp($0) }.count }
@@ -286,7 +312,7 @@ struct RootTabs: View {
             #if DEBUG
             PairingScreen(store: store)
             #else
-            PairingScanScreen()
+            PairingScanScreen(store: store)
             #endif
         case let .checks(seat, rule, compare, drift):
             SeatEvidenceScreen(store: store, initialSeatID: seat, startsInComparison: compare,

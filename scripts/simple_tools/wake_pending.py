@@ -69,7 +69,9 @@ def _private_dir(path: str, base: str) -> None:
             os.chmod(head, 0o700)
 
 
-def _atomic_write_json(directory: str, path: str, record: dict[str, Any]) -> None:
+def _atomic_write_json(
+    directory: str, path: str, record: dict[str, Any], mtime_ns: int | None = None
+) -> None:
     """Write one JSON record atomically:  a unique temp file in the destination directory, flushed and fsynced
     before the rename, then the directory itself fsynced, so a crash cannot leave a truncated record behind."""
     data = (json.dumps(record, sort_keys=True) + "\n").encode("utf-8")
@@ -80,6 +82,8 @@ def _atomic_write_json(directory: str, path: str, record: dict[str, Any]) -> Non
             fh.flush()
             os.fsync(fh.fileno())
         os.chmod(tmp, 0o600)
+        if mtime_ns is not None:  # set before the rename, so no reader sees another time
+            os.utime(tmp, ns=(mtime_ns, mtime_ns))
         os.replace(tmp, path)
         dir_fd = os.open(directory, os.O_RDONLY)
         try:
@@ -184,14 +188,32 @@ def park(state: str, session_id: str, wake_id: str, text: str) -> bool:
         return False
     folder = os.path.join(pending_dir(state), session_id)
     _private_dir(folder, state)
-    _atomic_write_json(
-        folder, os.path.join(folder, wake_id + ".json"), {"wake_id": wake_id, "text": text}
-    )
+    path = os.path.join(folder, wake_id + ".json")
+    record = {"wake_id": wake_id, "text": text}
+    _atomic_write_json(folder, path, record, _parked_at(folder, path))
     return True
 
 
+def _parked_at(folder: str, path: str) -> int:
+    """The modification time a parked wake's file is given, which is its place in the hand-over order
+    (AFC-1136;  wake ids of one second have none).  A wake parked again keeps its place, and a new one
+    goes after every wake already there.  One delivery parks for a chat at a time."""
+    try:
+        return os.stat(path).st_mtime_ns
+    except OSError:
+        pass
+    last = 0
+    for name in os.listdir(folder):
+        if name.endswith(".json"):
+            try:
+                last = max(last, os.stat(os.path.join(folder, name)).st_mtime_ns)
+            except OSError:
+                pass
+    return max(time.time_ns(), last + 1)
+
+
 def _read_pending(state: str, session_id: str) -> list[tuple[str, str, str]]:
-    """(wake_id, text, path) of every readable parked wake for one chat, oldest filename first.  Unreadable,
+    """(wake_id, text, path) of every readable parked wake for one chat, first parked first.  Unreadable,
     oversized and empty files are left alone here:  `take` removes them, `peek` only skips them."""
     _safe_name(session_id, _SESSION_RE, "session id")
     folder = os.path.join(pending_dir(state), session_id)
@@ -200,6 +222,7 @@ def _read_pending(state: str, session_id: str) -> list[tuple[str, str, str]]:
     except OSError:
         return []
     found: list[tuple[str, str, str]] = []
+    times: dict[str, int] = {}
     for name in names:
         if not name.endswith(".json"):
             continue
@@ -208,8 +231,10 @@ def _read_pending(state: str, session_id: str) -> list[tuple[str, str, str]]:
             continue
         path = os.path.join(folder, name)
         try:
-            if os.path.getsize(path) > MAX_FILE_BYTES:
+            info = os.stat(path)
+            if info.st_size > MAX_FILE_BYTES:
                 continue
+            times[wake_id] = info.st_mtime_ns
             with open(path, encoding="utf-8") as fh:
                 record = json.load(fh)
         except (OSError, ValueError):
@@ -218,7 +243,7 @@ def _read_pending(state: str, session_id: str) -> list[tuple[str, str, str]]:
         if not isinstance(text, str) or not text:
             continue
         found.append((wake_id, text, path))
-    return found
+    return sorted(found, key=lambda item: (times[item[0]], item[0]))
 
 
 def peek(state: str, session_id: str) -> list[tuple[str, str]]:
@@ -241,7 +266,7 @@ def consume(state: str, session_id: str, wake_ids: list[str]) -> None:
 
 
 def take(state: str, session_id: str) -> list[tuple[str, str]]:
-    """Take and consume every parked wake for one chat, oldest filename first.  A file
+    """Take and consume every parked wake for one chat, first parked first.  A file
     that cannot be read or parsed is removed and skipped, never handed over."""
     pending = _read_pending(state, session_id)
     folder = os.path.join(pending_dir(state), session_id)

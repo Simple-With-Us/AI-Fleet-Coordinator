@@ -5,9 +5,9 @@
 DeepSeek Harness web UI listens on **127.0.0.1:3080** (`dsh web`, default
 `ctx.webStartup.port ?? 3080`).  Tailscale Serve publishes it as:
 
-`https://macbook.boa-roygbiv.ts.net:3080`
+`https://<the Mac's tailnet name>:3080`
 
-Tailnet only (no Funnel).  IPv4: `100.113.106.39` is the Mac.  Browser-trust
+Tailnet only (no Funnel).  The Mac's private-network address is kept in the private inventory.  Browser-trust
 fence also accepts that host.  Loopback stays bound; do not listen on `0.0.0.0`.
 
 pm2 job `dsh-web` runs `~/apps/dsh-runtime/start-web.sh`.  Serve mapping is

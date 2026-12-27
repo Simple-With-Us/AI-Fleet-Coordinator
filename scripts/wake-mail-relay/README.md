@@ -9,7 +9,7 @@ Two routes, separate credentials:
 
 Config: ZULIP_ECHO_EMAIL, ECHO_ZULIP_API_KEY (needed for listener read-by-ID), RELAY_SMTP_USERNAME, RELAY_SMTP_PASSWORD, RELAY_DELIVERY_ENABLED (default disabled), optional PORT (8080), RELAY_DB (/data/outbox.sqlite). Recipient is fixed in code at jaywedgeworth@mail.instinct.com. Realm is fixed in code. Both ingress secrets must be different and generated securely. Use Infisical or a vault-backed secret injection path, never commit values.
 
-Persistent /data volume required, owned by UID 10001. SQLite WAL/FULL commits before HTTP acknowledgement; ID dedup crosses both transports. Successful SMTP acceptances are capped at one per minute, with the cooldown persisted in SQLite. Stable Message-ID is not SMTP idempotency; ambiguous disconnects can still duplicate. SMTP uses smtp.gmail.com:465 with certificate-checked TLS. No Resend support. Request concurrency is bounded to 16, with 20-second socket timeouts.
+Persistent /data volume required, owned by UID 10001. SQLite WAL/FULL commits before HTTP acknowledgement; ID dedup crosses both transports. Successful SMTP acceptances are capped at one per minute, with the cooldown persisted in SQLite. Stable Message-ID is not SMTP idempotency; ambiguous disconnects can still duplicate. SMTP connects to `smtp.gmail.com:587` and upgrades with certificate-checked STARTTLS. An implicit-TLS probe on port 465 does not test this route. No Resend support. Request concurrency is bounded to 16, with 20-second socket timeouts.
 
 Build from repository root with Dockerfile scripts/wake-mail-relay/Dockerfile. Route HTTPS externally to port 8080. No automatic Zulip responses. Keep the 15-minute reader until real end-to-end receipts and restart/catch-up tests pass.
 

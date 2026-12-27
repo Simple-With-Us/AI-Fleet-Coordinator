@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "deploy"))
 
-from host_generation_guard import BASELINE, CANDIDATE, HostGenerationGuard
+from host_generation_guard import BASELINE, CANDIDATE, JOURNAL_INITIAL, HostGenerationGuard
 from main_reconciler_bootstrap import SyntheticBootstrapHost, finish_rehearsal
 from main_reconciler_runtime import DryRunHostAdapter, run_live_candidate_once
 from main_reconciler_systemd import SystemdRelayHostAdapter, run_systemd_candidate_once
@@ -113,13 +113,19 @@ class MainReconcilerSystemdTest(unittest.TestCase):
         return {"schemaVersion": 1, "sourceCommit": commit, "files": files}
 
     def adapter(self, fake, **kwargs):
+        probes = {
+            "health_probe": lambda generation: 200,
+            "authenticated_read_probe": lambda generation: True,
+            "ledger_probe": lambda: {"inFlightWrites": 0, "unverifiedWrites": 0},
+        }
+        probes.update(kwargs)
         return SystemdRelayHostAdapter(
             self.guard,
             self.baseline,
             self.candidate,
             command=fake,
             sleep=lambda _seconds: None,
-            **kwargs,
+            **probes,
         )
 
     def metadata(self, name):
@@ -170,6 +176,20 @@ class MainReconcilerSystemdTest(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "relay-ledger-not-proven"):
             run_systemd_candidate_once(self.guard, self.plan, adapter)
         self.assertNotIn(("systemctl", "stop", "git-relay.service"), fake.calls)
+
+    def test_missing_live_proof_refuses_before_guard_or_systemd_mutation(self):
+        for probe in ("health_probe", "authenticated_read_probe", "ledger_probe"):
+            with self.subTest(probe=probe):
+                fake = FakeSystemd()
+                adapter = self.adapter(fake, armed=True, **{probe: None})
+                with self.assertRaisesRegex(Refused, "systemd-live-probes-required"):
+                    run_systemd_candidate_once(self.guard, self.plan, adapter)
+                with self.assertRaisesRegex(Refused, "systemd-live-probes-required"):
+                    adapter.stage_candidate(self.plan)
+                self.assertEqual(fake.calls, [])
+                self.assertEqual(self.metadata("selector"), BASELINE)
+                self.assertEqual(self.metadata("journal"), JOURNAL_INITIAL)
+                self.assertFalse((self.root / "state" / "start-ticket").exists())
 
     def test_disarmed_adapter_makes_no_systemd_call(self):
         fake = FakeSystemd()

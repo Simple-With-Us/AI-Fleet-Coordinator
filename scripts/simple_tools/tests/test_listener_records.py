@@ -7,6 +7,7 @@ import contextlib
 import json
 import os
 import pathlib
+import socket
 import time
 import types
 import urllib.error
@@ -101,6 +102,24 @@ class ListenerCliTests(Harness):
         self.assertEqual(json.loads(self.local("held-back", "--json").out)["count"], 0)
         self.assertEqual(HELD.load(self.other)["records"][0]["message_id"], 601)  # the other seat's entry stays
 
+    def test_router_held_wakes_are_printed(self) -> None:
+        # AFC-971:  a wake the wake router holds for review shows in status, wakes and held-back.
+        now = time.time()
+        L.append_jsonl(self.paths.wakes, [
+            {"wake_id": "w7", "state": "done", "ts": now - 7200, "receipt_awaited": True,
+             "trigger_ids": [507], "channel": "simple-tools", "topic": "t"},
+            {W.NOTE_WAKE_KEY: "w7", "state": W.ROUTER_HELD, "router_held": True, "ts": now - 3700,
+             "waiting_code": "held-for-review"}])
+        status = self.local("status")
+        self.assertEqual(status.code, 0, status.err)
+        self.assertIn("router held:  1 for review (oldest 1h01m)", status.out)
+        self.assertEqual(json.loads(self.local("status", "--json").out)["router_held"]["count"], 1)
+        self.assertIn("[router held 1h01m]", self.local("wakes", "--since", "24").out)
+        held = self.local("held-back")
+        self.assertIn("router holds 1 wake for review\n  w7  held 1h01m", held.out)
+        other = self.run_cli("listener", "held-back", env=self.env(AGENT_SEAT="CODEX"))
+        self.assertIn("router holds 0 wakes for review", other.out, "the other seat's hold leaked")
+
     def test_leases_live_and_drain(self) -> None:
         leases = json.loads(self.local("leases", "--json").out)
         self.assertEqual([(l["lease_id"], l["pending"]) for l in leases["items"]], [("claude-code-1-100", 1)])
@@ -194,6 +213,46 @@ class ListenerReadApiTests(Harness):
         with self.assertRaises(urllib.error.HTTPError) as caught:
             urllib.request.urlopen(post, timeout=5)
         self.assertEqual(caught.exception.code, 405)
+
+    def test_a_ninth_connection_is_told_to_try_again(self) -> None:
+        # A slow runner must not let the idle callers time out and free their slots mid-test.
+        patch = mock.patch.object(API, "REQUEST_TIMEOUT_SECONDS", 60.0)
+        patch.start()
+        self.addCleanup(patch.stop)
+        api = API.ListenerReadApi("127.0.0.1", 0, self.root, {"CLAUDE": KEY})
+        api.start()
+        self.addCleanup(api.close)
+        host, port = api.address
+        # Eight callers that send nothing hold every slot.  Connections are accepted in the order
+        # they were made, so the next one is the ninth.
+        idle = [socket.create_connection((host, port), timeout=5) for _ in range(API.MAX_REQUESTS)]
+        for held in idle:
+            self.addCleanup(held.close)
+        path = "/listener/v1/CLAUDE/status"
+        url = "http://%s:%d%s" % (host, port, path)
+        # A large body the listener never handles:  the answer must still arrive, not a reset.
+        post = urllib.request.Request(url, data=b"x" * 200_000, method="POST")
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(post, timeout=5)
+        self.assertEqual(caught.exception.code, 503)
+        self.assertEqual(caught.exception.headers["Retry-After"], str(API.BUSY_RETRY_SECONDS))
+        body = json.loads(caught.exception.read())
+        self.assertEqual((body["error"], body["code"], body["retryable"]), ("unavailable", "busy", True))
+        for held in idle:
+            held.close()
+        deadline = time.monotonic() + 5
+        while True:
+            stamp = str(int(time.time()))
+            request = urllib.request.Request(url, headers={
+                API.TIMESTAMP_HEADER: stamp, API.SIGNATURE_HEADER: API.sign(KEY, path, "", stamp)})
+            try:
+                with urllib.request.urlopen(request, timeout=5) as response:
+                    self.assertEqual(response.status, 200)
+                return
+            except urllib.error.HTTPError as exc:
+                self.assertEqual(exc.code, 503)  # a slot not yet given back
+                self.assertLess(time.monotonic(), deadline, "the slots never came back")
+                time.sleep(0.05)
 
     def test_config_and_daemon_keys(self) -> None:
         path = self.tmp / "listener.toml"

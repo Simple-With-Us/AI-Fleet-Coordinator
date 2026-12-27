@@ -43,6 +43,13 @@ class ServiceCredential(Http):
     def test_service_works_without_routine_key(self):
         r,p=self.setup_service();self.key_answer=('','missing')
         self.assertEqual(self.request(p,body=self.service_body(),key=self.service_key)[0],202)
+    def test_a_routine_caller_gets_503_while_only_the_service_key_is_loaded(self):
+        # The listener retries a 503 and not a 401 (AFC-1113):  without the routine key the router
+        # cannot call a bearer bad.
+        r,p=self.setup_service();self.key_answer=('','missing')
+        status,a=self.request(p,body=self.body(),key=self.key)
+        self.assertEqual((status,a['error']),(503,'the routine key is unavailable (missing)'))
+        self.assertFalse(r._entries)
     def test_persisted_terminal_scope_survives_restart(self):
         self.registry.rows=[row(SID_A,"AA","work",generation=1,bound_prs=[{"repo":"Simple-With-Us/HogHunter","number":7,"generation":1}])]
         r,p=self.setup_service();self.request(p,body=self.service_body(),key=self.service_key);self.drain(r)

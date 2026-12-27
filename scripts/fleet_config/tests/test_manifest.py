@@ -228,13 +228,13 @@ class RunsOnTests(ManifestFixture):
         self.assertEqual(seat.runs_on, ())
 
     def test_a_seat_may_run_on_one_or_more_places(self) -> None:
-        for places in (["server"], ["mac", "server"], ["mac", "server", "vm", "cloud"]):
+        for places in (["server"], ["aws"], ["mac", "server"], ["mac", "server", "aws", "vm", "cloud"]):
             with self.subTest(places=places):
                 seat = self.load(self._document(runsOn=places)).seat("CLAUDE")
                 self.assertEqual(seat.runs_on, tuple(places))
 
-    def test_the_place_words_are_exactly_these_four(self) -> None:
-        self.assertEqual(manifest_module.RUN_PLACES, ("mac", "server", "vm", "cloud"))
+    def test_the_place_words_are_the_supported_hosts(self) -> None:
+        self.assertEqual(manifest_module.RUN_PLACES, ("mac", "server", "aws", "vm", "cloud"))
 
     def test_a_bad_runs_on_is_refused_and_names_the_seat(self) -> None:
         for bad in (
@@ -604,9 +604,11 @@ class SeededManifestTests(unittest.TestCase):
         self.assertEqual(
             placed,
             {
-                "CLAUDE": ("mac", "server"),
+                "AG": ("mac", "server", "aws"),
+                "CLAUDE": ("mac", "server", "aws"),
+                "CODEX": ("mac", "server", "aws"),
                 "OPENCODE": ("mac", "server"),
-                "ZC": ("mac", "server"),
+                "ZC": ("mac", "server", "aws"),
                 "MA": ("vm",),
                 "GROK-BOT": ("cloud",),
             },

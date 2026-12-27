@@ -13,6 +13,13 @@
     ]
   },
   {
+    "name": "AWS Operator Letter Replaces Transport Fragment",
+    "input": "[CODEX·deadbeef: AA.1.A 📁AFC] Body",
+    "expected": "[CODEX:   AA.1.A  📂 AFC] Body",
+    "repos": ["AFC"],
+    "peers": []
+  },
+  {
     "name": "Unlettered",
     "input": "[JET 📁ST, CTS] Body, unchanged.",
     "expected": "[JET  📂 ST, CTS] Body, unchanged.",

@@ -8,8 +8,8 @@ import Crypto
 // MARK: - HPKE sealing (RFC 9180)
 
 /// Sealing is HPKE (spec design section 2): DHKEM(P-256, HKDF-SHA256) with
-/// HKDF-SHA256, built from CryptoKit's primitives — P-256 key agreement, HMAC-SHA256
-/// and AES-GCM — so it works on macOS 14 and iOS 18 alike. The suite the design
+/// HKDF-SHA256.  iOS uses the system HPKE implementation for the whole operation.
+/// The portable implementation is used only on non-iOS hosts.  The suite the design
 /// names is `P256_SHA256_AES_GCM_256` (kem 0x0010, kdf 0x0001, aead 0x0002); the
 /// engine also carries AES-128-GCM, which is the RFC 9180 A.3.1 suite this package's
 /// tests check against. No vector in the server route spec exercises sealing bytes,
@@ -34,6 +34,7 @@ public enum HPKEAEAD: Equatable, Sendable {
 }
 
 public enum HPKEError: Error, Equatable {
+    case unsupportedConfiguration
     case invalidPublicKey
     case invalidEncapsulatedKey
     case openFailure
@@ -51,6 +52,7 @@ enum HPKEConstants {
     static let maximumExportLength = 255 * 32 // 255 * Nh
 }
 
+#if !os(iOS)
 private func u16(_ value: UInt16) -> [UInt8] {
     [UInt8(value >> 8), UInt8(value & 0xFF)]
 }
@@ -470,6 +472,8 @@ public enum HPKESetup {
     }
 }
 
+#endif
+
 /// A sealed message: the encapsulated key plus one ciphertext.
 public struct HPKECiphertext: Equatable, Sendable {
     public let encapsulatedKey: [UInt8]
@@ -481,6 +485,9 @@ public struct HPKECiphertext: Equatable, Sendable {
     }
 }
 
+#if os(iOS)
+public typealias HPKE = SystemHPKE
+#else
 public enum HPKE {
 
     /// The suite the design names: DHKEM(P-256, HKDF-SHA256), HKDF-SHA256,
@@ -560,3 +567,4 @@ public enum HPKE {
         return try context.export(exporterContext: exporterContext, length: length)
     }
 }
+#endif

@@ -34,11 +34,13 @@
 //
 // Failure shape:  fail closed.  No key, a short key, an unknown seat, a bad
 // TTL or an out-of-contract field mints nothing and the gr_* tools answer
-// not_configured, as before.
+// not_configured.  A key Infisical could not serve just now (rate limit, server
+// error, no usable answer) is read once more, and if that fails too the tools
+// answer a retryable `unavailable` (AFC-1091).  Either way nothing is sent.
 
 import { KNOWN_SEATS, SCOPES } from "./config.js";
 import { safeEqual } from "./policy.js";
-import { resolveSecretIsolated } from "./infisical.js";
+import { infisicalMode, resolveSecretIsolated } from "./infisical.js";
 
 export const GR_ASSERT_CONTRACT = "gr-assert/2";
 export const GR_ASSERT_AUD = "git-relay";
@@ -54,6 +56,28 @@ export const GR_ASSERT_MIN_TTL_S = 30;
 export const GR_ASSERT_MAX_TTL_S = 120;
 export const GR_ASSERT_SKEW_S = 60;
 export const GR_ASSERT_MIN_KEY_LEN = 32;
+
+/** The pause before the one re-read of a GR secret Infisical did not serve:
+ * long enough for a momentary rate-limit window to pass, short against the
+ * connection wiring or tool call that waits on it. */
+export const GR_SECRETS_RETRY_DELAY_MS = 1500;
+
+/** What a minter answers when the signing key could not be read, as opposed
+ * to null (the signer is not set up). */
+export const GR_SIGNER_UNREADABLE = Symbol("gr signing key unreadable");
+
+/** A client's answer when its minter gave it no credential.  `localFailure` is
+ * the transport's own marker:  nothing was sent to git-relay. */
+export function grNoCredential(minted) {
+  return { status: 503, body: { error: minted === GR_SIGNER_UNREADABLE ? "signer_unreadable" : "not_configured" }, localFailure: true };
+}
+
+// A failed key read that a later try may clear:  no answer, an unreadable one,
+// a timeout, a rate limit or a server error.  A 404 never arrives here (the
+// reader answers ""), and a missing binding or a rejected token (401, 403) is a
+// setup gap that no retry clears.
+const isTransientKeyRead = (error) =>
+  error?.code !== "not_configured" && (error?.status === undefined || error.status === 408 || error.status === 429 || error.status >= 500);
 
 export const ASSERTION_RE = /^gra2_([A-Za-z0-9_-]+)_([0-9a-f]{64})$/;
 // Unanchored family shape, for response echo guards:  a relay answer containing
@@ -127,10 +151,29 @@ export async function mintGrAssertion({ key, jti = null, now = Date.now(), ttlS 
  * lives in its own folder;  administrative control-plane access is a
  * separate plane and is not claimed here.  No binding, "off" mode and
  * every Infisical failure answer "" (or throw in required mode) and the
- * mint fails closed.
+ * mint fails closed.  A transient failure is re-read once first.
  */
-export async function resolveGrAssertionKey(env) {
-  return String(await resolveSecretIsolated(env, { name: GR_ASSERT_KEY_VAR, path: GR_ASSERT_KEY_PATH, tokenBinding: GR_ASSERT_TOKEN_BINDING }) ?? "").trim();
+export async function resolveGrAssertionKey(env, { retryDelayMs = GR_SECRETS_RETRY_DELAY_MS } = {}) {
+  try {
+    return await readGrAssertionKey(env, retryDelayMs);
+  } catch (error) {
+    if (infisicalMode(env) === "required") throw error;
+    return "";
+  }
+}
+
+// The same read for a caller that must tell the failures apart:  "" when there
+// is no key to read, a throw when the read failed, after one re-read of a
+// transient failure.  Both reads go through the same isolated binding.
+async function readGrAssertionKey(env, retryDelayMs) {
+  const read = async () => String(await resolveSecretIsolated(env, { name: GR_ASSERT_KEY_VAR, path: GR_ASSERT_KEY_PATH, tokenBinding: GR_ASSERT_TOKEN_BINDING, throwOnFailure: true }) ?? "").trim();
+  try {
+    return await read();
+  } catch (error) {
+    if (!isTransientKeyRead(error)) throw error;
+    await new Promise((done) => setTimeout(done, retryDelayMs));
+    return read();
+  }
 }
 
 /**
@@ -138,20 +181,21 @@ export async function resolveGrAssertionKey(env) {
  * isolated signing key resolves only when a Git call actually mints, never
  * when the wiring is built - an Infisical outage or a scope denial on the
  * dedicated GR_ASSERT_INFISICAL_SERVICE_TOKEN binding must fail that Git
- * call closed (null -> not_configured), never break tools/list or the
- * non-Git routes on the same connection (host review finding 4428031266:
- * eager resolution in serveMcp made every MCP method on the connection
- * depend on the isolated token).  A resolution that throws is caught here
- * for the same reason;  the resolver's own required-mode throw contract is
- * unchanged for direct callers (the verify route resolves per request).
+ * call closed, never break tools/list or the non-Git routes on the same
+ * connection (host review finding 4428031266:  eager resolution in serveMcp
+ * made every MCP method on the connection depend on the isolated token).  A
+ * resolution that throws is caught here for the same reason and becomes null
+ * (not set up) or GR_SIGNER_UNREADABLE (try again later);  the resolver's own
+ * required-mode throw contract is unchanged for direct callers (the verify
+ * route resolves per request).
  */
-export function grAssertionMinter(env, { seat, scopes, epoch, approvedAt, phase, grantRef }) {
+export function grAssertionMinter(env, { seat, scopes, epoch, approvedAt, phase, grantRef }, { retryDelayMs = GR_SECRETS_RETRY_DELAY_MS } = {}) {
   return async ({ action, body }) => {
     let key;
     try {
-      key = await resolveGrAssertionKey(env);
-    } catch {
-      return null;
+      key = await readGrAssertionKey(env, retryDelayMs);
+    } catch (error) {
+      return isTransientKeyRead(error) ? GR_SIGNER_UNREADABLE : null;
     }
     if (!key) return null;
     return mintGrAssertion({

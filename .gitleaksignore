@@ -461,3 +461,5 @@ d3b3188564a202a1d04619a05f9b09831a825c46:muster-ios/Tests/MusterRemoteTests/Test
 6194f3c041a4d5f7386c1dd7b115012f345cd25e:muster-ios/Tests/MusterRemoteTests/VectorData.swift:generic-api-key:964
 6194f3c041a4d5f7386c1dd7b115012f345cd25e:muster-ios/Tests/MusterRemoteTests/VectorData.swift:generic-api-key:965
 6194f3c041a4d5f7386c1dd7b115012f345cd25e:muster-ios/Tests/MusterRemoteTests/VectorData.swift:generic-api-key:969
+# AFC-1062 historical loopback publisher fixture, replaced by per-run randomness.
+76e29c9ca67cb2b40129a89c3ea6a8f8f678e771:scripts/muster_agent/tests/test_end_to_end_pipeline.py:generic-api-key:53

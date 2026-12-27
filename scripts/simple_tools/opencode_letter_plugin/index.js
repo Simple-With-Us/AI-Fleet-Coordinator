@@ -308,7 +308,7 @@ export function createLetters({ api, run, now = Date.now, log = () => {}, settle
     if (!st.label) return false;
     const shown = st.want || st.title;
     // The letter in any form the hook writes:  "PP.2.S: " (AFC-974), or the older "PP: " and "PP.2: ".
-    const lead = new RegExp("^" + st.label + "(?:\\.[1-9][0-9]*(?:\\.[MSC])?)?: ").exec(shown);
+    const lead = new RegExp("^" + st.label + "(?:\\.[1-9][0-9]*(?:\\.[MSCA])?)?: ").exec(shown);
     if (!lead) return false;
     const words = shown.slice(lead[0].length).trim();
     return words !== "" && words !== "New Chat";

@@ -4,7 +4,7 @@ Refs AFC-694 and AFC-305.  The shared server router owns capture, target select
 
 ## Supported Target
 
-The delivery adapter reaches an existing, loaded Codex chat on the host that owns it:  a Codex Desktop chat on the Mac, and a chat the app-server daemon holds on the server.  A read-only Codex store supplies candidate UUID/cwd/archive metadata; the native transport independently checks that exact UUID and cwd, writable ownership, active history and loaded state before enqueue.  Engine-owned and subagent chats cannot receive a wake.  The loaded state is proved the way the host proves it:  the desktop binary holding the rollout open on the Mac, and the daemon's own thread status on the server.
+The delivery adapter reaches an existing, loaded Codex chat on the host that owns it:  a Codex Desktop chat on the Mac, and a chat the app-server daemon holds on the server.  A read-only Codex store supplies candidate UUID/cwd/archive metadata; the native transport independently checks that exact UUID and cwd, writable ownership, active history and loaded state before enqueue.  Engine-owned and subagent chats cannot receive a wake.  The loaded state is proved the way the host proves it:  the desktop binary holding the rollout open on the Mac, and the daemon's own thread status on the server.  On the server a thread the daemon calls `notLoaded` (a chat the owner closed) is not refused for that:  the checks before the router's permit accept it, and the last check, after the permit and just before the queue add, loads it into the daemon with `thread/resume`, with its own saved settings and no turn, once the daemon's record still names the same thread, cwd and rollout and it is writable (AFC-1115).
 
 Unavailable native/store/receipt/workspace state is busy before send.  A registry that cannot be read is `busy` with the code `registry-unavailable`, and a host with no registry address or key is `failed` with `registry-not-configured`: the same answer every platform gives (AFC-809).  A call that raises is answered on this host's own configuration, as it is in every other platform, and the classification is made on the one registry environment the call used:  a host with no address or key fails closed and names the variable, and a host that is configured answers the outage and spends no attempt.  The Codex adapter reads its registry settings from the router's own environment and never from the shared loader file, so there is no loader read of its own that can fail: a configuration that cannot be read fails closed with the code `registry-not-configured` and the note names the variable that is missing.  Archived, invalid or stale registry targets are refused before enqueue.  A possibly-enqueued send is terminal with an unknown result; it must never trigger an automatic replay.  The shared server queue remains responsible for bounded retries of proven pre-send unavailability.
 
@@ -53,6 +53,8 @@ The native receipt probe distinguishes four observations:
 
 A new native enqueue is sent with ack unknown.  The server records delivered null until actual transcript arrival is proven.  Every prompt includes picked, reason, the validated link_note, and exact session/letter/generation.  Recency selection tells the chat the router is unsure; assigned_at fallback is assignment order rather than proof of recent activity.  The Operator never posts, asks or answers.
 
+A positive-ID Zulip wake for an active server chat can also return `sent` with code `steered` and acknowledgement unknown.  The daemon must return the expected turn ID.  Only the matching user input in the target transcript confirms arrival.  Existing queued or observed wakes keep their receipts and are never resubmitted to the active turn.
+
 ## End-To-End Acceptance
 
 The runtime ships the read-only wake-acceptance helper:
@@ -76,7 +78,8 @@ The seat's platform has two halves, and the platform table names both.
 - `router_platform` is the server's platform for seat CODEX.  A chat on the Mac goes over the
   one fixed ssh route in `claude_wake.deliver_remote`, exactly as the other Mac-hosted platforms
   do.  A chat on the router's own host is delivered from there, with the transport that host
-  runs, and any other host is refused.
+  runs.  A cloud thread (a registry row's `cloud`) is woken headlessly from there with
+  `codex exec resume --cloud`, and any other host is refused.
 - `deliver_request` is the Mac-side handler that `simple-chat wake-deliver` dispatches to.  It
   re-checks the request, re-reads the store, and hands the wake to the native transport.
 
@@ -105,6 +108,8 @@ not keep one entry for every thread it ever asked about.  The transport is buil
 once per host kind and kept, so the cached answer is the answer a later wake uses, and the
 delivery and the exclusion each read the host setting when they act, so a refreshed host
 moves both of them.
+
+For a new Zulip wake, the server rechecks the registry permit and compares the daemon's fresh thread ID, workspace and rollout path with the validated local binding.  An active thread accepting direct input with no waiting flags can receive the metadata-only reminder during its current turn.  The server reads one turn without its contents and passes its in-progress ID to `turn/steer` as `expectedTurnId`.  Idle chats, approval or input waits, and clients lacking the optional API use the durable queue with its own fresh permit.  A timeout or ambiguous steer reply ends the attempt without replay.  Direct review alerts and Mac wakes continue through their existing queue paths.
 
 ## The pinned owner
 
@@ -210,7 +215,7 @@ letter, and the delivery took the ssh route to the Mac (`route: ssh:codex-deskto
 the Mac-side handler answered it.  What the delivery proves next depends on the target:
 a chat the store does not show as an
 interactive chat is refused with `not-interactive-chat` before anything is enqueued, and that
-refusal is the platform's own contract, not a routing failure.  A chat that the Codex
+refusal is the platform's own contract, not a routing failure.  A chat lettered on this host whose thread the host keeps no trace of, no row in the newest store, which was read, and no `.jsonl` file whose name carries the thread's id anywhere under the Codex home's `sessions` folder (a rollout under `archived_sessions` alone is an archived chat, which can never take a wake either), is refused with `thread-not-found` (AFC-1115), and the router moves an unaddressed wake on at once.  The probe proves only those two absences, not why the thread is missing:  the chat may have been deleted, or it may be a sub-agent lettered before its own row was written (`codex_kind`) whose rollout is not on this host, so check both before treating the chat as gone.  A store that could not be read is still answered busy `store-unavailable`, and retried.  A chat that the Codex
 Desktop app has loaded is the only target that can take the wake, so the delivery proof
 needs that app running with the chat open.
 

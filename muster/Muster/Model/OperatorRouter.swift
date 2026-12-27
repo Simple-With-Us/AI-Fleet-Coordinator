@@ -60,7 +60,7 @@ struct OperatorWakeTarget: Equatable, Hashable {
             && (1...2).contains(letter.unicodeScalars.count)
             && letter.unicodeScalars.allSatisfy { (65...90).contains($0.value) }
             && (1...999_999).contains(generation)
-            && ["M", "S", "C"].contains(hostCode)
+            && ["M", "S", "C", "A"].contains(hostCode)
     }
 
     /// The one target word the helper takes:  `CLAUDE.BB.2.S`.
@@ -71,6 +71,7 @@ struct OperatorWakeTarget: Equatable, Hashable {
         case "M": return "Mac"
         case "S": return "server"
         case "C": return "cloud"
+        case "A": return "AWS"
         default: return hostCode
         }
     }
@@ -84,6 +85,7 @@ struct OperatorWakeTarget: Equatable, Hashable {
         case "mac"?: return "M"
         case "server"?: return "S"
         case "cloud"?: return "C"
+        case "aws"?: return "A"
         default: return nil
         }
     }

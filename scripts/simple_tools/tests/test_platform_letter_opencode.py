@@ -44,7 +44,8 @@ class SpecTests(unittest.TestCase):
         self.assertIs(PL.load_spec("opencode"), OC.SPEC)
         self.assertEqual((OC.SPEC.platform, OC.SPEC.seat, OC.SPEC.source), ("opencode", "OPENCODE", "opencode-letter-plugin"))
         self.assertEqual((OC.SPEC.output, OC.SPEC.title_in_output), ("json", True))
-        self.assertEqual(OC.SPEC.locations, PL.LOCATIONS)  # OpenCode runs on both hosts
+        self.assertEqual(OC.SPEC.locations, ("mac", "server"))
+        self.assertNotIn("aws", OC.SPEC.locations)  # The AWS adapters opt in individually.
 
     def test_a_chat_with_a_parent_is_a_sub_thread(self) -> None:
         self.assertEqual(OC.SPEC.kind({"session_id": SID}, {}), "chat")

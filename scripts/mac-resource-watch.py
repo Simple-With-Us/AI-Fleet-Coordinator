@@ -66,6 +66,9 @@ SECURITY_BIN = "/usr/bin/security"
 SECURITY_ITEM_NOT_FOUND = 44
 SECURITY_INTERACTION_NOT_ALLOWED = 36
 INFISICAL_API = "https://app.infisical.com/api"
+# Infisical's edge answers 403 (error 1010) to Python's default client name, before it looks
+# at the token.  So every request names our own client (AFC-1082).
+INFISICAL_USER_AGENT = "mac-resource-watch/1"
 ENV_FLEET_OPS_PROJECT = "INFISICAL_FLEET_OPS_PROJECT_ID"
 FLEET_OPS_PROJECT_FILE = ".simple-tools/fleet-ops-project-id"
 INFISICAL_ENVIRONMENT = "prod"
@@ -98,8 +101,8 @@ CPU_ENABLED = os.environ.get("RESOURCE_CPU", "1") not in {"0", "false", "no"}
 COOLDOWN_SEC = int(os.environ.get("RESOURCE_COOLDOWN_SEC", "14400"))
 # 2026-09-01 (Claude): cleanup had NO cooldown -- only the webhook did.  With disk
 # hovering under the warn line this ran mac-auto-cleanup.sh --pressure every
-# 5 min, back to back.  Measured: each run grew swap 3.6-7.3G (CleanMyMac purge +
-# `optimize ram` force pages out) and 2 of 3 runs ended with LESS free disk than
+# 5 min, back to back.  Measured: each run grew swap 3.6-7.3G (a CleanMyMac purge
+# and RAM optimize force pages out) and 2 of 3 runs ended with LESS free disk than
 # they started.  Cure was worse than the disease.  The cooldowns are 2h between
 # cleanup runs, 30m when the disk is critical, and 4h for the webhook.
 CLEAN_COOLDOWN_SEC = int(os.environ.get("RESOURCE_CLEAN_COOLDOWN_SEC", "7200"))
@@ -383,7 +386,11 @@ def _infisical_get_status(name: str, folder: str, token: str) -> tuple[str, str]
     url = f"{INFISICAL_API}/v3/secrets/raw/{urllib.parse.quote(name)}?{query}"
     request = urllib.request.Request(
         url,
-        headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/json",
+            "User-Agent": INFISICAL_USER_AGENT,
+        },
     )
     for attempt in range(2):
         try:
@@ -1415,14 +1422,8 @@ def run_cleanup(pressure: bool) -> int:
                 subprocess.call(["/bin/bash", str(JANITOR)], env=env, timeout=900)
             except (subprocess.TimeoutExpired, OSError) as exc:
                 log(f"janitor timeout/error: {exc}")
-        # mac-auto-cleanup.sh --pressure already runs `cleanmymac clean` when the CLI
-        # exists.  Do not run a second full CleanMyMac pass here (Codex #156 P2).
-        # Never `optimize ram` unless RESOURCE_ALLOW_RAM_OPTIMIZE=1.  It purges
-        # resident pages into swapfiles on the disk we are trying to free.
-        if pressure and os.environ.get("RESOURCE_ALLOW_RAM_OPTIMIZE") == "1":
-            cmm = _run(["/usr/bin/which", "cleanmymac"]).strip() or "/opt/homebrew/bin/cleanmymac"
-            if Path(cmm).is_file():
-                subprocess.call([cmm, "optimize", "ram"], timeout=120)
+        # Never run CleanMyMac from here, in any mode (HH-304;  owner, December 25,
+        # 2026):  the iOS simulator runtime was deleted while it ran.
         return rc
     finally:
         _release_housekeeper_lock()
@@ -1470,22 +1471,22 @@ def fire_webhook(hits: list[dict], sample_data: dict, cleaned: bool) -> bool:
         "event": event_name,
         "task": (
             "Host resource pressure.  Run the Housekeeper cleanup playbook now.  "
-            "Do not only report.  Regenerable caches and CleanMyMac are in scope."
+            "Do not only report.  Regenerable caches are in scope."
         ),
         "hits": hits,
         "sample": sample_data,
         "cleanup_already_ran": cleaned,
-        # NOTE: no `cleanmymac optimize ram`.  It purges resident pages into swapfiles
-        # on the same APFS container as user data, turning RAM pressure into disk
-        # consumption -- the opposite of the point.  Measured +3.6-7.3G swap per run.
+        # NOTE: CleanMyMac is never run, in any mode (HH-304).  The iOS simulator
+        # runtime was deleted while it ran.  Its RAM mode also turned RAM pressure
+        # into swap:  measured +3.6-7.3G per run.
         "playbook": [
             "python3 /Users/jay/apps/mac-resource-watch.py --once --no-webhook",
             "bash /Users/jay/apps/mac-auto-cleanup.sh --pressure",
             "bash /Users/jay/.claude-disk-janitor/janitor.sh",
-            "cleanmymac clean --force",
         ],
         "never": [
-            "cleanmymac optimize ram (converts RAM pressure into swapfile disk usage)",
+            "run CleanMyMac, in any mode (it can delete iOS simulators)",
+            "delete a simulator device, runtime or cache",
             "deleting any git worktree, node_modules, or anything under ~/Library/CloudStorage",
             "bare `ps` or `pgrep -l/-fl` (both print argv, which carries live API keys here)",
         ],
@@ -1587,7 +1588,7 @@ def _main_body(args) -> int:
     critical = any(h.get("severity") == "critical" for h in hits)
     pressure = critical or any(h["metric"] in {"disk_free_gb", "disk_drop_gb"} for h in hits)
 
-    # Cleanup is EXPENSIVE (CleanMyMac, brew, npm, a walk over every worktree).  Rate
+    # Cleanup is EXPENSIVE (the reclaim engine, brew, npm, a walk over every worktree).  Rate
     # limit it independently of the webhook, and never clean for a swap/load-only hit --
     # deleting caches does not reduce swap, it just burns I/O and RAM and makes it worse.
     now = int(time.time())

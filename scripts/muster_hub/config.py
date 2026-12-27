@@ -13,9 +13,9 @@ Variables:
   MUSTER_HUB_DB               Required.  Absolute path to the SQLite file
                               on a volume.  Relative paths and ``:memory:``
                               are refused.
-  MUSTER_HUB_READ_TOKEN       Required.  Bearer token every route except
-                              /healthz demands.  The deployment injects it
-                              from Infisical; the repo holds no value.
+  MUSTER_HUB_READ_TOKEN       Required.  Operator bearer from Infisical.
+  MUSTER_HUB_PAIRING_TOKEN    Optional.  Scoped owner-side enrollment and Mac publication bearer.
+  MUSTER_HUB_PUBLISHER_TOKEN  Optional.  Scoped unattended publication bearer.
   MUSTER_HUB_MAX_BODY_BYTES   Optional.  Request body cap in bytes,
                               default 4 MiB, hard ceiling 64 MiB.
   MUSTER_HUB_WAIT_CAP_SECONDS Optional.  Long-poll ceiling in seconds,
@@ -48,6 +48,8 @@ class Config:
     wait_cap_seconds: float = DEFAULT_WAIT_CAP_SECONDS
     bind_host: str | None = None
     bind_port: int | None = None
+    pairing_token: str | None = None
+    publisher_token: str | None = None
 
 
 def _required(env: dict[str, str], name: str) -> str:
@@ -127,6 +129,10 @@ def from_env(env: dict[str, str] | None = None, *, need_bind: bool = True) -> Co
             "MUSTER_HUB_READ_TOKEN must be one token with no whitespace.\u00a0"
             "It travels in a Bearer header."
         )
+    pairing_token = _scoped_token(source, "MUSTER_HUB_PAIRING_TOKEN", (read_token,))
+    publisher_token = _scoped_token(
+        source, "MUSTER_HUB_PUBLISHER_TOKEN", (read_token, pairing_token)
+    )
     max_body_bytes = _int_value(
         source,
         "MUSTER_HUB_MAX_BODY_BYTES",
@@ -153,4 +159,19 @@ def from_env(env: dict[str, str] | None = None, *, need_bind: bool = True) -> Co
         wait_cap_seconds=wait_cap_seconds,
         bind_host=bind_host,
         bind_port=bind_port,
+        pairing_token=pairing_token,
+        publisher_token=publisher_token,
     )
+
+
+def _scoped_token(
+    env: dict[str, str], name: str, other_tokens: tuple[str | None, ...]
+) -> str | None:
+    if name not in env:
+        return None
+    value = env[name]
+    if not value or any(char.isspace() for char in value):
+        raise ConfigError(f"{name} must be one token with no whitespace.")
+    if value in other_tokens:
+        raise ConfigError(f"{name} must be distinct from the other Hub bearers.")
+    return value

@@ -40,6 +40,7 @@ MODULES = (
     "fleet_admin_read",
     "git_read",
     "github_client",
+    "handbook_scope",
     "mcp_server",
     "outcomes",
     "patch_policy",

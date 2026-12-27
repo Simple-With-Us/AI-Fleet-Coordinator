@@ -7,6 +7,7 @@ base URL and a bearer-token provider callable at runtime.
 from __future__ import annotations
 
 import base64
+import binascii
 import json
 import urllib.error
 import urllib.parse
@@ -16,6 +17,13 @@ from typing import Any
 
 RESULT_TOKEN_HEADER = "X-Muster-Result-Token"
 _LOOPBACK_HOSTS = frozenset(("127.0.0.1", "localhost", "::1"))
+_MAX_TRUST_RESPONSE_BYTES = 128 * 1024
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # A redirect could forward the operator's authorization to a different origin.
+        return None
 
 
 class HubTransportError(Exception):
@@ -44,6 +52,13 @@ class HubTransport:
         if not host:
             raise ValueError("hub base_url requires a host")
         if (
+            parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise ValueError("hub base_url cannot carry credentials, a query or a fragment")
+        if (
             scheme == "https"
             or allow_loopback_http
             and scheme == "http"
@@ -57,6 +72,7 @@ class HubTransport:
         self.base_url = base_url.rstrip("/")
         self._bearer_token_provider = bearer_token_provider
         self.timeout_seconds = float(timeout_seconds)
+        self._opener = urllib.request.build_opener(_NoRedirect())
 
     def _auth_header(self) -> str:
         token = (self._bearer_token_provider() or "").strip()
@@ -73,6 +89,7 @@ class HubTransport:
         headers: dict[str, str] | None = None,
         body: bytes | None = None,
         require_auth: bool = True,
+        max_response_bytes: int | None = None,
     ) -> tuple[int, dict[str, str], bytes]:
         url = self.base_url + path
         if query:
@@ -82,12 +99,15 @@ class HubTransport:
             req_headers["Authorization"] = self._auth_header()
         request = urllib.request.Request(url, data=body, headers=req_headers, method=method)
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout_seconds) as resp:
+            with self._opener.open(request, timeout=self.timeout_seconds) as resp:
                 resp_headers = {k.lower(): v for k, v in resp.headers.items()}
-                return resp.status, resp_headers, resp.read()
+                raw = resp.read(-1 if max_response_bytes is None else max_response_bytes + 1)
+                if max_response_bytes is not None and len(raw) > max_response_bytes:
+                    raise HubTransportError(resp.status, "response_too_large")
+                return resp.status, resp_headers, raw
         except urllib.error.HTTPError as err:
             try:
-                raw = err.read()
+                raw = err.read(8_192)
                 resp_headers = {k.lower(): v for k, v in err.headers.items()} if err.headers else {}
                 status_code = err.code
             finally:
@@ -160,17 +180,25 @@ class HubTransport:
         return self._json_response(status, raw, 200)
 
     def fetch_latest_trust_chain(
-        self, *, if_none_match: str | None = None
+        self, *, if_none_match: str | None = None, limit_response: bool = False
     ) -> tuple[bool, dict[str, Any] | None, str | None]:
         headers = {"If-None-Match": if_none_match} if if_none_match else {}
-        status, resp_headers, raw = self._request("GET", "/v1/trust-chains/latest", headers=headers)
+        status, resp_headers, raw = self._request(
+            "GET",
+            "/v1/trust-chains/latest",
+            headers=headers,
+            max_response_bytes=_MAX_TRUST_RESPONSE_BYTES if limit_response else None,
+        )
         etag = resp_headers.get("etag")
         if status == 304:
             return False, None, etag
         data = self._json_response(status, raw, 200)
         if not isinstance(data.get("blob"), str):
             raise HubTransportError(status, "malformed_response")
-        data["blob_bytes"] = base64.b64decode(data["blob"], validate=True)
+        try:
+            data["blob_bytes"] = base64.b64decode(data["blob"], validate=True)
+        except (binascii.Error, ValueError):
+            raise HubTransportError(status, "malformed_response") from None
         return True, data, etag
 
     # Devices

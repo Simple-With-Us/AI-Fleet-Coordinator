@@ -106,12 +106,22 @@ public struct FleetSecrets: SecretResolving {
     }
 
     public func secret(named name: String) throws -> String {
+        try readValue(name, folder: Self.valueFolder)
+    }
+
+    func companionValue(_ name: String) throws -> String {
+        guard ["MUSTER_HUB_URL", "MUSTER_HUB_PAIRING_TOKEN", "MUSTER_SERVER_PUBLISHER_SPKI"].contains(name)
+        else { throw FleetSecretError.invalidName(name) }
+        return try readValue(name, folder: "/muster-pairing")
+    }
+
+    private func readValue(_ name: String, folder: String) throws -> String {
         guard Self.isValidName(name) else { throw FleetSecretError.invalidName(name) }
         let value: String
         do {
-            value = try runReader(["get", name, "--folder", Self.valueFolder,
+            value = try runReader(["get", name, "--folder", folder,
                                    "--project", Self.valueProject],
-                                  project: Self.valueProject, folder: Self.valueFolder)
+                                  project: Self.valueProject, folder: folder)
         } catch {
             if isCancellation(error) { throw CancellationError() }
             throw FleetSecretError.from(error, name: name)
@@ -204,6 +214,7 @@ public extension FleetSecrets {
         case ("ai-fleet-coordinator", "/"): return "muster-afc-ro"
         case ("ai-fleet-coordinator", "/code-mirrors"): return "muster-afc-code-mirrors-ro"
         case ("ai-fleet-coordinator", "/wake-router"): return "muster-afc-wake-router-ro"
+        case ("ai-fleet-coordinator", "/muster-pairing"): return "muster-afc-pairing-ro"
         default: throw FleetSecretError.invalidName(folder)
         }
     }

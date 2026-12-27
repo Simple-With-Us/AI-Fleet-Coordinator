@@ -10,6 +10,9 @@ export const FILE_ARGS_BYTES = 6 * 1024 * 1024;
 export const MCP_FILE_BYTES = FILE_ARGS_BYTES + 65536;
 const enc = new TextEncoder();
 const ZULIP_BASE64_CHARS = 1400000; // zulip_upload's schema includes space for base64 whitespace.
+// A note body may be far longer than 256 KiB (the tools take 1,500,000 characters), so without this the door
+// answered 413 before the tool ran, and a client could only report an unknown outcome (AFC-1098).
+const NOTES_BODY_TOOLS = ['notes_create', 'notes_update'];
 const ZULIP_UPLOAD_FIELDS = new Set(["filename", "content_base64", "text", "idempotency_key", "identity"]);
 
 function zulipUploadArgsLimit(args) {
@@ -35,7 +38,7 @@ export async function boundedMcpRequest(request) {
     catch { return new Response('Payload Too Large',{status:413}); }
     const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
     if (!object(body) || body.jsonrpc !== '2.0' || body.method !== 'tools/call' ||
-        !object(body.params) || !['gr_wf_file_put','gr_wf_files_put','gr_wf_git_blob_create','gr_wf_git_tree_create','zulip_upload'].includes(body.params.name) ||
+        !object(body.params) || !['gr_wf_file_put','gr_wf_files_put','gr_wf_git_blob_create','gr_wf_git_tree_create','zulip_upload',...NOTES_BODY_TOOLS].includes(body.params.name) ||
         !object(body.params.arguments) ||
         Object.keys(body).some(k=>!['jsonrpc','id','method','params'].includes(k)) ||
         Object.keys(body.params).some(k=>!['name','arguments','_meta'].includes(k)))

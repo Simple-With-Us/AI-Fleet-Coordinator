@@ -1994,6 +1994,122 @@
    "folder": "/wake-router"
   },
   {
+   "name": "WAKE_ROUTER_REPLY_SECONDS",
+   "label": "Wake First Reply Wait",
+   "group": "Wake Router",
+   "owner": "W2",
+   "kind": "int",
+   "kind_text": "int 0 to 300",
+   "choices": [],
+   "minimum": 0,
+   "maximum": 300,
+   "unit": "seconds",
+   "step": 1,
+   "secret": false,
+   "default": "45",
+   "default_text": "45",
+   "cap_names": [],
+   "safe": null,
+   "narrower": "min",
+   "local": "narrow",
+   "local_rule": "A local file can only lower it.",
+   "hosts": "both",
+   "consumers": [
+    {
+     "name": "the wake router",
+     "path": "scripts/simple_tools/wake_settings.py"
+    }
+   ],
+   "requires": [],
+   "consequences": [],
+   "pattern": "",
+   "format": "",
+   "example": "",
+   "once": false,
+   "requires_explicit": false,
+   "note": "how long a confirmed socket delivery waits for the chat's first reply, so a turn that ended at once on an API error is recorded as a failed try and retried;  0 reads what is there and does not wait",
+   "folder": "/wake-router"
+  },
+  {
+   "name": "WAKE_ROUTER_MAC_UNREACHABLE_DEGRADED_AFTER",
+   "label": "Mac Unreachable Answers Before Degraded",
+   "group": "Wake Router",
+   "owner": "W2",
+   "kind": "int",
+   "kind_text": "int 1 to 1000",
+   "choices": [],
+   "minimum": 1,
+   "maximum": 1000,
+   "unit": "answers",
+   "step": 1,
+   "secret": false,
+   "default": "3",
+   "default_text": "3",
+   "cap_names": [],
+   "safe": null,
+   "narrower": "min",
+   "local": "narrow",
+   "local_rule": "A local file can only lower it.",
+   "hosts": "server",
+   "consumers": [
+    {
+     "name": "the wake router",
+     "path": "scripts/simple_tools/wake_settings.py"
+    }
+   ],
+   "requires": [],
+   "consequences": [],
+   "pattern": "",
+   "format": "",
+   "example": "",
+   "once": false,
+   "requires_explicit": false,
+   "note": "how many unreachable answers in a row from the Mac route mark a seat's health degraded;  the seat stays healthy, and the mark clears at the next answer from the route that is not unreachable",
+   "folder": "/wake-router"
+  },
+  {
+   "name": "WAKE_ROUTER_HELD_TAKE_ENABLED",
+   "label": "Chats May Take Held Wakes",
+   "group": "Wake Router",
+   "owner": "W2",
+   "kind": "bool",
+   "kind_text": "bool",
+   "choices": [],
+   "minimum": null,
+   "maximum": null,
+   "unit": "",
+   "step": 1,
+   "secret": false,
+   "default": "false",
+   "default_text": "false",
+   "cap_names": [],
+   "safe": false,
+   "narrower": null,
+   "local": "narrow",
+   "local_rule": "A local file can only set it to false.",
+   "hosts": "server",
+   "consumers": [
+    {
+     "name": "the wake router",
+     "path": "scripts/simple_tools/wake_settings.py"
+    }
+   ],
+   "requires": [],
+   "consequences": [
+    {
+     "value": "true",
+     "text": "A live chat of a seat may assign one of that seat's held wakes to itself."
+    }
+   ],
+   "pattern": "",
+   "format": "",
+   "example": "",
+   "once": false,
+   "requires_explicit": false,
+   "note": "true lets a live chat of a seat take one of that seat's held wakes with `simple-chat wake-router take`;  false refuses every take, and `simple-chat wake-router held` lists them either way",
+   "folder": "/wake-router"
+  },
+  {
    "name": "WAKE_ROUTER_SETTINGS_REFRESH_SECONDS",
    "label": "Wake Router Settings Refresh",
    "group": "Wake Router",

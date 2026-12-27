@@ -15,6 +15,9 @@ import urllib.error
 import urllib.request
 
 ENDPOINT = "https://app.infisical.com/api/v2/service-token"
+# Infisical's edge answers 403 (error 1010) to Python's default client name, before it looks
+# at the token.  So every request names our own client (AFC-1082).
+USER_AGENT = "alert-infisical-binding-audit/1"
 MAX_BYTES = 128 * 1024
 TIMEOUT_SECONDS = 10
 TOKEN_KEY = "AFC_ALERT_WORKERS_INFISICAL_TOKEN"
@@ -114,6 +117,7 @@ def self_metadata(token, opener):
             "Authorization": "Bearer " + token,
             "Accept": "application/json",
             "Accept-Encoding": "identity",
+            "User-Agent": USER_AGENT,
         },
         method="GET",
     )

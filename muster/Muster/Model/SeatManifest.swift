@@ -95,10 +95,11 @@ struct SeatManifestEntry: Decodable {
 enum SeatRunPlace: String, CaseIterable, Comparable, Sendable {
     case mac
     case server
+    case aws
     case vm
     case cloud
 
-    /// The order the places are named in:  the Mac, the server, a VM, the cloud.
+    /// The order the places are named in:  the Mac, the server, AWS, a VM, the cloud.
     static func < (lhs: SeatRunPlace, rhs: SeatRunPlace) -> Bool {
         (allCases.firstIndex(of: lhs) ?? 0) < (allCases.firstIndex(of: rhs) ?? 0)
     }
@@ -113,6 +114,7 @@ enum SeatRunPlace: String, CaseIterable, Comparable, Sendable {
         switch self {
         case .mac: return FleetHost.mac.heading
         case .server: return FleetHost.server.heading
+        case .aws: return "AWS"
         case .vm: return "A VM"
         case .cloud: return "The Cloud"
         }
@@ -123,6 +125,7 @@ enum SeatRunPlace: String, CaseIterable, Comparable, Sendable {
         switch self {
         case .mac: return FleetHost.mac.name
         case .server: return FleetHost.server.name
+        case .aws: return "AWS"
         case .vm: return "a VM"
         case .cloud: return "the cloud"
         }
@@ -153,6 +156,9 @@ enum SeatRunPlace: String, CaseIterable, Comparable, Sendable {
             let word = preposition(place)
             parts.append(word == said ? noun(place) : "\(word) \(noun(place))")
             said = word
+        }
+        if parts.count > 2, let last = parts.last {
+            return parts.dropLast().joined(separator: ", ") + "," + and + last
         }
         return parts.joined(separator: and)
     }

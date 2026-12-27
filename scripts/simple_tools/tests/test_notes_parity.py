@@ -195,6 +195,11 @@ class ParityTests(unittest.TestCase):
         source = WORKER_NOTES_JS.read_text(encoding="utf-8")
         self.assertIn("pin_skipped: z.string().nullish()", source)
         self.assertIn("parsed.data.pin_skipped", source)
+        #  AFC-1098:  tables_warning travels beside it, on the same contracts and through the same Worker code
+        for name, fields in props.items():
+            self.assertEqual("tables_warning" in fields, "pin_skipped" in fields, name)
+        self.assertIn("tables_warning: z.string().nullish()", source)
+        self.assertIn("parsed.data.tables_warning", source)
         self.assertIn("writeFields(record.result)", source)
         # notes_status copies a finished write through writeFields, the same helper the writes use.
         self.assertIn('if (record.state === "done" && WRITE_ACTIONS.includes(record.action)) Object.assign(info, writeFields(record.result));', source)

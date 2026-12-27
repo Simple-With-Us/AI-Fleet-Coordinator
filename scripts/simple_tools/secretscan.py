@@ -143,11 +143,52 @@ _ZULIP_SHAPED = re.compile(r"(?<![A-Za-z0-9])[A-Za-z0-9]{32}(?![A-Za-z0-9])")
 
 
 def _zulip_shaped(token: str) -> bool:
+    # The CamelCase exemption lives here, not only in scan(), so every
+    # caller of this predicate - including provenance_patch's direct
+    # calls - judges a token the same way (OPS-1144).
     return (
         any(c.isupper() for c in token)
         and any(c.islower() for c in token)
         and any(c.isdigit() for c in token)
+        and not _camel_identifier(token)
     )
+
+
+_IDENTIFIER_SEGMENT = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|[0-9]+")
+
+
+def _camel_identifier(token: str) -> bool:
+    """A strict CamelCase identifier, not a key (OPS-1144).
+
+    Word segments of at least two letters each (a Capitalized word, a
+    lowercase word, or an acronym run), digits as their own segments, at
+    least two word segments, at least three words of three or more
+    letters, and at most two digit segments, covering the whole token.
+    A Swift test class or file name parses this way;  a random
+    32-character key almost never does, because one isolated letter
+    segment is enough to fail it, and a key that groups its letters into
+    words interleaves digits between them, past the digit bound.
+    """
+    if not token or not token[0].isalpha():
+        return False
+    pos = 0
+    words = 0
+    long_words = 0
+    digit_segments = 0
+    for match in _IDENTIFIER_SEGMENT.finditer(token):
+        if match.start() != pos:
+            return False
+        pos = match.end()
+        segment = match.group()
+        if segment.isalpha():
+            if len(segment) < 2:
+                return False
+            words += 1
+            if len(segment) >= 3:
+                long_words += 1
+        else:
+            digit_segments += 1
+    return pos == len(token) and words >= 2 and long_words >= 3 and digit_segments <= 2
 
 
 # OPS-1151: obviously synthetic values are not credentials.  File-aware scans
@@ -605,6 +646,18 @@ _REVIEWED_GENERIC_FIXTURES: frozenset[tuple[str, str, str]] = frozenset(
 # PR #1826) into AFC-727 (source blob 3a7c6b485d91a7f2dfee5922b3d026450d087fb1).  The bytes combine the
 # gr_create_repo name list (AFC-632), AFC-734 not_configured reasons and intent-only
 # gr_workflow_dispatch checks.  Added lines introduce no new dedicated secret pattern.
+# The gr-front.test.mjs row was refreshed 2026-12-23 for PR #3285 (source blob
+# 9acd9e1e32c58f2e9e6ba0e286d88813e98363c0).  The added resolveGrSecrets one-shot
+# re-read tests use only placeholder values;  the complete file was re-reviewed
+# and no new dedicated secret pattern was introduced.
+# The gr-front.test.mjs and gr-assert.test.mjs rows were refreshed 2026-12-24 for PR
+# #3305 (source blobs fbf700b8044d82c0746e1d7551211b86d14f3548 and
+# 954a2df1e231877cdc0b74da20f167ff06143966).  The added signing-key re-read tests use only
+# placeholder values;  both complete files were re-reviewed and no new dedicated
+# secret pattern was introduced.
+# The integration.workerd.mjs row was refreshed 2026-12-24 for AFC-1085, tool annotations (source
+# blob b572147518e70c1fdef54c4efeba337f00cd0f50).  The change adds a default destructiveHint to the
+# expected tool list and no value;  the complete file was re-reviewed and holds only synthetic ones.
 # The two BotFleet rows for the BF-2709 replay families were removed 2026-12-02.
 # The replay harness on main now carries a plainly fake placeholder instead of a
 # token-shaped one, and the engine runner test marks its synthetic header-shape
@@ -634,13 +687,13 @@ _REVIEWED_FIXTURES = frozenset(
         (
             "Simple-With-Us/AI-Fleet-Coordinator",
             "scripts/simple-tools-mcp/test/gr-assert.test.mjs",
-            "ecfa713b33754e1331a8fee0e07c67271fc186908a52830839f1b530a246dad8",
+            "51a80f236101c36a4b1273d46b874f9b34885943d5d2e02d8c3d4a9f9f4e9d6d",
         ),
         (
             "Simple-With-Us/AI-Fleet-Coordinator",
             "scripts/simple-tools-mcp/test/gr-front.test.mjs",
             # AFC-727 intent-only dispatch + AFC-734 reasons + gr_create_repo names (AFC-632).
-            "2e239b1be679263cd6418d7e4d897d98d6c4b0ecfe48812dd0c0b939e950e394",
+            "59c941792882ba6963f98447bca6ae42a0989f84c9ab88780779d4b9c12641c4",
         ),
         (
             "Simple-With-Us/AI-Fleet-Coordinator",
@@ -650,7 +703,7 @@ _REVIEWED_FIXTURES = frozenset(
         (
             "Simple-With-Us/AI-Fleet-Coordinator",
             "scripts/simple-tools-mcp/test/integration.workerd.mjs",
-            "2b76ceeed6f6fdf66f6e04523d05cc9652e00377e82bcb55268ceaf143e10f8c",
+            "0eb49acb267ce1b450d337dc10242ac8d9497079769042816160c5e3a2cc80fd",
         ),
         (
             "Simple-With-Us/AI-Fleet-Coordinator",

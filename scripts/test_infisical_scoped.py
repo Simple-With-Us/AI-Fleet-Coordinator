@@ -273,6 +273,7 @@ class AccountTableTests(unittest.TestCase):
                 ("ai-fleet-coordinator", "/"): "muster-afc-ro",
                 ("ai-fleet-coordinator", "/code-mirrors"): "muster-afc-code-mirrors-ro",
                 ("ai-fleet-coordinator", "/wake-router"): "muster-afc-wake-router-ro",
+                ("ai-fleet-coordinator", "/muster-pairing"): "muster-afc-pairing-ro",
             },
         )
 

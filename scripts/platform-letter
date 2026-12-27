@@ -164,7 +164,11 @@ def start():
             sys.exit(0)
         raise
 
-    report(bind())
+    # A remote hook uses the managed client's binding on the receiving host.
+    if sys.platform != "win32" and not any(
+        word.partition("=")[0] == "--registry-ssh" for word in sys.argv[1:]
+    ):
+        report(bind())
     sys.exit(main(sys.argv[1:]))
 
 

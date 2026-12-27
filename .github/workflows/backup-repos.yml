@@ -1,14 +1,14 @@
 name: Backup fleet GitHub repositories
 
-# Secondary offsite: zip artifacts retained 90 days.
-# Canonical Google Drive copy is the Mac job com.jay.fleet-gdrive-backup
-# (scripts/backup-fleet-to-gdrive.py).
-# Clone auth uses GH_BACKUP_TOKEN when set (org read on every fleet repo);  the
-# workflow GITHUB_TOKEN only reaches repos GitHub grants to this workflow, so
-# private targets such as Fleet-OPS and fleetlink-legacy fail with gh's
-# "Could not resolve to a Repository" until that secret exists.  Do not create
-# GH_BACKUP_TOKEN with an empty value — that overrides the github.token fallback
-# and fails every clone (Personal-Site 2026-08-13..22).
+# Secondary offsite of the PUBLIC fleet repositories:  zip artifacts retained 90 days.
+# This repository is public, so anyone signed in to GitHub can download these artifacts.  Private
+# repository source must never be uploaded here, so the job runs on its own github.token and
+# scripts/backup_repos.py archives a repository only when GitHub answers that it is public (AFC-1102).
+# Do not add a wider token (the old GH_BACKUP_TOKEN note did):  it would publish private source.
+# Private repositories are NOT covered here, and as of Dec 24, 2026 they have no current backup copy from either
+# route:  the source ZIPs of the Mac Drive job com.jay.fleet-gdrive-backup (scripts/backup-fleet-to-gdrive.py)
+# were paused on Dec 14 with owner approval.  Local clones are redundancy, not a backup.
+# Both routes archive source snapshots without .git history, not full-history restores.
 
 on:
   schedule:
@@ -25,7 +25,7 @@ jobs:
 
       - name: Archive fleet repositories
         env:
-          GH_TOKEN: ${{ secrets.GH_BACKUP_TOKEN || github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -39,13 +39,11 @@ jobs:
           PY
 
           mkdir -p backups
-          # Authenticated full-history clone (GH_BACKUP_TOKEN or github.token):
-          # an unauthenticated shallow clone cannot see private fleet repos and
-          # used to fail green,  so a missing repo was a silent gap in the
-          # offsite.  Full history keeps the backup a restore,  not a tip snapshot.
+          # Public repositories only (AFC-1102).  Each zip is a source snapshot:  scripts/backup_repos.py leaves
+          # .git out, so these are not full-history restores.
           #
-          # AFC-682:  one failed target must not discard the archives that
-          # succeeded.  The script records failures, keeps the partial set,
+          # AFC-682:  one failed target must not discard the archives that
+          # succeeded.  The script records failures, keeps the partial set,
           # labels the artifact -PARTIAL via $GITHUB_ENV, and still exits
           # non-zero so a partial run is never green.
           python3 scripts/backup_repos.py \

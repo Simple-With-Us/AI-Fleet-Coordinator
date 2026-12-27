@@ -62,7 +62,10 @@ function pemToPkcs8(pem) {
   return raw.buffer;
 }
 
-async function googleAccessToken(sa, fetchImpl) {
+// googleAccessToken, loadServiceAccount, loadedServiceAccountSecrets and retryAfterMs are exported for
+// secret_consumers.js (AFC-1119):  one Google Sheets route, one retry-after policy, no second copy.
+
+export async function googleAccessToken(sa, fetchImpl) {
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const payload = b64url(
@@ -104,7 +107,7 @@ async function googleAccessToken(sa, fetchImpl) {
 export const SHEETS_SA_TOKEN_BINDING = "INFISICAL_SHEETS_SA_TOKEN";
 const SHEETS_SA_PATH = "/google-sheets-sa";
 
-async function loadServiceAccount(env) {
+export async function loadServiceAccount(env) {
   // Fallback and off modes answer "" for an unbound token, a scope refusal or a 404;  required mode
   // throws InfisicalError.  Name every such gap not_configured instead of "not valid JSON".
   let raw;
@@ -146,10 +149,22 @@ function parseServiceAccount(raw) {
   return parsed;
 }
 
-function retryAfterMs(headers, attempt) {
+export function retryAfterMs(headers, attempt) {
   const raw = headers.get("retry-after");
   if (raw && /^\d+$/.test(raw)) return Math.min(Number(raw), 120) * 1000;
   return Math.min(2 ** attempt, 32) * 1000;
+}
+
+// The service account's own secret values, for the scan list:  a caller text that repeats one is refused
+// before anything is published.  Metadata such as type and public URLs is not a credential denylist.
+export function loadedServiceAccountSecrets(sa) {
+  const fields = ["private_key", "private_key_id", "client_secret", "access_token", "refresh_token"];
+  const loaded = fields.map((field) => sa[field]).filter((value) => typeof value === "string");
+  if (sa.private_key.includes("-----BEGIN ") && sa.private_key.includes("-----END ")) {
+    const compact = sa.private_key.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+    if (compact) loaded.push(compact);
+  }
+  return loaded;
 }
 
 function scanRow(row, known) {
@@ -163,12 +178,7 @@ async function appendRow(env, row, fetchImpl, known) {
   const spreadsheetId = String(env.PEER_ACTIONS_SPREADSHEET_ID ?? DEFAULT_SPREADSHEET_ID).trim();
   if (!/^[A-Za-z0-9_-]+$/.test(spreadsheetId)) throw new ToolError("invalid_argument", "PEER_ACTIONS_SPREADSHEET_ID is invalid");
   const sa = await loadServiceAccount(env);
-  const fields = ["private_key", "private_key_id", "client_secret", "access_token", "refresh_token"];
-  const loaded = [...known, ...fields.map(field => sa[field]).filter(value => typeof value === "string")];
-  if (sa.private_key.includes("-----BEGIN ") && sa.private_key.includes("-----END ")) {
-    const compact = sa.private_key.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
-    if (compact) loaded.push(compact);
-  }
+  const loaded = [...known, ...loadedServiceAccountSecrets(sa)];
   scanRow(row, loaded);
   const token = await googleAccessToken(sa, fetchImpl);
   scanRow(row, [...loaded, token]);

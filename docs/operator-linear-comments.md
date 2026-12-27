@@ -180,8 +180,10 @@ the container).  That is superseded by the live layout, verified 2026-11-03:
   `/operator-linkifiers` `LINEAR_API_KEY` (that one reads projects for the webhook).
 - **The daemon reaches the key through a service token, never a machine identity.**
   A scoped read-only Infisical service token, `operator-linear-read`, was minted for
-  exactly prod `/linear` (registry:  SWU Fleet References, "Infisical Service Tokens"
-  row 61).  The daemon resolves it from the file named by `[linear_comments]
+  exactly prod `/linear` (registry:  SWU Fleet References, "Infisical Service Tokens",
+  the row named `operator-linear-read`;  on December 24, 2026 no row of that name was found,
+  and the row this page used to cite holds another token, so the grant needs its row restored from its verified
+  metadata).  The daemon resolves it from the file named by `[linear_comments]
   infisical_token_file` (owner-only permissions, checked;  default
   `~/workspace/.secrets/operator-linear-service-token`).  The environment is not a
   source:  the host binds that bootstrap reader in its own protected store, never as a

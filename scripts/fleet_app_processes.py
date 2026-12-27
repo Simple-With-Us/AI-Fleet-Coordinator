@@ -120,6 +120,8 @@ EXPLICIT_RULES = (
     ("AFC", "launchd", "com.jay.code-main-keeper", True),
     ("AFC", "systemd", "cf-usage-watchdog.service", True),
     ("AFC", "systemd", "code-main-sync.service", True),
+    # AFC-1089:  the hourly credential renewal job (scripts/operator/linear_tokens).
+    ("AFC", "systemd", "credential-renewal.service", True),
     ("AFC", "systemd", "fleet-cli-git-update.service", True),
     ("AFC", "systemd", "fleet-coding-memory.service", True),
     ("AFC", "systemd", "fleet-health-recover@", False),
@@ -129,6 +131,7 @@ EXPLICIT_RULES = (
     ("AFC", "systemd", "fleet-rag-nightly.service", True),
     ("AFC", "systemd", "fleet-server-status.service", True),
     ("AFC", "systemd", "fleet-tools-doctor.service", True),
+    ("AFC", "systemd", "fleet-tools-doctor-listener.service", True),
     ("AFC", "systemd", "fleet-vm-status.service", True),
     ("AFC", "systemd", "lane-placement-watch.service", True),
     ("AFC", "systemd", "operator-sheets-drain.service", True),
@@ -145,6 +148,8 @@ EXPLICIT_RULES = (
     ("AFC", "systemd", "afc-wake-router.service", True),
     # Its TLS front on the tailnet address (install-wake-router.sh), also a systemd --user unit.
     ("AFC", "systemd", "afc-wake-tls.service", True),
+    # The root timer that renews the front's certificate (AFC-1111), a system unit.
+    ("AFC", "systemd", "afc-wake-tls-renew.service", True),
     # Legacy install tracked until the runtime retirement gate confirms the old unit is stopped.
     ("AFC", "systemd", "afc-cursor-cloud-letters.service", True),
     # Clutch's browser UI, and Congress.Trade's scanned-PTR worker (docs/MAC-LOCAL-PROCESSES.md).

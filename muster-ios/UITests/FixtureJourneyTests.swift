@@ -285,7 +285,16 @@ final class FixtureJourneyTests: XCTestCase {
         selectSpace("Fleet", in: app)
         let list = element("fleet.list", in: app)
         let machines = element("panel.virtualMachines", in: app)
-        seek(machines, in: list)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            seek(machines, in: list)
+        } else {
+            // Filter in Fleet so the phone never taps a partially clipped row.
+            let field = searchField(in: app)
+            XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 12))
+            field.tap()
+            field.typeText("Virtual Machines")
+            XCTAssertTrue(machines.wait(for: \.isHittable, toEqual: true, timeout: 12))
+        }
         machines.tap()
 
         XCTAssertTrue(app.navigationBars["Virtual Machines"].waitForExistence(timeout: 12),

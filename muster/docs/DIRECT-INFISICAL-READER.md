@@ -11,6 +11,7 @@ The native app preserves the installed reader pathname, using system Python with
 | Explicit AFC names | ai-fleet-coordinator | / | muster-afc-ro |
 | Explicit AFC names | ai-fleet-coordinator | /code-mirrors | muster-afc-code-mirrors-ro |
 | Explicit AFC names | ai-fleet-coordinator | /wake-router | muster-afc-wake-router-ro |
+| Companion pairing settings | ai-fleet-coordinator | /muster-pairing | muster-afc-pairing-ro |
 
 Every call selects consumer muster-data-reader and a protected declaration under ~/.config/infisical/muster/<expected-account>.json. The additive --consumer-account assertion checks declaration.tokenName before any store access. Existing declared callers may omit it; undeclared callers cannot use it. No runtime fallback, scope broadening, migration or replacement account is added. Unknown project/folder pairs fail before launch. Existing Controls provider-folder listing and current values remain unchanged.
 

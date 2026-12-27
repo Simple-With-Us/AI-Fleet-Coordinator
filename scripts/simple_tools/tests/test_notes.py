@@ -329,6 +329,8 @@ class RequestTests(unittest.TestCase):
             {"action": "list", "query": 'a "q"'},
             {"action": "create", "markdown": 5},
             {"action": "create", "markdown": "x" * (N.MARKDOWN_MAX + 1)},
+            #  within the character cap, over what the queue takes once encoded (AFC-1098)
+            {"action": "create", "markdown": "\u4e2d" * N.MARKDOWN_MAX},
             {"action": "create", "session": "no"},
         ):
             action = kwargs.pop("action")

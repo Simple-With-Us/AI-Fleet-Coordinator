@@ -23,8 +23,11 @@ from fleet_lanes import install_tools as tools
 
 from fleet_agent_config.__main__ import main
 from fleet_agent_config.reconcile import (
+    _RAG_BLOCK_MARKER,
+    _RAG_CONFIGS,
     Finding,
     UsageError,
+    _assigned_recall,
     _default_hooks,
     _default_recall,
     _env_for,
@@ -639,6 +642,191 @@ class ManagedRecallTests(TempHome):
         self.assertEqual(self._recall_mcp(result, ".claude.json").status, "drift")
 
 
+class AssignedConnectionRagRowsTests(TempHome):
+    """The harness configs scripts/install-fleet-rag.sh registers itself (AFC-1126).
+
+    Where the seat's assigned connection is installed, the entry that script wrote is drift until
+    apply removes it, and none is expected.  The real installer runs under apply, against the
+    temporary home only.
+    """
+
+    MARK = "# managed by scripts/install-fleet-rag.sh (fleet-recall)"
+    HEADER = "[mcp_servers.fleet-recall]"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.server = str(self.home / "apps" / "fleet-rag" / "fleet-recall-mcp.py")
+
+    def env(self) -> dict:
+        return {
+            "HOME": str(self.home),
+            "PATH": os.environ.get("PATH", "/usr/bin"),
+            "FLEET_APPS_ROOT": "/opt/fleet-apps",
+            "FLEET_CODE_ROOT": "/opt/code",
+            "FLEET_SERVER_VOLUME": "/srv/volume",
+        }
+
+    def launcher(self, seat: str) -> Path:
+        path = self.home / ".local" / "libexec" / (seat.lower() + "-simple-tools")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("#!/usr/bin/env -S python3 -I\n", encoding="utf-8")
+        return path
+
+    def ours(self) -> dict:
+        return {"command": "python3", "args": [self.server]}
+
+    def claude_json(self, entry: dict | None) -> Path:
+        path = self.home / ".claude.json"
+        servers = {"github": {"command": "x"}}
+        if entry is not None:
+            servers["fleet-recall"] = entry
+        path.write_text(json.dumps({"mcpServers": servers, "numStartups": 3}), encoding="utf-8")
+        return path
+
+    def codex_toml(self, block: str) -> Path:
+        path = self.home / ".codex" / "config.toml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            'model = "x"\n\n[mcp_servers.github]\ncommand = "/bin/sh"\n\n' + block, encoding="utf-8"
+        )
+        return path
+
+    def row(self, result, name: str) -> Finding:
+        matches = [i for i in result.findings if i.surface == "recall-mcp" and i.name == name]
+        self.assertEqual(len(matches), 1, (name, result.findings))
+        return matches[0]
+
+    def test_without_an_assigned_connection_the_entry_is_expected_and_added(self) -> None:
+        path = self.claude_json(None)
+        result = reconcile(str(self.home), env=self.env())
+        self.assertEqual(self.row(result, ".claude.json").status, "drift")
+        self.assertIn("fleet-recall is not registered", self.row(result, ".claude.json").detail)
+        result = reconcile(str(self.home), apply=True, env=self.env())
+        self.assertIn("recall", result.applied)
+        self.assertEqual(self.row(result, ".claude.json").status, "current", result.summary())
+        document = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(document["mcpServers"]["fleet-recall"], self.ours())
+        self.assertEqual(document["numStartups"], 3)
+
+    def test_the_installers_own_entries_are_drift_until_the_real_installer_removes_them(
+        self,
+    ) -> None:
+        launcher = self.launcher("CLAUDE")
+        self.launcher("CODEX")
+        claude = self.claude_json(self.ours())
+        codex = self.codex_toml(
+            f'{self.MARK}\n{self.HEADER}\ncommand = "python3"\nargs = ["{self.server}"]\n'
+        )
+        before = (claude.read_bytes(), codex.read_bytes())
+        libexec = self.home / ".local" / "libexec"
+        launchers = {
+            ".claude.json": str(launcher),
+            ".codex/config.toml": str(libexec / "codex-simple-tools"),
+        }
+        result = reconcile(str(self.home), env=self.env())
+        for name, path in launchers.items():
+            self.assertEqual(self.row(result, name).status, "drift", result.summary())
+            self.assertIn(
+                "fleet-recall is served by the seat's assigned connection (%s)" % path,
+                self.row(result, name).detail,
+            )
+            self.assertIn(
+                "apply removes the entry the installer wrote", self.row(result, name).detail
+            )
+        self.assertEqual(
+            (claude.read_bytes(), codex.read_bytes()), before, "a check writes nothing"
+        )
+        result = reconcile(str(self.home), apply=True, env=self.env())
+        self.assertIn("recall", result.applied)
+        for name in (".claude.json", ".codex/config.toml"):
+            self.assertEqual(self.row(result, name).status, "skip", result.summary())
+            self.assertIn(
+                "recall is served by the seat's assigned connection", self.row(result, name).detail
+            )
+        document = json.loads(claude.read_text(encoding="utf-8"))
+        self.assertNotIn("fleet-recall", document["mcpServers"])
+        self.assertEqual(list(document["mcpServers"]), ["github"])
+        self.assertEqual(document["numStartups"], 3)
+        self.assertNotIn(self.HEADER, codex.read_text(encoding="utf-8"))
+        self.assertIn("[mcp_servers.github]", codex.read_text(encoding="utf-8"))
+        again = reconcile(str(self.home), apply=True, env=self.env())
+        self.assertNotIn("recall", again.applied, "nothing is left to change")
+
+    def test_with_nothing_registered_the_row_is_skip_and_no_installer_runs_for_it(self) -> None:
+        launcher = self.launcher("CLAUDE")
+        claude = self.claude_json(None)
+        before = claude.read_bytes()
+        result = reconcile(str(self.home), env=self.env())
+        self.assertEqual(self.row(result, ".claude.json").status, "skip")
+        self.assertIn(
+            "recall is served by the seat's assigned connection on this host (%s)" % launcher,
+            self.row(result, ".claude.json").detail,
+        )
+        result = reconcile(str(self.home), apply=True, env=self.env())
+        self.assertNotIn("recall", result.applied)
+        self.assertEqual(claude.read_bytes(), before)
+
+    def test_an_entry_the_installer_did_not_write_is_report_only_and_stays(self) -> None:
+        self.launcher("CLAUDE")
+        claude = self.claude_json({"command": "fleet-recall-mcp", "env": {"AGENT_SEAT": "CLAUDE"}})
+        before = claude.read_bytes()
+        result = reconcile(str(self.home), apply=True, env=self.env())
+        self.assertEqual(self.row(result, ".claude.json").status, "report-only")
+        self.assertNotIn("recall", result.applied)
+        self.assertEqual(claude.read_bytes(), before)
+
+    def test_only_the_table_block_the_installer_marked_is_ours_to_remove(self) -> None:
+        self.launcher("CODEX")
+        codex = self.codex_toml(f'{self.HEADER}\ncommand = "fleet-recall-mcp"\n')
+        before = codex.read_bytes()
+        result = reconcile(str(self.home), apply=True, env=self.env())
+        self.assertEqual(self.row(result, ".codex/config.toml").status, "current", result.summary())
+        self.assertNotIn("recall", result.applied)
+        self.assertEqual(codex.read_bytes(), before)
+
+    def test_one_seats_connection_does_not_serve_another_seats_config(self) -> None:
+        self.launcher("CLAUDE")
+        (self.home / ".cursor").mkdir()
+        (self.home / ".cursor" / "mcp.json").write_text("{}\n", encoding="utf-8")
+        result = reconcile(str(self.home), env=self.env())
+        self.assertEqual(self.row(result, ".claude.json").status, "skip")
+        self.assertEqual(self.row(result, ".cursor/mcp.json").status, "drift")
+
+    def test_the_marker_and_the_harness_table_match_the_installer(self) -> None:
+        from simple_tools.identity import platform_seats
+
+        script = (_SCRIPTS / "install-fleet-rag.sh").read_text(encoding="utf-8")
+        self.assertIn('MARK="%s"\n' % _RAG_BLOCK_MARKER, script)
+        self.assertIn("assigned_adapter() {", script)
+        seats = [platform_seats(harness).sole_seat for _rel, harness, *_ in _RAG_CONFIGS]
+        self.assertEqual(seats, ["CLAUDE", "CURSOR", "AG", "CODEX", "GROK", "GROK"])
+        self.launcher("AG")
+        self.assertEqual(
+            _assigned_recall(str(self.home), "antigravity"),
+            str(self.home / ".local" / "libexec" / "ag-simple-tools"),
+        )
+        self.assertEqual(_assigned_recall(str(self.home), "claude"), "")
+        self.assertEqual(_assigned_recall(str(self.home), "not-a-harness"), "")
+
+    def test_an_unreadable_seat_registry_is_an_error_and_never_the_plain_rule(self):
+        """A registry that cannot be read must not read as "no assigned connection":  that would let
+        apply register a local fleet-recall, or pass its absence, on a guess.  The lookup raises and
+        names the harness, and the recall section fails with it instead of reporting a status."""
+        from simple_tools.identity import SeatRegistryError
+
+        from fleet_agent_config import reconcile as R
+
+        unreadable = SeatRegistryError("fleet-apps.json is not JSON")
+        with mock.patch("simple_tools.identity.platform_seats", side_effect=unreadable):
+            with self.assertRaises(RuntimeError) as caught:
+                _assigned_recall(str(self.home), "claude")
+            self.assertIn("claude", str(caught.exception))
+            self.assertIn("registry cannot be read", str(caught.exception))
+            self.assertIs(caught.exception.__cause__, unreadable)
+            with self.assertRaises(RuntimeError):
+                R.check_recall(str(self.home), {})
+
+
 class McpSkippedTests(TempHome):
     """An MCP registration the installer itself chooses not to write."""
 
@@ -701,6 +889,126 @@ class McpSkippedTests(TempHome):
                 ]
                 self.assertEqual([i.status for i in finding], ["drift"])
                 self.assertFalse(result.ok, result.summary())
+
+
+class AssignedConnectionRecallTests(TempHome):
+    """A seat whose assigned connection is installed:  fleet-recall is served by it (AFC-1126).
+
+    The real installer runs under apply, against the temporary home only.
+    """
+
+    LAUNCHER = ".local/libexec/opencode-simple-tools"
+    CONFIG = ".config/opencode/opencode.json"
+
+    def env(self) -> dict:
+        return {
+            "HOME": str(self.home),
+            "PATH": os.environ.get("PATH", "/usr/bin"),
+            "FLEET_APPS_ROOT": "/opt/fleet-apps",
+            "FLEET_CODE_ROOT": "/opt/code",
+            "FLEET_SERVER_VOLUME": "/srv/volume",
+        }
+
+    def opencode(self, *, launcher: bool, fleet_recall: dict | None) -> Path:
+        (self.home / ".config" / "opencode").mkdir(parents=True)
+        if launcher:
+            path = self.home / self.LAUNCHER
+            path.parent.mkdir(parents=True)
+            path.write_text("#!/usr/bin/env -S python3 -I\n", encoding="utf-8")
+        servers = {"browse": {"type": "local", "command": ["browse", "mcp"]}}
+        if fleet_recall is not None:
+            servers["fleet-recall"] = fleet_recall
+        config = self.home / self.CONFIG
+        config.write_text(
+            json.dumps(
+                {
+                    "mcp": {
+                        "simple-tools": {
+                            "type": "local",
+                            "command": [str(self.home / self.LAUNCHER)],
+                        },
+                        "servers": servers,
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        return config
+
+    def ours(self) -> dict:
+        return {
+            "type": "local",
+            "command": ["python3", str(self.home / "apps" / "fleet-rag" / "fleet-recall-mcp.py")],
+        }
+
+    def row(self, result) -> Finding:
+        finding = [i for i in result.findings if i.surface == "mcp" and i.name == "opencode"]
+        self.assertEqual(len(finding), 1, result.findings)
+        return finding[0]
+
+    def test_without_an_assigned_connection_the_local_server_is_still_expected(self) -> None:
+        config = self.opencode(launcher=False, fleet_recall=None)
+        result = reconcile(str(self.home), env=self.env())
+        self.assertEqual(self.row(result).status, "drift")
+        self.assertIn("not registered yet", self.row(result).detail)
+        result = reconcile(str(self.home), apply=True, env=self.env())
+        self.assertIn("mcp:opencode", result.applied)
+        self.assertEqual(self.row(result).status, "current", result.summary())
+        self.assertEqual(
+            json.loads(config.read_text(encoding="utf-8"))["mcp"]["servers"]["fleet-recall"],
+            self.ours(),
+        )
+
+    def test_the_installers_own_stale_entry_is_drift_until_apply_removes_it(self) -> None:
+        config = self.opencode(launcher=True, fleet_recall=self.ours())
+        before = config.read_bytes()
+        result = reconcile(str(self.home), env=self.env())
+        self.assertEqual(self.row(result).status, "drift")
+        self.assertIn("registered through the local corpus server", self.row(result).detail)
+        self.assertIn("apply removes it", self.row(result).detail)
+        self.assertFalse(result.ok, result.summary())
+        self.assertEqual(config.read_bytes(), before, "a check writes nothing")
+        result = reconcile(str(self.home), apply=True, env=self.env())
+        self.assertIn("mcp:opencode", result.applied)
+        self.assertEqual(self.row(result).status, "current", result.summary())
+        mcp = json.loads(config.read_text(encoding="utf-8"))["mcp"]
+        self.assertNotIn("fleet-recall", mcp["servers"])
+        self.assertEqual(list(mcp["servers"]), ["browse"])
+        self.assertEqual(mcp["simple-tools"]["command"], [str(self.home / self.LAUNCHER)])
+        again = reconcile(str(self.home), apply=True, env=self.env())
+        self.assertEqual(self.row(again).status, "current")
+        self.assertNotIn("mcp:opencode", again.applied, "nothing is left to change")
+
+    def test_with_no_local_entry_registered_the_row_is_current_and_apply_writes_nothing(
+        self,
+    ) -> None:
+        config = self.opencode(launcher=True, fleet_recall=None)
+        before = config.read_bytes()
+        result = reconcile(str(self.home), env=self.env())
+        self.assertEqual(self.row(result).status, "current", result.summary())
+        result = reconcile(str(self.home), apply=True, env=self.env())
+        self.assertNotIn("mcp:opencode", result.applied)
+        self.assertEqual(config.read_bytes(), before)
+
+    def test_an_entry_the_installer_did_not_write_exactly_is_reported_and_left_alone(self) -> None:
+        bound = dict(
+            self.ours(),
+            environment={"FLEET_RECALL_INFISICAL_TOKEN_FILE": "/opt/local/fleet-recall.token"},
+        )
+        config = self.opencode(launcher=True, fleet_recall=bound)
+        before = config.read_bytes()
+        result = reconcile(str(self.home), apply=True, env=self.env())
+        self.assertEqual(self.row(result).status, "current", result.summary())
+        self.assertNotIn("mcp:opencode", result.applied)
+        self.assertEqual(config.read_bytes(), before)
+        self.assertEqual(
+            [
+                p.name
+                for p in (self.home / ".config" / "opencode").iterdir()
+                if "bak-fleet-mcp" in p.name
+            ],
+            [],
+        )
 
 
 class FxApplyTests(TempHome):

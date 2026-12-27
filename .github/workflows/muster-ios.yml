@@ -17,12 +17,14 @@ jobs:
   simulator:
     name: Muster iOS simulator build and model tests
     runs-on: macos-latest
-    timeout-minutes: 45
+    # Both device families run the Release welcome flow and the full Debug suite.
+    # The Debug journeys and device archive alone took 39 minutes on this runner.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Test the app icon and color assets
+      - name: Test Assets and Archive Validation
         working-directory: muster-ios
         run: python3 -m unittest discover -s script -t script -v
       - name: Install XcodeGen
@@ -47,6 +49,16 @@ jobs:
               -derivedDataPath "$RUNNER_TEMP/muster-ios-$configuration" \
               CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
           done
+      - name: Verify the Unsigned Device Archive
+        working-directory: muster-ios
+        run: |
+          xcodegen generate --spec project-device.yml
+          xcodebuild -project MusterIOSDevice.xcodeproj -scheme MusterIOS \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/muster-device" \
+            -archivePath "$RUNNER_TEMP/Muster.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive
+          python3 script/verify_device_archive.py "$RUNNER_TEMP/Muster.xcarchive"
       - name: Run Sample Journeys on iPhone and iPad
         working-directory: muster-ios
         run: bash Tests/run-simulator-journeys.sh

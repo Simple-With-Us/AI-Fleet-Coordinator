@@ -33,6 +33,8 @@
 # `junk`) so any future `clean junk` call -- from this script, from
 # ~/apps/mac-auto-cleanup.sh's own unconditional `cleanmymac clean --force`, or
 # from CleanMyMac's own background Smart Care agent -- skips them too.
+# 2026-12-25 (HH-304):  the janitor never starts CleanMyMac, in any mode.  The iOS
+# simulator runtime was deleted while it ran;  the notes about it above are history.
 # 2026-09-30 (Claude): memory/load pressure gate.  On a thrashing Mac the run logs
 # PRESSURE-SKIP, does only the cheap truncations, and exits -- no git/gh/
 # find-over-worktrees phase, no CleanMyMac.  The gate is GRADED (see the thresholds
@@ -854,8 +856,8 @@ janitor_cheap_truncations() {
 # kills) -- the janitor was adding to the thrash it exists to relieve.  Same rule as the
 # housekeeper skill's pressure rule, graded (thresholds block below): load1 >
 # JANITOR_MAX_LOAD or swap >= JANITOR_MAX_SWAP_PCT is the HARD arm -- a real crisis --
-# so do the cheap truncations only and skip every git/gh/find-over-worktrees phase, the
-# du buckets, and all CleanMyMac calls.  The next tick re-evaluates, so full
+# so do the cheap truncations only and skip every git/gh/find-over-worktrees phase and
+# the du buckets.  The next tick re-evaluates, so full
 # runs resume on their own once the Mac settles.  Nothing here reads the repos.
 janitor_load1() { sysctl -n vm.loadavg 2>/dev/null | awk '{print $2}'; }
 # vm.swapusage: "total = 10240.00M  used = 9401.44M  free = 838.56M  (encrypted)" -> used%
@@ -1073,42 +1075,9 @@ if [ "$FREE_KNOWN" = 1 ] && [ "$free" -lt "$LOW_FREE" ]; then
       actions="${actions}hoghunter(rc=${hh_rc}) "
     fi
 
-    # 2026-10-04 (MINIMAX, board e30a863e): CleanMyMac CLI is a FREE PUBLIC BETA
-    # (MacPaw, v1.0.0) and is installed again, so the dev/ai/trash sweep is
-    # restored next to the Hog Hunter engine rather than instead of it.  They
-    # are complementary: Hog Hunter owns log truncation, APFS snapshot pruning
-    # and the graded band; the CLI walks 21 dev cache trees (Homebrew, npm,
-    # Yarn, pnpm, pip, Cargo, Go, CocoaPods, Docker, VS Code, JetBrains, Maven,
-    # Gradle, Poetry, uv, Bun, Deno, mise) plus AI-tool junk.
-    #
-    # `--force` is REQUIRED here and is not a shortcut.  The review step is not
-    # a safety gate in a non-interactive context: run without `--force` and with
-    # stdin closed, the CLI scans, renders its review screen, reads EOF and
-    # proceeds to delete anyway.  Verified directly on this Mac 2026-10-04
-    # (3 items, 37 KB) with no TTY.  So the "review then confirm" model does not
-    # exist for launchd, and `--force` is what makes the behaviour explicit
-    # rather than accidentally interactive.  If that ever changes, this comment
-    # is the thing to re-check.
-    #
-    # `junk` stays excluded on purpose: the 2026-09-13 bug was `junk` unlinking
-    # a log that launchd still held open, after which the daemon wrote to an
-    # unlinked inode and freed nothing.  The CLI has no in-place log truncation
-    # rule, so Hog Hunter's `logs` rule remains the only safe path for logs.
-    #
-    # `optimize ram` stays structurally banned and is not even offered here.
-    # It purges resident pages into swapfiles on the same APFS container as user
-    # data, converting RAM pressure into disk consumption.  Measured on this Mac
-    # during this change: swap was already at 94% used (13.4 of 14 GB) with the
-    # data volume at 97%.  Running it under those conditions makes the disk
-    # problem worse, not better.
-    if command -v cleanmymac >/dev/null 2>&1; then
-      for cmm_mod in dev ai trash; do
-        janitor_watchdog 120 "cleanmymac-$cmm_mod" -- cleanmymac clean "$cmm_mod" --force
-      done
-      actions="${actions}cleanmymac "
-    else
-      printf '%s  CMM-SKIP cleanmymac not on PATH\n' "$(date '+%Y-%m-%d %H:%M')" >> "$LOG"
-    fi
+    # Never start CleanMyMac here, in any mode (HH-304;  owner, December 25, 2026):
+    # the iOS simulator runtime was deleted while it ran, and it is closed source, so
+    # nobody can prove what it leaves alone.
   fi
   # Close the Trash loop while the window is still only the sweep
   # block: permanently delete what the sweeps above parked in
@@ -1215,7 +1184,6 @@ if [ "$FREE_KNOWN" = 1 ] && [ "$free" -lt "$LOW_FREE" ]; then
   fi
   janitor_purge_contents "$HOME_DIR/Library/Caches/ms-playwright"
   janitor_purge "$HOME_DIR/.cache/chrome-devtools-mcp"
-  janitor_purge_contents "$HOME_DIR/Library/Developer/CoreSimulator/Caches"
   janitor_purge /Users/jay/apps/trading-live/.next/cache
   janitor_purge /Users/jay/apps/trading-codex/.next/cache
   actions="${actions}caches "

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { DIGEST_FIXTURE_PATH } from './digest-fixture-path';
+import { DIGEST_FIXTURE_PATH, HOW_FIXTURE_PATH } from './digest-fixture-path';
 import { serveRepo, serveErrors } from './serve-repo';
 
 /**
@@ -57,6 +57,22 @@ for (const viewport of viewports) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 
+  test(`fleet operations page ${viewport.width}`, async ({ page }) => {
+    // A static page (no generated dates), pinned by visual-tests/generate-digest-fixture.py.
+    await page.setViewportSize(viewport);
+    await serveRepo(page);
+    await page.goto(HOW_FIXTURE_PATH);
+    await expect(page.locator('h1')).toHaveText('Fleet Operations');
+    await expect(page.locator('main section')).toHaveCount(16);
+    await expect(page).toHaveScreenshot(`fleet-operations-${viewport.width}.png`, {
+      fullPage: true,
+      // Same allowance as the other unmasked full-page capture above.
+      maxDiffPixels: 400,
+    });
+    expect(serveErrors(page)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
   test(`operator start redirect fallback page ${viewport.width}`, async ({ page }) => {
     // Strip the instant meta refresh so the fallback page itself can be
     // screenshotted deterministically (the smoke spec covers the tag).
@@ -68,3 +84,37 @@ for (const viewport of viewports) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
+
+test('shared menu stays on one row and never causes a sideways scroll', async ({ page }) => {
+  await serveRepo(page);
+  for (const path of [DIGEST_FIXTURE_PATH, HOW_FIXTURE_PATH]) {
+    for (const width of [320, 768, 1079, 1080, 1280]) {
+      await page.setViewportSize({ width, height: 700 });
+      await page.goto(path);
+      const wide = width >= 1080;
+      if (!wide) await page.locator('.site-menu summary').click();
+      const menu = page.locator(wide ? '.desktop-nav' : '.site-menu .site-nav');
+      await expect(menu.getByRole('link')).toHaveText([
+        'Home', 'About', 'Work', 'Apps', 'Activity', 'Fleet Operations', 'GitHub', 'Simple With Us',
+      ]);
+      const tops = await menu.getByRole('link').evaluateAll((links) => links.map((a) => a.getBoundingClientRect().top));
+      expect(new Set(tops).size).toBe(wide ? 1 : 8);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+  }
+  expect(serveErrors(page)).toEqual([]);
+});
+
+test('fleet operations page has no sideways scroll at 320', async ({ page }) => {
+  // The resume commands must wrap, and the wake-route tables must stack, on the narrowest phones.
+  await page.setViewportSize({ width: 320, height: 700 });
+  await serveRepo(page);
+  await page.goto(HOW_FIXTURE_PATH);
+  await expect(page.locator('#wakes code.cmd')).toBeVisible();
+  await expect(page.locator('table.wakes')).toHaveCount(3);
+  for (const row of await page.locator('table.wakes tbody tr').all()) {
+    expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(serveErrors(page)).toEqual([]);
+});

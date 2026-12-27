@@ -1084,6 +1084,15 @@ class PruneTests(WorldCase):
         self.assertIn(".env", retire.err)
         self.assertTrue((lane / ".env").exists())
 
+    def test_the_ignored_state_reason_names_every_blocking_path(self) -> None:
+        """OPS-1135:  a refusal that names only the first few ignored paths leaves the seat
+        guessing which files are safe to delete by hand, so the reason lists all of them."""
+        f = facts(ignored_local=["a.env", "b.db", "c.txt", "d.bin", "e.sqlite"])
+        self.assertEqual(
+            R.decide(f, prune=False),
+            ("keep", "ignored local state: a.env, b.db, c.txt, d.bin, e.sqlite"),
+        )
+
     def test_apply_rechecks_ignored_state_under_the_lock(self) -> None:
         lane = self.w.new_lane("late-env")
         self.w.commit(lane)

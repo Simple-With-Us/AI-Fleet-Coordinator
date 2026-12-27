@@ -11,7 +11,7 @@ packages:
   # copies update themselves (muster/docs/AUTO-UPDATE.md, the fleet pattern piloted by CodeCaps).
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
-    from: 2.10.1
+    from: 2.11.0
   # The shared phone package (muster-ios):  MusterKit holds the projections and the words the
   # phone reads, and MusterRemote the reading envelope, the trust list and the hub wire types.
   # The Mac bridge builds its payloads with them, so the Mac and the phone cannot drift.

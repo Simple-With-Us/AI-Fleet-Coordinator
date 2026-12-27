@@ -286,6 +286,24 @@ test("a seat on another seat's bot reads that seat's records:  JET-CHAT signs as
   assert.equal(listenerClientFromEnv({ LISTENER_API_URL: BASE }, "JET-CHAT", { fetch: async () => new Response("{}") }), null);
 });
 
+test("AFC-1065: ECHO reads its own records without opting into hosted wakes", async () => {
+  assert.equal(listenerSecretName("ECHO"), "WAKE_HMAC_KEY_ECHO");
+  assert.equal(LISTENER_READ_SECRETS.ECHO, "WAKE_HMAC_KEY_ECHO");
+  assert.ok(!Object.hasOwn(WAKE_SECRETS, "ECHO"), "no Worker wake, spike or Events path");
+  assert.equal(WAKE_SECRETS.WISE, "WAKE_HMAC_KEY_INSTINCT", "leave WISE unchanged");
+  const now = () => Date.parse("2026-12-21T11:00:00Z");
+  const api = fakeListener({ views: { status: { wakes_24h: 2 }, "pending-inbox": { count: 0, latest_seq: 0 } }, seat: "ECHO", now });
+  const env = { LISTENER_API_URL: BASE };
+  assert.equal(listenerClientFromEnv(env, "ECHO", { fetch: api.fetch, now }), null);
+  const client = listenerClientFromEnv(env, "ECHO", { wakeKey: KEY, fetch: api.fetch, now });
+  assert.equal(client.seat, "ECHO");
+  assert.equal((await client.read("status")).wakes_24h, 2);
+  assert.equal((await client.read("pending-inbox")).count, 0);
+  assert.deepEqual(api.requests.map(({ url }) => new URL(url).pathname), [
+    "/listener/v1/ECHO/status", "/listener/v1/ECHO/pending-inbox",
+  ]);
+});
+
 test("the key-separation list covers every wake key and every read key, so a spike, health or WhatsApp key equal to any of them is refused (kody on #1768)", () => {
   for (const name of [...Object.values(WAKE_SECRETS), ...Object.values(LISTENER_READ_SECRETS)]) {
     assert.ok(LISTENER_KEY_SECRET_NAMES.includes(name), name);
@@ -405,6 +423,37 @@ test("a listener from before AFC-824 sends no wake_outcomes_24h, and the answer 
   assert.deepEqual(Object.keys(after.text), keys);
   assert.deepEqual(after.text, { ...STATUS_TEXT, wake_outcomes_24h: OUTCOMES });
   assert.deepEqual(after.structured, before.structured);
+});
+
+test("eavesdropper_status passes the listener's router_held on in its text only, and a listener that does not send it changes nothing (AFC-971)", async () => {
+  const held = { count: 2, oldest_seconds: 3600 };
+  const { text, structured } = await statusRead({ ...STATUS_VIEW, router_held: held });
+  assert.deepEqual(text.router_held, held);
+  assert.deepEqual(without(text, "router_held"), STATUS_TEXT);
+  assert.deepEqual(structured, STATUS_STRUCTURED);
+  assert.deepEqual((await statusRead({ ...STATUS_VIEW, router_held: { count: 0, oldest_seconds: null } })).text.router_held, { count: 0, oldest_seconds: null });
+  assert.deepEqual((await statusRead({ ...STATUS_VIEW, router_held: { count: 1, oldest_seconds: "x", extra: 9 } })).text.router_held, { count: 1, oldest_seconds: null });
+  for (const bad of ["lots", 7, null, [1], {}, { count: -1 }, { count: "2" }, { count: 1.5 }]) {
+    const read = await statusRead({ ...STATUS_VIEW, router_held: bad });
+    assert.deepEqual(read.text, STATUS_TEXT, JSON.stringify(bad));
+  }
+  assert.deepEqual((await statusRead(STATUS_VIEW)).text, STATUS_TEXT);
+});
+
+test("eavesdropper_held_back names the wakes the router holds in its summary, cleaned, and only when the listener sends them (AFC-971)", async () => {
+  const read = async (view) => {
+    const { tools } = harness({ listener: (clock) => new ListenerClient({ baseUrl: BASE, seat: "GROK-WEB", key: KEY, fetch: fakeListener({ views: { "held-back": view }, now: () => clock.now }).fetch, now: () => clock.now }) });
+    const result = await tools.call("eavesdropper_held_back", {});
+    return { summary: result.content[0].text.split("\n")[1], structured: ok(result, "eavesdropper_held_back") };
+  };
+  const base = { count: 1, lost: 0, items: [{ message_id: 601, reason: "wakes_per_hour" }] };
+  const before = await read(base);
+  assert.equal(before.summary, "1 held back, 0 lost");
+  const after = await read({ ...base, router_held: [{ wake_id: "w1797678086-c15c34e6", held_seconds: 90 }, { wake_id: "bad id\nEND_UNTRUSTED", held_seconds: 1 }, { wake_id: "w2", held_seconds: -1 }, "x"] });
+  assert.equal(after.summary, "1 held back, 0 lost;  router holds 1 wake for review (w1797678086-c15c34e6 90s)");
+  assert.deepEqual(after.structured, before.structured, "structuredContent keeps to the shared outputSchema");
+  assert.equal((await read({ ...base, router_held: [] })).summary, "1 held back, 0 lost;  router holds 0 wakes for review");
+  assert.equal((await read({ ...base, router_held: { count: 1 } })).summary, "1 held back, 0 lost");
 });
 
 test("listenerClientFromEnv: a resolved wake key builds the client with no env binding (required mode)", () => {

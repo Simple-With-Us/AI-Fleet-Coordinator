@@ -265,7 +265,7 @@ class TopicLedgerTests(unittest.TestCase):
 class TopicPostBuildTests(unittest.TestCase):
     def test_the_letter_and_the_tagged_seats_come_from_the_header_and_the_loud_mentions(self) -> None:
         post = R.topic_post(msg(10, CHAT_A, mid=100), seat="CLAUDE", names=NAMES)
-        self.assertEqual(post, TopicPost(100, 10, "CLAUDE", "AA", frozenset({"CODEX"})))
+        self.assertEqual(post, TopicPost(100, 10, "CLAUDE", "AA", frozenset({"CODEX"}), 1))
         post = R.topic_post(
             msg(10, "[CLAUDE: bb.3.M 📁AFC] @**Cursor** and @**Codex|11** look, @_**Grok** fyi", mid=7),
             seat="CLAUDE",
@@ -346,7 +346,7 @@ class ReplyClassTests(unittest.TestCase):
     def test_an_untagged_reply_to_a_chat_that_tagged_the_sender_wakes_that_chat(self) -> None:
         ledger = after_chat_a()
         c, d = routed(msg(CODEX, CODEX_REPLY), ledger)
-        self.assertEqual(c.reply_to_chat, ReplyTarget("CLAUDE", "AA", 100))
+        self.assertEqual(c.reply_to_chat, ReplyTarget("CLAUDE", "AA", 100, 1))
         self.assertIn("reply", c.labels())
         self.assertEqual(R.prefilter(c), ("peer", None))
         self.assertEqual((d.wake, d.wake_block, d.wake_owner, d.wake_worthy), ("peer", None, False, True))
@@ -367,7 +367,7 @@ class ReplyClassTests(unittest.TestCase):
         ):
             with self.subTest(who=who, content=content):
                 c, d = routed(msg(who, content, mid=150), ledger)
-                self.assertEqual(c.reply_to_chat, ReplyTarget("CLAUDE", "AA", 100))
+                self.assertEqual(c.reply_to_chat, ReplyTarget("CLAUDE", "AA", 100, 1))
                 self.assertIsNotNone(d.wake)
                 self.assertTrue(d.seat_inbox)
 
@@ -443,7 +443,7 @@ class ReplyClassTests(unittest.TestCase):
         ledger = after_chat_a()
         keep(ledger, 10, "[CLAUDE: ZZ.1.S 📁AFC] a later chat", 103)
         c, _ = routed(msg(OWNER, "answer", mid=101), ledger)
-        self.assertEqual(c.reply_to_chat, ReplyTarget("CLAUDE", "AA", 100))
+        self.assertEqual(c.reply_to_chat, ReplyTarget("CLAUDE", "AA", 100, 1))
         keep(ledger, OWNER, "answer", 101)
         self.assertEqual(routed(msg(OWNER, "answer", mid=101), ledger)[0].reply_to_chat.letter, "AA")
         self.assertEqual(routed(msg(OWNER, "answer", mid=104), ledger)[0].reply_to_chat.letter, "ZZ")
@@ -645,6 +645,43 @@ class WakeRecordTests(unittest.TestCase):
         self.assertTrue(set(plain) <= set(reply))
         self.assertEqual(set(reply) - set(plain), {"letter", "linked_by"})
 
+    def test_header_generation_and_reply_generation_propagation(self) -> None:
+        self.assertEqual(R.header_generation(": KK.5.S"), 5)
+        self.assertEqual(R.header_generation(": KK-12-C"), 12)
+        self.assertIsNone(R.header_generation(": KK"))
+        self.assertIsNone(R.header_generation(": KK.0.S"))
+        self.assertIsNone(R.header_generation(": TOOLONGNAME.5.S"))
+        post = R.topic_post(
+            msg(10, "[CLAUDE: KK.5.S 📁AFC→CODEX] check", mid=200), seat="CLAUDE", names=NAMES
+        )
+        self.assertEqual(post, TopicPost(200, 10, "CLAUDE", "KK", frozenset({"CODEX"}), 5))
+        ledger = TopicLedger()
+        ledger.record(KEY, post)
+        c, d = routed(msg(CODEX, "[CODEX: BB.2.S 📁AFC] ok", mid=201), ledger)
+        self.assertEqual(c.reply_to_chat, ReplyTarget("CLAUDE", "KK", 200, 5))
+        self.assertEqual(d.reply_target_generation, 5)
+        self.assertEqual(d.describe()["reply_target_generation"], 5)
+
+        p = W.Pending("w-g", "CLAUDE", {"channel": "simple-tools", "topic": "t", "type": "stream"}, owner=False, now=NOW, due=NOW)
+        p.add({"id": 201, "classes": ["eligible", "reply"], "reply_target_letter": "KK", "reply_target_generation": 5}, owner=False)
+        self.assertEqual(p.reply_generation(), 5)
+        row = p.row("queued", NOW)
+        self.assertEqual(row["reply_target_generation"], 5)
+        reloaded = W.Pending.from_view(dict(row))
+        self.assertEqual(reloaded.reply_generation(), 5)
+
+        def body(extra: dict[str, Any]) -> dict[str, Any]:
+            base = {"id": 201, "type": "stream", "channel": "simple-tools", "topic": "t", "stream_id": 7,
+                    "sender_id": CODEX, "content": "ok", "classes": ["eligible", "reply"], "reply_target_letter": "KK"}
+            return A.routine_body(
+                seat="CLAUDE", wake_id="w-g", trigger_ids=[201], row={**base, **extra},
+                bot_user_id=10, realm="https://z.test", now=1790000000.0,
+            )
+
+        self.assertEqual(body({"reply_target_generation": 5})["generation"], 5)
+        for bad in (None, 0, -1, True, "5"):
+            self.assertNotIn("generation", body({"reply_target_generation": bad}))
+
 
 # --------------------------------------------------------------------------------------------
 # The daemon, end to end
@@ -718,6 +755,17 @@ class ReplyWakeDaemonTests(DaemonHarness):
         self.assertNotIn("skipped", [r["state"] for r in self.ledger()], "no session took it over")
         done = [r for r in self.ledger() if r["state"] == "done"][-1]
         self.assertEqual((done["linked_by"], done["reply_target_letter"]), ("reply", "AA"))
+
+    def test_the_wake_post_to_the_router_carries_the_generation_for_a_reply(self) -> None:
+        daemon, routine = self.routine_daemon()
+        self.chat_a_tags_codex(daemon, "[CLAUDE: KK.5.S 📁AFC→CODEX] @**Codex** check KK.5")
+        answered = self.fake.add_message("Codex", "simple-tools", "t", CODEX_REPLY)
+        self.pump_until(daemon, lambda: len(self.inbox()) >= 1)
+        self.wake_cycle(daemon)
+        self.assertTrue(routine.wait_for(1, timeout=10), "the routine was never posted to")
+        body = routine.received[0].json()
+        self.assertEqual(body["message_id"], answered)
+        self.assertEqual((body["letter"], body["generation"], body["linked_by"]), ("KK", 5, "reply"))
 
     def test_an_explicit_letter_in_the_text_sends_no_linked_by(self) -> None:
         daemon, routine = self.routine_daemon()

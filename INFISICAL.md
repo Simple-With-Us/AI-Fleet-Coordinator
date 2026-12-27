@@ -39,6 +39,21 @@ Owner rule, Nov 11, 2026.  Infisical is the sole source of truth for every secre
 
 Secret values are NEVER invented, guessed, or copied from anywhere: the six secret keys above are not yet created in the project and are documented here as "to be filled by admin".  (The Infisical CLI rejects empty values, so they cannot exist as empty placeholders.)
 
+## Interactive Fleet Tools bearer
+
+`simple-git --interactive-infisical whoami` opts into a terminal-only route. It uses the OS account's
+private `~/.config/fleet-cli/interactive-seat` assignment (one canonical uppercase seat, never a CLI
+seat picker) and the recorded Fleet-OPS project ID. Provision each seat separately, with only one
+`SIMPLE_TOOLS_BEARER` in Fleet-OPS `prod` `/fleet-tools-interactive/<lowercase-seat>` and only one
+finite, read-only, exact-folder service grant. The scoped bootstrap account name is
+`fleet-tools-interactive-<lowercase-seat>`. On Mac use the login Keychain with no file fallback; on
+Linux use the existing private scoped token store. Never put an agent bearer into a service or
+scheduled task. The CLI will refuse an absent or invalid assignment, scope, named secret, terminal or
+server identity. It never reads a local bearer or prompts for one in this mode, and refuses to run
+with an inherited bearer. Commands without the flag retain their current behavior. No namespace, grant or host setup is
+created by the CLI. When staging rollouts, regenerate the managed `simple-git` wrapper before using
+this mode if an older wrapper invokes the local seat helper unconditionally.
+
 ## Git Relay Outcome Capacity
 
 This nonsecret startup policy belongs to **Fleet-OPS**, `prod`, in the relay's existing App-source folder, normally `/github-apps`.  The relay reads it through the same configured Source and protected credential binding as its App keys, using the folder-proven `verified_secret` method.  It does not read an environment override, use another source or acquire a new grant.
@@ -209,7 +224,7 @@ Each value is never printed, logged or written to a file.
 
 ## Linear living comments (the Zulip -> Linear relay, folded into the Operator)
 
-The Operator's Zulip -> Linear living comments (scripts/agent_sync/operator_linear.py, design: docs/operator-linear-comments.md) write with the owner's Linear developer token — a personal API key with Write permission — held in this project, `prod`, folder `/linear`, as `LINEAR_OPERATOR_DEVELOPER_TOKEN`.  (Owner ruling 2026-11-03:  the lane first minted tokens from the Operator app's OAuth pair, but the app's registered scopes are `read` + `comments:create` only, so comment edits fail;  the developer token replaces the pair for this job, and the pair is no longer read by the daemon.)  The daemon reads the key through ONE scoped read-only Infisical service token, `operator-linear-read`, scoped to exactly `prod` `/linear` (registry:  SWU Fleet References, "Infisical Service Tokens" row 61), resolved from the consumer's own store, the `[linear_comments] infisical_token_file` — never through a machine identity, never from the environment (owner ruling, November 22, 2026:  the environment is never a source), and no Linear token is bound to the container.  The key is fetched at daemon start and held in memory only.  Nothing reads a seat's Linear credential for this job.
+The Operator's Zulip -> Linear living comments (scripts/agent_sync/operator_linear.py, design: docs/operator-linear-comments.md) write with the owner's Linear developer token — a personal API key with Write permission — held in this project, `prod`, folder `/linear`, as `LINEAR_OPERATOR_DEVELOPER_TOKEN`.  (Owner ruling 2026-11-03:  the lane first minted tokens from the Operator app's OAuth pair, but the app's registered scopes are `read` + `comments:create` only, so comment edits fail;  the developer token replaces the pair for this job, and the pair is no longer read by the daemon.)  The daemon reads the key through ONE scoped read-only Infisical service token, `operator-linear-read`, scoped to exactly `prod` `/linear` (registry:  SWU Fleet References, "Infisical Service Tokens", the row named `operator-linear-read`;  on December 24, 2026 no row of that name was found, and the row this page used to cite holds another token, so the grant needs its row restored), resolved from the consumer's own store, the `[linear_comments] infisical_token_file` — never through a machine identity, never from the environment (owner ruling, November 22, 2026:  the environment is never a source), and no Linear token is bound to the container.  The key is fetched at daemon start and held in memory only.  Nothing reads a seat's Linear credential for this job.
 
 ## Zulip Outgoing Wake Tokens
 
@@ -241,6 +256,8 @@ Jay owns these incoming-webhook bots.  Each key builds a vendor's webhook URL (
 | `ZULIP_LINEAR_EMAIL` / `ZULIP_LINEAR_API_KEY` | env config / secret | Linear webhook bot credentials |
 | `ZULIP_BETTERSTACK_EMAIL` / `ZULIP_BETTERSTACK_API_KEY` | env config / secret | BetterStack outgoing webhook to #Alerts (`slack_incoming`) |
 | `ZULIP_DATADOG_EMAIL` / `ZULIP_DATADOG_API_KEY` | env config / secret | Datadog `zulip-alerts` webhook to #Alerts (`slack_incoming`) |
+
+Sentry monitor alerts (AFC-1083) post through the `[Sentry]` incoming-webhook bot to Zulip's JSON webhook;  the bot's key is part of the webhook address held by the two `zulip-monitor-` integrations in Sentry, so a rotation of that key updates them too.  The fleet tools check reads `SENTRY_MONITOR_READ_TOKEN` in AI Fleet Coordinator prod `/fleet-doctor-sentry`, a read-scope copy of usage-monitor prod `SENTRY_READ_TOKEN`.  See `docs/protocols/simple-tools-listener.md`, Sentry Alerts To Zulip.
 
 ## pr-conflict-watch (Retired)
 
@@ -358,6 +375,9 @@ Until a key is set in Infisical, a job runs on the Default column, which is the 
 | `WAKE_ROUTER_SHUTDOWN_WAIT_SECONDS` | W2 | int 1 to 3600 | `1000` | no | nothing | in folder `/wake-router`;  what a SIGTERM waits for running deliveries;  keep it above the resume limit plus 60 and below the service's stop timeout, or a restart closes a delivery as interrupted |
 | `WAKE_ROUTER_RESUME_TIMEOUT_SECONDS` | W2 | int 60 to 3600 | `900` | no | only lower it | in folder `/wake-router`;  how long one headless resume of a chat may run before it is stopped and refused |
 | `WAKE_ROUTER_CONFIRM_SECONDS` | W2 | int 1 to 300 | `20` | no | only lower it | in folder `/wake-router`;  how long a socket delivery watches the chat's transcript for proof it arrived |
+| `WAKE_ROUTER_REPLY_SECONDS` | W2 | int 0 to 300 | `45` | no | only lower it | in folder `/wake-router`;  how long a confirmed socket delivery waits for the chat's first reply, so a turn that ended at once on an API error is recorded as a failed try and retried;  0 reads what is there and does not wait |
+| `WAKE_ROUTER_MAC_UNREACHABLE_DEGRADED_AFTER` | W2 | int 1 to 1000 | `3` | no | only lower it | in folder `/wake-router`;  how many unreachable answers in a row from the Mac route mark a seat's health degraded;  the seat stays healthy, and the mark clears at the next answer from the route that is not unreachable |
+| `WAKE_ROUTER_HELD_TAKE_ENABLED` | W2 | bool | `false` | no | only set it to `false` | in folder `/wake-router`;  true lets a live chat of a seat take one of that seat's held wakes with `simple-chat wake-router take`;  false refuses every take, and `simple-chat wake-router held` lists them either way |
 | `WAKE_ROUTER_SETTINGS_REFRESH_SECONDS` | W2 | int 30 to 86400 | `300` | no | nothing | in folder `/wake-router`;  how often the wake router reads these knobs again;  SIGHUP reads them at once |
 | `WAKE_ROUTER_MAC_SSH` | W2 | str | unset | no | nothing | in folder `/wake-router`;  the ssh destination of the Mac for wakes to its chats, and the only one;  empty means a wake to a Mac chat is refused as no-ssh-destination |
 | `WAKE_ROUTER_KEY` | W2 | str | none, fails closed | secret | nothing | in folder `/wake-router`;  the one bearer the wake router checks on every request, for every seat;  never written to disk, held in memory through a failed refresh and changed only by a fetch that worked, and while the router holds none it refuses every request and says why on /health |

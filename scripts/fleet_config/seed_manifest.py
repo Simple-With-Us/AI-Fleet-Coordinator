@@ -648,7 +648,11 @@ def _mcp_rule(seat: str, platform: str, target: str, names: Sequence[str]) -> di
         },
         seat,
         "The comparison is a subset:  the harness may hold servers of its own, and "
-        "only a missing fleet server is drift.",
+        "only a missing fleet server is drift.  fleet-recall is the one a seat's assigned "
+        "connection serves:  where that connection is installed on the host "
+        "(~/.local/libexec/<seat>-simple-tools), the installer registers no local corpus "
+        "server there and a missing fleet-recall passes, because the server finds the seat "
+        "and its bearer and then has no route to the corpus (AFC-1126).",
     )
 
 
@@ -859,6 +863,13 @@ def _mcp_servers(platform: str) -> tuple[str, ...]:
     ``fleet-recall`` is registered everywhere.  ``simple-chat`` is registered only for
     the platforms with a fixed seat, and the installer's own note holds it back for
     OpenCode, whose seat is shared with a Conductor session that has no default.
+
+    ``fleet-recall`` stays in the expected set of every platform, also where a seat's
+    assigned connection serves it.  The check decides per host:  where that connection is
+    installed (``<seat>-simple-tools`` under ``~/.local/libexec``) the installer registers
+    no local corpus server, and ``mcp_servers_registered`` passes the rule without the name
+    (AFC-1126).  A manifest that dropped the name could not ask for the server on a host
+    that has no such connection, where it is the only registered recall route.
     """
     fixed_seat = ("muse-code", "minimax", "fx", "kimi", "zcode")
     if platform == "muse":
@@ -1209,9 +1220,11 @@ def _build_seats() -> dict[str, dict[str, object]]:
     #   MA:  "Muse Assist runs on a cloud VM" (its skills cover above);  the MA rules read the Mac only as
     #        evidence, so the seat itself is not a Mac seat (EE, Nov 8).
     #   GROK-BOT:  "Grok Bot runs as Cursor cloud agents" (its not-applicable reasons above).
-    seats["CLAUDE"]["runsOn"] = ["mac", "server"]
+    # The Operator reports these four seats on Mac and server.  AWS is their
+    # intermittent Windows host (AFC-1067 and AFC-1068), with no wake receiver.
+    for tag in ("AG", "CLAUDE", "CODEX", "ZC"):
+        seats[tag]["runsOn"] = ["mac", "server", "aws"]
     seats["OPENCODE"]["runsOn"] = ["mac", "server"]
-    seats["ZC"]["runsOn"] = ["mac", "server"]
     seats["MA"]["runsOn"] = ["vm"]
     seats["GROK-BOT"]["runsOn"] = ["cloud"]
     return seats
