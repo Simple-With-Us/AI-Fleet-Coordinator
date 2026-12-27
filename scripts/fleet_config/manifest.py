@@ -78,7 +78,7 @@ COMPLIANCE_RULES_KEY = "complianceRules"
 # ``runsOn`` is an additive optional key of a seat entry, so the schema version stays 2:
 # a reader that does not know it ignores it, and a seat that omits it is a seat whose place
 # is not known.
-RUN_PLACES = ("mac", "server", "vm", "cloud")
+RUN_PLACES = ("mac", "server", "aws", "vm", "cloud")
 
 # The check types each kind supports, from design doc section 5.  A rule whose check
 # type is not listed for its kind is rejected:  the pairing is fixed, so a rule can

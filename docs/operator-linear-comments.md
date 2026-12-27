@@ -183,13 +183,12 @@ See [Linear OAuth](https://linear.app/developers/oauth-2-0-authentication) and
   bearer only in memory. It renews before reported expiry, or on a definite auth refusal.
   A refused read or edit can retry once with fresh auth; a create is never repeated blind.
   The existing marker reconciliation handles its uncertain result. An unavailable issuer
-  retries with backoff without stopping the listener. Reload after changes to client
-  custody; this mechanism renews access tokens, not OAuth client secrets.
-- Before requesting the wider token in production, check the app's client-credentials
-  setting, and verify that no active writer or other installation depends on its former
-  scope/grant. Linear can revoke old tokens on scope changes or replace an authorization-code
-  installation when client credentials are used. Do not make that change as a read probe.
-  Verify one authorized sandbox create and edit under the pinned app before relying on it.
+  retries with backoff without stopping the listener. Restart the listener after changing the client pair or actor pin
+  (a reload rebuilds the engine only when the service token changes); this mechanism renews access tokens, not OAuth client secrets.
+- The app's grant is exactly `read,write`: the server's renewal job has minted it with that string
+  since 2026-12-24, and tokens of the same scope coexist.  Never request another string here
+  without changing `SEAT_SCOPES["OPERATOR"]` and checking every consumer first:  a scope change
+  revokes the app's tokens.
 - Keep existing topic markers, ledger, and comment IDs. A refused edit can mean the old
   comment is hidden from the app. Keep the comment ID and report the refusal rather than
   creating another comment for that topic. Do not approve a rollout based on create alone.

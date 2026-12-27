@@ -10,6 +10,8 @@ def check_bundle(bundle, identifier):
         info = plistlib.load(stream)
     if info.get("CFBundleIdentifier") != identifier:
         raise ValueError(f"{bundle.name} must use {identifier}")
+    if bundle.suffix == ".app" and info.get("ITSAppUsesNonExemptEncryption") is not False:
+        raise ValueError(f"{bundle.name} needs the reviewed system-only encryption declaration")
     if info.get("CFBundleSupportedPlatforms") != ["iPhoneOS"]:
         raise ValueError(f"{bundle.name} must be a device binary")
     if sorted(info.get("UIDeviceFamily", [])) != [1, 2]:

@@ -91,6 +91,7 @@ if [[ "$MODE" == "check" ]]; then
   else
     echo "    mcp $SERVER_NAME in $CLAUDE_JSON: registered=false"
   fi
+  python3 scripts/install-cloud-lifecycle.py --check || true
   exit 0
 fi
 
@@ -99,6 +100,9 @@ fi
 echo "==> Python: $(python3 --version 2>/dev/null || echo 'not found')"
 echo "==> Checking fleet registry"
 python3 scripts/check-fleet-registry.py || echo "==> registry check skipped (ok if extra local-only files)"
+
+echo "==> Fleet cloud-session lifecycle (rules and hooks)"
+python3 scripts/install-cloud-lifecycle.py || echo "    lifecycle install failed (setup continues)"
 
 echo "==> Fleet recall credentials"
 HAVE_CREDS=0

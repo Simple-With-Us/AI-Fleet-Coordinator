@@ -62,7 +62,7 @@
  * TestFlight App and Zulip uses simple-chat.
  */
 import { randomUUID } from "node:crypto";
-import { makeServiceGitHub, serviceGitHubRefusalLabel } from "./testflight_github_service.mjs";
+import { makeServiceGitHub, serviceGitHubReadRevocationFailed, serviceGitHubRefusalLabel } from "./testflight_github_service.mjs";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -958,6 +958,12 @@ async function resolveShippedSource(ctx, key, app, full, branch, build) {
   return { sha: null, source: "time", runUrl: null, cut: cut ?? build.uploadedAt };
 }
 
+function githubReadRefusals(err) {
+  const label = serviceGitHubRefusalLabel(err);
+  return serviceGitHubReadRevocationFailed(err) && label !== "repository-token-revoke-failed"
+    ? `${label}; repository-token-revoke-failed` : label;
+}
+
 export async function evaluateApp(ctx, key, app, now) {
   const reg = ctx.registry;
   const r = {
@@ -1125,7 +1131,11 @@ export async function evaluateApp(ctx, key, app, now) {
     r.status = "error";
     r.reason = String(err.message || err).slice(0, 300);
     const label = serviceGitHubRefusalLabel(err);
-    if (label) r.githubRefusal = label;
+    if (label) {
+      r.githubRefusal = label;
+      r.reason = `${r.reason} (${githubReadRefusals(err)})`;
+      if (serviceGitHubReadRevocationFailed(err)) r.githubRevocationFailed = true;
+    }
   }
   return r;
 }
@@ -1144,7 +1154,7 @@ export function dispatchCommand(owner, r) {
  * Decide and (unless dryRun) perform catch-up ships.  Mutates each result's
  * `remedy` and, for a real dispatch, state.apps[key].remedy.
  */
-export async function runRemedies(results, state, deps, registry, { dryRun = false, maxShips = 1, now, extraInflight = [] }) {
+export async function runRemedies(results, state, deps, registry, { dryRun = false, maxShips = 1, now, extraInflight = [], overlapBlocks = [] }) {
   const nowMs = now.getTime();
   state.apps = state.apps || {};
   const fleetInflight = [...results.filter((r) => r.pipeline?.inflight?.length).map((r) => r.key), ...extraInflight, ...Object.entries(state.apps).filter(([,s]) => s.remedy?.dispatchOutcome === "unknown").map(([k]) => k)];
@@ -1185,7 +1195,13 @@ export async function runRemedies(results, state, deps, registry, { dryRun = fal
       continue;
     }
     if ((await deps.buildWindow(r.key)) === "background") { decide("deferred", "build-window.sh prefers another time for this app"); continue; }
-    if (fleetInflight.length) { decide("deferred", `a fleet ship is already running (${fleetInflight.join(", ")})`); continue; }
+    if (fleetInflight.length || overlapBlocks.length) {
+      const evidence = [];
+      if (fleetInflight.length) evidence.push(`a fleet ship is already running (${fleetInflight.join(", ")})`);
+      if (overlapBlocks.length) evidence.push(`fleet overlap check could not clear a new ship (${overlapBlocks.join("; ")})`);
+      decide("deferred", evidence.join("; "));
+      continue;
+    }
     if (dispatched >= maxShips) { decide("deferred", `one catch-up ship per run (max ${maxShips})`); continue; }
     const cmd = dispatchCommand(registry.owner, r);
     if (dryRun) {
@@ -1210,7 +1226,10 @@ export async function runRemedies(results, state, deps, registry, { dryRun = fal
     } catch (err) {
       if (["not-attempted", "rejected"].includes(err.dispatchOutcome)) {
         delete s.remedy;
-        decide("failed", "dedicated service refused before dispatch or GitHub explicitly rejected request");
+        const label = serviceGitHubRefusalLabel(err);
+        const reason = err.dispatchOutcome === "not-attempted"
+          ? "dedicated service refused before dispatch" : "GitHub rejected the dispatch request";
+        decide("failed", label ? `${reason} (${label})` : reason);
       } else {
         decide("dispatch-unknown", "dispatch acceptance unknown; automatic retry held pending reconciliation");
         s.remedy.revocationFailed = err.revocationFailed === true;
@@ -1356,6 +1375,7 @@ export function renderTable(report) {
   out.push(`Summary:  ${s.current} current, ${s.behind} behind, ${s.shipping} shipping, ${s.processing} processing, ${s["no-build"]} without a build, ${s.expired} expired, ${s.skipped} skipped, ${s.error} errors.  Exit ${report.exitCode}.  Checked ${ownerTime(report.generatedAt)}.`);
   if (report.unmapped?.length) out.push(`Not in testflight-apps.json:  ${report.unmapped.map((u) => `${u.name} (${u.bundleId}, ${u.appleId})`).join(";  ")}.`);
   for (const e of report.errors || []) out.push(`ERROR:  ${e}`);
+  for (const e of report.overlapWarnings || []) out.push(`Overlap warning:  ${e}`);
   if (report.alert) out.push(`Alert ${report.alert.posted ? "posted" : report.alert.dryRun ? "(dry run, not posted)" : "NOT posted"} for:  ${report.alert.apps.join(", ") || "check failure"}.`);
   return out.join("\n");
 }
@@ -1418,7 +1438,9 @@ export async function assertRegistryPathsExist(registry, gh) {
       try {
         await gh(`repos/${repo}/contents/${enc}?ref=main`);
       } catch (err) {
-        const detail = err.notFound ? "not found on main" : String(err.message || err);
+        const detail = serviceGitHubReadRevocationFailed(err)
+          ? githubReadRefusals(err)
+          : err?.notFound === true ? "not found on main" : githubReadRefusals(err) || "github-read-failed";
         missing.push(`${key}: ${repo}/${p} (${detail})`);
       }
     }
@@ -1469,6 +1491,7 @@ export async function runCheck(opts, deps, registry) {
 
   let state = null;
   let unlock = null;
+  let overlapWarnings = [];
   const mutating = (opts.shipBehind || opts.alert) && !opts.dryRun;
   if (mutating) {
     unlock = deps.lock();
@@ -1478,8 +1501,9 @@ export async function runCheck(opts, deps, registry) {
     if (opts.shipBehind || opts.alert) state = deps.readState();
     if (opts.shipBehind && (!mutating || unlock)) {
       // One ship at a time across the fleet, even when --app narrowed the check.
-      const extraInflight = fullRun ? [] : await otherAppsInFlight(ctx, registry, keys, now);
-      await runRemedies(results, state, deps, registry, { dryRun: opts.dryRun, maxShips: opts.maxShips, now, extraInflight });
+      const overlap = fullRun ? {} : await checkOtherAppOverlap(ctx, registry, keys, now, errors);
+      overlapWarnings = overlap.overlapWarnings || [];
+      await runRemedies(results, state, deps, registry, { dryRun: opts.dryRun, maxShips: opts.maxShips, now, ...overlap });
     }
     for (const [appKey, saved] of Object.entries(state?.apps || {})) {
       if (saved.remedy?.dispatchOutcome === "unknown") errors.push(`${appKey}: reconciliation-required for intent ${saved.remedy.intentId || "legacy-unknown"}; automatic catch-up held; no retry without recorded disposition`);
@@ -1499,6 +1523,7 @@ export async function runCheck(opts, deps, registry) {
       apps: results,
       unmapped,
       errors,
+      ...(overlapWarnings.length ? { overlapWarnings } : {}),
     };
     if (opts.alert && (!mutating || unlock)) {
       const plan = planAlerts(results, state, registry, { now, exitCode, errors });
@@ -1537,18 +1562,37 @@ export async function runCheck(opts, deps, registry) {
   }
 }
 
-async function otherAppsInFlight(ctx, registry, checkedKeys, now) {
+async function checkOtherAppOverlap(ctx, registry, checkedKeys, now, errors) {
   const others = Object.keys(registry.apps).filter((k) => !checkedKeys.includes(k) && !registry.apps[k].skip && registry.apps[k].ship?.workflow);
-  const hits = await pool(others, 4, async (k) => {
+  const reports = await pool(others, 4, async (k) => {
     const a = registry.apps[k];
     try {
       const j = await ctx.gh(`repos/${registry.owner}/${a.repo}/actions/workflows/${a.ship.workflow}/runs?branch=${encodeURIComponent(a.branch || "main")}&per_page=20`);
-      return splitInflight(j.workflow_runs, now.getTime(), Number(registry.inflightMaxHours ?? DEFAULT_INFLIGHT_MAX_HOURS)).live.length ? k : null;
-    } catch {
-      return k; // Unknown other-app run visibility cannot establish serial clearance.
+      const runs = j?.workflow_runs;
+      // Only validate what the overlap decision uses. Completed runs are clear;
+      // null or unrecognized statuses and missing timestamps are not clearance.
+      if (!Array.isArray(runs) || !runs.every((run) => run && typeof run === "object" && !Array.isArray(run)
+          && (run.status === "completed" || IN_FLIGHT.has(run.status))
+          && typeof run.created_at === "string" && Number.isFinite(Date.parse(run.created_at)))) {
+        return { blocked: `${k}: workflow-runs-response-invalid`, isError: true };
+      }
+      return splitInflight(runs, now.getTime(), Number(registry.inflightMaxHours ?? DEFAULT_INFLIGHT_MAX_HOURS)).live.length ? { live: k } : {};
+    } catch (err) {
+      // GitHub can return 404 when access is hidden. Unlike an optional
+      // selected-app display, this result cannot establish fleet clearance.
+      const hiddenOrMissing = err?.notFound === true && !serviceGitHubReadRevocationFailed(err);
+      const diagnostic = hiddenOrMissing ? "workflow-runs-not-found" : githubReadRefusals(err) || "github-read-failed";
+      return { blocked: `${k}: ${diagnostic}`, isError: serviceGitHubReadRevocationFailed(err) };
     }
   });
-  return hits.filter(Boolean);
+  // Preserve the no-dispatch outcome without claiming that a workflow is live.
+  const overlapBlocks = reports.flatMap((item) => item.blocked ? [item.blocked] : []);
+  errors.push(...reports.flatMap((item) => item.blocked && item.isError ? [item.blocked] : []));
+  return {
+    extraInflight: reports.flatMap((item) => item.live ? [item.live] : []),
+    overlapBlocks,
+    overlapWarnings: reports.flatMap((item) => item.blocked && !item.isError ? [item.blocked] : []),
+  };
 }
 
 async function findUnmapped(ctx, registry) {

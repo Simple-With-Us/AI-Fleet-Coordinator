@@ -24,6 +24,7 @@ class DeviceArchiveTests(unittest.TestCase):
         info = dict(
             CFBundleIdentifier=identifier,
             CFBundleExecutable=path.stem,
+            ITSAppUsesNonExemptEncryption=False,
             CFBundleSupportedPlatforms=["iPhoneOS"],
             UIDeviceFamily=[1, 2],
             CFBundleVersion="45",
@@ -35,6 +36,13 @@ class DeviceArchiveTests(unittest.TestCase):
 
     def test_device_archive(self):
         self.assertEqual(verify(self.archive), ("0.1.0", "45"))
+
+    def test_requires_boolean_export_flag_in_device_app(self):
+        for value in (True, "false", 0):
+            with self.subTest(value=value):
+                self.bundle(self.app, ITSAppUsesNonExemptEncryption=value)
+                with self.assertRaisesRegex(ValueError, "encryption declaration"):
+                    verify(self.archive)
 
     def test_missing_version_even_when_app_and_widget_match(self):
         for key in ("CFBundleShortVersionString", "CFBundleVersion"):

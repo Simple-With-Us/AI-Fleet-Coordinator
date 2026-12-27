@@ -648,7 +648,8 @@ class ResumeTruth(_Chat):
         self.exit_code = 0
         result = self.deliver(self.headless(reply()))
         self.assertEqual(result, WR.Delivery("completed", "resume", ack="confirmed"))
-        self.assertEqual(self.sent, [CW.wake_text(self.w), CW.retry_text(self.w)])
+        texts = (CW.wake_text(self.w), CW.retry_text(self.w))
+        self.assertEqual(self.sent, [WR.with_turn_limit(t, 900) for t in texts])
         self.assertEqual([run[0][-2] for run in self.runs], ["-p", "-p"])
         self.assertEqual(self.full_prompts(), 1)
 
@@ -659,7 +660,9 @@ class ResumeTruth(_Chat):
         self.no_holder()
         result = self.deliver(self.headless(reply()))
         self.assertEqual(result, WR.Delivery("completed", "resume", ack="confirmed"))
-        self.assertEqual(self.sent, [CW.wake_text(self.w), CW.retry_text(self.w)])
+        # The socket's turn has no limit to tell;  the resume's has.
+        said = WR.with_turn_limit(CW.retry_text(self.w), 900)
+        self.assertEqual(self.sent, [CW.wake_text(self.w), said])
         self.assertEqual(self.full_prompts(), 1)
 
     def test_a_chat_that_ran_the_prompt_is_not_resumed_again(self) -> None:
@@ -677,7 +680,8 @@ class RouterRetry(_RouterBase):
         self.registry.letters = {"AA": row(SID_A, "AA", "One")}
         return self.wake("w-1", letter="AA")
 
-    def failed(self, code: str = WR.REPLY_RATE_LIMITED) -> WR.Delivery:
+    def failed(self, code: str = WR.REPLY_API_ERROR) -> WR.Delivery:
+        # A counted failure:  a rate limit waits for its reset instead (AFC-1115).
         return WR.Delivery("failed", "socket", code=code)
 
     def test_a_reply_failure_is_retried_to_the_same_chat_after_the_backoff(self) -> None:
@@ -701,7 +705,7 @@ class RouterRetry(_RouterBase):
 
     def test_a_wake_whose_replies_keep_failing_ends_dead_with_the_code(self) -> None:
         tries = WR.ROUTER_DEFAULTS["max_attempts"]
-        self.results = [self.failed(WR.REPLY_AUTH_FAILED) for _ in range(tries)]
+        self.results = [self.failed(WR.REPLY_API_ERROR) for _ in range(tries)]
         router = self.router()
         router.accept(self.addressed())
         for _ in range(tries):
@@ -710,7 +714,7 @@ class RouterRetry(_RouterBase):
         self.assertEqual(self.delivered, [(SID_A, "w-1")] * tries)
         receipt = self.done()
         self.assertEqual((receipt["status"], receipt["delivered"]), ("dead", False))
-        self.assertEqual((receipt["code"], receipt["attempts"]), (WR.REPLY_AUTH_FAILED, tries))
+        self.assertEqual((receipt["code"], receipt["attempts"]), (WR.REPLY_API_ERROR, tries))
         self.assertFalse(self.pending().exists())
 
     def test_a_mac_chats_reply_failure_reads_as_an_answer_from_the_route(self) -> None:
@@ -761,7 +765,8 @@ class RouterThroughTheRealLastMile(_Chat):
 
     def test_a_reply_that_failed_is_tried_again_and_the_turn_runs_once(self) -> None:
         router = self.router(deliver=self.through)
-        first = self.chat(api_error("rate_limit"))
+        # A counted failure:  a rate limit waits for its reset instead (AFC-1115).
+        first = self.chat(api_error("overloaded_error"))
         router.accept(self.w)
         self.drain(router)
         self.assertTrue(first.done.wait(timeout=5))
@@ -786,7 +791,7 @@ class RouterThroughTheRealLastMile(_Chat):
 
     def test_a_chat_that_carried_on_before_the_retry_ends_delivered_with_nothing_sent(self) -> None:
         router = self.router(deliver=self.through)
-        first = self.chat(api_error("rate_limit"))
+        first = self.chat(api_error("overloaded_error"))
         router.accept(self.w)
         self.drain(router)
         self.assertTrue(first.done.wait(timeout=5))
@@ -808,14 +813,33 @@ class RouterThroughTheRealLastMile(_Chat):
         tries = WR.ROUTER_DEFAULTS["max_attempts"]
         router.accept(self.w)
         for _ in range(tries):
-            inbox = self.chat(api_error("authentication_failed"))
+            inbox = self.chat(api_error("overloaded_error"))
             self.later(router)
             self.assertTrue(inbox.done.wait(timeout=5))
         receipt = self.done("w-claude")
         self.assertEqual((receipt["status"], receipt["delivered"]), ("dead", False))
-        self.assertEqual((receipt["code"], receipt["attempts"]), (WR.REPLY_AUTH_FAILED, tries))
+        self.assertEqual((receipt["code"], receipt["attempts"]), (WR.REPLY_API_ERROR, tries))
         self.assertEqual(self.sent[1:], [CW.retry_text(self.w)] * (tries - 1))
         self.assertEqual((self.full_prompts(), self.turns_that_ran()), (1, 0))
+
+    def test_a_refused_sign_in_is_held_and_its_probe_sends_the_retry_line(self) -> None:
+        # AFC-1115:  held, no attempt spent, nothing sent until the probe, which is the retry line.
+        router = self.router(deliver=self.through)
+        first = self.chat(api_error("authentication_failed"))
+        router.accept(self.w)
+        self.drain(router)
+        self.assertTrue(first.done.wait(timeout=5))
+        saved = json.loads(self.pending("w-claude").read_text(encoding="utf-8"))
+        self.assertEqual((saved["failures"], saved["held_reason"]), (0, WR.HELD_SIGN_IN))
+        self.later(router)  # every counted backoff, still short of the probe:  nothing sent
+        self.assertEqual(len(self.sent), 1)
+        second = self.chat(reply())
+        self.clock.now = saved["next_at"]
+        self.drain(router)
+        self.assertTrue(second.done.wait(timeout=5))
+        self.assertEqual(self.done("w-claude")["status"], "delivered")
+        self.assertEqual(self.sent, [CW.wake_text(self.handed[0]), CW.retry_text(self.w)])
+        self.assertEqual((self.full_prompts(), self.turns_that_ran()), (1, 1))
 
     def test_a_turn_that_ran_and_then_failed_is_final(self) -> None:
         # The child exits nonzero after a reply that ran:  partial, so never tried again.
@@ -1334,6 +1358,7 @@ class ServerWakeBehindARealPreflight(_TwoHosts):
 
 class NoWayToAnAwsChat(_TwoHosts):
     """A chat on AWS is one Claude's last mile has no way to, from the Mac or from the server.
+    A cloud chat is not one of these:  Claude has a cloud route (`deliver_cloud`).
 
     Its refusal is `unknown-host` before anything runs, and a plain `refused` is final:  the
     router never tries it again, whatever time passes."""
@@ -1345,7 +1370,7 @@ class NoWayToAnAwsChat(_TwoHosts):
         for local in ("mac", "server"):
             self.cfg["local_host"] = local
             last_mile = CW.make_deliver(self.env, self.cfg, runner=self.child, sleep=lambda s: None)
-            for far in ("aws", "cloud", ""):
+            for far in ("aws", ""):
                 for host in ("", local):  # as the router hands its own host over, and without it
                     with self.subTest(local=local, far=far, host=host):
                         answered = last_mile(WR.Target(SID_A, host=far), self.w, host)
@@ -1356,14 +1381,20 @@ class NoWayToAnAwsChat(_TwoHosts):
 
     def test_what_a_take_asks_is_what_the_last_mile_answers(self) -> None:
         # `has_route` (the take's question) against the delivery itself, for every host a row
-        # can name:  the two may not come apart.
+        # can name:  the two may not come apart.  Here Claude's real last mile answers;  every
+        # platform's rule is held to the same in test_cloud_thread_wakes.EveryPlatformsWaysOut.
         for local in ("server", "mac"):
             self.cfg["local_host"] = local
-            last_mile = CW.make_deliver(self.env, self.cfg, runner=self.child, sleep=lambda s: None)
+            platform = CW.make_platform(
+                self.env, self.cfg, runner=self.child, sleep=lambda s: None
+            )
             for chat in ("server", "mac", "cloud", "aws", ""):
                 with self.subTest(local=local, chat=chat):
-                    answered = last_mile(WR.Target(SID_B, host=chat), self.w, local)
-                    self.assertIs(answered.code != "unknown-host", WR.has_route(chat, local))
+                    answered = platform.deliver(WR.Target(SID_B, host=chat), self.w, local)
+                    self.assertIs(
+                        answered.code != "unknown-host",
+                        WR.has_route(chat, local, platform.cloud_hosts),
+                    )
 
     def test_its_wake_ends_refused_once_and_the_server_chats_wake_still_goes(self) -> None:
         router = self.two_host_router()

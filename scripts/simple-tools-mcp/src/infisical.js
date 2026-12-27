@@ -316,8 +316,13 @@ async function refreshFolder(env, path, m) {
  * `legacy`, when given, is that legacy value itself, for a secret whose
  * legacy source is not one binding (a FleetLink seat token's entry in the
  * FLEETLINK_SEAT_TOKENS bundle);  `envName` then only labels it in the log.
+ * `bypassNegativeCache` skips the negative caches (a warm listing's
+ * authoritative absence, a just-failed listing, a remembered 404) and reads
+ * Infisical itself;  it exists for the one re-read in resolveGrSecrets,
+ * where a transient failure recorded as absence would otherwise hold a
+ * statically configured capability off for the whole cache window.
  */
-export async function resolveSecret(env, { name, path, envName, optional = false, legacy }) {
+export async function resolveSecret(env, { name, path, envName, optional = false, legacy, bypassNegativeCache = false }) {
   const configuredMode = mode(env);
   // AFC-1001 (owner, 2026-12-12):  wake and listener keys resolve only from
   // Infisical.  In fallback mode the /wake family runs with required
@@ -339,12 +344,16 @@ export async function resolveSecret(env, { name, path, envName, optional = false
     stats.cacheHits++;
     return hit.value;
   }
-  // A fresh folder listing is authoritative for absence: no subrequest.
-  const listed = fresh(folderWarm.get(path), ttl);
+  // A fresh folder listing is authoritative for absence: no subrequest.  A
+  // bypass read skips every negative cache - the warm listing, a just-failed
+  // listing and a remembered 404 - because each can also record a transient
+  // failure as absence; the read itself then decides, and a success still
+  // warms the positive cache above.
+  const listed = !bypassNegativeCache && fresh(folderWarm.get(path), ttl);
   // Fallback mode, folder listing just failed:  no per-name subrequest either.
-  const unusable = configuredMode === "fallback" && !listed && fresh(folderFailed.get(path));
+  const unusable = !bypassNegativeCache && configuredMode === "fallback" && !listed && fresh(folderFailed.get(path));
   try {
-    if (listed || fresh(missed.get(cacheKey), ttl)) throw new InfisicalError(`Infisical has no ${name} at ${path}`, { code: "not_found", status: 404 });
+    if (listed || (!bypassNegativeCache && fresh(missed.get(cacheKey), ttl))) throw new InfisicalError(`Infisical has no ${name} at ${path}`, { code: "not_found", status: 404 });
     if (unusable) throw new InfisicalError(`Infisical listing for ${path} failed recently`, { code: "infisical_unavailable" });
     let value;
     try {
@@ -434,10 +443,13 @@ export async function resolveWakeKeys(env, names) {
 //   - a 404 is remembered for the TTL, so an absent key costs one subrequest a
 //     minute, not one per Git call (AFC-617).  Only a success and a 404 are held:
 //     an outage is retried on the next call, as a mint needs.
+//   - `throwOnFailure` hands a fallback-mode caller the failed read instead of
+//     "" (after the same log line), so it can tell an outage from an absent key
+//     (AFC-1091).  It changes nothing about what is read, or from where.
 
 const isolatedCache = new Map();
 
-export async function resolveSecretIsolated(env, { name, path, tokenBinding }) {
+export async function resolveSecretIsolated(env, { name, path, tokenBinding, throwOnFailure = false }) {
   const m = mode(env);
   if (m === "off") return "";
   const token = typeof env[tokenBinding] === "string" ? env[tokenBinding].trim() : "";
@@ -461,8 +473,10 @@ export async function resolveSecretIsolated(env, { name, path, tokenBinding }) {
       isolatedCache.set(cacheKey, { value: "", at: Date.now() });
       return "";
     }
-    if (m === "required") throw error instanceof InfisicalError ? error : new InfisicalError(String(error));
+    const failure = error instanceof InfisicalError ? error : new InfisicalError(String(error));
+    if (m === "required") throw failure;
     logOnce(`isolated\u0001${cacheKey}\u0001${errorCode(error)}`, "infisical_isolated_failed", { path, name, binding: tokenBinding, code: errorCode(error), status: error?.status ?? null });
+    if (throwOnFailure) throw failure;
     return "";
   }
 }

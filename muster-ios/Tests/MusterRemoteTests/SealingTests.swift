@@ -12,6 +12,7 @@ import Crypto
 /// the RFC prints; the suite the design names for Muster (`P256_SHA256_AES_GCM_256`)
 /// runs the same engine with AES-256-GCM, exercised by round trips below. No vector
 /// in the server route spec exercises sealing bytes.
+#if !os(iOS)
 final class SealingTests: XCTestCase {
 
     // RFC 9180 A.3.1 Base Setup Information
@@ -338,3 +339,4 @@ final class SealingTests: XCTestCase {
         )
     }
 }
+#endif

@@ -18,7 +18,7 @@
 
 import { z } from "zod";
 import { callTypedV1 } from "./gr-typed-v1.js";
-import { ASSERTION_FAMILY_RE } from "./gr-assert.js";
+import { ASSERTION_FAMILY_RE, GR_SECRETS_RETRY_DELAY_MS, GR_SIGNER_UNREADABLE, grNoCredential } from "./gr-assert.js";
 import { WF_V1_READ_ACTIONS, WF_V1_ACTIONS, workflowInputLimit, validWfV1Args, boundedWorkflowInput, parseWfV1Args, validWfV1Response, utf8Bytes } from "./gr-workflow-v1.js";
 import { resolveSecret } from "./infisical.js";
 import { allowlistedGithubDiagnostics, classifyRelayRefusal, expectedReportName, movedRepository, scanCategoryFromError } from "./gr-refusal.js";
@@ -43,6 +43,11 @@ export const GR_WORKFLOW_RESPONSE_LIMIT = 1048576; // bytes:  a workflow relay a
 // (6 or 12 bytes each), so a 2 MiB file's text can serialize to ~6 MiB;
 // 8 MiB covers that worst case plus the envelope.
 export const WF_GIT_BLOB_GET_RESPONSE_LIMIT = 8 * 1048576;
+// A whole-tree answer is bounded by the validator at the relay's 2 MiB
+// recursive-tree budget plus headroom;  the relay's escaped-JSON
+// serialization expands non-ASCII paths on the wire, so the stream limit
+// carries the same headroom as the large blob read's.
+export const WF_TREE_RESPONSE_LIMIT = 8 * 1048576;
 export const GRAPHQL_ERROR_CODES = Object.freeze([
   "graphql_forbidden", "graphql_not_found", "graphql_unprocessable", "graphql_rate_limited",
 ]);
@@ -138,14 +143,31 @@ export function grUpstreamUrl(raw) {
   return url.origin;
 }
 
+export { GR_SECRETS_RETRY_DELAY_MS };
+
 /** The Access service-token pair, resolved from the Worker-only Fleet-OPS
  * folder /gr-front (never /tools:  the relay host reads /tools for its own
  * keys and must never gain this pair);  both absent reads as capability-off,
- * never a throw. */
-export async function resolveGrSecrets(env) {
-  const read = async (name) => (await resolveSecret(env, { name, path: "/gr-front", envName: name, optional: true })).trim();
-  const [accessId, accessSecret] = await Promise.all([read(GR_SECRETS.accessId), read(GR_SECRETS.accessSecret)]);
-  return { accessId, accessSecret };
+ * never a throw.  An empty first resolution is re-read exactly once, after
+ * a short delay and bypassing the negative caches:  a transient Infisical
+ * failure is indistinguishable from absence at this layer - in fallback
+ * mode a failed /gr-front listing or per-name read serves the legacy
+ * binding, which by design never holds this pair, and the negative caches
+ * can hold that answer for a whole isolate (a failed listing for 60
+ * seconds, a remembered 404 for the cache TTL) - so without the re-read
+ * one transient takes every gr tool on the connection down as
+ * not_configured.  A genuinely absent pair answers empty again and stays
+ * capability-off, exactly as before. */
+export async function resolveGrSecrets(env, { retryDelayMs = GR_SECRETS_RETRY_DELAY_MS } = {}) {
+  const read = async (name, options = {}) => (await resolveSecret(env, { name, path: "/gr-front", envName: name, optional: true, ...options })).trim();
+  const resolve = async (options) => {
+    const [accessId, accessSecret] = await Promise.all([read(GR_SECRETS.accessId, options), read(GR_SECRETS.accessSecret, options)]);
+    return { accessId, accessSecret };
+  };
+  const pair = await resolve();
+  if (pair.accessId && pair.accessSecret) return pair;
+  if (retryDelayMs > 0) await new Promise((done) => setTimeout(done, retryDelayMs));
+  return resolve({ bypassNegativeCache: true });
 }
 
 export class GrRelayClient {
@@ -177,14 +199,14 @@ export class GrRelayClient {
   }
 
   /** The credential for one call:  the static bearer, or a freshly minted
-   * assertion bound to this action and body.  A mint that fails closed
-   * (null) makes the call answer not_configured, never an unauthenticated
-   * shot at the relay. */
+   * assertion bound to this action and body.  A mint that fails closed (null,
+   * or GR_SIGNER_UNREADABLE) is answered here by grNoCredential, never with an
+   * unauthenticated shot at the relay. */
   async #credential(action, body) {
     if (this.#bearer) return this.#bearer;
     const token = await this.#minter({ action, body });
-    if (typeof token !== "string" || !token) return null;
-    return token;
+    if (token === GR_SIGNER_UNREADABLE) return token;
+    return typeof token === "string" && token ? token : null;
   }
 
   /** Echo guard for every response/error path:  REQUEST-SCOPED - the exact
@@ -229,7 +251,7 @@ export class GrRelayClient {
     const write = !WF_V1_READ_ACTIONS.includes(action);
     const unavailable = () => ({status:502,body:{error:"upstream_unavailable", ...(write ? {outcome:"unknown",retryable:false} : {retryable:true})}});
     const credential = await this.#credential(action, serialized);
-    if (credential === null) return {status:503,body:{error:"not_configured"},localFailure:true};
+    if (typeof credential !== "string") return grNoCredential(credential);
     try {
       const response = await this.fetch(`${this.#base}/v1/${action}`, {
         method:"POST", headers:{...this.#headers, "Authorization": `Bearer ${credential}`}, body:serialized,
@@ -237,10 +259,11 @@ export class GrRelayClient {
       });
       if (!response.body) return unavailable();
       const reader = response.body.getReader(); const chunks=[]; let size=0;
+      const responseLimit = action==="wf_git_blob_get" ? WF_GIT_BLOB_GET_RESPONSE_LIMIT : action==="wf_tree" ? WF_TREE_RESPONSE_LIMIT : GR_WORKFLOW_RESPONSE_LIMIT;
       for (;;) {
         const {done,value}=await reader.read(); if(done) break;
         size+=value.byteLength;
-        if(size>(action==="wf_git_blob_get" ? WF_GIT_BLOB_GET_RESPONSE_LIMIT : GR_WORKFLOW_RESPONSE_LIMIT)) { await reader.cancel(); return unavailable(); }
+        if(size>responseLimit) { await reader.cancel(); return unavailable(); }
         chunks.push(value);
       }
       const bytes=new Uint8Array(size); let at=0;
@@ -340,7 +363,7 @@ export class GrRelayClient {
     }
     const body = JSON.stringify(args ?? {});
     const credential = await this.#credential(action, body);
-    if (credential === null) return { status: 503, body: { error: "not_configured" }, localFailure: true };
+    if (typeof credential !== "string") return grNoCredential(credential);
     let response;
     try {
       response = await this.fetch(`${this.#base}/v1/${action}`, {

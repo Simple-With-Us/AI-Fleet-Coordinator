@@ -1,14 +1,19 @@
 """Offline synthetic tests. No credentials, network or live writes; files only in temp folders."""
 
 import base64
+import contextlib
 import http.client
+import http.server
 import importlib.util
 import io
 import json
 import os
+import secrets
+import socket
 import stat
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 import urllib.error
@@ -950,6 +955,722 @@ class ModernHeaderTests(unittest.TestCase):
         self.assertEqual(body["params"]["name"], "whoami")
         self.assertEqual(body["params"]["_meta"], {mod.META_VERSION: self.VERSION})
         self.assertEqual(body["params"]["arguments"], {"a": 1, "identity": "ECHO"})
+
+
+class Outage:
+    """A fake hosted server that is down until `up` is set.
+
+    While it is down every POST raises `error`, as the network, an edge or the server would, and it
+    records each attempt by JSON-RPC method.  Once it is up it answers like Upstream, and a ping.
+    """
+
+    def __init__(self, error=None):
+        self.methods = []
+        self.timeouts = []
+        self.error = error or urllib.error.URLError(
+            ConnectionRefusedError(61, "Connection refused")
+        )
+        self.up = False
+        self.tools = TOOLS_RESULT
+
+    def __call__(self, request, timeout):
+        body = json.loads(request.data)
+        self.methods.append(body["method"])
+        self.timeouts.append(timeout)
+        if not self.up:
+            raise self.error
+        result = {
+            "initialize": INIT_RESULT,
+            "tools/list": self.tools,
+            "ping": {},
+        }.get(body["method"], {"content": []})
+        return Response(json.dumps({"jsonrpc": "2.0", "id": body["id"], "result": result}).encode())
+
+
+REFUSED = json.dumps({"error": "invalid_token", "error_description": "x"}).encode()
+
+
+def http_error(code, body=b""):
+    return urllib.error.HTTPError("u", code, "private provider prose", {}, io.BytesIO(body))
+
+
+class OutageTests(unittest.TestCase):
+    """A brief outage of the hosted server at session start (AFC-1120).  No real time passes and
+    nothing reaches a network:  the pause between attempts is recorded, not slept."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.dir = os.path.join(temp.name, "cache")
+        sleep = mock.patch.object(mod.time, "sleep")
+        self.sleep = sleep.start()
+        self.addCleanup(sleep.stop)
+        self.log = io.StringIO()
+        redirect = contextlib.redirect_stderr(self.log)
+        redirect.__enter__()
+        self.addCleanup(redirect.__exit__, None, None, None)
+
+    def adapter(self, upstream, cached=True, token=TOKEN):
+        return mod.Adapter(token, upstream, cache_dir=self.dir if cached else None)
+
+    def body(self, reply):
+        """The error object inside a tool error, or a JSON-RPC error's data."""
+        if "result" in reply:
+            self.assertTrue(reply["result"]["isError"])
+            return json.loads(reply["result"]["content"][0]["text"])
+        return reply["error"]["data"]
+
+    def assert_no_bearer(self, *texts):
+        for text in texts:
+            self.assertNotIn(TOKEN, text)
+
+    def test_the_handshake_succeeds_with_the_transport_down_and_nothing_cached(self):
+        outage = Outage()
+        adapter = self.adapter(outage, cached=False)
+        reply = adapter.call(INITIALIZE)
+        self.assertNotIn("error", reply)
+        self.assertEqual(reply["id"], 1)
+        self.assertEqual(reply["result"]["protocolVersion"], "2025-06-18")
+        self.assertEqual(reply["result"]["capabilities"], {"tools": {}})
+        self.assertEqual(reply["result"]["serverInfo"]["name"], "assigned-hosted-stdio")
+        self.assertEqual(adapter.protocol, "2025-06-18")
+        self.assertIsNone(adapter.session)
+        self.assertEqual(outage.methods, ["initialize"] * mod.FIRST_USE_ATTEMPTS)
+        self.assertEqual(outage.timeouts, [mod.FIRST_USE_TIMEOUT_S] * mod.FIRST_USE_ATTEMPTS)
+        self.assertEqual(
+            [call.args[0] for call in self.sleep.call_args_list], list(mod.FIRST_USE_BACKOFF_S)
+        )
+        self.assertEqual(mod.FIRST_USE_ATTEMPTS, 3)
+        self.assertEqual(sum(mod.FIRST_USE_BACKOFF_S), 2)
+        self.assertLess(
+            mod.FIRST_USE_ATTEMPTS * mod.FIRST_USE_TIMEOUT_S + sum(mod.FIRST_USE_BACKOFF_S), 30
+        )
+        self.assertEqual(self.log.getvalue().count("hosted transport unavailable"), 1)
+        self.assertIn(
+            "initialize got no usable answer in 3 attempts (last failure: refused)",
+            self.log.getvalue(),
+        )
+        # The same handshake asked with a version of its own gets that version.
+        other = self.adapter(Outage(), cached=False).call(
+            frame("initialize", protocolVersion="2025-11-25")
+        )
+        self.assertEqual(other["result"]["protocolVersion"], "2025-11-25")
+
+    def test_the_bounded_retry_stops_after_its_limit(self):
+        outage = Outage()
+        adapter = self.adapter(outage, cached=False)
+        adapter.call(INITIALIZE)
+        self.assertEqual(len(outage.methods), mod.FIRST_USE_ATTEMPTS)
+        adapter.call(frame("initialize", 2, protocolVersion="2025-06-18"))
+        adapter.call(frame("tools/list", 3))
+        # Once the hosted server is known to be down, a request costs one attempt, not three.
+        self.assertEqual(
+            outage.methods, ["initialize"] * mod.FIRST_USE_ATTEMPTS + ["initialize", "tools/list"]
+        )
+        self.assertEqual(len(self.sleep.call_args_list), mod.FIRST_USE_ATTEMPTS - 1)
+        self.assertEqual(self.log.getvalue().count("hosted transport unavailable"), 1)
+
+    def test_an_authentication_refusal_is_not_retried_and_never_answered_from_this_host(self):
+        self.adapter(Upstream()).call(INITIALIZE)  # A last good handshake is on disk.
+        later = time.time() + mod.CACHE_TTL_S + 1
+        refused = Outage(http_error(401, REFUSED))
+        with mock.patch.object(mod.time, "time", return_value=later):
+            reply = self.adapter(refused).call(frame("initialize", 5, protocolVersion="2025-06-18"))
+        self.assertEqual(refused.methods, ["initialize"])
+        self.assertIn("refused this connection's assigned bearer", reply["error"]["message"])
+        self.assertIsNone(
+            mod.DiskCache(self.dir, TOKEN).load(mod.initialize_key(INITIALIZE), max_age=None)
+        )
+        self.assertEqual(self.sleep.call_args_list, [])
+
+        forbidden = Outage(http_error(403, b"private provider prose"))
+        reply = self.adapter(forbidden, cached=False).call(INITIALIZE)
+        self.assertEqual(forbidden.methods, ["initialize"])
+        self.assertNotIn("result", reply)  # No local handshake stands in for a refusal.
+        self.assertEqual(reply["error"]["code"], -32000)
+        self.assertEqual(reply["error"]["data"]["code"], "hosted_refused")
+        self.assertFalse(reply["error"]["data"]["retryable"])
+        self.assertEqual(reply["error"]["data"]["detail"], "http 403")
+        self.assertIn("with http 403", reply["error"]["message"])
+        self.assertEqual(self.sleep.call_args_list, [])
+        self.assertNotIn("hosted transport unavailable", self.log.getvalue())
+        self.assert_no_bearer(json.dumps(reply), self.log.getvalue())
+
+    def test_a_call_fails_clearly_while_down_and_a_later_call_succeeds(self):
+        outage = Outage()
+        adapter = self.adapter(outage, cached=False)
+        self.assertNotIn("error", adapter.call(INITIALIZE))
+        self.assertIn("error", adapter.call(frame("tools/list", 2)))
+        reply = adapter.call(frame("tools/call", 3, name="whoami", arguments={}))
+        error = self.body(reply)
+        self.assertEqual(error["code"], "transport_unavailable")
+        self.assertTrue(error["retryable"])
+        self.assertIs(error["sent"], False)
+        self.assertEqual(error["attempts"], 1)
+        self.assertIn("was not sent and nothing ran", error["message"])
+        self.assertNotIn("tools/call", outage.methods)  # It was never put on the wire.
+        self.assertEqual(outage.methods[-1], "ping")
+        self.assertEqual(outage.timeouts[-1], mod.FIRST_USE_TIMEOUT_S)
+        # The connection is still serving: a notification is swallowed, and the next call tries again.
+        self.assertIsNone(adapter.call(INITIALIZED))
+        self.assertEqual(
+            self.body(adapter.call(frame("tools/call", 4, name="whoami")))["code"],
+            "transport_unavailable",
+        )
+        self.assertEqual(outage.methods[-1], "ping")
+
+        outage.up = True  # The outage ends.
+        reply = adapter.call(frame("tools/call", 5, name="whoami", arguments={}))
+        self.assertEqual(reply, {"jsonrpc": "2.0", "id": 5, "result": {"content": []}})
+        self.assertEqual(outage.methods[-2:], ["ping", "tools/call"])
+        self.assertEqual(outage.timeouts[-1], 120)  # The call itself keeps its long timeout.
+        self.assertFalse(adapter.down)
+        self.assertEqual(adapter.call(frame("tools/call", 6, name="whoami"))["id"], 6)
+        self.assertEqual(outage.methods[-1], "tools/call")  # No probe once the server answered.
+        self.assertEqual(self.log.getvalue().count("hosted transport available again"), 1)
+        self.assert_no_bearer(json.dumps(reply), self.log.getvalue())
+
+    def test_tools_list_serves_the_last_known_good_catalog_and_otherwise_says_retry(self):
+        warm = self.adapter(Upstream())
+        self.assertEqual(warm.call(INITIALIZE)["result"], INIT_RESULT)
+        self.assertEqual(warm.call(frame("tools/list"))["result"], TOOLS_RESULT)
+        later = time.time() + mod.CACHE_TTL_S + 3600  # An hour late, and the server is down.
+        outage = Outage()
+        with mock.patch.object(mod.time, "time", return_value=later):
+            cold = self.adapter(outage)
+            reply = cold.call(frame("tools/list", 2))
+            self.assertEqual(reply, {"jsonrpc": "2.0", "id": 2, "result": TOOLS_RESULT})
+            handshake = cold.call(frame("initialize", 3, protocolVersion="2025-06-18"))
+        self.assertEqual(handshake["result"], INIT_RESULT)  # The hosted instructions are kept.
+        self.assertEqual(cold.protocol, INIT_RESULT["protocolVersion"])
+        self.assertEqual(outage.methods, ["tools/list"] * mod.FIRST_USE_ATTEMPTS + ["initialize"])
+        self.assertTrue(cold.down)
+
+        # A seat with no catalog yet gets the same clear, retryable answer as a tool call.
+        outage = Outage()
+        reply = self.adapter(outage, cached=False).call(frame("tools/list", 4))
+        error = self.body(reply)
+        self.assertEqual(reply["error"]["code"], -32000)
+        self.assertEqual(error["code"], "transport_unavailable")
+        self.assertTrue(error["retryable"])
+        self.assertEqual(error["attempts"], mod.FIRST_USE_ATTEMPTS)
+        self.assertIn("tools/list got no usable answer in 3 attempts", reply["error"]["message"])
+        self.assertIn("Retry the request", reply["error"]["message"])
+        self.assertEqual(outage.methods, ["tools/list"] * mod.FIRST_USE_ATTEMPTS)
+
+    def test_ping_and_other_lists_do_not_get_the_tools_catalog_when_down(self):
+        warm = self.adapter(Upstream())
+        warm.call(INITIALIZE)
+        warm.call(frame("tools/list"))
+        outage = Outage()
+        adapter = self.adapter(outage)
+        self.assertEqual(adapter.call(frame("ping", 2)), {"jsonrpc": "2.0", "id": 2, "result": {}})
+        for method in ("prompts/list", "resources/list", "resources/templates/list"):
+            with self.subTest(method=method):
+                reply = adapter.call(frame(method, 3))
+                error = self.body(reply)
+                self.assertEqual(error["code"], "transport_unavailable")
+                self.assertIs(error["sent"], True)
+                self.assertNotIn("was not sent", error["message"])
+        self.assertEqual(adapter.call(frame("tools/list", 4))["result"], TOOLS_RESULT)
+
+    def test_a_stale_read_only_hint_does_not_make_a_sent_write_retryable(self):
+        catalog = {"tools": [{"name": "whoami", "annotations": {"readOnlyHint": True}}]}
+        outage = Outage()
+        outage.up = True
+        outage.tools = catalog
+        warm = self.adapter(outage)
+        warm.call(INITIALIZE)
+        warm.call(frame("tools/list"))
+        outage.up = False
+        outage.methods.clear()
+        later = time.time() + mod.CACHE_TTL_S + 3600
+        with mock.patch.object(mod.time, "time", return_value=later):
+            adapter = self.adapter(outage)
+            read = self.body(adapter.call(frame("tools/call", 2, name="whoami", arguments={})))
+        self.assertEqual(read["code"], "outcome_unknown")
+        self.assertFalse(read["retryable"])
+        self.assertEqual(outage.methods, ["tools/call"])
+
+    def test_a_rate_limited_request_is_answered_once_with_its_retry_delay(self):
+        limited = Outage(
+            urllib.error.HTTPError(
+                "u", 429, "private provider prose", {"Retry-After": "30"}, io.BytesIO(b"")
+            )
+        )
+        reply = self.adapter(limited, cached=False).call(frame("tools/list", 2))
+        self.assertEqual(limited.methods, ["tools/list"])
+        error = self.body(reply)
+        self.assertEqual(error["code"], "transport_unavailable")
+        self.assertEqual(error["detail"], "http 429")
+        self.assertEqual(error["retry_after_s"], 30)
+        self.assertEqual(error["attempts"], 1)
+        self.assertIs(error["sent"], True)
+        self.assertEqual(self.sleep.call_args_list, [])
+        self.assert_no_bearer(json.dumps(reply), self.log.getvalue())
+
+    def test_a_modern_handshake_is_answered_with_the_version_it_names(self):
+        outage = Outage()
+        modern = frame(
+            "initialize", 2, protocolVersion="2025-06-18", _meta={mod.META_VERSION: "2026-07-28"}
+        )
+        adapter = self.adapter(outage, cached=False)
+        reply = adapter.call(modern)
+        self.assertEqual(reply["result"]["protocolVersion"], "2026-07-28")
+        self.assertIsNone(adapter.protocol)  # Later legacy frames still name their own default.
+        self.assertEqual(outage.methods, ["initialize"] * mod.FIRST_USE_ATTEMPTS)
+
+    def test_a_read_only_tool_that_got_no_answer_is_retryable_and_a_write_is_not(self):
+        catalog = {
+            "tools": [
+                {"name": "whoami", "annotations": {"readOnlyHint": True}},
+                {"name": "zulip_post", "annotations": {"readOnlyHint": False}},
+                {"name": "gr_open_pr"},  # An older catalog says nothing about it.
+            ]
+        }
+        outage = Outage()
+        outage.up = True
+        outage.tools = catalog
+        warm = self.adapter(outage)
+        warm.call(INITIALIZE)
+        warm.call(frame("tools/list"))
+        # A session that starts inside the cache window never asks the hosted server, so it has
+        # not seen it fail:  its first call is sent, and the answer is lost.
+        outage.up = False
+        outage.methods.clear()
+        adapter = self.adapter(outage)
+        self.assertEqual(adapter.call(frame("tools/list"))["result"], catalog)
+        self.assertEqual(outage.methods, [])
+
+        read = self.body(adapter.call(frame("tools/call", 2, name="whoami", arguments={})))
+        self.assertEqual(read["code"], "transport_unavailable")
+        self.assertTrue(read["retryable"])
+        self.assertIs(read["sent"], True)
+        self.assertIn("marks this tool read-only", read["message"])
+        self.assertEqual(read["attempts"], 1)
+        self.assertEqual(outage.methods, ["tools/call"])  # Sent once, never replayed.
+
+        for name in ("zulip_post", "gr_open_pr"):
+            with self.subTest(tool=name):
+                adapter = self.adapter(outage)  # A fresh session with the server still down.
+                adapter.call(frame("tools/list"))
+                outage.methods.clear()
+                write = self.body(adapter.call(frame("tools/call", 3, name=name, arguments={})))
+                self.assertEqual(write["code"], "outcome_unknown")
+                self.assertFalse(write["retryable"])
+                self.assertIn("Do not retry blindly", write["message"])
+                self.assertEqual(outage.methods, ["tools/call"])
+
+    def test_a_client_ping_is_answered_after_one_real_attempt_and_reports_the_recovery(self):
+        outage = Outage()
+        adapter = self.adapter(outage, cached=False)
+        adapter.call(INITIALIZE)
+        self.assertEqual(adapter.call(frame("ping", 2)), {"jsonrpc": "2.0", "id": 2, "result": {}})
+        self.assertEqual(outage.methods[-1], "ping")
+        outage.up = True
+        self.assertEqual(adapter.call(frame("ping", 3)), {"jsonrpc": "2.0", "id": 3, "result": {}})
+        self.assertFalse(adapter.down)
+        self.assertEqual(self.log.getvalue().count("hosted transport available again"), 1)
+
+    def test_the_probe_letting_a_request_through_on_a_4xx_still_sends_it_once(self):
+        outage = Outage()
+        adapter = self.adapter(outage, cached=False)
+        adapter.call(INITIALIZE)
+        outage.error = http_error(404, b"private provider prose")
+        reply = adapter.call(frame("tools/call", 2, name="whoami", arguments={}))
+        self.assertEqual(outage.methods[-2:], ["ping", "tools/call"])
+        error = self.body(reply)
+        self.assertEqual(error["code"], "outcome_unknown")
+        self.assertEqual(error["detail"], "http 404")
+        self.assert_no_bearer(json.dumps(reply), self.log.getvalue())
+
+    def test_the_probe_refusal_names_the_bearer_and_the_call_is_not_sent(self):
+        outage = Outage()
+        adapter = self.adapter(outage, cached=False)
+        adapter.call(INITIALIZE)
+        outage.error = http_error(401, REFUSED)
+        error = self.body(adapter.call(frame("tools/call", 2, name="whoami", arguments={})))
+        self.assertEqual(error["code"], "bearer_refused")
+        self.assertNotIn("tools/call", outage.methods)
+
+    def test_a_deterministic_4xx_is_answered_once_with_no_retry_and_no_local_handshake(self):
+        outage = Outage(http_error(404, b"private provider prose"))
+        reply = self.adapter(outage, cached=False).call(INITIALIZE)
+        self.assertEqual(outage.methods, ["initialize"])
+        self.assertNotIn("result", reply)
+        self.assertEqual(
+            reply["error"]["message"], "Assigned hosted transport unavailable; no automatic retry."
+        )
+        self.assertEqual(reply["error"]["data"], {"detail": "http 404"})
+        self.assertEqual(self.sleep.call_args_list, [])
+        self.assert_no_bearer(json.dumps(reply), self.log.getvalue())
+
+    def test_no_failure_description_carries_the_error_text_or_the_bearer(self):
+        cases = [
+            (OSError(TOKEN), "network"),
+            (urllib.error.URLError(socket.gaierror(8, TOKEN)), "dns"),
+            (TimeoutError(TOKEN), "timeout"),
+            (http.client.IncompleteRead(TOKEN.encode()), "connection"),
+            (http_error(503, TOKEN.encode()), "http 503"),
+            (http_error(429, TOKEN.encode()), "http 429"),
+        ]
+        for error, detail in cases:
+            with self.subTest(detail=detail):
+                outage = Outage(error)
+                reply = self.adapter(outage, cached=False).call(INITIALIZE)
+                self.assertNotIn("error", reply)
+                self.assertEqual(len(outage.methods), mod.FIRST_USE_ATTEMPTS)
+                call = self.adapter(outage).call(frame("tools/call", 2, name="whoami"))
+                self.assertEqual(self.body(call)["detail"], detail)
+                self.assert_no_bearer(json.dumps(reply), json.dumps(call), self.log.getvalue())
+
+    def test_a_server_that_issues_sessions_gets_no_local_answer(self):
+        stateful = Upstream(session="stateful")
+        adapter = self.adapter(stateful)
+        adapter.call(INITIALIZE)
+        outage = Outage()
+        adapter.opener = outage
+        reply = adapter.call(frame("initialize", 2, protocolVersion="2025-06-18"))
+        self.assertNotIn("result", reply)
+        self.assertEqual(self.body(reply)["code"], "transport_unavailable")
+        self.assertEqual(outage.methods, ["initialize"] * mod.FIRST_USE_ATTEMPTS)
+        reply = adapter.call(frame("tools/list", 3))  # No catalog of a session is replayed either.
+        self.assertEqual(self.body(reply)["code"], "transport_unavailable")
+        self.assertEqual(outage.methods[-1], "tools/list")
+
+    def test_the_stdio_loop_serves_a_whole_session_through_an_outage(self):
+        outage = Outage()
+        raw = b"".join(
+            json.dumps(f).encode() + b"\n"
+            for f in (
+                INITIALIZE,
+                INITIALIZED,
+                frame("tools/list", 2),
+                frame("tools/call", 3, name="w"),
+            )
+        )
+        fake_stdin = type("Input", (), {"buffer": io.BytesIO(raw)})()
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as home:
+            env = {"HOME": home, "ASSIGNED_MCP_BEARER": TOKEN}
+            with (
+                mock.patch.dict(os.environ, env, clear=True),
+                mock.patch.object(mod.sys, "stdin", fake_stdin),
+                mock.patch.object(mod.sys, "stdout", out),
+                mock.patch.object(
+                    mod.urllib.request, "build_opener", return_value=mock.Mock(open=outage)
+                ),
+            ):
+                self.assertEqual(mod.main(), 0)
+        replies = [json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual([r["id"] for r in replies], [1, 2, 3])  # The notification gets no reply.
+        self.assertNotIn("error", replies[0])
+        self.assertEqual(self.body(replies[1])["code"], "transport_unavailable")
+        self.assertEqual(self.body(replies[2])["code"], "transport_unavailable")
+        self.assertNotIn("tools/call", outage.methods)
+        self.assertEqual(self.log.getvalue().count("hosted transport unavailable"), 1)
+        self.assert_no_bearer(out.getvalue(), self.log.getvalue())
+
+    def test_an_unexpected_error_on_one_request_does_not_end_the_connection(self):
+        raw = b"".join(json.dumps(f).encode() + b"\n" for f in (frame("ping", 7), TOOL_CALL))
+        fake_stdin = type("Input", (), {"buffer": io.BytesIO(raw)})()
+        out = io.StringIO()
+        real_call = mod.Adapter.call
+
+        def broken(self, message):
+            if message.get("method") == "ping":
+                raise RuntimeError("private provider prose " + TOKEN)
+            return real_call(self, message)
+
+        upstream = Upstream()
+        with (
+            tempfile.TemporaryDirectory() as home,
+            mock.patch.dict(os.environ, {"HOME": home, "ASSIGNED_MCP_BEARER": TOKEN}, clear=True),
+            mock.patch.object(mod.sys, "stdin", fake_stdin),
+            mock.patch.object(mod.sys, "stdout", out),
+            mock.patch.object(mod.Adapter, "call", broken),
+            mock.patch.object(
+                mod.urllib.request, "build_opener", return_value=mock.Mock(open=upstream)
+            ),
+        ):
+            self.assertEqual(mod.main(), 0)
+        replies = [json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual([r["id"] for r in replies], [7, 1])
+        self.assertEqual(replies[0]["error"]["code"], -32603)
+        self.assertEqual(replies[1]["result"], {"content": []})
+        self.assertIn("internal error (RuntimeError)", self.log.getvalue())
+        self.assert_no_bearer(out.getvalue(), self.log.getvalue())
+
+    def test_a_frame_that_cannot_be_parsed_is_answered_and_the_next_one_is_served(self):
+        # A parser that gives up with something other than ValueError (a frame nested past the
+        # interpreter's limit does, on some versions) gets the same answer as any other bad request.
+        real_loads = json.loads
+
+        def loads(raw):
+            if raw.startswith(b"["):
+                raise RecursionError("private provider prose")
+            return real_loads(raw)
+
+        raw = b"[\n" + json.dumps(frame("ping", 8)).encode() + b"\n"
+        fake_stdin = type("Input", (), {"buffer": io.BytesIO(raw)})()
+        out = io.StringIO()
+        upstream = Upstream()
+        with (
+            tempfile.TemporaryDirectory() as home,
+            mock.patch.dict(os.environ, {"HOME": home, "ASSIGNED_MCP_BEARER": TOKEN}, clear=True),
+            mock.patch.object(mod.json, "loads", loads),
+            mock.patch.object(mod.sys, "stdin", fake_stdin),
+            mock.patch.object(mod.sys, "stdout", out),
+            mock.patch.object(
+                mod.urllib.request, "build_opener", return_value=mock.Mock(open=upstream)
+            ),
+        ):
+            self.assertEqual(mod.main(), 0)
+        replies = [json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual([r["id"] for r in replies], [None, 8])
+        self.assertEqual(replies[0]["error"]["code"], -32603)
+        self.assertEqual(replies[1]["result"], {"content": []})
+        self.assertIn("internal error (RecursionError)", self.log.getvalue())
+        self.assert_no_bearer(out.getvalue(), self.log.getvalue())
+
+    def test_a_method_that_is_no_string_is_neither_retried_nor_sent_twice(self):
+        sent = []
+
+        def answering(request, timeout):
+            sent.append(json.loads(request.data))
+            return Response(json.dumps({"jsonrpc": "2.0", "id": 5, "result": {}}).encode())
+
+        reply = mod.Adapter(TOKEN, answering).call({"jsonrpc": "2.0", "id": 5, "method": ["ping"]})
+        self.assertEqual(reply["result"], {})
+        self.assertEqual(len(sent), 1)
+
+        def failing(request, timeout):
+            sent.append(json.loads(request.data))
+            raise OSError("private provider prose")
+
+        for method in ({"name": "ping"}, None, 7):
+            with self.subTest(method=method):
+                before = len(sent)
+                reply = mod.Adapter(TOKEN, failing).call(
+                    {"jsonrpc": "2.0", "id": 6, "method": method}
+                )
+                self.assertEqual(reply["error"]["code"], -32000)
+                self.assertEqual(reply["error"]["data"], {"detail": "network"})
+                # One attempt each:  nothing here is safe to repeat.
+                self.assertEqual(len(sent), before + 1)
+        self.assertNotIn("unavailable: ping", self.log.getvalue())
+        self.assertIn("The request got no usable answer in 1 attempt", self.log.getvalue())
+
+    def test_a_method_carrying_the_bearer_is_never_shown(self):
+        def failing(request, timeout):
+            raise OSError("private provider prose")
+
+        reply = mod.Adapter(TOKEN, failing).call({"jsonrpc": "2.0", "id": 9, "method": TOKEN})
+        self.assertEqual(reply["error"]["code"], -32000)
+        self.assertIn("The request got no usable answer in 1 attempt", self.log.getvalue())
+        self.assert_no_bearer(json.dumps(reply), self.log.getvalue())
+
+    def test_no_method_text_reaches_a_log_line_or_an_answer_unless_it_is_a_known_name(self):
+        # A method is request text:  it can be this connection's bearer, or anything else.  It is
+        # named only when it equals one of the adapter's own fixed method names.
+        shaped = secrets.token_hex(20)  # 40 letters and digits, generated, never a literal
+        self.assertEqual(len(shaped), 40)
+        for text in (
+            TOKEN,
+            shaped,
+            "tools/list " + TOKEN,
+            TOKEN + " ping",
+            "Tools/List",
+            "x" * 128,
+        ):
+            with self.subTest(method=text[:12]):
+                written_from = len(self.log.getvalue())
+                outage = Outage()
+                adapter = self.adapter(outage, cached=False)
+                # The first failure writes the line that marks the hosted server down.
+                reply = adapter.call({"jsonrpc": "2.0", "id": 9, "method": text})
+                self.assertEqual(reply["error"]["code"], -32000)
+                # With the server known to be down, the retryable answer names the request.
+                retryable = adapter.call({"jsonrpc": "2.0", "id": 10, "method": text})
+                self.assertEqual(retryable["error"]["data"]["code"], "transport_unavailable")
+                self.assertIn(
+                    "The request got no usable answer in 1 attempt", retryable["error"]["message"]
+                )
+                written = self.log.getvalue()[written_from:]
+                self.assertEqual(
+                    written.count(
+                        "hosted transport unavailable: The request got no usable answer in 1"
+                    ),
+                    1,
+                )
+                self.assertNotIn(text, written + json.dumps(reply) + json.dumps(retryable))
+                for part in (text[:12], text[-12:]):
+                    self.assertNotIn(part, written + json.dumps(reply) + json.dumps(retryable))
+        self.assertEqual(outage.methods[-1], "ping")  # Neither request was sent behind the outage.
+
+        # Only a fixed method name is ever shown, and each of them is shown as it is.
+        self.assertLessEqual({"initialize", "ping", "tools/list", "tools/call"}, mod.SHOWN_METHODS)
+        self.assertLessEqual(mod.SAFE_METHODS, mod.SHOWN_METHODS)
+        for name in mod.SHOWN_METHODS:
+            self.assertEqual(mod.shown_method({"method": name}), name)
+            self.assertTrue(name.isascii() and " " not in name and name.isprintable())
+        for other in (
+            "Tools/List",
+            "tools/list ",
+            " tools/list",
+            "tools/list\nx",
+            "ping\x7f",
+            "sbt_echo_" + "A" * 43,
+            "",
+            None,
+            7,
+            {"name": "ping"},
+            ["ping"],
+        ):
+            self.assertEqual(mod.shown_method({"method": other}), "The request")
+
+        # The line that marks the hosted server back names what answered it, a fixed name too.
+        outage.up = True
+        self.assertEqual(
+            adapter.call(frame("ping", 11)), {"jsonrpc": "2.0", "id": 11, "result": {}}
+        )
+        self.assertIn("hosted transport available again (ping answered)", self.log.getvalue())
+        self.assertNotIn("The request", self.log.getvalue().split("available again")[1])
+
+
+class StandIn:
+    """A hosted server on 127.0.0.1 that answers real HTTP:  each POST takes the next status from
+    `plan` (200 once the plan is used up) and records the request."""
+
+    def __init__(self):
+        self.requests = []
+        self.plan = []
+
+    def handler(self):
+        stand_in = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", 0))
+                body = json.loads(self.rfile.read(length))
+                stand_in.requests.append(body)
+                status = stand_in.plan.pop(0) if stand_in.plan else 200
+                if status == 200:
+                    result = {
+                        "initialize": INIT_RESULT,
+                        "tools/list": TOOLS_RESULT,
+                        "ping": {},
+                    }.get(body["method"], {"content": []})
+                    payload = {"jsonrpc": "2.0", "id": body["id"], "result": result}
+                elif status == 401:
+                    payload = {"error": "invalid_token"}
+                else:
+                    payload = {"error": "busy"}
+                raw = json.dumps(payload).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def log_message(self, *args):
+                pass
+
+        return Handler
+
+
+class LoopbackTests(unittest.TestCase):
+    """The same code over a real socket on this host only:  real urllib errors, real pauses.  No
+    proxy is consulted, and the endpoint is this host's for the whole of each test, so nothing can
+    reach the hosted server."""
+
+    def setUp(self):
+        self.stand_in = StandIn()
+        self.server = http.server.HTTPServer(("127.0.0.1", 0), self.stand_in.handler())
+        thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        # Whatever a test forgets, the adapter can only reach this host.
+        patcher = mock.patch.object(mod, "ENDPOINT", self.endpoint(self.closed_port()))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.log = io.StringIO()
+        redirect = contextlib.redirect_stderr(self.log)
+        redirect.__enter__()
+        self.addCleanup(redirect.__exit__, None, None, None)
+
+    def endpoint(self, port):
+        return f"http://127.0.0.1:{port}/mcp"
+
+    def closed_port(self):
+        # A port nothing listens on:  the connection is refused at once.
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            return probe.getsockname()[1]
+
+    def adapter(self, port):
+        with mock.patch.object(mod, "ENDPOINT", self.endpoint(port)):
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), mod.NoRedirect())
+        return mod.Adapter(TOKEN, opener.open)
+
+    def test_a_refused_connection_leaves_a_session_with_its_handshake_and_clear_errors(self):
+        adapter = self.adapter(self.closed_port())
+        started = time.monotonic()
+        reply = adapter.call(INITIALIZE)
+        elapsed = time.monotonic() - started
+        self.assertNotIn("error", reply)
+        self.assertEqual(reply["result"]["protocolVersion"], "2025-06-18")
+        self.assertGreaterEqual(elapsed, sum(mod.FIRST_USE_BACKOFF_S))
+        self.assertLess(elapsed, 4)
+        error = adapter.call(frame("tools/list", 2))
+        self.assertEqual(error["error"]["data"]["code"], "transport_unavailable")
+        self.assertEqual(error["error"]["data"]["detail"], "refused")
+        self.assertIn("tools/list got no usable answer in 1 attempt", error["error"]["message"])
+        call = adapter.call(TOOL_CALL)
+        body = json.loads(call["result"]["content"][0]["text"])
+        self.assertEqual(
+            (body["code"], body["retryable"], body["sent"]),
+            ("transport_unavailable", True, False),
+        )
+        self.assertEqual(self.log.getvalue().count("hosted transport unavailable"), 1)
+        self.assertIn("(last failure: refused)", self.log.getvalue())
+
+    def test_a_busy_server_is_retried_until_it_answers_and_a_refusal_is_not(self):
+        with mock.patch.object(mod, "ENDPOINT", self.endpoint(self.server.server_address[1])):
+            adapter = self.adapter(self.server.server_address[1])
+            self.stand_in.plan = [503, 200]
+            started = time.monotonic()
+            self.assertEqual(adapter.call(INITIALIZE)["result"], INIT_RESULT)
+            self.assertGreaterEqual(time.monotonic() - started, mod.FIRST_USE_BACKOFF_S[0])
+            self.assertFalse(adapter.down)
+            self.assertEqual(
+                [r["method"] for r in self.stand_in.requests], ["initialize", "initialize"]
+            )
+            self.assertEqual(self.log.getvalue(), "")
+
+            self.stand_in.requests.clear()
+            self.stand_in.plan = [401]
+            body = json.loads(adapter.call(TOOL_CALL)["result"]["content"][0]["text"])
+            self.assertEqual(body["code"], "bearer_refused")
+            self.assertEqual(len(self.stand_in.requests), 1)
+
+            self.stand_in.requests.clear()
+            self.stand_in.plan = [503, 503, 503, 503]
+            body = json.loads(adapter.call(TOOL_CALL)["result"]["content"][0]["text"])
+            self.assertEqual(body["code"], "outcome_unknown")  # A call is never replayed.
+            self.assertEqual(body["detail"], "http 503")
+            self.assertEqual(len(self.stand_in.requests), 1)
+            self.assertTrue(adapter.down)
+            body = json.loads(adapter.call(TOOL_CALL)["result"]["content"][0]["text"])
+            self.assertEqual(body["code"], "transport_unavailable")  # Not sent behind the outage.
+            self.assertEqual([r["method"] for r in self.stand_in.requests], ["tools/call", "ping"])
+
+            self.stand_in.requests.clear()
+            self.stand_in.plan = []
+            self.assertEqual(adapter.call(TOOL_CALL)["result"], {"content": []})
+            self.assertEqual([r["method"] for r in self.stand_in.requests], ["ping", "tools/call"])
+            self.assertIn("hosted transport available again", self.log.getvalue())
 
 
 if __name__ == "__main__":

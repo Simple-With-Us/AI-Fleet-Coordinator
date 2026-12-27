@@ -37,7 +37,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from urllib.parse import quote, urlsplit
 
 from .app_tokens import AppTokenError
-from .github_client import MAX_DOWNLOAD_CHUNK, RelayGitHubError
+from .github_client import MAX_DOWNLOAD_CHUNK, RangeNotSatisfiable, RelayGitHubError
 from .patch_secretscan import provider_token_text
 from .provider_scan import PROVIDER_PATTERN, provider_token_unallowed
 from .reviewed_fixtures import unreviewed_file_secret
@@ -193,6 +193,13 @@ _NODE_ID = re.compile(r"[A-Za-z0-9_/=+-]{1,200}")
 
 
 _SHA = re.compile(r"[0-9a-f]{40}")
+# The front receipt schema (historyActor in gr-workflow-v1.js) refuses logins matching its
+# metadataCredential shapes;  find_secret has no sk- shapes, so the actor login is also
+# checked against them here - one shared credential-shape policy in both layers, or the
+# relay could emit an actor the front then rejects for the whole history page.
+_ACTOR_CREDENTIAL_SHAPE = re.compile(
+    r"\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}|\bsk_(?:live|test)_[A-Za-z0-9]{16,}"
+)
 _REF = re.compile(r"[A-Za-z0-9._/-]{1,200}")
 _PATH = re.compile(r"[A-Za-z0-9._/+@~\[\]-]{1,1024}")
 _REPO = re.compile(r"[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}")
@@ -3610,7 +3617,28 @@ class WorkflowVerbs(
             or (commit is not None and (not isinstance(commit, str) or not _SHA.fullmatch(commit)))
         ):
             raise RelayGitHubError(502, "issue event metadata unverifiable")
-        return {"id": event_id, "event": data["event"], "created_at": created, "commit_id": commit}
+        actor = data.get("actor")
+        actor_out = None
+        if actor is not None:
+            if (
+                not isinstance(actor, dict)
+                or not isinstance(actor.get("login"), str)
+                or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}(?:\[bot\])?", actor["login"])
+                or find_secret(actor["login"])
+                or _ACTOR_CREDENTIAL_SHAPE.search(actor["login"])
+                or type(actor.get("id")) is not int
+                or actor["id"] < 1
+                or actor.get("type") not in ("User", "Bot", "Organization", "Mannequin")
+            ):
+                raise RelayGitHubError(502, "issue event metadata unverifiable")
+            actor_out = {"login": actor["login"], "id": actor["id"], "type": actor["type"]}
+        return {
+            "id": event_id,
+            "event": data["event"],
+            "created_at": created,
+            "commit_id": commit,
+            "actor": actor_out,
+        }
 
     def _issue_history(self, repo, args, timeline=False):
         _only(args, ("repo", "number", "per_page", "page"))
@@ -4014,7 +4042,7 @@ class WorkflowVerbs(
         offset, length = self._range(args)
         path = f"/repos/{repo}/actions/jobs/{job_id}/logs"
         span = min(length + 3, MAX_DOWNLOAD_CHUNK)
-        data, total = self.client.download_chunk(path, self.bearer, offset, span)
+        data, total = self._log_chunk(path, offset, span)
         meta = self._text_range(job_id, offset, length, data, total)
         if not meta["complete"]:
             return meta
@@ -4027,7 +4055,7 @@ class WorkflowVerbs(
         # The job has finished.  It may have finished between the download and the job read, so
         # the bytes on offer may have grown since: read once more from where this page stopped
         # before saying the log ended here.
-        more, total_now = self.client.download_chunk(path, self.bearer, meta["next_offset"], span)
+        more, total_now = self._log_chunk(path, meta["next_offset"], span)
         if total_now is not None:
             meta["total"] = total_now
         if not more and (total_now is None or meta["next_offset"] >= total_now):
@@ -4037,6 +4065,18 @@ class WorkflowVerbs(
             meta = self._text_range(job_id, offset, length, more, total_now)
             meta.update(job_status=status, job_conclusion=conclusion, complete=False)
         return meta
+
+    def _log_chunk(self, path, offset, length):
+        """One ranged read of a job log.
+
+        The download host refuses a range that starts at the end of the bytes on offer (416).
+        For a log that only says there is nothing more to read yet, which is where a poll of a
+        running job and the confirming read of a finished one both start, and where an empty
+        log starts too (AFC-1105)."""
+        try:
+            return self.client.download_chunk(path, self.bearer, offset, length)
+        except RangeNotSatisfiable as exc:
+            return b"", exc.total
 
     def _text_range(self, job_id, offset, length, data, total):
         """One page of a job log: at most `length` bytes from `offset`, cut on a UTF-8 boundary.
@@ -7354,10 +7394,18 @@ class WorkflowVerbs(
             raise RelayGitHubError(502, "unexpected upstream shape")
         return {
             "sha": (data or {}).get("sha"),
-            "truncated": bool((data or {}).get("truncated")) or len(tree or []) > 2000,
+            # The whole tree, never a slice:  the old 2,000-entry slice made the
+            # answer incomplete by construction, and the front's generic 1,000-key
+            # answer bound refused any tree past 1,000 entries as unreadable, so a
+            # large repository could not be read whole at all (AFC-1144).  The
+            # front now bounds a tree answer by its node and byte budgets instead
+            # (validWfV1Response in gr-workflow-v1.js), the raw GitHub answer
+            # keeps the client's recursive-tree budget, and truncated is GitHub's
+            # own flag, passed through untouched.
+            "truncated": bool((data or {}).get("truncated")),
             "entries": [
                 {"path": t.get("path"), "type": t.get("type"), "sha": t.get("sha")}
-                for t in (tree or [])[:2000]
+                for t in (tree or [])
             ],
         }
 

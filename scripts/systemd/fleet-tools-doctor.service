@@ -2,6 +2,7 @@
 Description=Check fleet CLI tools, credentials and MCP registrations (fleet-tools-doctor.py)
 After=network-online.target
 Wants=network-online.target
+AssertPathExists=/home/jay/.local/share/fleet-cli/repo/scripts/fleet-tools-doctor.py
 
 [Service]
 Type=oneshot
@@ -12,5 +13,4 @@ Environment=HOME=/home/jay
 EnvironmentFile=-/etc/fleet-services/doctor.env
 ExecStart=/usr/bin/python3 -I /home/jay/.local/share/fleet-cli/repo/scripts/fleet-tools-doctor.py --post --probe-enrolled
 SuccessExitStatus=0 1
-ConditionPathExists=/home/jay/.local/share/fleet-cli/repo/scripts/fleet-tools-doctor.py
 TimeoutStartSec=600

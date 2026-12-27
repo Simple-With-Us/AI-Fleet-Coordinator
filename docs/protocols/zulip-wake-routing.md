@@ -52,7 +52,7 @@ not sure.  Nobody is ever asked to clarify.
               assignment is remembered on the wake, ahead of the topic's own chat), or
               the chat of the seat that took it from the seat's held wakes, which is the
               same step with the reason `taken` (AFC-1071, Reading And Taking Held Wakes)
-           4. else the chat this topic is bound to, when it is still live (AFC-988:  one
+           4. else the chat this topic is bound to, when it is still live and reachable (AFC-988:  one
               work chat per topic, and a follow-up in that topic follows the same chat;  the
               binding is the router's own record, in its own state, and a chat that is gone
               releases the topic, which binds again on the next wake)
@@ -88,6 +88,14 @@ not sure.  Nobody is ever asked to clarify.
          sees it either way.
 
 ## Addressing A Chat
+
+Keep the seat and the chat together in one recipient item, for example
+`@**Codex** OO.3.S`.  A comma separates recipients, so `OO.3.S, CODEX` does
+not bind that pair to a seat.  A Linear ID directly after a mention, such as
+`@**Codex** PS-151`, identifies work.  The two-letter team code cannot select
+chat PS or hide a later real address (AFC-1118).  If a pair or issue number
+touches the listener's cut marker, the router cannot tell where the token
+ends and ignores it.  An earlier complete issue still counts.
 
 A chat is written as its platform's name and its letter, and a letter is exactly two capitals:  "Claude AA" for a main chat, "Claude DE" for a child thread.  The one router reads which chat a message addresses in one function for every platform (`letter_of` in `scripts/simple_tools/wake_router.py`), with no rule of its own for any seat.  The body's `letter` field wins.  Otherwise the first of these that names a letter for the seat gives it, in this order:
 
@@ -137,6 +145,14 @@ These never address a chat:  a silent mention in the body (`@_**Claude** AA`, th
   (`zcode_wake.FAILURE_SIGNATURES`).  Claude types the first reply after the wake's prompt
   (What A Turn Did, below).
 - Dedupe:  one receipt per wake id, under a lock;  a repeated id answers the record.
+- The turn limit is said (AFC-1124):  where a route starts a child that it stops at the limit
+  (`WAKE_ROUTER_RESUME_TIMEOUT_SECONDS`), the child's prompt ends with one shared line
+  (`wake_router.with_turn_limit`):  the minutes that child is really given, that work in flight is
+  then lost, and that longer work runs detached.  Those routes are the Claude Code headless resume,
+  the Z Code resume, MiniMax `mcode exec` (30 seconds under the limit), the OpenCode and
+  Antigravity CLI children and Muse `muse exec`.  A batched turn names its whole limit.  A route
+  that hands the prompt to a chat or a service it does not stop (a socket, an app or plugin inbox,
+  a cloud thread, Grok, Cursor) adds nothing.
 - Delivery reserve (decided for AFC-655, recorded by AFC-836):  the server router keeps the durable reserve and the in-flight mark, and a wake is delivered at most once after that mark.  The Mac last mile holds no cursor and no dedupe state of its own: it delivers what the router hands it and answers with the wake's own receipt, so a retry is answered from the server's record, never re-decided on the Mac.
 - One work chat per topic (AFC-988;  owner, Dec 10, 2026:  "Each topic gets exactly one
   dedicated work chat; follow-ups reuse the same chat"):  the router keeps the chat each topic
@@ -148,12 +164,23 @@ These never address a chat:  a silent mention in the body (`@_**Claude** AA`, th
   router inferred (a Linear issue, the topic's words) and an addressed one both claim the
   topic;  the decider does not, because it says it is not sure.  A chat that is gone releases
   the topic, which binds again on the next wake.
+  A binding the router only guessed (a Linear issue, the topic's words, or a reply link, which is
+  the listener's own reading of who posted in the topic) is marked `guessed` in `topics.json`
+  (AFC-1132).  A pick that names a chat (a letter, a session id, a person's assignment or a take)
+  moves a guessed topic to that chat, and the binding is then explicit and stays.  A pick that names
+  the chat already guessed only drops the mark.  A reply link moves a guessed binding too, and
+  leaves it guessed.  A router guess never moves a live binding, a `topic-bound` pick changes no
+  mark, and a binding written before the mark is explicit.  Moving a guess releases no held wake by
+  itself.  An older release's guarded upgrade refuses a `topics.json` that holds a `guessed` row
+  (`malformed topic bindings record`) and leaves the running router in place, so take those rows
+  out before going back to one.
 - An unmatched wake is held (AFC-988;  owner, Dec 10, 2026:  "Keep unmatched wakes in a held
   queue until someone assigns them"):  when no rule and no decider picks a chat, the wake is
   never delivered to a default inbox but waits, named `held-for-review`, in the router's own
   pending queue.  It spends none of the wake's attempts and its age is paused, so it waits
-  until a person routes it, a topic binding names its chat, or the router stops.  The wake's own
+  until a person routes it, a topic binding names its chat (inside 12 hours only), or the router stops.  The wake's own
   answer carries the code, and `GET /pending/<SEAT>` counts the held ones under `held`.
+- A held wake more than 12 hours past the router's acceptance is released by a person only (AFC-1140):  a take, a person's post that names a chat in its topic, or the wake's own tag when a person wrote it (the wake body's `owner`, the owner from a human Zulip app).  No topic binding, issue, title, decider or recency step gives it a chat, its own tag does nothing when an agent wrote it, an agent's post or any reply link assigns it nothing, and a sign-in hold stops being tried and becomes a plain hold.  A person who names a chat gets that chat or a hold, never an inferred one.  It stays held and listed until then.  Inside 12 hours nothing differs, an agent's tag included.
 - How a person assigns a held wake (AFC-988):  by posting in that topic and naming a chat.
   The addressed post is delivered to the chat it names as usual, and the assignment is
   remembered ON THE WAKE, in its own pending file, so the wake goes to that chat ahead of the
@@ -185,6 +212,22 @@ longer records such a try as delivered and confirmed.
   cannot be read all leave the delivery as the platform had it.
 - The code is one of `reply-auth-failed`, `reply-rate-limited` and `reply-api-error`.  A code is
   all that is kept, never the reply's text and never a child's output.
+- A rate-limited first reply (AFC-1115) spends no attempt:  the wake waits for the limit to
+  reset, and its age is paused.  A platform that can read the reset time from the failing
+  record passes a reader to `reply_evidence` (`claude_wake.limit_resets_at`), and the time
+  travels on the try's note as `resets-<epoch seconds>`, so it crosses the Mac's remote answer
+  like any note.  The wait is until that time plus two minutes, or 30 minutes, then one hour,
+  then two hours when there is none, never under five minutes.  All of a wake's limit waits
+  together are bounded by 48 hours (`RATE_LIMIT_MAX_WAIT_SECONDS`);  past that, a limit is a
+  counted failure again.
+- A first reply refused for the model's sign-in (`reply-auth-failed`, AFC-1115) spends no attempt
+  either:  the wake is held, named `host-sign-in-needed` with the chat's registry host, and its
+  age is paused.  The chat's later wakes are held behind it the same way, so they cannot expire there, and a post in its topic does not
+  restart it, so a new tag adds no prompt to the chat.  It is tried again an hour after the
+  refusal, then after two, four and eight hours, at most twelve, and each try is the platform's
+  retry line.  The tries stop 12 hours after the router accepted the wake unless a person released it (AFC-1140):  it then waits as a plain hold.  Only that chat is held:  a live chat on the same host takes its wakes another
+  way.  `simple-chat wake-router held` lists the host, and the server doctor names it in a
+  `wakes:<SEAT>:sign-in:<host>` notice.  The count is on the wake, so a restart keeps it.
 - A resume that ends before it reaches the chat's record has no reply to read.  It keeps
   `resume-exit-N`, and its note is a fixed word for the CLI's own stderr line
   (`claude_wake.CHILD_ERRORS`:  `no-conversation`, `bad-session-argument`, `unknown-option`), or
@@ -261,12 +304,32 @@ the seat's own state on the router's host.
   it the person's.  A listing's `assigned` is read for the topic as the take reads it, so it is
   true exactly when a take by another chat would be refused for one of these two reasons, and
   it never names the chat.
-- Only where a last mile has a way: the pick does not ask where a chat is, so the take does
-  (`has_route`).  Every seat's last mile has two ways out, to a chat on the router's own host and
-  to one on the Mac over ssh, and it refuses a chat on any other host (in the cloud, on AWS)
+- The picker and the take both check `has_route` (AFC-1116).  A seat's last mile has a
+  way to a chat on the router's own host and to one on
+  the Mac over ssh, and to a cloud chat only where its platform names a cloud route
+  (`Platform.cloud_hosts`).  Three do: Claude and Codex wake a cloud chat headlessly through
+  their own command, and Cursor through its cloud API.  Cursor wakes its cloud agents and no
+  others, so its pick passes over every other Cursor chat.  A last mile refuses a chat it has no
+  way to (on AWS for every platform, in the cloud for a platform with no cloud route)
   `unknown-host`, which is final.  A take that names such a chat is refused
   `session-not-eligible` and the wake stays held, because an accepted one would end the topic's
   held wakes `unknown-host` and claim the topic for a chat no wake reaches.
+- The router excludes hosts without a delivery route before it infers a chat.  If the old
+  topic owner has no route, a reachable issue or title match can take over.  Without a
+  match, the wake waits for review with `no-route-to-chat`.  A saved assignment waits for
+  that chat to become reachable or for reassignment.  An explicit address still receives
+  its own delivery result and cannot assign other wakes to a host without a route.
+  A temporary SSH outage leaves the route intact and follows the normal retry policy.
+- A wake whose chat closed before delivery is picked again only while it is 12 hours old or
+  less, counted from the router's acceptance (AFC-1139, the same window as the listener's
+  `stale_after_minutes`).  An older one is held for review with `chat-closed`:  the topic, issue,
+  title and recency steps do not hand it to another chat.  It goes where a person or a take sends
+  it.  A wake addressed to a letter still ends `target-released`, and one that names an exact
+  session is unchanged.  This matters after a restart, which tries every pending wake at once.
+- Once the router picks a chat, a wake queued behind another for that chat leaves the list
+  of wakes available to take.  Sign-in holds stay visible.  For a registry outage, the
+  journal adds `pick`, `recheck` or `delivery` to identify which step could not read the
+  registry.  The queue and receipt codes stay the same.
 - The transport: the command leaves one private request file in the seat's take folder
   (`held-takes/<seat>/requests/<wake id>.json` under the service's state root), and a worker
   answers it within a second or two in `answers/` beside it.  A request is consumed before it
@@ -398,6 +461,7 @@ message.
   restart during one closes its members as above and never runs one twice.
 - Caps:  at most 8 wakes per turn, and a prompt of at most 3,500 characters (one fixed core
   text, pointer-only:  ids and the router's own notes, never a topic, a sender or the message).
+  The turn-limit line a killing route adds (AFC-1124) comes after that and is outside the cap.
   Over the ssh route the whole request stays 1 KiB under the Mac's 16 KiB stdin limit, or the
   head goes alone.  The woken chat reads each message with `zulip_get_message`, at the default
   length first, and with full: true to consume all of it when it needs the rest, so a turn
@@ -432,14 +496,18 @@ message.
   may still run there, so it is never moved, not even when its chat is released:  if it ends, at
   the ceiling, the age limit or a release, it ends `unknown` with `delivered` null.  An outage has
   no ceiling and never ages a wake, so it alone can hold a wake without bound.
+- Parked behind (AFC-1136):  while a chat's first queued wake waits parked for it, the wakes queued behind it are parked too, in arrival order, so the chat's next tool call takes them all.  Parking never runs anything, and each wake keeps its own place in the queue and its own receipt.  Only a wake that names its chat is parked, since a parked wake is never moved, and a held or lapsed one is not (AFC-1140).  The first wake that cannot be parked ends the walk, so none overtakes it, and one chat holds at most 8.  One hook call hands over at most 8,000 characters of parked text, whole wakes only, and the next call takes the rest.  Only Muse Code parks;  a Mac from before this refuses the request with nothing run, and its wakes are picked up one at a time as before.
 - Longest life:  an addressed wake lives at most the ceiling plus the age limit, and an unaddressed
   one at most the ceiling once for each chat it is picked for plus the age limit, apart from time
   spent in an outage.
-- Followers:  the waiting wakes queued behind a head for the same chat go with it when it reaches
-  the ceiling, each by its own addressing, and their receipts say `busy-ceiling-head`, since they
-  did not wait the ceiling themselves.  When the chat's answer was not an occupied one, an
-  addressed follower stays and ages out on its own.  A wake queued behind another is also ended when its own
-  age passes the limit, whatever the head is waiting on.
+- Followers:  no wake ends because the one ahead of it reached the ceiling (AFC-1121).  A
+  waiting wake queued behind that head never waited the ceiling itself.  An unaddressed one that
+  another chat can take moves there at once, and its `rejected_targets` binding says
+  `busy-ceiling-head`.  Every other one (addressed, or with no other chat to go to) stays queued
+  in order:  it gets its own try when the head is gone, and if the chat is still occupied it
+  waits under its own ceiling.  A wake queued behind another is also ended, as `wake-expired`,
+  when its own age passes the limit, whatever the head is waiting on.  So a chat that never frees
+  drains:  one head at a time, and every wake within the longest life above, an outage aside.
 - The busy wait grows:  `WAKE_ROUTER_BUSY_RETRY_SECONDS` after the first busy answer, doubling
   with each answer of the same code in a row, up to three minutes, so a chat that lets go gets
   its wake within three minutes;  a different answer starts the wait over.  An outage keeps its
@@ -464,20 +532,27 @@ message.
   (Reading And Taking Held Wakes, above).
 - Ineligible targets:  each platform module may declare `TARGET_INELIGIBLE`, the subset of its
   own `NEVER_RAN` that says the picked chat can never take a wake (Codex:  `not-interactive-chat`,
-  `archived`;  Muse Code:  `session-cwd-gone`, `subagent-session`;  Antigravity:
-  `conversation-data-missing`, `conversation-subagent`, `conversation-app-only`;  MiniMax:  `session-not-a-chat`,
+  `archived`, `thread-not-found`;  Muse Code:  `session-cwd-gone`, `subagent-session`;  Antigravity:
+  `conversation-data-missing`, `conversation-subagent`, `conversation-app-only`, `session-cwd-gone`;  MiniMax:  `session-not-a-chat`,
   `session-archived`, `session-cwd-gone`), alongside the router's own `session-subagent`.  A
   code a chat that has just started could also give (MiniMax `session-not-found`, Muse Code
-  `no-such-session`) is left out.  The service refuses a declaration outside the module's
+  `no-such-session`) is left out.  Codex's `thread-not-found` is declared because it is given only when this host keeps no trace of the thread at all, neither a row in the newest store, which was read, nor a `.jsonl` file under `sessions` whose name carries the thread's id, and a row not yet indexed while its rollout is written is answered as before.  It does not prove the chat was deleted:  a sub-agent can be lettered before its own row exists (`codex_kind`).  The service refuses a declaration outside the module's
   `NEVER_RAN` or one that names a host or route code, the router's shared `HOST_ROUTE_CODES` or
   the module's own `HOST_CODES` (its binary not found, its sign-in, its secret), and that seat is
   down as `bad-target-ineligible`;  it refuses an `OCCUPIED` that names an outage code, or a
   `PARKED` that is not occupied, as `bad-occupied`.  An unaddressed wake refused with one of these
   excludes that binding and is picked again at once, with no backoff, inside the same attempt cap;
   the router also remembers the binding for an hour (in memory, at most 512), and later
-  unaddressed picks of the seat skip it while another chat is there to pick.  Any other answer
-  from that chat forgets it at once.  An addressed wake goes to the chat it names, and ends `dead`
-  with the platform's code.  A pending wake keeps its own exclusions on disk, and replay loads them
+  unaddressed picks of the seat skip it while another chat is there to pick.  Any other
+  answer from that chat forgets it at once.
+  The refusal also unbinds every topic bound to that chat (AFC-1115), so the topic binds to the
+  chat that takes its next wake.  When every live chat refused the wake this way, it is held for review with the reason `chats-cannot-take-wakes`, and when the
+  only chats exist only in their app (Antigravity `conversation-app-only`, or a chat the
+  platform's `exclude` marks so), with `chat-only-in-app`, never ended as `no-live-session`.
+  The reason is on the held wake (`held_reason`) and in `simple-chat wake-router held`.  An
+  addressed wake goes to the chat it names, and ends `dead` with the platform's code.  A
+  session-id fragment addresses a wake only when it named the chat picked:  one that named no
+  live chat (a commit hash in the post, say) leaves the wake unaddressed.  A pending wake keeps its own exclusions on disk, and replay loads them
   by the code's shape, so a code a platform later drops still loads.
 - Skipped chats (AFC-1071):  `cli-no-model-selected` (a Z Code chat on the Mac, AFC-932) makes later
   inferred picks skip the chat for a day (`SKIPPED_TARGET_SECONDS`), or until it takes a wake.  No
@@ -486,7 +561,9 @@ message.
   never reached the chat, so moving it could run one wake twice.  It ends `dead` with the code, and
   a platform that declares the code in `TARGET_INELIGIBLE` does not change that.  A wake that names
   the chat (a letter, a reply, a session) or that was assigned to it still goes to it, and when it
-  is the only chat left the skip is ignored.
+  is the only chat left the skip is ignored.  A follower picked before the refusal runs the
+  same rules again if it was inferred and has never been attempted.  A parked wake, a
+  previous attempt or an explicit address prevents this change of destination.
 - Rolling back:  a router from before AFC-977 checks a rejected binding's code against
   `session-subagent` alone, so it leaves a pending wake whose exclusions carry `busy-ceiling`,
   `busy-ceiling-head` or a platform's ineligible code in `pending/`, unloaded (`pending-unreadable`

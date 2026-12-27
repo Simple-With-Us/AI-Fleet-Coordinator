@@ -48,7 +48,11 @@ final class ReleaseWelcomeTests: XCTestCase {
         capture("Disconnected After Preview")
         tap("onboarding.reopen")
         tap("onboarding.pair")
-        XCTAssertTrue(element("pairing.scan").waitForExistence(timeout: 10))
+        guard element("pairing.scan").waitForExistence(timeout: 15) else {
+            capture("Pairing Navigation Failure")
+            XCTFail("The camera option should appear after opening pairing.  Welcome still visible: \(element("onboarding.pair").exists).  Paste field visible: \(element("pairing.input").exists).")
+            return
+        }
         tap("pairing.input")
         element("pairing.input").typeText("invalid")
         tap("pairing.check")

@@ -664,7 +664,12 @@ class ProbeSeatTests(HomeCase):
     def verify(self, environ: dict):
         from unittest import mock
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.dict(os.environ, environ, clear=False):
+        # The session is whatever `environ` names.  A launcher that started this test run names its own
+        # seat, and that outranks AGENT_SEAT (caller_seat), so it is not passed on:  otherwise these
+        # tests read the seat of whoever runs them.
+        session = {k: v for k, v in os.environ.items() if k not in ("AGENT_LAUNCH_SEAT", "AGENT_LAUNCHER")}
+        session.update(environ)
+        with mock.patch.dict(os.environ, session, clear=True):
             code = M.main(["verify", "minimax", "--with-simple-chat", "--probe", "--home", self.home], out=out, err=err, env=self.env)
         return code, out.getvalue()
 
@@ -708,6 +713,182 @@ class ProbeSeatTests(HomeCase):
         self.assertIsNone(M.caller_seat({}))
         self.assertNotIn("AGENT_SEAT", M.probe_environment({"AGENT_SEAT": "X", "PATH": "/bin"}))
         self.assertEqual(M.probe_environment({"AGENT_SEAT": "X", "PATH": "/bin"}), {"PATH": "/bin"})
+
+
+class AssignedConnectionTests(HomeCase):
+    """Where a seat's assigned connection is installed, fleet-recall is served by it (AFC-1126).
+
+    The local server finds the seat and its bearer file and then has no route to the corpus, so the
+    entry this tool wrote for it goes, nothing is added, and only an entry this tool did not write
+    exactly is left alone.
+    """
+
+    OPENCODE = ".config/opencode/opencode.json"
+    BROWSE = {"type": "local", "command": ["browse", "mcp"], "environment": {"OPENCODE_BROWSER_RUNTIME": "1"}}
+    AWS = {"type": "local", "command": ["uvx", "mcp-proxy-for-aws-cli"]}
+
+    def launcher(self, seat: str) -> str:
+        """A seat's assigned stdio launcher, where stdio_launcher/install.py writes it."""
+        return self.write(os.path.join(".local", "libexec", M.assigned_launcher_name(seat)),
+                          "#!/usr/bin/env -S python3 -I\n", mode=0o700)
+
+    def opencode_mixed(self, launcher: str, fleet_recall: dict | None = None) -> None:
+        """The live shape of the OpenCode config:  a v2 servers object beside v1 siblings."""
+        fleet_recall = {"type": "local", "command": ["python3", self.recall]} if fleet_recall is None else fleet_recall
+        self.write(self.OPENCODE, json.dumps({"$schema": "https://opencode.ai/config.json", "mcp": {
+            "aws-mcp": self.AWS, "simple-tools": {"type": "local", "command": [launcher]},
+            "servers": {"browse": self.BROWSE, "fleet-recall": fleet_recall}}}, indent=2) + "\n")
+
+    def document(self) -> dict:
+        return self.load(self.OPENCODE)
+
+    def test_the_launcher_name_is_the_one_the_launcher_installer_writes(self) -> None:
+        from simple_tools.stdio_launcher import install as launcher_install
+        for seat in ("OPENCODE", "MM", "ag", "GROK-BOT", "ZC"):
+            with self.subTest(seat=seat):
+                self.assertEqual(M.assigned_launcher_name(seat), launcher_install.launcher_name(seat))
+
+    def test_the_predicate_reads_presence_only_and_needs_a_seat_and_a_home(self) -> None:
+        self.assertIsNone(M.assigned_launcher(self.home, "OPENCODE"), "nothing is installed")
+        self.assertIsNone(M.assigned_launcher(self.home, None), "a target with no seat")
+        self.assertIsNone(M.assigned_launcher(None, "OPENCODE"), "no home to look in")
+        path = self.launcher("opencode")
+        self.assertEqual(M.assigned_launcher(self.home, "OPENCODE"), path, "the seat is matched without case")
+        self.assertEqual(M.assigned_launcher(self.home, "opencode"), path)
+        os.remove(path)
+        self.mkdir(".local/libexec/opencode-simple-tools")
+        self.assertIsNone(M.assigned_launcher(self.home, "OPENCODE"), "a folder is not a launcher")
+
+    def test_without_an_assigned_connection_fleet_recall_is_registered_as_before(self) -> None:
+        self.mkdir(".kimi-code", ".copilot")
+        code, out, err = self.run_cli("apply", "kimi", "copilot")
+        self.assertEqual(code, M.EXIT_OK, out + err)
+        self.assertEqual(self.load(".kimi-code/mcp.json"),
+                         {"mcpServers": {"fleet-recall": {"command": "python3", "args": [self.recall]}}})
+        self.assertEqual(self.load(".copilot/mcp-config.json")["mcpServers"]["fleet-recall"]["command"], "python3")
+        code, out, _ = self.run_cli("verify", "kimi", "copilot")
+        self.assertEqual(code, M.EXIT_OK, out)
+        self.assertEqual(out.count("PASS"), 2, out)
+        self.assertNotIn("served by", out)
+        self.assertEqual(M.wanted_servers("kimi", False, self.home), ["fleet-recall"])
+        self.assertEqual(M.retired_servers("kimi", self.home), {})
+        self.assertEqual(M.retired_servers("copilot", self.home), {}, "a target with no seat retires nothing")
+        self.assertEqual(M.retired_servers("clutch", self.home), {})
+
+    def test_only_the_seats_own_launcher_retires_its_entry(self) -> None:
+        self.launcher("claude")
+        self.assertEqual(M.wanted_servers("opencode", False, self.home), ["fleet-recall"], "another seat's launcher")
+        self.assertEqual(M.retired_servers("opencode", self.home), {})
+        zc = self.launcher("ZC")
+        self.assertEqual(M.wanted_servers("zcode", False, self.home), [])
+        self.assertEqual(M.retired_servers("zcode", self.home), {"fleet-recall": zc})
+
+    def test_plan_and_apply_remove_the_entry_this_tool_wrote_and_nothing_else(self) -> None:
+        launcher = self.launcher("opencode")
+        self.opencode_mixed(launcher)
+        before = self.read(self.OPENCODE)
+        code, out, err = self.run_cli("plan", "opencode")
+        self.assertEqual(code, M.EXIT_OK, out + err)
+        self.assertIn("would-remove", out)
+        self.assertIn("note: fleet-recall is served by the seat's assigned connection (%s)" % launcher, out)
+        self.assertIn("(plan only: nothing written)", out)
+        self.assertEqual(self.read(self.OPENCODE), before)
+        self.assertEqual(self.backups(".config/opencode"), [])
+        code, out, err = self.run_cli("apply", "opencode")
+        self.assertEqual(code, M.EXIT_OK, out + err)
+        self.assertIn("removed", out)
+        self.assertIn("Summary: 1 file changed.", out)
+        mcp = self.document()["mcp"]
+        self.assertEqual(mcp["servers"], {"browse": self.BROWSE}, "the owner's own servers stay")
+        self.assertEqual(mcp["simple-tools"], {"type": "local", "command": [launcher]})
+        self.assertEqual(mcp["aws-mcp"], self.AWS)
+        backup, = self.backups(".config/opencode")
+        self.assertEqual(stat.S_IMODE(os.stat(self.path(".config/opencode/" + backup)).st_mode), 0o600)
+        self.assertEqual(Path(self.path(".config/opencode/" + backup)).read_text(encoding="utf-8"), before)
+        code, out, _ = self.run_cli("apply", "opencode")
+        self.assertEqual(code, M.EXIT_OK, out)
+        self.assertIn("Summary: 0 files changed.", out, "a second apply changes nothing")
+        self.assertEqual(len(self.backups(".config/opencode")), 1, "and writes no backup")
+
+    def test_verify_fails_while_the_stale_entry_is_registered_and_passes_once_it_is_gone(self) -> None:
+        launcher = self.launcher("opencode")
+        self.opencode_mixed(launcher)
+        code, out, _ = self.run_cli("verify", "opencode")
+        self.assertEqual(code, M.EXIT_FAILED)
+        line, = [ln for ln in out.splitlines() if "fleet-recall" in ln]
+        self.assertTrue(line.startswith("FAIL"), out)
+        self.assertIn("registered through the local corpus server", line)
+        self.assertIn("apply removes it", line)
+        self.run_cli("apply", "opencode")
+        code, out, _ = self.run_cli("verify", "opencode")
+        self.assertEqual(code, M.EXIT_OK, out)
+        line, = [ln for ln in out.splitlines() if "fleet-recall" in ln]
+        self.assertTrue(line.startswith("PASS"), out)
+        self.assertIn("not registered: served by the assigned connection %s" % launcher, line)
+
+    def test_an_entry_this_tool_did_not_write_exactly_is_reported_and_left_alone(self) -> None:
+        launcher = self.launcher("opencode")
+        bound = {"type": "local", "command": ["python3", self.recall],
+                 "environment": {"FLEET_RECALL_INFISICAL_TOKEN_FILE": "/opt/local/fleet-recall.token"}}
+        for entry, status in ((bound, "left"), ({"type": "local", "command": ["fleet-recall-mcp"]}, "skipped-foreign")):
+            with self.subTest(status=status):
+                self.write(self.OPENCODE, json.dumps({"mcp": {"servers": {"fleet-recall": entry}}}, indent=2) + "\n")
+                before = self.read(self.OPENCODE)
+                plan = M.plan_target("opencode", self.home, "add", False, self.env)
+                self.assertEqual([(o.status, o.served_by) for o in plan.outcomes], [(status, launcher)])
+                self.assertIsNone(plan.new_text)
+                code, out, _ = self.run_cli("verify", "opencode")
+                self.assertEqual(code, M.EXIT_OK, out)      # reported, never a failure: apply cannot change it
+                self.assertIn("WARN  opencode  fleet-recall", out)
+                code, out, _ = self.run_cli("apply", "opencode")
+                self.assertEqual(code, M.EXIT_OK, out)
+                self.assertIn("Summary: 0 files changed.", out)
+                self.assertEqual(self.read(self.OPENCODE), before)
+                self.assertEqual(self.backups(".config/opencode"), [])
+
+    def test_a_config_with_no_fleet_recall_gains_nothing(self) -> None:
+        self.launcher("mm")
+        self.mkdir(".minimax")
+        self.write(".minimax/mcp.json", json.dumps({"mcpServers": {"fleet-tools": {"type": "stdio", "command": "x"}}}) + "\n")
+        before = self.read(".minimax/mcp.json")
+        code, out, _ = self.run_cli("apply", "minimax")
+        self.assertEqual(code, M.EXIT_OK, out)
+        self.assertIn("absent", out)
+        self.assertIn("Summary: 0 files changed.", out)
+        self.assertEqual(self.read(".minimax/mcp.json"), before)
+        self.launcher("fx")
+        self.mkdir(".fx")
+        code, out, _ = self.run_cli("apply", "fx")
+        self.assertEqual(code, M.EXIT_OK, out)
+        self.assertFalse(os.path.exists(self.path(".fx/mcp.json")), "no config is created for a retired server")
+        code, out, _ = self.run_cli("verify", "fx")
+        self.assertEqual(code, M.EXIT_OK, out)
+        self.assertIn("not registered: served by the assigned connection", out)
+
+    def test_remove_takes_out_this_tools_own_entry_whether_or_not_it_is_retired(self) -> None:
+        self.opencode_mixed(self.launcher("opencode"))
+        code, out, _ = self.run_cli("remove", "opencode")
+        self.assertEqual(code, M.EXIT_OK, out)
+        self.assertIn("removed", out)
+        self.assertNotIn("fleet-recall", self.document()["mcp"]["servers"])
+        code, out, _ = self.run_cli("remove", "opencode")
+        self.assertEqual(code, M.EXIT_OK, out)
+        self.assertIn("absent", out)
+        self.assertIn("Summary: 0 files changed.", out)
+
+    def test_simple_chat_is_still_registered_beside_a_retired_fleet_recall(self) -> None:
+        self.launcher("fx")
+        self.mkdir(".fx")
+        self.write(".local/bin/simple-chat", "#!/bin/sh\n", mode=0o755)
+        fx = M.JSON_BY_KEY["fx"]
+        stale = fx.build("fleet-recall", M.server_argv("fleet-recall", self.home, "FX", self.env))
+        self.write(".fx/mcp.json", json.dumps({"mcp": {"fleet-recall": stale}}, indent=2) + "\n")
+        code, out, err = self.run_cli("apply", "fx", "--with-simple-chat")
+        self.assertEqual(code, M.EXIT_OK, out + err)
+        self.assertEqual(list(self.load(".fx/mcp.json")["mcp"]), ["simple-chat"])
+        self.assertEqual(fx.build("simple-chat", M.server_argv("simple-chat", self.home, "FX", self.env)),
+                         self.load(".fx/mcp.json")["mcp"]["simple-chat"])
+        self.assertIn("Summary: 1 file changed.", out)
 
 
 class CallerSeatAliasTests(unittest.TestCase):

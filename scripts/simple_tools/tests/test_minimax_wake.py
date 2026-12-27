@@ -1087,15 +1087,21 @@ class CutTurnTests(Base):
     def test_time_is_the_bound_on_a_turn_and_steps_only_stop_a_loop(self):
         # The longest of the turns measured inside the time limit took 128 steps.
         self.assertGreaterEqual(minimax_wake.MCODE_MAX_STEPS, 128)
-        seconds = []
+        seconds, prompts = [], []
         runner = self._runner()
 
         def timed(argv, **kwargs):
             seconds.append(kwargs["timeout"])
+            prompts.append(kwargs["input"].decode("utf-8"))
             return runner(argv, **kwargs)
 
-        for config, said in (({}, 870), ({"resume_timeout_seconds": 60}, 30)):
+        for config, said, words in (
+            ({}, 870, "14 minutes"),
+            ({"resume_timeout_seconds": 60}, 30, "30 seconds"),
+        ):
             self._deliver_local(config=config, runner=timed)
+            # The chat is told the CLI's own limit, the one that closes its turn.
+            self.assertIn("stopped after " + words, prompts[-1])
             argv = self.calls[-1]
             self.assertEqual(argv[argv.index("--timeout") + 1], "%ds" % said)
             # The CLI closes the turn first, and this module's stop is the backstop.

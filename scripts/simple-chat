@@ -82,6 +82,10 @@ if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "wake-deliver
 if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "wake-ssh-gate":
     from simple_tools.claude_wake import gate_entry
     sys.exit(gate_entry())
+# The Mac wake helper (AFC-1088):  the fixed delivery, run in the owner's login session.
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "wake-helper":
+    from simple_tools.wake_login_helper import main as wake_helper_main
+    sys.exit(wake_helper_main(sys.argv[2:]))
 if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "wake-key-line":
     from simple_tools.claude_wake import router_key_line_main
     sys.exit(router_key_line_main(sys.argv[2:], sys.stdout))

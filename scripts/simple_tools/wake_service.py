@@ -139,6 +139,10 @@ class Builder:
     function: str = "router_platform"
     handler: str = "deliver_request"
     session_re: str = UUID_SESSION
+    # AFC-1088:  whether a Mac delivery must run in the owner's login session, because the
+    # platform's login lives in the login Keychain, which an ssh process cannot read.  Such a
+    # request is handed to the Mac wake helper when one is listening (`wake_login_helper`).
+    login_session: bool = False
     _compiled: re.Pattern[str] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -152,8 +156,21 @@ class Builder:
 #: Every platform, keyed by seat:  the only platform table, on both hosts.
 BUILDERS: dict[str, Builder] = {
     "AG": Builder("antigravity", "simple_tools.antigravity_wake"),
-    "CLAUDE": Builder("claude", "simple_tools.claude_wake", "make_platform", "_deliver_claude"),
+    # Claude Code keeps its login in the login Keychain, so a Mac resume runs in the login
+    # session through the Mac wake helper (AFC-1088).  So does Z Code's, whose store is keyed
+    # from the login Keychain;  that alone does not make a Z.AI account chat wakeable, because
+    # the store also needs the account identity only the CLI's own sign-in writes
+    # (docs/protocols/zcode-wakes.md).  MiniMax's runs over ssh as it is.
+    "CLAUDE": Builder(
+        "claude",
+        "simple_tools.claude_wake",
+        "make_platform",
+        "_deliver_claude",
+        session_re=r"^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?:cse|session)_[A-Za-z0-9]{16,64})$",
+        login_session=True,
+    ),
     "CODEX": Builder("codex", "simple_tools.codex_wake"),
+    "CURSOR": Builder("cursor", "simple_tools.cursor_wake", session_re=r"^bc-[A-Za-z0-9-]{1,120}$"),
     "MC": Builder("muse", "simple_tools.muse_wake"),
     "MM": Builder("minimax", "simple_tools.minimax_wake", session_re=r"^mvs_[0-9a-f]{32}$"),
     # An OpenCode session id:  "ses_" and 26 letters and digits, the shape the runtime's own
@@ -161,7 +178,12 @@ BUILDERS: dict[str, Builder] = {
     "OPENCODE": Builder(
         "opencode", "simple_tools.opencode_wake", session_re=r"^ses_[0-9A-Za-z]{26}$"
     ),
-    "ZC": Builder("zcode", "simple_tools.zcode_wake", session_re=r"^sess_[A-Za-z0-9._-]{1,123}$"),
+    "ZC": Builder(
+        "zcode",
+        "simple_tools.zcode_wake",
+        session_re=r"^sess_[A-Za-z0-9._-]{1,123}$",
+        login_session=True,
+    ),
     # A live Grok TUI session id is a UUID, so the pattern is UUID_SESSION.
     "GROK": Builder("grok-leader", "simple_tools.grok_wake", session_re=UUID_SESSION),
 }

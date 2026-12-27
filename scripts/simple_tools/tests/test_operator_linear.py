@@ -1124,13 +1124,18 @@ class OperatorOAuthTests(unittest.TestCase):
         self.assertEqual(self.client.viewer(), "Operator")
         self.assertEqual(len(self.mints), 2)
 
-    def test_create_auth_refusal_has_unknown_outcome_and_is_never_resent(self):
+    def test_create_auth_refusal_is_definite_and_is_not_resent_in_the_same_call(self):
         self.refused = 1
-        with self.assertRaises(lr.LinearUncertain):
+        with self.assertRaises(lr.LinearError) as caught:
             self.client.create_comment("issue-id", "before")
+        self.assertNotIsInstance(caught.exception, (lr.LinearUncertain, lr.LinearAuthError))
         self.assertEqual(len(self.requests), 1)
         self.assertEqual(self.client.viewer(), "Operator")
         self.assertEqual(len(self.mints), 2)
+
+    def test_mint_scope_matches_the_renewal_job_so_no_token_is_revoked(self):
+        source = Path(opl.__file__).resolve().parents[1] / "operator/linear_tokens/refresh.py"
+        self.assertIn('"OPERATOR": "%s"' % opl.OAUTH_SCOPE, source.read_text("utf-8"))
 
     def test_repeated_auth_refusal_backs_off_without_disabling(self):
         self.refused = 2

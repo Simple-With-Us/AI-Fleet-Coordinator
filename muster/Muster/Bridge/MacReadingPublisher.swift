@@ -746,14 +746,19 @@ struct MacReportReader {
         self.home = home
     }
 
-    func read() -> MacReportContents {
+    func healthAndSeats() -> MacReportContents {
         var contents = MacReportContents()
         contents.macServices = file(".local/state/fleet-tools/mac-services.json")
+        contents.workerHealth = file(".local/state/fleet-tools/worker-health.json")
+        contents.doctor = file(".local/state/fleet-tools/report.json")
+        return contents
+    }
+
+    func read() -> MacReportContents {
+        var contents = healthAndSeats()
         contents.appProcesses = file(".local/state/fleet-tools/app-processes.json")
         contents.virtualMachines = directory(".local/state/fleet-tools/vms")
         contents.bearers = file(".local/state/fleet-tools/bearer-status.json")
-        contents.workerHealth = file(".local/state/fleet-tools/worker-health.json")
-        contents.doctor = file(".local/state/fleet-tools/report.json")
         contents.opsAudit = file(".local/state/fleet-tools/ops-audit.jsonl")
         contents.knobsAudit = file(".simple-tools/listener/knobs.jsonl")
         contents.driftHistory = file("Library/Application Support/Muster/drift-history.json")

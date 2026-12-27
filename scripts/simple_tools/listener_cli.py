@@ -642,7 +642,7 @@ def cmd_status(rt: Any, args: argparse.Namespace) -> int:
 
 
 def run_probe(rt: Any, args: argparse.Namespace, root: str, running: bool) -> dict[str, Any]:
-    """Post in #sandbox > listener probe and pass when the daemon routes that id within the timeout."""
+    """Post in #Work-In-Progress > listener probe and pass when the daemon routes that id within the timeout."""
     if not running:
         return {"ok": False, "reason": "the listener is not running"}
     try:
@@ -663,9 +663,9 @@ def run_probe(rt: Any, args: argparse.Namespace, root: str, running: bool) -> di
         "messages",
         {
             "type": "stream",
-            "to": "sandbox",
+            "to": Z.DEFAULT_CHANNEL,
             "topic": "listener probe",
-            "content": "[%s] listener probe %s" % (seat, os.urandom(3).hex()),
+            "content": "[%s] test: listener probe %s" % (seat, os.urandom(3).hex()),
         },
     )
     message_id = result.get("id")
@@ -866,7 +866,7 @@ def cmd_init(rt: Any, args: argparse.Namespace) -> int:
 #: The router's wake path and health path for one seat (wake_router.WAKE_PATH_RE, HEALTH_PATH_RE).
 TEST_WAKE_ROUTER_PATH = "/wake/%s"
 TEST_WAKE_HEALTH_PATH = "/health/%s"
-TEST_WAKE_CHANNEL = "sandbox"
+TEST_WAKE_CHANNEL = Z.DEFAULT_CHANNEL
 TEST_WAKE_TOPIC = "AFC listener test-wake"
 #: The router answer's fields `daemon test-wake` shows (wake_router.Router.test_answer).
 TEST_WAKE_ANSWER_FIELDS = (
@@ -950,7 +950,7 @@ def _router_health(target: A.RoutineTarget, seat: str) -> tuple[dict[str, Any] |
 def _test_wake_body(
     seat: str, wake_id: str, topic: str, letter: str | None, realm: str, now: float
 ) -> dict[str, Any]:
-    """The body the daemon would send for one mention of `seat` in #sandbox (adapters.routine_body,
+    """The body the daemon would send for one mention of `seat` in #Work-In-Progress (adapters.routine_body,
     the same builder `Daemon.run_routine` calls), with `"test": true`.  The message id is 0:  no
     Zulip message stands behind a test.  `letter` is the router's explicit letter field."""
     row = {
@@ -2007,7 +2007,7 @@ def _status_args(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--probe",
         action="store_true",
-        help="post in #sandbox > listener probe and check it is routed",
+        help="post in #Work-In-Progress > listener probe and check it is routed",
     )
     p.add_argument("--seat", metavar="S", help="seat for --probe and the inbox count")
     p.add_argument(

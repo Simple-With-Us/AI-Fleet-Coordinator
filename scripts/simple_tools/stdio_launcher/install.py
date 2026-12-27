@@ -9,6 +9,11 @@ block filled in, and copies scripts/mcp-servers/assigned-hosted-stdio.py to
 <dest>/assigned-hosted-stdio.py (mode 0700) when it differs.  An existing file is
 kept as <name>.bak-<UTC stamp> before it is replaced.  It never reads a bearer
 file, only names its path, and never edits shell or client configuration.
+
+On the Mac the default transport copy is kept equal to main without this
+installer, by the assigned-hosted-stdio unit in deploy/mac/installs.toml that the
+runtime sync applies, so a change to the transport needs no one to run it by
+hand.  The launchers still do.
 """
 
 import argparse

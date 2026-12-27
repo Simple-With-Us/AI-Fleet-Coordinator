@@ -6,6 +6,8 @@ import os
 import tempfile
 import threading
 import unittest
+from typing import Self
+from unittest import mock
 
 from scripts.muster_hub import app as hub_app
 from scripts.muster_hub import config as hub_config
@@ -36,7 +38,7 @@ class _LocalHubServer:
         self.base_url = f"http://127.0.0.1:{self.port}"
         self._thread = threading.Thread(target=self.server.serve_forever, daemon=True)
 
-    def __enter__(self) -> _LocalHubServer:
+    def __enter__(self) -> Self:
         self._thread.start()
         return self
 
@@ -59,6 +61,26 @@ class HubTransportTests(unittest.TestCase):
             "http://127.0.0.1:8080", lambda: "tok", allow_loopback_http=True
         )
         self.assertEqual(client.base_url, "http://127.0.0.1:8080")
+
+    def test_authenticated_trust_fetch_does_not_follow_redirects(self) -> None:
+        token = "fixture-publisher-bearer"
+        calls = []
+
+        def redirect(handler, name, *_args):
+            calls.append(name)
+            handler._send_empty(307, {"Location": "/healthz"})
+
+        with (
+            _LocalHubServer(token) as hub,
+            mock.patch.object(hub_app.HubHandler, "_handle", redirect),
+        ):
+            client = hub_transport.HubTransport(
+                hub.base_url, lambda: token, allow_loopback_http=True
+            )
+            with self.assertRaises(hub_transport.HubTransportError) as refused:
+                client.fetch_latest_trust_chain(limit_response=True)
+            self.assertEqual(refused.exception.status, 307)
+            self.assertEqual(calls, ["trust_chains_latest"])
 
     def test_publisher_adapter_rejects_unvalidated_payloads(self) -> None:
         client = hub_transport.HubTransport("https://hub.example.com", lambda: "tok")

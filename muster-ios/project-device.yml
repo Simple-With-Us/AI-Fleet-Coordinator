@@ -24,6 +24,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.simplewithus.muster.ios
+        INFOPLIST_FILE: Device/ExportCompliance.plist
         SUPPORTED_PLATFORMS: iphoneos
         INFOPLIST_KEY_NSCameraUsageDescription: Muster uses the camera to scan the pairing code shown on the Mac.
   MusterWidgets:

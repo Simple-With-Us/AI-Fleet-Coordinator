@@ -15,7 +15,7 @@ import subprocess
 import urllib.request
 from dataclasses import dataclass
 
-from main_release_plan import Refused, inventory_digest
+from main_release_plan import Refused, _fixed_hex, inventory_digest
 
 _HEX40 = re.compile(r"[0-9a-f]{40}")
 DEFAULT_REQUIRED_CHECKS = ("test", "gitleaks", "Kody Code Review")
@@ -102,10 +102,10 @@ class GitHubChecksApproval:
         return f"https://api.github.com/repos/{self.owner}/{self.repo}{path}"
 
     def _tree_entry(self, tree_sha, path, entry_type):
-        if _HEX40.fullmatch(tree_sha or "") is None:
+        if not _fixed_hex(tree_sha, 40):
             raise Refused("approved-main-tree-required")
         tree = self.get_json(self._url(f"/git/trees/{tree_sha}"))
-        entries = tree.get("tree")
+        entries = tree.get("tree") if isinstance(tree, dict) else None
         if not isinstance(entries, list):
             raise Refused("approved-main-tree-required")
         matches = [
@@ -114,47 +114,73 @@ class GitHubChecksApproval:
             if isinstance(entry, dict)
             and entry.get("path") == path
             and entry.get("type") == entry_type
-            and _HEX40.fullmatch(entry.get("sha") or "") is not None
+            and _fixed_hex(entry.get("sha"), 40)
         ]
         if len(matches) != 1:
             raise Refused("approved-main-tree-required")
         return matches[0]["sha"]
 
     def _reviewed_relay_identity(self, commit):
-        main_commit = self.get_json(self._url(f"/commits/{commit}"))
-        root = (main_commit.get("tree") or {}).get("sha")
+        main_commit = self.get_json(self._url(f"/git/commits/{commit}"))
+        if not isinstance(main_commit, dict) or main_commit.get("sha") != commit:
+            raise Refused("approved-main-commit-required")
+        tree = main_commit.get("tree")
+        root = tree.get("sha") if isinstance(tree, dict) else None
         relay_tree = self._tree_entry(root, REVIEWED_RELAY_TREE, "tree")
         file_entries = []
         for path in REVIEWED_RELAY_FILES:
             parent, _, name = path.rpartition("/")
             parent_tree = self._tree_entry(root, parent, "tree")
-            file_entries.extend((parent_tree, self._tree_entry(parent_tree, name, "blob")))
+            file_entries.append(self._tree_entry(parent_tree, name, "blob"))
         return (relay_tree, *file_entries)
 
     def require_reviewed(self, commit):
-        if _HEX40.fullmatch(commit or "") is None:
+        if not _fixed_hex(commit, 40):
             raise Refused("approved-main-commit-required")
         pulls = self.get_json(self._url(f"/commits/{commit}/pulls"))
-        merged = [
-            pr for pr in pulls if pr.get("merged_at") and pr.get("merge_commit_sha") == commit
-        ]
+        if not isinstance(pulls, list):
+            raise Refused("approved-main-pull-request-response-invalid")
+        merged = []
+        for pr in pulls:
+            if not isinstance(pr, dict) or not isinstance(pr.get("base"), dict):
+                raise Refused("approved-main-pull-request-response-invalid")
+            base = pr["base"]
+            repo = base.get("repo")
+            if not isinstance(repo, dict) or not isinstance(repo.get("full_name"), str):
+                raise Refused("approved-main-pull-request-response-invalid")
+            if (
+                isinstance(pr.get("merged_at"), str)
+                and pr["merged_at"]
+                and pr.get("merge_commit_sha") == commit
+                and base.get("ref") == "main"
+                and repo["full_name"] == f"{self.owner}/{self.repo}"
+            ):
+                merged.append(pr)
         if len(merged) != 1:
             raise Refused("approved-main-pull-request-required")
         pr = merged[0]
-        head = (pr.get("head") or {}).get("sha")
-        if _HEX40.fullmatch(head or "") is None:
+        if type(pr.get("number")) is not int or pr["number"] < 1:
+            raise Refused("approved-main-pull-request-response-invalid")
+        ref = pr.get("head")
+        head = ref.get("sha") if isinstance(ref, dict) else None
+        if not _fixed_hex(head, 40):
             raise Refused("approved-main-head-required")
         if self._reviewed_relay_identity(commit) != self._reviewed_relay_identity(head):
             raise Refused("reviewed-relay-tree-mismatch")
-        runs = self.get_json(self._url(f"/commits/{head}/check-runs?per_page=100")).get(
-            "check_runs", []
-        )
+        response = self.get_json(self._url(f"/commits/{head}/check-runs?per_page=100"))
+        runs = response.get("check_runs") if isinstance(response, dict) else None
+        if not isinstance(runs, list):
+            raise Refused("approved-main-checks-response-invalid")
         latest = {}
         for run in runs:
-            name = run.get("name")
+            if not isinstance(run, dict) or not isinstance(run.get("name"), str):
+                raise Refused("approved-main-checks-response-invalid")
+            name = run["name"]
             if name not in self.required_checks:
                 continue
-            if name not in latest or run.get("id", 0) > latest[name].get("id", 0):
+            if type(run.get("id")) is not int or run["id"] < 1:
+                raise Refused("approved-main-checks-response-invalid")
+            if name not in latest or run["id"] > latest[name]["id"]:
                 latest[name] = run
         missing = [name for name in self.required_checks if name not in latest]
         if missing:

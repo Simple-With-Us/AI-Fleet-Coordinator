@@ -100,6 +100,8 @@ AGENTS_CACHE_SECONDS = 30.0
 LEASE_HEARTBEAT_LIMIT = 15 * 60.0
 POST_SPACING = 3.0
 HELD_TICK_SECONDS = 30.0  # held-back upkeep:  expiry, the owner digest and the catch-up check
+# A wake is not re-armed (AFC-1113) when its next send would fall this close to the stale limit.
+UNSENT_STALE_MARGIN_SECONDS = 60.0
 # The wake router's receipts (AFC-824, receipt_pass):  a pass starts at most this often, and only
 # while some wake is waiting on one;  it makes at most this many reads, oldest due first, and starts
 # no read once it has spent this long.  It runs on its own thread, so a router that hangs costs that
@@ -160,7 +162,7 @@ _DRAIN_CACHE_LOCK = threading.Lock()
 _DRAIN_CACHE_MAX = 64
 LOG_ROTATE_BYTES = 5 << 20
 LOG_KEEP = 3
-PROBE_CHANNEL = "sandbox"
+PROBE_CHANNEL = Z.DEFAULT_CHANNEL
 PROBE_TOPIC = "listener probe"
 # The owner's DM kill switch.
 PAUSE_COMMAND = "simple-chat pause"
@@ -871,9 +873,9 @@ class Daemon:
         self._broadcast_wakes: queue.SimpleQueue[tuple[Mapping[str, Any], frozenset[str]]] = (
             queue.SimpleQueue()
         )
-        # Drain-deferred wakes a worker thread hands back;  only tick() drains this queue too,
-        # for the same reason (AFC-652 review fix:  run_wake must not mutate the coalescer
-        # from a per-seat worker thread).
+        # Drain-deferred and re-armed (AFC-1113) wakes a worker thread hands back;  only tick()
+        # drains this queue too, for the same reason (AFC-652 review fix:  run_wake must not
+        # mutate the coalescer from a per-seat worker thread).
         self._deferred_restores: queue.SimpleQueue[W.Pending] = queue.SimpleQueue()
         # The peer-broadcast audits (owner, Oct 27 2026, broadcast_audit.py):  one pending audit
         # per fleet bot's `@all`, keyed by message id, with the time it comes due.  They live in
@@ -925,7 +927,7 @@ class Daemon:
         # The Operator's Zulip -> Linear living comments (operator_linear.py), the
         # standalone relay hosted by this daemon:  rebuilt on every start and reload
         # (_configure_linear_comments), None while [linear_comments] is off or no
-        # Infisical service token for the Operator's Linear developer token resolves.
+        # Infisical service token for the Operator's Linear app credential resolves.
         self.linear_comments: Any | None = None
         self._linear_comments_spec: tuple[Any, ...] | None = None
         # The living comments' health for the status document (AFC-833):  why there is no engine
@@ -1510,7 +1512,9 @@ class Daemon:
     def _configure_linear_comments(self) -> None:
         """The Operator's Zulip -> Linear living comments (operator_linear.py), or None:
         off unless [linear_comments] enabled is true and the Operator's Linear credential
-        loads — the owner's developer token in Infisical prod /linear, reached through
+        loads — the Operator app's client pair and pinned actor ID in Infisical prod /linear
+        (LINEAR_OPERATOR_CLIENT_ID, LINEAR_OPERATOR_CLIENT_SECRET,
+        LINEAR_OPERATOR_APP_ACTOR_ID), reached through
         the scoped read-only Infisical service token (the [linear_comments]
         infisical_token_file, the consumer's own store;  the environment is never a
         source).  A reload that leaves the service
@@ -1519,9 +1523,9 @@ class Daemon:
         refused Linear credential), in which case the reload rebuilds it, so a repaired
         credential takes effect without a daemon restart;  a service-token change also
         builds a fresh engine on the same ledger file, which adopts the standing
-        comments by their marker instead of stacking new ones.  The key is fetched
-        inside the build, registered with the log scrubber there, and held in memory
-        only."""
+        comments by their marker instead of stacking new ones.  The secret is fetched
+        inside the build and registered with the log scrubber there;  access tokens are
+        minted in memory and renewed by the engine."""
         old = getattr(self, "linear_comments", None)
         old_spec = getattr(self, "_linear_comments_spec", None)
         self.linear_comments = None
@@ -2803,7 +2807,7 @@ class Daemon:
 
     def _note_probe(self, runner: SeatRunner, message: Mapping[str, Any]) -> None:
         if (
-            Z.message_channel(message).casefold() == PROBE_CHANNEL
+            Z.message_channel(message).casefold() == PROBE_CHANNEL.casefold()
             and Z.message_topic(message).casefold() == PROBE_TOPIC
         ):
             path = os.path.join(L.listener_dir(self.root), "probe.json")
@@ -2852,6 +2856,9 @@ class Daemon:
             # topic.  The letter is that post's chat ("" when it had none) and the id is that post.
             item["reply_target_letter"] = c.reply_to_chat.letter
             item["reply_target_id"] = c.reply_to_chat.message_id
+            gen = c.reply_to_chat.generation
+            if type(gen) is int and gen > 0:
+                item["reply_target_generation"] = gen
         return item
 
     def _route(
@@ -3469,6 +3476,10 @@ class Daemon:
         runner.ledger.append(pending.row("dropped", now, reason=reason))
         self.log.write("wake-dropped", seat=runner.seat, wake_id=pending.wake_id, reason=reason)
         if reason == "stale":
+            if pending.unsent_since is not None:
+                # A re-armed wake whose next send came late (the listener was stopped or held up
+                # past the stale limit):  no send of it was accepted, so this is not silent (AFC-1113).
+                self._notify_unsent(runner, pending, "too old to send")
             return
         self.notifier.notify(
             runner.seat,
@@ -5475,7 +5486,8 @@ class Daemon:
         return result
 
     def _drain_deferred_restores(self) -> None:
-        """Event thread only (tick):  drain-deferred wakes handed back by worker threads."""
+        """Event thread only (tick):  drain-deferred and re-armed wakes handed back by worker
+        threads."""
         while True:
             try:
                 pending = self._deferred_restores.get_nowait()
@@ -5894,6 +5906,12 @@ class Daemon:
                 HELD.mark_no_primary(runner.paths, pending.trigger_ids[-1], "own_cross_chat_sent")
             return
         reason = self.scrub(result.error or "not accepted")
+        # A catch-up has its own way back:  its record stays held back and is offered again.
+        unsent = not pending.catch_up and A.safe_to_resend(
+            result, router=C.routes_to_router(runner.cfg.routine)
+        )
+        if unsent and self._rearm_unsent(runner, pending, reason, done):
+            return
         runner.ledger.append(
             pending.row(
                 "failed",
@@ -5930,6 +5948,59 @@ class Daemon:
                 key="wake-failed:%s" % pending.wake_id,
                 once_per=0,
             )
+        elif unsent:
+            # No send was accepted in all the time it was kept (AFC-1113):  say so whoever sent it,
+            # since no later step looks at a failed wake again.
+            self._notify_unsent(runner, pending, reason)
+
+    def _notify_unsent(self, runner: SeatRunner, pending: W.Pending, reason: str) -> None:
+        """The notice for a wake that no send was accepted for and that is now given up (AFC-1113), at
+        most once per seat an hour."""
+        self.notifier.notify(
+            runner.seat,
+            "simple-chat %s" % runner.seat,
+            "wakes are not reaching the %s routine (%s); one was given up, and its message is "
+            "in the seat inbox" % (runner.seat, A.clean_banner(reason, 60)),
+            kind="wake-unsent",
+            key="wake-unsent:%s" % runner.seat,
+            once_per=3600,
+            trigger_ids=pending.trigger_ids,
+        )
+
+    def _rearm_unsent(
+        self, runner: SeatRunner, pending: W.Pending, reason: str, now: float
+    ) -> bool:
+        """Keep a wake that is safe to send again (adapters.safe_to_resend) and send it later with
+        the same wake id (AFC-1113):  a `queued` ledger row, so a restart reloads it, and its own
+        coalescer slot.  False once it has been kept UNSENT_CAP_SECONDS, or when its next send
+        would come too late for the stale rule to let it run;  the caller then records it failed
+        and tells the owner."""
+        since = now if pending.unsent_since is None else pending.unsent_since
+        deadline = since + A.UNSENT_CAP_SECONDS
+        due = min(now + A.unsent_delay(pending.unsent_tries), deadline)
+        if now >= deadline:
+            return False
+        if (
+            not pending.owner
+            and pending.trigger_ts is not None
+            and due + UNSENT_STALE_MARGIN_SECONDS - pending.trigger_ts > self.config.stale_after
+        ):
+            return False  # `_wake_block` would drop it as stale, which tells nobody
+        pending.unsent_since = since
+        pending.unsent_tries += 1
+        pending.due = due
+        runner.ledger.append(pending.row("queued", now, unsent_error=reason))
+        # A worker thread never touches the coalescer:  tick() takes the wake back.
+        self._deferred_restores.put(pending)
+        self.log.write(
+            "wake-rearmed",
+            seat=runner.seat,
+            wake_id=pending.wake_id,
+            tries=pending.unsent_tries,
+            wait=round(due - now, 1),
+            error=reason,
+        )
+        return True
 
     # ---- how a seat hears a page (the `@all` path) ---------------------------------------------
     def route_mode(self, seat: str) -> tuple[str | None, str | None]:
@@ -6929,6 +7000,9 @@ class Daemon:
                 else None
             ),
             "operator_settings_snapshot_revision": self.config.operator_settings_snapshot_revision,
+            # The wake window in force (`daemon.stale_after_minutes`), so a change to it, and that a
+            # restart kept it, can be read from the running listener instead of its file.
+            "stale_after_minutes": round(self.config.stale_after / 60, 2),
             # Which partition this listener goes by, so a tool that decides who holds a seat reads
             # this copy and not whichever one its own checkout has.
             "partition_file": self.partition_file,

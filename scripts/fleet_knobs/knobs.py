@@ -108,6 +108,7 @@ class _Folder:
         self.loaded = False
         self.fetch = "not-attempted"  # ok, failed or not-attempted
         self.reason: str | None = None
+        self.retry_after: int | None = None  # seconds a rate-limited fetch was asked to wait
         self.live: dict[str, str] = {}
         self.lkg: dict | None = None
         self.lkg_note = "not-read"
@@ -211,6 +212,9 @@ def _load(path: str = ROOT_FOLDER) -> _Folder:
             fo.fetch = "failed"
             fo.reason = (
                 exc.reason if isinstance(exc, source.FetchFailed) else "error-" + type(exc).__name__
+            )
+            fo.retry_after = (
+                getattr(exc, "retry_after", None) if isinstance(exc, source.FetchFailed) else None
             )
             log.warning(
                 "fleet_knobs: Infisical fetch of %s failed (%s);  using the last-known-good "
@@ -434,6 +438,8 @@ def _describe_folder(fo: _Folder) -> dict[str, Any]:
     out: dict[str, Any] = {"fetch": fo.fetch}
     if fo.reason:
         out["fetch_reason"] = fo.reason
+    if fo.retry_after is not None:
+        out["retry_after"] = fo.retry_after
     if fo.lkg is not None:
         out["lkg_age_seconds"] = lkg.age_seconds(fo.lkg)
     elif fo.fetch == "failed":

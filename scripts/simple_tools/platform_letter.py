@@ -139,7 +139,7 @@ import tempfile
 import time
 import unicodedata
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, TextIO
 
@@ -273,6 +273,10 @@ DEFAULT_EVENTS = {"SessionStart": "start", "UserPromptSubmit": "prompt", "Sessio
 #: update) of _API_TIMEOUT each, and a SessionEnd budget is often 1.5 seconds, too short for that, so every entry
 #: names its own.
 HOOK_TIMEOUTS = {"SessionStart": 20, "UserPromptSubmit": 15, "SessionEnd": 15, "PreToolUse": 15}
+#: The most parked-wake text one hook call hands over, in characters (AFC-1136).  Muse Code 1.5.5 cuts some
+#: hook text at 10,000 characters, and a wake cut off after it was consumed would be lost, so what does not
+#: fit stays parked for the next call.
+PARKED_CONTEXT_MAX = 8000
 #: The `source` values of a start event after which a hook-output title is applied.
 TITLE_SOURCES = ("startup", "resume", "fork")
 #: The `source` values of a start event for a chat made from another chat: its title is the other chat's, letter and
@@ -280,6 +284,12 @@ TITLE_SOURCES = ("startup", "resume", "fork")
 CARRIED_SOURCES = ("fork", "branch", "copy")
 #: What a chat is, for the in-scope rule.
 KINDS = ("chat", "headless", "subagent")
+#: The payload keys that only an event from inside a sub-agent carries.  Muse Code (read from 1.5.5) sends a
+#: sub-agent's tool call with the CHAT's own `session_id` and names the sub-agent in `agent_id`, and Claude Code's
+#: hook reference documents `agent_id` for the same, so the session id alone cannot tell the two apart (AFC-1134).
+#: `subagent_id` is Muse's name for it on SubagentStart and SubagentStop.  `agent_type` is not one of these:  a
+#: main chat that was started with an agent of its own carries it too.
+SUBAGENT_KEYS = ("agent_id", "subagent_id")
 OUTPUT_STYLES = ("hook", "text", "json")
 _HOOK_NAMES = {"start": "SessionStart", "prompt": "UserPromptSubmit", "rename": "SessionRename"}
 
@@ -627,6 +637,11 @@ class PlatformSpec:
             raise ValueError("locations must be some of %s" % ", ".join(LOCATIONS))
 
     @property
+    def gone_locations(self) -> tuple[str, ...]:
+        """Only hosts with archive evidence can participate in desktop gone reports."""
+        return tuple(where for where in self.locations if where in DEFAULT_LOCATIONS)
+
+    @property
     def titles(self) -> bool:
         """The hook can put a title on the chat:  through a writer, or in its own output."""
         return self.title_writer is not None or self.title_in_output or self.output == "json"
@@ -708,6 +723,15 @@ def mac_ssh(env: Mapping[str, str]) -> str:
     constant, and nothing in this library connects anywhere by itself."""
     dest = _text(env.get(ENV_MAC_SSH))
     return dest if MAC_SSH_RE.fullmatch(dest) else ""
+
+
+def profile_home(env: Mapping[str, str]) -> str:
+    """The native hook configuration directory, even when a Windows shell overrides HOME."""
+    if sys.platform == "win32":
+        profile = _text(env.get("USERPROFILE"))
+        if os.path.isabs(profile):
+            return profile
+    return str(env.get("HOME") or os.path.expanduser("~"))
 
 
 def note_path(env: Mapping[str, str], who: str, sid: str) -> str:
@@ -1338,6 +1362,11 @@ def _register_api(
     if args.location == "aws":
         # No always-on receiver.  Never advertise the server daemon as this chat's transport.
         params["wake_capability"] = OR.WAKE_NONE
+        # The managed side derives the native locator from the adapter and the
+        # validated ID.  An SSH caller cannot supply an arbitrary URL or update.
+        form = getattr(load_adapter(args.platform), "THREAD_LINK_FORM", "")
+        if form:
+            params["thread_link"] = form.format(sid=sid)
     if parent:
         params["parent_session_id"] = parent
     if project:
@@ -1382,6 +1411,8 @@ def _register_api(
             "title_display": OR.display_title(reopened["label"], title),
         }
     carried = ({"title": title} if title else {}) | ({"project": project} if project else {})
+    if "thread_link" in params:
+        carried["thread_link"] = params["thread_link"]
     if carried and out.get("outcome") in ("resumed", "reopened"):
         updated = _call_api(
             env,
@@ -1695,6 +1726,7 @@ def _make_parser() -> Any:
     parser.add_argument("--title", default="")
     parser.add_argument("--project", default="")
     parser.add_argument("--issues", default="[]")  # the `issues` op's list, as JSON (AFC-694)
+    parser.add_argument("--end-reason", default="")
     parser.add_argument("--gone", default="[]")  # the `report-gone` op's session ids, as JSON
     parser.add_argument("--source", default="")
     parser.add_argument("--parent-session-id", default="")
@@ -1877,7 +1909,14 @@ def _forwardable(argv: object) -> bool:
         and args.location in spec.locations
         and args.seat == spec.seat
         and args.source == spec.source
-        and args.op in {"register", "show", "touch", "title", "issues"}
+        and (
+            args.op in {"register", "show", "touch", "title", "issues"}
+            or (
+                args.op == "close"
+                and "end" in spec.events.values()
+                and (spec.close_reasons is None or args.end_reason in spec.close_reasons)
+            )
+        )
         and args.session_id
         and args.letter_space == "double"
         and args.letter_pick == "auto"
@@ -2127,11 +2166,12 @@ class Chat:
         issues: str = "",
         timeout: int = 0,
         project: str = "",
+        end_reason: str = "",
     ) -> dict[str, Any]:
         """One call to the registry side, answered as its JSON.  Whatever goes wrong, on the way or in the registry
         side, is an error answer: a hook never blocks a chat, and never stops on a call that failed."""
         try:
-            return self._registry(op, title, parent, issues, timeout, project)
+            return self._registry(op, title, parent, issues, timeout, project, end_reason)
         except Exception as exc:  # noqa: BLE001 - the hook never blocks a chat
             return {"error": "the registry call failed (%s)" % type(exc).__name__}
 
@@ -2143,10 +2183,13 @@ class Chat:
         issues: str = "",
         timeout: int = 0,
         project: str = "",
+        end_reason: str = "",
     ) -> dict[str, Any]:
         if not self.location:
             return {"error": NO_LOCATION}
         argv = self.argv(op, title, parent, issues, project)
+        if op == "close" and isinstance(self.transport, _RegistrySSH):
+            argv.append("--end-reason=" + end_reason)
         if timeout and isinstance(self.transport, _RegistrySSH):
             return _answer(dict(self.transport(argv, ancestor_timeout=timeout)))
         return _registry_side(
@@ -2431,6 +2474,9 @@ def _thread_link_recorder(chat: Chat) -> Callable[[str], dict[str, Any]]:
         known = tuple(chat.env.get(name, "") for name in _OPERATOR_CHILD_SECRETS)
         if secretscan.scan(link, known):
             return {"code": "thread_link_secret_detected", "error": "thread_link_secret_detected"}
+        if isinstance(chat.transport, _RegistrySSH):
+            # Registration already supplies the adapter's canonical locator.
+            return {}
         if not registry_api.base_url(chat.env):
             return {}
         return registry_api.call(
@@ -3712,7 +3758,7 @@ def on_start(chat: Chat, data: Mapping[str, Any], out: Out, home: str) -> int:
         chat.write(note)
     if source == "compact":
         if note.get("state") == "open" and note.get("label"):
-            parked, parked_ids = peek_wakes(chat)
+            parked, parked_ids = peek_wakes(chat, data)
             out.emit(
                 "start",
                 context=_join(reminder(spec, note), parked),
@@ -3777,7 +3823,7 @@ def on_start(chat: Chat, data: Mapping[str, Any], out: Out, home: str) -> int:
         chat, note, title, current, data, "start", settable=source in spec.title_sources
     )
     fix = advice(chat, note, current, data, "start")
-    parked, parked_ids = peek_wakes(chat)
+    parked, parked_ids = peek_wakes(chat, data)
     chat.write(note)
     out.emit(
         "start",
@@ -3854,11 +3900,18 @@ def _wake_home(chat: Chat) -> str:
     return _text(chat.env.get("HOME")) or os.path.expanduser("~")
 
 
-def peek_wakes(chat: Chat) -> tuple[str, list[str]]:
-    """Parked wakes for this chat as prompt context, plus their ids.  Never raises and never consumes:  the
-    caller emits first, then consumes, so a crash between the two cannot lose a wake.  A helper-spawned host
-    (MUSE_LETTER_HELPER, the mark the letter helper sets on its own runs) peeks at nothing:  it is not the chat."""
-    if _text(chat.env.get("MUSE_LETTER_HELPER")):
+def from_subagent(data: Mapping[str, Any]) -> bool:
+    """True when the event comes from inside a sub-agent of the chat (SUBAGENT_KEYS)."""
+    return any(data.get(key) not in (None, "") for key in SUBAGENT_KEYS)
+
+
+def peek_wakes(chat: Chat, data: Mapping[str, Any]) -> tuple[str, list[str]]:
+    """Parked wakes for this chat as prompt context, plus their ids.  Never raises and never consumes:  the
+    caller emits first, then consumes, so a crash between the two cannot lose a wake.  A helper-spawned host
+    (MUSE_LETTER_HELPER, the mark the letter helper sets on its own runs) peeks at nothing:  it is not the chat.
+    Neither does an event from inside a sub-agent (AFC-1134):  its context goes to the sub-agent's own transcript,
+    so the wake stays parked, unconsumed, for the chat's own next call."""
+    if _text(chat.env.get("MUSE_LETTER_HELPER")) or from_subagent(data):
         return "", []
     try:
         from . import wake_pending as WP
@@ -3866,7 +3919,14 @@ def peek_wakes(chat: Chat) -> tuple[str, list[str]]:
         pending = WP.peek(WP.state_dir(_wake_home(chat)), chat.session_id)
     except Exception:
         return "", []
-    return "\n\n".join(text for _, text in pending), [wake_id for wake_id, _ in pending]
+    taken: list[tuple[str, str]] = []
+    size = 0
+    for wake_id, text in pending:  # oldest first, whole wakes only, always at least one
+        size += len(text) + 2
+        if taken and size > PARKED_CONTEXT_MAX:
+            break
+        taken.append((wake_id, text))
+    return "\n\n".join(text for _, text in taken), [wake_id for wake_id, _ in taken]
 
 
 def consume_wakes(chat: Chat, wake_ids: list[str]) -> None:
@@ -3884,11 +3944,12 @@ def consume_wakes(chat: Chat, wake_ids: list[str]) -> None:
 
 def on_tool(chat: Chat, data: Mapping[str, Any], out: Out) -> int:
     """A tool call inside a turn (AFC-1024):  hand parked wakes over, and nothing else.  No registry call runs
-    here, because this fires before every tool call.  A chat with no open letter takes none, as on a prompt."""
+    here, because this fires before every tool call.  A chat with no open letter takes none, as on a prompt, and a
+    sub-agent's call takes none either (`peek_wakes`)."""
     note = chat.read()
     if note.get("state") != "open" or not note.get("label"):
         return 0
-    parked, parked_ids = peek_wakes(chat)
+    parked, parked_ids = peek_wakes(chat, data)
     if parked:
         out.emit("tool", context=parked, label=str(note["label"]))
         consume_wakes(chat, parked_ids)
@@ -4008,7 +4069,7 @@ def on_prompt(chat: Chat, data: Mapping[str, Any], out: Out) -> int:
             lambda text: chat.registry("issues", issues=text),
         )
     fix = advice(chat, note, current, data, "prompt")
-    parked, parked_ids = peek_wakes(chat)
+    parked, parked_ids = peek_wakes(chat, data)
     chat.write(note)
     if announce or (shown and shown != current) or fix or parked:
         out.emit(
@@ -4103,8 +4164,11 @@ def on_end(chat: Chat, data: Mapping[str, Any]) -> int:
         if named
         else chat.spec.close_reasons
     )
+    if isinstance(chat.transport, _RegistrySSH):
+        # A local override cannot turn disconnection or shutdown into a close.
+        closing = chat.spec.close_reasons
     if (closing is None or reason in closing) and note.get("state") == "open":
-        answer = chat.registry("close")
+        answer = chat.registry("close", end_reason=reason)
         if answer.get("closed") or _gone(answer):
             note["state"] = "closed"  # a registration the Operator no longer has needs no closing
     chat.write(note)
@@ -4456,6 +4520,19 @@ def _start_payload(spec: PlatformSpec, sid: str, own: bool = False) -> dict[str,
     return {"hook_event_name": event, "session_id": sid, "source": "resume"}
 
 
+def _asked_location(spec: PlatformSpec, env: Mapping[str, str], platform: str) -> str | None:
+    """Where a chat that asks by hand (`request`) is:  what the host states, else what this platform's retired client
+    read from its environment (`retired_env`), which a host's settings may still be the only place to say.  The hook
+    command lines name the location as a flag;  the chat's own shell has no such flag (AFC-1086)."""
+    old = ""
+    if not _text(env.get(ENV_LOCATION)):
+        candidate = _text(env.get(spec.retired_env.get("--location", "")))
+        # A stale value is ignored, as the legacy metadata path ignores it.
+        if candidate.lower() in LOCATIONS:
+            old = candidate
+    return location(env, platform, old)
+
+
 def request_new(
     spec: PlatformSpec,
     sid: str,
@@ -4473,7 +4550,7 @@ def request_new(
     one), so nothing about a chat that asks differs from one whose start hook ran.  The hook's own refusals hold:
     a launcher's session, a headless run, a host that does not say where it is, a platform that does not run there.
     `where` is the caller's `--location` (a server chat names it;  the fleet default fills the rest)."""
-    where = where or location(env, platform)
+    where = where or _asked_location(spec, env, platform)
     if where is None:
         stdout.write("no letter: %s\n" % NO_LOCATION)
         return 1
@@ -4573,7 +4650,7 @@ def request_main(
     chat = Chat(
         spec,
         env,
-        where_flag or location(env, platform) or "",
+        where_flag or _asked_location(spec, env, platform) or "",
         sid,
         now=time.time() if now is None else now,
         transport=transport,
@@ -6383,7 +6460,7 @@ def _report_gone_after_start(chat: Chat, stdout: TextIO) -> None:
     spec = chat.spec
     if spec.gone_sessions is None and spec.gone_elsewhere is None:
         return
-    if chat.location not in LOCATIONS:
+    if chat.location not in spec.gone_locations:
         return
     try:
         stdout.flush()
@@ -6401,7 +6478,7 @@ def _report_gone_after_start(chat: Chat, stdout: TextIO) -> None:
         )
     except Exception:  # noqa: BLE001 - a report never blocks a chat, whatever an adapter or the host does
         pass
-    for there in spec.locations:
+    for there in spec.gone_locations:
         if there == chat.location:
             continue
         try:
@@ -6485,7 +6562,9 @@ def _gone_for(
     the report when `apply`.  The worst exit status of them."""
     seat = spec.seat_for({}, env)
     code = 0
-    for there in (where, *(loc for loc in spec.locations if loc != where)):
+    if where not in spec.gone_locations:
+        return 0
+    for there in (where, *(loc for loc in spec.gone_locations if loc != where)):
         local = there == where
         if (spec.gone_sessions if local else spec.gone_elsewhere) is None or not seat:
             continue
@@ -6737,6 +6816,34 @@ def installed_command(entry: object, platform: str) -> list[str] | None:
 _GONE = object()
 
 
+def _hook_objects(entries: Iterable[Any]) -> list[dict[str, Any]]:
+    """Every hook-level dict under one event's entries:  each hook of a group, and an entry that is a hook itself."""
+    found: list[dict[str, Any]] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        if isinstance(entry.get("hooks"), list):
+            found.extend(hook for hook in entry["hooks"] if isinstance(hook, dict))
+        else:
+            found.append(entry)
+    return found
+
+
+def _other_hooks(events: Mapping[str, Any], platform: str) -> dict[str, int]:
+    """The hooks a hook file holds that are neither this platform's command nor its retired one, counted by event,
+    under every event the file names, a nonstandard one too:  what no install of this platform may start running."""
+    found: dict[str, int] = {}
+    for event, entries in events.items():
+        count = sum(
+            1
+            for hook in _hook_objects(entries if isinstance(entries, list) else [])
+            if not installed_command(hook, platform) and not _is_retired(hook, platform)
+        )
+        if count:
+            found[str(event)] = count
+    return found
+
+
 def _is_retired(node: dict[str, Any], platform: str) -> bool:
     """The dict's own `command` is a `hook-...` command of the retired program this platform's row replaced
     (RETIRED_HOOKS), as a string or in a list of strings.  Such an entry is the retired client's under ANY event, also one
@@ -6910,6 +7017,13 @@ class JsonHookInstaller:
                  the limit is not known):  a runtime that refuses a longer timeout never runs that hook, so an
                  entry over the cap is a hook that looks installed and does nothing.  The installer refuses to
                  write one and `--check` reports a longer installed one as not current
+    enable_flag  the switch a runtime keeps off until it is true, beside the events (ZCode's `enabled`, whose
+                 default is off):  an install that leaves this adapter's entries in the file turns it on when
+                 the file does not name it, never changes a value that is there (a person's or a platform's
+                 `false` stays), and `--check` answers `enabled` and fails while the entries sit in a file
+                 whose switch is not true
+    enable_in    finds the object that holds that switch, the one `locate` found the events in;  given with
+                 enable_flag
     """
 
     path: str
@@ -6919,6 +7033,20 @@ class JsonHookInstaller:
     whole_file: bool = False
     trust: str = ""
     timeout_cap: int = 0
+    enable_flag: str = ""
+    enable_in: Callable[[dict[str, Any]], dict[str, Any] | None] | None = None
+
+    def for_host(self, platform: str, location: str) -> JsonHookInstaller:
+        """Reserve time for local title writes after a slow registry hop."""
+        if sys.platform != "win32" or location != "aws":
+            return self
+        spec = load_spec(platform)
+        if not spec or "aws" not in spec.locations:
+            return self
+        minimum = REGISTRY_SSH_SECONDS + 10
+        if self.timeout_cap:
+            minimum = min(minimum, self.timeout_cap)
+        return replace(self, events={k: max(t, minimum) for k, t in self.events.items()})
 
 
 @dataclass(frozen=True)
@@ -7020,8 +7148,11 @@ def install_json_hooks(
     row hooks nothing on, by an install and by a remove.  The wrappers that client left on the host (the spec's `retired_files`)
     are named in the answer and never deleted here, and `--check` answers exit 1 while either is still there.  With
     the Mac's ssh destination on the command, the answer carries the authorized_keys line for the Mac's owner to
-    add (`parent_key_line`)."""
-    home = str(env.get("HOME") or os.path.expanduser("~"))
+    add (`parent_key_line`).  A runtime whose config-file hooks stay off until a switch is true (`enable_flag`)
+    gets that switch turned on, in the same write, when an install leaves entries in a file that does not name
+    it and holds no hook that is not this platform's;  a value that is there is never changed, and an install
+    that finds another tool's hook in a file without the switch writes nothing and names them."""
+    home = profile_home(env)
     path = installer.path if os.path.isabs(installer.path) else os.path.join(home, installer.path)
     if opts.location and opts.location not in LOCATIONS:
         return _emit(stdout, {"error": "--location must be mac, server or aws"}, 2)
@@ -7080,6 +7211,9 @@ def install_json_hooks(
             where = old_where.strip()
         if not mac and isinstance(old_mac, str) and MAC_SSH_RE.fullmatch(old_mac.strip()):
             mac = old_mac.strip()
+    # Apply the reserve only after resolving explicit, inherited and retired locations.
+    # The cap check above still rejects adapters whose own declared timeout is invalid.
+    installer = installer.for_host(platform, where)
     registry = opts.registry_ssh or _flag(inherited, "--registry-ssh")
     if where == "aws" and not opts.remove and not registry:
         return _emit(stdout, {"error": "--location aws needs --registry-ssh"}, 2)
@@ -7089,6 +7223,44 @@ def install_json_hooks(
         command = "" if opts.remove else command_for(home, platform, where, mac, registry)
     except ValueError as exc:
         return _emit(stdout, {"error": str(exc)}, 2)
+    # A runtime that keeps its hooks off until a switch is true (ZCode's `enabled`, off by default):  an install
+    # that leaves this adapter's entries in the file turns the switch on when the file does not name it, in the
+    # same write as the entries, and never changes a value that is there.  It is never turned on over hooks that
+    # are not this platform's:  while the switch is unnamed the runtime runs none of them, so an install that
+    # finds one writes nothing and names them (`other_hooks`), and the owner names the switch or takes them out.
+    # A check and a removal only read the switch.
+    switch = installer.enable_in(doc) if installer.enable_flag and installer.enable_in else None
+    switch = switch if isinstance(switch, dict) else None
+    unnamed = switch is not None and installer.enable_flag not in switch
+    others = _other_hooks(events, platform) if unnamed else {}
+    if others and not opts.check and not opts.remove:
+        held = sum(others.values())
+        return _emit(
+            stdout,
+            {
+                "platform": platform,
+                "path": path,
+                "refused": "switch_unnamed_with_other_hooks",
+                "enabled": None,
+                "other_hooks": others,
+                "switch_note": (
+                    "%s is not named in this file, and it holds %d hook%s that are not this platform's, which that"
+                    " switch would start running with ours:  nothing was written.  Name it true in the file yourself"
+                    " when those hooks should run too, or take them out, then install again;  the check answers"
+                    " hooks_off until then."
+                    % (installer.enable_flag, held, "" if held == 1 else "s")
+                ),
+            },
+            1,
+        )
+    turned_on = ""
+    if unnamed and not opts.check and not opts.remove:
+        switch[installer.enable_flag] = True
+        turned_on = installer.enable_flag
+    enabled = (
+        switch.get(installer.enable_flag) if switch is not None and installer.enable_flag else None
+    )
+    off = bool(installer.enable_flag) and enabled is not True
     have = {
         ev: any(installed_command(e, platform) for e in events.get(ev) or [])
         for ev in installer.events
@@ -7153,9 +7325,24 @@ def install_json_hooks(
         if stray or files:
             # Not current:  an install takes the retired hooks out, and the owner retires the files.
             answer["retired"] = {"hooks": sorted(stray), "files": files}
-        # Exit 0 only when every hook is installed AND current (an install would change nothing), and no retired hook or
-        # wrapper is left:  an entry that is there but outdated is not a pass.
-        ok = all(have.values()) and all(current.values()) and not (stray or files)
+        if installer.enable_flag:
+            # What the file says about the switch, and why an entry that is there may still never run.
+            answer["enabled"] = enabled
+            if others:
+                answer["other_hooks"] = others
+            if off:
+                answer["hooks_off"] = (
+                    "%s is not named in this file, and it holds hooks that are not this platform's, which the"
+                    " switch would start as well:  the installer left it alone, so these entries never run until"
+                    " the owner names it" % installer.enable_flag
+                    if others
+                    else "%s is not true in this file, so these entries never run"
+                    % installer.enable_flag
+                )
+        # Exit 0 only when every hook is installed AND current (an install would change nothing), no retired hook or
+        # wrapper is left, and the runtime's switch is on:  an entry that is there but outdated, or one in a file
+        # whose hooks are off, is not a pass.
+        ok = all(have.values()) and all(current.values()) and not (stray or files) and not off
         return _emit(stdout, answer, 0 if ok else 1)
     changed = []
     for ev, kept in stray.items():
@@ -7174,6 +7361,8 @@ def install_json_hooks(
             events.pop(ev, None)
     drop = installer.whole_file and opts.remove and _vacant(doc)
     left = {"retired_files": files} if files else {}
+    if turned_on:
+        changed.append(turned_on)
     if not changed:
         return _emit(stdout, {"platform": platform, "changed": [], "path": path, **left, **key}, 0)
     backup = ""
@@ -7212,6 +7401,7 @@ def install_json_hooks(
         "backup": backup,
         **left,
         **key,
+        **({"enabled": enabled} if installer.enable_flag else {}),
     }
     if drop:
         answer["removed_file"] = True
@@ -7249,7 +7439,7 @@ def reconcile_hooks(platform: str, env: Mapping[str, str]) -> dict[str, Any]:
     installer = getattr(adapter, "INSTALL", None)
     if not isinstance(installer, JsonHookInstaller):
         return {}
-    home = str(env.get("HOME") or os.path.expanduser("~"))
+    home = profile_home(env)
     path = installer.path if os.path.isabs(installer.path) else os.path.join(home, installer.path)
     if os.path.islink(os.path.dirname(path)):
         # A hooks folder that is a link is not ours to write through:  the file would land wherever the link
@@ -7273,6 +7463,7 @@ def reconcile_hooks(platform: str, env: Mapping[str, str]) -> dict[str, Any]:
         installed_command(e, platform) for ev in installer.events for e in events.get(ev) or []
     ]
     inherited = next((w for w in already if w), [])
+    installer = installer.for_host(platform, _flag(inherited, "--location"))
     try:
         command = command_for(
             home,

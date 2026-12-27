@@ -2162,6 +2162,8 @@ class FromRealDaemonStatusTests(DaemonHarness):
             # Canonical settings revisions and channel spelling belong to the separately
             # authenticated settings editor, not this names/counts/status document.
             "operator_settings_revision", "operator_settings_snapshot_revision", "channel_names",
+            # The wake window in force:  for the operator reading the raw status, not the apps.
+            "stale_after_minutes",
         }  # fmt: skip
         self.assertEqual(set(document), read | not_read)
         # The retired wake types' keys (pinned, pin, claude, muse, model, fallback, provider, quota,

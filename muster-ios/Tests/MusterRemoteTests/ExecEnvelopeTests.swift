@@ -38,6 +38,7 @@ final class ExecEnvelopeTests: XCTestCase {
         return "d-\(approvalPub.fingerprintHex.prefix(24))"
     }
 
+    #if !os(iOS)
     func testExecRequestAndAnswerRoundTripWithDeterministicKeys() throws {
         let execPriv = try agreementKey(label: "server executor agreement")
         let execPub = try P256PublicKeySPKI(x963: Array(execPriv.publicKey.x963Representation))
@@ -121,6 +122,8 @@ final class ExecEnvelopeTests: XCTestCase {
         )
         XCTAssertEqual(openedAns, rawAnswer)
     }
+
+    #endif
 
     func testExecRequestRejectsBadCommandAndNonObjectStdin() throws {
         let execPriv = try agreementKey(label: "server executor agreement")

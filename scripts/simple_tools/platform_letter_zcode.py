@@ -1,7 +1,7 @@
 """ZCode on `platform-letter` (OPS-1048, owner request Nov 7, 2026):  an Operator session letter, and the title
-"XX: Title", on every ZCode chat, on the server (the ZCode server the desktop app drives) and on the Mac
-(the desktop app's local chats).  The library (`platform_letter`) does the registering, the note, the retries and
-the title flow; this file is what is ZCode's own.
+"XX: Title", on every ZCode chat, on the server (the ZCode server the desktop app drives), on the Mac
+(the desktop app's local chats) and on the AWS Windows host (AFC-1068).  The library (`platform_letter`) does the
+registering, the note, the retries and the title flow; this file is what is ZCode's own.
 
 How it fits together.
 - ZCode keeps Claude-style hooks in `~/.zcode/cli/config.json` under `hooks.events`, and its payloads carry the
@@ -16,6 +16,12 @@ How it fits together.
   a `subagent_child` row is a sub-thread of the row its `parent_id` names, and takes the pair after its parent's
   in the parent's row (parent CC, child CD), exactly as every other platform places them.  A session the store
   does not know yet registers as a chat and is named at its next prompt.
+- On Windows the store sits under the profile folder:  the app's own `os.homedir()` reads `USERPROFILE` there and
+  never `HOME`, so the profile folder is the home (`_home`), whatever `HOME` a POSIX layer set.  That host is the
+  intermittent AWS machine (host code `A`):  its hook reaches the registry through the shared client's
+  `--registry-ssh` transport, one bounded request over the server's own client, and no seat credential and no
+  registry secret is on Windows.  A rename counts only when a reader of its own finds the new title in the store
+  after the write (`_saved_title`).
 - ZCode runs no hook inside a sub-agent session, so no child of its own ever registers itself:  a lettered
   parent's own turn end enrolls the children the store names for it (`platform_letter.enroll_children`, on the
   Stop pass), and the repair pass lists a lettered parent's children too (`zcode_unlettered_sessions`).  A
@@ -45,11 +51,18 @@ How it fits together.
 Who takes a letter.  Every ZCode session the hooks see, except one a launcher started (`AGENT_LAUNCHER`, the
 wake runs among them) and one SESSION_LETTER=0 turns off.
 
-Installing.  `platform-letter install --platform zcode [--location server|mac] [--check | --remove]` adds this
-adapter's entries to `~/.zcode/cli/config.json` `hooks.events` with the shared JSON installer, idempotently, with
-the file backed up first.  The entries run `~/.local/bin/platform-letter`, the same command every platform runs;
-an entry an earlier install pointed at the retired `zc-letter` wrapper is replaced in place.  Nothing else in the
-config is touched, and there is no trust step:  ZCode runs the hooks a config file lists.
+Installing.  `platform-letter install --platform zcode [--location server|mac|aws] [--registry-ssh USER@SERVER]
+[--check | --remove]` adds this adapter's entries to `~/.zcode/cli/config.json` `hooks.events` with the shared
+JSON installer, idempotently, with the file backed up first.  The entries run `~/.local/bin/platform-letter`, the
+same command every platform runs;  an entry an earlier install pointed at the retired `zc-letter` wrapper is
+replaced in place.  On the AWS host the location is `aws` and `--registry-ssh` names the existing outbound
+destination:  the shared installer then writes the Windows command (the installed interpreter, isolated, on the
+client script by absolute path) and keeps the destination through reconciliation.  Nothing else in the config is
+touched, the MCP entries included, except one switch:  ZCode keeps config-file hooks off until `hooks.enabled`
+is true and its default is off, so entries in a file that does not name it would never run.  An install that
+leaves entries in such a file turns the switch on, in the same write;  a value that is there (a person's `false`
+included) is never changed, and `--check` answers `enabled` and fails while the entries sit in a file whose
+switch is not true (AFC-1068).  There is no trust step:  ZCode runs the hooks a config file lists.
 
 Python 3.11+, standard library only.
 """
@@ -98,10 +111,32 @@ _TASK_KINDS = {
 CHILD_TASK_SQL = "task_type IN ('subagent_child', 'selection_side_chat')"
 
 
+def _is_windows(env: Mapping[str, str]) -> bool:
+    """True on a Windows host:  the platform the interpreter runs on, or the marker Windows itself puts in every
+    environment (`OS=Windows_NT`), which is also how a test shapes one."""
+    return sys.platform == "win32" or str(env.get("OS") or "").strip().upper() == "WINDOWS_NT"
+
+
+def _home(env: Mapping[str, str]) -> str:
+    """The folder the app itself calls home, by the shared installer's own rule for the hook file
+    (`platform_letter.profile_home`), so the two never part:  on Windows the native profile folder (`USERPROFILE`,
+    when it is absolute), which is what the app's `os.homedir()` reads there and never a `HOME` some POSIX layer
+    set;  elsewhere `HOME` (AFC-1068)."""
+    profile = str(env.get("USERPROFILE") or "").strip()
+    if _is_windows(env) and os.path.isabs(profile):
+        return profile
+    return str(env.get("HOME") or os.path.expanduser("~"))
+
+
 def store_file(env: Mapping[str, str]) -> str:
-    """The session store on this host, under the home directory."""
-    home = str(env.get("HOME") or os.path.expanduser("~"))
-    return os.path.join(home, STORE_SUBPATH)
+    """The session store on this host, under the app's home directory (`_home`)."""
+    return os.path.join(_home(env), STORE_SUBPATH)
+
+
+def _read_uri(path: str) -> str:
+    """A read-only SQLite URI for `path`, in the form the listings already use (`Path.as_uri`):  `file:` followed
+    by the path as written is no URI on Windows, where the store path carries a drive letter and backslashes."""
+    return "%s?mode=ro" % Path(path).as_uri()
 
 
 class _Store:
@@ -130,9 +165,9 @@ class _Store:
         if not os.path.isfile(self.path):
             return False
         try:
-            self._conn = sqlite3.connect("file:%s?mode=ro" % self.path, uri=True, timeout=5)
+            self._conn = sqlite3.connect(_read_uri(self.path), uri=True, timeout=5)
             return True
-        except sqlite3.Error:
+        except (sqlite3.Error, ValueError):
             return False
 
     def row(self, sid: str) -> dict[str, Any] | None:
@@ -185,6 +220,8 @@ def _sid_of(payload: Mapping[str, Any]) -> str:
 
 
 def zcode_session_id(payload: Mapping[str, Any], env: Mapping[str, str]) -> str:
+    """The chat's native id from the payload, under either spelling the app has sent:  `session_id` first, then
+    `sessionId` (`_sid_of`)."""
     return _sid_of(payload)
 
 
@@ -521,6 +558,16 @@ def _stored_seconds(value: object) -> float | None:
     return stamp if stamp > 0 else None
 
 
+#: Seconds one rename may take in all, its read-back included.  The Windows installer reserves ten seconds for a
+#: title write after the registry hop, and the hook's own budget is fifteen:  a write that waits out its busy
+#: timeout raises, so the read-back runs only after a write that went through, and the two share this deadline
+#: instead of each waiting for a timeout of its own (Kody, PR 3235).
+RENAME_SECONDS = 8.0
+
+#: The longest one write waits for a busy store.
+RENAME_ATTEMPT_SECONDS = 4.0
+
+
 def zcode_rename(request: Any) -> bool:
     """Put the lettered title on the chat:  one UPDATE in the store, `title_source` `custom`.
 
@@ -534,9 +581,16 @@ def zcode_rename(request: Any) -> bool:
     a person chose stay either way (owner ruling, AFC-1009, December 16, 2026).
 
     The write stays inside the hook's own budget while still beating a busy store:  two
-    short attempts (4 s each, a quarter second apart), not one long one — a busy timeout
-    alone was seen losing title writes under the live app (titles landed hours late, on a
-    much later event's retry)."""
+    short attempts (4 s each at most, a quarter second apart), not one long one — a busy
+    timeout alone was seen losing title writes under the live app (titles landed hours late,
+    on a much later event's retry).  The attempts and the read-back share one deadline
+    (`RENAME_SECONDS`), so a store that stays busy cannot spend more of the budget than the
+    installer reserves for the title.  The first attempt is allotted only half of what is
+    left of the deadline, and that allotment bounds its lock waits in total, not each one
+    on its own:  a busy timeout is an allowance per lock acquisition (the UPDATE's write
+    lock, then the COMMIT's exclusive lock), so the commit's wait is cut to what remains
+    of the allotment before it runs.  Half of the deadline therefore always survives the
+    first attempt for the retry the busy store needs (Kody, PR 3235)."""
     env = request.env
     sid = request.session_id
     title = str(request.title or "").strip()
@@ -557,21 +611,41 @@ def zcode_rename(request: Any) -> bool:
             if record is not None:
                 record(True)
             return True  # a person's whole-identity naming:  the words stay
+    deadline = time.monotonic() + RENAME_SECONDS
     for attempt in range(2):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return False  # the deadline is spent:  the chat's next event tries again
+        # The first attempt may spend at most half of what is left, so the retry always
+        # has budget of its own;  the last attempt may spend what is left.
+        share = left / 2 if attempt == 0 else left
+        attempt_deadline = time.monotonic() + share
         try:
-            conn = sqlite3.connect(path, timeout=4)
+            conn = sqlite3.connect(path, timeout=min(RENAME_ATTEMPT_SECONDS, share))
             try:
-                with conn:
-                    cur = conn.execute(
-                        "UPDATE session SET title = ?, title_source = 'custom',"
-                        " time_title_updated = ? WHERE id = ?",
-                        (title, int(time.time()), sid),
-                    )
-                    done = cur.rowcount == 1
+                cur = conn.execute(
+                    "UPDATE session SET title = ?, title_source = 'custom',"
+                    " time_title_updated = ? WHERE id = ?",
+                    (title, int(time.time()), sid),
+                )
+                done = cur.rowcount == 1
+                # The busy timeout is per lock acquisition, so a fresh one for the commit
+                # could wait out a second full timeout and spend the retry's half as
+                # well:  cut the commit's wait to what is left of this attempt's share.
+                conn.execute(
+                    "PRAGMA busy_timeout = %d"
+                    % max(0, int((attempt_deadline - time.monotonic()) * 1000))
+                )
+                conn.commit()
             finally:
                 conn.close()
-            if done:
-                _record_thread_link(env, sid, record=getattr(request, "record_thread_link", None))
+            if done and _saved_title(path, sid, timeout=deadline - time.monotonic()) == title:
+                _record_thread_link(
+                    env,
+                    sid,
+                    record=getattr(request, "record_thread_link", None),
+                    location=_standalone_location(env, request),
+                )
                 return True
             return False
         except sqlite3.Error:
@@ -581,21 +655,64 @@ def zcode_rename(request: Any) -> bool:
     return False
 
 
-def _record_thread_link(env: Mapping[str, str], sid: str, *, record: Any = None) -> None:
+def _saved_title(path: str, sid: str, *, timeout: float = RENAME_ATTEMPT_SECONDS) -> str:
+    """The title the store shows a reader now, through a connection of its own opened after the write was
+    committed:  the proof a rename needs before it counts (AFC-1068), so a title something else put back between
+    the write and this read is reported unsaved and the hook's next event tries again.  A store or a row that
+    cannot be read answers ""."""
+    if timeout <= 0:
+        return (
+            ""  # nothing is left of the rename's deadline:  unsaved, like a row that cannot be read
+        )
+    row = None
+    try:
+        conn = sqlite3.connect(
+            _read_uri(path), uri=True, timeout=min(RENAME_ATTEMPT_SECONDS, timeout)
+        )
+        try:
+            row = conn.execute("SELECT title FROM session WHERE id = ?", (sid,)).fetchone()
+        finally:
+            conn.close()
+    except (sqlite3.Error, ValueError):
+        return ""
+    return str(row[0]) if row and isinstance(row[0], str) else ""
+
+
+def _standalone_location(env: Mapping[str, str], request: Any = None) -> str:
+    """The location a thread-link update names when no identity-bound recorder rides the request (a caller that
+    builds its own `TitleRequest`, as the tests do).  The environment's own word first (SESSION_LETTER_LOCATION),
+    then the host code the title itself carries ("AA.1.A: " is an AWS chat), then the Mac, which `darwin` is by
+    itself.  Anything else answers "", and an update with no location is not sent:  on Windows the location is
+    never guessed to be the server (AFC-1068)."""
+    forced = str(env.get("SESSION_LETTER_LOCATION") or "").strip().lower()
+    if forced in PL.HOST_CODES:
+        return forced
+    match = re.fullmatch(
+        r"[A-Z]{1,2}\.[1-9][0-9]*\.([A-Z]): ", str(getattr(request, "prefix", "") or "")
+    )
+    if match:
+        return next((place for place, code in PL.HOST_CODES.items() if code == match.group(1)), "")
+    return "mac" if sys.platform == "darwin" and not _is_windows(env) else ""
+
+
+def _record_thread_link(
+    env: Mapping[str, str], sid: str, *, record: Any = None, location: str = ""
+) -> None:
     """Put this chat's thread link on its registry row (one update op, failures swallowed).
 
     The registry's Sessions tab carries a Thread Link column and the Sheets drain exports
     it, so the row is where a reader looks;  the link is the locator convention because
     ZCode mints no share URLs and has no URI scheme (checked live:  zero share_url values
-    in the store).  The location is the install's own rule read from the environment
-    (SESSION_LETTER_LOCATION, else the platform), the same way the hook command carries it."""
+    in the store).  A hook passes its identity-bound recorder (`record`), which names the
+    chat's own location;  a caller without one passes `location` from `_standalone_location`,
+    and none is guessed where it is not stated."""
     from . import registry_api as RA
 
     if record is None and not RA.base_url(env):
         return
-    location = str(env.get("SESSION_LETTER_LOCATION") or "").strip() or (
-        "mac" if sys.platform == "darwin" else "server"
-    )
+    if record is None and not location:
+        print("platform-letter: thread-link update skipped (no stated location)", file=sys.stderr)
+        return
     try:
         answer = (
             record(THREAD_LINK_FORM.format(sid=sid))
@@ -704,7 +821,9 @@ SPEC = PL.PlatformSpec(
     seat=SEAT,
     source=SOURCE,
     display=DISPLAY,
-    session_id=PL.from_payload("session_id"),
+    # both spellings the app has sent, the Claude-style `session_id` first (AFC-1068):  a payload that names the
+    # chat `sessionId` only, as the installed Windows CLI may, is still this adapter's chat
+    session_id=zcode_session_id,
     parent_id=zcode_parent,
     kind=zcode_kind,
     current_title=zcode_current_title,
@@ -718,7 +837,9 @@ SPEC = PL.PlatformSpec(
     child_sessions=zcode_child_sessions,
     title_writer=zcode_rename,
     title_advice=zcode_title_advice,
-    locations=("mac", "server"),
+    # Every location the shared client opens:  the Mac, the server and the intermittent AWS host (AFC-1068),
+    # whose hook reaches the registry over the shared `--registry-ssh` transport.
+    locations=PL.LOCATIONS,
     # The wrapper the retired ZCode client left on a host:  `install --check` names it while it is there.
     retired_files=(".local/bin/zc-letter",),
     hook_budget=PL.tightest_budget(HOOK_TIMEOUTS),
@@ -731,8 +852,9 @@ SPEC = PL.PlatformSpec(
 
 
 def _locate_events(doc: dict[str, Any]) -> dict[str, Any]:
-    """Where ZCode keeps its hook events:  `hooks.events`, created when absent.  The `enabled`
-    flag beside it belongs to the user's config and is never touched here."""
+    """Where ZCode keeps its hook events:  `hooks.events`, created when absent.  The `enabled` flag beside it
+    is the installer's one other write (AFC-1068):  turned on by `_locate_switch` when an install leaves entries
+    in a file that does not name it, and never changed where the file names it."""
     hooks = doc.get("hooks")
     if hooks is None:
         hooks = doc["hooks"] = {}
@@ -746,8 +868,20 @@ def _locate_events(doc: dict[str, Any]) -> dict[str, Any]:
     return events
 
 
+def _locate_switch(doc: dict[str, Any]) -> dict[str, Any]:
+    """The object ZCode's `enabled` switch sits in:  the same `hooks` object `_locate_events` keeps the events
+    in, which exists once that has run."""
+    hooks = doc.get("hooks")
+    return hooks if isinstance(hooks, dict) else {}
+
+
 INSTALL = PL.JsonHookInstaller(
     path=".zcode/cli/config.json",
     events=HOOK_TIMEOUTS,
     locate=_locate_events,
+    # ZCode keeps config-file hooks off until `hooks.enabled` is true, and its default is off (AFC-1068):  an
+    # install that leaves entries in a file that does not name the switch turns it on, a value that is there
+    # (a person's `false` included) is never changed, and the check fails while the switch is not true.
+    enable_flag="enabled",
+    enable_in=_locate_switch,
 )

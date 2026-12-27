@@ -139,7 +139,11 @@ CLIENT_ID_NAME = "LINEAR_OPERATOR_CLIENT_ID"
 CLIENT_SECRET_NAME = "LINEAR_OPERATOR_CLIENT_SECRET"
 ACTOR_ID_NAME = "LINEAR_OPERATOR_APP_ACTOR_ID"
 OAUTH_URL = "https://api.linear.app/oauth/token"
-OAUTH_SCOPES = frozenset({"read", "write"})
+# The Operator app's exact grant.  A client-credentials request with a different scope string
+# revokes the tokens the app already holds, so this stays identical to SEAT_SCOPES["OPERATOR"]
+# in scripts/operator/linear_tokens/refresh.py (a test holds the two together).
+OAUTH_SCOPE = "read,write"
+OAUTH_SCOPES = frozenset(OAUTH_SCOPE.split(","))
 OAUTH_TIMEOUT = 8.0
 OAUTH_BACKOFF = 60.0
 DEFAULT_SERVICE_TOKEN_FILE = "~/workspace/.secrets/operator-linear-service-token"
@@ -298,6 +302,7 @@ def _read_app_setting(request: HttpFn, token: str, name: str) -> str:
             "include_imports": "false",
             "recursive": "false",
             "expandSecretReferences": "false",
+            "viewSecretValue": "true",
         }
     )
     raw = _infisical_get(
@@ -389,7 +394,7 @@ class OperatorAppClient(lr.LinearClient):
                     "grant_type": "client_credentials",
                     "client_id": self._client_id,
                     "client_secret": self._client_secret,
-                    "scope": ",".join(sorted(OAUTH_SCOPES)),
+                    "scope": OAUTH_SCOPE,
                 }
             ).encode(),
             deadline,
@@ -449,11 +454,10 @@ class OperatorAppClient(lr.LinearClient):
             except lr.LinearAuthError:
                 self._token = ""
                 if not idempotent:
-                    # Never send a create twice across an auth boundary. Keep the ledger
-                    # pending so its marker is checked after credentials recover.
-                    raise lr.LinearUncertain(
-                        "Operator app credential refused during create"
-                    ) from None
+                    # A refused credential is a definite "not created":  release the ledger
+                    # row so a later cycle can create it with fresh auth.  Never resent here,
+                    # and not a LinearAuthError, which would stop the engine.
+                    raise lr.LinearError("Operator app credential refused during create") from None
                 if attempt:
                     self._retry_at = self.monotonic() + OAUTH_BACKOFF
         raise lr.LinearError("Operator app credential refused after renewal")

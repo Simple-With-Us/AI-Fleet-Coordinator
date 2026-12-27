@@ -346,6 +346,20 @@ test('binary and content tools: schemas, per-action input limit, response envelo
   assert.ok(validWfV1Response('wf_release_asset_update',{asset:{id:7,name:'a',state:'uploaded',size:1}}));
 });
 
+test('tree response bound admits a whole large tree and still caps by nodes',async()=>{
+  // AFC-1144:  the generic 1,000-key bound refused every tree past 1,000 entries.
+  // A tree answer is bounded by the node and byte budgets instead:  1,500 entries
+  // validate, and 13,000 entries (52,000 nodes) still refuse.
+  const sha='a'.repeat(40);
+  const entry={path:'src/a.js',type:'blob',sha};
+  assert.ok(validWfV1Response('wf_tree',{sha,truncated:false,entries:Array.from({length:1500},()=>({...entry}))}));
+  assert.ok(!validWfV1Response('wf_tree',{sha,truncated:false,entries:Array.from({length:13000},()=>({...entry}))}));
+  // Past the generic 1 MiB byte budget but inside the tree budget (the backend's
+  // own 2 MiB raw-tree budget):  9,000 long-path entries carry ~1.4 MB of strings.
+  const wide={sha,truncated:false,entries:Array.from({length:9000},(_,i)=>({path:'src/'+'d'.repeat(90)+i+'.js',type:'blob',sha}))};
+  assert.ok(validWfV1Response('wf_tree',wide));
+});
+
 test('job log page carries the job state that says why it is or is not complete',async()=>{
   // AFC-1014: GitHub serves only the sealed pages of a job log until the job completes.
   const mid={offset:0,next_offset:3,total:3,complete:false,job_id:4,content:'hi'};
@@ -593,7 +607,7 @@ test('relations title credential rejected and closed nongit Zod before dispatch'
 });
 
 test('history metadata closed own-bearer reads and nullable absent fields',async()=>{
- const event={id:1,event:'commented',created_at:null,commit_id:null};
+ const event={id:1,event:'commented',created_at:null,commit_id:null,actor:null};
  for(const action of ['wf_issue_events','wf_issue_timeline']){
  const args={repo,number:1,page:2,per_page:1};assert.ok(validWfV1Args(action,args));assert.ok(!validWfV1Args(action,{...args,page:1001}));assert.ok(!validWfV1Args(action,{...args,url:'https://evil.invalid'}));
  const t=harness(async(url,init)=>{assert.ok(url.endsWith('/v1/'+action));assert.equal(init.headers.Authorization,'Bearer '+'caller-own-bearer');assert.deepEqual(JSON.parse(init.body),args);return new Response(JSON.stringify({events:[event],page:2,has_more:true}));});assert.ok(!(await t.call('gr_'+action,args)).isError);
@@ -601,8 +615,18 @@ test('history metadata closed own-bearer reads and nullable absent fields',async
  }
 });
 
+test('history events carry the projected actor and refuse malformed actors',()=>{
+ const actor={id:2,login:'swu-rob[bot]',type:'Bot'};
+ const base={id:1,event:'auto_merge_disabled',created_at:'2026-12-23T09:09:02Z',commit_id:null,actor};
+ for(const action of ['wf_issue_events','wf_issue_timeline']){
+  assert.equal(validWfV1Response(action,{events:[base],page:1,has_more:false}),true);
+  assert.equal(validWfV1Response(action,{events:[{id:1,event:'closed',created_at:null,commit_id:null}],page:1,has_more:false}),true);
+  // Synthetic runtime-assembled credential shape; never a real credential.
+  for(const bad of [{...base,actor:{...actor,url:'https://evil.invalid'}},{...base,actor:{...actor,type:'App'}},{...base,actor:{...actor,id:true}},{...base,actor:{...actor,login:'ghp_'+'x'.repeat(36)}},{...base,actor:{...actor,login:'sk-ant-'+'x'.repeat(24)}}])assert.equal(validWfV1Response(action,{events:[bad],page:1,has_more:false}),false);
+ }
+});
 test('documented hyphenated timeline kinds pass receipt boundary',()=>{
- for(const event of ['cross-referenced','line-commented','commit-commented'])assert.ok(validWfV1Response('wf_issue_timeline',{events:[{event,id:null,created_at:null,commit_id:null}],page:1,has_more:false}));
+ for(const event of ['cross-referenced','line-commented','commit-commented'])assert.ok(validWfV1Response('wf_issue_timeline',{events:[{event,id:null,created_at:null,commit_id:null,actor:null}],page:1,has_more:false}));
 });
 // Synthetic runtime-assembled credential shapes below are never credentials.
 test('relations title credential rejected and closed nongit Zod before dispatch',()=>{
@@ -800,7 +824,7 @@ test('OPS-1146: a bare PEM marker is not a private key block; a marker with a bo
  assert.equal(validWfV1Response('wf_git_blob_get',{blob:{sha:'a'.repeat(40),size:full.length,text:full}}),true);// file content is not scanned
 });
 test('history endpoint-specific ID contract and preparse structural limits',async()=>{
- const noid={id:null,event:'cross-referenced',created_at:null,commit_id:null};
+ const noid={id:null,event:'cross-referenced',created_at:null,commit_id:null,actor:null};
  assert.equal(validWfV1Response('wf_issue_events',{events:[noid],page:1,has_more:false}),false);
  assert.equal(validWfV1Response('wf_issue_timeline',{events:[noid],page:1,has_more:false}),true);
  let calls=0;const t=harness(async()=>{calls++;throw Error('must not dispatch');});
@@ -1168,7 +1192,7 @@ test('Git blob and commit receipts keep credential rejection through main valida
 });
 
 test('history receipts bind requested page size and conservative has_more',()=>{
- const row={id:1,event:'closed',created_at:null,commit_id:null};
+ const row={id:1,event:'closed',created_at:null,commit_id:null,actor:null};
  for(const action of ['wf_issue_events','wf_issue_timeline']){
   const args={repo:'o/r',number:1,page:2,per_page:1};
   const body={events:[row],page:2,has_more:true};

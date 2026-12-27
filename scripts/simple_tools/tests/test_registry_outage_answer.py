@@ -65,12 +65,12 @@ class RegistryOutageAnswer(unittest.TestCase):
             def lookup(env, op, params=None, *, timeout=25):
                 return answer
 
-        def codex_lookup(env, letter):
+        def codex_lookup(env, letter, generation=None):
             if answer is None:
                 raise OSError("the registry did not answer")
             return answer
 
-        def muse_lookup(env, letter):
+        def muse_lookup(env, letter, generation=None):
             if answer is None:
                 raise OSError("the registry did not answer")
             return answer
@@ -381,7 +381,7 @@ class RegistrySlots(unittest.TestCase):
         target = WR.Target(session_id=SID, letter=LETTER, host="server", generation=1)
         reads = {
             "router": lambda: WR.registry_read(env, "resolve", {"letter": LETTER}, timeout=15),
-            "codex": lambda: CXW.resolve_registry_target(env, LETTER),
+            "codex": lambda: CXW.resolve_registry_target(env, LETTER, target.generation),
             "grok": lambda: GW._recheck(env, target),
             "muse": lambda: MW._recheck(env, target, MW._resolve),
         }

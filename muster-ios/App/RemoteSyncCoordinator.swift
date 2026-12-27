@@ -22,12 +22,13 @@ struct RemotePollSummary: Equatable {
 final class RemoteSyncCoordinator {
 
     let deviceId: String
-    let executorId: String
+    let executorId: String?
     let wireClient: HubWireClient
-    private(set) var actionBridge: HubActionBridge
+    private(set) var actionBridge: HubActionBridge?
     private let readingPrivateKeyProvider: @Sendable () throws -> P256.KeyAgreement.PrivateKey
     private let notificationPrivateKeyProvider: @Sendable () throws -> P256.KeyAgreement.PrivateKey
     private let reportBridge: VerifiedReportBridge
+    private let healthAndSeatsOnly: Bool
 
     private(set) var trustSync: TrustChainSync
     private(set) var eventDeduplicator: NotificationEventDeduplicator
@@ -39,7 +40,7 @@ final class RemoteSyncCoordinator {
     init?(
         store: CompanionStore,
         deviceId: String,
-        executorId: String,
+        executorId: String? = nil,
         wireClient: HubWireClient,
         trustContext: OwnerTrustContext,
         initialTrustList: SignedTrustList,
@@ -47,16 +48,16 @@ final class RemoteSyncCoordinator {
         notificationPrivateKeyProvider: @escaping @Sendable () throws -> P256.KeyAgreement.PrivateKey,
         envelopeCursor: Int64 = 0,
         admissionState: ReadingAdmissionState = ReadingAdmissionState(),
-        seenAttentionEvents: [String: Int64] = [:]
+        seenAttentionEvents: [String: Int64] = [:],
+        healthAndSeatsOnly: Bool = false
     ) throws {
-        guard let executorKey = initialTrustList.body.services.key(.serverExecutorAgreement) else {
-            return nil
-        }
-        let actionBridge = try HubActionBridge(
+        guard !healthAndSeatsOnly || executorId == nil else { return nil }
+        self.healthAndSeatsOnly = healthAndSeatsOnly
+        let actionBridge = try Self.makeActionBridge(
+            trustList: initialTrustList,
             wireClient: wireClient,
             deviceId: deviceId,
             executorId: executorId,
-            executorAgreementPublicKey: executorKey,
             readingPrivateKeyProvider: readingPrivateKeyProvider
         )
         guard let reportBridge = try VerifiedReportBridge(
@@ -94,30 +95,33 @@ final class RemoteSyncCoordinator {
         case .ok(let blob, let etag):
             var candidateSync = trustSync
             let outcome = try candidateSync.applyChainBytes(Array(blob.blob))
-            let updatedActionBridge: HubActionBridge?
-            if let updated = candidateSync.held,
-               let executorKey = updated.body.services.key(.serverExecutorAgreement),
-               executorKey != actionBridge.executorAgreementPublicKey {
-                updatedActionBridge = try HubActionBridge(
-                    wireClient: wireClient,
-                    deviceId: deviceId,
-                    executorId: executorId,
-                    executorAgreementPublicKey: executorKey,
-                    readingPrivateKeyProvider: readingPrivateKeyProvider
-                )
-            } else {
-                updatedActionBridge = nil
-            }
+            guard let updated = candidateSync.held else { throw TrustChainSyncError.noHeldTrustList }
+            let updatedActionBridge = try Self.makeActionBridge(
+                trustList: updated, wireClient: wireClient, deviceId: deviceId,
+                executorId: executorId, readingPrivateKeyProvider: readingPrivateKeyProvider
+            )
             trustSync = candidateSync
+            actionBridge = updatedActionBridge
+            reportBridge.updateTrustList(updated)
             if let etag { trustChainETag = etag }
-            if let updatedActionBridge {
-                actionBridge = updatedActionBridge
-            }
-            if let updated = trustSync.held {
-                reportBridge.updateTrustList(updated)
-            }
             return outcome
         }
+    }
+
+    private static func makeActionBridge(
+        trustList: SignedTrustList, wireClient: HubWireClient, deviceId: String,
+        executorId: String?,
+        readingPrivateKeyProvider: @escaping @Sendable () throws -> P256.KeyAgreement.PrivateKey
+    ) throws -> HubActionBridge? {
+        guard let executorId, !trustList.body.closed,
+              trustList.body.devices.contains(where: { $0.deviceId == deviceId }),
+              let executorKey = trustList.body.services.key(.serverExecutorAgreement) else {
+            return nil
+        }
+        return try HubActionBridge(
+            wireClient: wireClient, deviceId: deviceId, executorId: executorId,
+            executorAgreementPublicKey: executorKey, readingPrivateKeyProvider: readingPrivateKeyProvider
+        )
     }
 
     /// Pulls new envelopes from `/v1/envelopes/<deviceId>`, authenticates and routes each
@@ -146,7 +150,6 @@ final class RemoteSyncCoordinator {
             )
         case .ok(let batch, let etag):
             let readingKey = try readingPrivateKeyProvider()
-            let notificationKey = try notificationPrivateKeyProvider()
             var readingsAccepted = 0
             var acceptedEvents = [AttentionEventPayload]()
             var latestWidget: WidgetSummaryPayload?
@@ -155,13 +158,18 @@ final class RemoteSyncCoordinator {
 
             for stored in batch.envelopes {
                 let rawBytes = Array(stored.blob)
-                switch Self.peekEnvelopeKind(rawBytes) {
+                let kind = Self.peekEnvelopeKind(rawBytes)
+                if healthAndSeatsOnly && kind != .reading {
+                    rejectedCount += 1
+                    continue
+                }
+                switch kind {
                 case .reading:
                     do {
                         try await reportBridge.ingest(
                             envelopeBytes: rawBytes,
                             readingPrivateKey: readingKey,
-                            now: now
+                            now: now, healthAndSeatsOnly: healthAndSeatsOnly
                         )
                         readingsAccepted += 1
                     } catch {
@@ -178,7 +186,7 @@ final class RemoteSyncCoordinator {
                         let event = try AttentionEventEnvelope.open(
                             rawBytes,
                             expectedDeviceId: deviceId,
-                            notificationPrivateKey: notificationKey,
+                            notificationPrivateKey: notificationPrivateKeyProvider(),
                             appliedTrustList: heldTrustList,
                             now: now
                         )
@@ -193,7 +201,7 @@ final class RemoteSyncCoordinator {
                         let widget = try WidgetSummaryEnvelope.open(
                             rawBytes,
                             expectedDeviceId: deviceId,
-                            notificationPrivateKey: notificationKey,
+                            notificationPrivateKey: notificationPrivateKeyProvider(),
                             appliedTrustList: heldTrustList,
                             now: now
                         )
@@ -237,6 +245,21 @@ final class RemoteSyncCoordinator {
 
     func exportAdmissionState() -> ReadingAdmissionState {
         reportBridge.exportAdmissionState()
+    }
+
+    var currentHealthEnvelopes: [String: Data] { reportBridge.currentHealthEnvelopes }
+
+    func restoreHealthEnvelopes(_ envelopes: [String: Data], now: Date = Date()) async throws {
+        let maximum = VerifiedReportBridge.healthSources.values.reduce(0) { $0 + $1.count }
+        guard healthAndSeatsOnly, envelopes.count <= maximum else { throw PublishedReadingError.unsupported }
+        if envelopes.isEmpty { return }
+        let key = try readingPrivateKeyProvider()
+        for bytes in envelopes.values {
+            // A previously accepted publisher key can have rotated.  Omit that source
+            // until its replacement reading arrives under the current owner list.
+            try? await reportBridge.ingest(envelopeBytes: Array(bytes), readingPrivateKey: key,
+                                           now: now, healthAndSeatsOnly: true, restoring: true)
+        }
     }
 
     private enum EnvelopeKind {

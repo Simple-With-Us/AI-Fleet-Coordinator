@@ -46,6 +46,9 @@ INFISICAL_API_DEFAULT = "https://app.infisical.com"
 PROD_ENVIRONMENT = "prod"
 DEFAULT_REFRESH_SECONDS = 300.0
 HTTP_TIMEOUT = 10.0
+# Infisical's edge answers 403 (error 1010) to Python's default client name, before it looks
+# at the token.  So every request names our own client (AFC-1082).
+USER_AGENT = "fleet-infisical-settings/1"
 # Knob read from the cache itself, so the refresh cadence is tunable without a deploy.
 REFRESH_INTERVAL_KEY = "SETTINGS_REFRESH_SECONDS"
 
@@ -188,7 +191,11 @@ class InfisicalSettings:
             self.api_base + path,
             data=data,
             method=method,
-            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": USER_AGENT,
+            },
         )
         if token:
             req.add_header("Authorization", "Bearer " + token)

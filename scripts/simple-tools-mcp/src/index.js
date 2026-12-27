@@ -494,8 +494,9 @@ async function serveMcp(request, env, ctx) {
   // key is NOT read while the wiring is built - an Infisical outage or a
   // scope denial on the dedicated binding must fail only the Git call that
   // mints, never tools/list or the non-Git routes on this connection.  The
-  // minter converts any resolution failure to null (not_configured for that
-  // call);  a paused or events-only seat gets no minter at all.
+  // minter answers null when the signer is not set up (not_configured for that
+  // call) and GR_SIGNER_UNREADABLE when the key could not be read just then
+  // (a retryable unavailable);  a paused or events-only seat gets no minter at all.
   const grMinter = result.code === "paused" || config.eventsOnlySeats.includes(seat)
     ? null
     : grAssertionMinter(env, { seat, scopes, epoch: props.epoch, approvedAt: props.approved_at, phase: props.phase, grantRef });

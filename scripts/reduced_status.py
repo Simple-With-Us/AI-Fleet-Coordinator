@@ -182,7 +182,8 @@ What the source does NOT carry, and so is null here (or never produced) whatever
     source's own `pause` value is the wrong shape.
 
 Deliberately never read: `config_errors`, `reload_refused`, `reload_at`, `partition_file`,
-`owner_user_id`, `loop_guard`, `chat_nudges`, `pid`, `version`, `started`, each
+`owner_user_id`, `loop_guard`, `chat_nudges`, `pid`, `version`, `started`, the top-level
+`stale_after_minutes` (the wake window), each
 canonical settings revision (`operator_settings_revision`, `operator_settings_snapshot_revision`)
 and `channel_names`, which only the separately authenticated settings editor reads, each
 seat's `creds`, `cursor` and its `webhook_high_water` (both internal ingestion positions), `claude`, `muse`, `pin`, `pinned`, `model`, `red`, `live`,

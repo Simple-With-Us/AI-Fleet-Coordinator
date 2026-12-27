@@ -19,7 +19,7 @@ import threading
 from contextlib import contextmanager, suppress
 from datetime import datetime, timezone
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 AUDIT_FIELDS = ("time", "device_id", "request_or_job_id", "host", "class", "state", "durations")
 
@@ -31,6 +31,12 @@ MAX_PENDING_BYTES_TOTAL = 64 * 1024 * 1024
 MAX_RECOVERABLE_RECORDS = 65_536
 MAX_RETAINED_RESULTS = 256
 MAX_RETAINED_RESULT_BYTES = 64 * 1024 * 1024
+MAX_PAIRING_INVITES = 16
+MAX_PENDING_PAIRINGS = 32
+MAX_READ_BINDINGS = 64
+MAX_SCOPED_MAILBOX_ROWS = 256
+MAX_SCOPED_MAILBOX_BYTES = 16 * 1024 * 1024
+MAX_SCOPED_PAGE_BYTES = 5 * 1024 * 1024
 
 _MIGRATION_1 = (
     """
@@ -144,7 +150,30 @@ _MIGRATION_3 = (
     ),
 )
 
-MIGRATIONS = {1: _MIGRATION_1, 2: _MIGRATION_2, 3: _MIGRATION_3}
+_MIGRATION_4 = (
+    """
+    CREATE TABLE pairing_invites (
+        token_digest BLOB PRIMARY KEY NOT NULL,
+        expires_at INTEGER NOT NULL,
+        device_id TEXT REFERENCES devices(id)
+    )
+    """,
+    """
+    CREATE TABLE device_read_bindings (
+        device_id TEXT PRIMARY KEY NOT NULL REFERENCES devices(id),
+        token_digest BLOB UNIQUE NOT NULL,
+        public_record TEXT NOT NULL,
+        reviewed INTEGER NOT NULL DEFAULT 0 CHECK (reviewed IN (0, 1)),
+        disabled INTEGER NOT NULL DEFAULT 0 CHECK (disabled IN (0, 1))
+    )
+    """,
+)
+
+MIGRATIONS = {1: _MIGRATION_1, 2: _MIGRATION_2, 3: _MIGRATION_3, 4: _MIGRATION_4}
+
+
+class PairingError(Exception):
+    """The pairing transaction could not safely admit a read binding."""
 
 
 class DeliveryError(Exception):
@@ -337,20 +366,166 @@ class Database:
                     "WHERE device_id = ? AND completed_at IS NULL AND cancelled = 0",
                     (device_id,),
                 )
+                if self._has_read_binding(device_id):
+                    # A legacy registry re-enable never restores a redeemed bearer.
+                    self._conn.execute(
+                        "UPDATE device_read_bindings SET reviewed = 1, disabled = 1 WHERE device_id = ?",
+                        (device_id,),
+                    )
+                    self._conn.execute("DELETE FROM envelopes WHERE device_id = ?", (device_id,))
         return cursor.rowcount > 0
+
+    # Read-only device enrollment.
+
+    def create_pairing_invite(self, digest: bytes, now: int, expires_at: int) -> None:
+        with self._transaction():
+            self._conn.execute("DELETE FROM pairing_invites WHERE expires_at <= ?", (now,))
+            count = self._conn.execute("SELECT COUNT(*) FROM pairing_invites").fetchone()[0]
+            if count >= MAX_PAIRING_INVITES:
+                raise PairingError("pairing_capacity")
+            self._conn.execute(
+                "INSERT INTO pairing_invites (token_digest, expires_at) VALUES (?, ?)",
+                (digest, expires_at),
+            )
+
+    def redeem_pairing_invite(
+        self,
+        invite_digest: bytes,
+        read_digest: bytes,
+        device_id: str,
+        fingerprint: str,
+        public_record: str,
+        now: int,
+        added_at: str,
+    ) -> None:
+        with self._transaction():
+            invite = self._conn.execute(
+                "SELECT device_id FROM pairing_invites WHERE token_digest = ? AND expires_at > ?",
+                (invite_digest, now),
+            ).fetchone()
+            if invite is None:
+                raise PairingError("unauthorized")
+            if invite["device_id"] is not None:
+                binding = self._conn.execute(
+                    "SELECT b.token_digest, b.public_record FROM device_read_bindings b "
+                    "JOIN devices d ON d.id = b.device_id WHERE b.device_id = ? AND d.revoked = 0 AND b.disabled = 0",
+                    (device_id,),
+                ).fetchone()
+                if (
+                    invite["device_id"] != device_id
+                    or binding is None
+                    or not hmac.compare_digest(binding["token_digest"], read_digest)
+                    or binding["public_record"] != public_record
+                ):
+                    raise PairingError("pairing_used")
+                return
+            pending_count = self._conn.execute(
+                "SELECT COUNT(*) FROM device_read_bindings b JOIN devices d ON d.id = b.device_id "
+                "WHERE b.reviewed = 0 AND d.revoked = 0"
+            ).fetchone()[0]
+            if pending_count >= MAX_PENDING_PAIRINGS:
+                raise PairingError("pairing_capacity")
+            active_count = self._conn.execute(
+                "SELECT COUNT(*) FROM device_read_bindings b JOIN devices d ON d.id = b.device_id "
+                "WHERE d.revoked = 0 AND b.disabled = 0"
+            ).fetchone()[0]
+            if active_count >= MAX_READ_BINDINGS:
+                raise PairingError("pairing_capacity")
+            if self._conn.execute("SELECT 1 FROM devices WHERE id = ?", (device_id,)).fetchone():
+                raise PairingError("device_exists")
+            if self._conn.execute(
+                "SELECT 1 FROM device_read_bindings WHERE token_digest = ?", (read_digest,)
+            ).fetchone():
+                raise PairingError("read_binding_exists")
+            self._conn.execute(
+                "INSERT INTO devices (id, public_key_fingerprint, added_at) VALUES (?, ?, ?)",
+                (device_id, fingerprint, added_at),
+            )
+            self._conn.execute(
+                "INSERT INTO device_read_bindings (device_id, token_digest, public_record) VALUES (?, ?, ?)",
+                (device_id, read_digest, public_record),
+            )
+            self._conn.execute(
+                "UPDATE pairing_invites SET device_id = ? WHERE token_digest = ?",
+                (device_id, invite_digest),
+            )
+
+    def read_binding_device(self, digest: bytes) -> str | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT b.device_id FROM device_read_bindings b JOIN devices d ON d.id = b.device_id "
+                "WHERE b.token_digest = ? AND d.revoked = 0 AND b.disabled = 0",
+                (digest,),
+            ).fetchone()
+            return None if row is None else row["device_id"]
+
+    def pending_pairings(self) -> list[str]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT b.public_record FROM device_read_bindings b JOIN devices d ON d.id = b.device_id "
+                "WHERE b.reviewed = 0 AND d.revoked = 0 ORDER BY d.added_at, d.id"
+            ).fetchall()
+            return [row["public_record"] for row in rows]
+
+    def mark_pairing_reviewed(self, device_id: str) -> bool:
+        with self._transaction():
+            return (
+                self._conn.execute(
+                    "UPDATE device_read_bindings SET reviewed = 1 WHERE device_id = ?", (device_id,)
+                ).rowcount
+                != 0
+            )
 
     # Envelopes.
 
+    def _has_read_binding(self, device_id: str) -> bool:
+        return (
+            self._conn.execute(
+                "SELECT 1 FROM device_read_bindings WHERE device_id = ?", (device_id,)
+            ).fetchone()
+            is not None
+        )
+
     def add_envelope(self, device_id: str, blob: bytes, created_at: str) -> int:
         with self._lock:
-            cursor = self._conn.execute(
-                "INSERT INTO envelopes (device_id, blob, created_at) VALUES (?, ?, ?)",
-                (device_id, blob, created_at),
-            )
+            if not self._has_read_binding(device_id):
+                return self._insert_envelope(device_id, blob, created_at)
+            if len(blob) > MAX_SCOPED_PAGE_BYTES:
+                raise DeliveryError("payload_too_large")
+            with self._transaction():
+                self._require_active_device(device_id)
+                if self._conn.execute(
+                    "SELECT disabled FROM device_read_bindings WHERE device_id = ?", (device_id,)
+                ).fetchone()[0]:
+                    raise DeliveryError("device_revoked")
+                row_id = self._insert_envelope(device_id, blob, created_at)
+                self._conn.execute(
+                    "DELETE FROM envelopes WHERE id IN ("
+                    "SELECT id FROM (SELECT id, ROW_NUMBER() OVER newest AS count, "
+                    "SUM(LENGTH(blob)) OVER newest AS bytes FROM envelopes WHERE device_id = ? "
+                    "WINDOW newest AS (ORDER BY id DESC)) WHERE count > ? OR bytes > ?)",
+                    (device_id, MAX_SCOPED_MAILBOX_ROWS, MAX_SCOPED_MAILBOX_BYTES),
+                )
+                return row_id
+
+    def _insert_envelope(self, device_id: str, blob: bytes, created_at: str) -> int:
+        cursor = self._conn.execute(
+            "INSERT INTO envelopes (device_id, blob, created_at) VALUES (?, ?, ?)",
+            (device_id, blob, created_at),
+        )
         return int(cursor.lastrowid)
 
     def envelopes_since(self, device_id: str, since: int, limit: int) -> list[dict]:
         with self._lock:
+            if self._has_read_binding(device_id):
+                rows = self._conn.execute(
+                    "SELECT id, blob, created_at FROM envelopes WHERE id IN ("
+                    "SELECT id FROM (SELECT id, SUM(LENGTH(blob)) OVER (ORDER BY id) AS bytes "
+                    "FROM envelopes WHERE device_id = ? AND id > ? ORDER BY id LIMIT ?) "
+                    "WHERE bytes <= ?) ORDER BY id",
+                    (device_id, since, limit, MAX_SCOPED_PAGE_BYTES),
+                ).fetchall()
+                return [self._dict(row) for row in rows]
             rows = self._conn.execute(
                 "SELECT id, blob, created_at FROM envelopes "
                 "WHERE device_id = ? AND id > ? ORDER BY id LIMIT ?",
@@ -405,7 +580,7 @@ class Database:
 
     @contextmanager
     def _transaction(self):
-        """Only recoverable state transitions and revocations need a durable commit."""
+        """Use a durable commit for enrollment, revocation, and recovery transitions."""
         with self._lock:
             # This is connection state. Keep the lock until the normal policy is
             # restored, including on an unsuccessful BEGIN or a rolled back claim.

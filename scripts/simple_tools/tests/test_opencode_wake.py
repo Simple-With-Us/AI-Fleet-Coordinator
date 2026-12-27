@@ -213,6 +213,7 @@ class DeliverLocalTests(Base):
         prompt = self.inputs[0]
         self.assertIn("wake id w1-abcdef", prompt)
         self.assertIn("the sender addressed its letter", prompt)
+        self.assertIn("stopped after 15 minutes", prompt)
 
     def test_the_prompt_never_quotes_the_message_body(self):
         wake = self._wake(channel="Work-In-Progress", topic="AFC-865 wake")

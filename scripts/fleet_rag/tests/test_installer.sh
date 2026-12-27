@@ -443,6 +443,57 @@ assert "invalid-toml: byte-identical" cmp -s "$FAKE_HOME/.codex/config.toml" "$T
 assert "invalid-toml: cursor still handled" json_has "$FAKE_HOME/.cursor/mcp.json" fleet-recall
 cp "$TMP/codex-before-bad.toml" "$FAKE_HOME/.codex/config.toml"
 
+echo "== where a seat's assigned connection is installed, fleet-recall is served by it (AFC-1126)"
+LIBEXEC="$FAKE_HOME/.local/libexec"
+if run > "$TMP/assigned-0.out" 2>&1; then pass "assigned: install exits 0"; else fail "assigned: install exits 0"; fi
+assert "assigned: claude.json holds this script's entry first" test "$(json_get "$FAKE_HOME/.claude.json" mcpServers.fleet-recall.command)" = '"python3"'
+assert "assigned: gemini holds this script's entry first" test "$(json_get "$FAKE_HOME/.gemini/config/mcp_config.json" mcpServers.fleet-recall.args)" = "[\"$FAKE_HOME/apps/fleet-rag/fleet-recall-mcp.py\"]"
+assert "assigned: codex toml holds this script's block first" test "$(grep -c '^\[mcp_servers.fleet-recall\]' "$FAKE_HOME/.codex/config.toml")" = "1"
+snapshot assigned-before
+mkdir -p "$LIBEXEC"
+printf '#!/usr/bin/env -S python3 -I\n' > "$LIBEXEC/claude-simple-tools"
+printf '#!/usr/bin/env -S python3 -I\n' > "$LIBEXEC/ag-simple-tools"
+mkdir "$LIBEXEC/codex-simple-tools"   # a folder with the launcher's name is not a launcher
+run --dry-run > "$TMP/assigned-dry.out"
+assert "assigned: dry-run plans to remove claude.json's entry" grep -q "$FAKE_HOME/.claude.json: planned-remove" "$TMP/assigned-dry.out"
+assert "assigned: dry-run plans to remove gemini's entry" grep -q 'mcp_config.json: planned-remove' "$TMP/assigned-dry.out"
+assert "assigned: dry-run leaves codex's block (a folder is not a launcher)" grep -q "$FAKE_HOME/.codex/config.toml: unchanged" "$TMP/assigned-dry.out"
+assert "assigned: dry-run leaves cursor's entry (that seat has no assigned connection)" grep -q "$FAKE_HOME/.cursor/mcp.json: unchanged" "$TMP/assigned-dry.out"
+assert "assigned: dry-run writes nothing" cmp -s "$FAKE_HOME/.claude.json" "$TMP/snap-assigned-before/claude.json"
+n_backups="$(ls "$FAKE_HOME"/.claude.json.bak-fleet-rag-* 2>/dev/null | wc -l | tr -d ' ')"
+if run > "$TMP/assigned-1.out" 2>&1; then pass "assigned: install with the launchers exits 0"; else fail "assigned: install with the launchers exits 0"; fi
+assert "assigned: claude.json entry removed" bash -c "! json_has '$FAKE_HOME/.claude.json' fleet-recall"
+assert "assigned: claude.json's other servers are kept" json_has "$FAKE_HOME/.claude.json" github
+assert "assigned: one backup made for the removal" test "$(ls "$FAKE_HOME"/.claude.json.bak-fleet-rag-* 2>/dev/null | wc -l | tr -d ' ')" = "$((n_backups + 1))"
+assert "assigned: gemini entry removed" bash -c "! json_has '$FAKE_HOME/.gemini/config/mcp_config.json' fleet-recall"
+assert "assigned: codex block kept" test "$(grep -c '^\[mcp_servers.fleet-recall\]' "$FAKE_HOME/.codex/config.toml")" = "1"
+assert "assigned: cursor entry kept" json_has "$FAKE_HOME/.cursor/mcp.json" fleet-recall
+cp "$FAKE_HOME/.claude.json" "$TMP/claude-retired.json"
+run > "$TMP/assigned-2.out"
+assert "assigned: second run reports the entries absent" grep -q "$FAKE_HOME/.claude.json: absent" "$TMP/assigned-2.out"
+assert "assigned: second run adds none back" bash -c "! json_has '$FAKE_HOME/.claude.json' fleet-recall"
+# An entry this script did not write is never touched, on either side of the rule.
+python3 - "$FAKE_HOME/.claude.json" <<'PY'
+import json, sys
+path = sys.argv[1]
+with open(path) as fh:
+    data = json.load(fh)
+data["mcpServers"]["fleet-recall"] = {"command": "fleet-recall-mcp", "env": {"AGENT_SEAT": "CLAUDE"}}
+with open(path, "w") as fh:
+    json.dump(data, fh, indent=2)
+PY
+cp "$FAKE_HOME/.claude.json" "$TMP/claude-foreign.json"
+run > "$TMP/assigned-3.out"
+assert "assigned: a foreign fleet-recall is skipped-not-ours" grep -q "$FAKE_HOME/.claude.json: skipped-not-ours" "$TMP/assigned-3.out"
+assert "assigned: the foreign entry is untouched" cmp -s "$FAKE_HOME/.claude.json" "$TMP/claude-foreign.json"
+# Without the launcher the local server is registered again, as before.
+rm "$LIBEXEC/claude-simple-tools"
+cp "$TMP/claude-retired.json" "$FAKE_HOME/.claude.json"
+run > "$TMP/assigned-4.out"
+assert "assigned: without its launcher claude.json is registered again" grep -q "$FAKE_HOME/.claude.json: added" "$TMP/assigned-4.out"
+assert "assigned: gemini stays retired while its launcher is installed" grep -q 'mcp_config.json: absent' "$TMP/assigned-4.out"
+rm -rf "$LIBEXEC"
+
 echo "== refuses to clobber a real file at the symlink path"
 rm -rf "$FAKE_HOME/apps/mac-collab/recall"; printf 'real\n' > "$FAKE_HOME/apps/mac-collab/recall"
 if run > "$TMP/run4.out" 2>&1; then fail "real file at symlink path refused"; else pass "real file at symlink path refused"; fi

@@ -679,6 +679,23 @@ class OpenRouterRunner:
 ROUTINE_CONTRACT = "simple-tools-wake/1"
 ROUTINE_RETRIES = 3  # retries after the first request:  at most 4 requests per wake
 ROUTINE_BACKOFF = (2.0, 5.0, 10.0)
+# A wake that is safe to send again (safe_to_resend) is kept and sent again with the same wake id
+# (AFC-1113, AFC-1138), after these waits and for at most UNSENT_CAP_SECONDS from the first
+# failure.  The 4 attempts above span about 17 seconds, far less than a router upgrade can keep
+# intake closed.
+UNSENT_FIRST_DELAY_SECONDS = 30.0
+UNSENT_MAX_DELAY_SECONDS = 300.0
+UNSENT_CAP_SECONDS = 1800.0
+# The connection was closed with no answer:  what a sender sees behind the router's TLS front when
+# the router is stopped or dies mid-send (AFC-1138).  The router may have stored the wake first.
+DROPPED_CONNECTION = (
+    "RemoteDisconnected",
+    "ConnectionResetError",
+    "ConnectionAbortedError",
+    "BrokenPipeError",
+    "SSLEOFError",
+    "SSLZeroReturnError",
+)
 ROUTINE_EXCERPT_LIMIT = 2000
 
 
@@ -1004,6 +1021,32 @@ def _read_by(response: Any, deadline: float, clock: Callable[[], float]) -> byte
     return bytes(data)
 
 
+def safe_to_resend(result: RoutineResult, *, router: bool) -> bool:
+    """True only when sending this wake again cannot run it twice.  Every attempt must have been a
+    refused connection (nothing was sent), or, for the one wake router (`router`), an HTTP 503 or a
+    dropped connection (AFC-1113, AFC-1138).  Neither of those two proves that the router stored
+    nothing.  Sending again is safe because the router takes a wake id once:  a repeat of one it
+    did store is answered from that record, or with another 503 while the record cannot be read
+    (Router.accept).  A timeout, any other status, or another receiver's 503 or dropped connection
+    does not count."""
+    safe = (
+        ("ConnectionRefusedError", 503, *DROPPED_CONNECTION)
+        if router
+        else ("ConnectionRefusedError",)
+    )
+    return (
+        not result.accepted
+        and bool(result.history)
+        and all(seen in safe for seen in result.history)
+    )
+
+
+def unsent_delay(tries: int) -> float:
+    """The wait before the next send of a wake re-armed `tries` times already:  30 seconds,
+    doubling to 5 minutes."""
+    return min(UNSENT_FIRST_DELAY_SECONDS * 2 ** min(max(tries, 0), 10), UNSENT_MAX_DELAY_SECONDS)
+
+
 def routine_surfaced(result: RoutineResult) -> bool:
     """Did this wake reach the seat, so the held-back items it listed count as surfaced?  Not when
     the routine did not take it.  A 2xx from a routine that is not the hosted Worker counts.  The
@@ -1311,6 +1354,9 @@ def routine_body(
         letter = str(row.get("reply_target_letter") or "").strip()
         if re.fullmatch(r"[A-Za-z0-9]{1,8}", letter):
             body["letter"] = letter
+            gen = row.get("reply_target_generation")
+            if type(gen) is int and gen > 0:
+                body["generation"] = gen
         body["linked_by"] = "reply"
     return body
 

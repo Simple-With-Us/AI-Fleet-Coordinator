@@ -28,6 +28,11 @@ category = "wake-delivery"
 reason = "Mac wake banner client for the hosted Operator listener read API."
 
 [[excluded.launch_agent]]
+label = "com.jay.wake-helper"
+category = "wake-delivery"
+reason = "Mac wake helper (AFC-1088): runs the fixed wake delivery in the login session; plist is written by simple-chat wake-helper install, not a tracked template."
+
+[[excluded.launch_agent]]
 label = "com.jay.fleet-mac-services"
 category = "muster"
 reason = "Writes mac-services.json for the Muster Operations tab."

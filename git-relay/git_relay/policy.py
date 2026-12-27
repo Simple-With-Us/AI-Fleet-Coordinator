@@ -14,6 +14,7 @@ import re
 import threading
 import time
 
+from . import handbook_scope
 from .app_tokens import mint_permission_allowed
 from .shared_bearer import SharedBearerVerifier
 
@@ -700,6 +701,21 @@ class SeatPolicy:
                 "mint_permissions": dict(mint_perms),
                 "title_tag": final_tag,
             }
+            handbook_binding = (
+                seat == handbook_scope.SEAT
+                or identity.casefold() == handbook_scope.IDENTITY.casefold()
+            )
+            if handbook_binding and (
+                seat != handbook_scope.SEAT
+                or identity != handbook_scope.IDENTITY
+                or auth != "shared"
+                or oauth_assert
+                or app_slug != handbook_scope.SEAT
+                or set(repo_names) != {handbook_scope.SOURCE, handbook_scope.TARGET}
+                or mint_perms != handbook_scope.CEILING
+                or grants
+            ):
+                raise PolicyError("invalid dedicated handbook publisher binding")
             if grants:
                 stored["default_branch_paths"] = grants
             self._seats[seat] = stored
@@ -952,6 +968,11 @@ class SeatPolicy:
         """Return None when allowed, else a short denial reason (safe to return to the caller)."""
         if seat not in self._seats:
             return "unknown seat"
+        if seat == handbook_scope.SEAT and (
+            not handbook_scope.allows(action, repo)
+            or (repo == handbook_scope.SOURCE and self.is_write(action))
+        ):
+            return handbook_scope.DENIAL
         if action == "wf_pr_create":
             return "PR creation requires owner-only open_pr"
         if not self._repo_allowed(seat, repo):

@@ -6,10 +6,12 @@ the router lives for weeks, so `WakeSettings` holds it to the service contract i
 Infisical sole source of truth), the one `fleet_rag/infisical_settings.py` implements for the recall
 service:
 
-  * Loaded at startup, before the port is bound.
+  * Loaded at startup, before the port is bound.  A startup read that fails is tried again a few times, within a
+    bound, before the service goes on without it (`preflight`, AFC-1107).
   * Never fetched per wake:  a read of `WakeSettings` touches memory only.
-  * Refreshed in the background (a daemon thread every WAKE_ROUTER_SETTINGS_REFRESH_SECONDS, and
-    SIGHUP at once), and a refresh that fails keeps what the router was already running on.
+  * Refreshed in the background (a daemon thread every WAKE_ROUTER_SETTINGS_REFRESH_SECONDS, sooner
+    while no read has worked yet, and SIGHUP at once), and a refresh that fails keeps what the router
+    was already running on.
 
 `infisical_settings` itself does not fit, for three reasons.  Its environment backfill would let a
 stray variable arm delivery, which is exactly what this may not do.  It has no notion of a local
@@ -33,7 +35,8 @@ works as a brake during an outage too, and taking it away restores them.  A file
 read at a refresh keeps the last narrowing that worked in force (none, if there never was one) and
 is logged, and the fetch still runs and is applied through that narrowing:  a broken file never
 widens anything and never freezes the settings.  `local_host` and `claude_bin`, and a
-platform's own `workspace`, `mcode_bin` and `mcode_model`, and ZC's `tasks_index`, are not
+platform's own `workspace`, `mcode_bin` and `mcode_model`, and ZC's `tasks_index` and
+`zcode_data_dir`, are not
 settings but facts about one
 host or one platform, which one Infisical value cannot hold, so they are still read from the file,
 by the seats that have them.  `seat_host_facts` maps canonical seat tags to host-fact
@@ -94,6 +97,7 @@ import os
 import select
 import sys
 import threading
+import time
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -148,6 +152,7 @@ HOST_FACTS = (
     "opencode_bin",
     "zcode_bin",
     "tasks_index",
+    "zcode_data_dir",
     "pinned_profile",
     "pinned_owner_account",
 )
@@ -349,11 +354,72 @@ def read_once(seat: str, defaults: Mapping[str, Any], local_path: Path) -> dict[
     return narrowed(from_knobs(seat, defaults), local, seat)[0]
 
 
-def preflight() -> None:
+# AFC-1107:  a just-started release's first read of its folder failed while a read a minute later worked, and
+# the router came up with no routine key.  These are the waits before each further read, and no further read
+# starts once the budget would be passed.  Each budget plus one bounded read stays inside the time a controlled
+# upgrade waits for the new router to answer (router_upgrade.HEALTH_WAIT_SECONDS), with room to build.
+STARTUP_RETRY_DELAYS = (1.0, 3.0, 6.0)
+STARTUP_RETRY_BUDGET_SECONDS = 14.0
+# AFC-1129:  a rate limit (HTTP 429) lasts longer than that, so its waits and its budget are longer.  A
+# Retry-After the answer carried lengthens a wait (bounded by the reader, fleet_infisical), never the budget.
+RATE_LIMIT_RETRY_DELAYS = (5.0, 10.0, 20.0, 40.0)
+RATE_LIMIT_RETRY_BUDGET_SECONDS = 90.0
+# Another read cannot change these:  this process has no usable reader, or its grant is over.
+NO_STARTUP_RETRY = knobs.PROCESS_LOCAL_REASONS | {"token-expired-or-invalid"}
+# While some seat has never had a read that worked, the background read does not wait for the knob's
+# interval:  an outage longer than the startup retry would leave the router keyless for all of it.
+UNCONFIRMED_REFRESH_SECONDS = 30.0
+
+
+def _worth_retrying(reason: str) -> bool:
+    """Whether reading the folder again could change the answer.  `recent-` means no read was made at all,
+    because another process's read had just failed;  `-refused` means Infisical answered no to the grant
+    when the token was verified.  A 401 or 403 on a named read is tried again:  that read only follows a
+    verification that had just passed, and the read that failed for AFC-1107 was of that kind."""
+    if reason.startswith("recent-"):
+        return True
+    return reason not in NO_STARTUP_RETRY and "-refused" not in reason
+
+
+def preflight(*, sleep=None, clock=None) -> None:
     """Stop the service when this process may not read the knobs at all, such as in a non-prod
-    environment.  That is true of every seat at once, so it is not one seat's fault to report."""
+    environment.  That is true of every seat at once, so it is not one seat's fault to report.
+
+    A read that merely failed is tried again, a few times and within a bound, before the service goes on
+    without what only a live read gives, the routine key first.  A rate-limited one waits longer (AFC-1129).
+    It still goes on when they all fail:  a router that is up can hold wakes and be refreshed."""
+    sleep = sleep or time.sleep
+    clock = clock or time.monotonic
     try:
+        started = clock()
         knobs.resolve(REFRESH_SECONDS)
+        # Each kind of failure walks its own waits, and once a rate limit is seen the longer budget holds.
+        used = {False: 0, True: 0}
+        budget = STARTUP_RETRY_BUDGET_SECONDS
+        while True:
+            status = knobs.folder_status(FOLDER)
+            reason = status.get("fetch_reason", "")
+            if status["fetch"] == "ok" or not _worth_retrying(reason):
+                return
+            limited = "-http-429" in reason
+            delays = RATE_LIMIT_RETRY_DELAYS if limited else STARTUP_RETRY_DELAYS
+            if limited:
+                budget = RATE_LIMIT_RETRY_BUDGET_SECONDS
+            if used[limited] >= len(delays):
+                return
+            asked = float(status.get("retry_after", 0)) if limited else 0.0
+            delay = max(delays[used[limited]], asked)
+            used[limited] += 1
+            if clock() - started + delay > budget:
+                return
+            _log(f"startup-retry {reason}")
+            sleep(delay)
+            if (
+                clock() - started > budget
+            ):  # a suspended process can sleep far past what it asked for
+                return
+            knobs.refresh()
+            knobs.resolve(REFRESH_SECONDS)
     except knobs.KnobError as exc:
         raise SystemExit("wake-router: %s" % exc) from None
 
@@ -596,7 +662,10 @@ class SettingsGroup(_Refresher):
 
     @property
     def interval(self) -> float:  # every member reads the same knob
-        return min((member.interval for member in self.members), default=300.0)
+        knob = min((member.interval for member in self.members), default=300.0)
+        if all(member.confirmed for member in self.members):
+            return knob
+        return min(knob, UNCONFIRMED_REFRESH_SECONDS)
 
     def refresh(self) -> bool:
         with self._refreshing:

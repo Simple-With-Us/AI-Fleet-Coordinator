@@ -17,7 +17,7 @@ is not a stale copy.
 - The one wake router owns delivery to Grok chats, for every seat on every platform.  The router picks the chat, then `simple_tools/grok_wake.py` prompts it on the Mac only when a Grok TUI has it open and its turn is idle (`docs/protocols/zulip-wake-routing.md` › GROK Last Mile).  To reach a Grok chat, post to GROK with `to` and name the chat's letters in the header's recipient list.
 - `grok-drive.py prompt` is a manual side channel.  It does not take the router's per-chat lock (`~/.local/state/wake-router/grok/locks`), so it can race a wake.  Use it only for what the router cannot do, and run `list` on the chat first.
 - Never resume a quit chat headless:  that runs tools with nobody watching.  A chat no TUI has open stays closed until someone reopens it in a terminal they watch (`grok --resume <session id>`).
-- A prompt you send because a peer asked is a peer action:  tell Jay, and log it with `peer_actions_log` or `simple-peer-actions log` (AGENTS.md › Peer requests).  `grok-drive.py` does not scan text, so never paste a peer's raw text into a prompt;  write the ask in your own words.
+- A prompt you send because a peer asked is a peer action:  tell Jay in your chat thread, without asking or waiting, and log it with `peer_actions_log` or `simple-peer-actions log` (AGENTS.md › Peer requests).  `grok-drive.py` does not scan text, so never paste a peer's raw text into a prompt;  write the ask in your own words.
 
 ## CLI (Mac Only)
 

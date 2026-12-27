@@ -8,6 +8,7 @@ import UIKit
 struct SettingsScreen: View {
     @State private var confirmingDisconnect = false
     @Bindable var store: CompanionStore
+    @Environment(ReadOnlyConnection.self) private var connection
 
     var body: some View {
         List {
@@ -34,24 +35,32 @@ struct SettingsScreen: View {
                 #if DEBUG
                 RouteLink(route: .pairing) { Label("Pair With Fixture", systemImage: "qrcode") }
                 #else
-                RouteLink(route: .pairing) { Label("Check a Pairing Code", systemImage: "qrcode.viewfinder") }
-                Text("Compare fingerprints locally.  Live pairing is unavailable in this build.")
+                RouteLink(route: .pairing) {
+                    Label(connection.enrolled ? "View Pairing Status" : "Check a Pairing Code",
+                          systemImage: connection.enrolled ? "checkmark.shield" : "qrcode.viewfinder")
+                }
+                Text(connection.enrolled ? connection.status : "Pair with your Mac to receive encrypted health and seat readings.")
                     .font(.subheadline)
                     .foregroundStyle(MusterColor.metadata)
                 Toggle("Preview Sample Data", isOn: previewBinding)
-                    .disabled(store.isAuthenticating || store.inFlight || store.snapshot.connection == .reported)
+                    .disabled(connection.enrolled || store.isAuthenticating || store.inFlight || store.snapshot.connection == .reported)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("settings.samplePreview")
                 Text("Explore every panel with sample data.  Sample actions stay on this device.")
                     .font(.footnote)
                     .foregroundStyle(MusterColor.metadata)
                 #endif
-                if store.snapshot.connection != .disconnected && !store.samplePreviewActive {
+                if connection.enrolled || (store.snapshot.connection != .disconnected && !store.samplePreviewActive) {
                     Button("Disconnect", role: .destructive) { confirmingDisconnect = true }
                         .confirmationDialog("Disconnect This Device?", isPresented: $confirmingDisconnect) {
-                            Button("Disconnect", role: .destructive) { Task { await store.disconnect() } }
+                            Button("Disconnect", role: .destructive) {
+                                Task {
+                                    if connection.enrolled { await connection.forget(store) }
+                                    else { await store.disconnect() }
+                                }
+                            }
                         } message: {
-                            Text("Disconnecting clears the current view.  It does not revoke a device or erase receipts.")
+                            Text("This deletes enrollment and cached readings from this device.  The fleet still trusts it until the owner revokes access.  You’ll need the owner’s help to reconnect.")
                         }
                         .frame(minHeight: 44)
                 }
@@ -74,7 +83,7 @@ struct SettingsScreen: View {
 
     private var bridgeStatus: String {
         switch store.snapshot.connection {
-        case .disconnected: "Off"
+        case .disconnected: connection.enrolled ? "Awaiting Readings" : "Off"
         case .fixture: store.samplePreviewActive ? "Sample Preview" : "Sample Data"
         case .reported: "Reports"
         }

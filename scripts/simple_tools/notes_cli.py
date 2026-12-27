@@ -635,6 +635,8 @@ def _print(rt: Any, info: dict[str, Any], use_json: bool) -> None:
         line += ", %s:  %s" % (error.get("code"), error["message"])
     if info.get("pin_skipped"):
         line += ", pin skipped:  %s" % info["pin_skipped"]
+    if info.get("tables_warning"):
+        line += ", tables:  " + str(info["tables_warning"])
     if info.get("poll_warning"):
         line += "; " + str(info["poll_warning"])
     if info.get("status") in ("queued", "running"):

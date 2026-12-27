@@ -7,7 +7,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
-import { ASSERTION_RE, GR_ASSERT_MAX_TTL_S, GR_ASSERT_TTL_S, mintGrAssertion, parseGrAssertion, verifyGrAssertionToken, sha256HexText, resolveGrAssertionKey, grAssertionMinter, GR_ASSERT_TOKEN_BINDING } from "../src/gr-assert.js";
+import { ASSERTION_RE, GR_ASSERT_MAX_TTL_S, GR_ASSERT_TTL_S, mintGrAssertion, parseGrAssertion, verifyGrAssertionToken, sha256HexText, resolveGrAssertionKey, grAssertionMinter, GR_ASSERT_TOKEN_BINDING, GR_SECRETS_RETRY_DELAY_MS, GR_SIGNER_UNREADABLE } from "../src/gr-assert.js";
 import { _resetInfisicalForTests } from "../src/infisical.js";
 
 globalThis.crypto ??= webcrypto;
@@ -243,5 +243,57 @@ test("every known seat mints;  JET included, relay policy decides admission", as
     const token = await mint({ seat, bodySha256 });
     assert.ok(token?.startsWith("gra2_"), seat);
     assert.equal(parseGrAssertion(token).claims.seat, seat);
+  }
+});
+
+// AFC-1091:  the one re-read waits GR_SECRETS_RETRY_DELAY_MS, and the resolver
+// the verify route uses keeps its own answers once that re-read has failed too.
+const RETRY_ENV = { INFISICAL_MODE: "fallback", INFISICAL_WORKSPACE_ID: "ws-test", [GR_ASSERT_TOKEN_BINDING]: "st-gr-assert-narrow" };
+const RETRY_PROPS = { seat: "CODEX", scopes: ["zulip:read", "zulip:write"], epoch: 7, approvedAt: 1799999000000, phase: 2, grantRef: "0123456789ab" };
+
+test("the re-read happens once, GR_SECRETS_RETRY_DELAY_MS after the transient failure", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  let reads = 0;
+  globalThis.fetch = async () => { reads++; return new Response("busy", { status: 429 }); };
+  _resetInfisicalForTests();
+  try {
+    const pending = grAssertionMinter(RETRY_ENV, RETRY_PROPS)({ action: "open_pr", body: BODY });
+    await flush();
+    assert.equal(reads, 1);
+    t.mock.timers.tick(GR_SECRETS_RETRY_DELAY_MS - 1);
+    await flush();
+    assert.equal(reads, 1);
+    t.mock.timers.tick(1);
+    await flush();
+    assert.equal(reads, 2);
+    assert.equal(await pending, GR_SIGNER_UNREADABLE);
+  } finally {
+    _resetInfisicalForTests();
+  }
+});
+
+test("resolveGrAssertionKey re-reads once, then answers \"\" in fallback mode and throws in required mode", async () => {
+  let reads = 0;
+  let healAfter = Infinity;
+  globalThis.fetch = async () => (++reads > healAfter
+    ? new Response(JSON.stringify({ secret: { secretValue: KEY } }), { status: 200 })
+    : new Response("busy", { status: 429 }));
+  const quick = { retryDelayMs: 0 };
+  try {
+    _resetInfisicalForTests();
+    assert.equal(await resolveGrAssertionKey(RETRY_ENV, quick), "");
+    assert.equal(reads, 2);
+    _resetInfisicalForTests();
+    reads = 0;
+    await assert.rejects(resolveGrAssertionKey({ ...RETRY_ENV, INFISICAL_MODE: "required" }, quick), /answered 429/);
+    assert.equal(reads, 2);
+    _resetInfisicalForTests();
+    reads = 0;
+    healAfter = 1;
+    assert.equal(await resolveGrAssertionKey(RETRY_ENV, quick), KEY);
+    assert.equal(reads, 2);
+  } finally {
+    _resetInfisicalForTests();
   }
 });

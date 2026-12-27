@@ -36,18 +36,23 @@ import re
 import stat
 import time
 
-import muster_spool
-import muster_trust_files
 from cryptography.exceptions import InvalidSignature, InvalidTag
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+if __package__:
+    from . import muster_spool, muster_trust_files
+else:
+    import muster_spool
+    import muster_trust_files
 
 MAX_INT = 2**53 - 1
 MAX_ENTRY_BYTES = 65536
 MAX_DEVICES = 64
 MAX_COUNTERSIGNATURES = 64
 MAX_STORED_BYTES = 65536
+MAX_BRIDGE_CHAIN_ENTRIES = 32
 
 READING_CONTRACT = "muster-reading/1"
 LIST_CONTRACT = "muster-trust-list/1"
@@ -283,6 +288,63 @@ def _parse_fleet_view_spool(data):
         if not _is_fleet_view_envelope(payload):
             raise
         return payload
+
+
+def _parse_bridge_status(data, source):
+    """Raw collector JSON can include finite decimals; signed output stays canonical."""
+    try:
+        value = json.loads(
+            data.decode("utf-8"),
+            object_pairs_hook=_strict_pairs,
+            parse_constant=_refuse,
+            parse_int=_parse_int,
+            parse_float=_finite_float,
+        )
+    except (ValueError, RecursionError):
+        raise CanonicalError("the status is not one JSON document") from None
+    if type(value) is not dict:
+        raise CanonicalError("the status is not an object")
+    if source == muster_spool.SERVER_STATUS:
+        if value.get("tool") != "fleet-server-status" or value.get("schemaVersion") != 1:
+            raise ProjectionRefused("not a supported server-status report")
+        metrics = value.get("hostMetrics")
+        if type(metrics) is dict:
+            load = metrics.get("loadAverage")
+            if type(load) is list and load:
+                metrics["loadAverage"] = load[0]
+            _bridge_decimal(metrics, "loadAverage")
+        for field, numeric_fields in (
+            ("processes", ("cpuPercent",)),
+            ("coolify", ("cpu", "memory")),
+        ):
+            rows = value.get(field)
+            for row in rows if type(rows) is list else []:
+                if type(row) is dict:
+                    for numeric_field in numeric_fields:
+                        _bridge_decimal(row, numeric_field)
+        # Skip private configuration-file observations in the read-only bridge.
+        return {key: item for key, item in value.items() if key != "files"}
+    if value.get("schema") != 1:
+        raise ProjectionRefused("not a supported reduced eavesdropper report")
+    return value
+
+
+def _bridge_decimal(row, field):
+    value = row.get(field)
+    if type(value) is float and 0 <= value <= MAX_INT:
+        row[field] = format(0 if value == 0 else value, ".12g")
+    elif type(value) is int and 0 <= value <= MAX_INT:
+        return
+    elif (
+        type(value) is str
+        and len(value) <= 24
+        and re.fullmatch(r"\d+(?:\.\d+)?(?:[eE][+-]?\d+)?", value)
+    ):
+        if value.isascii() and 0 <= float(value) <= MAX_INT:
+            return
+        row.pop(field, None)
+    else:
+        row.pop(field, None)
 
 
 def _report_time(value):
@@ -1637,6 +1699,7 @@ class Publisher:
         volume_labels=None,
         trust_root_uid=0,
         clock=time.time,
+        read_bridge=False,
     ):
         self.spool_dir = spool_dir
         self.etc_dir = etc_dir
@@ -1648,6 +1711,7 @@ class Publisher:
         self.volume_labels = dict(volume_labels or {})
         self.trust_root_uid = trust_root_uid
         self.clock = clock
+        self.read_bridge = read_bridge
 
     def _key(self):
         return self.signing_key() if callable(self.signing_key) else self.signing_key
@@ -1758,28 +1822,36 @@ class Publisher:
         Fleet View's raw status wrapper may carry a floating-point duration.
         Signed readings and all other source documents use the strict format."""
         with muster_spool.Spool(self.spool_dir) as spool:
-            for name in (
-                muster_spool.SERVER_STATUS,
-                muster_spool.RESOURCE_STATUS,
-                muster_spool.DOCTOR_REPORT,
-                muster_spool.FLEET_VIEW_LANES,
-                muster_spool.EAVESDROPPER_STATUS,
-                muster_spool.OPS_ALLOWLIST,
-            ):
+            sources = (
+                (muster_spool.SERVER_STATUS, muster_spool.EAVESDROPPER_STATUS)
+                if self.read_bridge
+                else (
+                    muster_spool.SERVER_STATUS,
+                    muster_spool.RESOURCE_STATUS,
+                    muster_spool.DOCTOR_REPORT,
+                    muster_spool.FLEET_VIEW_LANES,
+                    muster_spool.EAVESDROPPER_STATUS,
+                    muster_spool.OPS_ALLOWLIST,
+                )
+            )
+            for name in sources:
                 data = spool.read_bytes(name)
                 if data is None:
                     report.missing_sources.append(name)
                     continue
                 try:
-                    payload = (
-                        _parse_fleet_view_spool(data)
-                        if name == muster_spool.FLEET_VIEW_LANES
-                        else canonical_parse(data)
-                    )
+                    if self.read_bridge:
+                        payload = _parse_bridge_status(data, name)
+                    elif name == muster_spool.FLEET_VIEW_LANES:
+                        payload = _parse_fleet_view_spool(data)
+                    else:
+                        payload = canonical_parse(data)
                 except (CanonicalError, ProjectionRefused) as error:
                     report.refused_sources.append(f"{name}: {error}")
                     continue
                 yield name, None, payload
+            if self.read_bridge:
+                return
             for name in (
                 muster_spool.SERVER_OPS_AUDIT_TAIL,
                 muster_spool.RESOURCE_POLICY_AUDIT_TAIL,
@@ -1819,6 +1891,35 @@ class Publisher:
             store_list(self.stored_list_path, newest)
         return newest
 
+    def sync_bridge_chain(self, data):
+        """Apply a complete Hub chain only if it preserves the held entry and signing role."""
+        if len(data) > MAX_ENTRY_BYTES:
+            raise CanonicalError("the bridge chain is too large")
+        document = canonical_parse(data)
+        if type(document) is not dict or set(document) not in ({"chain"}, {"chain", "protocol"}):
+            raise CanonicalError("not a bridge trust chain")
+        if "protocol" in document and document["protocol"] != "muster-helper/1":
+            raise CanonicalError("unknown bridge trust protocol")
+        chain = document["chain"]
+        if type(chain) is not list or not 1 <= len(chain) <= MAX_BRIDGE_CHAIN_ENTRIES:
+            raise CanonicalError("invalid bridge trust chain length")
+        entries = [parse_signed_entry(canonical_encode(raw)) for raw in chain]
+        held = read_stored_list(self.stored_list_path)
+        if held is not None:
+            version = held["body"]["version"]
+            if version > len(entries) or entry_hash(entries[version - 1]) != entry_hash(held):
+                raise ChainRefused(version, "bridge_history_mismatch")
+        trust = muster_trust_files.read_trust_files(self.etc_dir, self.trust_root_uid)
+        newest = verify_chain(entries, trust, None)
+        body = newest["body"]
+        if not body["closed"] and body["services"]["serverPublisher"] != b64url_encode(
+            key_spki_der(self._key())
+        ):
+            raise ChainRefused(body["version"], "publisher_key")
+        if held is None or body["version"] != held["body"]["version"]:
+            store_list(self.stored_list_path, newest)
+        return newest
+
     # -- one run
 
     def run(self):
@@ -1831,6 +1932,13 @@ class Publisher:
             report.pin_unsafe = True
             trust = None
         entry, version, closed, current, held_hash = self.held_state(trust)
+        if self.read_bridge and (entry is None or closed):
+            return report
+        if self.read_bridge and (
+            not current
+            or entry["body"]["services"]["serverPublisher"] != b64url_encode(key_spki_der(key))
+        ):
+            raise ChainRefused(version, "publisher_key")
         devices = []
         if entry is not None and not closed:
             for device in entry["body"]["devices"]:

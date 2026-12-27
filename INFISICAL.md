@@ -39,6 +39,21 @@ Owner rule, Nov 11, 2026.  Infisical is the sole source of truth for every secre
 
 Secret values are NEVER invented, guessed, or copied from anywhere: the six secret keys above are not yet created in the project and are documented here as "to be filled by admin".  (The Infisical CLI rejects empty values, so they cannot exist as empty placeholders.)
 
+## Interactive Fleet Tools bearer
+
+`simple-git --interactive-infisical whoami` opts into a terminal-only route. It uses the OS account's
+private `~/.config/fleet-cli/interactive-seat` assignment (one canonical uppercase seat, never a CLI
+seat picker) and the recorded Fleet-OPS project ID. Provision each seat separately, with only one
+`SIMPLE_TOOLS_BEARER` in Fleet-OPS `prod` `/fleet-tools-interactive/<lowercase-seat>` and only one
+finite, read-only, exact-folder service grant. The scoped bootstrap account name is
+`fleet-tools-interactive-<lowercase-seat>`. On Mac use the login Keychain with no file fallback; on
+Linux use the existing private scoped token store. Never put an agent bearer into a service or
+scheduled task. The CLI will refuse an absent or invalid assignment, scope, named secret, terminal or
+server identity. It never reads a local bearer or prompts for one in this mode, and refuses to run
+with an inherited bearer. Commands without the flag retain their current behavior. No namespace, grant or host setup is
+created by the CLI. When staging rollouts, regenerate the managed `simple-git` wrapper before using
+this mode if an older wrapper invokes the local seat helper unconditionally.
+
 ## Git Relay Outcome Capacity
 
 This nonsecret startup policy belongs to **Fleet-OPS**, `prod`, in the relay's existing App-source folder, normally `/github-apps`.  The relay reads it through the same configured Source and protected credential binding as its App keys, using the folder-proven `verified_secret` method.  It does not read an environment override, use another source or acquire a new grant.
@@ -209,7 +224,7 @@ Each value is never printed, logged or written to a file.
 
 ## Linear living comments (the Zulip -> Linear relay, folded into the Operator)
 
-The Operator's [Zulip-to-Linear living comments](docs/operator-linear-comments.md) use its own app actor and no personal key. The existing `operator-linear-read` service grant is read-only and scoped to AI Fleet Coordinator `prod:/linear` (SWU Fleet References, Infisical Service Tokens). The worker reads only `LINEAR_OPERATOR_CLIENT_ID`, `LINEAR_OPERATOR_CLIENT_SECRET`, and `LINEAR_OPERATOR_APP_ACTOR_ID` through the configured owner-only `[linear_comments] infisical_token_file`. It exchanges that pair for `read,write` access, checks the pinned app viewer, and rotates the short-lived access token in memory. Nothing reads a seat credential, the personal developer token, or an environment substitute. Do not widen a live app installation until any dependent consumers have been checked.
+The Operator's [Zulip-to-Linear living comments](docs/operator-linear-comments.md) use its own app actor and no personal key. The existing `operator-linear-read` service grant is read-only and scoped to AI Fleet Coordinator `prod:/linear` (SWU Fleet References, Infisical Service Tokens). The worker reads only `LINEAR_OPERATOR_CLIENT_ID`, `LINEAR_OPERATOR_CLIENT_SECRET`, and `LINEAR_OPERATOR_APP_ACTOR_ID` through the configured owner-only `[linear_comments] infisical_token_file`. It exchanges that pair for `read,write` access, checks the pinned app viewer, and rotates the short-lived access token in memory. Nothing reads a seat credential, the personal developer token, or an environment substitute. Do not widen a live app installation until any dependent consumers have been checked.  `LINEAR_OPERATOR_DEVELOPER_TOKEN` (same folder; despite the name, an app token) is no longer read by the listener.  `scripts/operator/linear_tokens/credential_renewal.py` still renews it, so it stays registered until that job is changed and the value is retired.
 
 ## Zulip Outgoing Wake Tokens
 
@@ -241,6 +256,8 @@ Jay owns these incoming-webhook bots.  Each key builds a vendor's webhook URL (
 | `ZULIP_LINEAR_EMAIL` / `ZULIP_LINEAR_API_KEY` | env config / secret | Linear webhook bot credentials |
 | `ZULIP_BETTERSTACK_EMAIL` / `ZULIP_BETTERSTACK_API_KEY` | env config / secret | BetterStack outgoing webhook to #Alerts (`slack_incoming`) |
 | `ZULIP_DATADOG_EMAIL` / `ZULIP_DATADOG_API_KEY` | env config / secret | Datadog `zulip-alerts` webhook to #Alerts (`slack_incoming`) |
+
+Sentry monitor alerts (AFC-1083) post through the `[Sentry]` incoming-webhook bot to Zulip's JSON webhook;  the bot's key is part of the webhook address held by the two `zulip-monitor-` integrations in Sentry, so a rotation of that key updates them too.  The fleet tools check reads `SENTRY_MONITOR_READ_TOKEN` in AI Fleet Coordinator prod `/fleet-doctor-sentry`, a read-scope copy of usage-monitor prod `SENTRY_READ_TOKEN`.  See `docs/protocols/simple-tools-listener.md`, Sentry Alerts To Zulip.
 
 ## pr-conflict-watch (Retired)
 
