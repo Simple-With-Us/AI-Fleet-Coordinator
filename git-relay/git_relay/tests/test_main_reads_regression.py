@@ -20,7 +20,7 @@ import unittest
 
 from git_relay.workflow_verbs import WorkflowVerbs
 
-REPO = "Simple-With-Us/AI-Fleet-Coordinator"
+REPO = "example-org/example-repo"
 ROOT_SHA = "b" * 40
 CEILING = {
     "contents": "read",
@@ -66,6 +66,31 @@ class Client:
             raise ValueError("bad repo")
 
 
+class RoutingClient:
+    """Stub that answers from the requested path, so a verb that builds
+    the wrong route cannot pass by receiving a queued reply anyway."""
+
+    def __init__(self, handler):
+        self.handler, self.calls = handler, []
+
+    def _call(
+        self,
+        method,
+        path,
+        payload=None,
+        bearer=None,
+        expected_status=None,
+        allow_empty_object=False,
+    ):
+        self.calls.append((method, path, payload, bearer))
+        return self.handler(path)
+
+    @staticmethod
+    def _check_repo(repo):
+        if repo.count("/") != 1 or ".." in repo:
+            raise ValueError("bad repo")
+
+
 class Minter:
     def token_for(self, slug, repo, perms):
         return "opaque-installation-bearer", 0
@@ -91,12 +116,25 @@ class FileGetMainReads(unittest.TestCase):
             "repo": REPO,
             "path": "scripts/linear-board/catalog/core-tools.json",
         }
-        at_main = handle(Client(dict(reply)), "wf_file_get").run(
+        route = f"/repos/{REPO}/contents/{args['path']}?ref="
+
+        def handler(path):
+            # Answer only the exact contents route for one of the two
+            # refs under test;  any other route is a test failure.
+            self.assertTrue(path.startswith(route), path)
+            self.assertIn(path[len(route) :], ("main", "c" * 40))
+            return dict(reply)
+
+        main_client, sha_client = RoutingClient(handler), RoutingClient(handler)
+        at_main = handle(main_client, "wf_file_get").run(
             "wf_file_get", dict(args, ref="main")
         )
-        at_sha = handle(Client(dict(reply)), "wf_file_get").run(
+        at_sha = handle(sha_client, "wf_file_get").run(
             "wf_file_get", dict(args, ref="c" * 40)
         )
+        # Each read went out on its own ref's route, exactly once.
+        self.assertEqual([c[1] for c in main_client.calls], [route + "main"])
+        self.assertEqual([c[1] for c in sha_client.calls], [route + "c" * 40])
         # The read at main returns exactly what the immutable read returns.
         self.assertEqual(at_main, at_sha)
         # And the returned content is the payload itself, hashing to the
