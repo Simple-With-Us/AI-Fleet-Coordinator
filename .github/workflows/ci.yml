@@ -994,6 +994,12 @@ jobs:
     - name: Qdrant snapshot log label tests
       timeout-minutes: 10
       run: bash scripts/test-fleet-qdrant-log-label.sh
+    # The nightly snapshot never starts without room, and no older copy goes before the new one is off the box.
+    - name: Qdrant snapshot space and retention tests
+      timeout-minutes: 10
+      run: |
+        bash scripts/test-fleet-qdrant-snapshot-room.sh
+        bash scripts/test-fleet-qdrant-snapshot-move.sh
     # What the host's 5-minute disk cleanup may delete: no backup before its replacement is proven.
     - name: Fleet extra autoprune tests
       timeout-minutes: 10

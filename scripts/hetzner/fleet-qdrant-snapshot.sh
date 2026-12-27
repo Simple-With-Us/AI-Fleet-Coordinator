@@ -142,16 +142,93 @@ qdrant_move_snapshot() {
   printf '%s src_device=%s dest_device=%s\n' "$kind" "${src_dev:-unknown}" "${dest_dev:-unknown}"
 }
 
+# Bytes the next snapshot of collection $1 should take; nothing when that cannot be measured.
+# A full snapshot is about as big as the collection's live files (both 31.7 GB for
+# socratic-trade on 2026-12-27), so those are measured where Qdrant keeps them.  The newest
+# snapshot in the backup folder $2 counts too, and the larger of the two wins.
+qdrant_expected_bytes() {
+  local live newest last=""
+  # du exits 1 when a file goes away while it reads, and still prints the total.
+  live="$(docker exec "$CONTAINER_NAME" du -sk "/qdrant/storage/collections/$1" 2>/dev/null | cut -f1)" || true
+  [[ "$live" =~ ^[1-9][0-9]*$ ]] && live=$((live * 1024)) || live=0
+  newest="$(ls -1t "$2"/*.snapshot 2>/dev/null | head -n 1)" || true
+  [ -z "$newest" ] || last="$(stat -c %s -- "$newest" 2>/dev/null)" || true
+  [[ "$last" =~ ^[1-9][0-9]*$ ]] || last=0
+  [ "$last" -le "$live" ] || live="$last"
+  [ "$live" -eq 0 ] || printf '%s' "$live"
+}
+
+# Is there room for one more snapshot of collection $1 (backup folder $2)?  The older local copy
+# stays until the new one is off the box, so the new one needs room of its own (OPS-1198).
+# Returns 1 with the reason in ROOM_REASON when it does not fit, or when anything needed to
+# answer cannot be measured: a full volume would take the databases on it down as well.
+ROOM_REASON=""
+qdrant_room_for() {
+  local expected needed free where
+  expected="$(qdrant_expected_bytes "$1" "$2")"
+  if [ -z "$expected" ]; then
+    ROOM_REASON="its size could not be measured"
+    return 1
+  fi
+  # 10% plus 2 GiB for growth and for whatever else is writing: the same reserve as
+  # fleet-sqlite-backup.sh (CT-2530).
+  needed=$((expected + expected / 10 + 2 * 1024 * 1024 * 1024))
+  # Qdrant writes the snapshot in the first folder and it ends in the second.
+  for where in "$VOLUME_NAME/snapshots" "$2"; do
+    free="$(df -B1 --output=avail -- "$where" 2>/dev/null | tail -n 1 | tr -dc '0-9')" || true
+    if ! [[ "$free" =~ ^[0-9]+$ ]]; then
+      ROOM_REASON="the free space for it could not be measured"
+      return 1
+    fi
+    if [ "$free" -lt "$needed" ]; then
+      ROOM_REASON="it needs $((needed / 1000000000)) GB free and there is $((free / 1000000000)) GB"
+      return 1
+    fi
+  done
+}
+
+# Tell #alerts about a snapshot that was not made ($1 = collection, $2 = reason).  Posts as the
+# Operator bot, like fleet-extra-autoprune.sh; the key reaches curl on stdin, never in its
+# arguments, which any local user can read.  Returns 1 when the alert did not go out.
+qdrant_alert() {
+  local zrc="${QDRANT_ALERT_ZRC:-/root/.zuliprc-operator}" gap=$'\xc2\xa0 ' code
+  if [ ! -r "$zrc" ]; then
+    echo "[qdrant-snapshot] WARN alert not posted: no credential file"
+    return 1
+  fi
+  code="$(printf 'user = "%s:%s"\n' "$(sed -n 's/^email=//p' "$zrc" | head -n 1)" "$(sed -n 's/^key=//p' "$zrc" | head -n 1)" |
+    curl -sS -m 15 -K - -o /dev/null -w '%{http_code}' "$(sed -n 's/^site=//p' "$zrc" | head -n 1)/api/v1/messages" \
+      --data-urlencode "type=stream" --data-urlencode "to=alerts" --data-urlencode "topic=host-disk-guardrail" \
+      --data-urlencode "content=**The $1 Qdrant snapshot was skipped**:  $2.${gap}Nothing was deleted.${gap}Free some space on that volume, then run \`fleet-qdrant-snapshot.sh\` with the settings in \`/etc/cron.d/fleet-qdrant\`. @**Jay Wedgeworth|1211974**" 2>/dev/null)" || true
+  case "$code" in
+    2??) return 0 ;;
+  esac
+  echo "[qdrant-snapshot] WARN alert not posted: HTTP ${code:-none}"
+  return 1
+}
+
 if [ "${QDRANT_SNAPSHOT_LIB_ONLY:-0}" = "1" ]; then
   return 0 2>/dev/null || exit 0
 fi
 
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-LOGDIR=/var/log/fleet-backup
+LOGDIR="${QDRANT_LOG_DIR:-/var/log/fleet-backup}"
 mkdir -p "$ROOT" "$LOGDIR"
 LOG="$LOGDIR/qdrant-${STAMP}.log"
 exec > >(tee -a "$LOG") 2>&1
 echo "[qdrant-snapshot] start $(qdrant_ct_label "$STAMP")"
+
+# One run at a time, from the space check to the last delete: two runs would both count the same
+# free space (OPS-1198).  The kernel drops the lock when the run ends, however it ends.
+LOCK="${QDRANT_LOCK:-/run/lock/fleet-qdrant-snapshot.lock}"
+if ! { exec 9> "$LOCK"; } 2>/dev/null; then
+  echo "[qdrant-snapshot] FAIL the lock file $LOCK cannot be opened, so nothing was started"
+  exit 1
+fi
+if ! flock -n 9; then
+  echo "[qdrant-snapshot] FAIL another snapshot run is still going, so nothing was started"
+  exit 1
+fi
 
 qdrant_container || {
   echo "[qdrant-snapshot] FAIL the Qdrant container is not available"
@@ -184,22 +261,12 @@ FAIL=0
 for coll in "${!DEST[@]}"; do
   dest_dir="$ROOT/$coll"
   mkdir -p "$dest_dir"
-  # Local retention, pruned BEFORE the new snapshot lands (OPS-1153): keep
-  # only the newest KEEP_LOCAL - 1 snapshots (+ their checksums), so the
-  # incoming snapshot brings the total back to KEEP_LOCAL and the backup
-  # root never holds the new copy and a surplus old copy at the same time.
-  # If the new snapshot then fails, the box is one generation short
-  # locally; the off-box copy and the remote retention cover that gap.
-  # The || true guards the empty-directory case: with no snapshots yet,
-  # ls fails on the unexpanded glob and pipefail would otherwise abort.
-  prune_keep=$((KEEP_LOCAL - 1))
-  if [ "$prune_keep" -lt 0 ]; then
-    prune_keep=0
+  if ! qdrant_room_for "$coll" "$dest_dir"; then
+    echo "[qdrant-snapshot] FAIL $coll not started: $ROOM_REASON; every existing snapshot is kept"
+    qdrant_alert "$coll" "$ROOM_REASON" || echo "[qdrant-snapshot] FAIL $coll was skipped and nobody was told: only this log has it"
+    FAIL=1
+    continue
   fi
-  ls -1t "$dest_dir"/*.snapshot 2>/dev/null | tail -n +$((prune_keep + 1)) | while read -r old; do
-    rm -f "$old" "${old}.sha256"
-    echo "[qdrant-snapshot] pruned $(basename "$old") at $(qdrant_ct_label)"
-  done || true
   echo "[qdrant-snapshot] $coll: creating snapshot"
   resp="$(api POST "/collections/$coll/snapshots?wait=true" 1800 || true)"
   name="$(printf '%s' "$resp" | jq -r '.result.name // empty' 2>/dev/null || true)"
@@ -248,11 +315,18 @@ for coll in "${!DEST[@]}"; do
     echo "[qdrant-snapshot] OK $coll off-box copy set=$(qdrant_ct_label "$STAMP") at $(qdrant_ct_label)"
     # Remote retention.
     rclone delete --min-age "${KEEP_REMOTE_DAYS}d" "${DEST[$coll]}/" || echo "[qdrant-snapshot] WARN $coll remote prune failed at $(qdrant_ct_label)"
+    # Local retention: the newest KEEP_LOCAL snapshots and their checksums stay, never fewer than
+    # the one just made.  Only here, after this run's copy is off the box (OPS-1198): when the
+    # snapshot or its upload fails, the older local copy is the one good copy on this box.
+    ls -1t "$dest_dir"/*.snapshot | tail -n +$((KEEP_LOCAL > 1 ? KEEP_LOCAL + 1 : 2)) | while read -r old; do
+      [ "$old" != "$dest" ] || continue
+      rm -f "$old" "${old}.sha256"
+      echo "[qdrant-snapshot] pruned $(basename "$old") at $(qdrant_ct_label)"
+    done
   else
     echo "[qdrant-snapshot] FAIL $coll off-box copy set=$(qdrant_ct_label "$STAMP") at $(qdrant_ct_label)"
     FAIL=1
   fi
-
 done
 
 # Anything Qdrant left behind under snapshots/ (aborted runs) is safe to drop after a day.
