@@ -356,7 +356,8 @@ run_guard_lock_state() {
     echo "unknown lock-dir-unreadable"; return 0
   fi
   for f in "$dir"/*.lock; do
-    [[ -e "$f" ]] || continue
+    # Regular files only: opening a FIFO would block the watchdog loop.
+    [[ -f "$f" ]] || continue
     rc=0
     ( exec 9<"$f" || exit 3; flock -s -n -E 4 9 ) 2>/dev/null || rc=$?
     case "$rc" in

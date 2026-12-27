@@ -207,6 +207,9 @@ if command -v flock >/dev/null 2>&1; then
   [[ "$(probe "$lockdir")" == "idle" ]] || { echo "FAIL released lock must be idle" >&2; exit 1; }
   [[ "$(probe "${tmp}/no-such-dir")" == "unknown lock-dir-unreadable" ]] || { echo "FAIL missing lock dir must be unknown" >&2; exit 1; }
   [[ ! -e "${tmp}/no-such-dir" ]] || { echo "FAIL probe must not create paths" >&2; exit 1; }
+  mkfifo "${lockdir}/pipe.lock"
+  [[ "$(timeout 5 bash "$RECOVER" --run-guard-probe "" "$lockdir")" == "idle" ]] || { echo "FAIL a FIFO must not block or defer" >&2; exit 1; }
+  rm -f "${lockdir}/pipe.lock"
   echo "ok  run-guard-probe (job lock)"
 else
   echo "skip run-guard-probe (no flock)"
