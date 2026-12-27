@@ -85,8 +85,8 @@ run FREE=29115977728
 is "$rc" 1 "without room, the run fails"
 is "$(cat "$W/made")" "" "without room, Qdrant is never asked for a snapshot"
 is "$(kept)" yes "without room, the older copy stays"
-has "$W/out" "FAIL socratic-trade not started: it needs 37 GB free on the backup disk and there is 29 GB" "without room, the log says how much was missing"
-has "$W/alert.args" "it needs 37 GB free on the backup disk and there is 29 GB" "without room, an alert says so"
+has "$W/out" "FAIL socratic-trade not started: it needs 37 GB free on the Qdrant storage volume and there is 29 GB" "without room, the log says how much was missing"
+has "$W/alert.args" "it needs 37 GB free on the Qdrant storage volume and there is 29 GB" "without room, an alert says so"
 is "$(grep -c fixture-key "$W/alert.args" || true)" 0 "the alert key is never in curl's arguments"
 has "$W/alert.stdin" "fixture-key" "the alert key goes to curl on stdin"
 
@@ -97,6 +97,7 @@ run FREE=37042963659
 is "$rc" 1 "one byte short is short"
 run FREE_BACKUPS=$((5 * GB))
 is "$rc" 1 "a full backup volume stops it when the snapshots are on another one"
+has "$W/out" "it needs 37 GB free on the backup disk and there is 5 GB" "a full backup volume is named as the backup disk"
 run FREE=unreadable
 is "$rc,$(kept),$(cat "$W/made")" "1,yes," "free space that cannot be read means no snapshot"
 # The disk Qdrant builds on is another one: 31 GB free there, and all the room it wants here.
