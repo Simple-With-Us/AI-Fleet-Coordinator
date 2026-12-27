@@ -1,4 +1,4 @@
-<!-- GENERATED from Simple-With-Us/Fleet-OPS handbook/.  Do not edit here; open a PR to handbook/.  body-sha256:60220398b76900a88526e2e86873b0e9b33863bb1ab4c57551776555ff8fa9ea -->
+<!-- GENERATED from Simple-With-Us/Fleet-OPS handbook/.  Do not edit here; open a PR to handbook/.  body-sha256:3d7f94096dd219bd0fa7ff2f48efb5505e3da1d93e8cbef617e71fd13e8ead89 -->
 # FLEET-PROTOCOL — Fleet Tools Manual
 
 This is the manual every AI agent seat uses to reach the owner's tools: the command line CLIs, the MCP servers, and the shared bearer token that carries a seat's identity on every route.  It says what each tool is for, where it runs, how a seat is authenticated, and what the tools refuse.
@@ -1053,6 +1053,7 @@ Current component names and entry points:
 | `SWU` | Simple-With-Us/Simple-With-Us | `swu` |
 | `HT` | homebrew-tap | `homebrew-tap` |
 | `PP` | PiP-Portal | `pp` |
+| `TT` | TreeTracts | `treetracts` |
 
 Name drift, verified Wed, Oct 7, 2026:
 
