@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-26 20:14 CST · timezone America/Chicago_
+_Generated 2026-12-27 01:25 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-26
 
-*41 PRs merged · 31 issues opened · 33 issues closed*
+*46 PRs merged · 33 issues opened · 35 issues closed*
 
 ### Merged PRs
 
@@ -39,6 +39,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Codex` [#3365](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3365): AFC-1146 Mirror the TreeTracts Handbook Entry _(by jaywedgeworth22)_
 - **AFC** `Codex` [#3366](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3366): AFC-1146: Register TreeTracts for Code Mirrors and Task Lanes _(by jaywedgeworth22)_
 - **AFC** [#3367](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3367): [ROB] AFC-1145: Pin The Fleet Tools Main-Read Invariants With Regression Tests _(by jaywedgeworth22)_
+- **AFC** [#3368](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3368): [ROB] Read Large Repository Trees Whole (AFC-1144) _(by jaywedgeworth22)_
 - **CT** `Instinct` [#3313](https://github.com/Simple-With-Us/Congress.Trade/pull/3313): Add CT-1632 trends breakdowns _(by swu-bf-publisher[bot])_
 - **CT** [#3340](https://github.com/Simple-With-Us/Congress.Trade/pull/3340): [ROB] Fix screenshot pipeline TEST_RUNNER env propagation _(by jaywedgeworth22)_
 - **CT** `Grok Bot` [#3341](https://github.com/Simple-With-Us/Congress.Trade/pull/3341): Skip US market holidays in peer price freshness _(by jaywedgeworth22)_
@@ -46,6 +47,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CT** `Grok Bot` [#3343](https://github.com/Simple-With-Us/Congress.Trade/pull/3343): Check free disk space before database backups _(by jaywedgeworth22)_
 - **CT** [#3344](https://github.com/Simple-With-Us/Congress.Trade/pull/3344): [ROB] CT-2532: Show the Stalled Stock Trading Ban Status _(by jaywedgeworth22)_
 - **CT** [#3345](https://github.com/Simple-With-Us/Congress.Trade/pull/3345): [ROB] CT-2532: Correct the Restore Trust Companion Line _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3346](https://github.com/Simple-With-Us/Congress.Trade/pull/3346): iOS: remove the flying eagle launch animation _(by jaywedgeworth22)_
 - **PS** `Claude` [#383](https://github.com/Simple-With-Us/Personal-Site/pull/383): PS-157 Lift the Phone Sheet With a Tab and Return to the Right Button on Back _(by jaywedgeworth22)_
 - **PS** `Claude` [#384](https://github.com/Simple-With-Us/Personal-Site/pull/384): PS-157 Pull the Phone Sheet, Refit a Turned Map and Fade the Land Photo's Edge _(by jaywedgeworth22)_
 - **PS** `Claude` [#385](https://github.com/Simple-With-Us/Personal-Site/pull/385): PS-157 Fit Map Layers, Ruler and Key at Large Text and Keep Back in Place in Safari _(by jaywedgeworth22)_
@@ -54,6 +56,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **PS** `Claude` [#388](https://github.com/Simple-With-Us/Personal-Site/pull/388): PS-157 Sharpen the December Photo Close In, and Fit the Farm Larger on Very Narrow Phones _(by jaywedgeworth22)_
 - **PS** `Claude` [#389](https://github.com/Simple-With-Us/Personal-Site/pull/389): PS-157 Name the Likely Cause of the Dead Pines Again _(by jaywedgeworth22)_
 - **PS** `Claude` [#390](https://github.com/Simple-With-Us/Personal-Site/pull/390): PS-157 Show the Rainfall Behind the Likely Cause _(by jaywedgeworth22)_
+- **PS** `Codex` [#391](https://github.com/Simple-With-Us/Personal-Site/pull/391): Keep Map Tabs Visible When Location Changes on Phones _(by jaywedgeworth22)_
+- **PS** `Codex` [#392](https://github.com/Simple-With-Us/Personal-Site/pull/392): Align County Parcel Lines with the Farm Photo Grid _(by jaywedgeworth22)_
+- **PS** `Codex` [#393](https://github.com/Simple-With-Us/Personal-Site/pull/393): Share Farm Photo Comparisons and Make Lock Maps Easy to Find _(by jaywedgeworth22)_
 - **ST** `MiniMax` [#5622](https://github.com/Simple-With-Us/Socratic-Trade/pull/5622): ST-4692: honest terminal statuses for a run that kept no proposal _(by jaywedgeworth22)_
 - **UM** `Claude` [#2186](https://github.com/Simple-With-Us/Usage-Monitor/pull/2186): UM-1714: One Mac transcript pull at a time _(by jaywedgeworth22)_
 
@@ -76,7 +81,9 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Sentry` `Claude` [AFC-1137](https://linear.app/simple-with-us/issue/AFC-1137/correct-the-zulip-link-list-patterns-zulip-refuses-a-mangled-sentry): Correct The Zulip Link List: Patterns Zulip Refuses, A Mangled — Slug, And A Silent Login Lookup Failure
 - **AFC** `Claude` [AFC-1138](https://linear.app/simple-with-us/issue/AFC-1138/a-wake-is-still-lost-when-the-router-drops-the-connection-mid-send): A Wake Is Still Lost When The Router Drops The Connection Mid-Send
 - **AFC** `Claude` [AFC-1139](https://linear.app/simple-with-us/issue/AFC-1139/a-closed-chats-old-wake-backlog-is-released-to-another-chat): A Closed Chat's Old Wake Backlog Is Released To Another Chat
+- **AFC** `Muse Assist` [AFC-1144](https://linear.app/simple-with-us/issue/AFC-1144/gr-wf-tree-fails-on-large-repositories-reconcile-the-staged-tree-route): gr_wf_tree fails on large repositories: reconcile the staged tree route with the live git-relay backend baseline and repair whole tree reads
 - **AFC** `Muse Assist` [AFC-1145](https://linear.app/simple-with-us/issue/AFC-1145/fleet-tools-file-reads-at-main-verify-the-wrong-bytes-report-and-pin): Tools file reads at main: verify the wrong-bytes report and pin both main-read acceptance checks
+- **AFC** `Codex` [AFC-1146](https://linear.app/simple-with-us/issue/AFC-1146/codex-tt4s-afc-ps-onboard-the-public-treetracts-repository-and-host): Onboard the Public TreeTracts Repository and Host Checkouts
 - **CT** `Grok` `Muse Assist` [CT-1081](https://linear.app/simple-with-us/issue/CT-1081/2026-08-12-grok-in-progress-mac-runner-testflight-auto-ship-branch): 2026-08-12 — IN PROGRESS — Mac runner TestFlight auto-ship (branch grok/ios-tf-runner-fix)
 - **CT** `Grok` `Muse Assist` [CT-1101](https://linear.app/simple-with-us/issue/CT-1101/congresstradegrok-senate-scout-session-reuse-in-progress-2026-08-13): Senate scout session reuse — IN PROGRESS 2026-08-13 (branch grok/senate-scout-session, worktree ~/apps/congress — scout)
 - **CT** `Cursor` `Muse Assist` [CT-1155](https://linear.app/simple-with-us/issue/CT-1155/2026-08-17-cursor-in-pr-read-only-backend-durability-audit-branch): 2026-08-17 — IN PR — Read-only backend durability audit (branch cursor/backend-durability-audit-b96f)
@@ -124,8 +131,10 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CT** [CT-2532](https://linear.app/simple-with-us/issue/CT-2532/show-the-stalled-congressional-stock-trading-ban-status-on): Show the stalled congressional stock trading ban status on Congress.Trade, with a daily watch through Jan 3, 2027
 - **HH** `Z Code` [HH-306](https://linear.app/simple-with-us/issue/HH-306/mac-lane-retirement-refuses-all-29-doctor-approved-lanes-reflog-ids): Mac lane retirement refuses all 29 doctor-approved lanes: reflog ids from the relay's replay, XcodeGen outputs, transient git failures
 - **HH** `Z Code` [HH-307](https://linear.app/simple-with-us/issue/HH-307/mac-reclaim-under-disk-pressure-400-s-per-watch-tick-for-nothing-the): Mac reclaim under disk pressure: 400 s per watch tick for nothing, the drive's delta reported as freed bytes, and no back-off
+- **PS** `Codex` [PS-162](https://linear.app/simple-with-us/issue/PS-162/codex-tt4s-ps-tt-verify-the-farm-viewer-and-tests-in-treetracts): Verify the Farm Viewer and Tests in TreeTracts
 - **UM** `Claude` [UM-1714](https://linear.app/simple-with-us/issue/UM-1714/the-mac-transcript-pull-has-no-lock-36-copies-were-running-at-once-and): The Mac transcript pull has no lock: 36 copies were running at once and filling the server's backup drive
 - **UM** `Claude` [UM-1715](https://linear.app/simple-with-us/issue/UM-1715/claude-collector-cannot-read-a-transcript-over-512-mb-its-calls-are): collector cannot read a transcript over 512 MB: its calls are never counted, and every pass re-sends five days
+- **UM** `Gemini` [UM-1716](https://linear.app/simple-with-us/issue/UM-1716/cache-billing-audit-correct-cache-writeread-pricing-for-every-provider): Cache billing audit: correct cache write/read pricing for every provider in the pricing model ( 4 first)
 
 ## 2026-12-25
 
@@ -29522,66 +29531,3 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** [ST-2956](https://linear.app/simple-with-us/issue/ST-2956/backblaze-hetzner-full-dump-prefix-is-never-pruned-535-gb-across-three): Backblaze hetzner/ full-dump prefix is never pruned: 535 GB across three buckets and growing ~45 GB/day
 - **ST** `Claude` [ST-2957](https://linear.app/simple-with-us/issue/ST-2957/2026-08-29-claude-planned-backblaze-hetzner-full-dump-prefix-is-never): 2026-08-29 — PLANNED - Backblaze hetzner/ full-dump prefix is never pruned: 535 GB across three buckets and growing ~45 GB/day
 - **ST** `Claude` [ST-2958](https://linear.app/simple-with-us/issue/ST-2958/socratictrademonet-claude-ios-oauth-return-to-app-workspace-decode): iOS OAuth return-to-app + workspace decode fixes — COMPLETED / Deployed to production 2026-08-29 (PR #3124, squash f1d3a3e6f
-
-## 2026-08-28
-
-*16 PRs merged · 21 issues opened · 13 issues closed*
-
-### Merged PRs
-
-- **AFC** [#121](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/121): feat(handoff): cloud→Mac local-agent needs-mac queue _(by jaywedgeworth22)_
-- **AFC** [#139](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/139): feat(backup): snapshot findings.db to Google Drive daily backup _(by jaywedgeworth22)_
-- **AFC** [#142](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/142): Integrate CleanMyMac CLI into local housekeeping and disk janitor scripts _(by jaywedgeworth22)_
-- **AR** [#71](https://github.com/Simple-With-Us/Autorotate/pull/71): chore(deps-dev): bump @babel/plugin-transform-modules-systemjs from 7.29.0 to 7.29.8 in /backups/secret-rotator/tree _(by dependabot[bot])_
-- **AR** [#72](https://github.com/Simple-With-Us/Autorotate/pull/72): chore(deps): bump lodash from 4.17.21 to 4.18.1 in /backups/secret-rotator/tree _(by dependabot[bot])_
-- **AR** [#73](https://github.com/Simple-With-Us/Autorotate/pull/73): chore(deps-dev): bump flatted from 3.3.3 to 3.4.4 in /backups/secret-rotator/tree _(by dependabot[bot])_
-- **AR** `Claude` [#88](https://github.com/Simple-With-Us/Autorotate/pull/88): feat(cloud): — Cloud setup script _(by jaywedgeworth22)_
-- **AR** [#114](https://github.com/Simple-With-Us/Autorotate/pull/114): feat(legal): add /privacy and /privacy-policy static pages for App Store review _(by jaywedgeworth22)_
-- **CT** [#2257](https://github.com/Simple-With-Us/Congress.Trade/pull/2257): feat(ingest): route scraping and probing via Tailscale residential proxy _(by jaywedgeworth22)_
-- **CL** [#29](https://github.com/Simple-With-Us/ContactLogo/pull/29): docs(branding): four logo concepts for ContactLogo _(by jaywedgeworth22)_
-- **CL** `Claude` [#31](https://github.com/Simple-With-Us/ContactLogo/pull/31): feat(branding): adopt — official logo 01-swap-square and 1024x1024 app icon _(by jaywedgeworth22)_
-- **DD** [#209](https://github.com/Simple-With-Us/DealDex/pull/209): docs: handoff — Android has never been compiled, and everything else still open _(by jaywedgeworth22)_
-- **DD** [#211](https://github.com/Simple-With-Us/DealDex/pull/211): Fix Datadog 503, PGlite WASM bundling, fixed iOS origin, and polished sign-in buttons _(by jaywedgeworth22)_
-- **ST** [#3121](https://github.com/Simple-With-Us/Socratic-Trade/pull/3121): feat(qdrant): Pinecone-to-Qdrant copy script + rollout doc _(by jaywedgeworth22)_
-- **ST** [#3122](https://github.com/Simple-With-Us/Socratic-Trade/pull/3122): Kalshi first-class account, real-time paper data, and universal shorting & options _(by jaywedgeworth22)_
-- **ST** [#3123](https://github.com/Simple-With-Us/Socratic-Trade/pull/3123): Update EFFORT-LOG.md for Kalshi and options expansion completion _(by jaywedgeworth22)_
-
-### Issues closed
-
-- **AFC** [AFC-11](https://linear.app/simple-with-us/issue/AFC-11/integrate-cleanmymac-cli-into-local-housekeeping-and-disk-janitor): Integrate CleanMyMac CLI into local housekeeping and disk janitor scripts
-- **BF** [BF-2](https://linear.app/simple-with-us/issue/BF-2/2026-08-28-bootstrapped-by-onboard-new-appsh): 2026-08-28 — bootstrapped by onboard-new-app.sh
-- **CT** [CT-2041](https://linear.app/simple-with-us/issue/CT-2041/2026-08-28-tailscale-residential-proxy-on-mac-and-server-directed): 2026-08-28 — Tailscale residential proxy on Mac & server-directed scraping/probing
-- **CT** [CT-2042](https://linear.app/simple-with-us/issue/CT-2042/2026-08-28-map-all-committees-to-gics-sectors-add): 2026-08-28 — Map all committees to GICS sectors, add resolvedEquityTickerPct (Issue #2184), soft cron tick timeout (Issue #2183)
-- **CL** [CL-23](https://linear.app/simple-with-us/issue/CL-23/pickup-pr-24-local-compile-merge-main): Pickup PR #24 local compile + merge main
-- **CL** `Claude` [CL-24](https://linear.app/simple-with-us/issue/CL-24/2026-08-28-adopt-monet-official-logo-01-swap-square-and-1024x1024-app): 2026-08-28 — Adopt — official logo 01-swap-square and 1024x1024 app icon across web, iOS, and Mac
-- **CL** [CL-27](https://linear.app/simple-with-us/issue/CL-27/web-load-a-pasted-logo-url-via-canvas-so-connect-src-can-drop-https): Web: load a pasted logo URL via canvas so connect-src can drop `https:`
-- **DD** [DD-204](https://linear.app/simple-with-us/issue/DD-204/2026-08-28-verify-open-redirect-protection-and-add-privacy-policy): 2026-08-28 — Verify open redirect protection and add /privacy-policy route
-- **DD** `Antigravity` [DD-205](https://linear.app/simple-with-us/issue/DD-205/2026-08-28-ag-in-progress-fix-datadog-503-vercel-secrets-pglite-wasm): 2026-08-28 — IN PROGRESS — Fix Datadog 503 / Vercel secrets, PGlite WASM packaging, iOS unmodifiable dealdex.net origin & polished sign-in buttons
-- **ST** `Claude` [ST-2951](https://linear.app/simple-with-us/issue/ST-2951/deploy-qdrant-for-st-on-upgraded-hetzner-box-owner-directed-internal): Deploy Qdrant for ST on upgraded Hetzner box (owner-directed) — internal-only, API-key auth, resource-capped
-- **ST** `Claude` [ST-2953](https://linear.app/simple-with-us/issue/ST-2953/2026-08-28-claude-completed-qdrant-self-host-stood-up-for-st-rag-board): 2026-08-28 — COMPLETED — Qdrant self-host stood up for ST RAG (board e8194105)
-- **ST** `Antigravity` [ST-2954](https://linear.app/simple-with-us/issue/ST-2954/socratictradeag-kalshi-first-class-account-and-tailored-event-views): Kalshi first-class account & tailored event views, real-time paper data, and universal shorting/options trading — COMPLETED / Deployed t
-- **ST** [ST-2955](https://linear.app/simple-with-us/issue/ST-2955/2026-08-28-fix-ios-auth-redirects-add-resilient-workspace-decoding): 2026-08-28 — Fix iOS auth redirects, add resilient workspace decoding fallbacks, and display EarningsCalls.dev + ROIC.ai
-
-### Issues opened
-
-- **AFC** [AFC-11](https://linear.app/simple-with-us/issue/AFC-11/integrate-cleanmymac-cli-into-local-housekeeping-and-disk-janitor): Integrate CleanMyMac CLI into local housekeeping and disk janitor scripts
-- **BF** [BF-2](https://linear.app/simple-with-us/issue/BF-2/2026-08-28-bootstrapped-by-onboard-new-appsh): 2026-08-28 — bootstrapped by onboard-new-app.sh
-- **CT** [CT-2041](https://linear.app/simple-with-us/issue/CT-2041/2026-08-28-tailscale-residential-proxy-on-mac-and-server-directed): 2026-08-28 — Tailscale residential proxy on Mac & server-directed scraping/probing
-- **CT** [CT-2042](https://linear.app/simple-with-us/issue/CT-2042/2026-08-28-map-all-committees-to-gics-sectors-add): 2026-08-28 — Map all committees to GICS sectors, add resolvedEquityTickerPct (Issue #2184), soft cron tick timeout (Issue #2183)
-- **CT** `Antigravity` [CT-2043](https://linear.app/simple-with-us/issue/CT-2043/2026-08-28-antigravity-completeddeployed-2257-49ff13c4-tailscale): 2026-08-28 — COMPLETED/DEPLOYED #2257 (49ff13c4) — Tailscale residential proxy on Mac & server-directed scraping/probing (branch antigravity/ta
-- **CL** `Claude` [CL-24](https://linear.app/simple-with-us/issue/CL-24/2026-08-28-adopt-monet-official-logo-01-swap-square-and-1024x1024-app): 2026-08-28 — Adopt — official logo 01-swap-square and 1024x1024 app icon across web, iOS, and Mac
-- **CL** [CL-25](https://linear.app/simple-with-us/issue/CL-25/ios-persist-the-background-match-queue-before-advertising-it): iOS: persist the background match queue before advertising it
-- **CL** [CL-26](https://linear.app/simple-with-us/issue/CL-26/native-shells-surface-retryable-rows-instead-of-showing-them-as-not): Native shells: surface retryable rows instead of showing them as "Not found"
-- **CL** [CL-27](https://linear.app/simple-with-us/issue/CL-27/web-load-a-pasted-logo-url-via-canvas-so-connect-src-can-drop-https): Web: load a pasted logo URL via canvas so connect-src can drop `https:`
-- **CL** [CL-28](https://linear.app/simple-with-us/issue/CL-28/web-virtualizer-assumes-every-row-is-the-height-of-the-first-one): Web: virtualizer assumes every row is the height of the first one
-- **CL** [CL-29](https://linear.app/simple-with-us/issue/CL-29/r8-an-org-only-brand-tail-card-resolves-to-the-contacts-email-domain): R8: an org-only brand-tail card resolves to the contact's email domain, not the tail's brand
-- **CL** [CL-30](https://linear.app/simple-with-us/issue/CL-30/simple-icons-23-of-79-curated-slugs-404-and-7-domains-are-left-with-no): Simple Icons: 23 of 79 curated slugs 404, and 7 domains are left with no high-tier source
-- **DD** `Antigravity` [DD-203](https://linear.app/simple-with-us/issue/DD-203/2026-08-28-ag-completedmerged-211-e64ae0d-fix-datadog-503-vercel): 2026-08-28 — COMPLETED/MERGED #211 (e64ae0d) — Fix Datadog 503 / Vercel secrets, PGlite WASM packaging, iOS unmodifiable dealdex.net origin & polished G
-- **DD** [DD-204](https://linear.app/simple-with-us/issue/DD-204/2026-08-28-verify-open-redirect-protection-and-add-privacy-policy): 2026-08-28 — Verify open redirect protection and add /privacy-policy route
-- **DD** `Antigravity` [DD-205](https://linear.app/simple-with-us/issue/DD-205/2026-08-28-ag-in-progress-fix-datadog-503-vercel-secrets-pglite-wasm): 2026-08-28 — IN PROGRESS — Fix Datadog 503 / Vercel secrets, PGlite WASM packaging, iOS unmodifiable dealdex.net origin & polished sign-in buttons
-- **DD** `Antigravity` [DD-206](https://linear.app/simple-with-us/issue/DD-206/2026-08-28-ag-in-progress-fix-datadog-503-vercel-secrets-pglite-wasm): 2026-08-28 — IN PROGRESS — Fix Datadog 503 / Vercel secrets, PGlite WASM
-- **ST** [ST-2951](https://linear.app/simple-with-us/issue/ST-2951/deploy-qdrant-for-st-on-upgraded-hetzner-box-owner-directed-internal): Deploy Qdrant for ST on upgraded Hetzner box (owner-directed) — internal-only, API-key auth, resource-capped
-- **ST** `Claude` [ST-2952](https://linear.app/simple-with-us/issue/ST-2952/2026-08-28-claude-planned-deploy-qdrant-for-st-on-upgraded-hetzner-box): 2026-08-28 — PLANNED - Deploy Qdrant for ST on upgraded Hetzner box (owner-directed) — internal-only, API-key auth, resource-capped
-- **ST** `Claude` [ST-2953](https://linear.app/simple-with-us/issue/ST-2953/2026-08-28-claude-completed-qdrant-self-host-stood-up-for-st-rag-board): 2026-08-28 — COMPLETED — Qdrant self-host stood up for ST RAG (board e8194105)
-- **ST** `Antigravity` [ST-2954](https://linear.app/simple-with-us/issue/ST-2954/socratictradeag-kalshi-first-class-account-and-tailored-event-views): Kalshi first-class account & tailored event views, real-time paper data, and universal shorting/options trading — COMPLETED / Deployed t
-- **ST** [ST-2955](https://linear.app/simple-with-us/issue/ST-2955/2026-08-28-fix-ios-auth-redirects-add-resilient-workspace-decoding): 2026-08-28 — Fix iOS auth redirects, add resilient workspace decoding fallbacks, and display EarningsCalls.dev + ROIC.ai
