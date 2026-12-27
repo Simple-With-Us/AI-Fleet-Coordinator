@@ -487,12 +487,18 @@ Routines live in `~/.botfleet/routines.json` and are managed through BotFleet's 
 ## Backup
 
 `/etc/cron.d/fleet-qdrant` on the box runs `/usr/local/sbin/fleet-qdrant-snapshot.sh` daily at
-03:20 UTC (tracked here under `scripts/hetzner/`).  It asks Qdrant for a consistent snapshot of
+10:20 PM (tracked here under `scripts/hetzner/`).  It asks Qdrant for a consistent snapshot of
 each collection, moves the file off the storage volume to `/data/backups/qdrant/<collection>/`,
-checksums it, copies it to Backblaze B2 (`jays-socratic-trade-eu/qdrant/socratic-trade`,
-`jays-fleet-shared-eu/qdrant/fleet-agents`), keeps two locally and fourteen days remotely.  The
-API key is read from the running container's environment at run time and never written to disk.
-A full `socratic-trade` snapshot is ~6.4 GB and takes about a minute to create.
+checksums it and copies it to Backblaze B2 (`jays-socratic-trade-eu/hetzner/qdrant/socratic-trade`,
+`jays-fleet-shared-eu/hetzner/qdrant/fleet-agents`).  The cron keeps one locally and two days
+remotely.  The API key is read from the running container's environment at run time and never
+written to disk.  A full `socratic-trade` snapshot was 31.7 GB on December 26, 2026, about the size
+of the live collection.
+
+The older local copy stays until the new one is off the box, so the backup volume needs room for
+both.  Before each snapshot the job compares free space with the size it expects plus 10% and
+2 GiB (OPS-1198).  When it does not fit, or cannot be measured, the job skips that collection,
+deletes nothing, posts in `#alerts` and exits nonzero.
 
 ### Pre-prune snapshot (nightly ingest, AFC-754)
 
