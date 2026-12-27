@@ -187,7 +187,8 @@ qdrant_room_for() {
       disk="the backup disk"
       free="$(df -B1 --output=avail -- "$where" 2>/dev/null | tail -n 1 | tr -dc '0-9')" || true
     else
-      disk="the Qdrant storage volume"
+      # Not "the storage volume": here that is the main disk, and this folder is a mount of its own.
+      disk="the disk with Qdrant's snapshots folder"
       free="$(df -B1 --output=avail -- "$where" 2>/dev/null | tail -n 1 | tr -dc '0-9')" || true
     fi
     if ! [[ "$free" =~ ^[0-9]+$ ]]; then

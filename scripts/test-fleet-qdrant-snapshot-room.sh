@@ -85,8 +85,8 @@ run FREE=29115977728
 is "$rc" 1 "without room, the run fails"
 is "$(cat "$W/made")" "" "without room, Qdrant is never asked for a snapshot"
 is "$(kept)" yes "without room, the older copy stays"
-has "$W/out" "FAIL socratic-trade not started: it needs 37 GB free on the Qdrant storage volume and there is 29 GB" "without room, the log says how much was missing"
-has "$W/alert.args" "it needs 37 GB free on the Qdrant storage volume and there is 29 GB" "without room, an alert says so"
+has "$W/out" "FAIL socratic-trade not started: it needs 37 GB free on the disk with Qdrant's snapshots folder and there is 29 GB" "without room, the log says how much was missing"
+has "$W/alert.args" "it needs 37 GB free on the disk with Qdrant's snapshots folder and there is 29 GB" "without room, an alert says so"
 is "$(grep -c fixture-key "$W/alert.args" || true)" 0 "the alert key is never in curl's arguments"
 has "$W/alert.stdin" "fixture-key" "the alert key goes to curl on stdin"
 
