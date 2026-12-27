@@ -43,6 +43,11 @@ export const GR_WORKFLOW_RESPONSE_LIMIT = 1048576; // bytes:  a workflow relay a
 // (6 or 12 bytes each), so a 2 MiB file's text can serialize to ~6 MiB;
 // 8 MiB covers that worst case plus the envelope.
 export const WF_GIT_BLOB_GET_RESPONSE_LIMIT = 8 * 1048576;
+// A whole-tree answer is bounded by the validator at the relay's 2 MiB
+// recursive-tree budget plus headroom;  the relay's escaped-JSON
+// serialization expands non-ASCII paths on the wire, so the stream limit
+// carries the same headroom as the large blob read's.
+export const WF_TREE_RESPONSE_LIMIT = 8 * 1048576;
 export const GRAPHQL_ERROR_CODES = Object.freeze([
   "graphql_forbidden", "graphql_not_found", "graphql_unprocessable", "graphql_rate_limited",
 ]);
@@ -254,10 +259,11 @@ export class GrRelayClient {
       });
       if (!response.body) return unavailable();
       const reader = response.body.getReader(); const chunks=[]; let size=0;
+      const responseLimit = action==="wf_git_blob_get" ? WF_GIT_BLOB_GET_RESPONSE_LIMIT : action==="wf_tree" ? WF_TREE_RESPONSE_LIMIT : GR_WORKFLOW_RESPONSE_LIMIT;
       for (;;) {
         const {done,value}=await reader.read(); if(done) break;
         size+=value.byteLength;
-        if(size>(action==="wf_git_blob_get" ? WF_GIT_BLOB_GET_RESPONSE_LIMIT : GR_WORKFLOW_RESPONSE_LIMIT)) { await reader.cancel(); return unavailable(); }
+        if(size>responseLimit) { await reader.cancel(); return unavailable(); }
         chunks.push(value);
       }
       const bytes=new Uint8Array(size); let at=0;
