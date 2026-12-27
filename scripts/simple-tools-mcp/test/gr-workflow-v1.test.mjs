@@ -354,6 +354,10 @@ test('tree response bound admits a whole large tree and still caps by nodes',asy
   const entry={path:'src/a.js',type:'blob',sha};
   assert.ok(validWfV1Response('wf_tree',{sha,truncated:false,entries:Array.from({length:1500},()=>({...entry}))}));
   assert.ok(!validWfV1Response('wf_tree',{sha,truncated:false,entries:Array.from({length:13000},()=>({...entry}))}));
+  // Past the generic 1 MiB byte budget but inside the tree budget (the backend's
+  // own 2 MiB raw-tree budget):  9,000 long-path entries carry ~1.4 MB of strings.
+  const wide={sha,truncated:false,entries:Array.from({length:9000},(_,i)=>({path:'src/'+'d'.repeat(90)+i+'.js',type:'blob',sha}))};
+  assert.ok(validWfV1Response('wf_tree',wide));
 });
 
 test('job log page carries the job state that says why it is or is not complete',async()=>{

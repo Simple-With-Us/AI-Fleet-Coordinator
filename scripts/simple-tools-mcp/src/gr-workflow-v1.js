@@ -659,11 +659,13 @@ export function validWfV1Response(action, body, args) {
  const largeBlobRead=action==='wf_git_blob_get'&&args&&args.allow_large_text===true;
  // A tree answer's entries list is the tree itself, so the 1,000-key shape bound that fits
  // every other verb's pages refused any tree past 1,000 entries as unreadable (AFC-1144).
- // The node and byte budgets still bound the answer:  an entry costs four nodes, so the
- // 50,000-node budget caps a tree answer at 12,500 entries, and the byte budget refuses
- // a real answer of that size well before the node cap is reached.
+ // A tree answer is bounded by its node and byte budgets instead:  an entry costs four
+ // nodes, so the 50,000-node budget caps it at 12,500 entries, and its byte budget is the
+ // backend's own 2 MiB recursive-tree budget plus headroom — the projected answer drops
+ // fields the raw tree carries, so it is always smaller than the raw answer the backend
+ // already accepted, and the two budgets can no longer contradict each other.
  const treeRead=action==='wf_tree';
- if(!boundedWorkflowInput(body,{maxDepth:12,maxNodes:50000,maxBytes:largeBlobRead?2097152+4096:1048576,maxString:largeBlobRead?2097152:1048576,maxKeys:treeRead?12500:1000}))return false;
+ if(!boundedWorkflowInput(body,{maxDepth:12,maxNodes:50000,maxBytes:(largeBlobRead||treeRead)?2097152+4096:1048576,maxString:largeBlobRead?2097152:1048576,maxKeys:treeRead?12500:1000}))return false;
  if(action==='wf_collaborator_permission'){
   const user=z.object({id:z.number().int().positive().max(Number.MAX_SAFE_INTEGER),login:z.string().regex(/^[A-Za-z0-9_-]{1,100}(?:\[bot\])?$/).refine(v=>!metadataCredential.test(v)),type:z.enum(['User','Bot','Organization'])}).strict();
   const schema=z.object({user,permission:z.enum(['admin','write','read','none']),role_name:metadataText(100).refine(v=>v.trim().length>0).refine(v=>!metadataCredential.test(v))}).strict();
