@@ -82,7 +82,7 @@ MENTION_ONLY_PLATFORM = "instinct"
 # Authenticated Relay app slug -> the same principal's published Zulip seat.
 # These explicit aliases are only for the mention destination, not native
 # binding or wake authorization. See git-relay/deploy/seat-policy.json.
-MENTION_SEAT_ALIASES = {"swu-gb-publisher": "GB-PUBLISHER"}
+MENTION_SEAT_ALIASES = {"swu-gb-publisher": "GB-PUBLISHER", "swu-wise": "WISE"}
 
 
 #: Binder holds that mean this PR can never get a native wake (permanent, not transient).
