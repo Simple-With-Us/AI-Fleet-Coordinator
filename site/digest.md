@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-27 16:59 CST · timezone America/Chicago_
+_Generated 2026-12-28 02:21 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -9,9 +9,18 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ICS (daily outline):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/daily-digest.ics
 - **ICS (per-commit activity):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/agent-activity.ics
 
+## 2026-12-28
+
+*2 PRs merged · 0 issues opened · 0 issues closed*
+
+### Merged PRs
+
+- **ST** [#5625](https://github.com/Simple-With-Us/Socratic-Trade/pull/5625): Update dependency @playwright/test to v1.66.1 _(by renovate[bot])_
+- **ST** [#5626](https://github.com/Simple-With-Us/Socratic-Trade/pull/5626): Update dependency next to v16.5.3 _(by renovate[bot])_
+
 ## 2026-12-27
 
-*21 PRs merged · 0 issues opened · 2 issues closed*
+*22 PRs merged · 0 issues opened · 2 issues closed*
 
 ### Merged PRs
 
@@ -26,6 +35,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** `Instinct` [#3371](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3371): AFC-971: deliver Wise's review alerts to the WISE bot _(by jaywedgeworth22)_
 - **AFC** `Instinct` [#3372](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3372): fix(watchdog): defer usage-monitor restart while the R2 archive runs _(by jaywedgeworth22)_
 - **AFC** `Claude` [#3373](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3373): OPS-1198: Check the Disk Qdrant Builds the Snapshot On _(by jaywedgeworth22)_
+- **AFC** [#3374](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3374): [ROB] Retry Transient App Store Connect Read Failures in the TestFlight Freshness Check _(by jaywedgeworth22)_
 - **BF** `ChatGPT` [#2419](https://github.com/Simple-With-Us/BotFleet/pull/2419): Verify exact BotFleet TestFlight build reachability _(by jaywedgeworth22)_
 - **C** `ChatGPT` [#448](https://github.com/Simple-With-Us/Clutch/pull/448): C-150: make Clutch settings follow Infisical _(by jaywedgeworth22)_
 - **CT** `Instinct` [#3322](https://github.com/Simple-With-Us/Congress.Trade/pull/3322): Add labeled extraction fallback diagnostics _(by jaywedgeworth22)_
@@ -29525,42 +29535,3 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ST** [ST-2959](https://linear.app/simple-with-us/issue/ST-2959/pr-3120-verify-hosted-pin-ops-snapshot-trial-window): PR #3120 verify-hosted: pin ops-snapshot trial window
 - **ST** `Grok` [ST-2960](https://linear.app/simple-with-us/issue/ST-2960/socratictradegrok-pr-3120-verify-hosted-ops-snapshot-trial-pin-in): PR #3120 verify-hosted ops-snapshot trial pin — IN PROGRESS 2026-08-30 (PR #3120, branch ag/st-auth-and-transcripts, worktree ~/apps/t
 - **ST** `Grok` [ST-2961](https://linear.app/simple-with-us/issue/ST-2961/socratictradegrok-surface-asc-seq-stderr-honest-unverified-die-text): Surface asc-seq stderr + honest unverified die-text — COMPLETED (merged to main) 2026-08-30 (PR #3111, squash f385fb037)
-
-## 2026-08-29
-
-*19 PRs merged · 4 issues opened · 3 issues closed*
-
-### Merged PRs
-
-- **AFC** [#143](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/143): feat(fleet): align app names, normalize board aliases, and refresh activity assets _(by jaywedgeworth22)_
-- **AFC** [#144](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/144): feat(fleet): purge topspin references and standardize canonical full titles and acronyms _(by jaywedgeworth22)_
-- **AFC** `Grok` [#145](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/145): feat(afl): per-session MCP pick for — acp _(by jaywedgeworth22)_
-- **AFC** `Claude` `Grok` [#146](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/146): fix(afl): stop — plugin MCPs on — acp _(by jaywedgeworth22)_
-- **BF** [#2](https://github.com/Simple-With-Us/BotFleet/pull/2): fix: resolve server routines initialization order and add effort log _(by jaywedgeworth22)_
-- **BF** `DeepSeek` [#3](https://github.com/Simple-With-Us/BotFleet/pull/3): feat: sync new app icon to iOS assets and register — driver _(by jaywedgeworth22)_
-- **BF** [#4](https://github.com/Simple-With-Us/BotFleet/pull/4): feat(ios): add ios-ship-testflight thin wrapper _(by jaywedgeworth22)_
-- **CT** [#2249](https://github.com/Simple-With-Us/Congress.Trade/pull/2249): chore(deps): bump hono from 4.13.3 to 4.13.4 in /app in the cloudflare group _(by dependabot[bot])_
-- **CT** [#2250](https://github.com/Simple-With-Us/Congress.Trade/pull/2250): chore(deps): bump @sentry/deno from 10.70.0 to 10.71.0 in /app _(by dependabot[bot])_
-- **CT** [#2251](https://github.com/Simple-With-Us/Congress.Trade/pull/2251): chore(deps-dev): bump eslint from 10.9.0 to 10.9.1 in /app _(by dependabot[bot])_
-- **CT** [#2252](https://github.com/Simple-With-Us/Congress.Trade/pull/2252): chore(deps): bump @aws-sdk/client-s3 from 3.1116.0 to 3.1117.0 in /app _(by dependabot[bot])_
-- **CT** [#2253](https://github.com/Simple-With-Us/Congress.Trade/pull/2253): chore(deps-dev): bump @typescript-eslint/eslint-plugin from 8.67.0 to 8.68.0 in /app _(by dependabot[bot])_
-- **CT** [#2254](https://github.com/Simple-With-Us/Congress.Trade/pull/2254): chore(deps-dev): bump @typescript-eslint/parser from 8.67.0 to 8.68.0 in /app _(by dependabot[bot])_
-- **CT** [#2255](https://github.com/Simple-With-Us/Congress.Trade/pull/2255): chore(deps-dev): bump @types/node from 26.2.0 to 26.3.0 in /app _(by dependabot[bot])_
-- **CL** [#24](https://github.com/Simple-With-Us/ContactLogo/pull/24): fix: full-stack remediation of the 29-finding audit _(by jaywedgeworth22)_
-- **PS** [#45](https://github.com/Simple-With-Us/Personal-Site/pull/45): feat(branding): align project names, blurbs, and latest crisp app icons _(by jaywedgeworth22)_
-- **PS** [#46](https://github.com/Simple-With-Us/Personal-Site/pull/46): feat(branding): standardize canonical app full titles, acronyms, and BotFleet + Fleet Ops _(by jaywedgeworth22)_
-- **ST** [#3124](https://github.com/Simple-With-Us/Socratic-Trade/pull/3124): fix(auth,ios): return the OAuth sheet to the app + survive equity-curve decode _(by jaywedgeworth22)_
-- **ST** [#3125](https://github.com/Simple-With-Us/Socratic-Trade/pull/3125): docs: record #3124 merge + production deploy on the effort log _(by jaywedgeworth22)_
-
-### Issues closed
-
-- **BF** `Antigravity` [BF-3](https://linear.app/simple-with-us/issue/BF-3/2026-08-29-deployed-always-on-imessage-bidirectional-relay-for-12): 2026-08-29 — Deployed always-on iMessage bidirectional relay for 12 BotFleet bots
-- **ST** `Claude` [ST-2940](https://linear.app/simple-with-us/issue/ST-2940/reviewrepair-ios-googlegithub-sign-in-broken-apple-sign-in-workspace): Review+repair: iOS Google/GitHub sign-in broken, Apple sign-in workspace-load failure, Backblaze B2 daily cap hit
-- **ST** `Claude` [ST-2958](https://linear.app/simple-with-us/issue/ST-2958/socratictrademonet-claude-ios-oauth-return-to-app-workspace-decode): iOS OAuth return-to-app + workspace decode fixes — COMPLETED / Deployed to production 2026-08-29 (PR #3124, squash f1d3a3e6f
-
-### Issues opened
-
-- **BF** `Antigravity` [BF-3](https://linear.app/simple-with-us/issue/BF-3/2026-08-29-deployed-always-on-imessage-bidirectional-relay-for-12): 2026-08-29 — Deployed always-on iMessage bidirectional relay for 12 BotFleet bots
-- **ST** [ST-2956](https://linear.app/simple-with-us/issue/ST-2956/backblaze-hetzner-full-dump-prefix-is-never-pruned-535-gb-across-three): Backblaze hetzner/ full-dump prefix is never pruned: 535 GB across three buckets and growing ~45 GB/day
-- **ST** `Claude` [ST-2957](https://linear.app/simple-with-us/issue/ST-2957/2026-08-29-claude-planned-backblaze-hetzner-full-dump-prefix-is-never): 2026-08-29 — PLANNED - Backblaze hetzner/ full-dump prefix is never pruned: 535 GB across three buckets and growing ~45 GB/day
-- **ST** `Claude` [ST-2958](https://linear.app/simple-with-us/issue/ST-2958/socratictrademonet-claude-ios-oauth-return-to-app-workspace-decode): iOS OAuth return-to-app + workspace decode fixes — COMPLETED / Deployed to production 2026-08-29 (PR #3124, squash f1d3a3e6f
