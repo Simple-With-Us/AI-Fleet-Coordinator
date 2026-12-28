@@ -329,6 +329,28 @@ class HostGenerationGuardTest(unittest.TestCase):
         self.assertEqual(self.guard.promote(), MAIN)
         self.assertEqual(self.guard.load_manifest(BASELINE), self.candidate)
 
+    def test_swap_failure_after_the_first_rename_restores_the_previous_tree(self):
+        self.initialize()
+        tree, manifest = self._tree("deploy-fail", "replacement", "4" * 40)
+        real_rename = os.rename
+        calls = []
+
+        def flaky_rename(src, dst):
+            calls.append((src, dst))
+            if len(calls) == 2:
+                raise OSError("staged rename failed")
+            return real_rename(src, dst)
+
+        with mock.patch.object(guard_module.os, "rename", side_effect=flaky_rename):
+            with self.assertRaises(OSError):
+                self.guard._swap_generation(BASELINE, tree, manifest)
+        self.assertEqual(
+            (self.root / "generations" / BASELINE / SERVER).read_text(encoding="utf-8"),
+            "# baseline server\n",
+        )
+        self.assertEqual(self.guard.load_manifest(BASELINE), self.baseline)
+        self.assertEqual(self.guard.verify_generation(BASELINE).name, BASELINE)
+
     def test_guard_lock_refuses_a_second_holder(self):
         self.initialize()
         other = HostGenerationGuard(self.root)

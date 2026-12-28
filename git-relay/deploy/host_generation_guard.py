@@ -403,6 +403,11 @@ class HostGenerationGuard:
                 shutil.rmtree(trash, ignore_errors=True)
                 if previous.exists():
                     os.rename(previous, target)
+            elif previous.exists() and not target.exists():
+                # The first rename moved the live tree aside and the staged
+                # rename then failed: put the previous tree back, or the
+                # label's entrypoint is left with no tree at all.
+                os.rename(previous, target)
             raise
         finally:
             if staged.exists():
@@ -447,7 +452,20 @@ class HostGenerationGuard:
             return manifest["sourceCommit"]
 
     def recover(self):
-        """Return the only safe generation to start; refuse when unverifiable."""
+        """Return the only safe generation to start; refuse when unverifiable.
+
+        The whole check-and-mutate runs under the guard lock: the journal
+        and selector reads, the generation verifies, and any selector or
+        journal write a recovery performs are one transaction, so a
+        concurrent promote or recovery cannot act on stale state.  The
+        lock is re-entrant for the holding instance, so callers that
+        already hold it (the steady service's locked tick, promote) are
+        unaffected.
+        """
+        with self.locked():
+            return self._recover_locked()
+
+    def _recover_locked(self):
         journal = self._read_json(self._metadata_path("journal"), _JOURNALS)
         selector = self._read_json(self._metadata_path("selector"), _LABELS)
         if journal == JOURNAL_COMMITTED:

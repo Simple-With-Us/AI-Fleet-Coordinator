@@ -138,6 +138,26 @@ class MainReconcilerServiceTest(unittest.TestCase):
             timer,
         )
 
+    def test_runtime_inventory_covers_the_service_dependency_closure(self):
+        # The sealed baseline generation is all the steady service can
+        # import from: every deploy module in its dependency closure, and
+        # must be materialized by build-runtime.py.
+        for path in (
+            "git-relay/deploy/baseline_inventory.py",
+            "git-relay/deploy/host_generation_guard.py",
+            "git-relay/deploy/main_reconciler.py",
+            "git-relay/deploy/main_reconciler_bootstrap.py",
+            "git-relay/deploy/main_reconciler_bootstrap_driver.py",
+            "git-relay/deploy/main_reconciler_bootstrap_writer.py",
+            "git-relay/deploy/main_reconciler_runtime.py",
+            "git-relay/deploy/main_reconciler_service.py",
+            "git-relay/deploy/main_reconciler_systemd.py",
+            "git-relay/deploy/main_reconciler_trigger.py",
+            "git-relay/deploy/main_release_plan.py",
+            "git-relay/deploy/main_release_receipt.py",
+        ):
+            self.assertIn(path, FILES)
+
     def test_entrypoint_refuses_unarmed_then_enters_the_real_run(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "state"
