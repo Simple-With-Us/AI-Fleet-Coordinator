@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-28 02:21 CST · timezone America/Chicago_
+_Generated 2026-12-28 03:40 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,12 +11,17 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-28
 
-*2 PRs merged · 0 issues opened · 0 issues closed*
+*7 PRs merged · 0 issues opened · 0 issues closed*
 
 ### Merged PRs
 
+- **AFC** [#3376](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3376): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **BF** [#2566](https://github.com/Simple-With-Us/BotFleet/pull/2566): Update non-major dependencies _(by renovate[bot])_
+- **PS** [#396](https://github.com/Simple-With-Us/Personal-Site/pull/396): Update non-major dependencies _(by renovate[bot])_
 - **ST** [#5625](https://github.com/Simple-With-Us/Socratic-Trade/pull/5625): Update dependency @playwright/test to v1.66.1 _(by renovate[bot])_
 - **ST** [#5626](https://github.com/Simple-With-Us/Socratic-Trade/pull/5626): Update dependency next to v16.5.3 _(by renovate[bot])_
+- **ST** [#5627](https://github.com/Simple-With-Us/Socratic-Trade/pull/5627): Update observability _(by renovate[bot])_
+- **ST** [#5628](https://github.com/Simple-With-Us/Socratic-Trade/pull/5628): Update eslint-toolchain _(by renovate[bot])_
 
 ## 2026-12-27
 
