@@ -304,6 +304,7 @@ class ProductionBootstrapDriver:
         authenticated_read_probe=None,
         ledger_probe=None,
         steady_state_reviewed=False,
+        read_token_file=None,
         staging_parent=None,
         adapter_options=None,
     ):
@@ -321,6 +322,7 @@ class ProductionBootstrapDriver:
         self.authenticated_read_probe = authenticated_read_probe
         self.ledger_probe = ledger_probe
         self.steady_state_reviewed = steady_state_reviewed
+        self.read_token_file = read_token_file
         self.staging_parent = staging_parent
         self.adapter_options = dict(adapter_options or {})
 
@@ -338,6 +340,36 @@ class ProductionBootstrapDriver:
         if authenticated is None:
             raise Refused("bootstrap-read-probe-required")
         return health, ledger, authenticated
+
+    def _provision_read_token(self, guard):
+        # The reconciler unit reads its bearer from the guard state dir.
+        # Install the operator-supplied credential there before arming, so
+        # the timer can never start a service whose probe cannot
+        # authenticate.  The value is copied byte for byte and never
+        # logged; the target is owner-only, like the arming receipt.
+        if self.read_token_file is None:
+            raise Refused("read-token-provisioning-required")
+        try:
+            content = Path(self.read_token_file).read_bytes()
+        except OSError as exc:
+            raise Refused("read-token-provisioning-required") from exc
+        if not content.strip():
+            raise Refused("read-token-provisioning-required")
+        target = guard.state / "read-token"
+        scratch = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                "wb", dir=guard.state, delete=False
+            ) as handle:
+                scratch = Path(handle.name)
+                os.chmod(scratch, 0o600)
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(scratch, target)
+        finally:
+            if scratch is not None:
+                scratch.unlink(missing_ok=True)
 
     def _arm_timer(self, guard, receipt_text):
         # Enable first: the arming receipt is written only after the enable
@@ -472,6 +504,7 @@ class ProductionBootstrapDriver:
                 applied,
             )
             if applied == "enable-after-receipt":
+                self._provision_read_token(guard)
                 self._arm_timer(guard, receipt)
             rehearsal = {"result": result.get("result"), "phase": result.get("phase")}
             for key in ("qualified", "restored"):
@@ -525,6 +558,7 @@ def main(argv=None):
         outcomes_path=args.outcomes,
         authenticated_read_probe=front_whoami_probe(args.read_token_file),
         steady_state_reviewed=args.steady_state_reviewed,
+        read_token_file=args.read_token_file,
     )
     receipt = driver.run()
     print(json.dumps(receipt, sort_keys=True))

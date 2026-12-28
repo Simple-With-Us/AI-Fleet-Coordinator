@@ -169,6 +169,8 @@ class ProductionBootstrapDriverTest(unittest.TestCase):
         shutil.copytree(artifact, self.deployed)
         self.root = base / "root"
         self.root.mkdir()
+        self.token_file = base / "operator-read-token"
+        self.token_file.write_text("test-read-token\n", encoding="utf-8")
         self.command = FakeHostCommand()
         self.classifier = FakeClassifier(
             {"verdict": "CLEAN", "baseline_commit": self.baseline_commit}
@@ -224,7 +226,9 @@ class ProductionBootstrapDriverTest(unittest.TestCase):
         self.assertTrue((self.root / TIMER_PATH.lstrip("/")).is_file())
 
     def test_committed_rehearsal_enables_timer_when_steady_state_reviewed(self):
-        receipt = self.driver(steady_state_reviewed=True).run()
+        receipt = self.driver(
+            steady_state_reviewed=True, read_token_file=self.token_file
+        ).run()
         self.assertEqual(receipt["rehearsal"]["result"], "committed")
         self.assertEqual(receipt["timer"], "enable-after-receipt")
         self.assertIsNone(receipt["timerBlockedBy"])
@@ -233,10 +237,28 @@ class ProductionBootstrapDriverTest(unittest.TestCase):
         self.assertTrue(armed.is_file())
         self.assertIn(receipt["receipt"], armed.read_text(encoding="utf-8"))
         self.assertIn(("systemctl", "enable", "--now", TIMER_UNIT), self.command.calls)
+        provisioned = self.root / "var/lib/git-relay/generation/state/read-token"
+        self.assertEqual(provisioned.read_bytes(), b"test-read-token\n")
+        self.assertEqual(provisioned.stat().st_mode & 0o777, 0o600)
+
+    def test_arming_without_a_read_token_file_refuses_before_enabling(self):
+        driver = self.driver(steady_state_reviewed=True)
+        with self.assertRaisesRegex(Refused, "read-token-provisioning-required"):
+            driver.run()
+        self.assertFalse(any(call[1] == "enable" for call in self.command.calls))
+        state = self.root / "var/lib/git-relay/generation/state"
+        self.assertFalse((state / "reconciler-armed").exists())
+        self.assertFalse((state / "read-token").exists())
+
+    def test_blocked_timer_provisions_no_read_token(self):
+        receipt = self.driver(read_token_file=self.token_file).run()
+        self.assertEqual(receipt["timer"], "remain-disabled")
+        state = self.root / "var/lib/git-relay/generation/state"
+        self.assertFalse((state / "read-token").exists())
 
     def test_failed_timer_enable_writes_no_arming_receipt(self):
         self.command.fail_enable = True
-        driver = self.driver(steady_state_reviewed=True)
+        driver = self.driver(steady_state_reviewed=True, read_token_file=self.token_file)
         with self.assertRaises(subprocess.CalledProcessError):
             driver.run()
         armed = self.root / "var/lib/git-relay/generation/state/reconciler-armed"
@@ -252,7 +274,9 @@ class ProductionBootstrapDriverTest(unittest.TestCase):
                 (state_dir / "reconciler-armed").mkdir()
             return result
 
-        driver = self.driver(steady_state_reviewed=True, command=sabotage)
+        driver = self.driver(
+            steady_state_reviewed=True, command=sabotage, read_token_file=self.token_file
+        )
         with self.assertRaises(OSError):
             driver.run()
         self.assertIn(("systemctl", "disable", "--now", TIMER_UNIT), real_command.calls)
@@ -269,7 +293,9 @@ class ProductionBootstrapDriverTest(unittest.TestCase):
                 (state_dir / "reconciler-armed").mkdir()
             return result
 
-        driver = self.driver(steady_state_reviewed=True, command=sabotage)
+        driver = self.driver(
+            steady_state_reviewed=True, command=sabotage, read_token_file=self.token_file
+        )
         with self.assertRaises(RuntimeError) as caught:
             driver.run()
         self.assertIn("timer-disarm-failed", str(caught.exception))
