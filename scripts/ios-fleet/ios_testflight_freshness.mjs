@@ -320,7 +320,6 @@ export function wasKilled(err) {
  */
 export function ascFailureIsTransient(err) {
   if (wasKilled(err)) return true;
-  if (err?.transportFailure === true) return true;
   const stderr = String(err?.stderr || "");
   if (/scoped-asc-read-unavailable missing (ASC_KEY_ID|ASC_ISSUER_ID|ASC_KEY_P8)/.test(stderr)) return false;
   const http = /HTTP (\d{3})/.exec(stderr);
@@ -358,7 +357,7 @@ export async function ascRequest(run, apiPath, guard = makeAscGuard(), { timeout
       try {
         const out = await run({ timeout: timeoutMs });
         const i = out.indexOf("{");
-        if (i < 0) { const e = new Error("App Store Connect returned no JSON"); e.transportFailure = true; throw e; }
+        if (i < 0) throw new Error("App Store Connect returned no JSON");
         guard.killed = 0;
         return JSON.parse(out.slice(i));
       } catch (err) {
