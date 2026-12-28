@@ -357,6 +357,15 @@ class ProductionBootstrapDriver:
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(scratch, receipt_path)
+        except Exception:
+            # The timer is enabled but its receipt could not be recorded:
+            # disable the timer again, so the host is never left armed
+            # without the receipt that proves it.
+            try:
+                command(("systemctl", "disable", "--now", TIMER_UNIT))
+            except Exception:
+                pass
+            raise
         finally:
             if scratch is not None:
                 scratch.unlink(missing_ok=True)
