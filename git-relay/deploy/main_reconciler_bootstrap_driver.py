@@ -73,9 +73,7 @@ STEADY_STATE_BLOCKER = "steady-state-not-reviewed"
 
 
 def _default_command(args):
-    return subprocess.check_output(
-        list(args), stderr=subprocess.STDOUT, text=True, timeout=30
-    )
+    return subprocess.check_output(list(args), stderr=subprocess.STDOUT, text=True, timeout=30)
 
 
 def load_build_runtime(script_path):
@@ -355,9 +353,7 @@ class ProductionBootstrapDriver:
     def run(self):
         """Run preconditions, the writer and the rehearsal exactly once."""
         if not (
-            self.repo.is_absolute()
-            and self.root.is_absolute()
-            and self.deployed_root.is_absolute()
+            self.repo.is_absolute() and self.root.is_absolute() and self.deployed_root.is_absolute()
         ):
             raise Refused("absolute-bootstrap-paths-required")
         builder = self.builder or GitObjectBuilder()

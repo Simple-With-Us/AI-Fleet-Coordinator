@@ -20,12 +20,10 @@ from main_reconciler_bootstrap_driver import (
     loopback_health_probe,
     outcomes_ledger_probe,
 )
-from main_reconciler_trigger import ApprovedMain, DEFAULT_REQUIRED_CHECKS
+from main_reconciler_trigger import DEFAULT_REQUIRED_CHECKS, ApprovedMain
 from main_release_plan import Refused
 
-BUILD_RUNTIME = load_build_runtime(
-    Path(__file__).resolve().parents[2] / "build-runtime.py"
-)
+BUILD_RUNTIME = load_build_runtime(Path(__file__).resolve().parents[2] / "build-runtime.py")
 FILES = dict(BUILD_RUNTIME.FILES)
 SERVER = "git-relay/git_relay/server.py"
 TIMER_UNIT = "git-relay-main-reconciler.timer"
@@ -188,9 +186,7 @@ class ProductionBootstrapDriverTest(unittest.TestCase):
 
     def state(self, name):
         return json.loads(
-            (self.root / "var/lib/git-relay/generation/state" / name).read_text(
-                encoding="utf-8"
-            )
+            (self.root / "var/lib/git-relay/generation/state" / name).read_text(encoding="utf-8")
         )
 
     def test_committed_rehearsal_keeps_timer_disabled_until_steady_state_reviewed(self):
@@ -227,9 +223,7 @@ class ProductionBootstrapDriverTest(unittest.TestCase):
         armed = self.root / "var/lib/git-relay/generation/state/reconciler-armed"
         self.assertTrue(armed.is_file())
         self.assertIn(receipt["receipt"], armed.read_text(encoding="utf-8"))
-        self.assertIn(
-            ("systemctl", "enable", "--now", TIMER_UNIT), self.command.calls
-        )
+        self.assertIn(("systemctl", "enable", "--now", TIMER_UNIT), self.command.calls)
 
     def test_failed_candidate_start_restores_baseline_and_keeps_timer_disabled(self):
         def health(generation):
