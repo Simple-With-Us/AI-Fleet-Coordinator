@@ -1701,7 +1701,7 @@ class MintWiringContract(unittest.TestCase):
     arm mint carries the explicit write scope the merge needs."""
 
     TEXT = WORKFLOW.read_text(encoding="utf-8")
-    MINT_PIN = "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc"
+    MINT_PIN = "actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e"
     TOKEN_ENV = re.compile(r"^\s+(?:MERGE_TOKEN|GH_TOKEN): \$\{\{ ")
 
     @classmethod
