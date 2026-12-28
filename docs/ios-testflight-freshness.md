@@ -62,7 +62,10 @@ From a lane, `node scripts/ios-fleet/ios_testflight_freshness.mjs` works the sam
 `asc-api.mjs` in `~/apps/ios-fleet`).  A full run takes about 20 seconds.
 
 Every App Store Connect call is one `asc-api.mjs` child.  The scoped token is verified once per run, and each child receives the three `ASC_*` values instead of signing in again.  The check runs at most two
-children at once, retries a child that was killed by its 120 second timeout, and stops spawning
+children at once, retries a child once when its failure is transient (killed by its 120 second
+timeout, no HTTP status received, or an App Store Connect 429 or 5xx answer — the 2026-12-27
+codecaps `/v1/builds` read received no HTTP status and failed the whole check before this
+retry existed), and stops spawning
 after three kills in a row.  A report line that says `asc-api.mjs killed by SIGTERM after the 120s
 timeout, host load N` means the Mac was overloaded (the 2026-10-20 2:20pm and 4:20pm runs failed
 this way at load 100 to 200 with memory thrashing), not that App Store Connect or the credentials
