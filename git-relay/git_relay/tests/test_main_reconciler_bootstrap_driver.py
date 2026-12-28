@@ -6,7 +6,9 @@ import sys
 import tempfile
 import unittest
 import urllib.error
+import urllib.request
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "deploy"))
 
@@ -15,6 +17,7 @@ from main_reconciler_bootstrap import DROP_IN_PATH, SERVICE_PATH, TIMER_PATH
 from main_reconciler_bootstrap_driver import (
     GitObjectBuilder,
     ProductionBootstrapDriver,
+    _NoRedirect,
     front_whoami_probe,
     load_build_runtime,
     loopback_health_probe,
@@ -63,6 +66,7 @@ class FakeHostCommand:
     def __init__(self):
         self.active = True
         self.fail_next_start = False
+        self.fail_enable = False
         self.calls = []
 
     def __call__(self, args):
@@ -92,6 +96,8 @@ class FakeHostCommand:
                 raise subprocess.CalledProcessError(1, args)
             self.active = True
             return ""
+        if action == "enable" and self.fail_enable:
+            raise subprocess.CalledProcessError(1, args)
         if action in ("daemon-reload", "enable"):
             return ""
         raise AssertionError(args)
@@ -225,6 +231,14 @@ class ProductionBootstrapDriverTest(unittest.TestCase):
         self.assertIn(receipt["receipt"], armed.read_text(encoding="utf-8"))
         self.assertIn(("systemctl", "enable", "--now", TIMER_UNIT), self.command.calls)
 
+    def test_failed_timer_enable_writes_no_arming_receipt(self):
+        self.command.fail_enable = True
+        driver = self.driver(steady_state_reviewed=True)
+        with self.assertRaises(subprocess.CalledProcessError):
+            driver.run()
+        armed = self.root / "var/lib/git-relay/generation/state/reconciler-armed"
+        self.assertFalse(armed.exists())
+
     def test_failed_candidate_start_restores_baseline_and_keeps_timer_disabled(self):
         def health(generation):
             return 503 if generation == "candidate" else 200
@@ -340,6 +354,57 @@ class BootstrapProbeTest(unittest.TestCase):
                 raise urllib.error.URLError("down")
 
             self.assertFalse(front_whoami_probe(token, post=refusing)("candidate"))
+
+    def test_front_default_post_refuses_redirects(self):
+        self.assertIsNone(
+            _NoRedirect().redirect_request(
+                None, None, 302, "Found", {}, "https://example.invalid/"
+            )
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            token = Path(tmp) / "bearer"
+            token.write_text("test-bearer-value\n", encoding="utf-8")
+            built = []
+
+            class Response:
+                def __init__(self, payload, status=200):
+                    self._payload = payload
+                    self.status = status
+                    self.headers = {"Content-Type": "application/json"}
+
+                def read(self):
+                    return self._payload
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *exc):
+                    return False
+
+            class FakeOpener:
+                def open(self, request, timeout=None):
+                    message = json.loads(request.data)
+                    if message["method"] == "initialize":
+                        payload = {"jsonrpc": "2.0", "id": 1, "result": {}}
+                    elif message["method"] == "notifications/initialized":
+                        return Response(b"", status=202)
+                    else:
+                        payload = {
+                            "jsonrpc": "2.0",
+                            "id": 1,
+                            "result": {"structuredContent": {"seat": "MA"}},
+                        }
+                    return Response(json.dumps(payload).encode())
+
+            def build_opener(*handlers):
+                built.append(handlers)
+                return FakeOpener()
+
+            with mock.patch.object(urllib.request, "build_opener", build_opener):
+                self.assertTrue(front_whoami_probe(token)("candidate"))
+            self.assertTrue(built)
+            passed = [handler for handlers in built for handler in handlers]
+            self.assertIn(_NoRedirect, passed)
 
 
 if __name__ == "__main__":

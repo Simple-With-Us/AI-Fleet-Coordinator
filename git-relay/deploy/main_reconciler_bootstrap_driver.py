@@ -216,6 +216,13 @@ def _whoami_seat(result):
     return None
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects so the bearer is never forwarded to another origin."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
 def front_whoami_probe(token_file, *, url=FRONT_URL, post=None):
     """Prove one authenticated whoami-class read through the relay front.
 
@@ -227,7 +234,8 @@ def front_whoami_probe(token_file, *, url=FRONT_URL, post=None):
 
     def _default_post(body, headers):
         request = urllib.request.Request(url, data=body, headers=headers, method="POST")
-        with urllib.request.urlopen(request, timeout=20) as response:
+        opener = urllib.request.build_opener(_NoRedirect)
+        with opener.open(request, timeout=20) as response:
             return response.status, response.headers.get("Content-Type", ""), response.read()
 
     send = post or _default_post
@@ -332,6 +340,11 @@ class ProductionBootstrapDriver:
         return health, ledger, authenticated
 
     def _arm_timer(self, guard, receipt_text):
+        # Enable first: the arming receipt is written only after the enable
+        # succeeds, so the receipt on disk never claims an armed timer that
+        # the host did not actually enable.
+        command = self.command or _default_command
+        command(("systemctl", "enable", "--now", TIMER_UNIT))
         receipt_path = guard.state / ARM_RECEIPT
         scratch = None
         try:
@@ -347,8 +360,6 @@ class ProductionBootstrapDriver:
         finally:
             if scratch is not None:
                 scratch.unlink(missing_ok=True)
-        command = self.command or _default_command
-        command(("systemctl", "enable", "--now", TIMER_UNIT))
 
     def run(self):
         """Run preconditions, the writer and the rehearsal exactly once."""
