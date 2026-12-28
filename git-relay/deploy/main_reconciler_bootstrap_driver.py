@@ -360,11 +360,14 @@ class ProductionBootstrapDriver:
         except Exception:
             # The timer is enabled but its receipt could not be recorded:
             # disable the timer again, so the host is never left armed
-            # without the receipt that proves it.
+            # without the receipt that proves it.  A failed disable is
+            # surfaced, never swallowed: the timer may still be enabled.
             try:
                 command(("systemctl", "disable", "--now", TIMER_UNIT))
-            except Exception:
-                pass
+            except Exception as cleanup_error:
+                raise RuntimeError(
+                    "timer-disarm-failed-after-arming-receipt-write-failure"
+                ) from cleanup_error
             raise
         finally:
             if scratch is not None:

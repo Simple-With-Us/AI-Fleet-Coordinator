@@ -67,6 +67,7 @@ class FakeHostCommand:
         self.active = True
         self.fail_next_start = False
         self.fail_enable = False
+        self.fail_disable = False
         self.calls = []
 
     def __call__(self, args):
@@ -97,6 +98,8 @@ class FakeHostCommand:
             self.active = True
             return ""
         if action == "enable" and self.fail_enable:
+            raise subprocess.CalledProcessError(1, args)
+        if action == "disable" and self.fail_disable:
             raise subprocess.CalledProcessError(1, args)
         if action in ("daemon-reload", "enable", "disable"):
             return ""
@@ -254,6 +257,22 @@ class ProductionBootstrapDriverTest(unittest.TestCase):
             driver.run()
         self.assertIn(("systemctl", "disable", "--now", TIMER_UNIT), real_command.calls)
         self.assertFalse((state_dir / "reconciler-armed").is_file())
+
+    def test_failed_disarm_after_receipt_failure_is_surfaced(self):
+        state_dir = self.root / "var/lib/git-relay/generation/state"
+        real_command = self.command
+        real_command.fail_disable = True
+
+        def sabotage(args):
+            result = real_command(args)
+            if tuple(args) == ("systemctl", "enable", "--now", TIMER_UNIT):
+                (state_dir / "reconciler-armed").mkdir()
+            return result
+
+        driver = self.driver(steady_state_reviewed=True, command=sabotage)
+        with self.assertRaises(RuntimeError) as caught:
+            driver.run()
+        self.assertIn("timer-disarm-failed", str(caught.exception))
 
     def test_failed_candidate_start_restores_baseline_and_keeps_timer_disabled(self):
         def health(generation):
