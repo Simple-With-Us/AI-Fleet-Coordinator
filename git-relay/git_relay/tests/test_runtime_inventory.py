@@ -15,9 +15,18 @@ class RuntimeInventory(unittest.TestCase):
         self.assertEqual(len(modules), len(builder["MODULES"]))
         expected = {
             "git-relay/bin/git-relay": "100755",
+            "git-relay/deploy/baseline_inventory.py": "100644",
             "git-relay/deploy/host_generation_guard.py": "100644",
+            "git-relay/deploy/main_reconciler.py": "100644",
+            "git-relay/deploy/main_reconciler_bootstrap.py": "100644",
+            "git-relay/deploy/main_reconciler_bootstrap_driver.py": "100644",
+            "git-relay/deploy/main_reconciler_bootstrap_writer.py": "100644",
+            "git-relay/deploy/main_reconciler_runtime.py": "100644",
             "git-relay/deploy/main_reconciler_service.py": "100644",
+            "git-relay/deploy/main_reconciler_systemd.py": "100644",
+            "git-relay/deploy/main_reconciler_trigger.py": "100644",
             "git-relay/deploy/main_release_plan.py": "100644",
+            "git-relay/deploy/main_release_receipt.py": "100644",
             "git-relay/deploy/systemd/git-relay-main-reconciler.service": "100644",
             "git-relay/deploy/systemd/git-relay-main-reconciler.timer": "100644",
             "scripts/fleet_infisical.py": "100644",
