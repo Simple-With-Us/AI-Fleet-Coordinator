@@ -357,9 +357,7 @@ class BootstrapProbeTest(unittest.TestCase):
 
     def test_front_default_post_refuses_redirects(self):
         self.assertIsNone(
-            _NoRedirect().redirect_request(
-                None, None, 302, "Found", {}, "https://example.invalid/"
-            )
+            _NoRedirect().redirect_request(None, None, 302, "Found", {}, "https://example.invalid/")
         )
         with tempfile.TemporaryDirectory() as tmp:
             token = Path(tmp) / "bearer"
