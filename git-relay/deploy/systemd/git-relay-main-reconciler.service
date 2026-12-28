@@ -9,7 +9,7 @@ ConditionPathExists=/var/lib/git-relay/generation/state/reconciler-armed
 Type=oneshot
 User=root
 Environment=GIT_RELAY_GENERATION_ROOT=/var/lib/git-relay/generation
-ExecStart=/usr/bin/python3 /var/lib/git-relay/generation/generations/baseline/git-relay/deploy/main_reconciler_service.py --root /var/lib/git-relay/generation --repo /opt/git-relay
+ExecStart=/usr/bin/python3 /var/lib/git-relay/generation/generations/baseline/git-relay/deploy/main_reconciler_service.py --root /var/lib/git-relay/generation --repo /opt/git-relay --read-token-file /var/lib/git-relay/generation/state/read-token
 TimeoutStartSec=90
 NoNewPrivileges=yes
 ProtectSystem=strict

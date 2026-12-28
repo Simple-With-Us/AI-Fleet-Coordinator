@@ -129,6 +129,10 @@ class MainReconcilerServiceTest(unittest.TestCase):
             service,
         )
         self.assertNotIn("generations/candidate", service)
+        self.assertIn(
+            "--read-token-file /var/lib/git-relay/generation/state/read-token",
+            service,
+        )
         self.assertIn("User=root\n", service)
         self.assertIn("TimeoutStartSec=90\n", service)
         self.assertIn("OnUnitActiveSec=5min\n", timer)

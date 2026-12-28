@@ -12,6 +12,12 @@ promoted baseline, stage the new candidate, and run one bounded live switch
 through the production systemd adapter.  A restored switch — or any failure
 inside the switch window — disables the timer, so a human looks before the
 reconciler tries again; a committed or noop run leaves the timer enabled.
+
+The authenticated read probe's bearer comes from the read-token file the
+unit names in its ExecStart: ``state/read-token`` inside the guard root,
+placed there by the same activation transaction that writes the arming
+receipt beside it.  The bearer is read at call time and never stored,
+returned or logged.
 """
 
 from __future__ import annotations
