@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-28 03:40 CST · timezone America/Chicago_
+_Generated 2026-12-28 17:26 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,17 +11,37 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-28
 
-*7 PRs merged · 0 issues opened · 0 issues closed*
+*22 PRs merged · 0 issues opened · 2 issues closed*
 
 ### Merged PRs
 
+- **AFC** `Instinct` [#3360](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3360): AFC-1141: Auto-prune drops the Socratic snapshot server copy once Backblaze holds it _(by jaywedgeworth22)_
+- **AFC** [#3375](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3375): Update non-major dependencies _(by renovate[bot])_
 - **AFC** [#3376](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3376): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
+- **AFC** [#3377](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3377): [ROB] AFC-1008: add the production bootstrap driver for the Relay main reconciler _(by jaywedgeworth22)_
 - **BF** [#2566](https://github.com/Simple-With-Us/BotFleet/pull/2566): Update non-major dependencies _(by renovate[bot])_
+- **C** [#463](https://github.com/Simple-With-Us/Clutch/pull/463): Update non-major dependencies _(by renovate[bot])_
+- **CT** [#3347](https://github.com/Simple-With-Us/Congress.Trade/pull/3347): Update non-major dependencies _(by renovate[bot])_
+- **DD** [#671](https://github.com/Simple-With-Us/DealDex/pull/671): build(deps): bump Simple-With-Us/congress-trading-shared/.github/workflows/kody-autofix-reusable.yml from f48f3f6b0dfad1ead04c66fd8a6a759632947dc0 to 59780a951ab5f13442cc795f1edc19b0adc489b1 _(by dependabot[bot])_
+- **DD** [#672](https://github.com/Simple-With-Us/DealDex/pull/672): build(deps): bump @radix-ui/react-scroll-area from 1.4.0 to 1.4.5 _(by dependabot[bot])_
+- **DD** [#673](https://github.com/Simple-With-Us/DealDex/pull/673): build(deps): bump @radix-ui/react-avatar from 1.3.1 to 1.3.5 _(by dependabot[bot])_
+- **DD** [#674](https://github.com/Simple-With-Us/DealDex/pull/674): build(deps-dev): bump playwright from 1.66.0 to 1.66.1 _(by dependabot[bot])_
+- **DD** [#675](https://github.com/Simple-With-Us/DealDex/pull/675): build(deps-dev): bump @sentry/vite-plugin from 11.11.0 to 11.29.0 _(by dependabot[bot])_
+- **DD** [#676](https://github.com/Simple-With-Us/DealDex/pull/676): build(deps-dev): bump globals from 17.13.0 to 17.15.1 _(by dependabot[bot])_
+- **DD** [#677](https://github.com/Simple-With-Us/DealDex/pull/677): build(deps): bump sentryVersion from 8.69.0 to 8.69.1 in /apps/android _(by dependabot[bot])_
+- **DD** [#678](https://github.com/Simple-With-Us/DealDex/pull/678): build(deps): bump io.sentry.android.gradle from 6.29.0 to 6.30.0 in /apps/android _(by dependabot[bot])_
 - **PS** [#396](https://github.com/Simple-With-Us/Personal-Site/pull/396): Update non-major dependencies _(by renovate[bot])_
 - **ST** [#5625](https://github.com/Simple-With-Us/Socratic-Trade/pull/5625): Update dependency @playwright/test to v1.66.1 _(by renovate[bot])_
 - **ST** [#5626](https://github.com/Simple-With-Us/Socratic-Trade/pull/5626): Update dependency next to v16.5.3 _(by renovate[bot])_
 - **ST** [#5627](https://github.com/Simple-With-Us/Socratic-Trade/pull/5627): Update observability _(by renovate[bot])_
 - **ST** [#5628](https://github.com/Simple-With-Us/Socratic-Trade/pull/5628): Update eslint-toolchain _(by renovate[bot])_
+- **ST** `Instinct` [#5630](https://github.com/Simple-With-Us/Socratic-Trade/pull/5630): fix(vector): stop the rejected-version count stalling the event loop (ST-4558) _(by jaywedgeworth22)_
+- **ST** `Instinct` [#5632](https://github.com/Simple-With-Us/Socratic-Trade/pull/5632): fix(vector): stop the receipt lookup stalling the event loop (ST-4558) _(by jaywedgeworth22)_
+
+### Issues closed
+
+- **AFC** `Instinct` [AFC-1141](https://linear.app/simple-with-us/issue/AFC-1141/auto-prune-drop-the-server-copy-of-the-socratic-trade-qdrant-snapshot): Auto-prune: drop the server copy of the Socratic Trade Qdrant snapshot when Backblaze holds it
+- **ST** `Instinct` [ST-4558](https://linear.app/simple-with-us/issue/ST-4558/event-loop-stalls-delay-protective-monitors-and-pending-fill): Event-loop stalls delay protective monitors and pending-fill reconciliation
 
 ## 2026-12-27
 
