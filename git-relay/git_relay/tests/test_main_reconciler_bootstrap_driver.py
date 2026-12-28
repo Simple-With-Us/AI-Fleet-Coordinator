@@ -243,12 +243,33 @@ class ProductionBootstrapDriverTest(unittest.TestCase):
 
     def test_arming_without_a_read_token_file_refuses_before_enabling(self):
         driver = self.driver(steady_state_reviewed=True)
-        with self.assertRaisesRegex(Refused, "read-token-provisioning-required"):
+        with self.assertRaises(Refused) as caught:
             driver.run()
+        self.assertIn("read-token-provisioning-required", str(caught.exception))
+        self.assertIn("--read-token-file", str(caught.exception))
+        self.assertIn("READ_TOKEN_FILE", str(caught.exception))
         self.assertFalse(any(call[1] == "enable" for call in self.command.calls))
         state = self.root / "var/lib/git-relay/generation/state"
         self.assertFalse((state / "reconciler-armed").exists())
         self.assertFalse((state / "read-token").exists())
+
+    def test_provisioning_installs_the_snapshot_taken_before_qualification(self):
+        report = {"verdict": "CLEAN", "baseline_commit": self.baseline_commit}
+        token_file = self.token_file
+
+        class MutatingClassifier:
+            def __call__(self, repo, deployed):
+                token_file.write_text("rotated-after-snapshot\n", encoding="utf-8")
+                return report
+
+        receipt = self.driver(
+            steady_state_reviewed=True,
+            read_token_file=self.token_file,
+            classifier=MutatingClassifier(),
+        ).run()
+        self.assertEqual(receipt["timer"], "enable-after-receipt")
+        provisioned = self.root / "var/lib/git-relay/generation/state/read-token"
+        self.assertEqual(provisioned.read_bytes(), b"test-read-token\n")
 
     def test_blocked_timer_provisions_no_read_token(self):
         receipt = self.driver(read_token_file=self.token_file).run()

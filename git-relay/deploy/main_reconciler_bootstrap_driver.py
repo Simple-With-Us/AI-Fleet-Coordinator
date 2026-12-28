@@ -70,6 +70,9 @@ TIMER_UNIT = "git-relay-main-reconciler.timer"
 SERVICE_UNIT_PATH = "git-relay/deploy/systemd/git-relay-main-reconciler.service"
 TIMER_UNIT_PATH = "git-relay/deploy/systemd/git-relay-main-reconciler.timer"
 STEADY_STATE_BLOCKER = "steady-state-not-reviewed"
+READ_TOKEN_REFUSAL = (
+    "read-token-provisioning-required: provide --read-token-file (READ_TOKEN_FILE)"
+)
 
 
 def _default_command(args):
@@ -223,10 +226,11 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def front_whoami_probe(token_file, *, url=FRONT_URL, post=None):
+def front_whoami_probe(token_file, *, url=FRONT_URL, post=None, token_bytes=None):
     """Prove one authenticated whoami-class read through the relay front.
 
-    The bearer is read from ``token_file`` at call time and is never stored,
+    The bearer is read from ``token_file`` at call time, or taken from the
+    ``token_bytes`` snapshot when one is supplied, and is never stored,
     returned or logged.  Any transport or protocol failure is simply not
     proof, so the probe returns False instead of raising.
     """
@@ -259,7 +263,10 @@ def front_whoami_probe(token_file, *, url=FRONT_URL, post=None):
 
     def probe(_generation):
         try:
-            bearer = token_path.read_text(encoding="utf-8").strip()
+            if token_bytes is not None:
+                bearer = token_bytes.decode("utf-8").strip()
+            else:
+                bearer = token_path.read_text(encoding="utf-8").strip()
             if not bearer:
                 return False
             initialized = _call(
@@ -323,6 +330,7 @@ class ProductionBootstrapDriver:
         self.ledger_probe = ledger_probe
         self.steady_state_reviewed = steady_state_reviewed
         self.read_token_file = read_token_file
+        self._read_token_content = None
         self.staging_parent = staging_parent
         self.adapter_options = dict(adapter_options or {})
 
@@ -333,28 +341,38 @@ class ProductionBootstrapDriver:
 
         return classify_tree
 
+    def _snapshot_read_token(self):
+        """Read the operator credential once; probe and provisioning share it."""
+        if self._read_token_content is None and self.read_token_file is not None:
+            try:
+                self._read_token_content = Path(self.read_token_file).read_bytes()
+            except OSError:
+                self._read_token_content = b""
+        return self._read_token_content
+
     def _probes(self):
         health = self.health_probe or loopback_health_probe()
         ledger = self.ledger_probe or outcomes_ledger_probe(self.outcomes_path)
         authenticated = self.authenticated_read_probe
         if authenticated is None:
-            raise Refused("bootstrap-read-probe-required")
+            if self.read_token_file is None:
+                raise Refused("bootstrap-read-probe-required")
+            authenticated = front_whoami_probe(
+                self.read_token_file, token_bytes=self._snapshot_read_token()
+            )
         return health, ledger, authenticated
 
     def _provision_read_token(self, guard):
         # The reconciler unit reads its bearer from the guard state dir.
         # Install the operator-supplied credential there before arming, so
         # the timer can never start a service whose probe cannot
-        # authenticate.  The value is copied byte for byte and never
-        # logged; the target is owner-only, like the arming receipt.
-        if self.read_token_file is None:
-            raise Refused("read-token-provisioning-required")
-        try:
-            content = Path(self.read_token_file).read_bytes()
-        except OSError as exc:
-            raise Refused("read-token-provisioning-required") from exc
-        if not content.strip():
-            raise Refused("read-token-provisioning-required")
+        # authenticate.  The bytes installed are the one snapshot the
+        # qualification probe verified, never a reread.  The value is
+        # never logged; the target is owner-only, like the arming receipt,
+        # and the rename is made durable with a directory fsync.
+        content = self._snapshot_read_token()
+        if not content or not content.strip():
+            raise Refused(READ_TOKEN_REFUSAL)
         target = guard.state / "read-token"
         scratch = None
         try:
@@ -367,6 +385,11 @@ class ProductionBootstrapDriver:
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(scratch, target)
+            directory_fd = os.open(guard.state, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
         finally:
             if scratch is not None:
                 scratch.unlink(missing_ok=True)
@@ -411,6 +434,7 @@ class ProductionBootstrapDriver:
             self.repo.is_absolute() and self.root.is_absolute() and self.deployed_root.is_absolute()
         ):
             raise Refused("absolute-bootstrap-paths-required")
+        self._snapshot_read_token()
         builder = self.builder or GitObjectBuilder()
         source = self.source or GitMainSource(self.repo)
         approval = self.approval or GitHubChecksApproval(OWNER, REPO_NAME)
@@ -556,7 +580,6 @@ def main(argv=None):
         root=args.root,
         deployed_root=args.deployed_root,
         outcomes_path=args.outcomes,
-        authenticated_read_probe=front_whoami_probe(args.read_token_file),
         steady_state_reviewed=args.steady_state_reviewed,
         read_token_file=args.read_token_file,
     )
