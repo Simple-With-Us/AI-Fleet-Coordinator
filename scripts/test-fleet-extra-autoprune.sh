@@ -154,5 +154,37 @@ left "$O$N" "" "a volume that is not there deletes nothing"
 echo "export FLEET_SERVER_VOLUME=$work/m" > "$work/roots.sh"; VOLUME="" ROOTS="$work/roots.sh" run
 left "$N" "" "the volume is read from the host's settings"
 
+# Rule 4:  the server copy goes only when the off-box store really holds it.  rclone never leaves this machine.
+cat > "$work/bin/rclone" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  lsf) f="${!#}"; inc=""; while [ $# -gt 0 ]; do [ "$1" = --include ] && inc="${2#/}"; shift; done
+    [ -f "$f$inc" ] || exit 0
+    sum=""; [ -n "${FAKE_NO_HASH:-}" ] || { sum=$(sha1sum < "$f$inc"); sum=${sum%% *}; }
+    echo "$(stat -c %s "$f$inc") $sum" ;;
+  cat) cat "$2" ;;
+  *) exit 1 ;;
+esac
+EOF
+chmod +x "$work/bin/rclone"
+done_line() { echo "[qdrant-snapshot] done ${1##*-} (10:20pm CST, -06:00) finished x fail=0" >> "$work/m/logs/qdrant-${1##*-}.log"; }
+held() { fresh; rm -rf "$work/remote"; mkdir -p "$work/remote"; snap $NEW; sum $NEW; offbox $NEW; done_line $NEW; cp "$work/m/qdrant/$C/$NEW".* "$work/remote/"; }
+r4() { AUTOPRUNE_OFFSITE="$C=$work/remote" run; }
+held; r4; left "$NEW.snapshot.sha256 " "" "at 80% a snapshot the off-box store holds leaves the server, its checksum stays"
+held; FAKE_PCT=79 r4; left "$N" "" "below 80% the server copy stays"
+held; rm "$work/remote/$NEW.snapshot"; r4; left "$N" "" "missing off-box keeps it"
+held; echo short > "$work/remote/$NEW.snapshot"; echo more >> "$work/remote/$NEW.snapshot"; r4; left "$N" "" "a different size off-box keeps it"
+held; echo DATA > "$work/remote/$NEW.snapshot"; r4; left "$N" "" "the same size with other contents off-box keeps it"
+held; echo DATA > "$work/remote/$NEW.snapshot"; r4; cp "$work/m/qdrant/$C/$NEW.snapshot" "$work/remote/"; r4; left "$NEW.snapshot.sha256 " "" "a refusal is forgotten once the off-box copy is right"
+held; echo DATA > "$work/remote/$NEW.snapshot"; r4; echo DaTa > "$work/m/qdrant/$C/$NEW.snapshot"; r4; left "$N" "" "server bytes that changed after a refusal keep it"
+held; FAKE_NO_HASH=1 r4; left "$N" "" "no recorded hash off-box keeps it"
+held; echo other > "$work/remote/$NEW.snapshot.sha256"; r4; left "$N" "" "a different checksum off-box keeps it"
+held; sed -i '/ done /d' "$work/m/logs/qdrant-${NEW##*-}.log"; r4; left "$N" "" "a backup run still going keeps it"
+held; snap $NEXT; r4; left "$N$NEXT.snapshot " "" "a newer unproven snapshot keeps both"
+held; run; left "$N" "" "a collection that is not listed keeps its server copy"
+held; snap $OLD; sum $OLD; rm "$work/m/qdrant/$C/$OLD.snapshot"; r4; left "$NEW.snapshot.sha256 " "" "only the newest checksum file stays"
+held; AUTOPRUNE_OFFSITE="$C=$work/remote" ZRC="$work/zrc" STAMPS="$work/m/stamps" run
+if grep -q 'a restore means downloading it first' "$work/curl.args"; then echo "ok   the alert says the server copy went"; else echo "FAIL the alert does not say the server copy went"; fail=1; fi
+
 [ "$fail" -eq 0 ] && echo "all passed"
 exit "$fail"

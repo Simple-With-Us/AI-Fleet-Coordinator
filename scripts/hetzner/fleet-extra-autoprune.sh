@@ -11,6 +11,11 @@
 #      before either step, so the previous good copy went about 9 minutes too early (HH-295).
 # In 2 and 3 only a name the backup jobs make counts, <what>-<UTC stamp>, with a stamp that is a real time in
 # the past.  A file named any other way stays, and never counts as the newest.
+#   4) the server copy of a Qdrant snapshot that Backblaze holds, for the collections in AUTOPRUNE_OFFSITE only
+#      (Jay 2026-12-26: Socratic Trade, about 30 GB).  It goes only while the volume is at 80% or more, when
+#      it is the newest one and PROVEN (rule 3), the backup run has finished, Backblaze lists it at the same
+#      size with the same whole-file SHA1 as the file on this server, and holds the same checksum file.
+#      The .sha256 stays.  A restore means downloading it first.
 # Anything else (lanes, scratch, working trees) is never deleted by this script.
 # Alerts post as the Operator bot (credential /root/.zuliprc-operator), stream alerts,
 # topic fleet-extra-autoprune.  Every action is logged to /var/log/fleet-extra-autoprune.log.
@@ -25,6 +30,9 @@ BACKUPS=${AUTOPRUNE_BACKUPS:-/data/backups}
 # Every folder/database that fleet-sqlite-backup.sh dumps.  A new one is kept in full until it is added here.
 DUMPS=${AUTOPRUNE_DUMPS:-socratic/socratic-app congress/congress-trade usage-monitor/usage-monitor usage-monitor/usage-monitor-vol}
 SNAPLOGS=${AUTOPRUNE_SNAPLOGS:-/var/log/fleet-backup}
+# collection=rclone folder that fleet-qdrant-snapshot.sh copies it to.  A collection not named here keeps its copy.
+OFFSITE=${AUTOPRUNE_OFFSITE-socratic-trade=b2:jays-socratic-trade-eu/hetzner/qdrant/socratic-trade}
+RCLONE=${AUTOPRUNE_RCLONE:-rclone}
 STATE=${AUTOPRUNE_STATE:-/root/.fleet-extra-autoprune}
 mkdir -p "$STATE"
 # When each alert last went out.  In memory, because a full root disk is just when an alert must still go out.
@@ -155,11 +163,69 @@ prune_snapshots() {  # 3) superseded Qdrant snapshots: keep the newest proven on
     fi
   done
 }
+# True only when the remote answers and matches.  Backblaze checks each uploaded part, and holds the whole-file
+# SHA1 rclone recorded from the source, so the same name and size with other contents does not pass.  A yes is
+# always hashed from the file's bytes as they are now.  Only a refusal is remembered, so it is not reread every run.
+offsite_holds() {  # snapshot path, rclone folder
+  local name size seen memo key sum
+  name=${1##*/}
+  size=$(stat -c %s -- "$1" 2>/dev/null) || return 1
+  timeout 60 "$RCLONE" cat "$2/$name.sha256" 2>/dev/null | cmp -s - "$1.sha256" || return 1
+  seen=$(offsite_listing "$name" "$2")
+  [[ $seen =~ ^$size\ [0-9a-f]{40}$ ]] || return 1
+  memo="$STATE/refused-$name"
+  key="$(stat -c '%y %z' -- "$1") $seen"
+  [ "$(cat "$memo" 2>/dev/null)" != "$key" ] || return 1
+  sum=$(nice sha1sum < "$1") || return 1
+  # Asked again after the hashing, which takes minutes, so the answer is current.
+  seen=$(offsite_listing "$name" "$2")
+  [ "$seen" != "$size ${sum%% *}" ] || return 0
+  if [ -n "$seen" ]; then echo "$key" 2>/dev/null > "$memo"; fi
+  return 1
+}
+offsite_listing() {  # file name, rclone folder.  Prints "<size> <sha1>", or nothing.
+  timeout 60 "$RCLONE" lsf --files-only --format sh --hash SHA-1 --separator ' ' --include "/$1" "$2/" 2>/dev/null
+}
+prune_offsite() {  # 4) the server copy of a snapshot the off-box store holds, only while the volume is still full
+  local pair coll remote dir f newest stamp pct old
+  for pair in $OFFSITE; do
+    coll=${pair%%=*}
+    remote=${pair#*=}
+    dir="$BACKUPS/qdrant/$coll"
+    pct=$(df --output=pcent "$MOUNT" | tail -1 | tr -dc '0-9')
+    [ "${pct:-0}" -ge 80 ] || return 0
+    newest=""
+    while IFS= read -r f; do
+      if made_by_job "${f##*/}" "$coll" .snapshot; then newest=$f; break; fi
+    done < <(ls -1 "$dir"/*.snapshot 2>/dev/null | sort -r)
+    [ -n "$newest" ] || continue
+    stamp=${newest##*/"$coll"-}
+    stamp=${stamp%.snapshot}
+    # "done" is the job's last line.  Before it, the job may still be reading or counting this file.
+    if ! snapshot_proven "$coll" "$newest" || ! grep -qF -- "[qdrant-snapshot] done $stamp " "$SNAPLOGS/qdrant-$stamp.log" 2>/dev/null; then
+      continue
+    fi
+    if ! offsite_holds "$newest" "$remote"; then
+      log "kept $newest: the off-box copy could not be confirmed at $remote"
+      continue
+    fi
+    drop "$newest" || continue
+    rm -f -- "$STATE/refused-${newest##*/}"
+    log "pruned server copy of qdrant snapshot $newest bytes=$SZ restore_from=$remote/${newest##*/}"
+    OFFSITE_NOTE="${OFFSITE_NOTE}  It removed the server copy of the ${coll} snapshot ($((SZ/1073741824)) GB). Backblaze has it, so a restore means downloading it first."
+    # Older checksum files whose snapshots are gone.  The newest one still dates the last backup.
+    for old in "$dir/$coll"-*.snapshot.sha256; do
+      if [ "$old" != "$newest.sha256" ] && [ -e "$old" ] && [ ! -e "${old%.sha256}" ]; then rm -f -- "$old"; fi
+    done
+  done
+}
+OFFSITE_NOTE=""
 prune_git_tmp
 # The trigger measures the volume, so it may only delete backups that are on it.
 if [ "$(stat -Lc %d -- "$BACKUPS" 2>/dev/null)" = "$(stat -Lc %d -- "$MOUNT")" ]; then
   prune_dumps
   prune_snapshots
+  prune_offsite
 else
   log "left the backups alone: $BACKUPS is missing or on another disk"
 fi
@@ -175,7 +241,7 @@ else
 fi
 if due last-alert 1800; then
   zpost --data-urlencode "type=stream" --data-urlencode "to=alerts" --data-urlencode "topic=fleet-extra-autoprune" \
-    --data-urlencode "content=**fleet-extra auto-prune** - trigger: ${TRIGGER} (${PCT}% used, +${GROWTH_GB} GB in 4h).  ${DID} (backups:  newest complete copy always kept;  log: /var/log/fleet-extra-autoprune.log on the host).  Volume now at ${PCT_AFTER}% used.  Acting on Jay's 2026-11-01 standing rule: 10 GB growth in 4 hours, or 80% used. @**Jay Wedgeworth|1211974**"
+    --data-urlencode "content=**fleet-extra auto-prune** - trigger: ${TRIGGER} (${PCT}% used, +${GROWTH_GB} GB in 4h).  ${DID}.${OFFSITE_NOTE} (backups:  newest complete copy always kept, on the server or in Backblaze;  log: /var/log/fleet-extra-autoprune.log on the host).  Volume now at ${PCT_AFTER}% used.  Acting on Jay's 2026-11-01 standing rule: 10 GB growth in 4 hours, or 80% used. @**Jay Wedgeworth|1211974**"
 fi
 printf '{"generated_at":"%s","pct":%s,"growth_gb_4h":%s,"triggered":true,"pruned_bytes":%s,"pct_after":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PCT" "$GROWTH_GB" "$PRUNED" "$PCT_AFTER" > "$STATE/status.json"
 exit 0
