@@ -36,6 +36,19 @@ test('errors reveal neither credentials nor provider bodies and CLI cannot selec
   assert.equal(code, 1); assert.equal(out, ''); assert.equal(err, 'scoped-asc-read-unavailable HTTP 401\n');
   assert.equal(await main(['POST','/v1/apps'], { err:{write:s=>{} } }), 1);
 });
+test('transport failures carry the transport marker, local failures do not', async () => {
+  let err = '';
+  const code = await main(['/v1/apps'], { env, fetchImpl: async () => { throw new Error('socket reset'); },
+    out: { write() { assert.fail('no stdout'); } }, err: { write(s) { err += s; } } });
+  assert.equal(code, 1); assert.equal(err, 'scoped-asc-read-unavailable transport\n');
+  await assert.rejects(readScopedAsc('/v1/apps', { env, fetchImpl: async () => { throw new Error('socket reset'); } }),
+    (e) => e.transport === true && e.message === 'scoped-asc-read-unavailable');
+  const stream = new ReadableStream({ pull(c) { c.error(new Error('reset')); } });
+  await assert.rejects(readScopedAsc('/v1/apps', { env, fetchImpl: async () => new Response(stream) }),
+    (e) => e.transport === true);
+  await assert.rejects(readScopedAsc('/v1/apps', { env, fetchImpl: async () => new Response('not json') }),
+    (e) => e.transport !== true);
+});
 test('legacy flag and environment refuse before credentials or spawn', async () => {
   for (const [en, opts] of [[{IOS_TF_ALLOW_LEGACY_ASC_CREDS:'1'},{}],[{}, {allowLegacyAsc:true}]]) {
     let calls=0; const d=makeDeps(en,{...opts,fetchImpl:async()=>calls++,execFileImpl:()=>calls++,runCmd:async()=>calls++,serviceGitHub:async()=>{}});

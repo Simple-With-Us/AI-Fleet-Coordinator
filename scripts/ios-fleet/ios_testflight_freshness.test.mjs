@@ -1357,6 +1357,44 @@ test("an HTTP failure is not retried", async () => {
   assert.equal(calls, 1);
 });
 
+test("a transport failure with no HTTP status is retried once and the retry's answer is used (2026-12-27 codecaps case)", async () => {
+  let calls = 0;
+  const out = await ascRequest(async () => { calls++; if (calls === 1) throw Object.assign(new Error("x"), { code: 1, stderr: "scoped-asc-read-unavailable transport\n", stdout: "" }); return '{"data":[2]}'; }, "/v1/builds", makeAscGuard());
+  assert.deepEqual(out, { data: [2] });
+  assert.equal(calls, 2);
+});
+
+test("a repeated transport failure still fails after the one retry, with the plain exit line", async () => {
+  let calls = 0;
+  await assert.rejects(
+    ascRequest(async () => { calls++; throw Object.assign(new Error("x"), { code: 1, stderr: "scoped-asc-read-unavailable transport\n", stdout: "" }); }, "/v1/builds", makeAscGuard()),
+    /testflight_asc_service\.mjs exit 1/,
+  );
+  assert.equal(calls, 2);
+});
+
+test("a statusless local failure without the transport marker is not retried", async () => {
+  let calls = 0;
+  await assert.rejects(
+    ascRequest(async () => { calls++; throw Object.assign(new Error("x"), { code: 1, stderr: "scoped-asc-read-unavailable\n", stdout: "" }); }, "/v1/apps", makeAscGuard()),
+    /testflight_asc_service\.mjs exit 1/,
+  );
+  assert.equal(calls, 1);
+});
+
+test("an App Store Connect 503 is retried once, a missing credential is not", async () => {
+  let calls = 0;
+  const out = await ascRequest(async () => { calls++; if (calls === 1) throw Object.assign(new Error("x"), { code: 1, stderr: "scoped-asc-read-unavailable HTTP 503\n", stdout: "" }); return '{"data":[]}'; }, "/v1/apps", makeAscGuard());
+  assert.deepEqual(out, { data: [] });
+  assert.equal(calls, 2);
+  let missing = 0;
+  await assert.rejects(
+    ascRequest(async () => { missing++; throw Object.assign(new Error("x"), { code: 1, stderr: "scoped-asc-read-unavailable missing ASC_KEY_P8\n", stdout: "" }); }, "/v1/apps", makeAscGuard()),
+    /missing ASC_KEY_P8/,
+  );
+  assert.equal(missing, 1);
+});
+
 test("repeated kills trip the guard so a thrashing host fails fast instead of waiting out every call", async () => {
   const guard = makeAscGuard({ tripAfter: 3, load: () => 160 });
   let spawned = 0;
