@@ -269,9 +269,10 @@ function ghError(err) {
 // On 2026-12-27 one /v1/builds read (codecaps) exited 1 with no HTTP status and no missing
 // credential while every other app in the same run read fine on the same credentials, and the
 // next run read it cleanly:  a transport failure before a status existed.  Only killed
-// children were retried then, so that one transient failure failed the whole check.
-// Transient-class failures (killed, no status received, 429, 5xx) now get the same one retry;
-// deterministic answers still fail at once.
+// children were retried then, so that one transient failure failed the whole check.  The
+// child now marks transport failures distinctly, and transient-class failures (killed,
+// transport-marked, 429, 5xx) get the same one retry;  deterministic answers still fail
+// at once.
 // ---------------------------------------------------------------------------
 
 export const ASC_TIMEOUT_MS = 120_000;
@@ -309,20 +310,22 @@ export function wasKilled(err) {
 
 /**
  * True when a failed ASC read can plausibly succeed on an immediate retry:  the child was
- * killed, App Store Connect answered 429 or 5xx, or the child never received an HTTP response
- * at all (a transport failure before a status existed — the 2026-12-27 codecaps case above).
- * A deterministic answer is never retried:  any other HTTP status is App Store Connect's
- * answer to this exact request, and a missing scoped credential fails identically until the
+ * killed, App Store Connect answered 429 or 5xx, or the child marked the failure as a
+ * transport failure (its request, or the response stream, failed before an HTTP status
+ * existed — the 2026-12-27 codecaps case above).  The child marks transport failures
+ * distinctly because its statusless marker also covers deterministic local failures (path
+ * validation, key parsing, an oversized or unparseable body), which a retry cannot fix.
+ * A missing scoped credential is never retried either:  it fails identically until the
  * binding is repaired.
  */
 export function ascFailureIsTransient(err) {
   if (wasKilled(err)) return true;
+  if (err?.transportFailure === true) return true;
   const stderr = String(err?.stderr || "");
   if (/scoped-asc-read-unavailable missing (ASC_KEY_ID|ASC_ISSUER_ID|ASC_KEY_P8)/.test(stderr)) return false;
   const http = /HTTP (\d{3})/.exec(stderr);
-  if (!http) return true;
-  const status = Number(http[1]);
-  return status === 429 || status >= 500;
+  if (http) { const status = Number(http[1]); return status === 429 || status >= 500; }
+  return /(?:^|\s)transport(?=\s|$)/.test(stderr);
 }
 
 /** One line for a failed ASC read. Only numeric HTTP or fixed missing-variable names escape. */
@@ -355,7 +358,7 @@ export async function ascRequest(run, apiPath, guard = makeAscGuard(), { timeout
       try {
         const out = await run({ timeout: timeoutMs });
         const i = out.indexOf("{");
-        if (i < 0) throw new Error("App Store Connect returned no JSON");
+        if (i < 0) { const e = new Error("App Store Connect returned no JSON"); e.transportFailure = true; throw e; }
         guard.killed = 0;
         return JSON.parse(out.slice(i));
       } catch (err) {
