@@ -2,6 +2,7 @@ import copy
 import hashlib
 import json
 import os
+import shutil
 import stat
 import sys
 import tempfile
@@ -247,6 +248,94 @@ class HostGenerationGuardTest(unittest.TestCase):
             with self.subTest(bad=bad):
                 with self.assertRaisesRegex(Refused, "invalid-drop-in-path"):
                     render_drop_in(**bad)
+
+    def _tree(self, name, marker, commit):
+        tree = self.root / name
+        _write(tree / SERVER, f"# {marker} server\n")
+        _write(tree / HELPER, f"def marker():\n    return {marker!r}\n")
+        files = {}
+        for relative, mode in EXPECTED.items():
+            data = (tree / relative).read_bytes()
+            files[relative] = {
+                "blob": hashlib.sha1(data).hexdigest(),
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "size": len(data),
+                "mode": mode,
+            }
+        return tree, {"schemaVersion": 1, "sourceCommit": commit, "files": files}
+
+    def _commit_candidate(self, ticket=TICKET):
+        self.guard.prepare(ticket_id=ticket)
+        self.assertEqual(self.guard.commit_start(ticket, started=True), CANDIDATE)
+
+    def test_promote_seals_committed_candidate_and_allows_a_second_deploy(self):
+        self.initialize()
+        self._commit_candidate()
+        self.assertEqual(self.guard.promote(), MAIN)
+        self.assertEqual(self.read("selector"), BASELINE)
+        self.assertEqual(self.read("journal"), "initial")
+        self.assertEqual(self.guard.load_manifest(BASELINE), self.candidate)
+        self.assertEqual(
+            (self.root / "generations" / BASELINE / SERVER).read_text(encoding="utf-8"),
+            "# candidate server\n",
+        )
+        self.assertEqual(self.guard.recover(), BASELINE)
+        tree, second = self._tree("deploy2", "second", "3" * 40)
+        self.assertEqual(self.guard.stage_candidate(second, tree), "3" * 40)
+        self._commit_candidate("b" * 32)
+        self.assertEqual(self.guard.promote(), "3" * 40)
+        self.assertEqual(self.guard.load_manifest(BASELINE)["sourceCommit"], "3" * 40)
+        self.assertEqual(
+            (self.root / "generations" / BASELINE / SERVER).read_text(encoding="utf-8"),
+            "# second server\n",
+        )
+
+    def test_promote_refuses_without_a_committed_candidate(self):
+        self.initialize()
+        with self.assertRaisesRegex(Refused, "promote-requires-committed-candidate"):
+            self.guard.promote()
+        self.guard.prepare(ticket_id=TICKET)
+        with self.assertRaisesRegex(Refused, "promote-requires-committed-candidate"):
+            self.guard.promote()
+
+    def test_recover_completes_a_promote_interrupted_between_journal_and_selector(self):
+        self.initialize()
+        self._commit_candidate()
+        self.guard._swap_generation(
+            BASELINE, self.root / "generations" / CANDIDATE, self.candidate
+        )
+        self.guard._write_json(self.root / "state" / "journal", "initial")
+        self.assertEqual(self.read("selector"), CANDIDATE)
+        self.assertEqual(self.guard.recover(), BASELINE)
+        self.assertEqual(self.read("selector"), BASELINE)
+        self.assertEqual(self.guard.load_manifest(BASELINE), self.candidate)
+
+    def test_recover_refuses_the_in_between_state_when_manifests_differ(self):
+        self.initialize()
+        self._commit_candidate()
+        self.guard._write_json(self.root / "state" / "journal", "initial")
+        with self.assertRaisesRegex(Refused, "unexpected-uncommitted-selector"):
+            self.guard.recover()
+
+    def test_promote_retries_after_a_crash_between_tree_swap_and_manifest_write(self):
+        self.initialize()
+        self._commit_candidate()
+        shutil.copytree(
+            self.root / "generations" / CANDIDATE,
+            self.root / "generations" / BASELINE,
+            dirs_exist_ok=True,
+        )
+        self.assertEqual(self.guard.recover(), CANDIDATE)
+        self.assertEqual(self.guard.promote(), MAIN)
+        self.assertEqual(self.guard.load_manifest(BASELINE), self.candidate)
+
+    def test_guard_lock_refuses_a_second_holder(self):
+        self.initialize()
+        other = HostGenerationGuard(self.root)
+        with self.guard.locked():
+            with self.assertRaisesRegex(Refused, "guard-busy"):
+                with other.locked():
+                    pass
 
     def test_remaining_custody_requirements_are_explicit(self):
         requirements = custody_requirements()

@@ -9,11 +9,14 @@ authorized custody/start transaction.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
 import re
 import secrets
+import shutil
 import stat
 import tempfile
 from pathlib import Path
@@ -124,6 +127,32 @@ class HostGenerationGuard:
         self.root = _resolve_systemd_state_root(root)
         self.generations = self.root / "generations"
         self.state = self.root / "state"
+        self._lock_fd = None
+
+    @contextlib.contextmanager
+    def locked(self):
+        """Hold the guard's exclusive lock, or refuse when a peer run holds it.
+
+        Steady-state writers (promote, stage, the reconciler service) hold
+        this lock across their whole transaction so two timer ticks can never
+        interleave guard writes.  Re-entrant for the holding instance.
+        """
+        if self._lock_fd is not None:
+            yield
+            return
+        self._ensure_state_dir()
+        fd = os.open(self.state / "lock", os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            os.close(fd)
+            raise Refused("guard-busy") from exc
+        self._lock_fd = fd
+        try:
+            yield
+        finally:
+            self._lock_fd = None
+            os.close(fd)
 
     def generation_path(self, label):
         if label not in _LABELS:
@@ -261,7 +290,9 @@ class HostGenerationGuard:
 
     def verify_generation(self, label):
         manifest = self.load_manifest(label)
-        generation = self.generation_path(label)
+        return self._verify_tree(self.generation_path(label), manifest)
+
+    def _verify_tree(self, generation, manifest):
         if generation.is_symlink() or not generation.is_dir():
             raise Refused("generation-not-sealed-directory")
         expected = manifest["files"]
@@ -336,6 +367,85 @@ class HostGenerationGuard:
         self._metadata_path("start-ticket").unlink()
         return CANDIDATE
 
+    def _swap_generation(self, label, source, manifest):
+        """Replace one generation tree and its manifest with a verified copy.
+
+        The new tree is staged beside the live one and verified before the
+        swap; a failure before the manifest write restores the previous tree,
+        so the label always matches its stored manifest or refuses closed.
+        """
+        manifest = _validate_manifest(manifest)
+        source = Path(source)
+        if source.is_symlink() or not source.is_dir():
+            raise Refused("generation-source-not-sealed")
+        if not self.generations.is_dir():
+            raise Refused("generation-not-sealed-directory")
+        for leftover in self.generations.glob(".swap-*"):
+            if leftover.is_dir() and not leftover.is_symlink():
+                shutil.rmtree(leftover, ignore_errors=True)
+        token = secrets.token_hex(8)
+        staged = self.generations / f".swap-{label}-{token}"
+        previous = self.generations / f".swap-old-{label}-{token}"
+        target = self.generation_path(label)
+        swapped = False
+        try:
+            shutil.copytree(source, staged)
+            self._verify_tree(staged, manifest)
+            if target.exists() or target.is_symlink():
+                os.rename(target, previous)
+            os.rename(staged, target)
+            swapped = True
+            self._write_json(self.manifest_path(label), manifest)
+        except Exception:
+            if swapped:
+                trash = self.generations / f".swap-trash-{label}-{token}"
+                os.rename(target, trash)
+                shutil.rmtree(trash, ignore_errors=True)
+                if previous.exists():
+                    os.rename(previous, target)
+            raise
+        finally:
+            if staged.exists():
+                shutil.rmtree(staged, ignore_errors=True)
+        if previous.exists():
+            shutil.rmtree(previous, ignore_errors=True)
+
+    def promote(self):
+        """Seal the committed candidate as the new baseline, under the lock.
+
+        Without this step the guard can deploy only once: ``prepare``
+        requires the baseline state, which a committed switch never returns
+        to.  Promotion copies the proven candidate tree into the baseline
+        slot, records its manifest as the baseline manifest, and only then
+        rewinds journal and selector; a crash between those two writes is
+        completed by ``recover`` once both slots provably hold the same code.
+        """
+        with self.locked():
+            selector = self._read_json(self._metadata_path("selector"), _LABELS)
+            journal = self._read_json(self._metadata_path("journal"), _JOURNALS)
+            if selector != CANDIDATE or journal != JOURNAL_COMMITTED:
+                raise Refused("promote-requires-committed-candidate")
+            ticket = self._metadata_path("start-ticket")
+            if ticket.exists() or ticket.is_symlink():
+                raise Refused("stale-start-ticket")
+            candidate = self.load_manifest(CANDIDATE)
+            self.verify_generation(CANDIDATE)
+            self._swap_generation(BASELINE, self.generation_path(CANDIDATE), candidate)
+            self._write_json(self._metadata_path("journal"), JOURNAL_INITIAL)
+            self._write_json(self._metadata_path("selector"), BASELINE)
+            return candidate["sourceCommit"]
+
+    def stage_candidate(self, manifest, source):
+        """Stage one fully built tree as the candidate generation, under the lock."""
+        with self.locked():
+            selector = self._read_json(self._metadata_path("selector"), _LABELS)
+            journal = self._read_json(self._metadata_path("journal"), _JOURNALS)
+            if selector != BASELINE or journal not in (JOURNAL_INITIAL, JOURNAL_ROLLED_BACK):
+                raise Refused("stage-requires-settled-baseline")
+            manifest = _validate_manifest(manifest)
+            self._swap_generation(CANDIDATE, source, manifest)
+            return manifest["sourceCommit"]
+
     def recover(self):
         """Return the only safe generation to start; refuse when unverifiable."""
         journal = self._read_json(self._metadata_path("journal"), _JOURNALS)
@@ -350,6 +460,16 @@ class HostGenerationGuard:
             raise Refused("unknown-journal-phase")
         if journal == JOURNAL_PENDING and selector not in _LABELS:
             raise Refused("unexpected-uncommitted-selector")
+        if journal == JOURNAL_INITIAL and selector == CANDIDATE:
+            # A promote crashed between its journal and selector writes.
+            # Complete it only when both slots provably hold the same code;
+            # every other in-between state still refuses.
+            if self.load_manifest(BASELINE) != self.load_manifest(CANDIDATE):
+                raise Refused("unexpected-uncommitted-selector")
+            self.verify_generation(BASELINE)
+            self.verify_generation(CANDIDATE)
+            self._write_json(self._metadata_path("selector"), BASELINE)
+            return BASELINE
         if journal != JOURNAL_PENDING and selector != BASELINE:
             raise Refused("unexpected-uncommitted-selector")
         self.verify_generation(BASELINE)
