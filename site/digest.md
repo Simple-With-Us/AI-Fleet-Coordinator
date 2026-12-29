@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-28 17:26 CST · timezone America/Chicago_
+_Generated 2026-12-29 02:28 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-28
 
-*22 PRs merged · 0 issues opened · 2 issues closed*
+*24 PRs merged · 0 issues opened · 3 issues closed*
 
 ### Merged PRs
 
@@ -19,6 +19,8 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **AFC** [#3375](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3375): Update non-major dependencies _(by renovate[bot])_
 - **AFC** [#3376](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3376): chore: record the fleet iOS versions in the manifest _(by jaywedgeworth22)_
 - **AFC** [#3377](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3377): [ROB] AFC-1008: add the production bootstrap driver for the Relay main reconciler _(by jaywedgeworth22)_
+- **AFC** [#3378](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3378): [ROB] Freshness re-qualification 1 of 2: pin re-qualified baseline and cutover digests _(by jaywedgeworth22)_
+- **AFC** [#3379](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3379): [ROB] Freshness re-qualification 2 of 2: pin the re-qualified chain seed digest _(by jaywedgeworth22)_
 - **BF** [#2566](https://github.com/Simple-With-Us/BotFleet/pull/2566): Update non-major dependencies _(by renovate[bot])_
 - **C** [#463](https://github.com/Simple-With-Us/Clutch/pull/463): Update non-major dependencies _(by renovate[bot])_
 - **CT** [#3347](https://github.com/Simple-With-Us/Congress.Trade/pull/3347): Update non-major dependencies _(by renovate[bot])_
@@ -41,6 +43,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 ### Issues closed
 
 - **AFC** `Instinct` [AFC-1141](https://linear.app/simple-with-us/issue/AFC-1141/auto-prune-drop-the-server-copy-of-the-socratic-trade-qdrant-snapshot): Auto-prune: drop the server copy of the Socratic Trade Qdrant snapshot when Backblaze holds it
+- **HH** `Claude` [HH-295](https://linear.app/simple-with-us/issue/HH-295/server-lane-dependency-cleanup-reclaims-nothing-at-96percent-full-the): Server lane dependency cleanup reclaims nothing at 96% full: the fleet scan hits its cap and discards every finished lane
 - **ST** `Instinct` [ST-4558](https://linear.app/simple-with-us/issue/ST-4558/event-loop-stalls-delay-protective-monitors-and-pending-fill): Event-loop stalls delay protective monitors and pending-fill reconciliation
 
 ## 2026-12-27
@@ -29496,67 +29499,3 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **UM** `Claude` [UM-1290](https://linear.app/simple-with-us/issue/UM-1290/usage-monitorclaude-ci-verify-drift-4-testr2-archive-missing-from): CI verify drift #4: test:r2-archive missing from ci.yml + isMain suffix collision makes it exit 1
 - **UM** [UM-1291](https://linear.app/simple-with-us/issue/UM-1291/five-workflows-documented-a-um-ci-runner-runner-offload-gate-that-834): Five workflows documented a UM_CI_RUNNER runner-offload gate that #834 deleted; emergency runbook is inert
 - **UM** [UM-1292](https://linear.app/simple-with-us/issue/UM-1292/three-collectors-main-guard-silently-no-ops-exit-0-no-output-on-any): Three collectors' main guard silently no-ops (exit 0, no output) on any checkout path containing a space
-
-## 2026-08-30
-
-*11 PRs merged · 24 issues opened · 16 issues closed*
-
-### Merged PRs
-
-- **AFC** [#140](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/140): feat: onboard BotFleet _(by jaywedgeworth22)_
-- **AFC** `Grok` [#147](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/147): fix(afl): auto-approve — tool permissions and implement ACP terminals _(by jaywedgeworth22)_
-- **AFC** `Grok` [#148](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/148): fix(afl): flush — sessionId on session/new and reject overlapping ACP jobs _(by jaywedgeworth22)_
-- **AFC** [#149](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/149): fix(ci): include BotFleet + fleet-ops in FLEET_REPOS workflow overrides _(by jaywedgeworth22)_
-- **AFC** [#150](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/150): feat(pr-conflict-watch): GitHub webhook -> Slack alert on PR conflicts _(by jaywedgeworth22)_
-- **BF** [#6](https://github.com/Simple-With-Us/BotFleet/pull/6): fix(ui): dynamic bot mascot expressions _(by jaywedgeworth22)_
-- **CT** [#2245](https://github.com/Simple-With-Us/Congress.Trade/pull/2245): fix(backup): coarsen Litestream sync-interval 5m -> 15m for shared B2 account _(by jaywedgeworth22)_
-- **CT** [#2256](https://github.com/Simple-With-Us/Congress.Trade/pull/2256): feat(analytics): map all committees to sectors, add resolvedEquityTickerPct, and protect cron tick deadline _(by jaywedgeworth22)_
-- **DD** [#208](https://github.com/Simple-With-Us/DealDex/pull/208): feat(legal): add /privacy-policy redirect route for App Store review _(by jaywedgeworth22)_
-- **ST** [#3111](https://github.com/Simple-With-Us/Socratic-Trade/pull/3111): fix(ios): surface asc-seq stderr and fix stale unverified die-text _(by jaywedgeworth22)_
-- **UM** [#1371](https://github.com/Simple-With-Us/Usage-Monitor/pull/1371): fix(legal): add /privacy-policy to middleware allowlist and confirm Namecheap & B2 telemetry _(by jaywedgeworth22)_
-
-### Issues closed
-
-- **AR** [AR-33](https://linear.app/simple-with-us/issue/AR-33/ios-first-launch-update-prompt-fleet): iOS first-launch update prompt (fleet)
-- **AR** [AR-63](https://linear.app/simple-with-us/issue/AR-63/autorotate-rebrand-autorotatecodes-native-android-companion-app-and): Rebrand (Autorotate.codes), Native Android Companion App & Apple Build Verification
-- **AR** [AR-65](https://linear.app/simple-with-us/issue/AR-65/web-and-ios-utility-and-power-enhancements): Web and iOS utility and power enhancements
-- **AR** [AR-67](https://linear.app/simple-with-us/issue/AR-67/fleet-onboarding-join-ai-fleet-coordinator-as-app-autorotate-ts): Fleet onboarding — join ai-fleet-coordinator as app Autorotate (TS)
-- **AR** `Grok` [AR-69](https://linear.app/simple-with-us/issue/AR-69/merge-grok-app-builder-pwa-with-this-monorepo): Merge — App Builder PWA with this monorepo
-- **AR** `Kimi` [AR-71](https://linear.app/simple-with-us/issue/AR-71/apache-20-kimi-dump-backup-catalog-fold-in): Apache-2.0 + — dump backup + catalog fold-in
-- **AR** `Antigravity` [AR-77](https://linear.app/simple-with-us/issue/AR-77/2026-08-26-antigravity-completed-add-vercel-free-feature-optimizations): 2026-08-26 — COMPLETED — Add Vercel free feature optimizations (branch antigravity/vercel-optimizations)
-- **AR** [AR-102](https://linear.app/simple-with-us/issue/AR-102/address-full-field-audit-ar-01ar-35-docsaudit-2026-08-26md): Address full-field audit AR-01..AR-35 (docs/AUDIT-2026-08-26.md)
-- **AR** [AR-103](https://linear.app/simple-with-us/issue/AR-103/owner-developer-portal-app-ids-for-autorotate): Owner: Developer portal App IDs for Autorotate
-- **BF** `Antigravity` [BF-4](https://linear.app/simple-with-us/issue/BF-4/ag-2026-08-29-always-on-imessage-bidirectional-relay-daemon-botfleet): 2026-08-29 — Always-on iMessage bidirectional relay daemon (botfleet-imessage-relay) and LaunchAgents (com.jay.botfleet-imessage-relay + com.jay.botflee
-- **CT** [CT-1998](https://linear.app/simple-with-us/issue/CT-1998/p1-only-34percent-of-trades-resolve-to-a-ticker-analyticssummary): P1: Only 34% of trades resolve to a ticker (analytics.summary resolvedTickerPct)
-- **CL** `Antigravity` [CL-16](https://linear.app/simple-with-us/issue/CL-16/2026-08-25-ag-completed-high-res-logo-sources-google-256px-clearbit): 2026-08-25 — COMPLETED — High-res logo sources (Google 256px, Clearbit 512px), quality baseline filter, 404 error prevention, review-first safety refine
-- **CL** `Claude` `Grok` [CL-22](https://linear.app/simple-with-us/issue/CL-22/pickup-monet-pr-24-compile-native-remediations-and-merge-main): Pickup — PR #24: compile native remediations and merge main
-- **CL** [CL-31](https://linear.app/simple-with-us/issue/CL-31/none-on-coolifycloudflare-yet): (none on Coolify/Cloudflare yet
-- **ST** `Grok` [ST-2961](https://linear.app/simple-with-us/issue/ST-2961/socratictradegrok-surface-asc-seq-stderr-honest-unverified-die-text): Surface asc-seq stderr + honest unverified die-text — COMPLETED (merged to main) 2026-08-30 (PR #3111, squash f385fb037)
-- **UM** [UM-1247](https://linear.app/simple-with-us/issue/UM-1247/add-backblaze-b2-app-usage-breakdown-chart-to-web-and-ios-dashboard): Add Backblaze B2 App Usage Breakdown chart to Web & iOS dashboard
-
-### Issues opened
-
-- **AR** [AR-102](https://linear.app/simple-with-us/issue/AR-102/address-full-field-audit-ar-01ar-35-docsaudit-2026-08-26md): Address full-field audit AR-01..AR-35 (docs/AUDIT-2026-08-26.md)
-- **AR** [AR-103](https://linear.app/simple-with-us/issue/AR-103/owner-developer-portal-app-ids-for-autorotate): Owner: Developer portal App IDs for Autorotate
-- **AR** [AR-104](https://linear.app/simple-with-us/issue/AR-104/2026-08-30-producer-inprogress-pr-60-autorotate-dirty-merge-conflict): 2026-08-30 - PRODUCER - INPROGRESS - PR #60 Autorotate: DIRTY merge conflict (full-rename TopSpin -> Autorotate)
-- **AR** [AR-105](https://linear.app/simple-with-us/issue/AR-105/2026-08-30-producer-inprogress-pr-74-autorotate-dirty-merge-conflict): 2026-08-30 - PRODUCER - INPROGRESS - PR #74 Autorotate: DIRTY merge conflict (dependabot picomatch/tailwindcss)
-- **AR** [AR-106](https://linear.app/simple-with-us/issue/AR-106/pr-74-autorotate-dirty-merge-conflict-dependabot-picomatchtailwindcss): PR #74 Autorotate: DIRTY merge conflict (dependabot picomatch/tailwindcss)
-- **AR** [AR-107](https://linear.app/simple-with-us/issue/AR-107/pr-60-autorotate-dirty-merge-conflict-full-rename-topspin-autorotate): PR #60 Autorotate: DIRTY merge conflict (full-rename TopSpin -> Autorotate)
-- **BF** `Antigravity` [BF-4](https://linear.app/simple-with-us/issue/BF-4/ag-2026-08-29-always-on-imessage-bidirectional-relay-daemon-botfleet): 2026-08-29 — Always-on iMessage bidirectional relay daemon (botfleet-imessage-relay) and LaunchAgents (com.jay.botfleet-imessage-relay + com.jay.botflee
-- **BF** `Claude` [BF-5](https://linear.app/simple-with-us/issue/BF-5/2026-08-30-claude-completed-botfleetapp-site-feature-list): 2026-08-30 — COMPLETED - BotFleet.app site: feature list (beta/established) on Vercel + CF zone on Usage.Jays.Services + Namecheap NS repoint
-- **BF** `Grok` [BF-6](https://linear.app/simple-with-us/issue/BF-6/2026-08-30-grok-completed-botfleet-pr-5-ci-remaining-p1-review-threads): 2026-08-30 — COMPLETED - BotFleet PR #5 CI + remaining P1 review threads
-- **BF** [BF-7](https://linear.app/simple-with-us/issue/BF-7/2026-08-30-producer-inprogress-pr-5-botfleet-blocked-no-update-in): 2026-08-30 - PRODUCER - INPROGRESS - PR #5 BotFleet: BLOCKED, no update in review
-- **BF** `Grok` [BF-8](https://linear.app/simple-with-us/issue/BF-8/2026-08-30-grok-inprogress-botfleet-pr-5-ci-remaining-p1-review): 2026-08-30 — INPROGRESS - BotFleet PR #5 CI + remaining P1 review threads
-- **BF** `Claude` [BF-9](https://linear.app/simple-with-us/issue/BF-9/2026-08-30-claude-inprogress-botfleetapp-site-feature-list): 2026-08-30 — INPROGRESS - BotFleet.app site: feature list (beta/established) on Vercel + CF zone on Usage.Jays.Services + Namecheap NS repoint
-- **BF** [BF-10](https://linear.app/simple-with-us/issue/BF-10/2026-08-30-producer-completed-pr-5-botfleet-blocked-no-update-in): 2026-08-30 - PRODUCER - COMPLETED - PR #5 BotFleet: BLOCKED, no update in review
-- **BF** [BF-11](https://linear.app/simple-with-us/issue/BF-11/botfleet-pr-1-ci-review-threads): PR #1 CI + review threads
-- **BF** [BF-12](https://linear.app/simple-with-us/issue/BF-12/botfleetapp-site-feature-list-betaestablished-on-vercel-cf-zone-on): site: feature list (beta/established) on Vercel + CF zone on Usage.Jays.Services + Namecheap NS repoint
-- **BF** [BF-13](https://linear.app/simple-with-us/issue/BF-13/pr-5-botfleet-blocked-no-update-in-review): PR #5 BotFleet: BLOCKED, no update in review
-- **BF** [BF-14](https://linear.app/simple-with-us/issue/BF-14/botfleet-pr-5-ci-remaining-p1-review-threads): PR #5 CI + remaining P1 review threads
-- **CT** `BotFleet` [CT-2044](https://linear.app/simple-with-us/issue/CT-2044/2026-08-30-bf-fixer-inprogress-pr-2256-required-test-watcher-review): 2026-08-30 — INPROGRESS - PR #2256 required test + watcher review blocker
-- **CT** [CT-2045](https://linear.app/simple-with-us/issue/CT-2045/pr-2256-required-test-watcher-review-blocker): PR #2256 required test + watcher review blocker
-- **CL** [CL-31](https://linear.app/simple-with-us/issue/CL-31/none-on-coolifycloudflare-yet): (none on Coolify/Cloudflare yet
-- **CL** `Grok` `Claude` [CL-32](https://linear.app/simple-with-us/issue/CL-32/2026-08-30-grok-completed-pickup-monet-pr-24-compile-native): 2026-08-30 — COMPLETED - Pickup — PR #24: compile native remediations and merge main
-- **ST** [ST-2959](https://linear.app/simple-with-us/issue/ST-2959/pr-3120-verify-hosted-pin-ops-snapshot-trial-window): PR #3120 verify-hosted: pin ops-snapshot trial window
-- **ST** `Grok` [ST-2960](https://linear.app/simple-with-us/issue/ST-2960/socratictradegrok-pr-3120-verify-hosted-ops-snapshot-trial-pin-in): PR #3120 verify-hosted ops-snapshot trial pin — IN PROGRESS 2026-08-30 (PR #3120, branch ag/st-auth-and-transcripts, worktree ~/apps/t
-- **ST** `Grok` [ST-2961](https://linear.app/simple-with-us/issue/ST-2961/socratictradegrok-surface-asc-seq-stderr-honest-unverified-die-text): Surface asc-seq stderr + honest unverified die-text — COMPLETED (merged to main) 2026-08-30 (PR #3111, squash f385fb037)
