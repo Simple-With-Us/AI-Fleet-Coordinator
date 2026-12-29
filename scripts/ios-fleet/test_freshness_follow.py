@@ -117,7 +117,7 @@ class ChainTests(unittest.TestCase):
     def test_seed_digest_constant_matches_the_approved_seed_values(self):
         installed = {
             "ios_testflight_freshness.mjs": [
-                "9d08d864cada95f57f0db4278d0539275915af63007384dcf630998d87dda5c2",
+                "7e3911bb5470d393ae2d527c9078218b3ad6499876e838c547bdf90b4bb1c969",
                 0o755,
             ],
             "testflight_github_service.mjs": [
@@ -137,7 +137,7 @@ class ChainTests(unittest.TestCase):
                 0o755,
             ],
             "testflight_asc_service.mjs": [
-                "f5fc2782180db9b175dbe1bb165e558a3f8da662809243a6a8c27193b0aa8b45",
+                "e8b196522a561dd9ef097606fa7f82d4780d4912bb8a6ca1eb82c4e2c11dd4ee",
                 0o644,
             ],
             "testflight-apps.json": [
@@ -159,17 +159,17 @@ class ChainTests(unittest.TestCase):
         }
         entry = {
             "kind": "seed",
-            "source_commit": "6acc58ba8896943baaad5d1b047125c1605f3f97",
-            "entry_sha256": "9d08d864cada95f57f0db4278d0539275915af63007384dcf630998d87dda5c2",
-            "adapter_sha256": "080c05194b324608d0cb2f54205be1cd07b2c2b2dcba9cab65bd26f92db95f26",
-            "publication_revision": "8a3e5b8508b25465d7d7564180d1092c601ee61123dc0afa08ed0490525527ba",
-            "receipt_sha256": "1f11db0b0bc51d0864f3e605f388cab34cc076be431aa81db5b07c75dcc7f7ae",
-            "promoted_at": 1797399200,
+            "source_commit": "d67f675724007f9b39f5d9ccab9ab10920eaf90e",
+            "entry_sha256": "7e3911bb5470d393ae2d527c9078218b3ad6499876e838c547bdf90b4bb1c969",
+            "adapter_sha256": "4c51659144ba08d14bb616634780bc9027cb8f7f81753675ec9b197e243c0f52",
+            "publication_revision": "6b1a1d64112066970b46baeb6ea76be28491b1ab19baf19f8128fb0700f4e88e",
+            "receipt_sha256": "edd3925edfba50ec2a126f285f0b6cc94a25974de7c62109418ca2a18ab5f5a1",
+            "promoted_at": 1798515083,
             "prior_report_mtime": None,
             "installed": installed,
             "upstream": {
-                "ios_testflight_freshness.mjs": "bbcccd5b647a49cc23bff647b720c2d13e39b61566e27257c2504904b0b80e63",
-                "testflight_github_service.mjs": "080c05194b324608d0cb2f54205be1cd07b2c2b2dcba9cab65bd26f92db95f26",
+                "ios_testflight_freshness.mjs": "d028bb231b9f9f59287f95c6de4072f3cc54a806970b727758fe70037caef6ff",
+                "testflight_github_service.mjs": "4c51659144ba08d14bb616634780bc9027cb8f7f81753675ec9b197e243c0f52",
             },
         }
         self.assertEqual(pub.sha(pub.chain_append([], entry)), driver.CHAIN_SEED_DIGEST)
