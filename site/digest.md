@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-29 02:28 CST · timezone America/Chicago_
+_Generated 2026-12-29 14:52 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -8,6 +8,23 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **HTML:** https://simple-with-us.github.io/AI-Fleet-Coordinator/
 - **ICS (daily outline):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/daily-digest.ics
 - **ICS (per-commit activity):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/agent-activity.ics
+
+## 2026-12-29
+
+*1 PRs merged · 1 issues opened · 2 issues closed*
+
+### Merged PRs
+
+- **ST** `Instinct` [#5633](https://github.com/Simple-With-Us/Socratic-Trade/pull/5633): fix(llm): report a spent OpenRouter key limit as a spending limit (ST-4744) _(by jaywedgeworth22)_
+
+### Issues closed
+
+- **HH** `MiniMax` [HH-296](https://linear.app/simple-with-us/issue/HH-296/auto-prune-freed-bytes-is-a-volume-delta-not-its-own-writers-hh-295): Auto-prune freed_bytes is a volume delta, not its own writers (HH-295)
+- **ST** `Instinct` [ST-4744](https://linear.app/simple-with-us/issue/ST-4744/a-spent-openrouter-key-limit-is-reported-as-no-access-to-this-model-or): A spent OpenRouter key limit is reported as "no access to this model or region"
+
+### Issues opened
+
+- **ST** `Instinct` [ST-4744](https://linear.app/simple-with-us/issue/ST-4744/a-spent-openrouter-key-limit-is-reported-as-no-access-to-this-model-or): A spent OpenRouter key limit is reported as "no access to this model or region"
 
 ## 2026-12-28
 
