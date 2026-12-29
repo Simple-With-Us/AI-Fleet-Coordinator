@@ -21,8 +21,8 @@ from pathlib import Path
 
 # The pinned first transition.  A caller, environment variable, local file or
 # command-line flag cannot supply these values.
-APPROVED_BASELINE_DIGEST = "0a4b0a9c8bc793d9d04e005c0149c8bc2c4cec30db6c8f928ae130540f40b0b4"
-APPROVED_CUTOVER_DIGEST = "35f766fb18ee4108018055524d53743a54b5fa30d4fe3792b447a33bacae01d6"
+APPROVED_BASELINE_DIGEST = "b6081b936e19c1bccbc5802a05c457c31684d6f0ef6132d9188193bc6fb0eee7"
+APPROVED_CUTOVER_DIGEST = "f24c5ecb113e96bb4027b7da09556072b975c00472f5ddf5329c21aa4986110b"
 # The seed of the promotion chain, independently approved in the same review as
 # the follow action.  The seed is the cutover's verified post-state.
 CHAIN_SEED_DIGEST = "12fbcb5023ef669092d5a1b5f293c9c7df90bc6eb426fc033ccf92e52aa6baf2"
