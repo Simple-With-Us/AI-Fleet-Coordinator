@@ -25,7 +25,7 @@ APPROVED_BASELINE_DIGEST = "b6081b936e19c1bccbc5802a05c457c31684d6f0ef6132d91881
 APPROVED_CUTOVER_DIGEST = "f24c5ecb113e96bb4027b7da09556072b975c00472f5ddf5329c21aa4986110b"
 # The seed of the promotion chain, independently approved in the same review as
 # the follow action.  The seed is the cutover's verified post-state.
-CHAIN_SEED_DIGEST = "12fbcb5023ef669092d5a1b5f293c9c7df90bc6eb426fc033ccf92e52aa6baf2"
+CHAIN_SEED_DIGEST = "25497b2a32a125520c3125d652c0405b7d651c5c5d02817b5ad2c32f1007a5e4"
 # The monitor's launchd interval (every even hour at :20) and the layer-2
 # window: two consecutive natural runs without a parseable report.
 MONITOR_INTERVAL_S = 2 * 3600
