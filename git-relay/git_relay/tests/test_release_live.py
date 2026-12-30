@@ -302,6 +302,23 @@ class LiveRehearsalTest(unittest.TestCase):
         self.assertTrue((self.state / "armed").exists())
         self.assertTrue(self.service.timer)
 
+    def test_missing_ledger_refuses(self):
+        with self.assertRaisesRegex(Refused, "ledger-not-proven"):
+            release_live.OutcomesLedger(self.state / "absent.json")()
+
+    def test_controller_code_needs_review_and_updates_only_when_settled(self):
+        approval = Approval()
+        builder = type("B", (), {"_git": lambda _self, *_args: b"code"})()
+        sources = release_install.controller_sources(builder, "8" * 40, approval)
+        self.assertEqual(approval.calls, 1)
+        lib = self.state.parent / "lib"
+        lib.mkdir()
+        release_install.update_controller(self.host, sources, lib=lib)
+        self.assertEqual((lib / "release_live.py").read_bytes(), b"code")
+        (self.state / "armed").unlink()
+        with self.assertRaisesRegex(Refused, "not-armed"):
+            release_install.update_controller(self.host, sources, lib=lib)
+
     def test_old_unknown_outcomes_do_not_block_but_new_ones_do(self):
         path = self.state / "outcomes.json"
         path.write_text('{"old": {"state": "unknown"}}')

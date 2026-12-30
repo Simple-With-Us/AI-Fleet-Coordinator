@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -21,8 +22,19 @@ import time
 from pathlib import Path
 
 import release_launcher
+from main_reconciler_trigger import GitHubChecksApproval
 from main_release_plan import Refused, inventory_digest
-from release_live import ARM_RECEIPT, PROBE_KEY, TIMER, Builder, LiveHost, write_manifest
+from release_live import (
+    ARM_RECEIPT,
+    OWNER,
+    PROBE_KEY,
+    REPO_NAME,
+    TIMER,
+    Builder,
+    LiveHost,
+    _require_reviewed,
+    write_manifest,
+)
 from steady_release_journal import ReleaseJournal
 from steady_release_stager import _publish_exact, verify_payload
 from steady_release_state import UNIT, ReleaseState
@@ -45,7 +57,43 @@ MODULES = (
     "steady_release_state",
 )
 DROP_IN = f"{UNIT}.d/90-release-launcher.conf"
+# The superseded guard drop-in sorts later and would override the launcher.
+GUARD_DROP_IN = "95-generation-guard.conf"
 SERVICE = "git-relay-release.service"
+
+
+def write_atomic(path, data, mode):
+    path = Path(path)
+    scratch = path.with_name(f".{path.name}.new")
+    with scratch.open("wb") as handle:
+        handle.write(data)
+        os.fchmod(handle.fileno(), mode)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(scratch, path)
+    sync_directory(path.parent)
+
+
+def sync_directory(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def publish_tree(source, destination):
+    """Copy beside the destination, sync, then rename into place."""
+    destination = Path(destination)
+    staged = destination.with_name(f".{destination.name}.new")
+    shutil.copytree(source, staged)
+    for directory, _, files in os.walk(staged, topdown=False):
+        for name in files:
+            with open(Path(directory) / name, "rb") as handle:
+                os.fsync(handle.fileno())
+        sync_directory(directory)
+    os.rename(staged, destination)
+    sync_directory(destination.parent)
 
 
 def unit_files(lib=LIB, state=release_launcher.STATE_ROOT):
@@ -120,14 +168,12 @@ def arm(host, digest, *, lib, systemd, sources, wait=90):
     try:
         lib.mkdir(mode=0o755, parents=True, exist_ok=True)
         for name, data in sources.items():
-            (lib / name).write_bytes(data)
-            (lib / name).chmod(0o644)
+            write_atomic(lib / name, data, 0o644)
         for name, text in unit_files(str(lib), str(host.state_root)).items():
             target = systemd / name
             target.parent.mkdir(mode=0o755, exist_ok=True)
             written.append(target)
-            target.write_text(text)
-            target.chmod(0o644)
+            write_atomic(target, text.encode(), 0o644)
         host.systemctl("daemon-reload")
         with host.deployment_lock():
             host.stop()
@@ -141,54 +187,91 @@ def arm(host, digest, *, lib, systemd, sources, wait=90):
                     if time.monotonic() >= deadline:
                         raise
                     host.sleep(1)
-        receipt.write_text(digest + "\n")
-        receipt.chmod(0o600)
+        write_atomic(receipt, f"{digest}\n".encode(), 0o600)
         host.systemctl("enable", "--now", TIMER)
     except BaseException:
         receipt.unlink(missing_ok=True)
         for target in written:
             target.unlink(missing_ok=True)
-        host.systemctl("daemon-reload")
-        host.systemctl("restart", UNIT)
+        try:
+            host.systemctl("daemon-reload")
+        finally:
+            host.systemctl("restart", UNIT)
         raise
 
 
-def install(commit, release_commit, *, apply):
+def fetch_source(repo, commit, release_commit):
+    """A private clone in which both commits are proven to be on main."""
+    for args in (
+        ["init", "-q", "--bare", str(repo)],
+        ["-C", str(repo), "remote", "add", "origin", REMOTE],
+        ["-C", str(repo), "fetch", "-q", "origin"],
+        ["-C", str(repo), "merge-base", "--is-ancestor", commit, release_commit],
+        ["-C", str(repo), "merge-base", "--is-ancestor", release_commit, "origin/main"],
+    ):
+        try:
+            subprocess.check_call(["git", *args], timeout=300, stderr=subprocess.DEVNULL)
+        except subprocess.CalledProcessError as exc:
+            reason = "commit-not-on-main" if "merge-base" in args else "release-source-unavailable"
+            raise Refused(reason) from exc
+
+
+def controller_sources(builder, release_commit, approval=None):
+    """Code that will run as root must pass the same review gate as a release."""
+    approval = approval or GitHubChecksApproval(OWNER, REPO_NAME)
+    _require_reviewed(approval, release_commit)
+    return {
+        f"{name}.py": builder._git(
+            "cat-file", "blob", f"{release_commit}:git-relay/deploy/{name}.py"
+        )
+        for name in MODULES
+    }
+
+
+def update_controller(host, sources, *, lib=LIB):
+    """Replace launcher and controller on an armed host; journal and service are untouched."""
+    if not (host.state_root / ARM_RECEIPT).is_file():
+        raise Refused("relay-release-not-armed")
+    with host.deployment_lock():
+        if host.journal.load().phase != "qualified":
+            raise Refused("relay-release-not-settled")
+        for name, data in sources.items():
+            write_atomic(Path(lib) / name, data, 0o644)
+
+
+def install(commit, release_commit, *, apply, update=False):
     if os.geteuid() != 0:
         raise Refused("root-required")
+    for value in (commit, release_commit):
+        if not re.fullmatch(r"[0-9a-f]{40}", value):
+            raise Refused("full-commit-required")
     state_root = Path(release_launcher.STATE_ROOT)
-    if os.path.lexists(state_root):
-        raise Refused("release-state-already-exists")
+    if os.path.lexists(state_root) != update:
+        raise Refused("release-state-missing" if update else "release-state-already-exists")
     if not Path(PROBE_KEY).is_file():
-        raise Refused("service-read-key-missing")
+        raise Refused(f"service-read-key-missing: PROBE_KEY {PROBE_KEY}")
     scratch = Path(tempfile.mkdtemp())
     try:
         repo = scratch / "source.git"
-        for args in (
-            ["init", "-q", "--bare", str(repo)],
-            ["-C", str(repo), "remote", "add", "origin", REMOTE],
-            ["-C", str(repo), "fetch", "-q", "origin"],
-            ["-C", str(repo), "merge-base", "--is-ancestor", commit, release_commit],
-            ["-C", str(repo), "merge-base", "--is-ancestor", release_commit, "origin/main"],
-        ):
-            subprocess.check_call(["git", *args], timeout=300)
+        fetch_source(repo, commit, release_commit)
         builder = Builder(repo)
+        sources = controller_sources(builder, release_commit)
+        host = LiveHost(state_root)
+        if update:
+            if apply:
+                update_controller(host, sources)
+            return {"result": "updated" if apply else "checked", "releaseCommit": release_commit}
         manifest, blobs = builder.build(commit)
         require_deployed(manifest)
-        host = LiveHost(state_root)
+        if os.path.lexists(Path(SYSTEMD) / f"{UNIT}.d" / GUARD_DROP_IN):
+            raise Refused("generation-guard-drop-in-present")
         if host.ledger()["inFlightWrites"]:
             raise Refused("relay-writes-not-quiescent")
         if not apply:
             return {"result": "checked", "sourceCommit": commit, "files": len(manifest["files"])}
-        sources = {
-            f"{name}.py": builder._git(
-                "cat-file", "blob", f"{release_commit}:git-relay/deploy/{name}.py"
-            )
-            for name in MODULES
-        }
         try:
             digest = prepare_state(state_root, manifest, blobs)
-            shutil.copytree(repo, state_root / "source.git")
+            publish_tree(repo, state_root / "source.git")
             arm(host, digest, lib=LIB, systemd=SYSTEMD, sources=sources)
         except BaseException:
             shutil.rmtree(state_root, ignore_errors=True)
@@ -206,8 +289,27 @@ def main(argv=None):
         "--release-commit", required=True, help="reviewed main commit holding this controller"
     )
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument(
+        "--update-controller",
+        action="store_true",
+        help="replace launcher and controller on an already armed host",
+    )
     args = parser.parse_args(argv)
-    print(install(args.commit, args.release_commit, apply=args.apply))
+    try:
+        print(
+            install(
+                args.commit,
+                args.release_commit,
+                apply=args.apply,
+                update=args.update_controller,
+            )
+        )
+    except subprocess.TimeoutExpired:
+        print("refusing: command-timed-out")
+        raise SystemExit(124) from None
+    except FileNotFoundError:
+        print("refusing: command-or-file-missing")
+        raise SystemExit(127) from None
 
 
 if __name__ == "__main__":

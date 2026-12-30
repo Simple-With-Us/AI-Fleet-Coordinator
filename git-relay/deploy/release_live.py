@@ -59,7 +59,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def http_status(url, headers=None, *, data=None, timeout=30):
-    opener = urllib.request.build_opener(_NoRedirect)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
     try:
         request = urllib.request.Request(url, data=data, headers=headers or {})
         with opener.open(request, timeout=timeout) as response:
@@ -92,8 +92,6 @@ def _rows(path):
     try:
         rows = json.loads(Path(path).read_text(encoding="utf-8"))
         return {key: row["state"] for key, row in rows.items()}
-    except FileNotFoundError:
-        return {}
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise Refused("relay-ledger-not-proven") from exc
 
@@ -278,16 +276,45 @@ class Builder:
                 raise Refused("release-file-list-refused")
         return files
 
-    def build(self, commit):
-        files, blobs = {}, {}
-        for path, mode in sorted(self.paths(commit).items()):
-            entry = self._git("ls-tree", commit, "--", path).split()
-            if len(entry) < 3 or entry[0].decode() != mode or entry[1] != b"blob":
+    def _blobs(self, object_ids):
+        """Read every object through one cat-file process."""
+        try:
+            raw = subprocess.check_output(
+                ["git", "-C", str(self.repo), "cat-file", "--batch"],
+                input=("\n".join(object_ids) + "\n").encode(),
+                stderr=subprocess.DEVNULL,
+                timeout=60,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise Refused("release-source-unavailable") from exc
+        offset = 0
+        for object_id in object_ids:
+            end = raw.index(b"\n", offset)
+            header = raw[offset:end].split()
+            if len(header) != 3 or header[0].decode() != object_id or header[1] != b"blob":
                 raise Refused("release-source-refused")
-            data = self._git("cat-file", "blob", entry[2].decode())
+            size = int(header[2])
+            yield raw[end + 1 : end + 1 + size]
+            offset = end + size + 2
+
+    def build(self, commit):
+        wanted = sorted(self.paths(commit).items())
+        entries = {}
+        listing = self._git("ls-tree", "-r", "-z", commit, "--", *(path for path, _ in wanted))
+        for record in listing.split(b"\0"):
+            if record:
+                meta, _, path = record.partition(b"\t")
+                entries[path.decode()] = meta.decode().split()
+        for path, mode in wanted:
+            entry = entries.get(path)
+            if entry is None or entry[0] != mode or entry[1] != "blob":
+                raise Refused("release-source-refused")
+        files, blobs = {}, {}
+        contents = self._blobs([entries[path][2] for path, _ in wanted])
+        for (path, mode), data in zip(wanted, contents, strict=True):
             blobs[path] = data
             files[path] = {
-                "blob": entry[2].decode(),
+                "blob": entries[path][2],
                 "sha256": hashlib.sha256(data).hexdigest(),
                 "size": len(data),
                 "mode": mode,
@@ -422,7 +449,8 @@ def tick(host, source, builder, approval):
                     if recover(host)["result"] != "abandoned-unstarted":
                         host.systemctl("disable", "--now", TIMER)
             elif phase != "qualified":
-                host.systemctl("disable", "--now", TIMER)
+                with contextlib.suppress(Refused):
+                    host.systemctl("disable", "--now", TIMER)
             raise
         if result["result"] == "restored-hold":
             host.systemctl("disable", "--now", TIMER)

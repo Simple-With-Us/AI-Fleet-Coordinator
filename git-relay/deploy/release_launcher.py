@@ -29,7 +29,6 @@ from steady_release_state import (
 
 STATE_ROOT = "/var/lib/git-relay-release"
 RUN_ROOT = "/run/git-relay-release"
-HOST_SCRIPTS = "/opt/git-relay/scripts"
 
 
 @contextlib.contextmanager
@@ -116,7 +115,7 @@ def launch_spec(state_root, run_root, environ):
     payload = Path(state_root) / "store" / digest
     environment = dict(environ)
     environment["PYTHONPATH"] = str(payload / "git-relay")
-    environment["PATH"] = f"{payload}/scripts:{HOST_SCRIPTS}:/usr/local/bin:/usr/bin:/bin"
+    environment["PATH"] = f"{payload}/scripts:/usr/local/bin:/usr/bin:/bin"
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
     return str(payload / "git-relay"), environment
 

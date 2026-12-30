@@ -144,7 +144,7 @@ Parts, installed once outside the payload in `/usr/local/lib/git-relay-release`:
 
 The one owner-authorized root step, from a clean clone of main:
 
-    python3 -B git-relay/deploy/release_install.py --commit <deployed sha> --release-commit <main sha>
+    python3 -B git-relay/deploy/release_install.py --commit=<deployed sha> --release-commit=<main sha>
     # check only; add --apply to arm
 
 It restarts `git-relay.service` once on identical code, proves it with a service-read through loopback (using
@@ -153,7 +153,9 @@ the existing `/etc/git-relay/review-alerts-service-read.key` in place), and only
 
 After activation `/opt/git-relay/git-relay` is no longer the running code. Drift checks must read the active
 generation (`release_live.py status`, then `/var/lib/git-relay-release/store/<active>`), and a file copied into
-`/opt/git-relay` no longer deploys. Changes to the launcher or controller themselves need another root step.
+`/opt/git-relay` no longer deploys. Changes to the launcher or controller themselves need another root step: the same command with
+`--update-controller`, which requires the armed, settled state and leaves the journal and service alone. The
+installer applies the same reviewed-main check to `--release-commit` as the timer applies to a release.
 
 Known limits: main is deployable only when its head commit came through a PR whose `git-relay` tree matches
 the merged tree and whose `test`, `gitleaks` and `Kody Code Review` checks succeeded; anonymous GitHub limits
