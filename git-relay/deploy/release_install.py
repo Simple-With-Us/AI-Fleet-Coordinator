@@ -295,9 +295,24 @@ def check_controller(library, state_root):
 
 
 def restart_and_prove(host, digest, wait, on_stopped=None):
-    host.stop()
-    # The stop is proven only once host.stop() returns; callers gate their
-    # rollback restart on it, so a failed stop never triggers one.
+    try:
+        host.stop()
+    except Refused:
+        # stop() can raise after the unit is already down: the stop
+        # command itself can fail or time out once it took effect, and
+        # the state proof inside stop() can fail the same way.  Decide
+        # from the unit state, not from the clean return: a unit proven
+        # down counts as stopped, so the caller's rollback restarts it
+        # instead of leaving the relay offline; a unit not proven down
+        # does not, so a service that was never stopped is never
+        # restarted under live writes.
+        try:
+            stopped = host.properties().get("ActiveState") in ("inactive", "failed")
+        except Refused:
+            stopped = False
+        if stopped and on_stopped is not None:
+            on_stopped()
+        raise
     if on_stopped is not None:
         on_stopped()
     host.systemctl("start", UNIT)

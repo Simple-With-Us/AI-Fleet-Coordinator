@@ -350,6 +350,36 @@ class LiveRehearsalTest(unittest.TestCase):
         # on the restored code; no manual launch is needed to prove it.
         self.assertTrue(self.service.active)
 
+    def test_stop_that_raises_after_the_unit_is_down_still_restarts_on_rollback(self):
+        lib, sources, args = self.controller()
+
+        def stop_then_raise():
+            self.service.active = False
+            raise Refused("relay-systemctl-failed")
+
+        self.host.stop = stop_then_raise
+        with self.assertRaisesRegex(Refused, "relay-systemctl-failed"):
+            release_install.update_controller(self.host, self.marked(sources), **args)
+        # The unit really went down, so the rollback restart relaunched
+        # the service on the restored (old) controller code.
+        self.assertTrue(self.service.active)
+        self.assertNotIn(b"# updated", (lib / "release_launcher.py").read_bytes())
+
+    def test_stop_that_raises_with_the_unit_up_never_restarts(self):
+        _lib, sources, args = self.controller()
+
+        def raise_without_stopping():
+            raise Refused("relay-systemctl-failed")
+
+        self.host.stop = raise_without_stopping
+        count = self.service.count
+        with self.assertRaisesRegex(Refused, "relay-systemctl-failed"):
+            release_install.update_controller(self.host, self.marked(sources), **args)
+        # Never stopped and never proven down: no rollback restart, and
+        # the still-running service was left exactly as it was.
+        self.assertEqual(self.service.count, count)
+        self.assertTrue(self.service.active)
+
     def test_update_refuses_before_writing_and_recovers_a_killed_swap(self):
         lib, sources, args = self.controller()
         guard = args["systemd"] / "git-relay.service.d" / release_install.GUARD_DROP_IN
