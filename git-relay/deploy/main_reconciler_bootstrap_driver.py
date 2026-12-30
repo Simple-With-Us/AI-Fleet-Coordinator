@@ -70,9 +70,7 @@ TIMER_UNIT = "git-relay-main-reconciler.timer"
 SERVICE_UNIT_PATH = "git-relay/deploy/systemd/git-relay-main-reconciler.service"
 TIMER_UNIT_PATH = "git-relay/deploy/systemd/git-relay-main-reconciler.timer"
 STEADY_STATE_BLOCKER = "steady-state-not-reviewed"
-READ_TOKEN_REFUSAL = (
-    "read-token-provisioning-required: provide --read-token-file (READ_TOKEN_FILE)"
-)
+READ_TOKEN_REFUSAL = "read-token-provisioning-required: provide --read-token-file (READ_TOKEN_FILE)"
 
 
 def _default_command(args):
@@ -376,9 +374,7 @@ class ProductionBootstrapDriver:
         target = guard.state / "read-token"
         scratch = None
         try:
-            with tempfile.NamedTemporaryFile(
-                "wb", dir=guard.state, delete=False
-            ) as handle:
+            with tempfile.NamedTemporaryFile("wb", dir=guard.state, delete=False) as handle:
                 scratch = Path(handle.name)
                 os.chmod(scratch, 0o600)
                 handle.write(content)
@@ -551,6 +547,10 @@ class ProductionBootstrapDriver:
 
 
 def main(argv=None):
+    # Superseded: the generation-guard start path cannot deploy (launcher lock
+    # contention, candidate restored on start, one release only, no builder).
+    # release_install.py is the activation route.
+    raise Refused("generation-guard-activation-superseded")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True, help="local Git object repository")
     parser.add_argument("--root", default="/", help="writer root for the host transaction")

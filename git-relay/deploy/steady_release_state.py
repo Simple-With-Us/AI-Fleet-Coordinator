@@ -132,6 +132,28 @@ def commit_candidate(state, proof):
     return ReleaseState(active=state.candidate)
 
 
+def abandon_unstarted(state, proof):
+    """Drop a prepared candidate that never stopped the qualified process."""
+    if state.phase != "candidate-ready" or _prove(proof, state.active) != state.old_process:
+        raise Refused("relay-abandon-not-available")
+    return ReleaseState(active=state.active)
+
+
+def rearm_restore(state):
+    """A restore start that was interrupted (crash, reboot) gets one new claim."""
+    if state.phase != "restore-started":
+        raise Refused("relay-restore-rearm-not-available")
+    return replace(state, phase="restore-ready", restore_invocation=None)
+
+
+def clear_hold(state, *, transaction, proof):
+    """Explicit operator clearance of a restored hold, naming its transaction."""
+    if state.phase != "restored-hold" or transaction != state.transaction:
+        raise Refused("relay-hold-clearance-not-available")
+    _prove(proof, state.active)
+    return ReleaseState(active=state.active)
+
+
 def require_restore(state):
     """Fence future runs; controller must confirm candidate stop before claiming restore."""
     if state.phase not in {"candidate-ready", "candidate-started"}:
@@ -154,9 +176,7 @@ def finish_restore(state, proof):
     if state.phase != "restore-started":
         raise Refused("relay-restore-not-started")
     running = _prove(proof, state.active)
-    if (
-        running.invocation_id != state.restore_invocation
-        or running.boot_id != state.old_process.boot_id
-    ):
+    # A restore may complete after a reboot, so only the claimed invocation binds it.
+    if running.invocation_id != state.restore_invocation:
         raise Refused("relay-restore-launch-proof-mismatch")
     return ReleaseState(active=state.active, phase="restored-hold", transaction=state.transaction)

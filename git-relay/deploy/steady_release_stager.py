@@ -36,7 +36,13 @@ def _directory(path, uid):
         row = path.lstat()
     except OSError:
         raise Refused("steady-stage-unsealed-directory") from None
-    if not stat.S_ISDIR(row.st_mode) or row.st_uid != uid or stat.S_IMODE(row.st_mode) != 0o700:
+    # The payload is public code that the unprivileged service user must read;
+    # only the owner may write it.
+    if (
+        not stat.S_ISDIR(row.st_mode)
+        or row.st_uid != uid
+        or stat.S_IMODE(row.st_mode) not in (0o700, 0o755)
+    ):
         raise Refused("steady-stage-unsealed-directory")
 
 
@@ -153,8 +159,8 @@ def _publish_exact(store, manifest, pinned_blobs):
         return verify_payload(destination, manifest, uid)
     with tempfile.TemporaryDirectory(prefix=".relay-stage-", dir=store) as scratch:
         payload = Path(scratch) / "payload"
-        payload.mkdir(mode=0o700)
-        payload.chmod(0o700)
+        payload.mkdir(mode=0o755)
+        payload.chmod(0o755)
         for directory in sorted(
             {
                 parent
@@ -165,8 +171,8 @@ def _publish_exact(store, manifest, pinned_blobs):
             key=lambda item: (len(item.parts), item.as_posix()),
         ):
             target_directory = payload / directory
-            target_directory.mkdir(mode=0o700)
-            target_directory.chmod(0o700)
+            target_directory.mkdir(mode=0o755)
+            target_directory.chmod(0o755)
         for path, row in files.items():
             target = payload / relative[path]
             with target.open("xb") as f:
