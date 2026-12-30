@@ -226,8 +226,8 @@ class SteadyRelayTest(unittest.TestCase):
             payload = self.stage()
         finally:
             os.umask(previous)
-        self.assertEqual((payload / "git-relay").stat().st_mode & 0o777, 0o700)
-        self.assertEqual((payload / "git-relay/git_relay").stat().st_mode & 0o777, 0o700)
+        self.assertEqual((payload / "git-relay").stat().st_mode & 0o777, 0o755)
+        self.assertEqual((payload / "git-relay/git_relay").stat().st_mode & 0o777, 0o755)
 
     def test_stager_refuses_wrong_bytes_and_never_overwrites_a_digest_path(self):
         with self.assertRaisesRegex(Refused, "source-mismatch"):

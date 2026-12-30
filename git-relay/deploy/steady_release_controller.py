@@ -23,6 +23,7 @@ from steady_release_state import (
     finish_restore,
     ordinary_launch,
     prepare,
+    rearm_restore,
     require_restore,
 )
 
@@ -68,55 +69,70 @@ def rehearse_steady_once(
     if getattr(host, "live_effects", None) is not False or getattr(host, "unit", None) != UNIT:
         raise Refused("relay-steady-live-adapter-not-reviewed")
     with host.deployment_lock():
-        initial = journal.load()
-        if initial.phase != "qualified" or ordinary_launch(initial) != inventory_digest(
-            baseline["files"]
+        return steady_once_locked(
+            journal, store, transition, baseline, candidate, expected_paths, pinned_blobs, host
+        )
+
+
+def steady_once_locked(
+    journal, store, transition, baseline, candidate, expected_paths, pinned_blobs, host
+):
+    """The transaction itself; the caller already holds the deployment lock."""
+    initial = journal.load()
+    if initial.phase != "qualified" or ordinary_launch(initial) != inventory_digest(
+        baseline["files"]
+    ):
+        raise Refused("relay-established-baseline-not-qualified")
+    if not isinstance(transition, dict):
+        raise Refused("relay-steady-plan-required")
+    rollback = Path(store) / initial.active
+    verify_payload(rollback, baseline, os.geteuid())
+    if transition.get("action") == "noop":
+        admission = transition.get("admission")
+        if (
+            not isinstance(admission, dict)
+            or admission.get("verdict") != "no-code-change"
+            or admission.get("beforeInventorySha256") != initial.active
+            or admission.get("candidateInventorySha256") != initial.active
+            or inventory_digest(_validate_manifest(candidate, expected_paths)) != initial.active
+            or admission.get("sourceCommit") != candidate["sourceCommit"]
         ):
-            raise Refused("relay-established-baseline-not-qualified")
-        if not isinstance(transition, dict):
-            raise Refused("relay-steady-plan-required")
-        rollback = Path(store) / initial.active
+            raise Refused("relay-noop-plan-not-bound")
+        _prove(host.prove_running(initial.active), initial.active)
         verify_payload(rollback, baseline, os.geteuid())
-        if transition.get("action") == "noop":
-            admission = transition.get("admission")
-            if (
-                not isinstance(admission, dict)
-                or admission.get("verdict") != "no-code-change"
-                or admission.get("beforeInventorySha256") != initial.active
-                or admission.get("candidateInventorySha256") != initial.active
-                or inventory_digest(_validate_manifest(candidate, expected_paths)) != initial.active
-                or admission.get("sourceCommit") != candidate["sourceCommit"]
-            ):
-                raise Refused("relay-noop-plan-not-bound")
-            _prove(host.prove_running(initial.active), initial.active)
-            verify_payload(rollback, baseline, os.geteuid())
-            return {"result": "noop", "inventory": initial.active}
-        path = stage_inactive(store, transition, candidate, expected_paths, pinned_blobs)
-        tx = host.fresh_transaction()
-        old_proof = host.prove_running(initial.active)
-        pending = prepare(initial, candidate=path.name, transaction=tx, old_proof=old_proof)
+        return {"result": "noop", "inventory": initial.active}
+    path = stage_inactive(store, transition, candidate, expected_paths, pinned_blobs)
+    tx = host.fresh_transaction()
+    old_proof = host.prove_running(initial.active)
+    pending = prepare(initial, candidate=path.name, transaction=tx, old_proof=old_proof)
+    with journal.locked() as state:
+        state.replace(initial, pending)
+    host.establish_stopped_for_candidate(old_proof.after)
+    try:
+        proof = host.start_once("candidate", tx, claim_launch)
+    except CandidateRejected:
+        # An ambiguous stop or dirty-write condition prevents automatic restore.
+        # Do not mark restore-ready before this independent process/ledger gate.
+        host.establish_safe_for_restore(journal.load())
+        # The stop above ends any automatic restart, so this read is final.
+        # A restart before it may already have claimed the restore.
+        failed = journal.load()
+        verify_payload(rollback, baseline, os.geteuid())
+        restore = (
+            rearm_restore(failed)
+            if failed.phase == "restore-started"
+            else require_restore(failed)
+        )
         with journal.locked() as state:
-            state.replace(initial, pending)
-        host.establish_stopped_for_candidate(old_proof.after)
-        try:
-            proof = host.start_once("candidate", tx, claim_launch)
-        except CandidateRejected:
-            # An ambiguous stop or dirty-write condition prevents automatic restore.
-            # Do not mark restore-ready before this independent process/ledger gate.
-            failed = journal.load()
-            host.establish_safe_for_restore(failed)
-            verify_payload(rollback, baseline, os.geteuid())
-            restore = require_restore(failed)
-            with journal.locked() as state:
-                state.replace(failed, restore)
-            proof = host.start_once("restore", tx, claim_launch)
-            restoring = journal.load()
-            done = finish_restore(restoring, proof)
-            with journal.locked() as state:
-                state.replace(restoring, done)
-            return {"result": "restored-hold", "inventory": done.active}
-        claimed = journal.load()
-        commit = commit_candidate(claimed, proof)
+            state.replace(failed, restore)
+        proof = host.start_once("restore", tx, claim_launch)
+        restoring = journal.load()
+        done = finish_restore(restoring, proof)
         with journal.locked() as state:
-            state.replace(claimed, commit)
-        return {"result": "committed", "inventory": commit.active}
+            state.replace(restoring, done)
+        return {"result": "restored-hold", "inventory": done.active}
+    claimed = journal.load()
+    commit = commit_candidate(claimed, proof)
+    with journal.locked() as state:
+        state.replace(claimed, commit)
+    return {"result": "committed", "inventory": commit.active}

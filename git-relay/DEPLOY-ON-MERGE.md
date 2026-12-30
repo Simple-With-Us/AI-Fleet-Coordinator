@@ -126,3 +126,35 @@ Implementation PR after design acceptance: the host runner, its systemd
 unit/timer templates (un-installed), fake-host transaction tests, and the
 health-probe contract. Activation, first live run and the reconciled first
 release remain owner/operator decisions.
+
+## Steady release activation (journal line, AFC-1008)
+
+This section replaces the generation-guard activation. `main_reconciler_bootstrap_driver.py` now refuses to
+run: its start path could not deploy (launcher lock contention, the candidate restored on its own start, one
+release only, and a sealed tree without its builder).
+
+Parts, installed once outside the payload in `/usr/local/lib/git-relay-release`:
+
+- `release_launcher.py`: `ExecStartPre` (root) claims the generation for this invocation from the journal,
+  `ExecStart` (service user) runs it. A candidate is claimed only while a controller holds the deployment
+  lock. A crash or reboot mid-release starts the last qualified generation.
+- `release_live.py`: the timer tick, recovery, and `clear-hold --transaction <id>`. No GitHub API call unless
+  relay code on main differs from the running generation. A refusal before the service stops leaves the timer
+  on; a restore or recovery turns it off until an operator clears the hold.
+
+The one owner-authorized root step, from a clean clone of main:
+
+    python3 -B git-relay/deploy/release_install.py --commit <deployed sha> --release-commit <main sha>
+    # check only; add --apply to arm
+
+It restarts `git-relay.service` once on identical code, proves it with a service-read through loopback (using
+the existing `/etc/git-relay/review-alerts-service-read.key` in place), and only then enables
+`git-relay-release.timer`. A failure removes the drop-in and units and restarts the service as before.
+
+After activation `/opt/git-relay/git-relay` is no longer the running code. Drift checks must read the active
+generation (`release_live.py status`, then `/var/lib/git-relay-release/store/<active>`), and a file copied into
+`/opt/git-relay` no longer deploys. Changes to the launcher or controller themselves need another root step.
+
+Known limits: main is deployable only when its head commit came through a PR whose `git-relay` tree matches
+the merged tree and whose `test`, `gitleaks` and `Kody Code Review` checks succeeded; anonymous GitHub limits
+or timeouts refuse and retry.

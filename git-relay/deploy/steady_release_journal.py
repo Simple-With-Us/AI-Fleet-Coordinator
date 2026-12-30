@@ -94,6 +94,14 @@ def _require_transition(old, new):
         active=old.active, phase="restored-hold", transaction=old.transaction
     ):
         return
+    if old.phase == "candidate-ready" and new == ReleaseState(active=old.active):
+        return
+    if old.phase == "restore-started" and new == replace(
+        old, phase="restore-ready", restore_invocation=None
+    ):
+        return
+    if old.phase == "restored-hold" and new == ReleaseState(active=old.active):
+        return
     raise Refused("relay-release-journal-transition-invalid")
 
 

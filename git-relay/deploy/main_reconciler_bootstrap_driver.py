@@ -551,6 +551,10 @@ class ProductionBootstrapDriver:
 
 
 def main(argv=None):
+    # Superseded: the generation-guard start path cannot deploy (launcher lock
+    # contention, candidate restored on start, one release only, no builder).
+    # release_install.py is the activation route.
+    raise Refused("generation-guard-activation-superseded")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True, help="local Git object repository")
     parser.add_argument("--root", default="/", help="writer root for the host transaction")
