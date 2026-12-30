@@ -15,6 +15,7 @@ import hashlib
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -176,17 +177,7 @@ def arm(host, digest, *, lib, systemd, sources, wait=90):
             write_atomic(target, text.encode(), 0o644)
         host.systemctl("daemon-reload")
         with host.deployment_lock():
-            host.stop()
-            host.systemctl("start", UNIT)
-            deadline = time.monotonic() + wait
-            while True:
-                try:
-                    host.prove_running(digest)
-                    break
-                except Refused:
-                    if time.monotonic() >= deadline:
-                        raise
-                    host.sleep(1)
+            restart_and_prove(host, digest, wait)
         write_atomic(receipt, f"{digest}\n".encode(), 0o600)
         host.systemctl("enable", "--now", TIMER)
     except BaseException:
@@ -205,7 +196,7 @@ def fetch_source(repo, commit, release_commit):
     for args in (
         ["init", "-q", "--bare", str(repo)],
         ["-C", str(repo), "remote", "add", "origin", REMOTE],
-        ["-C", str(repo), "fetch", "-q", "origin"],
+        ["-C", str(repo), "fetch", "-q", "origin", "main"],
         ["-C", str(repo), "merge-base", "--is-ancestor", commit, release_commit],
         ["-C", str(repo), "merge-base", "--is-ancestor", release_commit, "origin/main"],
     ):
@@ -228,15 +219,84 @@ def controller_sources(builder, release_commit, approval=None):
     }
 
 
-def update_controller(host, sources, *, lib=LIB):
-    """Replace launcher and controller on an armed host; journal and service are untouched."""
+def require_updatable(host, systemd=SYSTEMD):
     if not (host.state_root / ARM_RECEIPT).is_file():
         raise Refused("relay-release-not-armed")
+    if os.path.lexists(Path(systemd) / f"{UNIT}.d" / GUARD_DROP_IN):
+        raise Refused("generation-guard-drop-in-present")
+    if host.journal.load().phase != "qualified":
+        raise Refused("relay-release-not-settled")
+
+
+def check_controller(library, state_root):
+    """The new code must import and read the live journal before it replaces anything."""
+    try:
+        subprocess.check_call(
+            [
+                sys.executable,
+                "-B",
+                str(library / "release_live.py"),
+                "status",
+                "--state",
+                str(state_root),
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=60,
+        )
+    except subprocess.CalledProcessError as exc:
+        raise Refused("new-controller-cannot-read-journal") from exc
+
+
+def restart_and_prove(host, digest, wait):
+    host.stop()
+    host.systemctl("start", UNIT)
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            host.prove_running(digest)
+            return
+        except Refused:
+            if time.monotonic() >= deadline:
+                raise
+            host.sleep(1)
+
+
+def update_controller(host, sources, *, lib=LIB, systemd=SYSTEMD, check=check_controller, wait=90):
+    """Swap the whole controller as one directory and prove the service on it.
+
+    The journal and the running payload do not change.  Any failure puts the
+    previous directory back and restarts the service on it.
+    """
+    lib = Path(lib)
     with host.deployment_lock():
-        if host.journal.load().phase != "qualified":
-            raise Refused("relay-release-not-settled")
-        for name, data in sources.items():
-            write_atomic(Path(lib) / name, data, 0o644)
+        require_updatable(host, systemd)
+        digest = host.journal.load().active
+        host.prove_running(digest)
+        staged = lib.with_name(f".{lib.name}.new")
+        previous = lib.with_name(f".{lib.name}.old")
+        for leftover in (staged, previous):
+            shutil.rmtree(leftover, ignore_errors=True)
+        staged.mkdir(mode=0o755)
+        staged.chmod(0o755)
+        try:
+            for name, data in sources.items():
+                write_atomic(staged / name, data, 0o644)
+            check(staged, host.state_root)
+            os.rename(lib, previous)
+            try:
+                os.rename(staged, lib)
+                sync_directory(lib.parent)
+                restart_and_prove(host, digest, wait)
+            except BaseException:
+                shutil.rmtree(lib, ignore_errors=True)
+                os.rename(previous, lib)
+                sync_directory(lib.parent)
+                host.systemctl("restart", UNIT)
+                raise
+        finally:
+            shutil.rmtree(staged, ignore_errors=True)
+        shutil.rmtree(previous, ignore_errors=True)
 
 
 def install(commit, release_commit, *, apply, update=False):
@@ -260,6 +320,8 @@ def install(commit, release_commit, *, apply, update=False):
         if update:
             if apply:
                 update_controller(host, sources)
+            else:
+                require_updatable(host)
             return {"result": "updated" if apply else "checked", "releaseCommit": release_commit}
         manifest, blobs = builder.build(commit)
         require_deployed(manifest)
@@ -295,6 +357,11 @@ def main(argv=None):
         help="replace launcher and controller on an already armed host",
     )
     args = parser.parse_args(argv)
+
+    def interrupted(number, _frame):
+        raise SystemExit(128 + number)
+
+    previous = signal.signal(signal.SIGTERM, interrupted)
     try:
         print(
             install(
@@ -310,6 +377,8 @@ def main(argv=None):
     except FileNotFoundError:
         print("refusing: command-or-file-missing")
         raise SystemExit(127) from None
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
 
 if __name__ == "__main__":

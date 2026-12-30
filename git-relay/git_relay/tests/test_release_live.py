@@ -306,18 +306,47 @@ class LiveRehearsalTest(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "ledger-not-proven"):
             release_live.OutcomesLedger(self.state / "absent.json")()
 
-    def test_controller_code_needs_review_and_updates_only_when_settled(self):
+    def test_controller_update_is_reviewed_proven_and_reversible(self):
         approval = Approval()
-        builder = type("B", (), {"_git": lambda _self, *_args: b"code"})()
+        builder = type("B", (), {"_git": lambda _self, *_args: b"new"})()
         sources = release_install.controller_sources(builder, "8" * 40, approval)
         self.assertEqual(approval.calls, 1)
-        lib = self.state.parent / "lib"
-        lib.mkdir()
-        release_install.update_controller(self.host, sources, lib=lib)
-        self.assertEqual((lib / "release_live.py").read_bytes(), b"code")
+        base = self.state.parent
+        lib, systemd = base / "lib", base / "systemd"
+        lib.mkdir(mode=0o755)
+        (lib / "release_live.py").write_bytes(b"old")
+        args = {"lib": lib, "systemd": systemd, "check": lambda *_a: None, "wait": 0}
+
+        self.host.health = lambda _i: 503
+        with self.assertRaises(Refused):
+            release_install.update_controller(self.host, sources, **args)
+        self.assertEqual((lib / "release_live.py").read_bytes(), b"old")
+
+        self.host.health = lambda _i: 200
+        restart = self.host.stop
+        self.host.stop = lambda: (restart(), setattr(self.host, "health", lambda _i: 503))
+        with self.assertRaises(Refused):
+            release_install.update_controller(self.host, sources, **args)
+        self.assertEqual((lib / "release_live.py").read_bytes(), b"old")
+
+        self.host.stop, self.host.health = restart, lambda _i: 200
+        self.service.launch()
+        release_install.update_controller(self.host, sources, **args)
+        self.assertEqual((lib / "release_live.py").read_bytes(), b"new")
+
+        guard = systemd / "git-relay.service.d" / release_install.GUARD_DROP_IN
+        guard.parent.mkdir(parents=True)
+        guard.write_text("")
+        with self.assertRaisesRegex(Refused, "guard-drop-in"):
+            release_install.require_updatable(self.host, systemd)
         (self.state / "armed").unlink()
         with self.assertRaisesRegex(Refused, "not-armed"):
-            release_install.update_controller(self.host, sources, lib=lib)
+            release_install.require_updatable(self.host, systemd)
+
+    def test_new_controller_is_run_against_the_live_journal(self):
+        release_install.check_controller(DEPLOY, self.state)
+        with self.assertRaisesRegex(Refused, "cannot-read-journal"):
+            release_install.check_controller(self.state, self.state)
 
     def test_old_unknown_outcomes_do_not_block_but_new_ones_do(self):
         path = self.state / "outcomes.json"
