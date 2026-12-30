@@ -46,7 +46,10 @@ class Systemd:
 
     def __call__(self, args):
         verb = args[1]
-        if verb in ("daemon-reload", "restart"):
+        if verb == "daemon-reload":
+            return ""
+        if verb == "restart":
+            self.launch()
             return ""
         if verb == "stop":
             self.active = False
@@ -343,7 +346,8 @@ class LiveRehearsalTest(unittest.TestCase):
                 self.host, dict(sources, **{"release_launcher.py": broken}), **args
             )
         self.assertIn(b"# updated", (lib / "release_launcher.py").read_bytes())
-        self.service.launch()
+        # The rollback's restore_restart must have relaunched the service
+        # on the restored code; no manual launch is needed to prove it.
         self.assertTrue(self.service.active)
 
     def test_update_refuses_before_writing_and_recovers_a_killed_swap(self):

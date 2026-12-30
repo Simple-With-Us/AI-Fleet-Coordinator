@@ -165,11 +165,22 @@ def prepare_state(state_root, manifest, blobs):
 @contextlib.contextmanager
 def sigterm_held():
     """A second stop request must not interrupt putting things back."""
-    held = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+    held_signals = {signal.SIGTERM, signal.SIGINT}
+    held = signal.pthread_sigmask(signal.SIG_BLOCK, held_signals)
     try:
         yield
     finally:
-        signal.pthread_sigmask(signal.SIG_SETMASK, held)
+        # Restoring the mask would deliver a held stop here, and the
+        # handler's SystemExit (SIGTERM) or KeyboardInterrupt (SIGINT)
+        # would replace the failure the restore is reporting.  Held stops
+        # are discarded instead: ignore both signals while the mask is
+        # restored, then put the previous handlers back.
+        previous = {signo: signal.signal(signo, signal.SIG_IGN) for signo in held_signals}
+        try:
+            signal.pthread_sigmask(signal.SIG_SETMASK, held)
+        finally:
+            for signo, handler in previous.items():
+                signal.signal(signo, handler)
 
 
 def restore_restart(host):
@@ -186,6 +197,11 @@ def arm(host, digest, *, lib, systemd, sources, wait=90):
     written = []
     receipt = host.state_root / ARM_RECEIPT
     touched = False
+
+    def mark_touched():
+        nonlocal touched
+        touched = True
+
     try:
         lib.mkdir(mode=0o755, parents=True, exist_ok=True)
         for name, data in sources.items():
@@ -198,8 +214,7 @@ def arm(host, digest, *, lib, systemd, sources, wait=90):
         host.systemctl("daemon-reload")
         with host.deployment_lock():
             host._require_quiet()
-            touched = True
-            restart_and_prove(host, digest, wait)
+            restart_and_prove(host, digest, wait, on_stopped=mark_touched)
         write_atomic(receipt, f"{digest}\n".encode(), 0o600)
         host.systemctl("enable", "--now", TIMER)
     except BaseException:
@@ -207,8 +222,15 @@ def arm(host, digest, *, lib, systemd, sources, wait=90):
             receipt.unlink(missing_ok=True)
             for target in written:
                 target.unlink(missing_ok=True)
-            with contextlib.suppress(Refused):
+            try:
                 host.systemctl("daemon-reload")
+            except Refused:
+                # The rollback depends on this reload: without it systemd
+                # may still load the removed drop-in on the next restart.
+                print(
+                    "warning: rollback-daemon-reload-failed, check git-relay.service",
+                    file=sys.stderr,
+                )
             # A service that was never stopped is not restarted under live writes.
             if touched:
                 restore_restart(host)
@@ -272,8 +294,12 @@ def check_controller(library, state_root):
         raise Refused("new-controller-cannot-read-journal") from exc
 
 
-def restart_and_prove(host, digest, wait):
+def restart_and_prove(host, digest, wait, on_stopped=None):
     host.stop()
+    # The stop is proven only once host.stop() returns; callers gate their
+    # rollback restart on it, so a failed stop never triggers one.
+    if on_stopped is not None:
+        on_stopped()
     host.systemctl("start", UNIT)
     deadline = time.monotonic() + wait
     while True:
@@ -308,6 +334,11 @@ def update_controller(host, sources, *, lib=LIB, systemd=SYSTEMD, check=check_co
         staged.mkdir(mode=0o755)
         staged.chmod(0o755)
         restarting = False
+
+        def mark_restarting():
+            nonlocal restarting
+            restarting = True
+
         try:
             for name, data in sources.items():
                 write_atomic(staged / name, data, 0o644)
@@ -316,8 +347,7 @@ def update_controller(host, sources, *, lib=LIB, systemd=SYSTEMD, check=check_co
             os.rename(lib, previous)
             os.rename(staged, lib)
             sync_directory(lib.parent)
-            restarting = True
-            restart_and_prove(host, digest, wait)
+            restart_and_prove(host, digest, wait, on_stopped=mark_restarting)
         except BaseException:
             with sigterm_held():
                 if previous.exists():
