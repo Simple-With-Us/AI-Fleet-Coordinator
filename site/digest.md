@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-29 14:52 CST · timezone America/Chicago_
+_Generated 2026-12-30 02:03 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,20 +11,34 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-29
 
-*1 PRs merged · 1 issues opened · 2 issues closed*
+*7 PRs merged · 6 issues opened · 5 issues closed*
 
 ### Merged PRs
 
+- **HH** `Codex` [#506](https://github.com/Simple-With-Us/HogHunter/pull/506): HH-308: Check External Xcode Caches Under Their Own Disk Pressure _(by jaywedgeworth22)_
+- **HH** `Claude` [#507](https://github.com/Simple-With-Us/HogHunter/pull/507): HH-286: retire lanes that have been inactive for a week _(by jaywedgeworth22)_
+- **HH** `Claude` [#508](https://github.com/Simple-With-Us/HogHunter/pull/508): HH-286: remove inactive lanes whose repository belongs to root _(by jaywedgeworth22)_
+- **PS** `Claude` [#397](https://github.com/Simple-With-Us/Personal-Site/pull/397): PS-157 Draw the Pine Acres of Tracts 2, 3 and 4 by Eye _(by jaywedgeworth22)_
 - **ST** `Instinct` [#5633](https://github.com/Simple-With-Us/Socratic-Trade/pull/5633): fix(llm): report a spent OpenRouter key limit as a spending limit (ST-4744) _(by jaywedgeworth22)_
+- **ST** `Grok Bot` [#5634](https://github.com/Simple-With-Us/Socratic-Trade/pull/5634): Page the Form 4 feed so insider dates stay current _(by jaywedgeworth22)_
+- **CC** `Claude` [#627](https://github.com/Simple-With-Us/codecaps/pull/627): CC-263: Stop CodeCaps From Breaking The — Login _(by jaywedgeworth22)_
 
 ### Issues closed
 
+- **HH** `Muse Assist` `Claude` `Z Code` [HH-286](https://linear.app/simple-with-us/issue/HH-286/server-lane-retirement-implement-hh-249s-decision-in-the-linux): Server lane retirement: implement HH-249's decision in the Linux companion (it needs a PR-read identity that belongs to no seat)
 - **HH** `MiniMax` [HH-296](https://linear.app/simple-with-us/issue/HH-296/auto-prune-freed-bytes-is-a-volume-delta-not-its-own-writers-hh-295): Auto-prune freed_bytes is a volume delta, not its own writers (HH-295)
+- **HH** `Codex` [HH-308](https://linear.app/simple-with-us/issue/HH-308/apply-xcode-reclaim-pressure-to-the-disk-that-holds-the-cache): Apply Xcode Reclaim Pressure to the Disk That Holds the Cache
 - **ST** `Instinct` [ST-4744](https://linear.app/simple-with-us/issue/ST-4744/a-spent-openrouter-key-limit-is-reported-as-no-access-to-this-model-or): A spent OpenRouter key limit is reported as "no access to this model or region"
+- **CC** `Claude` [CC-263](https://linear.app/simple-with-us/issue/CC-263/codecaps-login-renewal-truncates-claude-codes-keychain-login-to-128): login renewal truncates — Code's Keychain login to 128 bytes and reads the wrong item
 
 ### Issues opened
 
+- **BF** `Instinct` [BF-2914](https://linear.app/simple-with-us/issue/BF-2914/botfleet-ios-51-59s-app-hang-on-a-preferences-read-botfleet-8z-pd-812): iOS: 5.1-5.9s app hang on a preferences read (BOTFLEET-8Z, PD #812)
+- **HH** `Codex` [HH-308](https://linear.app/simple-with-us/issue/HH-308/apply-xcode-reclaim-pressure-to-the-disk-that-holds-the-cache): Apply Xcode Reclaim Pressure to the Disk That Holds the Cache
+- **HH** `Claude` [HH-309](https://linear.app/simple-with-us/issue/HH-309/mac-never-retires-some-inactive-lanes-pr-list-stops-at-500-and-the): Mac never retires some inactive lanes: PR list stops at 500 and the audit remote is unreadable
+- **HH** `Claude` [HH-310](https://linear.app/simple-with-us/issue/HH-310/lane-retirement-leftovers-muster-panel-fields-and-the-unused-lane-auto): Lane retirement leftovers: Muster panel fields and the unused lane-auto-retire wrapper
 - **ST** `Instinct` [ST-4744](https://linear.app/simple-with-us/issue/ST-4744/a-spent-openrouter-key-limit-is-reported-as-no-access-to-this-model-or): A spent OpenRouter key limit is reported as "no access to this model or region"
+- **CC** `Claude` [CC-263](https://linear.app/simple-with-us/issue/CC-263/codecaps-login-renewal-truncates-claude-codes-keychain-login-to-128): login renewal truncates — Code's Keychain login to 128 bytes and reads the wrong item
 
 ## 2026-12-28
 
@@ -29244,275 +29258,3 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **UM** `Grok` `Sentry` [UM-1304](https://linear.app/simple-with-us/issue/UM-1304/usage-monitorgrok-sentry-production-deploy-records-sentry-cli-releases): production deploy records ( -cli releases deploys new -e production) — IN PROGRESS 2026-09-01 (branch -deploys
 - **UM** `Grok` `Sentry` [UM-1305](https://linear.app/simple-with-us/issue/UM-1305/usage-monitorgrok-sentry-production-deploy-records-sentry-cli-releases): production deploy records ( -cli releases
 - **UM** `Grok` `Sentry` [UM-1306](https://linear.app/simple-with-us/issue/UM-1306/usage-monitorgrok-sentry-production-deploy-records-completedmerged): production deploy records — COMPLETED/MERGED #1397 2026-09-01
-
-## 2026-08-31
-
-*88 PRs merged · 130 issues opened · 41 issues closed*
-
-### Merged PRs
-
-- **AFC** [#151](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/151): feat(rag): self-host bge-m3 embeddings and add fleet-agents Qdrant collection _(by jaywedgeworth22)_
-- **AFC** [#152](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/152): docs(processes): register scripts/fleet-rag.py as an on-demand helper _(by jaywedgeworth22)_
-- **AFC** `Sentry` [#153](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/153): Expand fleet — monitor: add DealDex & BotFleet endpoints and PM2 tags _(by jaywedgeworth22)_
-- **BF** [#1](https://github.com/Simple-With-Us/BotFleet/pull/1): feat: enable fleet MCP tools and standard skills _(by jaywedgeworth22)_
-- **BF** [#5](https://github.com/Simple-With-Us/BotFleet/pull/5): feat(fleet): mid-task restart recovery, routine navigation, and botfleet naming _(by jaywedgeworth22)_
-- **BF** [#7](https://github.com/Simple-With-Us/BotFleet/pull/7): feat: fleet features batch 1 _(by jaywedgeworth22)_
-- **BF** [#8](https://github.com/Simple-With-Us/BotFleet/pull/8): docs(readme): BotFleet identity atop the OpenMausBot foundation _(by jaywedgeworth22)_
-- **BF** [#10](https://github.com/Simple-With-Us/BotFleet/pull/10): feat: Add Free URL (TryCloudflare) networking mode _(by jaywedgeworth22)_
-- **BF** [#11](https://github.com/Simple-With-Us/BotFleet/pull/11): fix(ui): resolve bubble width, header layout, and avatar crop issues _(by jaywedgeworth22)_
-- **BF** [#13](https://github.com/Simple-With-Us/BotFleet/pull/13): fix(ios): implement model parity, missing avatars, and updated app icon _(by jaywedgeworth22)_
-- **BF** [#14](https://github.com/Simple-With-Us/BotFleet/pull/14): docs: update website and README with TryCloudflare / Tailscale details _(by jaywedgeworth22)_
-- **BF** [#15](https://github.com/Simple-With-Us/BotFleet/pull/15): Photo & File Paste/Drag-Drop and Full iOS Parity _(by jaywedgeworth22)_
-- **BF** [#16](https://github.com/Simple-With-Us/BotFleet/pull/16): Fix duplicate entitlements & clean up imports _(by jaywedgeworth22)_
-- **BF** [#17](https://github.com/Simple-With-Us/BotFleet/pull/17): fix: remove duplicate keys from entitlements to fix packaging _(by jaywedgeworth22)_
-- **BF** [#19](https://github.com/Simple-With-Us/BotFleet/pull/19): Fix elliptical task masking and add expandable live tool summary cards _(by jaywedgeworth22)_
-- **BF** [#20](https://github.com/Simple-With-Us/BotFleet/pull/20): Add separate Summarize bot tasks setting on desktop app _(by jaywedgeworth22)_
-- **BF** `DeepSeek` [#21](https://github.com/Simple-With-Us/BotFleet/pull/21): feat: Support dynamic MCP in — Harness _(by jaywedgeworth22)_
-- **BF** [#23](https://github.com/Simple-With-Us/BotFleet/pull/23): Clean up entitlements for Developer ID signing across rebuilds _(by jaywedgeworth22)_
-- **BF** `Antigravity` [#24](https://github.com/Simple-With-Us/BotFleet/pull/24): fix : support multiple MCP servers in mcp_config.json _(by jaywedgeworth22)_
-- **BF** [#25](https://github.com/Simple-With-Us/BotFleet/pull/25): feat: add fullAuto bypass and ui feedback fixes _(by jaywedgeworth22)_
-- **BF** [#27](https://github.com/Simple-With-Us/BotFleet/pull/27): feat(ios): Add model selection and fix Dynamic Island behavior _(by jaywedgeworth22)_
-- **BF** [#29](https://github.com/Simple-With-Us/BotFleet/pull/29): Fix Vercel build output directory and ignore rules for botfleet.app _(by jaywedgeworth22)_
-- **BF** [#30](https://github.com/Simple-With-Us/BotFleet/pull/30): Clean up scratch patch files _(by jaywedgeworth22)_
-- **BF** [#32](https://github.com/Simple-With-Us/BotFleet/pull/32): feat: batch agent fixes for full-stack audit _(by jaywedgeworth22)_
-- **BF** [#33](https://github.com/Simple-With-Us/BotFleet/pull/33): fix(brand): enforce full-bleed square app icons _(by jaywedgeworth22)_
-- **BF** [#34](https://github.com/Simple-With-Us/BotFleet/pull/34): fix: remaining ux and infra polish _(by jaywedgeworth22)_
-- **BF** [#35](https://github.com/Simple-With-Us/BotFleet/pull/35): fix(updater): log download progress _(by jaywedgeworth22)_
-- **BF** [#36](https://github.com/Simple-With-Us/BotFleet/pull/36): fix: set chief of staff as default bot _(by jaywedgeworth22)_
-- **BF** [#37](https://github.com/Simple-With-Us/BotFleet/pull/37): fix: update lockfile _(by jaywedgeworth22)_
-- **BF** [#39](https://github.com/Simple-With-Us/BotFleet/pull/39): Promote ChatView error banner to an app-level persistent toast _(by jaywedgeworth22)_
-- **BF** [#40](https://github.com/Simple-With-Us/BotFleet/pull/40): Fix model integration issues _(by jaywedgeworth22)_
-- **BF** [#41](https://github.com/Simple-With-Us/BotFleet/pull/41): Implement ErrorRow with actionable chips for GroupView and ChatView _(by jaywedgeworth22)_
-- **BF** [#42](https://github.com/Simple-With-Us/BotFleet/pull/42): iOS App Feature Parity _(by jaywedgeworth22)_
-- **CT** [#2258](https://github.com/Simple-With-Us/Congress.Trade/pull/2258): chore(deps): bump hono from 4.13.4 to 4.13.5 in /app in the cloudflare group _(by dependabot[bot])_
-- **CT** [#2259](https://github.com/Simple-With-Us/Congress.Trade/pull/2259): chore(deps-dev): bump @types/node from 26.3.0 to 26.4.0 in /app _(by dependabot[bot])_
-- **CT** [#2260](https://github.com/Simple-With-Us/Congress.Trade/pull/2260): chore(deps): bump @aws-sdk/client-s3 from 3.1117.0 to 3.1120.0 in /app _(by dependabot[bot])_
-- **CT** [#2261](https://github.com/Simple-With-Us/Congress.Trade/pull/2261): chore(deps): bump @google/genai from 2.18.0 to 2.19.0 in /app _(by dependabot[bot])_
-- **CT** [#2262](https://github.com/Simple-With-Us/Congress.Trade/pull/2262): fix(health): stop paging latency providers retired in config _(by jaywedgeworth22)_
-- **CT** [#2263](https://github.com/Simple-With-Us/Congress.Trade/pull/2263): docs(effort-log): closeout latency retired-providers fix (#2262) _(by jaywedgeworth22)_
-- **CT** [#2264](https://github.com/Simple-With-Us/Congress.Trade/pull/2264): ops(backup): B2 hetzner/ snapshot-set prune + R2 weekly same-day receipt guard _(by jaywedgeworth22)_
-- **CT** [#2265](https://github.com/Simple-With-Us/Congress.Trade/pull/2265): docs: close out #2264 - B2 prune installed on host (drift preserved) _(by jaywedgeworth22)_
-- **CT** [#2266](https://github.com/Simple-With-Us/Congress.Trade/pull/2266): fix(backup): B2 prune deletes via anchored — include + re-list verify _(by jaywedgeworth22)_
-- **CT** [#2267](https://github.com/Simple-With-Us/Congress.Trade/pull/2267): fix(ui): rebalance Trends layout, unify KPI sizing, and center disclosure metrics _(by jaywedgeworth22)_
-- **CT** [#2268](https://github.com/Simple-With-Us/Congress.Trade/pull/2268): docs: sync effort log for PR #2267 deployment _(by jaywedgeworth22)_
-- **CT** [#2269](https://github.com/Simple-With-Us/Congress.Trade/pull/2269): fix(ingest): raise raw filing limit to 50MB and inline Senate paper media base64 _(by jaywedgeworth22)_
-- **CT** [#2270](https://github.com/Simple-With-Us/Congress.Trade/pull/2270): docs: sync effort log for PR #2269 deployment _(by jaywedgeworth22)_
-- **CT** [#2271](https://github.com/Simple-With-Us/Congress.Trade/pull/2271): feat(ui): add iOS Beta / TestFlight links and /beta redirects _(by jaywedgeworth22)_
-- **CT** [#2272](https://github.com/Simple-With-Us/Congress.Trade/pull/2272): docs: mirror PR 2271 completion into repo effort log _(by jaywedgeworth22)_
-- **CT** [#2273](https://github.com/Simple-With-Us/Congress.Trade/pull/2273): fix(export): prune superseded bulk-snapshot runs and expired dates _(by jaywedgeworth22)_
-- **CT** [#2274](https://github.com/Simple-With-Us/Congress.Trade/pull/2274): docs(effort): mark bulk-snapshot prune lane merged (#2273) _(by jaywedgeworth22)_
-- **CL** [#38](https://github.com/Simple-With-Us/ContactLogo/pull/38): chore(apple): regenerate ContactLogo Xcode project and ignore .idea _(by jaywedgeworth22)_
-- **CL** [#39](https://github.com/Simple-With-Us/ContactLogo/pull/39): fix(apple): add iPad interface orientations, launch screen, and ITSAppUsesNonExemptEncryption _(by jaywedgeworth22)_
-- **CL** [#40](https://github.com/Simple-With-Us/ContactLogo/pull/40): fix(mac): generate full macOS AppIcon asset catalog sizes _(by jaywedgeworth22)_
-- **DD** [#213](https://github.com/Simple-With-Us/DealDex/pull/213): Keep scanner sources on one mobile row _(by jaywedgeworth22)_
-- **DD** [#215](https://github.com/Simple-With-Us/DealDex/pull/215): Close out mobile scanner source row _(by jaywedgeworth22)_
-- **DD** `Sentry` [#217](https://github.com/Simple-With-Us/DealDex/pull/217): Integrate — client observability: Session Replay & distributed tracing _(by jaywedgeworth22)_
-- **PS** [#47](https://github.com/Simple-With-Us/Personal-Site/pull/47): Add TestFlight Public Beta links across all fleet applications _(by jaywedgeworth22)_
-- **ST** [#3120](https://github.com/Simple-With-Us/Socratic-Trade/pull/3120): fix(auth): resilient mobile snapshot decoding and scheme redirects; display EarningsCalls.dev and ROIC.ai _(by jaywedgeworth22)_
-- **ST** [#3126](https://github.com/Simple-With-Us/Socratic-Trade/pull/3126): docs: Qdrant/RAG/error/UX audit rollout + effort-log + status (board 601d581c) _(by jaywedgeworth22)_
-- **ST** [#3127](https://github.com/Simple-With-Us/Socratic-Trade/pull/3127): build(deps): bump next from 16.3.1 to 16.3.3 in the next-react group across 1 directory _(by dependabot[bot])_
-- **ST** [#3128](https://github.com/Simple-With-Us/Socratic-Trade/pull/3128): build(deps): bump the observability group with 3 updates _(by dependabot[bot])_
-- **ST** [#3129](https://github.com/Simple-With-Us/Socratic-Trade/pull/3129): build(deps): bump lucide-react from 1.33.0 to 1.35.0 _(by dependabot[bot])_
-- **ST** [#3130](https://github.com/Simple-With-Us/Socratic-Trade/pull/3130): build(deps): bump motion from 12.42.2 to 13.1.1 _(by dependabot[bot])_
-- **ST** [#3131](https://github.com/Simple-With-Us/Socratic-Trade/pull/3131): build(deps): bump actions/upload-artifact from 4.6.2 to 7.0.1 _(by dependabot[bot])_
-- **ST** [#3132](https://github.com/Simple-With-Us/Socratic-Trade/pull/3132): build(deps): bump actions/cache from 4.3.0 to 6.1.0 _(by dependabot[bot])_
-- **ST** [#3133](https://github.com/Simple-With-Us/Socratic-Trade/pull/3133): feat(rag): stage-1 Qdrant read-path cutover — switchable dense-tier backend, golden set, delta tooling _(by jaywedgeworth22)_
-- **ST** [#3134](https://github.com/Simple-With-Us/Socratic-Trade/pull/3134): fix(rag): SiliconFlow base URL — default to the international platform, env-overridable _(by jaywedgeworth22)_
-- **ST** [#3135](https://github.com/Simple-With-Us/Socratic-Trade/pull/3135): fix(backup): gzip the weekly R2 cold snapshot + rotate litestream-runtime.log at boot _(by jaywedgeworth22)_
-- **ST** [#3136](https://github.com/Simple-With-Us/Socratic-Trade/pull/3136): docs: #3135 closeout — effort row Completed + RTH-latch deploy deferral recorded _(by jaywedgeworth22)_
-- **ST** `Grok` [#3137](https://github.com/Simple-With-Us/Socratic-Trade/pull/3137): docs: — 2026-08-31 top-to-bottom full-stack audit _(by jaywedgeworth22)_
-- **ST** [#3140](https://github.com/Simple-With-Us/Socratic-Trade/pull/3140): ops(litestream): land snapshot-boundary L1 trim tool + L2 wedge docs _(by jaywedgeworth22)_
-- **UM** [#1372](https://github.com/Simple-With-Us/Usage-Monitor/pull/1372): fix(scripts): default Namecheap ApiUser/UserName to simplewithus _(by jaywedgeworth22)_
-- **UM** [#1373](https://github.com/Simple-With-Us/Usage-Monitor/pull/1373): fix(ios+r2): anchored tab bar & layout de-dup, budget config sheet, ghost-bucket R2 fix, status auto-refresh _(by jaywedgeworth22)_
-- **UM** [#1374](https://github.com/Simple-With-Us/Usage-Monitor/pull/1374): docs(effort) + test(ios): mark lane merged; fix tab-clearance test for anchored bar _(by jaywedgeworth22)_
-- **UM** [#1375](https://github.com/Simple-With-Us/Usage-Monitor/pull/1375): fix(scripts): resolve Namecheap username from env/secrets, not a hardcoded literal _(by jaywedgeworth22)_
-- **UM** [#1376](https://github.com/Simple-With-Us/Usage-Monitor/pull/1376): test(ios): update tab clearance test for the anchored-bar contract _(by jaywedgeworth22)_
-- **UM** [#1377](https://github.com/Simple-With-Us/Usage-Monitor/pull/1377): feat(providers): add botfleet and fleet-ops provider and project aliases _(by jaywedgeworth22)_
-- **UM** [#1378](https://github.com/Simple-With-Us/Usage-Monitor/pull/1378): feat(health,ops): checks.storage.r2Weekly + replica-status probe cost trim _(by jaywedgeworth22)_
-- **UM** [#1379](https://github.com/Simple-With-Us/Usage-Monitor/pull/1379): docs(effort-log): mark r2Weekly + replica-status probe trim Completed _(by jaywedgeworth22)_
-- **UM** [#1380](https://github.com/Simple-With-Us/Usage-Monitor/pull/1380): chore(deps): bump the npm-minor-and-patch group with 10 updates _(by dependabot[bot])_
-- **UM** [#1381](https://github.com/Simple-With-Us/Usage-Monitor/pull/1381): ci: wire the three verify-only test scripts into the CI verify job _(by jaywedgeworth22)_
-- **UM** [#1382](https://github.com/Simple-With-Us/Usage-Monitor/pull/1382): docs(effort-log): flip CI verify-drift row to COMPLETED/MERGED #1381 _(by jaywedgeworth22)_
-- **UM** [#1383](https://github.com/Simple-With-Us/Usage-Monitor/pull/1383): ci: wire test:r2-archive into verify, and fix the main guard that made it exit 1 _(by jaywedgeworth22)_
-- **UM** [#1384](https://github.com/Simple-With-Us/Usage-Monitor/pull/1384): docs(effort-log): flip CI verify-drift #4 row to COMPLETED/MERGED #1383 _(by jaywedgeworth22)_
-- **UM** [#1385](https://github.com/Simple-With-Us/Usage-Monitor/pull/1385): docs(ci): correct five workflows that documented a deleted runner-offload gate _(by jaywedgeworth22)_
-- **UM** [#1386](https://github.com/Simple-With-Us/Usage-Monitor/pull/1386): fix(collectors): main guard silently no-ops on any path containing a space _(by jaywedgeworth22)_
-- **UM** [#1387](https://github.com/Simple-With-Us/Usage-Monitor/pull/1387): docs(effort-log): flip UM_CI_RUNNER (#1385) and main-guard (#1386) rows to COMPLETED/MERGED _(by jaywedgeworth22)_
-- **CTS** [#289](https://github.com/Simple-With-Us/congress-trading-shared/pull/289): chore(deps): bump anthropics/claude-code-action from 1.0.199 to 1.0.210 _(by dependabot[bot])_
-
-### Issues closed
-
-- **AR** `Grok` [AR-108](https://linear.app/simple-with-us/issue/AR-108/2026-08-31-grok-in-progress-full-stack-audit-web-all-viewports): 2026-08-31 — IN PROGRESS - Full-stack audit (web all viewports, iOS/macOS/Android, backend)
-- **AR** `Grok` [AR-109](https://linear.app/simple-with-us/issue/AR-109/2026-08-31-grok-completed-full-stack-audit-web-all-viewports): 2026-08-31 — COMPLETED - Full-stack audit (web all viewports, iOS/macOS/Android, backend)
-- **AR** `Grok` [AR-110](https://linear.app/simple-with-us/issue/AR-110/2026-08-31-grok-planned-full-stack-audit-web-native-backend-2026-08-31): 2026-08-31 — PLANNED - Full-stack audit: web, native, backend (2026-08-31)
-- **BF** `Claude` [BF-12](https://linear.app/simple-with-us/issue/BF-12/botfleetapp-site-feature-list-betaestablished-on-vercel-cf-zone-on): site: feature list (beta/established) on Vercel + CF zone on Usage.Jays.Services + Namecheap NS repoint
-- **BF** `Grok` `MiniMax` [BF-32](https://linear.app/simple-with-us/issue/BF-32/2026-08-31-grok-completed-top-to-bottom-full-stack-audit-web-all-sizes): 2026-08-31 — COMPLETED - Top-to-bottom full-stack audit (web all sizes, native Electron+iOS, backend)
-- **BF** `Grok` [BF-36](https://linear.app/simple-with-us/issue/BF-36/2026-08-31-grok-filed-p0-fallbacks-e556f063-plus-seven-p1s-from-the): 2026-08-31 — filed P0 fallbacks (e556f063) plus seven P1s from the full-stack audit; comments on d261ef00 / 92a254df / 02ca3c98 / 12ccfacd / 80dd2680
-- **BF** `Grok` [BF-37](https://linear.app/simple-with-us/issue/BF-37/2026-08-31-grok-claimed-top-to-bottom-full-stack-audit-issue-22-board): 2026-08-31 — claimed top-to-bottom full-stack audit (issue #22, board f5abf14d)
-- **BF** [BF-38](https://linear.app/simple-with-us/issue/BF-38/2026-08-31-board-4637b497-botfleetapp-feature-list-site-live-on-vercel): 2026-08-31 — Board 4637b497. BotFleet.app feature-list site live on Vercel (project botfleet-site, domains botfleet.app + www attached)
-- **CT** `Antigravity` [CT-2055](https://linear.app/simple-with-us/issue/CT-2055/2026-08-31-ag-completeddeployed-2269-0e9fd7e8-review-queue-audit): 2026-08-31 — COMPLETED/DEPLOYED #2269 (0e9fd7e8) — Review queue audit, filing reconciliation, 50MB raw limit, and base64 Senate paper OCR (branch antigr
-- **CT** `Antigravity` [CT-2056](https://linear.app/simple-with-us/issue/CT-2056/2026-08-31-ag-completeddeployed-2271-c2fd4ded-add-ios-beta-testflight): 2026-08-31 — COMPLETED/DEPLOYED #2271 (c2fd4ded) — Add iOS Beta / TestFlight links across website and /beta redirect routes (branch antigravity/ios-beta
-- **CT** `Antigravity` [CT-2057](https://linear.app/simple-with-us/issue/CT-2057/2026-08-31-ag-completeddeployed-2267-ffa6edf2-rebalance-trends-layout): 2026-08-31 — COMPLETED/DEPLOYED #2267 (ffa6edf2) — Rebalance Trends layout, unify KPI font sizes, center disclosure metrics, and polish auth modal (bran
-- **CT** `Claude` [CT-2058](https://linear.app/simple-with-us/issue/CT-2058/2026-08-31-claude-completeddeployed-to-host-2264-1646679f-b2-hetzner): 2026-08-31 — COMPLETED/DEPLOYED-TO-HOST #2264 (1646679f) — B2 hetzner/ snapshot prune + R2 weekly receipt guard (branch claude/b2-hetzner-prune-week
-- **CT** `Claude` [CT-2061](https://linear.app/simple-with-us/issue/CT-2061/ct-r2-growth-root-cause-daily-bulk-ndjson-export-orphans-every-run): R2 growth root cause: daily bulk NDJSON export orphans every run prefix forever (app/src/export/snapshot.ts) — 'Old run prefixes are orphaned (negligible R2 cost)' no longer true at ~0.28 GiB/day + same-day reruns; needs a bulk/{date}/runs prune…
-- **CL** `Grok` [CL-35](https://linear.app/simple-with-us/issue/CL-35/2026-08-31-grok-claimed-full-stack-audit-issue-41-board-1d89d23b): 2026-08-31 — claimed full-stack audit (issue #41, board 1d89d23b)
-- **DD** `Grok` [DD-208](https://linear.app/simple-with-us/issue/DD-208/2026-08-31-grok-inprogress-full-stack-audit-of-web-all-sizes-ios): 2026-08-31 — INPROGRESS - Full-stack audit of web (all sizes), iOS, Android, and backend
-- **DD** `BotFleet` [DD-209](https://linear.app/simple-with-us/issue/DD-209/remove-scanner-intro-and-keep-marketplace-toggles-on-one-mobile-row): Remove scanner intro and keep marketplace toggles on one mobile row
-- **DD** `BotFleet` [DD-210](https://linear.app/simple-with-us/issue/DD-210/2026-08-31-bf-fixer-in-progress-remove-redundant-scanner-intro-and): 2026-08-31 — IN PROGRESS — Remove redundant scanner intro and keep
-- **DD** `BotFleet` [DD-211](https://linear.app/simple-with-us/issue/DD-211/2026-08-31-bf-fixer-deployed-removed-redundant-scanner-intro-and-kept): 2026-08-31 — DEPLOYED — Removed redundant scanner intro and kept
-- **PS** `Antigravity` [PS-56](https://linear.app/simple-with-us/issue/PS-56/2026-08-31-ag-completed-testflight-public-beta-links-across-all-fleet): 2026-08-31 — completed TestFlight Public Beta links across all fleet apps on jays.services (branch ag/testflight-links)
-- **ST** `Claude` [ST-2962](https://linear.app/simple-with-us/issue/ST-2962/evaluate-self-hosted-qdrant-rag-optimization-errorux-audit-owner): Evaluate self-hosted Qdrant + RAG optimization + error/UX audit (owner-directed)
-- **ST** [ST-2972](https://linear.app/simple-with-us/issue/ST-2972/2026-08-31-qdrant-read-path-cutover-stage-1-boards-9e19673a-d2ac60c9): 2026-08-31 — Qdrant READ-path cutover stage 1 (boards 9e19673a + d2ac60c9) — LIVE IN PRODUCTION
-- **ST** [ST-2973](https://linear.app/simple-with-us/issue/ST-2973/2026-08-31-owner-directed-audit-self-hosted-qdrant-eval-rag): 2026-08-31 — Owner-directed audit: self-hosted Qdrant eval + RAG optimization + alerted/silent error sweep + iOS parity + web/iOS UI-UX (board 601d581c)
-- **ST** `Claude` [ST-2974](https://linear.app/simple-with-us/issue/ST-2974/socratictradeclaude-backup-remediation-gzip-weekly-r2-cold-snapshot): Backup remediation: gzip weekly R2 cold snapshot + litestream-runtime.log rotation + backup-docs corrections — COMPLETED (merged to
-- **ST** [ST-2976](https://linear.app/simple-with-us/issue/ST-2976/2026-08-31-siliconflow-base-url-fix-pr-3134-expired-key-was-a-platform): 2026-08-31 — SiliconFlow base-URL fix (PR #3134) — "expired" key was a platform mismatch
-- **UM** `Claude` [UM-1248](https://linear.app/simple-with-us/issue/UM-1248/namecheappy-wrong-default-apiuser-jaywedgeworth-account-username-is): namecheap.py wrong default ApiUser 'jaywedgeworth' — account username is 'simplewithus' (caused 1011102 misdiagnosis)
-- **UM** `Claude` [UM-1249](https://linear.app/simple-with-us/issue/UM-1249/ios-ui-polish-batch-m5-chip-label-grey-not-enabled-flags-orbstack): iOS UI polish batch (M5 chip label, grey Not-Enabled flags, OrbStack label, Platforms tab layout/cards, tab bar, budget config sheet) + UM DB-down + R2 usage investigation
-- **UM** `Claude` [UM-1251](https://linear.app/simple-with-us/issue/UM-1251/scrub-namecheap-account-username-from-public-usage-monitor-resolve): Scrub Namecheap account username from public Usage-Monitor; resolve NAMECHEAP_API_USER from env/handoff file; document account in private fleet-ops ATTACK-MAP.md
-- **UM** `Claude` [UM-1253](https://linear.app/simple-with-us/issue/UM-1253/um-apihealth-r2weekly-replica-status-probe-cost-trim): api/health r2Weekly + replica-status probe cost trim
-- **UM** `Claude` [UM-1272](https://linear.app/simple-with-us/issue/UM-1272/2026-08-31-claude-completedmerged-1381-ab68c2d8-ci-verify-job-drift): 2026-08-31 — COMPLETED/MERGED #1381 ab68c2d8 — CI verify-job drift: wire the last three offline test: scripts (branch claude/ci-verify-drift-three-t
-- **UM** `Antigravity` `Sentry` [UM-1273](https://linear.app/simple-with-us/issue/UM-1273/2026-08-31-antigravity-completed-merged-to-main-sentry-observability): 2026-08-31 — COMPLETED (merged to main) — observability expansion: Session Replay, trace sampling, — Crons, and fleet health integr
-- **UM** `Claude` [UM-1274](https://linear.app/simple-with-us/issue/UM-1274/2026-08-31-claude-completedmerged-1383-32bb1232-ci-verify-job-drift-4): 2026-08-31 — COMPLETED/MERGED #1383 32bb1232 — CI verify-job drift #4: test:r2-archive, and the main-guard bug that hid it (branch claude/ci-verify
-- **UM** `Claude` [UM-1275](https://linear.app/simple-with-us/issue/UM-1275/2026-08-31-claude-completedmerged-1385-five-workflows-documented-a): 2026-08-31 — COMPLETED/MERGED #1385 — Five workflows documented a UMCIRUNNER runner-offload feature that does not exist (branch claude/stale-um-ci-r
-- **UM** `Claude` [UM-1276](https://linear.app/simple-with-us/issue/UM-1276/2026-08-31-claude-completedmerged-1373-872b498f-ios-ui-polish-batch-r2): 2026-08-31 — COMPLETED/MERGED #1373 872b498f — iOS UI polish batch + R2 ghost-bucket fix + infra investigations (branch claude/ios-ui-polish-and-inf
-- **UM** `Claude` [UM-1277](https://linear.app/simple-with-us/issue/UM-1277/2026-08-31-claude-completed-account-username-scrubbed-from-public-tree): 2026-08-31 — COMPLETED — account username scrubbed from public tree: namecheap.py now resolves NAMECHEAPAPIUSER from env or ~/.secrets/global-api-ke
-- **UM** `Claude` [UM-1278](https://linear.app/simple-with-us/issue/UM-1278/2026-08-31-claude-completedmerged-1386-8ca36aff-three-collectors-had-a): 2026-08-31 — COMPLETED/MERGED #1386 8ca36aff — Three collectors had a main guard that silently no-ops on paths with spaces (branch claude/collector
-- **UM** `Claude` [UM-1279](https://linear.app/simple-with-us/issue/UM-1279/2026-08-31-claude-completed-namecheappy-default-apiuserusername): 2026-08-31 — COMPLETED — namecheap.py default ApiUser/UserName corrected to the real account username (owner-confirmed; the old wrong default surfac
-- **UM** `Claude` [UM-1280](https://linear.app/simple-with-us/issue/UM-1280/2026-08-31-claude-completed-apihealth-r2weekly-replica-status-probe): 2026-08-31 — COMPLETED — /api/health r2Weekly + replica-status probe cost trim (branch claude/backup-health-probe, PR #1378, merged 2614d4b6)
-- **UM** `Claude` [UM-1289](https://linear.app/simple-with-us/issue/UM-1289/ci-verify-job-drift-session-token-collectors-cf-token-map-replica): CI verify-job drift: session-token-collectors / cf-token-map / replica-status-probe missing from ci.yml
-- **UM** `Claude` [UM-1290](https://linear.app/simple-with-us/issue/UM-1290/usage-monitorclaude-ci-verify-drift-4-testr2-archive-missing-from): CI verify drift #4: test:r2-archive missing from ci.yml + isMain suffix collision makes it exit 1
-- **UM** `Claude` [UM-1291](https://linear.app/simple-with-us/issue/UM-1291/five-workflows-documented-a-um-ci-runner-runner-offload-gate-that-834): Five workflows documented a UM_CI_RUNNER runner-offload gate that #834 deleted; emergency runbook is inert
-- **UM** `Claude` [UM-1292](https://linear.app/simple-with-us/issue/UM-1292/three-collectors-main-guard-silently-no-ops-exit-0-no-output-on-any): Three collectors' main guard silently no-ops (exit 0, no output) on any checkout path containing a space
-
-### Issues opened
-
-- **AR** `Grok` [AR-108](https://linear.app/simple-with-us/issue/AR-108/2026-08-31-grok-in-progress-full-stack-audit-web-all-viewports): 2026-08-31 — IN PROGRESS - Full-stack audit (web all viewports, iOS/macOS/Android, backend)
-- **AR** `Grok` [AR-109](https://linear.app/simple-with-us/issue/AR-109/2026-08-31-grok-completed-full-stack-audit-web-all-viewports): 2026-08-31 — COMPLETED - Full-stack audit (web all viewports, iOS/macOS/Android, backend)
-- **AR** `Grok` [AR-110](https://linear.app/simple-with-us/issue/AR-110/2026-08-31-grok-planned-full-stack-audit-web-native-backend-2026-08-31): 2026-08-31 — PLANNED - Full-stack audit: web, native, backend (2026-08-31)
-- **AR** [AR-111](https://linear.app/simple-with-us/issue/AR-111/full-stack-audit-web-native-backend-2026-08-31): Full-stack audit: web, native, backend (2026-08-31)
-- **BF** [BF-15](https://linear.app/simple-with-us/issue/BF-15/imessage-relay-comjaybotfleet-imessage-relay-launchagent): iMessage relay: com.jay.botfleet-imessage-relay LaunchAgent missing/unloaded while MAC-LOCAL-PROCESSES says Up; live listener is /Users/agents/apps/imessage-botfleet.py (agents acct) — reconcile daemon + docs
-- **BF** [BF-16](https://linear.app/simple-with-us/issue/BF-16/ios-batch1-blocker-patch-profile-modelselection-will-400-bot-profile): iOS batch1 blocker: PATCH profile modelSelection will 400 — BOT_PROFILE_PATCH_FIELDS omits it (strict parse) and sidecar allowlist gaps (groups PATCH, avatarUrl on Room)
-- **BF** [BF-17](https://linear.app/simple-with-us/issue/BF-17/closed-app-phone-alerts-reply-to-approve-notifyts-sink-through): Closed-app phone alerts + reply-to-approve: notify.ts sink through iMessage relay (pre-APNs) and list_pending_approvals/answer_approval MCP tools
-- **BF** [BF-18](https://linear.app/simple-with-us/issue/BF-18/error-surfaces-to-recovery-affordances-app-level-persistent-toast): Error surfaces to recovery affordances: app-level persistent toast, computer-dispatch recovery cards (use-this-computer / create Local VM), provider-error Switch-model/Add-key/Retry-with-fallback buttons
-- **BF** [BF-19](https://linear.app/simple-with-us/issue/BF-19/open-botfleet-from-ios-harness-endpoint-server-launchagent-is-always): Open BotFleet from iOS: harness endpoint (server LaunchAgent is always-on) runs open -a BotFleet; companion button + relay text command; pmset womp for sleep wake
-- **BF** `Claude` [BF-20](https://linear.app/simple-with-us/issue/BF-20/2026-08-31-claude-planned-error-surfaces-to-recovery-affordances-app): 2026-08-31 — PLANNED - Error surfaces to recovery affordances: app-level persistent toast, computer-dispatch recovery cards (use-this-computer / cre
-- **BF** `Claude` [BF-21](https://linear.app/simple-with-us/issue/BF-21/2026-08-31-claude-planned-ios-batch1-blocker-patch-profile): 2026-08-31 — PLANNED - iOS batch1 blocker: PATCH profile modelSelection will 400 — BOTPROFILEPATCHFIELDS omits it (strict parse) and sidecar allowli
-- **BF** `Claude` [BF-22](https://linear.app/simple-with-us/issue/BF-22/2026-08-31-claude-planned-open-botfleet-from-ios-harness-endpoint): 2026-08-31 — PLANNED - Open BotFleet from iOS: harness endpoint (server LaunchAgent is always-on) runs open -a BotFleet; companion button + relay te
-- **BF** `Claude` [BF-23](https://linear.app/simple-with-us/issue/BF-23/2026-08-31-claude-planned-imessage-relay-comjaybotfleet-imessage-relay): 2026-08-31 — PLANNED - iMessage relay: com.jay.botfleet-imessage-relay LaunchAgent missing/unloaded while MAC-LOCAL-PROCESSES says Up; live listener
-- **BF** `Grok` [BF-24](https://linear.app/simple-with-us/issue/BF-24/2026-08-31-grok-planned-model-fallbacks-almost-never-run-error): 2026-08-31 — PLANNED - Model fallbacks almost never run (error activity counts as produced)
-- **BF** `Grok` [BF-25](https://linear.app/simple-with-us/issue/BF-25/2026-08-31-grok-planned-main-typecheck-red-duplicate-groupavatar-in): 2026-08-31 — PLANNED - main typecheck red: duplicate GroupAvatar in Avatar.tsx
-- **BF** `Grok` [BF-26](https://linear.app/simple-with-us/issue/BF-26/2026-08-31-grok-planned-composio-broker-registrationmodeopen-on): 2026-08-31 — PLANNED - Composio broker REGISTRATIONMODE=open on workers.dev
-- **BF** `Grok` [BF-27](https://linear.app/simple-with-us/issue/BF-27/2026-08-31-grok-planned-auto-approve-always-allow-bashcurl-covers): 2026-08-31 — PLANNED - Auto-approve + Always-allow Bash:curl covers curl|sh; control-client fails open
-- **BF** `Claude` [BF-28](https://linear.app/simple-with-us/issue/BF-28/2026-08-31-claude-planned-closed-app-phone-alerts-reply-to-approve): 2026-08-31 — PLANNED - Closed-app phone alerts + reply-to-approve: notify.ts sink through iMessage relay (pre-APNs) and listpendingapprovals/answera
-- **BF** `Grok` [BF-29](https://linear.app/simple-with-us/issue/BF-29/2026-08-31-grok-planned-ios-chat-images-use-apiattachments-urls-agents): 2026-08-31 — PLANNED - iOS chat images use /api/attachments URLs; agents need disk path
-- **BF** `Grok` [BF-30](https://linear.app/simple-with-us/issue/BF-30/2026-08-31-grok-planned-readme-botfleetapp-download-cta-point-at-wrong): 2026-08-31 — PLANNED - README + botfleet.app Download CTA point at wrong GitHub artifacts
-- **BF** `Grok` [BF-31](https://linear.app/simple-with-us/issue/BF-31/2026-08-31-grok-inprogress-top-to-bottom-full-stack-audit-web-all): 2026-08-31 — INPROGRESS - Top-to-bottom full-stack audit (web all sizes, native Electron+iOS, backend)
-- **BF** `Grok` [BF-32](https://linear.app/simple-with-us/issue/BF-32/2026-08-31-grok-completed-top-to-bottom-full-stack-audit-web-all-sizes): 2026-08-31 — COMPLETED - Top-to-bottom full-stack audit (web all sizes, native Electron+iOS, backend)
-- **BF** `Grok` [BF-33](https://linear.app/simple-with-us/issue/BF-33/2026-08-31-grok-planned-electron-open-fileshow-in-folder-skip): 2026-08-31 — PLANNED - Electron open-file/show-in-folder skip confinement; window-open no protocol allowlist
-- **BF** `Grok` [BF-34](https://linear.app/simple-with-us/issue/BF-34/2026-08-31-grok-planned-default-skin-system-auto-boots-midnight-owner): 2026-08-31 — PLANNED - Default skin System Auto boots Midnight (owner light-first)
-- **BF** `Grok` [BF-35](https://linear.app/simple-with-us/issue/BF-35/2026-08-31-grok-planned-local-vm-stall-watchdog-never-releases-idle): 2026-08-31 — PLANNED - Local VM stall watchdog never releases idle fence
-- **BF** `Grok` [BF-36](https://linear.app/simple-with-us/issue/BF-36/2026-08-31-grok-filed-p0-fallbacks-e556f063-plus-seven-p1s-from-the): 2026-08-31 — filed P0 fallbacks (e556f063) plus seven P1s from the full-stack audit; comments on d261ef00 / 92a254df / 02ca3c98 / 12ccfacd / 80dd2680
-- **BF** `Grok` [BF-37](https://linear.app/simple-with-us/issue/BF-37/2026-08-31-grok-claimed-top-to-bottom-full-stack-audit-issue-22-board): 2026-08-31 — claimed top-to-bottom full-stack audit (issue #22, board f5abf14d)
-- **BF** [BF-38](https://linear.app/simple-with-us/issue/BF-38/2026-08-31-board-4637b497-botfleetapp-feature-list-site-live-on-vercel): 2026-08-31 — Board 4637b497. BotFleet.app feature-list site live on Vercel (project botfleet-site, domains botfleet.app + www attached)
-- **BF** [BF-39](https://linear.app/simple-with-us/issue/BF-39/botfleet-top-to-bottom-full-stack-audit-web-native-backend): top-to-bottom full-stack audit (web, native, backend)
-- **BF** [BF-40](https://linear.app/simple-with-us/issue/BF-40/top-to-bottom-full-stack-audit-web-native-backend): Top-to-bottom full-stack audit (web, native, backend)
-- **BF** [BF-41](https://linear.app/simple-with-us/issue/BF-41/model-fallbacks-almost-never-run-error-activity-counts-as-produced): Model fallbacks almost never run (error activity counts as produced)
-- **BF** [BF-42](https://linear.app/simple-with-us/issue/BF-42/default-skin-system-auto-boots-midnight-on-dark-macos-owner-light): Default skin System Auto boots Midnight on dark macOS (owner light-first)
-- **BF** [BF-43](https://linear.app/simple-with-us/issue/BF-43/electron-open-fileshow-in-folder-skip-path-confinement-window-open-has): Electron open-file/show-in-folder skip path confinement; window-open has no protocol allowlist
-- **BF** [BF-44](https://linear.app/simple-with-us/issue/BF-44/auto-approve-always-allow-bashcurl-covers-curlsh-control-client-fails): Auto-approve + Always-allow Bash:curl covers curl|sh; control-client fails open
-- **BF** [BF-45](https://linear.app/simple-with-us/issue/BF-45/composio-broker-registration-modeopen-on-workersdev-shares-project-api): Composio broker REGISTRATION_MODE=open on workers.dev shares project API key
-- **BF** [BF-46](https://linear.app/simple-with-us/issue/BF-46/ios-chat-images-use-apiattachments-urls-agents-need-disk-path): iOS chat images use /api/attachments URLs; agents need disk path
-- **BF** [BF-47](https://linear.app/simple-with-us/issue/BF-47/readme-botfleetapp-download-cta-point-at-wrong-github-artifacts): README + botfleet.app Download CTA point at wrong GitHub artifacts
-- **BF** [BF-48](https://linear.app/simple-with-us/issue/BF-48/local-vm-stall-watchdog-never-releases-idle-fence): Local VM stall watchdog never releases idle fence
-- **BF** [BF-49](https://linear.app/simple-with-us/issue/BF-49/main-typecheck-red-duplicate-groupavatar-in-avatartsx): main typecheck red: duplicate GroupAvatar in Avatar.tsx
-- **CT** [CT-2046](https://linear.app/simple-with-us/issue/CT-2046/ntr-filings-resolve-as-rejectedocr-unusable-instead-of-a-clean): NTR filings resolve as rejected+ocr_unusable instead of a clean verified_empty terminal state
-- **CT** [CT-2047](https://linear.app/simple-with-us/issue/CT-2047/ct-r2-at-99-gib-987percent-of-free-tier-and-class-a-at-565percent-mtd): R2 at 9.9 GiB / 98.7% of free tier and Class A at 56.5% MTD: congress-trade-bucket raw/ filing-PDF store grows monotonically with no lifecycle rule — needs product decision (lifecycle/expiry, compression, move to B2, or paid R2) before overage
-- **CT** `Grok` [CT-2048](https://linear.app/simple-with-us/issue/CT-2048/2026-08-31-grok-build-in-pr-top-to-bottom-full-stack-audit-web-all): 2026-08-31 — IN PR — Top-to-bottom full-stack audit (web all sizes, iOS, backend)
-- **CT** `Claude` [CT-2049](https://linear.app/simple-with-us/issue/CT-2049/2026-08-31-claude-planned-ct-r2-growth-root-cause-daily-bulk-ndjson): 2026-08-31 — PLANNED - CT R2 growth root cause: daily bulk NDJSON export orphans every run prefix forever (app/src/export/snapshot.ts) — 'Old run pr
-- **CT** `Claude` [CT-2050](https://linear.app/simple-with-us/issue/CT-2050/2026-08-31-claude-planned-ct-r2-at-99-gib-987percent-of-free-tier-and): 2026-08-31 — PLANNED - CT R2 at 9.9 GiB / 98.7% of free tier and Class A at 56.5% MTD: congress-trade-bucket raw/ filing-PDF store grows monotonical
-- **CT** `Claude` [CT-2051](https://linear.app/simple-with-us/issue/CT-2051/2026-08-31-claude-planned-ntr-filings-resolve-as-rejectedocrunusable): 2026-08-31 — PLANNED - NTR filings resolve as rejected+ocrunusable instead of a clean verifiedempty terminal state
-- **CT** `Claude` [CT-2052](https://linear.app/simple-with-us/issue/CT-2052/2026-08-31-claude-planned-all-three-congresstrade-openrouter-api-keys): 2026-08-31 — PLANNED - All three Congress.Trade OpenRouter API keys on the Hetzner box return HTTP 401
-- **CT** `Grok` [CT-2053](https://linear.app/simple-with-us/issue/CT-2053/2026-08-31-grok-planned-post-apiadmindebug-sql-runs-arbitrary-sql-in): 2026-08-31 — PLANNED - POST /api/admin/debug-sql runs arbitrary SQL in production
-- **CT** `Grok` [CT-2054](https://linear.app/simple-with-us/issue/CT-2054/2026-08-31-grok-inprogress-ct-top-to-bottom-full-stack-audit-web-ios): 2026-08-31 — INPROGRESS - CT top-to-bottom full-stack audit (web, iOS, backend)
-- **CT** `Antigravity` [CT-2055](https://linear.app/simple-with-us/issue/CT-2055/2026-08-31-ag-completeddeployed-2269-0e9fd7e8-review-queue-audit): 2026-08-31 — COMPLETED/DEPLOYED #2269 (0e9fd7e8) — Review queue audit, filing reconciliation, 50MB raw limit, and base64 Senate paper OCR (branch antigr
-- **CT** `Antigravity` [CT-2056](https://linear.app/simple-with-us/issue/CT-2056/2026-08-31-ag-completeddeployed-2271-c2fd4ded-add-ios-beta-testflight): 2026-08-31 — COMPLETED/DEPLOYED #2271 (c2fd4ded) — Add iOS Beta / TestFlight links across website and /beta redirect routes (branch antigravity/ios-beta
-- **CT** `Antigravity` [CT-2057](https://linear.app/simple-with-us/issue/CT-2057/2026-08-31-ag-completeddeployed-2267-ffa6edf2-rebalance-trends-layout): 2026-08-31 — COMPLETED/DEPLOYED #2267 (ffa6edf2) — Rebalance Trends layout, unify KPI font sizes, center disclosure metrics, and polish auth modal (bran
-- **CT** `Claude` [CT-2058](https://linear.app/simple-with-us/issue/CT-2058/2026-08-31-claude-completeddeployed-to-host-2264-1646679f-b2-hetzner): 2026-08-31 — COMPLETED/DEPLOYED-TO-HOST #2264 (1646679f) — B2 hetzner/ snapshot prune + R2 weekly receipt guard (branch claude/b2-hetzner-prune-week
-- **CT** [CT-2059](https://linear.app/simple-with-us/issue/CT-2059/ct-top-to-bottom-full-stack-audit-web-ios-backend): top-to-bottom full-stack audit (web, iOS, backend)
-- **CT** [CT-2060](https://linear.app/simple-with-us/issue/CT-2060/post-apiadmindebug-sql-runs-arbitrary-sql-in-production): POST /api/admin/debug-sql runs arbitrary SQL in production
-- **CT** [CT-2061](https://linear.app/simple-with-us/issue/CT-2061/ct-r2-growth-root-cause-daily-bulk-ndjson-export-orphans-every-run): R2 growth root cause: daily bulk NDJSON export orphans every run prefix forever (app/src/export/snapshot.ts) — 'Old run prefixes are orphaned (negligible R2 cost)' no longer true at ~0.28 GiB/day + same-day reruns; needs a bulk/{date}/runs prune…
-- **CT** [CT-2062](https://linear.app/simple-with-us/issue/CT-2062/all-three-congresstrade-openrouter-api-keys-on-the-hetzner-box-return): All three Congress.Trade OpenRouter API keys on the Hetzner box return HTTP 401
-- **CL** `Grok` [CL-33](https://linear.app/simple-with-us/issue/CL-33/2026-08-31-grok-inprogress-contactlogo-top-to-bottom-full-stack-audit): 2026-08-31 — INPROGRESS - ContactLogo top-to-bottom full-stack audit (web, native, backend)
-- **CL** `Grok` [CL-35](https://linear.app/simple-with-us/issue/CL-35/2026-08-31-grok-claimed-full-stack-audit-issue-41-board-1d89d23b): 2026-08-31 — claimed full-stack audit (issue #41, board 1d89d23b)
-- **CL** [CL-36](https://linear.app/simple-with-us/issue/CL-36/full-stack-audit-web-native-and-backend-2026-08-31): Full-stack audit: web, native, and backend (2026-08-31)
-- **CL** [CL-37](https://linear.app/simple-with-us/issue/CL-37/contactlogo-top-to-bottom-full-stack-audit-web-native-backend): top-to-bottom full-stack audit (web, native, backend)
-- **DD** `BotFleet` [DD-207](https://linear.app/simple-with-us/issue/DD-207/2026-08-31-bf-fixer-inprogress-remove-scanner-intro-and-keep): 2026-08-31 — INPROGRESS - Remove scanner intro and keep marketplace toggles on one mobile row
-- **DD** `Grok` [DD-208](https://linear.app/simple-with-us/issue/DD-208/2026-08-31-grok-inprogress-full-stack-audit-of-web-all-sizes-ios): 2026-08-31 — INPROGRESS - Full-stack audit of web (all sizes), iOS, Android, and backend
-- **DD** [DD-209](https://linear.app/simple-with-us/issue/DD-209/remove-scanner-intro-and-keep-marketplace-toggles-on-one-mobile-row): Remove scanner intro and keep marketplace toggles on one mobile row
-- **DD** `BotFleet` [DD-210](https://linear.app/simple-with-us/issue/DD-210/2026-08-31-bf-fixer-in-progress-remove-redundant-scanner-intro-and): 2026-08-31 — IN PROGRESS — Remove redundant scanner intro and keep
-- **DD** `BotFleet` [DD-211](https://linear.app/simple-with-us/issue/DD-211/2026-08-31-bf-fixer-deployed-removed-redundant-scanner-intro-and-kept): 2026-08-31 — DEPLOYED — Removed redundant scanner intro and kept
-- **DD** [DD-212](https://linear.app/simple-with-us/issue/DD-212/dealdex-full-stack-audit-web-native-backend): full-stack audit (web, native, backend)
-- **DD** `Antigravity` `Sentry` [DD-213](https://linear.app/simple-with-us/issue/DD-213/2026-08-31-ag-completed-pr-open-sentry-client-observability-session): 2026-08-31 — COMPLETED / PR OPEN — client observability: Session
-- **PS** `Antigravity` [PS-56](https://linear.app/simple-with-us/issue/PS-56/2026-08-31-ag-completed-testflight-public-beta-links-across-all-fleet): 2026-08-31 — completed TestFlight Public Beta links across all fleet apps on jays.services (branch ag/testflight-links)
-- **PS** `Antigravity` [PS-57](https://linear.app/simple-with-us/issue/PS-57/2026-08-31-antigravity-completed-add-testflight-public-beta-links): 2026-08-31 — COMPLETED — Add TestFlight Public Beta links across all fleet apps (branch ag/testflight-links)
-- **PS** `Antigravity` [PS-58](https://linear.app/simple-with-us/issue/PS-58/2026-08-31-antigravity-completed-add-testflight-public-beta-links): 2026-08-31 — COMPLETED — Add TestFlight Public Beta links across
-- **ST** [ST-2962](https://linear.app/simple-with-us/issue/ST-2962/evaluate-self-hosted-qdrant-rag-optimization-errorux-audit-owner): Evaluate self-hosted Qdrant + RAG optimization + error/UX audit (owner-directed)
-- **ST** [ST-2963](https://linear.app/simple-with-us/issue/ST-2963/ct-share-lane-dead-auth-914x-http-401-in-48h-consoleerror-only-no): CT share lane dead-auth: 914x HTTP 401 in 48h, console.error only, no health row or alert (congress-share.ts:616)
-- **ST** [ST-2964](https://linear.app/simple-with-us/issue/ST-2964/pinecone-read-units-exhausted-month-to-date-decisions-silently-run): Pinecone read units EXHAUSTED month-to-date: decisions silently run without RAG analogs; vector reconcile dead; no alert. Qdrant cutover now urgent (adapter + frozen golden set + delta copy)
-- **ST** [ST-2965](https://linear.app/simple-with-us/issue/ST-2965/container-restart-loops-have-no-alert-and-destroy-their-own-forensics): Container restart loops have no alert and destroy their own forensics (new container per restart); Aug 28 RTH ~15-min loop killed every run that day
-- **ST** [ST-2966](https://linear.app/simple-with-us/issue/ST-2966/golden-retrieval-harness-has-no-frozen-golden-case-corpus-committed): Golden retrieval harness has no frozen golden-case corpus committed — Recall@8 parity gate cannot run; blocks Qdrant shadow-read
-- **ST** `Sentry` [ST-2967](https://linear.app/simple-with-us/issue/ST-2967/sentry-socratic-trade-28-alpaca-account-insights-connection-failures): SOCRATIC-TRADE-28 alpaca-account-insights connection failures still firing on live-money connectivity path
-- **ST** [ST-2968](https://linear.app/simple-with-us/issue/ST-2968/st-r2-at-90-gib-90percent-of-free-tier-socratic-trade-bucket-holds): R2 at 9.0 GiB / 90% of free tier: socratic-trade-bucket holds DEAD pre-B2-cutover litestream history (trading-live/) — prune per litestream.coolify.yml's own DEAD/prunable note; verify endpoint+bucket before ANY delete (B2 jays-socratic-trade-e…
-- **ST** [ST-2969](https://linear.app/simple-with-us/issue/ST-2969/qdrant-boot-warmup-run-one-search-per-hot-tenant-after-container-start): Qdrant boot warmup: run one search per hot tenant after container start so first real retrieval never eats the cold-cache fault-in
-- **ST** `Antigravity` `Sentry` [ST-2970](https://linear.app/simple-with-us/issue/ST-2970/socratictradeag-sentry-observability-expansion-session-replay-trace): observability expansion: Session Replay, trace sampling, and privacy-safe telemetry — IN PROGRESS 2026-08-31 (PR #3141, branch
-- **ST** `Grok` [ST-2971](https://linear.app/simple-with-us/issue/ST-2971/socratictradegrok-top-to-bottom-full-stack-audit-web-desktopmobile-ios): Top-to-bottom full-stack audit (web desktop+mobile, iOS, backend) — IN PROGRESS 2026-08-31 (branch grok/full-stack-audit, worktree ~/a
-- **ST** [ST-2972](https://linear.app/simple-with-us/issue/ST-2972/2026-08-31-qdrant-read-path-cutover-stage-1-boards-9e19673a-d2ac60c9): 2026-08-31 — Qdrant READ-path cutover stage 1 (boards 9e19673a + d2ac60c9) — LIVE IN PRODUCTION
-- **ST** [ST-2973](https://linear.app/simple-with-us/issue/ST-2973/2026-08-31-owner-directed-audit-self-hosted-qdrant-eval-rag): 2026-08-31 — Owner-directed audit: self-hosted Qdrant eval + RAG optimization + alerted/silent error sweep + iOS parity + web/iOS UI-UX (board 601d581c)
-- **ST** `Claude` [ST-2974](https://linear.app/simple-with-us/issue/ST-2974/socratictradeclaude-backup-remediation-gzip-weekly-r2-cold-snapshot): Backup remediation: gzip weekly R2 cold snapshot + litestream-runtime.log rotation + backup-docs corrections — COMPLETED (merged to
-- **ST** `Grok` [ST-2975](https://linear.app/simple-with-us/issue/ST-2975/socratictradegrok-hung-scheduler-tick-watchdog-firefighter-socratic): Hung scheduler-tick watchdog (Firefighter SOCRATIC-TRADE-4) — IN PROGRESS 2026-08-31 (branch grok/hung-scheduler-tick-watchdog, worktr
-- **ST** [ST-2976](https://linear.app/simple-with-us/issue/ST-2976/2026-08-31-siliconflow-base-url-fix-pr-3134-expired-key-was-a-platform): 2026-08-31 — SiliconFlow base-URL fix (PR #3134) — "expired" key was a platform mismatch
-- **ST** [ST-2977](https://linear.app/simple-with-us/issue/ST-2977/st-top-to-bottom-full-stack-audit-web-ios-backend): top-to-bottom full-stack audit (web, iOS, backend)
-- **ST** [ST-2978](https://linear.app/simple-with-us/issue/ST-2978/st-embed-provider-cutover-to-self-hosted-bge-m3-blocked-vectors-not): embed-provider cutover to self-hosted bge-m3 blocked: vectors not space-compatible with existing corpus
-- **ST** `Sentry` [ST-2979](https://linear.app/simple-with-us/issue/ST-2979/ios-has-zero-crasherror-observability-no-sentry-cocoa-fleet-sentry): iOS has ZERO crash/error observability — no — Cocoa; fleet — expansion (2026-08-31) covered web only
-- **UM** [UM-1248](https://linear.app/simple-with-us/issue/UM-1248/namecheappy-wrong-default-apiuser-jaywedgeworth-account-username-is): namecheap.py wrong default ApiUser 'jaywedgeworth' — account username is 'simplewithus' (caused 1011102 misdiagnosis)
-- **UM** [UM-1249](https://linear.app/simple-with-us/issue/UM-1249/ios-ui-polish-batch-m5-chip-label-grey-not-enabled-flags-orbstack): iOS UI polish batch (M5 chip label, grey Not-Enabled flags, OrbStack label, Platforms tab layout/cards, tab bar, budget config sheet) + UM DB-down + R2 usage investigation
-- **UM** [UM-1250](https://linear.app/simple-with-us/issue/UM-1250/ios-ship-asc-auth-failure-streak-since-2026-08-26-50-consecutive-ci): ios-ship ASC auth failure streak since 2026-08-26: ~50 consecutive CI runs fail 'Authentication failed: bearer token' + 'No profiles' on macos-latest, while the LOCAL ASC key N3949G7CN6 probes HTTP 200 — GH repo secret copy (set 08-15) is prime susp…
-- **UM** [UM-1251](https://linear.app/simple-with-us/issue/UM-1251/scrub-namecheap-account-username-from-public-usage-monitor-resolve): Scrub Namecheap account username from public Usage-Monitor; resolve NAMECHEAP_API_USER from env/handoff file; document account in private fleet-ops ATTACK-MAP.md
-- **UM** [UM-1252](https://linear.app/simple-with-us/issue/UM-1252/um-slot-ghost-bucket-filter-inert-r2-usagecloudflare-jay-token-403s): slot ghost-bucket filter inert: R2_USAGE/CLOUDFLARE_JAY token 403s REST ListBuckets (documented caveat), so #1373's deleted-bucket filter cannot get live names for Usage.Jays.Services — grant that token R2 read (ListBuckets) in the Cloudflare das…
-- **UM** [UM-1253](https://linear.app/simple-with-us/issue/UM-1253/um-apihealth-r2weekly-replica-status-probe-cost-trim): api/health r2Weekly + replica-status probe cost trim
-- **UM** `Claude` [UM-1256](https://linear.app/simple-with-us/issue/UM-1256/2026-08-31-claude-inprogress-usage-monitorclaude-ci-verify-drift-4): 2026-08-31 — INPROGRESS - [Usage-Monitor] CI verify drift #4: test:r2-archive missing from ci.yml + isMain suffix collision makes it exit 1
-- **UM** `Grok` [UM-1257](https://linear.app/simple-with-us/issue/UM-1257/2026-08-31-grok-planned-weekly-r2-archive-still-writes-under-host-tmp): 2026-08-31 — PLANNED - Weekly R2 archive still writes under host /tmp
-- **UM** `Claude` [UM-1258](https://linear.app/simple-with-us/issue/UM-1258/2026-08-31-claude-completed-five-workflows-documented-a-umcirunner): 2026-08-31 — COMPLETED - Five workflows documented a UMCIRUNNER runner-offload gate that #834 deleted; emergency runbook is inert
-- **UM** `Claude` [UM-1259](https://linear.app/simple-with-us/issue/UM-1259/2026-08-31-claude-inprogress-ios-ui-polish-batch-m5-chip-label-grey): 2026-08-31 — INPROGRESS - iOS UI polish batch (M5 chip label, grey Not-Enabled flags, OrbStack label, Platforms tab layout/cards, tab bar, budget co
-- **UM** `Claude` [UM-1260](https://linear.app/simple-with-us/issue/UM-1260/2026-08-31-claude-completed-scrub-namecheap-account-username-from): 2026-08-31 — COMPLETED - Scrub Namecheap account username from public Usage-Monitor; resolve NAMECHEAPAPIUSER from env/handoff file; document accoun
-- **UM** `Claude` [UM-1261](https://linear.app/simple-with-us/issue/UM-1261/2026-08-31-claude-inprogress-three-collectors-main-guard-silently-no): 2026-08-31 — INPROGRESS - Three collectors' main guard silently no-ops (exit 0, no output) on any checkout path containing a space
-- **UM** `Claude` [UM-1262](https://linear.app/simple-with-us/issue/UM-1262/2026-08-31-claude-inprogress-ci-verify-job-drift-session-token): 2026-08-31 — INPROGRESS - CI verify-job drift: session-token-collectors / cf-token-map / replica-status-probe missing from ci.yml
-- **UM** `Grok` [UM-1263](https://linear.app/simple-with-us/issue/UM-1263/2026-08-31-grok-in-progress-top-to-bottom-full-stack-audit-web-all): 2026-08-31 — IN PROGRESS — Top-to-bottom full-stack audit (web all sizes, iOS Client+Local, backend ingest/money/ops)
-- **UM** `Grok` [UM-1264](https://linear.app/simple-with-us/issue/UM-1264/2026-08-31-grok-planned-agents-dashboard-uses-undefined-tailwind): 2026-08-31 — PLANNED - Agents dashboard uses undefined Tailwind tokens
-- **UM** `Claude` [UM-1265](https://linear.app/simple-with-us/issue/UM-1265/2026-08-31-claude-completed-namecheappy-wrong-default-apiuser): 2026-08-31 — COMPLETED - namecheap.py wrong default ApiUser 'jaywedgeworth' — account username is 'simplewithus' (caused 1011102 misdiagnosis)
-- **UM** `Claude` [UM-1266](https://linear.app/simple-with-us/issue/UM-1266/2026-08-31-claude-inprogress-um-apihealth-r2weekly-replica-status): 2026-08-31 — INPROGRESS - UM: /api/health r2Weekly + replica-status probe cost trim
-- **UM** `Claude` [UM-1268](https://linear.app/simple-with-us/issue/UM-1268/2026-08-31-claude-planned-ios-ship-asc-auth-failure-streak-since-2026): 2026-08-31 — PLANNED - ios-ship ASC auth failure streak since 2026-08-26: ~50 consecutive CI runs fail 'Authentication failed: bearer token' + 'No p
-- **UM** `Claude` [UM-1269](https://linear.app/simple-with-us/issue/UM-1269/2026-08-31-claude-planned-um-slot-ghost-bucket-filter-inert): 2026-08-31 — PLANNED - UM slot ghost-bucket filter inert: R2USAGE/CLOUDFLAREJAY token 403s REST ListBuckets (documented caveat), so #1373's deleted
-- **UM** `Grok` [UM-1270](https://linear.app/simple-with-us/issue/UM-1270/2026-08-31-grok-planned-um-top-to-bottom-full-stack-audit-web-ios): 2026-08-31 — PLANNED - UM top-to-bottom full-stack audit (web, iOS, backend)
-- **UM** `Grok` [UM-1271](https://linear.app/simple-with-us/issue/UM-1271/2026-08-31-grok-planned-backblazehetzner-catalog-estimates-written-as): 2026-08-31 — PLANNED - Backblaze/Hetzner catalog estimates written as cash totalCost
-- **UM** `Claude` [UM-1272](https://linear.app/simple-with-us/issue/UM-1272/2026-08-31-claude-completedmerged-1381-ab68c2d8-ci-verify-job-drift): 2026-08-31 — COMPLETED/MERGED #1381 ab68c2d8 — CI verify-job drift: wire the last three offline test: scripts (branch claude/ci-verify-drift-three-t
-- **UM** `Antigravity` `Sentry` [UM-1273](https://linear.app/simple-with-us/issue/UM-1273/2026-08-31-antigravity-completed-merged-to-main-sentry-observability): 2026-08-31 — COMPLETED (merged to main) — observability expansion: Session Replay, trace sampling, — Crons, and fleet health integr
-- **UM** `Claude` [UM-1274](https://linear.app/simple-with-us/issue/UM-1274/2026-08-31-claude-completedmerged-1383-32bb1232-ci-verify-job-drift-4): 2026-08-31 — COMPLETED/MERGED #1383 32bb1232 — CI verify-job drift #4: test:r2-archive, and the main-guard bug that hid it (branch claude/ci-verify
-- **UM** `Claude` [UM-1275](https://linear.app/simple-with-us/issue/UM-1275/2026-08-31-claude-completedmerged-1385-five-workflows-documented-a): 2026-08-31 — COMPLETED/MERGED #1385 — Five workflows documented a UMCIRUNNER runner-offload feature that does not exist (branch claude/stale-um-ci-r
-- **UM** `Claude` [UM-1276](https://linear.app/simple-with-us/issue/UM-1276/2026-08-31-claude-completedmerged-1373-872b498f-ios-ui-polish-batch-r2): 2026-08-31 — COMPLETED/MERGED #1373 872b498f — iOS UI polish batch + R2 ghost-bucket fix + infra investigations (branch claude/ios-ui-polish-and-inf
-- **UM** `Claude` [UM-1277](https://linear.app/simple-with-us/issue/UM-1277/2026-08-31-claude-completed-account-username-scrubbed-from-public-tree): 2026-08-31 — COMPLETED — account username scrubbed from public tree: namecheap.py now resolves NAMECHEAPAPIUSER from env or ~/.secrets/global-api-ke
-- **UM** `Claude` [UM-1278](https://linear.app/simple-with-us/issue/UM-1278/2026-08-31-claude-completedmerged-1386-8ca36aff-three-collectors-had-a): 2026-08-31 — COMPLETED/MERGED #1386 8ca36aff — Three collectors had a main guard that silently no-ops on paths with spaces (branch claude/collector
-- **UM** `Claude` [UM-1279](https://linear.app/simple-with-us/issue/UM-1279/2026-08-31-claude-completed-namecheappy-default-apiuserusername): 2026-08-31 — COMPLETED — namecheap.py default ApiUser/UserName corrected to the real account username (owner-confirmed; the old wrong default surfac
-- **UM** `Claude` [UM-1280](https://linear.app/simple-with-us/issue/UM-1280/2026-08-31-claude-completed-apihealth-r2weekly-replica-status-probe): 2026-08-31 — COMPLETED — /api/health r2Weekly + replica-status probe cost trim (branch claude/backup-health-probe, PR #1378, merged 2614d4b6)
-- **UM** `Grok` `Claude` [UM-1281](https://linear.app/simple-with-us/issue/UM-1281/2026-08-31-grok-in-pr-1420-adopted-and-landed-by-claude-top-to-bottom): 2026-08-31 — IN PR #1420, adopted and landed by — Top-to-bottom full-stack audit (web all sizes, iOS Client+Local, backend ingest/money/ops)
-- **UM** [UM-1282](https://linear.app/simple-with-us/issue/UM-1282/um-top-to-bottom-full-stack-audit-web-ios-backend): top-to-bottom full-stack audit (web, iOS, backend)
-- **UM** [UM-1283](https://linear.app/simple-with-us/issue/UM-1283/usage-read-token-can-put-apisettings-and-mutate-alert-routing): USAGE_READ_TOKEN can PUT /api/settings and mutate alert routing
-- **UM** [UM-1284](https://linear.app/simple-with-us/issue/UM-1284/get-apiapnsdevice-tokens-returns-full-device-tokens): GET /api/apns/device-tokens returns full device tokens
-- **UM** [UM-1285](https://linear.app/simple-with-us/issue/UM-1285/auto-merge-shared-dependencyyml-missing-same-repo-fork-guard): auto-merge-shared-dependency.yml missing same-repo fork guard
-- **UM** [UM-1286](https://linear.app/simple-with-us/issue/UM-1286/backblazehetzner-catalog-estimates-written-as-cash-totalcost): Backblaze/Hetzner catalog estimates written as cash totalCost
-- **UM** [UM-1287](https://linear.app/simple-with-us/issue/UM-1287/weekly-r2-archive-still-writes-under-host-tmp): Weekly R2 archive still writes under host /tmp
-- **UM** [UM-1288](https://linear.app/simple-with-us/issue/UM-1288/agents-dashboard-uses-undefined-tailwind-tokens): Agents dashboard uses undefined Tailwind tokens
-- **UM** [UM-1289](https://linear.app/simple-with-us/issue/UM-1289/ci-verify-job-drift-session-token-collectors-cf-token-map-replica): CI verify-job drift: session-token-collectors / cf-token-map / replica-status-probe missing from ci.yml
-- **UM** `Claude` [UM-1290](https://linear.app/simple-with-us/issue/UM-1290/usage-monitorclaude-ci-verify-drift-4-testr2-archive-missing-from): CI verify drift #4: test:r2-archive missing from ci.yml + isMain suffix collision makes it exit 1
-- **UM** [UM-1291](https://linear.app/simple-with-us/issue/UM-1291/five-workflows-documented-a-um-ci-runner-runner-offload-gate-that-834): Five workflows documented a UM_CI_RUNNER runner-offload gate that #834 deleted; emergency runbook is inert
-- **UM** [UM-1292](https://linear.app/simple-with-us/issue/UM-1292/three-collectors-main-guard-silently-no-ops-exit-0-no-output-on-any): Three collectors' main guard silently no-ops (exit 0, no output) on any checkout path containing a space
