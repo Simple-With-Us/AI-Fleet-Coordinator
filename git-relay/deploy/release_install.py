@@ -11,6 +11,7 @@ service as it was.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import os
 import re
@@ -161,11 +162,30 @@ def prepare_state(state_root, manifest, blobs):
     return digest
 
 
+@contextlib.contextmanager
+def sigterm_held():
+    """A second stop request must not interrupt putting things back."""
+    held = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, held)
+
+
+def restore_restart(host):
+    """Restart on the old code without replacing the failure that got us here."""
+    try:
+        host.systemctl("restart", UNIT)
+    except Refused:
+        print("warning: service-restore-restart-failed, check git-relay.service", file=sys.stderr)
+
+
 def arm(host, digest, *, lib, systemd, sources, wait=90):
     """Install, restart once on identical code, prove, then enable the timer."""
     lib, systemd = Path(lib), Path(systemd)
     written = []
     receipt = host.state_root / ARM_RECEIPT
+    touched = False
     try:
         lib.mkdir(mode=0o755, parents=True, exist_ok=True)
         for name, data in sources.items():
@@ -177,17 +197,21 @@ def arm(host, digest, *, lib, systemd, sources, wait=90):
             write_atomic(target, text.encode(), 0o644)
         host.systemctl("daemon-reload")
         with host.deployment_lock():
+            host._require_quiet()
+            touched = True
             restart_and_prove(host, digest, wait)
         write_atomic(receipt, f"{digest}\n".encode(), 0o600)
         host.systemctl("enable", "--now", TIMER)
     except BaseException:
-        receipt.unlink(missing_ok=True)
-        for target in written:
-            target.unlink(missing_ok=True)
-        try:
-            host.systemctl("daemon-reload")
-        finally:
-            host.systemctl("restart", UNIT)
+        with sigterm_held():
+            receipt.unlink(missing_ok=True)
+            for target in written:
+                target.unlink(missing_ok=True)
+            with contextlib.suppress(Refused):
+                host.systemctl("daemon-reload")
+            # A service that was never stopped is not restarted under live writes.
+            if touched:
+                restore_restart(host)
         raise
 
 
@@ -271,32 +295,50 @@ def update_controller(host, sources, *, lib=LIB, systemd=SYSTEMD, check=check_co
     lib = Path(lib)
     with host.deployment_lock():
         require_updatable(host, systemd)
-        digest = host.journal.load().active
-        host.prove_running(digest)
         staged = lib.with_name(f".{lib.name}.new")
         previous = lib.with_name(f".{lib.name}.old")
+        # A killed update can leave the old copy as the only one: put it back first.
+        if previous.exists() and not lib.exists():
+            os.rename(previous, lib)
+            sync_directory(lib.parent)
+        digest = host.journal.load().active
+        host.prove_running(digest)
         for leftover in (staged, previous):
             shutil.rmtree(leftover, ignore_errors=True)
         staged.mkdir(mode=0o755)
         staged.chmod(0o755)
+        restarting = False
         try:
             for name, data in sources.items():
                 write_atomic(staged / name, data, 0o644)
             check(staged, host.state_root)
+            host._require_quiet()
             os.rename(lib, previous)
-            try:
-                os.rename(staged, lib)
-                sync_directory(lib.parent)
-                restart_and_prove(host, digest, wait)
-            except BaseException:
-                shutil.rmtree(lib, ignore_errors=True)
-                os.rename(previous, lib)
-                sync_directory(lib.parent)
-                host.systemctl("restart", UNIT)
-                raise
+            os.rename(staged, lib)
+            sync_directory(lib.parent)
+            restarting = True
+            restart_and_prove(host, digest, wait)
+        except BaseException:
+            with sigterm_held():
+                if previous.exists():
+                    shutil.rmtree(lib, ignore_errors=True)
+                    os.rename(previous, lib)
+                    sync_directory(lib.parent)
+                if restarting:
+                    restore_restart(host)
+            raise
         finally:
             shutil.rmtree(staged, ignore_errors=True)
         shutil.rmtree(previous, ignore_errors=True)
+
+
+def check_update(host, sources, *, systemd=SYSTEMD, check=check_controller):
+    """The check-only update: same preconditions, new code run from a scratch copy."""
+    require_updatable(host, systemd)
+    with tempfile.TemporaryDirectory() as scratch:
+        for name, data in sources.items():
+            (Path(scratch) / name).write_bytes(data)
+        check(Path(scratch), host.state_root)
 
 
 def install(commit, release_commit, *, apply, update=False):
@@ -321,7 +363,7 @@ def install(commit, release_commit, *, apply, update=False):
             if apply:
                 update_controller(host, sources)
             else:
-                require_updatable(host)
+                check_update(host, sources)
             return {"result": "updated" if apply else "checked", "releaseCommit": release_commit}
         manifest, blobs = builder.build(commit)
         require_deployed(manifest)
