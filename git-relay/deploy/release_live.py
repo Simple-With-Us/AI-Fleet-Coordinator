@@ -285,17 +285,35 @@ class Builder:
                 stderr=subprocess.DEVNULL,
                 timeout=60,
             )
+        except subprocess.TimeoutExpired:
+            raise SystemExit(124) from None
+        except FileNotFoundError:
+            raise SystemExit(127) from None
         except (OSError, subprocess.SubprocessError) as exc:
             raise Refused("release-source-unavailable") from exc
         offset = 0
         for object_id in object_ids:
-            end = raw.index(b"\n", offset)
-            header = raw[offset:end].split()
-            if len(header) != 3 or header[0].decode() != object_id or header[1] != b"blob":
+            try:
+                end = raw.index(b"\n", offset)
+                header = raw[offset:end].split()
+                if (
+                    len(header) != 3
+                    or header[0].decode() != object_id
+                    or header[1] != b"blob"
+                    or not header[2].isdigit()
+                ):
+                    raise Refused("release-source-refused")
+                size = int(header[2])
+            except (UnicodeDecodeError, ValueError) as exc:
+                raise Refused("release-source-refused") from exc
+            body_end = end + 1 + size
+            if body_end >= len(raw) or raw[body_end : body_end + 1] != b"\n":
                 raise Refused("release-source-refused")
-            size = int(header[2])
-            yield raw[end + 1 : end + 1 + size]
-            offset = end + size + 2
+            data = raw[end + 1 : body_end]
+            if len(data) != size:
+                raise Refused("release-source-refused")
+            yield data
+            offset = body_end + 1
 
     def build(self, commit):
         wanted = sorted(self.paths(commit).items())
