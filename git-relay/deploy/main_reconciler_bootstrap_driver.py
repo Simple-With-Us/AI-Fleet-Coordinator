@@ -70,9 +70,7 @@ TIMER_UNIT = "git-relay-main-reconciler.timer"
 SERVICE_UNIT_PATH = "git-relay/deploy/systemd/git-relay-main-reconciler.service"
 TIMER_UNIT_PATH = "git-relay/deploy/systemd/git-relay-main-reconciler.timer"
 STEADY_STATE_BLOCKER = "steady-state-not-reviewed"
-READ_TOKEN_REFUSAL = (
-    "read-token-provisioning-required: provide --read-token-file (READ_TOKEN_FILE)"
-)
+READ_TOKEN_REFUSAL = "read-token-provisioning-required: provide --read-token-file (READ_TOKEN_FILE)"
 
 
 def _default_command(args):
@@ -376,9 +374,7 @@ class ProductionBootstrapDriver:
         target = guard.state / "read-token"
         scratch = None
         try:
-            with tempfile.NamedTemporaryFile(
-                "wb", dir=guard.state, delete=False
-            ) as handle:
+            with tempfile.NamedTemporaryFile("wb", dir=guard.state, delete=False) as handle:
                 scratch = Path(handle.name)
                 os.chmod(scratch, 0o600)
                 handle.write(content)

@@ -181,7 +181,9 @@ def install(commit, release_commit, *, apply):
         if not apply:
             return {"result": "checked", "sourceCommit": commit, "files": len(manifest["files"])}
         sources = {
-            f"{name}.py": builder._git("cat-file", "blob", f"{release_commit}:git-relay/deploy/{name}.py")
+            f"{name}.py": builder._git(
+                "cat-file", "blob", f"{release_commit}:git-relay/deploy/{name}.py"
+            )
             for name in MODULES
         }
         try:

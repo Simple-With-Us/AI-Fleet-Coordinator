@@ -119,9 +119,7 @@ def steady_once_locked(
         failed = journal.load()
         verify_payload(rollback, baseline, os.geteuid())
         restore = (
-            rearm_restore(failed)
-            if failed.phase == "restore-started"
-            else require_restore(failed)
+            rearm_restore(failed) if failed.phase == "restore-started" else require_restore(failed)
         )
         with journal.locked() as state:
             state.replace(failed, restore)

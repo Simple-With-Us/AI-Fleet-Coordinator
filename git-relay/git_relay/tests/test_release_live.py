@@ -65,9 +65,21 @@ class Systemd:
         self.invocation = f"{self.count:032x}"
         env = dict(os.environ, INVOCATION_ID=self.invocation, PYTHONPATH=str(DEPLOY))
         done = subprocess.run(
-            [sys.executable, "-B", str(DEPLOY / "release_launcher.py"), "claim",
-             "--state", str(self.state), "--run", str(self.run)],
-            env=env, capture_output=True, text=True, timeout=30, check=False,
+            [
+                sys.executable,
+                "-B",
+                str(DEPLOY / "release_launcher.py"),
+                "claim",
+                "--state",
+                str(self.state),
+                "--run",
+                str(self.run),
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
         )
         if done.returncode:
             self.active = False
@@ -75,7 +87,12 @@ class Systemd:
         directory, environment = release_launcher.launch_spec(self.state, self.run, env)
         served = subprocess.run(
             [sys.executable, "-B", "-m", "git_relay.server"],
-            cwd=directory, env=environment, capture_output=True, text=True, timeout=30, check=False,
+            cwd=directory,
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
         )
         self.active = served.returncode == 0
         self.payload = Path(directory).parent
@@ -135,8 +152,11 @@ class LiveRehearsalTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         base = Path(temporary.name)
         self.state, self.run_root = base / "state", base / "run"
-        for path, mode in ((self.state, 0o755), (self.state / "journal", 0o700),
-                           (self.state / "store", 0o755)):
+        for path, mode in (
+            (self.state, 0o755),
+            (self.state / "journal", 0o700),
+            (self.state / "store", 0o755),
+        ):
             path.mkdir(mode=mode)
             path.chmod(mode)
         self.source, self.builds, self.approval = Source(), Builds(), Approval()
@@ -151,9 +171,13 @@ class LiveRehearsalTest(unittest.TestCase):
         self.service = Systemd(self.state, self.run_root)
         self.ledger_rows = {"inFlightWrites": 0, "unverifiedWrites": 0}
         self.host = Host(
-            self.state, command=self.service, health=lambda _i: 200,
-            authenticated_read=lambda _i: True, ledger=lambda _i=None: dict(self.ledger_rows),
-            sleep=lambda _s: None, start_timeout=0,
+            self.state,
+            command=self.service,
+            health=lambda _i: 200,
+            authenticated_read=lambda _i: True,
+            ledger=lambda _i=None: dict(self.ledger_rows),
+            sleep=lambda _s: None,
+            start_timeout=0,
         )
         self.service.launch()
 
@@ -261,7 +285,12 @@ class LiveRehearsalTest(unittest.TestCase):
     def test_installer_proves_then_arms_or_puts_the_service_back(self):
         (self.state / "armed").unlink()
         base = self.state.parent
-        args = {"lib": base / "lib", "systemd": base / "systemd", "sources": {"x.py": b""}, "wait": 0}
+        args = {
+            "lib": base / "lib",
+            "systemd": base / "systemd",
+            "sources": {"x.py": b""},
+            "wait": 0,
+        }
         args["systemd"].mkdir()
         self.host.health = lambda _i: 503
         with self.assertRaises(Refused):
@@ -283,14 +312,21 @@ class LiveRehearsalTest(unittest.TestCase):
 
     def test_payload_file_list_is_read_as_data_from_the_commit(self):
         repo = self.state / "repo"
-        shutil.copytree(DEPLOY.parent, repo / "git-relay", ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(
+            DEPLOY.parent, repo / "git-relay", ignore=shutil.ignore_patterns("__pycache__")
+        )
         (repo / "scripts").mkdir()
         (repo / "scripts/fleet_infisical.py").write_text("")
         (repo / "git-relay/bin/git-relay").chmod(0o755)
-        for args in (["init", "-q"], ["add", "-A"],
-                     ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "t"]):
+        for args in (
+            ["init", "-q"],
+            ["add", "-A"],
+            ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "t"],
+        ):
             subprocess.check_call(["git", "-C", str(repo), *args])
-        head = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+        head = subprocess.check_output(
+            ["git", "-C", str(repo), "rev-parse", "HEAD"], text=True
+        ).strip()
         manifest, blobs = release_live.Builder(repo).build(head)
         self.assertIn(FILE, manifest["files"])
         self.assertEqual(set(manifest["files"]), set(blobs))

@@ -269,9 +269,7 @@ class Builder:
                 ):
                     values[node.targets[0].id] = ast.literal_eval(node.value)
             files = dict(values["FILES"])
-            files.update(
-                {f"git-relay/git_relay/{name}.py": "100644" for name in values["MODULES"]}
-            )
+            files.update({f"git-relay/git_relay/{name}.py": "100644" for name in values["MODULES"]})
         except (SyntaxError, ValueError, KeyError, TypeError) as exc:
             raise Refused("release-file-list-unreadable") from exc
         for path in files:
