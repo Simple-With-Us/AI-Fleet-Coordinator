@@ -42,10 +42,14 @@ class Systemd:
         self.state, self.run = state, run
         self.active, self.invocation, self.payload, self.count = False, "0" * 32, None, 0
         self.timer = True
+        self.lib = DEPLOY
 
     def __call__(self, args):
         verb = args[1]
-        if verb in ("daemon-reload", "restart"):
+        if verb == "daemon-reload":
+            return ""
+        if verb == "restart":
+            self.launch()
             return ""
         if verb == "stop":
             self.active = False
@@ -63,12 +67,12 @@ class Systemd:
     def launch(self):
         self.count += 1
         self.invocation = f"{self.count:032x}"
-        env = dict(os.environ, INVOCATION_ID=self.invocation, PYTHONPATH=str(DEPLOY))
+        env = dict(os.environ, INVOCATION_ID=self.invocation, PYTHONPATH=str(self.lib))
         done = subprocess.run(
             [
                 sys.executable,
                 "-B",
-                str(DEPLOY / "release_launcher.py"),
+                str(self.lib / "release_launcher.py"),
                 "claim",
                 "--state",
                 str(self.state),
@@ -306,42 +310,110 @@ class LiveRehearsalTest(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "ledger-not-proven"):
             release_live.OutcomesLedger(self.state / "absent.json")()
 
-    def test_controller_update_is_reviewed_proven_and_reversible(self):
-        approval = Approval()
-        builder = type("B", (), {"_git": lambda _self, *_args: b"new"})()
-        sources = release_install.controller_sources(builder, "8" * 40, approval)
-        self.assertEqual(approval.calls, 1)
-        base = self.state.parent
-        lib, systemd = base / "lib", base / "systemd"
+    def controller(self):
+        lib = self.state.parent / "lib"
+        sources = {
+            f"{name}.py": (DEPLOY / f"{name}.py").read_bytes() for name in release_install.MODULES
+        }
         lib.mkdir(mode=0o755)
-        (lib / "release_live.py").write_bytes(b"old")
-        args = {"lib": lib, "systemd": systemd, "check": lambda *_a: None, "wait": 0}
+        for name, data in sources.items():
+            (lib / name).write_bytes(data)
+        self.service.lib = lib
+        args = {"lib": lib, "systemd": self.state.parent / "systemd", "wait": 0}
+        return lib, sources, args
 
-        self.host.health = lambda _i: 503
+    def marked(self, sources, extra=""):
+        launcher = sources["release_launcher.py"] + f"# updated\n{extra}".encode()
+        return dict(sources, **{"release_launcher.py": launcher})
+
+    def test_controller_update_runs_the_new_code_and_restores_the_old(self):
+        lib, sources, args = self.controller()
+        approval = Approval()
+        builder = type("B", (), {"_git": lambda _self, *_args: b"x"})()
+        release_install.controller_sources(builder, "8" * 40, approval)
+        self.assertEqual(approval.calls, 1)
+
+        release_install.update_controller(self.host, self.marked(sources), **args)
+        self.assertIn(b"# updated", (lib / "release_launcher.py").read_bytes())
+        self.assertTrue(self.service.active)
+
+        # Imports and reads the journal, but cannot claim: the restart proof catches it.
+        broken = sources["release_launcher.py"].replace(
+            b"def claim(", b"def claim(*_a, **_k):\n    raise SystemExit(1)\n\n\ndef unused("
+        )
         with self.assertRaises(Refused):
-            release_install.update_controller(self.host, sources, **args)
-        self.assertEqual((lib / "release_live.py").read_bytes(), b"old")
+            release_install.update_controller(
+                self.host, dict(sources, **{"release_launcher.py": broken}), **args
+            )
+        self.assertIn(b"# updated", (lib / "release_launcher.py").read_bytes())
+        # The rollback's restore_restart must have relaunched the service
+        # on the restored code; no manual launch is needed to prove it.
+        self.assertTrue(self.service.active)
 
-        self.host.health = lambda _i: 200
-        restart = self.host.stop
-        self.host.stop = lambda: (restart(), setattr(self.host, "health", lambda _i: 503))
-        with self.assertRaises(Refused):
-            release_install.update_controller(self.host, sources, **args)
-        self.assertEqual((lib / "release_live.py").read_bytes(), b"old")
+    def test_stop_that_raises_after_the_unit_is_down_still_restarts_on_rollback(self):
+        lib, sources, args = self.controller()
 
-        self.host.stop, self.host.health = restart, lambda _i: 200
-        self.service.launch()
-        release_install.update_controller(self.host, sources, **args)
-        self.assertEqual((lib / "release_live.py").read_bytes(), b"new")
+        def stop_then_raise():
+            self.service.active = False
+            raise Refused("relay-systemctl-failed")
 
-        guard = systemd / "git-relay.service.d" / release_install.GUARD_DROP_IN
+        self.host.stop = stop_then_raise
+        with self.assertRaisesRegex(Refused, "relay-systemctl-failed"):
+            release_install.update_controller(self.host, self.marked(sources), **args)
+        # The unit really went down, so the rollback restart relaunched
+        # the service on the restored (old) controller code.
+        self.assertTrue(self.service.active)
+        self.assertNotIn(b"# updated", (lib / "release_launcher.py").read_bytes())
+
+    def test_stop_that_raises_with_the_unit_up_never_restarts(self):
+        _lib, sources, args = self.controller()
+
+        def raise_without_stopping():
+            raise Refused("relay-systemctl-failed")
+
+        self.host.stop = raise_without_stopping
+        count = self.service.count
+        with self.assertRaisesRegex(Refused, "relay-systemctl-failed"):
+            release_install.update_controller(self.host, self.marked(sources), **args)
+        # Never stopped and never proven down: no rollback restart, and
+        # the still-running service was left exactly as it was.
+        self.assertEqual(self.service.count, count)
+        self.assertTrue(self.service.active)
+
+    def test_update_refuses_before_writing_and_recovers_a_killed_swap(self):
+        lib, sources, args = self.controller()
+        guard = args["systemd"] / "git-relay.service.d" / release_install.GUARD_DROP_IN
         guard.parent.mkdir(parents=True)
         guard.write_text("")
         with self.assertRaisesRegex(Refused, "guard-drop-in"):
-            release_install.require_updatable(self.host, systemd)
+            release_install.update_controller(self.host, self.marked(sources), **args)
+        self.assertNotIn(b"# updated", (lib / "release_launcher.py").read_bytes())
+        guard.unlink()
+
+        os.rename(lib, lib.with_name(f".{lib.name}.old"))  # killed between the renames
+        release_install.update_controller(self.host, self.marked(sources), **args)
+        self.assertIn(b"# updated", (lib / "release_launcher.py").read_bytes())
+
+        self.ledger_rows["inFlightWrites"] = 1
+        count = self.service.count
+        with self.assertRaises(Refused):
+            release_install.update_controller(self.host, sources, **args)
+        self.assertEqual(self.service.count, count)
+
+        self.ledger_rows["inFlightWrites"] = 0
         (self.state / "armed").unlink()
         with self.assertRaisesRegex(Refused, "not-armed"):
-            release_install.require_updatable(self.host, systemd)
+            release_install.update_controller(self.host, sources, **args)
+
+    def test_check_only_update_runs_the_new_code(self):
+        _lib, sources, args = self.controller()
+        release_install.check_update(self.host, sources, systemd=args["systemd"])
+        with self.assertRaisesRegex(Refused, "cannot-read-journal"):
+            release_install.check_update(
+                self.host,
+                dict(sources, **{"release_live.py": b"raise SystemExit(1)\n"}),
+                systemd=args["systemd"],
+            )
 
     def test_new_controller_is_run_against_the_live_journal(self):
         release_install.check_controller(DEPLOY, self.state)
