@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-30 02:03 CST · timezone America/Chicago_
+_Generated 2026-12-30 14:19 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -8,6 +8,33 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **HTML:** https://simple-with-us.github.io/AI-Fleet-Coordinator/
 - **ICS (daily outline):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/daily-digest.ics
 - **ICS (per-commit activity):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/agent-activity.ics
+
+## 2026-12-30
+
+*7 PRs merged · 5 issues opened · 2 issues closed*
+
+### Merged PRs
+
+- **CT** [#3348](https://github.com/Simple-With-Us/Congress.Trade/pull/3348): Bump minimatch from 11.0.10 to 11.0.31 in /app _(by dependabot[bot])_
+- **CL** [#389](https://github.com/Simple-With-Us/ContactLogo/pull/389): chore(deps-dev): bump minimatch from 11.0.10 to 11.0.31 in /apps/web _(by dependabot[bot])_
+- **DD** [#679](https://github.com/Simple-With-Us/DealDex/pull/679): build(deps): bump minimatch from 11.0.10 to 11.0.31 _(by dependabot[bot])_
+- **HH** `Claude` [#509](https://github.com/Simple-With-Us/HogHunter/pull/509): HH-311: Stop cleaners removing agent files and installed test browsers _(by jaywedgeworth22)_
+- **PS** [#398](https://github.com/Simple-With-Us/Personal-Site/pull/398): chore(deps): bump minimatch from 11.0.10 to 11.0.31 in /site _(by dependabot[bot])_
+- **ST** `Instinct` `Sentry` [#5635](https://github.com/Simple-With-Us/Socratic-Trade/pull/5635): fix : do not count a designed stale 409 as a failed request (ST-4745) _(by jaywedgeworth22)_
+- **UM** [#2189](https://github.com/Simple-With-Us/Usage-Monitor/pull/2189): chore(deps): bump minimatch from 11.0.10 to 11.0.31 _(by dependabot[bot])_
+
+### Issues closed
+
+- **HH** `Claude` [HH-311](https://linear.app/simple-with-us/issue/HH-311/hh-automatic-cleanup-must-never-delete-agent-files-or-installed-tools): [HH] Automatic cleanup must never delete agent files or installed tools agents use
+- **ST** `Instinct` [ST-4745](https://linear.app/simple-with-us/issue/ST-4745/pagerduty-813-expected-stale-409-on-the-ct-price-read-counts-as-a): PagerDuty #813: expected stale 409 on the CT price read counts as a failed request
+
+### Issues opened
+
+- **HH** `Claude` [HH-311](https://linear.app/simple-with-us/issue/HH-311/hh-automatic-cleanup-must-never-delete-agent-files-or-installed-tools): [HH] Automatic cleanup must never delete agent files or installed tools agents use
+- **HH** `Claude` [HH-312](https://linear.app/simple-with-us/issue/HH-312/apply-the-agent-files-rule-to-stale-tmp-and-lane-dependency-cleanup): Apply the agent-files rule to stale-tmp and lane dependency cleanup
+- **ST** `Instinct` [ST-4745](https://linear.app/simple-with-us/issue/ST-4745/pagerduty-813-expected-stale-409-on-the-ct-price-read-counts-as-a): PagerDuty #813: expected stale 409 on the CT price read counts as a failed request
+- **ST** `Instinct` [ST-4746](https://linear.app/simple-with-us/issue/ST-4746/price-history-backups-fail-tradier-401-from-the-dead-sandbox-token): Price history backups fail: Tradier 401 from the dead Sandbox token, Yahoo and Marketstack 429
+- **ST** `Sentry` `Instinct` [ST-4747](https://linear.app/simple-with-us/issue/ST-4747/sentry-sdk-11-ignores-beforesendtransaction-so-transaction-url): SDK 11 ignores beforeSendTransaction, so transaction URL redaction is not running
 
 ## 2026-12-29
 
