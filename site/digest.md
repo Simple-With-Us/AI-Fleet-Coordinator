@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-31 02:02 CST · timezone America/Chicago_
+_Generated 2026-12-31 14:36 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,7 +11,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2026-12-31
 
-*1 PRs merged · 0 issues opened · 1 issues closed*
+*1 PRs merged · 2 issues opened · 3 issues closed*
 
 ### Merged PRs
 
@@ -20,6 +20,13 @@ Agent names are stripped from titles; HTML site shows logos instead.
 ### Issues closed
 
 - **CT** `Instinct` [CT-2533](https://linear.app/simple-with-us/issue/CT-2533/evening-backups-stack-two-raw-database-copies-on-fleet-extra): Evening backups stack two raw database copies on fleet-extra
+- **PS** `Codex` [PS-162](https://linear.app/simple-with-us/issue/PS-162/codex-tt4s-ps-tt-verify-the-farm-viewer-and-tests-in-treetracts): Verify the Farm Viewer and Tests in TreeTracts
+- **PS** `Claude` [PS-163](https://linear.app/simple-with-us/issue/PS-163/remove-the-family-names-from-the-top-of-the-treetracts-map): Remove the Family Names From the Top of the TreeTracts Map
+
+### Issues opened
+
+- **PS** `Claude` [PS-163](https://linear.app/simple-with-us/issue/PS-163/remove-the-family-names-from-the-top-of-the-treetracts-map): Remove the Family Names From the Top of the TreeTracts Map
+- **PS** `Claude` [PS-164](https://linear.app/simple-with-us/issue/PS-164/rebuild-the-public-property-map-in-the-family-farm-maps-style): Rebuild the public property map in the Family Farm map's style
 
 ## 2026-12-30
 
