@@ -1130,7 +1130,6 @@ Verified live Sat, Dec 26, 2026 with `python3 scripts/zulip_linkifiers.py --admi
 | 5300 | `SWU#(?P<id>[0-9]+)` | `https://github.com/Simple-With-Us/Simple-With-Us/issues/{id}` | `SWU#5` |
 | 5301 | `FLL#(?P<id>[0-9]+)` | `https://github.com/Simple-With-Us/fleetlink-legacy/issues/{id}` | `FLL#5` |
 | 5302 | `PP#(?P<id>[0-9]+)` | `https://github.com/Simple-With-Us/PiP-Portal/issues/{id}` | `PP#5` |
-| new | `TT#(?P<id>[0-9]+)` | `https://github.com/Simple-With-Us/TreeTracts/issues/{id}` | `TT#5` (in `TARGET` since January 1, 2027, not applied yet;  until then write `TreeTracts#5`) |
 | 5139 | `(?P<repo>[A-Za-z0-9_.-]+)#(?P<id>[0-9]+)` | `https://github.com/Simple-With-Us/{repo}/issues/{id}` | `Congress.Trade#2316`, `Autorotate#4` (fallback, **last**) |
 
 What to write:
@@ -1156,7 +1155,15 @@ The lessons are in [How Linkifiers Work](#how-linkifiers-work):  order decides, 
 
 ## Proposed Linkifiers
 
-None pending.  Propose a new rule as a `TARGET` row plus a `CHECKS` row in `scripts/zulip_linkifiers.py`, in a PR;  it must not match text an earlier rule claims ([How Linkifiers Work](#how-linkifiers-work)).
+One rule is pending (AFC-1147).  It's in `TARGET` and `CHECKS` since January 1, 2027, and the admin bot hasn't applied it yet.  Until then write `TreeTracts#5`, because `TT#5` still falls to the generic rule and links to a repo that doesn't exist.
+
+| Pattern | URL template | Example |
+| --- | --- | --- |
+| `TT#(?P<id>[0-9]+)` | `https://github.com/Simple-With-Us/TreeTracts/issues/{id}` | `TT#5` |
+
+When a rule is applied, move its row to [Current Linkifiers](#current-linkifiers) with the id Zulip gives it.
+
+Propose a new rule as a `TARGET` row plus a `CHECKS` row in `scripts/zulip_linkifiers.py`, in a PR;  it must not match text an earlier rule claims ([How Linkifiers Work](#how-linkifiers-work)).
 
 ## Security
 

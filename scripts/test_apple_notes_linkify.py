@@ -154,6 +154,10 @@ PAGERDUTY_HOST = "jays-services.pagerduty.com"
 SENTRY_HOST = "simple-with-us.sentry.io"
 CURSOR_HOST = "cursor.com"
 
+#  The apps with a repository and no Linear team.  Real names, for the same reason:  the helper
+#  holds this map as a constant and reads it before the injected one, so no made-up name works here.
+GITHUB_ONLY_REPOS = {"PP": "PiP-Portal", "TT": "TreeTracts"}
+
 #  A stand-in for the gh CLI, which the helper asks which repository holds a pull request.  It says
 #  every repository holds every pull request unless GH_STUB_MISSING names one that does not, or is
 #  the star for all of them.  GH_STUB_ERROR makes it fail the way a broken network does, which is
@@ -402,7 +406,7 @@ class LinkifyTests(LinkifyTestCase):
 
     def test_an_app_without_a_linear_team_still_names_its_repository(self):
         #  PP and TT have no Linear team, so the key names the repository and never an issue
-        for key, repo in (("PP", "PiP-Portal"), ("TT", "TreeTracts")):
+        for key, repo in GITHUB_ONLY_REPOS.items():
             with self.subTest(key=key):
                 out = self.html(
                     f"[{key}, Claude] Map note", f"Shipped in PR #957.  The row is {key}-12."
