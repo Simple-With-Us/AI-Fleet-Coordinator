@@ -1155,7 +1155,7 @@ The lessons are in [How Linkifiers Work](#how-linkifiers-work):  order decides, 
 
 ## Proposed Linkifiers
 
-One rule is pending (AFC-1147).  It's in `TARGET` and `CHECKS` since January 1, 2027, and the admin bot hasn't applied it yet.  Until then write `TreeTracts#5`, because `TT#5` still falls to the generic rule and links to a repo that doesn't exist.  That also means `--check` prints one `FAIL TT#5` and exits 1 until `--apply --admin` has run, so that one failure is expected.
+One rule is pending (AFC-1147).  It's in `TARGET` and `CHECKS` since January 1, 2027, and the admin bot hasn't applied it yet.  Until then write `TreeTracts#5`, because `TT#5` still falls to the generic rule and links to a repo that doesn't exist.  That also means `--check` prints one `FAIL TT#5` until `--apply --admin` has run, so that one failure is expected.  `--apply --admin` clears only the TT render failure; Linear team drift also fails `--check`, and it clears only when `LINEAR_TEAMS` is updated, because the apply path never runs `check_linear()`.
 
 | Pattern | URL template | Example |
 | --- | --- | --- |
