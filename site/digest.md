@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2026-12-31 14:36 CST · timezone America/Chicago_
+_Generated 2027-01-01 02:34 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -9,13 +9,27 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **ICS (daily outline):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/daily-digest.ics
 - **ICS (per-commit activity):** https://simple-with-us.github.io/AI-Fleet-Coordinator/calendar/agent-activity.ics
 
+## 2027-01-01
+
+*6 PRs merged · 0 issues opened · 0 issues closed*
+
+### Merged PRs
+
+- **BF** [#2567](https://github.com/Simple-With-Us/BotFleet/pull/2567): Update dependency fumadocs-core to v17 _(by renovate[bot])_
+- **BF** [#2568](https://github.com/Simple-With-Us/BotFleet/pull/2568): Update dependency fumadocs-mdx to v16 _(by renovate[bot])_
+- **BF** [#2569](https://github.com/Simple-With-Us/BotFleet/pull/2569): Update dependency fumadocs-ui to v17 _(by renovate[bot])_
+- **C** [#464](https://github.com/Simple-With-Us/Clutch/pull/464): Lock file maintenance _(by renovate[bot])_
+- **HH** [#511](https://github.com/Simple-With-Us/HogHunter/pull/511): Update dependency windows to v2025 _(by renovate[bot])_
+- **PS** [#399](https://github.com/Simple-With-Us/Personal-Site/pull/399): Lock file maintenance _(by renovate[bot])_
+
 ## 2026-12-31
 
-*1 PRs merged · 2 issues opened · 3 issues closed*
+*2 PRs merged · 3 issues opened · 3 issues closed*
 
 ### Merged PRs
 
 - **CT** `Instinct` [#3349](https://github.com/Simple-With-Us/Congress.Trade/pull/3349): fleet backups: run one large dump at a time (CT-2533) _(by jaywedgeworth22)_
+- **HH** `Instinct` [#510](https://github.com/Simple-With-Us/HogHunter/pull/510): HH-294: Give the Mac widgets a team-prefixed App Group _(by jaywedgeworth22)_
 
 ### Issues closed
 
@@ -25,6 +39,7 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ### Issues opened
 
+- **HH** `Sentry` `Instinct` [HH-313](https://linear.app/simple-with-us/issue/HH-313/sentry-dsym-upload-fails-auth-token-carries-the-old-org-jays-services): dSYM upload fails: auth token carries the old org jays-services
 - **PS** `Claude` [PS-163](https://linear.app/simple-with-us/issue/PS-163/remove-the-family-names-from-the-top-of-the-treetracts-map): Remove the Family Names From the Top of the TreeTracts Map
 - **PS** `Claude` [PS-164](https://linear.app/simple-with-us/issue/PS-164/rebuild-the-public-property-map-in-the-family-farm-maps-style): Rebuild the public property map in the Family Farm map's style
 
@@ -28422,244 +28437,3 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **UM** [UM-1318](https://linear.app/simple-with-us/issue/UM-1318/quota-windows-routing-caps-api-onwatch-class-remaining-percent): Quota windows + routing-caps API (onWatch-class remaining %)
 - **UM** [UM-1319](https://linear.app/simple-with-us/issue/UM-1319/quota-windows-routing-caps-api-for-botfleet-skip-model): Quota windows + routing-caps API for BotFleet skip-model
 - **UM** `Grok` [UM-1320](https://linear.app/simple-with-us/issue/UM-1320/2026-09-03-grok-inprogress-quota-windows-routing-caps-api-onwatch): 2026-09-03 — INPROGRESS - Quota windows + routing-caps API (onWatch-class remaining %)
-
-## 2026-09-02
-
-*82 PRs merged · 91 issues opened · 55 issues closed*
-
-### Merged PRs
-
-- **AFC** [#156](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/156): feat(ops): 5-minute disk/RAM/CPU watch that wakes Housekeeper _(by jaywedgeworth22)_
-- **AFC** `Grok` [#172](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/172): feat : idle MCP unload after 12h _(by jaywedgeworth22)_
-- **AFC** [#173](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/173): feat(rag): contribute lessons; chat scan is policy-only _(by jaywedgeworth22)_
-- **AFC** [#174](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/174): feat(rag): adopt recall on every seat (search + contribute) _(by jaywedgeworth22)_
-- **AFC** [#175](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/175): docs(agent-sync): Plan B slice 2 doc diet — four per-topic protocols move to docs/protocols _(by jaywedgeworth22)_
-- **AFC** [#177](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/177): feat(rag): memory platform — grouped+reranked recall, mirror dedupe, lesson-commit hooks, Hetzner recall service _(by jaywedgeworth22)_
-- **AR** [#136](https://github.com/Simple-With-Us/Autorotate/pull/136): chore(deps): bump nanoid from 3.3.11 to 3.3.18 in /backups/kimi-agent-topspin/TopSpin-repo/apps/web _(by dependabot[bot])_
-- **AR** [#137](https://github.com/Simple-With-Us/Autorotate/pull/137): chore(deps): bump postcss-selector-parser from 6.1.2 to 6.1.4 in /backups/kimi-agent-topspin/app _(by dependabot[bot])_
-- **AR** [#138](https://github.com/Simple-With-Us/Autorotate/pull/138): chore(deps): bump postcss-selector-parser from 6.1.2 to 6.1.4 in /apps/web _(by dependabot[bot])_
-- **AR** [#139](https://github.com/Simple-With-Us/Autorotate/pull/139): chore(deps-dev): bump browserslist from 4.28.1 to 4.28.8 in /backups/secret-rotator/tree _(by dependabot[bot])_
-- **BF** [#83](https://github.com/Simple-With-Us/BotFleet/pull/83): fix(ios): restore BotFleet app icon, alert identifiers, and clean up OpenMaus branding _(by jaywedgeworth22)_
-- **BF** `DeepSeek` [#86](https://github.com/Simple-With-Us/BotFleet/pull/86): fix — ui 2 _(by jaywedgeworth22)_
-- **BF** `Antigravity` `Gemini` [#90](https://github.com/Simple-With-Us/BotFleet/pull/90): feat(models): auto failover on quota, full tools, and Qdrant Agent RAG _(by jaywedgeworth22)_
-- **BF** `DeepSeek` [#96](https://github.com/Simple-With-Us/BotFleet/pull/96): feat(ios,models): add fallback provider dropdowns, discoverable — harness, and provider logo fixes _(by jaywedgeworth22)_
-- **BF** `DeepSeek` [#99](https://github.com/Simple-With-Us/BotFleet/pull/99): fix(ui): scale — logo to match optical size of provider marks _(by jaywedgeworth22)_
-- **BF** `DeepSeek` `Gemini` `Claude` [#100](https://github.com/Simple-With-Us/BotFleet/pull/100): feat(ui): update — & — to official PNGs and normalize — icon scale _(by jaywedgeworth22)_
-- **BF** [#102](https://github.com/Simple-With-Us/BotFleet/pull/102): feat(settings): add ElevenLabs key management to Connections settings tab _(by jaywedgeworth22)_
-- **BF** [#119](https://github.com/Simple-With-Us/BotFleet/pull/119): fix(server): fail over on quota and session-limit chips _(by jaywedgeworth22)_
-- **BF** [#120](https://github.com/Simple-With-Us/BotFleet/pull/120): docs(agents): add fleet-recall pointer _(by jaywedgeworth22)_
-- **BF** [#121](https://github.com/Simple-With-Us/BotFleet/pull/121): feat(ui): chat tooltips and context menus _(by jaywedgeworth22)_
-- **BF** [#122](https://github.com/Simple-With-Us/BotFleet/pull/122): feat: increase container resource limits and shared vps container _(by jaywedgeworth22)_
-- **BF** [#123](https://github.com/Simple-With-Us/BotFleet/pull/123): fix(server): match official quota chips from every wired engine _(by jaywedgeworth22)_
-- **BF** `Grok` `DeepSeek` `MiniMax` [#124](https://github.com/Simple-With-Us/BotFleet/pull/124): fix: full tool-calling parity for and fix flaky tests _(by jaywedgeworth22)_
-- **BF** [#125](https://github.com/Simple-With-Us/BotFleet/pull/125): fix: tool parity for HTTP providers and fix tests _(by jaywedgeworth22)_
-- **BF** `DeepSeek` [#126](https://github.com/Simple-With-Us/BotFleet/pull/126): fix : remove duplicate — v4 models from catalog _(by jaywedgeworth22)_
-- **BF** [#127](https://github.com/Simple-With-Us/BotFleet/pull/127): fix/test suite repairs _(by jaywedgeworth22)_
-- **BF** [#128](https://github.com/Simple-With-Us/BotFleet/pull/128): fix/test suite repairs _(by jaywedgeworth22)_
-- **BF** [#129](https://github.com/Simple-With-Us/BotFleet/pull/129): docs: add rollout notes for test suite repairs _(by jaywedgeworth22)_
-- **BF** [#130](https://github.com/Simple-With-Us/BotFleet/pull/130): fix: repair main after the conflict-resolution merges (typecheck, boot, API suite) _(by jaywedgeworth22)_
-- **BF** [#131](https://github.com/Simple-With-Us/BotFleet/pull/131): fix(tests): adapt localVm test to new shared target behavior and bump team import timeout _(by jaywedgeworth22)_
-- **BF** [#132](https://github.com/Simple-With-Us/BotFleet/pull/132): docs: Delta Audit reconciliation, fixer-wave plan, and fleet-compliant AGENTS.md _(by jaywedgeworth22)_
-- **BF** [#133](https://github.com/Simple-With-Us/BotFleet/pull/133): fix(site): serve apple-app-site-association and correct PR provenance _(by jaywedgeworth22)_
-- **BF** [#134](https://github.com/Simple-With-Us/BotFleet/pull/134): fix(vercel): preserve .git in build container and fix pathspec for diff _(by jaywedgeworth22)_
-- **BF** [#136](https://github.com/Simple-With-Us/BotFleet/pull/136): fix: stop pointing packaged builds at hosts the fleet does not own (B3b off-fleet-defaults) _(by jaywedgeworth22)_
-- **BF** [#137](https://github.com/Simple-With-Us/BotFleet/pull/137): fix(desktop): attach to an already-running BotFleet harness instead of forking a second one _(by jaywedgeworth22)_
-- **BF** `Antigravity` [#138](https://github.com/Simple-With-Us/BotFleet/pull/138): fix(security): phone room-folder confinement, coarse always-allow refusal, static UI containment, — bypass opt-in _(by jaywedgeworth22)_
-- **BF** [#139](https://github.com/Simple-With-Us/BotFleet/pull/139): fix(automation): let scheduled, webhook, and resource turns start and settle _(by jaywedgeworth22)_
-- **BF** `Sentry` [#140](https://github.com/Simple-With-Us/BotFleet/pull/140): fix(ios): repair main CI, stop the TestFlight workflow firing on push, disclose _(by jaywedgeworth22)_
-- **BF** [#141](https://github.com/Simple-With-Us/BotFleet/pull/141): fix(phone): keep phones paired across the OpenMausBot to BotFleet rename _(by jaywedgeworth22)_
-- **BF** [#142](https://github.com/Simple-With-Us/BotFleet/pull/142): feat(mcp): fleet tools for approvals, routines, webhooks, decisions, open_app, idempotent sends _(by jaywedgeworth22)_
-- **BF** [#143](https://github.com/Simple-With-Us/BotFleet/pull/143): fix(webui): readable code fences on light skins, faster engine rail _(by jaywedgeworth22)_
-- **BF** `Gemini` [#144](https://github.com/Simple-With-Us/BotFleet/pull/144): feat(drivers,ui): quota tracking parity, — 3.8 Flash, driver cleanup & header layout _(by jaywedgeworth22)_
-- **BF** [#145](https://github.com/Simple-With-Us/BotFleet/pull/145): docs: close out the Sep 2 repair and fixer wave (effort-log mirror, rollout note) _(by jaywedgeworth22)_
-- **BF** [#146](https://github.com/Simple-With-Us/BotFleet/pull/146): Consolidate releases onto the BotFleet repo; no separate release repo _(by jaywedgeworth22)_
-- **BF** [#147](https://github.com/Simple-With-Us/BotFleet/pull/147): docs: close out the release consolidation (#146) and PR #144 repair _(by jaywedgeworth22)_
-- **BF** [#148](https://github.com/Simple-With-Us/BotFleet/pull/148): feat(ui,drivers): update provider marks, filter unconfigured models, and unhide EngineProbe _(by jaywedgeworth22)_
-- **BF** [#149](https://github.com/Simple-With-Us/BotFleet/pull/149): fix: chat UI bots incorrectly recognized as users and repeating provider icon _(by jaywedgeworth22)_
-- **BF** `DeepSeek` [#150](https://github.com/Simple-With-Us/BotFleet/pull/150): feat(ui): — style live elapsed timer in TurnPresence and ActivityRun _(by jaywedgeworth22)_
-- **BF** `Gemini` [#151](https://github.com/Simple-With-Us/BotFleet/pull/151): feat(drivers,ui): support — 3.8 models, decode nbsp in chat, and fix webhook nullish types _(by jaywedgeworth22)_
-- **BF** [#152](https://github.com/Simple-With-Us/BotFleet/pull/152): fix: render queued messages in thread _(by jaywedgeworth22)_
-- **BF** [#153](https://github.com/Simple-With-Us/BotFleet/pull/153): Align BotFleet with fleet-agents memory platform and Fleet Recall MCP _(by jaywedgeworth22)_
-- **CT** [#2291](https://github.com/Simple-With-Us/Congress.Trade/pull/2291): fix(datadog): drop webhook warn flood and unify env _(by jaywedgeworth22)_
-- **CT** [#2292](https://github.com/Simple-With-Us/Congress.Trade/pull/2292): docs(agents): add fleet-recall pointer _(by jaywedgeworth22)_
-- **CT** [#2293](https://github.com/Simple-With-Us/Congress.Trade/pull/2293): fix(extraction): load Senate paper media scans via senate-relay and inline base64 _(by jaywedgeworth22)_
-- **CT** [#2294](https://github.com/Simple-With-Us/Congress.Trade/pull/2294): chore(deps): bump zod from 4.5.2 to 4.5.4 in /app _(by dependabot[bot])_
-- **CT** [#2295](https://github.com/Simple-With-Us/Congress.Trade/pull/2295): Retire scout relay and resolve residential proxy from Infisical _(by jaywedgeworth22)_
-- **CT** `Gemini` [#2296](https://github.com/Simple-With-Us/Congress.Trade/pull/2296): Use — 2.5 Flash for Senate paper OCR and add resilient field mapping _(by jaywedgeworth22)_
-- **CT** [#2297](https://github.com/Simple-With-Us/Congress.Trade/pull/2297): fix(extraction): read parsed rows in extractFromSenatePaperMedia _(by jaywedgeworth22)_
-- **CT** [#2298](https://github.com/Simple-With-Us/Congress.Trade/pull/2298): fix(extraction): chunk Senate paper scans into batches of 4 pages _(by jaywedgeworth22)_
-- **CT** [#2299](https://github.com/Simple-With-Us/Congress.Trade/pull/2299): docs(effort-log): mark Senate proxy switch, OCR fix, and batch reprocessing completed _(by jaywedgeworth22)_
-- **CT** [#2300](https://github.com/Simple-With-Us/Congress.Trade/pull/2300): fix(ingestion): prefer configured senate relay over proxy and fallback gracefully _(by jaywedgeworth22)_
-- **CL** [#58](https://github.com/Simple-With-Us/ContactLogo/pull/58): fix(vercel): use :(top) prefix in watch_args for web change detection _(by jaywedgeworth22)_
-- **DD** [#252](https://github.com/Simple-With-Us/DealDex/pull/252): fix(datadog): canonicalize DD_ENV=prod to production _(by jaywedgeworth22)_
-- **DD** [#253](https://github.com/Simple-With-Us/DealDex/pull/253): docs(agents): add fleet-recall pointer _(by jaywedgeworth22)_
-- **DD** [#254](https://github.com/Simple-With-Us/DealDex/pull/254): fix(auth): auto-dismiss login page after sign-in; add Apple Sign In JWT generation from raw key _(by jaywedgeworth22)_
-- **DD** [#255](https://github.com/Simple-With-Us/DealDex/pull/255): docs: rollout note + effort log for social auth fix (#254) _(by jaywedgeworth22)_
-- **PS** [#58](https://github.com/Simple-With-Us/Personal-Site/pull/58): fix(datadog): error-only intake and production env _(by jaywedgeworth22)_
-- **PS** [#60](https://github.com/Simple-With-Us/Personal-Site/pull/60): docs(agents): add fleet-recall pointer _(by jaywedgeworth22)_
-- **PS** [#61](https://github.com/Simple-With-Us/Personal-Site/pull/61): fix(vercel): use :(top) prefix in watch_args for site change detection _(by jaywedgeworth22)_
-- **ST** [#3155](https://github.com/Simple-With-Us/Socratic-Trade/pull/3155): fix(broker): stop MCP double-submit, map Alpaca stop_market, tighten provenance _(by jaywedgeworth22)_
-- **ST** [#3156](https://github.com/Simple-With-Us/Socratic-Trade/pull/3156): fix(ops): stop Litestream L2 mega-compaction as a product _(by jaywedgeworth22)_
-- **ST** [#3157](https://github.com/Simple-With-Us/Socratic-Trade/pull/3157): feat(datadog): LLM Observability on llmFetch, prod env _(by jaywedgeworth22)_
-- **ST** [#3158](https://github.com/Simple-With-Us/Socratic-Trade/pull/3158): feat(rag): Qdrant Stage 2 write/delete/inventory cutover _(by jaywedgeworth22)_
-- **ST** [#3159](https://github.com/Simple-With-Us/Socratic-Trade/pull/3159): docs(agents): add fleet-recall pointer _(by jaywedgeworth22)_
-- **ST** [#3161](https://github.com/Simple-With-Us/Socratic-Trade/pull/3161): fix(datadog): invoke wrapped function from llmobs.wrap _(by jaywedgeworth22)_
-- **UM** [#1393](https://github.com/Simple-With-Us/Usage-Monitor/pull/1393): chore(deps): bump github/codeql-action/init from 4.37.3 to 4.37.9 _(by dependabot[bot])_
-- **UM** [#1402](https://github.com/Simple-With-Us/Usage-Monitor/pull/1402): feat(datadog): estimated-usage card and platforms probe _(by jaywedgeworth22)_
-- **UM** [#1403](https://github.com/Simple-With-Us/Usage-Monitor/pull/1403): docs(agents): add fleet-recall pointer _(by jaywedgeworth22)_
-- **UM** [#1404](https://github.com/Simple-With-Us/Usage-Monitor/pull/1404): feat: add timeframe selection to top of overview on web and iOS _(by jaywedgeworth22)_
-- **UM** `Sentry` [#1405](https://github.com/Simple-With-Us/Usage-Monitor/pull/1405): feat(observability): integrate per-app — & Datadog dashboards into health cards _(by jaywedgeworth22)_
-- **UM** [#1406](https://github.com/Simple-With-Us/Usage-Monitor/pull/1406): chore(deps): bump fast-uri from 3.1.5 to 3.1.7 _(by dependabot[bot])_
-- **CTS** [#290](https://github.com/Simple-With-Us/congress-trading-shared/pull/290): docs(agents): add fleet-recall pointer _(by jaywedgeworth22)_
-
-### Issues closed
-
-- **AR** `BotFleet` [AR-105](https://linear.app/simple-with-us/issue/AR-105/2026-08-30-producer-inprogress-pr-74-autorotate-dirty-merge-conflict): 2026-08-30 - PRODUCER - INPROGRESS - PR #74 Autorotate: DIRTY merge conflict (dependabot picomatch/tailwindcss)
-- **AR** `BotFleet` [AR-106](https://linear.app/simple-with-us/issue/AR-106/pr-74-autorotate-dirty-merge-conflict-dependabot-picomatchtailwindcss): PR #74 Autorotate: DIRTY merge conflict (dependabot picomatch/tailwindcss)
-- **AR** `BotFleet` [AR-107](https://linear.app/simple-with-us/issue/AR-107/pr-60-autorotate-dirty-merge-conflict-full-rename-topspin-autorotate): PR #60 Autorotate: DIRTY merge conflict (full-rename TopSpin -> Autorotate)
-- **AR** `Cursor` `BotFleet` [AR-112](https://linear.app/simple-with-us/issue/AR-112/pr-75-autorotate-stale-draft-no-update-in-7-days-cursorapp-update): PR #75 Autorotate: stale draft, no update in 7+ days
-- **AR** `BotFleet` [AR-113](https://linear.app/simple-with-us/issue/AR-113/pr-60-autorotate-stale-no-update-in-9-days-autorotatefull-rename): PR #60 Autorotate: stale, no update in 9+ days (autorotate/full-rename-topspin)
-- **AR** `BotFleet` [AR-114](https://linear.app/simple-with-us/issue/AR-114/pr-35-autorotate-stale-dependabot-open-11-days-with-no-auto-rebase): PR #35 Autorotate: stale dependabot, open 11+ days with no auto-rebase (react-day-picker bump)
-- **AR** `BotFleet` [AR-115](https://linear.app/simple-with-us/issue/AR-115/pr-32-autorotate-stale-dependabot-open-11-days-with-no-auto-rebase): PR #32 Autorotate: stale dependabot, open 11+ days with no auto-rebase (@eslint/js bump)
-- **BF** `Grok` `BotFleet` [BF-49](https://linear.app/simple-with-us/issue/BF-49/main-typecheck-red-duplicate-groupavatar-in-avatartsx): main typecheck red: duplicate GroupAvatar in Avatar.tsx
-- **BF** `Grok` `Claude` [BF-59](https://linear.app/simple-with-us/issue/BF-59/grokresource-watch-must-fold-in-live-mac-resource-watchpy-fixes-before): resource-watch must fold in live mac-resource-watch.py fixes before merging (cooldown, swap disjunct, — clean bypass, webhook header/body)
-- **BF** `BotFleet` [BF-63](https://linear.app/simple-with-us/issue/BF-63/2026-09-01-producer-inprogress-pr-80-botfleet-unstable-mergeablestate): 2026-09-01 - PRODUCER - INPROGRESS - PR #80 BotFleet: unstable mergeablestate (failing/pending check) on claude/housekeeper-resource-triggers
-- **BF** [BF-143](https://linear.app/simple-with-us/issue/BF-143/quota-and-session-limit-turns-must-use-the-bots-fallback-model): Quota and session-limit turns must use the bot's fallback model
-- **BF** `BotFleet` [BF-144](https://linear.app/simple-with-us/issue/BF-144/quotasession-limit-must-fail-over-even-after-tools-and-in-rooms): Quota/session-limit must fail over even after tools and in rooms
-- **BF** `BotFleet` [BF-147](https://linear.app/simple-with-us/issue/BF-147/live-test-botfleet-engines-official-quota-chip-corpus): Live-test BotFleet engines + official quota-chip corpus
-- **BF** `Claude` [BF-166](https://linear.app/simple-with-us/issue/BF-166/b0-main-red-after-conflict-merges-typecheckboottests-repaired): B0 main red after conflict merges: typecheck/boot/tests repaired
-- **BF** `Claude` [BF-167](https://linear.app/simple-with-us/issue/BF-167/b1-always-on-harness-runs-from-main-repoint-launchagent-update-script): B1 always-on harness runs from main: repoint LaunchAgent + update script, desktop attaches to existing harness
-- **BF** `Claude` [BF-168](https://linear.app/simple-with-us/issue/BF-168/b2-automation-runs-fullautolocal-computer-dispatch-scheduled-turns): B2 automation runs: fullAuto+local computer dispatch, scheduled turns unattended, run reconciliation
-- **BF** `Claude` [BF-169](https://linear.app/simple-with-us/issue/BF-169/b3a-site-truth-featuresjson-single-source-testflight-er6spnmh-aasa-for): B3a site truth: features.json single source, TestFlight ER6sPNMh, AASA for universal links
-- **BF** `Claude` [BF-170](https://linear.app/simple-with-us/issue/BF-170/b3b-off-fleet-defaults-composio-broker-404-accountsbotfleetcom-updater): B3b off-fleet defaults: Composio broker 404, accounts.botfleet.com, updater publish target, download links
-- **BF** `Claude` [BF-171](https://linear.app/simple-with-us/issue/BF-171/b5-trust-boundaries-re-verify-pr-95-fixes-after-merges-fullauto): B5 trust boundaries: re-verify PR #95 fixes after merges, fullAuto default, phone room cwd, static realpath
-- **BF** `Claude` [BF-180](https://linear.app/simple-with-us/issue/BF-180/2026-09-02-claude-inprogress-main-repair-owner-authorized-p0p1-fixer): 2026-09-02 — INPROGRESS - Main repair + owner-authorized P0/P1 fixer wave
-- **BF** `Claude` [BF-181](https://linear.app/simple-with-us/issue/BF-181/b4-phone-migration-82-rename-broke-ios-keychain-service-companion): B4 phone migration: #82 rename broke iOS keychain service + companion device-dir migration; phone room cwd (wave 2)
-- **BF** `Sentry` `Claude` [BF-182](https://linear.app/simple-with-us/issue/BF-182/b6-ios-ci-red-on-main-ios-testflightyml-3030-failures-privacy-answers): B6 iOS CI red on main + ios-testflight.yml 30/30 failures + privacy answers after — + version bump scheme (wave 2)
-- **BF** `Claude` [BF-183](https://linear.app/simple-with-us/issue/BF-183/b7b-mcp-fleet-tools-listanswer-approvals-open-app): B7b MCP fleet tools: list/answer approvals, open_app, routines/webhooks/decision-log tools, idempotent send, stdin-EOF safety (wave 2)
-- **BF** `Claude` [BF-184](https://linear.app/simple-with-us/issue/BF-184/b8-web-ui-light-default-readability-light-shiki-theme-for-code-fences): B8 web UI light default readability: light Shiki theme for code fences, verify Studio @theme + telemetry badge after merges, engine-rail describe memo (wave 2)
-- **BF** `Claude` [BF-187](https://linear.app/simple-with-us/issue/BF-187/2026-09-02-claude-inprogress-main-repair-owner-authorized-p0p1-fixer): 2026-09-02 — INPROGRESS - Main repair + owner-authorized P0/P1 fixer wave
-- **BF** `Kimi` `Gemini` `DeepSeek` `Antigravity` [BF-190](https://linear.app/simple-with-us/issue/BF-190/2026-09-02-ag-in-progress-quotacap-telemetry-parity-gemini-38-flash): 2026-09-02 — IN PROGRESS — Quota/cap telemetry parity, — 3.8 Flash, -API driver cleanup, header protection & acoustic echo supp
-- **BF** `Claude` [BF-191](https://linear.app/simple-with-us/issue/BF-191/2026-09-02-claude-inprogress-main-repair-owner-authorized-p0p1-fixer): 2026-09-02 — INPROGRESS - Main repair + owner-authorized P0/P1 fixer wave
-- **BF** `Claude` [BF-192](https://linear.app/simple-with-us/issue/BF-192/2026-09-02-claude-completed-main-repair-owner-authorized-p0p1-fixer): 2026-09-02 — COMPLETED - Main repair + owner-authorized P0/P1 fixer wave + Delta Audit reconciliation
-- **BF** `Claude` [BF-193](https://linear.app/simple-with-us/issue/BF-193/consolidate-releases-onto-the-botfleet-repo-retire-botfleet-releases): Consolidate releases onto the BotFleet repo; retire botfleet-releases; no-new-repos rule
-- **BF** `Claude` [BF-194](https://linear.app/simple-with-us/issue/BF-194/2026-09-02-claude-completed-consolidate-releases-onto-the-botfleet): 2026-09-02 — COMPLETED - Consolidate releases onto the BotFleet repo; retire botfleet-releases; AGENTS.md no-new-repos rule (owner directive)
-- **BF** `Kimi` `Gemini` `DeepSeek` `Antigravity` [BF-197](https://linear.app/simple-with-us/issue/BF-197/2026-09-02-ag-completed-quotacap-telemetry-parity-gemini-38-flash): 2026-09-02 — COMPLETED — Quota/cap telemetry parity, — 3.8 Flash, -API driver cleanup, header protection & acoustic echo suppre
-- **BF** `Antigravity` `DeepSeek` [BF-200](https://linear.app/simple-with-us/issue/BF-200/2026-09-02-ag-inprogress-deepseek-style-elapsed-turn-timer-in): 2026-09-02 — INPROGRESS — style elapsed turn timer in TurnPresence and duration in ActivityRun (branch ag/elapsed-seconds-display)
-- **BF** `Antigravity` `DeepSeek` [BF-201](https://linear.app/simple-with-us/issue/BF-201/2026-09-02-ag-completed-deepseek-style-elapsed-turn-timer-in): 2026-09-02 — COMPLETED — style elapsed turn timer in TurnPresence and duration in ActivityRun (PR #150, merged as 3deb8458, deployed)
-- **BF** `Antigravity` [BF-202](https://linear.app/simple-with-us/issue/BF-202/align-botfleet-with-fleet-agents-memory-platform-and-fleet-recall-mcp): Align BotFleet with fleet-agents memory platform and Fleet Recall MCP
-- **BF** `Antigravity` [BF-203](https://linear.app/simple-with-us/issue/BF-203/2026-09-02-ag-inprogress-align-botfleet-with-fleet-agents-memory): 2026-09-02 — INPROGRESS — Align BotFleet with fleet-agents memory platform and Fleet Recall MCP (branch ag/fleet-agents-recall, worktree ~/apps/botfleet
-- **BF** `Antigravity` [BF-206](https://linear.app/simple-with-us/issue/BF-206/2026-09-02-ag-completed-align-botfleet-with-fleet-agents-memory): 2026-09-02 — COMPLETED — Align BotFleet with fleet-agents memory platform and Fleet Recall MCP (PR #153, branch ag/fleet-agents-recall)
-- **CT** `Antigravity` `Sentry` `BotFleet` [CT-2063](https://linear.app/simple-with-us/issue/CT-2063/pr-2282-congresstrade-merge-conflict-dirty-on-agsentry-cleanup-and): PR #2282 Congress.Trade: merge conflict (DIRTY) on -cleanup-and-trace-defaults
-- **CT** `Antigravity` [CT-2078](https://linear.app/simple-with-us/issue/CT-2078/2026-09-02-ag-completeddeployed-2293-f8eb6d49-fix-senate-paper-media): 2026-09-02 — COMPLETED/DEPLOYED #2293 (f8eb6d49) — Fix Senate paper media scan loading, resolve Ingestion Dead Letter outbox failures, and explain Revie
-- **CT** `Antigravity` [CT-2079](https://linear.app/simple-with-us/issue/CT-2079/2026-09-02-ag-completeddeployed-2300-24c86b58-restore-senate-ptr-relay): 2026-09-02 — COMPLETED/DEPLOYED #2300 (24c86b58) — Restore Senate PTR relay-first priority over proxy and resolve stalled polling (branch ag/fix-senate
-- **CT** `Antigravity` [CT-2080](https://linear.app/simple-with-us/issue/CT-2080/2026-09-02-ag-completeddeployed-2295-2296-2297-2298-0fb52bf4-retire): 2026-09-02 — COMPLETED/DEPLOYED #2295, #2296, #2297, #2298 (0fb52bf4) — Retire scout.jays.services relay, switch Senate/House scraping to Infisical resi
-- **CL** `Cursor` `BotFleet` [CL-38](https://linear.app/simple-with-us/issue/CL-38/pr-12-contactlogo-stale-draft-no-update-in-7-days-cursorupdate-prompts): PR #12 ContactLogo: stale draft, no update in 7+ days
-- **ST** `Grok` `Cursor` [ST-2906](https://linear.app/simple-with-us/issue/ST-2906/alpaca-restmcp-still-send-type-stop-market-which-alpaca-rejects): Alpaca REST/MCP still send type stop_market which Alpaca rejects
-- **ST** `Grok` `Cursor` [ST-2908](https://linear.app/simple-with-us/issue/ST-2908/mcp-place-timeout-always-falls-through-to-rest-and-can-double-submit-a): MCP place timeout always falls through to REST and can double-submit a live order
-- **ST** `Grok` `Cursor` [ST-2914](https://linear.app/simple-with-us/issue/ST-2914/any-client-order-id-counts-as-app-placed-so-owner-gtc-stops-can-be): Any client_order_id counts as app-placed so owner GTC stops can be cancel-replaced
-- **ST** `BotFleet` `Claude` [ST-2964](https://linear.app/simple-with-us/issue/ST-2964/pinecone-read-units-exhausted-month-to-date-decisions-silently-run): Pinecone read units EXHAUSTED month-to-date: decisions silently run without RAG analogs; vector reconcile dead; no alert. Qdrant cutover now urgent (adapter + frozen golden set + delta copy)
-- **ST** `BotFleet` `Claude` [ST-2983](https://linear.app/simple-with-us/issue/ST-2983/pr-3138-assertindexmetric-skipped-on-qdrant-path-leaves): PR 3138: assertIndexMetric skipped on qdrant path leaves providerAuthority undefined, weakening the committed-receipts gate
-- **ST** `Antigravity` `Sentry` `BotFleet` [ST-3005](https://linear.app/simple-with-us/issue/ST-3005/pr-3146-socratictrade-merge-conflict-dirty-on-agsentry-logs-and-config): PR #3146 Socratic.Trade: merge conflict (DIRTY) on -logs-and-config-tuning
-- **ST** `Antigravity` `Sentry` `BotFleet` [ST-3006](https://linear.app/simple-with-us/issue/ST-3006/pr-3141-socratictrade-merge-conflict-dirty-on-agsentry-observability): PR #3141 Socratic.Trade: merge conflict (DIRTY) on -observability-expansion
-- **ST** `Grok` [ST-3024](https://linear.app/simple-with-us/issue/ST-3024/st-qdrant-stage-2-writedeleteinventory-pinecone-retirement): Qdrant Stage 2: write/delete/inventory + Pinecone retirement
-- **ST** `Grok` [ST-3025](https://linear.app/simple-with-us/issue/ST-3025/st-money-path-alpaca-stop-market-mcp-timeout-idempotency-client-order): money-path: Alpaca stop_market + MCP timeout idempotency + client_order_id provenance
-- **ST** [ST-3027](https://linear.app/simple-with-us/issue/ST-3027/qdrant-stage-2-writedeleteinventory-pinecone-retirement): Qdrant Stage 2: write/delete/inventory + Pinecone retirement
-- **ST** [ST-3028](https://linear.app/simple-with-us/issue/ST-3028/money-path-alpaca-stop-market-mcp-timeout-double-submit-client-order): Money-path: Alpaca stop_market, MCP timeout double-submit, client_order_id provenance
-- **ST** [ST-3029](https://linear.app/simple-with-us/issue/ST-3029/litestream-structural-stop-l2-mega-compaction-retry-loop): Litestream structural: stop L2 mega-compaction retry loop
-- **ST** `Grok` `Sentry` [ST-3036](https://linear.app/simple-with-us/issue/ST-3036/socratictradegrok-sentry-production-deploy-records-completedmerged): production deploy records — COMPLETED/MERGED #3150 2026-09-01
-- **ST** `Antigravity` [ST-3038](https://linear.app/simple-with-us/issue/ST-3038/socratictradeag-invoke-wrapped-function-in-datadog-llm-observability): Invoke wrapped function in Datadog LLM Observability wrapper & resolve degraded trading liveness — COMPLETED/IN PR 2026-09-02 (PR #3161
-
-### Issues opened
-
-- **BF** [BF-143](https://linear.app/simple-with-us/issue/BF-143/quota-and-session-limit-turns-must-use-the-bots-fallback-model): Quota and session-limit turns must use the bot's fallback model
-- **BF** [BF-144](https://linear.app/simple-with-us/issue/BF-144/quotasession-limit-must-fail-over-even-after-tools-and-in-rooms): Quota/session-limit must fail over even after tools and in rooms
-- **BF** `BotFleet` [BF-145](https://linear.app/simple-with-us/issue/BF-145/2026-09-01-bf-director-in-progress-quotasession-limit-must-fail-over): 2026-09-01 — IN PROGRESS — Quota/session-limit must fail over even after tools and in rooms (branch grok/quota-cap-fallback, worktree ~/apps/bo
-- **BF** `BotFleet` [BF-146](https://linear.app/simple-with-us/issue/BF-146/2026-09-01-bf-director-completed-quotasession-limit-failover-even): 2026-09-01 — COMPLETED — Quota/session-limit failover even after tools and in rooms
-- **BF** [BF-147](https://linear.app/simple-with-us/issue/BF-147/live-test-botfleet-engines-official-quota-chip-corpus): Live-test BotFleet engines + official quota-chip corpus
-- **BF** `BotFleet` [BF-148](https://linear.app/simple-with-us/issue/BF-148/2026-09-02-bf-plumber-inprogress-live-test-botfleet-engines-official): 2026-09-02 — INPROGRESS - Live-test BotFleet engines + official quota-chip corpus
-- **BF** `BotFleet` [BF-149](https://linear.app/simple-with-us/issue/BF-149/2026-09-02-bf-plumber-completed-live-test-botfleet-engines-official): 2026-09-02 — COMPLETED — Live-test BotFleet engines + official quota-chip corpus (branch grok/quota-chip-corpus, worktree ~/apps/botfleet-plumbe
-- **BF** `Antigravity` `DeepSeek` [BF-150](https://linear.app/simple-with-us/issue/BF-150/2026-09-02-ag-completed-deepseek-style-elapsed-turn-timer-in): 2026-09-02 — COMPLETED — style elapsed turn timer in TurnPresence and duration in ActivityRun (branch ag/elapsed-seconds-display)
-- **BF** `Claude` [BF-151](https://linear.app/simple-with-us/issue/BF-151/2026-09-02-claude-completed-b1-always-on-harness-runs-from-main): 2026-09-02 — COMPLETED - B1 always-on harness runs from main: repoint LaunchAgent + update script, desktop attaches to existing harness
-- **BF** `Claude` [BF-152](https://linear.app/simple-with-us/issue/BF-152/2026-09-02-claude-completed-b8-web-ui-light-default-readability-light): 2026-09-02 — COMPLETED - B8 web UI light default readability: light Shiki theme for code fences, verify Studio @theme + telemetry badge after merges
-- **BF** `BotFleet` [BF-153](https://linear.app/simple-with-us/issue/BF-153/2026-09-02-bf-plumber-completed-live-test-botfleet-engines-official): 2026-09-02 — COMPLETED - Live-test BotFleet engines + official quota-chip corpus
-- **BF** `Claude` [BF-154](https://linear.app/simple-with-us/issue/BF-154/2026-09-02-claude-completed-b9-computer-subsystem-tests-red-after): 2026-09-02 — COMPLETED - B9 computer-subsystem tests red after #117/#122 (26 failures) — make pnpm test green
-- **BF** `Kimi` `Grok` `Claude` `DeepSeek` `Antigravity` `Gemini` [BF-155](https://linear.app/simple-with-us/issue/BF-155/2026-09-02-ag-completed-provider-marks-update-gemini-star-for): 2026-09-02 — COMPLETED - Provider marks update ( star for , cropped ), filter unconfigured models , and unhid
-- **BF** `Claude` `Sentry` [BF-156](https://linear.app/simple-with-us/issue/BF-156/2026-09-02-claude-completed-b6-ios-ci-red-on-main-ios-testflightyml): 2026-09-02 — COMPLETED - B6 iOS CI red on main + ios-testflight.yml 30/30 failures + privacy answers after — + version bump scheme (wave 2)
-- **BF** `Claude` [BF-157](https://linear.app/simple-with-us/issue/BF-157/2026-09-02-claude-completed-b0-main-red-after-conflict-merges): 2026-09-02 — COMPLETED - B0 main red after conflict merges: typecheck/boot/tests repaired
-- **BF** `Claude` [BF-158](https://linear.app/simple-with-us/issue/BF-158/2026-09-02-claude-completed-b5-trust-boundaries-re-verify-pr-95-fixes): 2026-09-02 — COMPLETED - B5 trust boundaries: re-verify PR #95 fixes after merges, fullAuto default, phone room cwd, static realpath
-- **BF** `Claude` [BF-159](https://linear.app/simple-with-us/issue/BF-159/2026-09-02-claude-completed-b7b-mcp-fleet-tools-listanswer-approvals): 2026-09-02 — COMPLETED - B7b MCP fleet tools: list/answer approvals, openapp, routines/webhooks/decision-log tools, idempotent send, stdin-EOF safet
-- **BF** `Claude` [BF-160](https://linear.app/simple-with-us/issue/BF-160/2026-09-02-claude-completed-b3b-off-fleet-defaults-composio-broker-404): 2026-09-02 — COMPLETED - B3b off-fleet defaults: Composio broker 404, accounts.botfleet.com, updater publish target, download links
-- **BF** `Antigravity` `Gemini` `Kimi` [BF-161](https://linear.app/simple-with-us/issue/BF-161/2026-09-02-ag-completed-brand-logo-crop-refinement-antigravity-gemini): 2026-09-02 — COMPLETED — Brand logo crop refinement, — mark, — picker filtering, unhide EngineProbe bot (branch -logo
-- **BF** `Claude` [BF-162](https://linear.app/simple-with-us/issue/BF-162/2026-09-02-claude-completed-b2-automation-runs-fullautolocal-computer): 2026-09-02 — COMPLETED - B2 automation runs: fullAuto+local computer dispatch, scheduled turns unattended, run reconciliation
-- **BF** `Claude` [BF-163](https://linear.app/simple-with-us/issue/BF-163/2026-09-02-claude-completed-b4-phone-migration-82-rename-broke-ios): 2026-09-02 — COMPLETED - B4 phone migration: #82 rename broke iOS keychain service + companion device-dir migration; phone room cwd (wave 2)
-- **BF** `Antigravity` [BF-164](https://linear.app/simple-with-us/issue/BF-164/2026-09-02-ag-completed-align-botfleet-with-fleet-agents-memory): 2026-09-02 — COMPLETED - Align BotFleet with fleet-agents memory platform and Fleet Recall MCP
-- **BF** `Claude` [BF-165](https://linear.app/simple-with-us/issue/BF-165/2026-09-02-claude-completed-b3a-site-truth-featuresjson-single-source): 2026-09-02 — COMPLETED - B3a site truth: features.json single source, TestFlight ER6sPNMh, AASA for universal links
-- **BF** `Claude` [BF-166](https://linear.app/simple-with-us/issue/BF-166/b0-main-red-after-conflict-merges-typecheckboottests-repaired): B0 main red after conflict merges: typecheck/boot/tests repaired
-- **BF** [BF-167](https://linear.app/simple-with-us/issue/BF-167/b1-always-on-harness-runs-from-main-repoint-launchagent-update-script): B1 always-on harness runs from main: repoint LaunchAgent + update script, desktop attaches to existing harness
-- **BF** [BF-168](https://linear.app/simple-with-us/issue/BF-168/b2-automation-runs-fullautolocal-computer-dispatch-scheduled-turns): B2 automation runs: fullAuto+local computer dispatch, scheduled turns unattended, run reconciliation
-- **BF** [BF-169](https://linear.app/simple-with-us/issue/BF-169/b3a-site-truth-featuresjson-single-source-testflight-er6spnmh-aasa-for): B3a site truth: features.json single source, TestFlight ER6sPNMh, AASA for universal links
-- **BF** [BF-170](https://linear.app/simple-with-us/issue/BF-170/b3b-off-fleet-defaults-composio-broker-404-accountsbotfleetcom-updater): B3b off-fleet defaults: Composio broker 404, accounts.botfleet.com, updater publish target, download links
-- **BF** [BF-171](https://linear.app/simple-with-us/issue/BF-171/b5-trust-boundaries-re-verify-pr-95-fixes-after-merges-fullauto): B5 trust boundaries: re-verify PR #95 fixes after merges, fullAuto default, phone room cwd, static realpath
-- **BF** [BF-172](https://linear.app/simple-with-us/issue/BF-172/b9-computer-subsystem-tests-red-after-117122-26-failures-make-pnpm): B9 computer-subsystem tests red after #117/#122 (26 failures) — make pnpm test green
-- **BF** `Claude` [BF-173](https://linear.app/simple-with-us/issue/BF-173/2026-09-02-claude-inprogress-b9-computer-subsystem-tests-red-after): 2026-09-02 — INPROGRESS - B9 computer-subsystem tests red after #117/#122 (26 failures) — make pnpm test green
-- **BF** `Claude` [BF-174](https://linear.app/simple-with-us/issue/BF-174/2026-09-02-claude-inprogress-b5-trust-boundaries-re-verify-pr-95-fixes): 2026-09-02 — INPROGRESS - B5 trust boundaries: re-verify PR #95 fixes after merges, fullAuto default, phone room cwd, static realpath
-- **BF** `Claude` [BF-175](https://linear.app/simple-with-us/issue/BF-175/2026-09-02-claude-inprogress-b3b-off-fleet-defaults-composio-broker): 2026-09-02 — INPROGRESS - B3b off-fleet defaults: Composio broker 404, accounts.botfleet.com, updater publish target, download links
-- **BF** `Claude` [BF-176](https://linear.app/simple-with-us/issue/BF-176/2026-09-02-claude-inprogress-b3a-site-truth-featuresjson-single-source): 2026-09-02 — INPROGRESS - B3a site truth: features.json single source, TestFlight ER6sPNMh, AASA for universal links
-- **BF** `Claude` [BF-177](https://linear.app/simple-with-us/issue/BF-177/2026-09-02-claude-inprogress-b2-automation-runs-fullautolocal-computer): 2026-09-02 — INPROGRESS - B2 automation runs: fullAuto+local computer dispatch, scheduled turns unattended, run reconciliation
-- **BF** `Claude` [BF-178](https://linear.app/simple-with-us/issue/BF-178/2026-09-02-claude-inprogress-b1-always-on-harness-runs-from-main): 2026-09-02 — INPROGRESS - B1 always-on harness runs from main: repoint LaunchAgent + update script, desktop attaches to existing harness
-- **BF** `Claude` [BF-179](https://linear.app/simple-with-us/issue/BF-179/2026-09-02-claude-inprogress-b0-main-red-after-conflict-merges): 2026-09-02 — INPROGRESS - B0 main red after conflict merges: typecheck/boot/tests repaired
-- **BF** `Claude` [BF-180](https://linear.app/simple-with-us/issue/BF-180/2026-09-02-claude-inprogress-main-repair-owner-authorized-p0p1-fixer): 2026-09-02 — INPROGRESS - Main repair + owner-authorized P0/P1 fixer wave
-- **BF** [BF-181](https://linear.app/simple-with-us/issue/BF-181/b4-phone-migration-82-rename-broke-ios-keychain-service-companion): B4 phone migration: #82 rename broke iOS keychain service + companion device-dir migration; phone room cwd (wave 2)
-- **BF** `Sentry` [BF-182](https://linear.app/simple-with-us/issue/BF-182/b6-ios-ci-red-on-main-ios-testflightyml-3030-failures-privacy-answers): B6 iOS CI red on main + ios-testflight.yml 30/30 failures + privacy answers after — + version bump scheme (wave 2)
-- **BF** [BF-183](https://linear.app/simple-with-us/issue/BF-183/b7b-mcp-fleet-tools-listanswer-approvals-open-app): B7b MCP fleet tools: list/answer approvals, open_app, routines/webhooks/decision-log tools, idempotent send, stdin-EOF safety (wave 2)
-- **BF** [BF-184](https://linear.app/simple-with-us/issue/BF-184/b8-web-ui-light-default-readability-light-shiki-theme-for-code-fences): B8 web UI light default readability: light Shiki theme for code fences, verify Studio @theme + telemetry badge after merges, engine-rail describe memo (wave 2)
-- **BF** `Claude` `Sentry` [BF-185](https://linear.app/simple-with-us/issue/BF-185/2026-09-02-claude-inprogress-b6-ios-ci-red-on-main-ios-testflightyml): 2026-09-02 — INPROGRESS - B6 iOS CI red on main + ios-testflight.yml 30/30 failures + privacy answers after — + version bump scheme (wave 2)
-- **BF** `Claude` [BF-186](https://linear.app/simple-with-us/issue/BF-186/2026-09-02-claude-inprogress-b4-phone-migration-82-rename-broke-ios): 2026-09-02 — INPROGRESS - B4 phone migration: #82 rename broke iOS keychain service + companion device-dir migration; phone room cwd (wave 2)
-- **BF** `Claude` [BF-187](https://linear.app/simple-with-us/issue/BF-187/2026-09-02-claude-inprogress-main-repair-owner-authorized-p0p1-fixer): 2026-09-02 — INPROGRESS - Main repair + owner-authorized P0/P1 fixer wave
-- **BF** `Claude` [BF-188](https://linear.app/simple-with-us/issue/BF-188/2026-09-02-claude-inprogress-b8-web-ui-light-default-readability-light): 2026-09-02 — INPROGRESS - B8 web UI light default readability: light Shiki theme for code fences, verify Studio @theme + telemetry badge after merge
-- **BF** `Claude` [BF-189](https://linear.app/simple-with-us/issue/BF-189/2026-09-02-claude-inprogress-b7b-mcp-fleet-tools-listanswer-approvals): 2026-09-02 — INPROGRESS - B7b MCP fleet tools: list/answer approvals, openapp, routines/webhooks/decision-log tools, idempotent send, stdin-EOF safe
-- **BF** `Kimi` `Gemini` `DeepSeek` `Antigravity` [BF-190](https://linear.app/simple-with-us/issue/BF-190/2026-09-02-ag-in-progress-quotacap-telemetry-parity-gemini-38-flash): 2026-09-02 — IN PROGRESS — Quota/cap telemetry parity, — 3.8 Flash, -API driver cleanup, header protection & acoustic echo supp
-- **BF** `Claude` [BF-191](https://linear.app/simple-with-us/issue/BF-191/2026-09-02-claude-inprogress-main-repair-owner-authorized-p0p1-fixer): 2026-09-02 — INPROGRESS - Main repair + owner-authorized P0/P1 fixer wave
-- **BF** `Claude` [BF-192](https://linear.app/simple-with-us/issue/BF-192/2026-09-02-claude-completed-main-repair-owner-authorized-p0p1-fixer): 2026-09-02 — COMPLETED - Main repair + owner-authorized P0/P1 fixer wave + Delta Audit reconciliation
-- **BF** [BF-193](https://linear.app/simple-with-us/issue/BF-193/consolidate-releases-onto-the-botfleet-repo-retire-botfleet-releases): Consolidate releases onto the BotFleet repo; retire botfleet-releases; no-new-repos rule
-- **BF** `Claude` [BF-194](https://linear.app/simple-with-us/issue/BF-194/2026-09-02-claude-completed-consolidate-releases-onto-the-botfleet): 2026-09-02 — COMPLETED - Consolidate releases onto the BotFleet repo; retire botfleet-releases; AGENTS.md no-new-repos rule (owner directive)
-- **BF** `Claude` [BF-195](https://linear.app/simple-with-us/issue/BF-195/2026-09-02-claude-inprogress-consolidate-releases-onto-the-botfleet): 2026-09-02 — INPROGRESS - Consolidate releases onto the BotFleet repo; retire botfleet-releases; no-new-repos rule
-- **BF** `Kimi` `Grok` `Claude` `DeepSeek` `Gemini` `Antigravity` [BF-196](https://linear.app/simple-with-us/issue/BF-196/provider-marks-update-gemini-star-for-antigravity-cropped): Provider marks update ( star for , cropped ), filter unconfigured models , and unhide EngineProbe bot
-- **BF** `Kimi` `Gemini` `DeepSeek` `Antigravity` [BF-197](https://linear.app/simple-with-us/issue/BF-197/2026-09-02-ag-completed-quotacap-telemetry-parity-gemini-38-flash): 2026-09-02 — COMPLETED — Quota/cap telemetry parity, — 3.8 Flash, -API driver cleanup, header protection & acoustic echo suppre
-- **BF** `Antigravity` `Gemini` `Kimi` [BF-198](https://linear.app/simple-with-us/issue/BF-198/2026-09-02-ag-in-progress-brand-logo-crop-refinement-antigravity): 2026-09-02 — IN PROGRESS — Brand logo crop refinement, — mark, — picker filtering, unhide EngineProbe bot (branch -logo-kim
-- **BF** `Kimi` `Grok` `Claude` `DeepSeek` `Antigravity` `Gemini` [BF-199](https://linear.app/simple-with-us/issue/BF-199/2026-09-02-ag-inprogress-provider-marks-update-gemini-star-for): 2026-09-02 — INPROGRESS - Provider marks update ( star for , cropped ), filter unconfigured models , and unhi
-- **BF** `Antigravity` `DeepSeek` [BF-200](https://linear.app/simple-with-us/issue/BF-200/2026-09-02-ag-inprogress-deepseek-style-elapsed-turn-timer-in): 2026-09-02 — INPROGRESS — style elapsed turn timer in TurnPresence and duration in ActivityRun (branch ag/elapsed-seconds-display)
-- **BF** `Antigravity` `DeepSeek` [BF-201](https://linear.app/simple-with-us/issue/BF-201/2026-09-02-ag-completed-deepseek-style-elapsed-turn-timer-in): 2026-09-02 — COMPLETED — style elapsed turn timer in TurnPresence and duration in ActivityRun (PR #150, merged as 3deb8458, deployed)
-- **BF** [BF-202](https://linear.app/simple-with-us/issue/BF-202/align-botfleet-with-fleet-agents-memory-platform-and-fleet-recall-mcp): Align BotFleet with fleet-agents memory platform and Fleet Recall MCP
-- **BF** `Antigravity` [BF-203](https://linear.app/simple-with-us/issue/BF-203/2026-09-02-ag-inprogress-align-botfleet-with-fleet-agents-memory): 2026-09-02 — INPROGRESS — Align BotFleet with fleet-agents memory platform and Fleet Recall MCP (branch ag/fleet-agents-recall, worktree ~/apps/botfleet
-- **BF** `Antigravity` [BF-204](https://linear.app/simple-with-us/issue/BF-204/2026-09-02-ag-inprogress-align-botfleet-with-fleet-agents-memory): 2026-09-02 — INPROGRESS - Align BotFleet with fleet-agents memory platform and Fleet Recall MCP
-- **BF** [BF-205](https://linear.app/simple-with-us/issue/BF-205/ios-and-macos-thread-navigation-live-activities-unread-sync): iOS & macOS thread navigation, Live Activities unread sync, terminology and collapsible sections
-- **BF** `Antigravity` [BF-206](https://linear.app/simple-with-us/issue/BF-206/2026-09-02-ag-completed-align-botfleet-with-fleet-agents-memory): 2026-09-02 — COMPLETED — Align BotFleet with fleet-agents memory platform and Fleet Recall MCP (PR #153, branch ag/fleet-agents-recall)
-- **BF** `Antigravity` [BF-207](https://linear.app/simple-with-us/issue/BF-207/2026-09-02-ag-planned-ios-and-macos-thread-navigation-live-activities): 2026-09-02 — PLANNED - iOS & macOS thread navigation, Live Activities unread sync, terminology and collapsible sections
-- **CT** `Antigravity` [CT-2078](https://linear.app/simple-with-us/issue/CT-2078/2026-09-02-ag-completeddeployed-2293-f8eb6d49-fix-senate-paper-media): 2026-09-02 — COMPLETED/DEPLOYED #2293 (f8eb6d49) — Fix Senate paper media scan loading, resolve Ingestion Dead Letter outbox failures, and explain Revie
-- **CT** `Antigravity` [CT-2079](https://linear.app/simple-with-us/issue/CT-2079/2026-09-02-ag-completeddeployed-2300-24c86b58-restore-senate-ptr-relay): 2026-09-02 — COMPLETED/DEPLOYED #2300 (24c86b58) — Restore Senate PTR relay-first priority over proxy and resolve stalled polling (branch ag/fix-senate
-- **CT** `Antigravity` [CT-2080](https://linear.app/simple-with-us/issue/CT-2080/2026-09-02-ag-completeddeployed-2295-2296-2297-2298-0fb52bf4-retire): 2026-09-02 — COMPLETED/DEPLOYED #2295, #2296, #2297, #2298 (0fb52bf4) — Retire scout.jays.services relay, switch Senate/House scraping to Infisical resi
-- **CL** `Antigravity` [CL-82](https://linear.app/simple-with-us/issue/CL-82/ag-2026-09-02-in-progress-fix-vercel-ignore-hourly-watchargs-pathspec): 2026-09-02 — IN PROGRESS — Fix vercel-ignore-hourly watchargs pathspec for web subfolder (branch ag/vercel-pathspec-fix, worktree ~/apps/contactlogo
-- **DD** `Antigravity` [DD-256](https://linear.app/simple-with-us/issue/DD-256/2026-09-02-ag-completedmerged-254-fix-social-auth-login-page-auto): 2026-09-02 — COMPLETED/MERGED #254 — Fix social auth: login page auto-dismiss + Apple Sign In JWT generation
-- **DD** `Antigravity` [DD-257](https://linear.app/simple-with-us/issue/DD-257/2026-09-02-ag-completedmerged-254-fix-social-auth-login-page): 2026-09-02 — COMPLETED/MERGED #254 — Fix social auth: login page
-- **DD** `Grok` [DD-258](https://linear.app/simple-with-us/issue/DD-258/2026-09-01-grok-completedmerged-229-76463b9-living-identity-is): 2026-09-01 — COMPLETED/MERGED #229 (76463b9) — Living identity is
-- **DD** `Grok` [DD-259](https://linear.app/simple-with-us/issue/DD-259/2026-08-31-grok-inprogress-full-stack-audit-of-web-all-sizes-ios): 2026-08-31 — INPROGRESS - Full-stack audit of web (all sizes), iOS
-- **DD** `Cursor` [DD-260](https://linear.app/simple-with-us/issue/DD-260/2026-08-26-cursor-inprogress-dealdex-agents-hosting-copy-land): 2026-08-26 — INPROGRESS - DealDex AGENTS hosting copy + land
-- **DD** `BotFleet` [DD-261](https://linear.app/simple-with-us/issue/DD-261/2026-08-31-bf-fixer-inprogress-remove-scanner-intro-and-keep): 2026-08-31 — INPROGRESS - Remove scanner intro and keep marketplace
-- **DD** `Antigravity` [DD-262](https://linear.app/simple-with-us/issue/DD-262/2026-08-28-ag-completedmerged-211-e64ae0d-fix-datadog-503-vercel): 2026-08-28 — COMPLETED/MERGED #211 (e64ae0d) — Fix Datadog 503 / Vercel
-- **DD** `Grok` `Sentry` [DD-263](https://linear.app/simple-with-us/issue/DD-263/2026-09-01-grok-completed-android-official-iosentrysentry-android): 2026-09-01 — COMPLETED - Android: official io.sentry: -android
-- **DD** `Grok` `Sentry` [DD-264](https://linear.app/simple-with-us/issue/DD-264/2026-09-01-grok-completedmerged-243-android-official-sentry-sdk): 2026-09-01 — COMPLETED/MERGED #243 — Android official — SDK
-- **DD** `Grok` [DD-265](https://linear.app/simple-with-us/issue/DD-265/2026-09-01-grok-inprogress-dealdex-vendor-ios-fleet-ship-testflight): 2026-09-01 — INPROGRESS - [DealDex] Vendor ios-fleet ship-testflight
-- **DD** `Grok` `Sentry` [DD-266](https://linear.app/simple-with-us/issue/DD-266/2026-09-01-grok-completedmerged-240-sentry-production-deploy-records): 2026-09-01 — COMPLETED/MERGED #240 — production deploy records
-- **DD** `Grok` `Sentry` [DD-267](https://linear.app/simple-with-us/issue/DD-267/2026-09-01-grok-completedmerged-238-add-fleet-sentry-ci-reportyml): 2026-09-01 — COMPLETED/MERGED #238 — Add fleet — ci-report.yml +
-- **DD** `Grok` `Sentry` [DD-268](https://linear.app/simple-with-us/issue/DD-268/2026-09-01-grok-completed-sentry-dsn-hygiene-no-hardcoded-ios-fallback): 2026-09-01 — COMPLETED — DSN hygiene: no hardcoded iOS fallback
-- **DD** `Grok` `Sentry` [DD-269](https://linear.app/simple-with-us/issue/DD-269/2026-09-01-grok-inprogress-sentry-dealdexbotfleet-prod-dsn-replay): 2026-09-01 — INPROGRESS — DealDex/BotFleet: prod DSN, Replay
-- **DD** `Grok` [DD-270](https://linear.app/simple-with-us/issue/DD-270/2026-09-01-grok-planned-ios-pbxproj-missing-sentrytelemetryswift): 2026-09-01 — PLANNED - iOS pbxproj missing SentryTelemetry.swift Sources
-- **DD** `Grok` [DD-271](https://linear.app/simple-with-us/issue/DD-271/2026-09-01-grok-completedmerged-223-e46f0fd-add-sentrytelemetryswift): 2026-09-01 — COMPLETED/MERGED #223 (e46f0fd) — Add SentryTelemetry.swift
-- **PS** `Grok` [PS-68](https://linear.app/simple-with-us/issue/PS-68/2026-09-01-grok-in-progress-datadog-free-tier-fail-closed): 2026-09-01 — IN PROGRESS — Datadog Free-tier fail-closed
-- **PS** `Antigravity` [PS-69](https://linear.app/simple-with-us/issue/PS-69/ag-2026-09-02-in-progress-fix-vercel-ignore-hourly-watchargs-pathspec): 2026-09-02 — IN PROGRESS — Fix vercel-ignore-hourly watchargs pathspec for
-- **ST** `Grok` `Sentry` [ST-3036](https://linear.app/simple-with-us/issue/ST-3036/socratictradegrok-sentry-production-deploy-records-completedmerged): production deploy records — COMPLETED/MERGED #3150 2026-09-01
-- **ST** [ST-3037](https://linear.app/simple-with-us/issue/ST-3037/merge-shepherd-status): Merge shepherd status
-- **ST** `Antigravity` [ST-3038](https://linear.app/simple-with-us/issue/ST-3038/socratictradeag-invoke-wrapped-function-in-datadog-llm-observability): Invoke wrapped function in Datadog LLM Observability wrapper & resolve degraded trading liveness — COMPLETED/IN PR 2026-09-02 (PR #3161
-- **UM** `Antigravity` [UM-1307](https://linear.app/simple-with-us/issue/UM-1307/2026-09-02-ag-in-progress-overview-timeframe-selection-on-web-and-ios): 2026-09-02 — IN PROGRESS — Overview timeframe selection on Web and iOS (branch feat/overview-timeframe-selection)
