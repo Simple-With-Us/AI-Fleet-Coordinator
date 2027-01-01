@@ -404,7 +404,9 @@ class LinkifyTests(LinkifyTestCase):
         #  PP and TT have no Linear team, so the key names the repository and never an issue
         for key, repo in (("PP", "PiP-Portal"), ("TT", "TreeTracts")):
             with self.subTest(key=key):
-                out = self.html(f"[{key}, Claude] Map note", f"Shipped in PR #957.  The row is {key}-12.")
+                out = self.html(
+                    f"[{key}, Claude] Map note", f"Shipped in PR #957.  The row is {key}-12."
+                )
                 self.assertIn(f'<a href="{gh_url(repo, "957")}">PR #957</a>', out)
                 self.assertNotIn(f"/issue/{key}-12", out)
 
