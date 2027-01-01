@@ -467,9 +467,12 @@ class SendPathTests(Harness):
         self.assertEqual(shown.count(NBSP), 1)
 
     def test_one_space_gaps_and_iso_dates_are_fixed_and_reported(self) -> None:
-        result = self.run_cli(
-            "post", "--topic", "t", "--no-tag", "--", "Merged 2026-10-19. Next is CI."
-        )
+        # A date of this year carries no year, so the clock stands in October 2026 here.  Without
+        # that, the test fails from January 1, 2027 on.
+        with mock.patch.object(textfmt, "_central_now", return_value=NOW):
+            result = self.run_cli(
+                "post", "--topic", "t", "--no-tag", "--", "Merged 2026-10-19. Next is CI."
+            )
         self.assertEqual(result.code, 0, result.err)
         self.assertEqual(self.last_form()["content"], "Merged Mon, Oct 19.%sNext is CI." % G)
         self.assertIn(
