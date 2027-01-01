@@ -400,6 +400,14 @@ class LinkifyTests(LinkifyTestCase):
         out = self.html("[ST, Claude] Trading note", "Shipped in PR #957.")
         self.assertIn(f'<a href="{gh_url(TITLE_REPO, "957")}">PR #957</a>', out)
 
+    def test_an_app_without_a_linear_team_still_names_its_repository(self):
+        #  PP and TT have no Linear team, so the key names the repository and never an issue
+        for key, repo in (("PP", "PiP-Portal"), ("TT", "TreeTracts")):
+            with self.subTest(key=key):
+                out = self.html(f"[{key}, Claude] Map note", f"Shipped in PR #957.  The row is {key}-12.")
+                self.assertIn(f'<a href="{gh_url(repo, "957")}">PR #957</a>', out)
+                self.assertNotIn(f"/issue/{key}-12", out)
+
     def test_a_note_with_no_team_key_falls_back_to_the_fleet_repository(self):
         out = self.html("⭐️ Background Jobs Master List", "Shipped in PR #957.")
         self.assertIn(f'<a href="{gh_url(FLEET_REPO, "957")}">PR #957</a>', out)

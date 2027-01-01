@@ -1667,7 +1667,7 @@ TEAM_EXTRA_REPOS = {
 AMBIGUOUS_TEAM_KEYS = {"ST", "CT", "UM", "DD", "PS", "AR", "CL", "CC", "FL", "C", "OPS"}
 
 # GitHub-only app acronyms must not turn into Linear issue keys.
-GITHUB_ONLY_ALIASES = {"PP": "PiP-Portal"}
+GITHUB_ONLY_ALIASES = {"PP": "PiP-Portal", "TT": "TreeTracts"}
 
 TOKEN_TO_REPO = {
     #  The repositories themselves.
@@ -1683,6 +1683,7 @@ TOKEN_TO_REPO = {
     "hoghunter": "HogHunter",
     "personal-site": "Personal-Site",
     "pip-portal": "PiP-Portal",
+    "treetracts": "TreeTracts",
     "socratic-trade": "Socratic-Trade",
     "usage-monitor": "Usage-Monitor",
     "congress-trading-shared": "congress-trading-shared",

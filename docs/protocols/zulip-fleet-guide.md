@@ -1130,6 +1130,7 @@ Verified live Sat, Dec 26, 2026 with `python3 scripts/zulip_linkifiers.py --admi
 | 5300 | `SWU#(?P<id>[0-9]+)` | `https://github.com/Simple-With-Us/Simple-With-Us/issues/{id}` | `SWU#5` |
 | 5301 | `FLL#(?P<id>[0-9]+)` | `https://github.com/Simple-With-Us/fleetlink-legacy/issues/{id}` | `FLL#5` |
 | 5302 | `PP#(?P<id>[0-9]+)` | `https://github.com/Simple-With-Us/PiP-Portal/issues/{id}` | `PP#5` |
+| new | `TT#(?P<id>[0-9]+)` | `https://github.com/Simple-With-Us/TreeTracts/issues/{id}` | `TT#5` (in `TARGET` since January 1, 2027, not applied yet;  until then write `TreeTracts#5`) |
 | 5139 | `(?P<repo>[A-Za-z0-9_.-]+)#(?P<id>[0-9]+)` | `https://github.com/Simple-With-Us/{repo}/issues/{id}` | `Congress.Trade#2316`, `Autorotate#4` (fallback, **last**) |
 
 What to write:
