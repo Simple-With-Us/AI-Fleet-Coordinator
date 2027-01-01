@@ -641,6 +641,7 @@ https://fleetlink.online/zulip/zulip-fleet-guide.md?raw=1).
 | **`AFC`** | AI-Fleet-Coordinator (this repo / Mac collab / skill pack) | `Simple-With-Us/AI-Fleet-Coordinator` |
 | **`OPS`** | fleet-ops (sibling identity; do not invent a checkout here) | `Simple-With-Us/fleet-ops` |
 | **`PS`** | Personal-Site | `Simple-With-Us/Personal-Site` |
+| **`TT`** | TreeTracts (the tree farm map, https://treetracts.com) | `Simple-With-Us/TreeTracts` |
 | **`CTS`** | congress-trading-shared | `Simple-With-Us/congress-trading-shared` |
 | **`SWU`** | Simple With Us website (`https://simplewithus.com`; registered Linear team; lane prefix pending AFC-297) | `Simple-With-Us/Simple-With-Us` |
 | (no acronym) | Fleet-wide wake: every seat must act, and Jay explicitly approved that post (Dec 10, 2026) | Not a repo.  Not the coordinator.  `@**all**` in `#Work-In-Progress` › `fleet`; never a seat tag or a sender.  Never write `FLEET` as an acronym or a recipient (Jay, Nov 10, 2026). |
