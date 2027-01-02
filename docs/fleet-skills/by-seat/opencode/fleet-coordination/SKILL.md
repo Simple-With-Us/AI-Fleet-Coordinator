@@ -51,6 +51,7 @@ Use these canonical acronyms in Apple Notes titles (`[TEAM_KEY, Agent] Topic`), 
 | **`AFC`** | AI-Fleet-Coordinator (this repo / Mac collab / skill pack) | `Simple-With-Us/AI-Fleet-Coordinator` |
 | **`OPS`** | fleet-ops (sibling identity; do not invent a checkout here) | `Simple-With-Us/fleet-ops` |
 | **`PS`** | Personal-Site | `Simple-With-Us/Personal-Site` |
+| **`TT`** | TreeTracts (the tree farm map, https://treetracts.com) | `Simple-With-Us/TreeTracts` |
 | **`CTS`** | congress-trading-shared | `Simple-With-Us/congress-trading-shared` |
 | **`SWU`** | Simple With Us website (`https://simplewithus.com`) | `Simple-With-Us/Simple-With-Us` |
 

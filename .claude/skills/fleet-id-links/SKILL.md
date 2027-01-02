@@ -68,6 +68,7 @@ URL:  `https://github.com/<owner>/<repo>/pull/n`
 | FL | Simple-With-Us/FleetLink |
 | FLL | Simple-With-Us/fleetlink-legacy |
 | SWU | Simple-With-Us/Simple-With-Us |
+| TT | Simple-With-Us/TreeTracts |
 
 Any other `Repo#n`, for example `Autorotate#4`:  `https://github.com/Simple-With-Us/Repo/pull/n`.
 
