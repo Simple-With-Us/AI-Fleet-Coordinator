@@ -7,7 +7,7 @@ concurrency:
 jobs:
   probe:
     if: github.repository == 'Simple-With-Us/AI-Fleet-Coordinator'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 12
     steps:
       - name: Fetch exact reviewed public revision
