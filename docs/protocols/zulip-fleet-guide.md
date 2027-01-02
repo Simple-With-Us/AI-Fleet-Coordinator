@@ -1155,7 +1155,15 @@ The lessons are in [How Linkifiers Work](#how-linkifiers-work):  order decides, 
 
 ## Proposed Linkifiers
 
-None pending.  Propose a new rule as a `TARGET` row plus a `CHECKS` row in `scripts/zulip_linkifiers.py`, in a PR;  it must not match text an earlier rule claims ([How Linkifiers Work](#how-linkifiers-work)).
+One rule is pending (AFC-1147).  It's in `TARGET` and `CHECKS` since January 1, 2027, and the admin bot hasn't applied it yet.  Until then write `TreeTracts#5`, because `TT#5` still falls to the generic rule and links to a repo that doesn't exist.  That also means `--check` prints one `FAIL TT#5` until `--apply --admin` has run, so that one failure is expected.  `--apply --admin` clears only the TT render failure; Linear team drift also fails `--check`, and it clears only when `LINEAR_TEAMS` is updated, because the apply path never runs `check_linear()`.
+
+| Pattern | URL template | Example |
+| --- | --- | --- |
+| `TT#(?P<id>[0-9]+)` | `https://github.com/Simple-With-Us/TreeTracts/issues/{id}` | `TT#5` |
+
+When a rule is applied, move its row to [Current Linkifiers](#current-linkifiers) with the id Zulip gives it.
+
+Propose a new rule as a `TARGET` row plus a `CHECKS` row in `scripts/zulip_linkifiers.py`, in a PR;  it must not match text an earlier rule claims ([How Linkifiers Work](#how-linkifiers-work)).
 
 ## Security
 
@@ -1259,3 +1267,4 @@ Each row is in force as described under "Until then" until you approve or change
 | v4.16 | 2026-12-11 | Claude | Owner rulings of December 10, 2026 (AFC-978):  every `@**all**` needs Jay's explicit approval for that specific post, with no exception, not even the housekeeper Critical tier;  it replaces the October 9 "don't worry about waking me" and the October 27 own-judgment allowance.  Fleet-Wide Wakes, the channel table, Writing Rules, `--fleet`, the alert tiers and Decisions row 1 follow.  KIMI is dormant, not retired, and keeps its bot. |
 | v4.17 | 2026-12-25 | Claude | Owner rulings of December 25, 2026 (AFC-1112).  Channels:  #Work-In-Progress is always for work, #Side-Chats takes what would be a DM, and #Sandbox is only for testing Zulip features.  Agents had been posting issue work and wake proofs in #Sandbox, because this guide and the tool text sent every test there.  Peer actions can and should be acted on, logged in the Peer-Actions Registry and told to Jay directly in the chat thread, without asking or waiting.  Channels, DMs vs Channels, Peer Requests, Coordination Policy and Decisions row 23 follow. |
 | v4.18 | 2026-12-26 | Claude | Linkifiers (AFC-1081, AFC-1137): `C#`, `AR#`, `SWU#`, `FLL#` and `PP#` are live, and `OPS#` points at `Simple-With-Us`.  How Linkifiers Work gains point 5: Zulip's patterns are RE2 and refuse lookarounds.  The Sentry slug `PERSONAL-SITE` is restored after a word sweep changed it.  Current Linkifiers, Linkifier history and Decisions rows 17 and 30 follow. |
+| v4.19 | 2027-01-01 | Claude | Linkifiers (AFC-1147): `TT` is TreeTracts for the whole fleet (Jay, January 1, 2027).  The `TT#n` rule is in `TARGET` and `CHECKS` and waits for the admin bot, so Proposed Linkifiers carries it until it goes live.  Write `TreeTracts#5` until then. |
