@@ -1,6 +1,6 @@
 # Jay's Daily Coding-Related Activities
 
-_Generated 2027-01-01 14:56 CST · timezone America/Chicago_
+_Generated 2027-01-02 01:53 CST · timezone America/Chicago_
 
 Sources: merged PRs and issues opened/closed (Linear and GitHub) in verified public repositories.
 Agent names are stripped from titles; HTML site shows logos instead.
@@ -11,10 +11,11 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ## 2027-01-01
 
-*17 PRs merged · 3 issues opened · 1 issues closed*
+*22 PRs merged · 7 issues opened · 4 issues closed*
 
 ### Merged PRs
 
+- **AFC** `Claude` [#3384](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/3384): AFC-1147 Add TT for TreeTracts to the Two Acronym Tables _(by jaywedgeworth22)_
 - **BF** [#2567](https://github.com/Simple-With-Us/BotFleet/pull/2567): Update dependency fumadocs-core to v17 _(by renovate[bot])_
 - **BF** [#2568](https://github.com/Simple-With-Us/BotFleet/pull/2568): Update dependency fumadocs-mdx to v16 _(by renovate[bot])_
 - **BF** [#2569](https://github.com/Simple-With-Us/BotFleet/pull/2569): Update dependency fumadocs-ui to v17 _(by renovate[bot])_
@@ -25,6 +26,10 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **CT** [#3351](https://github.com/Simple-With-Us/Congress.Trade/pull/3351): Update dependency @sentry/cli to v4 _(by renovate[bot])_
 - **CT** `Grok Bot` [#3352](https://github.com/Simple-With-Us/Congress.Trade/pull/3352): House poll: treat a January 404 for the new-year index as not published _(by jaywedgeworth22)_
 - **CT** `Grok Bot` [#3353](https://github.com/Simple-With-Us/Congress.Trade/pull/3353): House: report current-year ingest freshness separately in health (CT-2534) _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3354](https://github.com/Simple-With-Us/Congress.Trade/pull/3354): Close hand-delivered paper copies of e-filed House PTRs as named duplicates _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3355](https://github.com/Simple-With-Us/Congress.Trade/pull/3355): Auto-close House paper scans that duplicate electronic PTRs _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3356](https://github.com/Simple-With-Us/Congress.Trade/pull/3356): Paper-copy auto-close: row-level security/amount match, one-to-one, full containment, published sibling only _(by jaywedgeworth22)_
+- **CT** `Grok Bot` [#3357](https://github.com/Simple-With-Us/Congress.Trade/pull/3357): Paper-copy auto-close: live sibling rows, owner and upper amount matching _(by jaywedgeworth22)_
 - **CL** [#390](https://github.com/Simple-With-Us/ContactLogo/pull/390): Lock file maintenance _(by renovate[bot])_
 - **CL** [#391](https://github.com/Simple-With-Us/ContactLogo/pull/391): chore(deps): bump js-yaml from 4.3.2 to 4.3.3 in /backups/crest _(by dependabot[bot])_
 - **HH** [#511](https://github.com/Simple-With-Us/HogHunter/pull/511): Update dependency windows to v2025 _(by renovate[bot])_
@@ -35,13 +40,20 @@ Agent names are stripped from titles; HTML site shows logos instead.
 
 ### Issues closed
 
+- **AFC** `Claude` [AFC-1147](https://linear.app/simple-with-us/issue/AFC-1147/add-tt-for-treetracts-to-the-two-acronym-tables-that-lack-it): Add TT for TreeTracts to the Two Acronym Tables That Lack It
 - **CT** `Grok Bot` [CT-2534](https://linear.app/simple-with-us/issue/CT-2534/gb-publisher-ct-report-current-year-house-ingest-freshness-separately): report current-year House ingest freshness separately in /api/health
+- **PS** `Claude` [PS-166](https://linear.app/simple-with-us/issue/PS-166/sharpen-the-maps-photo-around-and-north-of-tract-6): Sharpen the Map's Photo Around and North of Tract 6
+- **PS** `Claude` [PS-167](https://linear.app/simple-with-us/issue/PS-167/move-the-maps-zoom-buttons-on-phones-and-make-the-compass-a-north-lock): Move the Map's Zoom Buttons on Phones and Make the Compass a North Lock
 
 ### Issues opened
 
+- **AFC** `Claude` [AFC-1147](https://linear.app/simple-with-us/issue/AFC-1147/add-tt-for-treetracts-to-the-two-acronym-tables-that-lack-it): Add TT for TreeTracts to the Two Acronym Tables That Lack It
+- **AFC** `Claude` [AFC-1148](https://linear.app/simple-with-us/issue/AFC-1148/server-chats-cannot-start-new-chats-desktop-app-left-them-detached-and): Server Chats Cannot Start New Chats: Desktop App Left Them Detached, And Server Remote Control Has Been Down Since Dec 4
+- **BF** `Instinct` [BF-2915](https://linear.app/simple-with-us/issue/BF-2915/retired-routine-monitors-page-p0-when-their-january-1-parking-date): Retired routine monitors page P0 when their January 1 parking date expires
 - **CT** `Grok Bot` [CT-2534](https://linear.app/simple-with-us/issue/CT-2534/gb-publisher-ct-report-current-year-house-ingest-freshness-separately): report current-year House ingest freshness separately in /api/health
 - **PS** `Codex` [PS-165](https://linear.app/simple-with-us/issue/PS-165/validate-the-8-cm-reference-before-building-native-detail-tiles): Validate the 8 cm Reference Before Building Native Detail Tiles
 - **PS** `Claude` [PS-166](https://linear.app/simple-with-us/issue/PS-166/sharpen-the-maps-photo-around-and-north-of-tract-6): Sharpen the Map's Photo Around and North of Tract 6
+- **PS** `Claude` [PS-167](https://linear.app/simple-with-us/issue/PS-167/move-the-maps-zoom-buttons-on-phones-and-make-the-compass-a-north-lock): Move the Map's Zoom Buttons on Phones and Make the Compass a North Lock
 
 ## 2026-12-31
 
@@ -28227,234 +28239,3 @@ Agent names are stripped from titles; HTML site shows logos instead.
 - **UM** `Grok` [UM-1342](https://linear.app/simple-with-us/issue/UM-1342/2026-09-04-grok-in-pr-1417-product-litestreamyml-l1-only-so-next-bake): 2026-09-04 — IN PR #1417 — Product litestream.yml L1-only so next bake keeps L2/L3 off (board d784035ed4c24a43a74565323cc8e152, issue #1416, SHA 44f8b
 - **UM** `Sentry` [UM-1343](https://linear.app/simple-with-us/issue/UM-1343/sentry-usage-enrichment-via-stats-v2-no-prepaid-balance-api): Usage enrichment via stats_v2 (no prepaid balance API)
 - **UM** `Grok` `Sentry` [UM-1344](https://linear.app/simple-with-us/issue/UM-1344/2026-09-04-grok-inprogress-sentry-usage-enrichment-via-statsv2-no): 2026-09-04 — INPROGRESS — Usage enrichment via statsv2 (no prepaid balance API)
-
-## 2026-09-03
-
-*44 PRs merged · 127 issues opened · 47 issues closed*
-
-### Merged PRs
-
-- **AFC** [#178](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/178): docs: sync live MAC-LOCAL-PROCESSES.md to repo _(by jaywedgeworth22)_
-- **AFC** [#179](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/179): docs(rag): access-check page every agent platform can be pointed at _(by jaywedgeworth22)_
-- **AFC** `Cursor` [#180](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/180): docs(rag): recall prompt block for every platform slot, plus a — always-apply rule _(by jaywedgeworth22)_
-- **AFC** [#181](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/181): feat(rag): make the recall CLI runnable by anyone with their own Qdrant _(by jaywedgeworth22)_
-- **AFC** [#182](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/182): feat(rag): provision cloud sandboxes with recall credentials _(by jaywedgeworth22)_
-- **AFC** [#183](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/183): docs(copy): never display nbsp entity in cloud text; Title Case chrome _(by jaywedgeworth22)_
-- **AFC** [#184](https://github.com/Simple-With-Us/AI-Fleet-Coordinator/pull/184): Move iOS version manifest off ios-app-versions _(by jaywedgeworth22)_
-- **AR** [#147](https://github.com/Simple-With-Us/Autorotate/pull/147): Retarget AppUpdatePrompt off ios-app-versions _(by jaywedgeworth22)_
-- **BF** [#154](https://github.com/Simple-With-Us/BotFleet/pull/154): fix: ship no owner-specific defaults (public fork should work for anyone) _(by jaywedgeworth22)_
-- **BF** [#155](https://github.com/Simple-With-Us/BotFleet/pull/155): feat(ui,ios): thread tabs, unread Live Activities, display-aware transcript window _(by jaywedgeworth22)_
-- **BF** [#156](https://github.com/Simple-With-Us/BotFleet/pull/156): feat: room terminology with a custom word, and Title Case sidebar entries _(by jaywedgeworth22)_
-- **BF** [#157](https://github.com/Simple-With-Us/BotFleet/pull/157): refactor: drop the last owner hostnames and paths from the public fork _(by jaywedgeworth22)_
-- **BF** [#158](https://github.com/Simple-With-Us/BotFleet/pull/158): feat(sidebar): conversations nested under their channel, renameable, movable, and findable _(by jaywedgeworth22)_
-- **BF** [#159](https://github.com/Simple-With-Us/BotFleet/pull/159): fix(ui): settings menu format, call button gated on a voice provider, Bot everywhere, Title Case _(by jaywedgeworth22)_
-- **BF** [#161](https://github.com/Simple-With-Us/BotFleet/pull/161): docs: drop Polar support links; list BotFleet add-ons then OpenMausBot _(by jaywedgeworth22)_
-- **BF** [#162](https://github.com/Simple-With-Us/BotFleet/pull/162): feat: move a conversation by right-click, and make the room word work on iOS _(by jaywedgeworth22)_
-- **BF** [#163](https://github.com/Simple-With-Us/BotFleet/pull/163): feat: export and import from the File menu, and unbreak the Windows job _(by jaywedgeworth22)_
-- **BF** [#165](https://github.com/Simple-With-Us/BotFleet/pull/165): feat(brand): trio app icon on iOS and macOS; transparent-bots favicon _(by jaywedgeworth22)_
-- **BF** [#166](https://github.com/Simple-With-Us/BotFleet/pull/166): fix(build): stop tracking the helper bundles the build regenerates _(by jaywedgeworth22)_
-- **BF** `Codex` `Cursor` [#168](https://github.com/Simple-With-Us/BotFleet/pull/168): fix(icons): — and — marks held each other's artwork _(by jaywedgeworth22)_
-- **BF** [#169](https://github.com/Simple-With-Us/BotFleet/pull/169): fix(sidebar): show conversations under bots, which is where all of them are _(by jaywedgeworth22)_
-- **BF** `DeepSeek` [#170](https://github.com/Simple-With-Us/BotFleet/pull/170): fix(acp): stop recording every — turn as a failure _(by jaywedgeworth22)_
-- **BF** [#171](https://github.com/Simple-With-Us/BotFleet/pull/171): fix(chat): bubble row had an unclosed wrapper that swallowed the bubble _(by jaywedgeworth22)_
-- **BF** `Antigravity` [#172](https://github.com/Simple-With-Us/BotFleet/pull/172): fix : surface provider errors, and stop a wedged MCP lease hanging every bot _(by jaywedgeworth22)_
-- **BF** [#173](https://github.com/Simple-With-Us/BotFleet/pull/173): fix(stop): make Stop actually stop, and stop it failing over instead _(by jaywedgeworth22)_
-- **BF** [#175](https://github.com/Simple-With-Us/BotFleet/pull/175): fix: 8799 shim retry, reuse routine threads, show model on Thinking _(by jaywedgeworth22)_
-- **BF** [#177](https://github.com/Simple-With-Us/BotFleet/pull/177): fix: clear sticky 8799 banner, honor calendar Auto, allow curl|python3 -c _(by jaywedgeworth22)_
-- **BF** [#179](https://github.com/Simple-With-Us/BotFleet/pull/179): feat: thread lanes, drag-reassign/merge, hourly TestFlight without tags _(by jaywedgeworth22)_
-- **BF** [#181](https://github.com/Simple-With-Us/BotFleet/pull/181): Simple/Projects workspace modes and opaque iOS chat chrome _(by jaywedgeworth22)_
-- **BF** `MiniMax` [#182](https://github.com/Simple-With-Us/BotFleet/pull/182): hygiene: congress compose.yml, Windows paths, require latest-mac.yml _(by jaywedgeworth22)_
-- **BF** [#184](https://github.com/Simple-With-Us/BotFleet/pull/184): APNs killed-app wake, desktop 1.0.30, Mac update feed _(by jaywedgeworth22)_
-- **BF** [#187](https://github.com/Simple-With-Us/BotFleet/pull/187): Skip exhausted models and show remaining % in Settings _(by jaywedgeworth22)_
-- **CT** [#2301](https://github.com/Simple-With-Us/Congress.Trade/pull/2301): Skip Senate PTR IBM/Microsoft form samples so paper filings publish _(by jaywedgeworth22)_
-- **CT** [#2303](https://github.com/Simple-With-Us/Congress.Trade/pull/2303): Stop twice-hourly TestFlight spam on hosted macos-latest _(by jaywedgeworth22)_
-- **CT** [#2305](https://github.com/Simple-With-Us/Congress.Trade/pull/2305): Retarget AppUpdatePrompt off ios-app-versions _(by jaywedgeworth22)_
-- **CL** [#60](https://github.com/Simple-With-Us/ContactLogo/pull/60): fix(ios): stop TestFlight background crash in BGTask handler _(by jaywedgeworth22)_
-- **CL** [#61](https://github.com/Simple-With-Us/ContactLogo/pull/61): Retarget AppUpdatePrompt off ios-app-versions _(by jaywedgeworth22)_
-- **DD** [#271](https://github.com/Simple-With-Us/DealDex/pull/271): feat(ios): native Apple Sign In via ASAuthorizationAppleIDProvider _(by jaywedgeworth22)_
-- **DD** [#273](https://github.com/Simple-With-Us/DealDex/pull/273): Retarget AppUpdatePrompt off ios-app-versions _(by jaywedgeworth22)_
-- **ST** [#3162](https://github.com/Simple-With-Us/Socratic-Trade/pull/3162): feat(results): cash-flow-matched S&P overlay on web and iOS _(by jaywedgeworth22)_
-- **ST** [#3163](https://github.com/Simple-With-Us/Socratic-Trade/pull/3163): fix(test): disable vitest console intercept so teardown cannot race RPC _(by jaywedgeworth22)_
-- **UM** `Antigravity` [#1408](https://github.com/Simple-With-Us/Usage-Monitor/pull/1408): feat(agents): $70 net — seat and honest missing telemetry _(by jaywedgeworth22)_
-- **UM** `Claude` `Codex` [#1409](https://github.com/Simple-With-Us/Usage-Monitor/pull/1409): fix(agents): — Max $200 / SuperGrok Heavy $300 and — history _(by jaywedgeworth22)_
-- **UM** [#1412](https://github.com/Simple-With-Us/Usage-Monitor/pull/1412): Quota windows API for remaining % and BotFleet skip _(by jaywedgeworth22)_
-
-### Issues closed
-
-- **BF** `Kimi` `Grok` `Claude` `DeepSeek` `Gemini` `Antigravity` [BF-196](https://linear.app/simple-with-us/issue/BF-196/provider-marks-update-gemini-star-for-antigravity-cropped): Provider marks update ( star for , cropped ), filter unconfigured models , and unhide EngineProbe bot
-- **BF** `Kimi` `Grok` `Claude` `DeepSeek` `Antigravity` `Gemini` [BF-199](https://linear.app/simple-with-us/issue/BF-199/2026-09-02-ag-inprogress-provider-marks-update-gemini-star-for): 2026-09-02 — INPROGRESS - Provider marks update ( star for , cropped ), filter unconfigured models , and unhi
-- **BF** `Grok` `Antigravity` [BF-209](https://linear.app/simple-with-us/issue/BF-209/2026-09-03-grok-in-pr-pickup-ag-usage-cap-display-aware-transcript): 2026-09-03 — IN PR — Pickup — usage cap: display-aware transcript window, Safari-style thread tabs, Live Activities unread + widgetURL, iOS terminolo
-- **BF** `Grok` [BF-213](https://linear.app/simple-with-us/issue/BF-213/readme-drop-polar-support-links-list-botfleet-add-ons-then-openmausbot): README: drop Polar support links; list BotFleet add-ons then OpenMausBot fork features
-- **BF** [BF-214](https://linear.app/simple-with-us/issue/BF-214/drop-polar-support-links-rewrite-readme-around-botfleet-add-ons-then): Drop Polar support links; rewrite README around BotFleet add-ons then OpenMausBot fork features
-- **BF** `Grok` `Antigravity` [BF-216](https://linear.app/simple-with-us/issue/BF-216/2026-09-03-grok-completedmerged-155-51a69366-pickup-ag-usage-cap): 2026-09-03 — COMPLETED/MERGED #155 (51a69366) — Pickup — usage cap: display-aware transcript window, Safari-style thread tabs, Live Activities unread
-- **BF** `Grok` [BF-220](https://linear.app/simple-with-us/issue/BF-220/ship-new-botfleet-trio-app-icon-ios-macos-and-transparent-bots-favicon): Ship new BotFleet trio app icon (iOS + macOS) and transparent-bots favicon
-- **BF** [BF-221](https://linear.app/simple-with-us/issue/BF-221/ship-new-trio-app-icon-on-ios-and-macos-transparent-bots-favicon): Ship new trio app icon on iOS and macOS; transparent-bots favicon
-- **BF** `Grok` `MiniMax` [BF-226](https://linear.app/simple-with-us/issue/BF-226/2026-09-03-grok-completed-ship-trio-app-icon-on-ios-and-macos-from): 2026-09-03 — COMPLETED — Ship trio app icon on iOS and macOS from botfleet-ios-app-icon-1024x1024.png; favicon from transparent just-bots (board a959d
-- **BF** `Claude` `MiniMax` [BF-229](https://linear.app/simple-with-us/issue/BF-229/2026-09-03-claude-completed-sidebar-overhaul-room-terminology-incl): 2026-09-03 — COMPLETED - Sidebar overhaul: room terminology incl. custom term (web + iOS), Title Case settings entries + "Team Map", renameable task
-- **BF** `Grok` `MiniMax` [BF-233](https://linear.app/simple-with-us/issue/BF-233/2026-09-03-grok-completed-harness-8799-banner-publisher-drain-thinking): 2026-09-03 — COMPLETED — Harness 8799 banner, Publisher drain, thinking model chip, routine thread reuse, iOS TestFlight icon (board 6251b088, issue #
-- **BF** `Grok` `MiniMax` [BF-235](https://linear.app/simple-with-us/issue/BF-235/2026-09-03-grok-completed-drop-polar-support-payment-links-rewrite): 2026-09-03 — COMPLETED — Drop Polar support-payment links; rewrite README as BotFleet add-ons (all in testing) then OpenMausBot fork features (board 1
-- **BF** `Grok` `MiniMax` [BF-239](https://linear.app/simple-with-us/issue/BF-239/2026-09-03-grok-completed-sticky-8799-banner-auto-clear-calendar-auto): 2026-09-03 — COMPLETED — Sticky 8799 banner auto-clear, calendar Auto, curl|python3 -c, routine copy (board 6251b088, branch grok/sticky-8799, worktre
-- **BF** `Grok` `MiniMax` [BF-241](https://linear.app/simple-with-us/issue/BF-241/2026-09-03-grok-completed-thread-lanes-drag-reassignmerge-hourly): 2026-09-03 — COMPLETED — Thread lanes, drag-reassign/merge, hourly TestFlight without tags (board 8aee326915b34c7c8c27a4cdb93fafca, branch grok/thread
-- **BF** `Grok` [BF-248](https://linear.app/simple-with-us/issue/BF-248/harness-8799-banner-publisher-drain-thinking-model-chip-routine-thread): Harness 8799 banner, Publisher drain, thinking model chip, routine thread reuse, iOS TestFlight icon
-- **BF** [BF-249](https://linear.app/simple-with-us/issue/BF-249/harness-8799-banner-publisher-drain-thinking-model-chip-routine-thread): Harness 8799 banner, Publisher drain, thinking model chip, routine thread reuse
-- **BF** [BF-252](https://linear.app/simple-with-us/issue/BF-252/sticky-8799-banner-calendar-auto-and-curlpython3-c-false-positive): Sticky 8799 banner, calendar Auto, and curl|python3 -c false positive
-- **BF** `Grok` [BF-253](https://linear.app/simple-with-us/issue/BF-253/thread-reassignmerge-dnd-hourly-ios-ship-without-tags): Thread reassign/merge DnD + hourly iOS ship without tags
-- **BF** [BF-254](https://linear.app/simple-with-us/issue/BF-254/thread-lanes-drag-reassignmerge-hourly-testflight-without-tags): Thread lanes, drag-reassign/merge, hourly TestFlight without tags
-- **BF** `Grok` [BF-256](https://linear.app/simple-with-us/issue/BF-256/ios-chrome-three-workspace-modes-simple-fleet-projects): iOS chrome + three workspace modes (Simple / Fleet / Projects)
-- **BF** [BF-257](https://linear.app/simple-with-us/issue/BF-257/ios-chrome-three-workspace-modes): iOS chrome + three workspace modes
-- **BF** `MiniMax` `Grok` [BF-260](https://linear.app/simple-with-us/issue/BF-260/minimax-review-delete-congress-composeyml-gitignore-patch-junk-windows): review: delete congress compose.yml, gitignore patch junk, Windows path tests, require latest-mac.yml
-- **BF** `Grok` [BF-262](https://linear.app/simple-with-us/issue/BF-262/apns-killed-app-wake-desktop-10x-full-mac-release-feed): APNs killed-app wake + desktop 1.0.x + full Mac release feed
-- **BF** [BF-263](https://linear.app/simple-with-us/issue/BF-263/apns-killed-app-wake-desktop-10x-full-mac-update-feed): APNs killed-app wake, desktop 1.0.x, full Mac update feed
-- **BF** `Grok` `MiniMax` [BF-265](https://linear.app/simple-with-us/issue/BF-265/2026-09-03-grok-completed-minimax-review-hygiene-delete-congress): 2026-09-03 — COMPLETED — review hygiene: delete congress compose.yml, gitignore patch junk, Windows path tests, require latest-mac.yml
-- **BF** `Grok` [BF-267](https://linear.app/simple-with-us/issue/BF-267/2026-09-03-grok-in-progress-apns-killed-app-wake-desktop-1030-aligned): 2026-09-03 — IN PROGRESS — APNs killed-app wake, desktop 1.0.30 aligned with iOS, full Mac update feed (board f7d09c8b, issue #183, branch grok/apns-v
-- **BF** `Grok` [BF-270](https://linear.app/simple-with-us/issue/BF-270/2026-09-03-grok-completed-apns-killed-app-wake-desktop-1030-aligned): 2026-09-03 — COMPLETED — APNs killed-app wake, desktop 1.0.30 aligned with iOS
-- **BF** `BotFleet` `Claude` `MiniMax` [BF-273](https://linear.app/simple-with-us/issue/BF-273/2026-09-03-bf-director-open-owner-copy-title-case-chrome-never-display): 2026-09-03 — OPEN — Owner copy: Title Case chrome + never display &nbsp; as text (board 09e01a3c docs; — 296205dc settings). Renderer/sett
-- **BF** `Grok Bot` `BotFleet` [BF-275](https://linear.app/simple-with-us/issue/BF-275/botfleet-grok-bot-routineinstruction-sentence-gaps): + — routine/instruction sentence gaps
-- **BF** `Grok` [BF-280](https://linear.app/simple-with-us/issue/BF-280/2026-09-03-grok-in-progress-hosted-macos-latest-ios-ship-path-filter): 2026-09-03 — IN PROGRESS — Hosted macos-latest ios-ship path filter like CT/DealDex/ST (board f9a51214, branch grok/hosted-ios-ship, worktree ~/apps/b
-- **BF** `Grok` [BF-281](https://linear.app/simple-with-us/issue/BF-281/poll-um-routing-caps-skip-model-types-until-reset): Poll UM routing caps; skip model types until reset
-- **BF** [BF-282](https://linear.app/simple-with-us/issue/BF-282/poll-usage-monitor-quota-windows-and-skip-model-types-until-reset): Poll Usage Monitor quota windows and skip model types until reset
-- **CT** `Grok` `BotFleet` [CT-2081](https://linear.app/simple-with-us/issue/CT-2081/2026-09-03-grok-bf-publisher-completeddeployed-2301-04116d27-drain-4): 2026-09-03 — COMPLETED/DEPLOYED #2301 (04116d27) — Drain 4 Senate paper PTRs parked on IBM/MSFT form samples (board 2d6f4302, branch gr
-- **CT** `Grok` [CT-2082](https://linear.app/simple-with-us/issue/CT-2082/2026-09-03-grok-completeddeployed-2304-297226b1-ios-manage): 2026-09-03 — COMPLETED/DEPLOYED #2304 (297226b1) — iOS Manage Subscription for website/Stripe Premium (board 589b9fe3, branch grok/ios-stripe-manage-s
-- **CT** `Grok` [CT-2083](https://linear.app/simple-with-us/issue/CT-2083/2026-09-03-grok-completeddeployed-2305-b4973ce3-retarget): 2026-09-03 — COMPLETED/DEPLOYED #2305 (b4973ce3) — Retarget AppUpdatePrompt off ios-app-versions (board ca104839, branch grok/ios-versions-home, workt
-- **CT** `Grok` [CT-2086](https://linear.app/simple-with-us/issue/CT-2086/congresstrade-testflight-spam-hosted-runner-has-no-last-ship-state-so): TestFlight spam: hosted runner has no last-ship state so twice-hourly cron uploads a new 1.0.N
-- **CT** [CT-2087](https://linear.app/simple-with-us/issue/CT-2087/stop-twice-hourly-testflight-spam-on-hosted-macos-latest): Stop twice-hourly TestFlight spam on hosted macos-latest
-- **CL** [CL-83](https://linear.app/simple-with-us/issue/CL-83/ios-testflight-crashes-in-background-swift-6-mainactor-trap-in-bgtask): iOS TestFlight crashes in background: Swift 6 MainActor trap in BGTask handler
-- **CL** `BotFleet` [CL-84](https://linear.app/simple-with-us/issue/CL-84/ios-testflight-crashes-in-background-swift-6-mainactor-trap-in-bgtask): iOS TestFlight crashes in background: Swift 6 MainActor trap in BGTask handler
-- **CL** `BotFleet` [CL-89](https://linear.app/simple-with-us/issue/CL-89/2026-09-03-bf-director-open-contactlogocom-landing-headings-and): 2026-09-03 — OPEN — ContactLogo.com landing headings and buttons still sentence case (board 62acf520)
-- **DD** `Antigravity` [DD-109](https://linear.app/simple-with-us/issue/DD-109/2026-08-21-antigravity-in-progress-multi-platform-power-enhancements): 2026-08-21 — IN PROGRESS — Multi-platform power enhancements (Web, iOS, Android)
-- **DD** `Grok` `Antigravity` [DD-274](https://linear.app/simple-with-us/issue/DD-274/2026-09-03-grok-merged-271-pickup-ag-cap-native-apple-sign-in-via): 2026-09-03 — MERGED #271 — Pickup — cap: native Apple Sign In via ASAuthorizationAppleIDProvider (branch ag/fix-apple-native-form-post, worktree ~/ap
-- **DD** `Grok` [DD-276](https://linear.app/simple-with-us/issue/DD-276/2026-09-03-grok-in-progress-ios-ship-nativeauthswift-swift-6-main): 2026-09-03 — IN PROGRESS — ios-ship NativeAuth.swift Swift 6 main-actor isolation after #271 (branch grok/ios-nativeauth-mainactor, worktree ~/apps/de
-- **DD** `Grok` `Antigravity` [DD-277](https://linear.app/simple-with-us/issue/DD-277/2026-09-03-grok-merged-271-pickup-ag-cap-native-apple-sign-in-via): 2026-09-03 — MERGED #271 — Pickup — cap: native Apple Sign In via ASAuthorizationAppleIDProvider (branch ag/fix-apple-native-form-post, worktree ~/ap
-- **DD** `Grok` [DD-278](https://linear.app/simple-with-us/issue/DD-278/2026-09-03-grok-in-progress-retarget-appupdateprompt-off-ios-app): 2026-09-03 — IN PROGRESS — Retarget AppUpdatePrompt off ios-app-versions (board ca104839, branch grok/ios-versions-home, worktree ~/apps/dealdex
-- **PS** `Grok` [PS-71](https://linear.app/simple-with-us/issue/PS-71/2026-09-03-grok-completed-personal-site-does-not-link-ios-app-versions): 2026-09-03 — COMPLETED — Personal-Site does not link ios-app-versions (board a9d57c60)
-- **UM** `Claude` `Grok` `Codex` [UM-1314](https://linear.app/simple-with-us/issue/UM-1314/agents-dashboard-understates-claudegrokcodex-seat-plans-and-codex): Agents dashboard understates seat plans and — token history
-
-### Issues opened
-
-- **BF** `Grok` `Antigravity` [BF-208](https://linear.app/simple-with-us/issue/BF-208/2026-09-03-grok-in-progress-pickup-ag-usage-cap-botfleet-uiux-live): 2026-09-03 — IN PROGRESS — Pickup — usage cap: BotFleet UI/UX (Live Activities unread, terminology, collapsible sections, thread tabs) + Deploy-all m
-- **BF** `Grok` `Antigravity` [BF-209](https://linear.app/simple-with-us/issue/BF-209/2026-09-03-grok-in-pr-pickup-ag-usage-cap-display-aware-transcript): 2026-09-03 — IN PR — Pickup — usage cap: display-aware transcript window, Safari-style thread tabs, Live Activities unread + widgetURL, iOS terminolo
-- **BF** [BF-210](https://linear.app/simple-with-us/issue/BF-210/sidebar-overhaul-room-terminology-incl-custom-title-case-settings-team): Sidebar overhaul: room terminology (incl. custom), Title Case settings + Team Map, renameable task threads nested under channels with drag-reassign, collapsible channels with N recent threads, content search
-- **BF** `Claude` [BF-211](https://linear.app/simple-with-us/issue/BF-211/2026-09-03-claude-inprogress-sidebar-overhaul-room-terminology-incl): 2026-09-03 — INPROGRESS - Sidebar overhaul: room terminology (incl. custom), Title Case settings + Team Map, renameable task threads nested under ch
-- **BF** [BF-213](https://linear.app/simple-with-us/issue/BF-213/readme-drop-polar-support-links-list-botfleet-add-ons-then-openmausbot): README: drop Polar support links; list BotFleet add-ons then OpenMausBot fork features
-- **BF** [BF-214](https://linear.app/simple-with-us/issue/BF-214/drop-polar-support-links-rewrite-readme-around-botfleet-add-ons-then): Drop Polar support links; rewrite README around BotFleet add-ons then OpenMausBot fork features
-- **BF** `Grok` [BF-215](https://linear.app/simple-with-us/issue/BF-215/2026-09-03-grok-in-progress-drop-polar-support-payment-links-rewrite): 2026-09-03 — IN PROGRESS — Drop Polar support-payment links; rewrite README as BotFleet add-ons (all in testing) then OpenMausBot fork features (board
-- **BF** `Grok` `Antigravity` [BF-216](https://linear.app/simple-with-us/issue/BF-216/2026-09-03-grok-completedmerged-155-51a69366-pickup-ag-usage-cap): 2026-09-03 — COMPLETED/MERGED #155 (51a69366) — Pickup — usage cap: display-aware transcript window, Safari-style thread tabs, Live Activities unread
-- **BF** `Grok` [BF-217](https://linear.app/simple-with-us/issue/BF-217/2026-09-03-grok-inprogress-readme-drop-polar-support-links-list): 2026-09-03 — INPROGRESS - README: drop Polar support links; list BotFleet add-ons then OpenMausBot fork features
-- **BF** `Grok` [BF-218](https://linear.app/simple-with-us/issue/BF-218/2026-09-03-grok-completed-drop-polar-support-payment-links-rewrite): 2026-09-03 — COMPLETED — Drop Polar support-payment links; rewrite README as BotFleet add-ons (all in testing) then OpenMausBot fork features
-- **BF** `Claude` [BF-219](https://linear.app/simple-with-us/issue/BF-219/2026-09-03-claude-in-progress-sidebar-overhaul-room-terminology-incl): 2026-09-03 — IN PROGRESS - Sidebar overhaul: room terminology incl. custom term (web + iOS), Title Case settings entries + "Team Map", renameable ta
-- **BF** [BF-220](https://linear.app/simple-with-us/issue/BF-220/ship-new-botfleet-trio-app-icon-ios-macos-and-transparent-bots-favicon): Ship new BotFleet trio app icon (iOS + macOS) and transparent-bots favicon
-- **BF** [BF-221](https://linear.app/simple-with-us/issue/BF-221/ship-new-trio-app-icon-on-ios-and-macos-transparent-bots-favicon): Ship new trio app icon on iOS and macOS; transparent-bots favicon
-- **BF** `Grok` [BF-222](https://linear.app/simple-with-us/issue/BF-222/2026-09-03-grok-inprogress-ship-new-botfleet-trio-app-icon-ios-macos): 2026-09-03 — INPROGRESS - Ship new BotFleet trio app icon (iOS + macOS) and transparent-bots favicon
-- **BF** `Grok` [BF-223](https://linear.app/simple-with-us/issue/BF-223/2026-09-03-grok-in-progress-ship-trio-app-icon-on-ios-and-macos-from): 2026-09-03 — IN PROGRESS — Ship trio app icon on iOS and macOS from botfleet-ios-app-icon-1024x1024.png; favicon from transparent just-bots (board a95
-- **BF** `Grok` [BF-224](https://linear.app/simple-with-us/issue/BF-224/2026-09-03-grok-completed-ship-trio-app-icon-on-ios-and-macos-from): 2026-09-03 — COMPLETED — Ship trio app icon on iOS and macOS from botfleet-ios-app-icon-1024x1024.png; favicon from transparent just-bots
-- **BF** `Grok` [BF-225](https://linear.app/simple-with-us/issue/BF-225/2026-09-03-grok-completed-drop-polar-support-payment-links-rewrite): 2026-09-03 — COMPLETED — Drop Polar support-payment links; rewrite README as BotFleet add-ons (all in testing) then OpenMausBot fork features
-- **BF** `Grok` [BF-226](https://linear.app/simple-with-us/issue/BF-226/2026-09-03-grok-completed-ship-trio-app-icon-on-ios-and-macos-from): 2026-09-03 — COMPLETED — Ship trio app icon on iOS and macOS from botfleet-ios-app-icon-1024x1024.png; favicon from transparent just-bots (board a959d
-- **BF** `Grok` [BF-227](https://linear.app/simple-with-us/issue/BF-227/2026-09-03-grok-completed-drop-polar-support-payment-links-rewrite): 2026-09-03 — COMPLETED — Drop Polar support-payment links; rewrite README as BotFleet add-ons (all in testing) then OpenMausBot fork features (issue #
-- **BF** `Grok` `Antigravity` [BF-228](https://linear.app/simple-with-us/issue/BF-228/2026-09-03-grok-completed-poll-antigravity-usage-quota-json-skip): 2026-09-03 — COMPLETED — Poll — usage quota — json; skip exhausted — models until reset. PR #187 squash 62f10385. Board 087cd1b0
-- **BF** `Claude` [BF-229](https://linear.app/simple-with-us/issue/BF-229/2026-09-03-claude-completed-sidebar-overhaul-room-terminology-incl): 2026-09-03 — COMPLETED - Sidebar overhaul: room terminology incl. custom term (web + iOS), Title Case settings entries + "Team Map", renameable task
-- **BF** `Grok` [BF-230](https://linear.app/simple-with-us/issue/BF-230/2026-09-03-grok-completed-ship-trio-app-icon-on-ios-and-macos-from): 2026-09-03 — COMPLETED — Ship trio app icon on iOS and macOS from botfleet-ios-app-icon-1024x1024.png; favicon from transparent just-bots (issue #164
-- **BF** `Grok` [BF-231](https://linear.app/simple-with-us/issue/BF-231/2026-09-03-grok-completed-hosted-macos-latest-ios-ship-path-filter): 2026-09-03 — COMPLETED — Hosted macos-latest ios-ship path filter like CT/DealDex/ST (issue #185, branch grok/hosted-ios-ship, worktree ~/apps/botflee
-- **BF** `Antigravity` `DeepSeek` [BF-232](https://linear.app/simple-with-us/issue/BF-232/2026-09-03-ag-completed-dsh-driver-hardening-fallback-classification): 2026-09-03 — COMPLETED — driver hardening: fallback classification, DSHHOME auth, honest model-set
-- **BF** `Grok` [BF-233](https://linear.app/simple-with-us/issue/BF-233/2026-09-03-grok-completed-harness-8799-banner-publisher-drain-thinking): 2026-09-03 — COMPLETED — Harness 8799 banner, Publisher drain, thinking model chip, routine thread reuse, iOS TestFlight icon (board 6251b088, issue #
-- **BF** `Grok` [BF-234](https://linear.app/simple-with-us/issue/BF-234/2026-09-03-grok-completed-thread-lanes-drag-reassignmerge-hourly): 2026-09-03 — COMPLETED — Thread lanes, drag-reassign/merge, hourly TestFlight without tags (board a board item, branch grok/thread-lanes, worktree ~/a
-- **BF** `Grok` [BF-235](https://linear.app/simple-with-us/issue/BF-235/2026-09-03-grok-completed-drop-polar-support-payment-links-rewrite): 2026-09-03 — COMPLETED — Drop Polar support-payment links; rewrite README as BotFleet add-ons (all in testing) then OpenMausBot fork features (board 1
-- **BF** `Antigravity` `DeepSeek` [BF-236](https://linear.app/simple-with-us/issue/BF-236/2026-09-03-ag-completed-dsh-driver-hardening-fallback-error): 2026-09-03 — COMPLETED — driver hardening: fallback error classification, DSHHOME-aware auth, honest model-set (branch -first-class, PR #189 a
-- **BF** `BotFleet` `Claude` [BF-237](https://linear.app/simple-with-us/issue/BF-237/2026-09-03-bf-director-open-owner-copy-title-case-chrome-never-display): 2026-09-03 — OPEN — Owner copy: Title Case chrome + never display &nbsp; as text (docs; — 296205dc settings). Renderer/settings leak route
-- **BF** `Grok` [BF-238](https://linear.app/simple-with-us/issue/BF-238/2026-09-03-grok-completed-apns-killed-app-wake-desktop-1030-aligned): 2026-09-03 — COMPLETED — APNs killed-app wake, desktop 1.0.30 aligned with iOS
-- **BF** `Grok` [BF-239](https://linear.app/simple-with-us/issue/BF-239/2026-09-03-grok-completed-sticky-8799-banner-auto-clear-calendar-auto): 2026-09-03 — COMPLETED — Sticky 8799 banner auto-clear, calendar Auto, curl|python3 -c, routine copy (board 6251b088, branch grok/sticky-8799, worktre
-- **BF** `Grok` [BF-240](https://linear.app/simple-with-us/issue/BF-240/2026-09-03-grok-completed-hosted-macos-latest-ios-ship-path-filter): 2026-09-03 — COMPLETED — Hosted macos-latest ios-ship path filter like CT/DealDex/ST (board f9a51214, issue #185, branch grok/hosted-ios-ship, worktre
-- **BF** `Grok` [BF-241](https://linear.app/simple-with-us/issue/BF-241/2026-09-03-grok-completed-thread-lanes-drag-reassignmerge-hourly): 2026-09-03 — COMPLETED — Thread lanes, drag-reassign/merge, hourly TestFlight without tags (board 8aee326915b34c7c8c27a4cdb93fafca, branch grok/thread
-- **BF** `Grok` [BF-242](https://linear.app/simple-with-us/issue/BF-242/2026-09-03-grok-completed-sticky-8799-banner-auto-clear-calendar-auto): 2026-09-03 — COMPLETED — Sticky 8799 banner auto-clear, calendar Auto, curl|python3 -c, routine copy (branch grok/sticky-8799, worktree ~/apps/botflee
-- **BF** `Grok` [BF-243](https://linear.app/simple-with-us/issue/BF-243/2026-09-03-grok-completed-hosted-macos-latest-ios-ship-path-filter): 2026-09-03 — COMPLETED - Hosted macos-latest ios-ship path filter (CT/DealDex/ST)
-- **BF** `Grok` [BF-244](https://linear.app/simple-with-us/issue/BF-244/2026-09-03-grok-completed-thread-lanes-drag-reassignmerge-hourly): 2026-09-03 — COMPLETED — Thread lanes, drag-reassign/merge, hourly TestFlight without tags (branch grok/thread-lanes, worktree ~/apps/botfleet — fo
-- **BF** `Claude` [BF-245](https://linear.app/simple-with-us/issue/BF-245/2026-09-03-claude-completed-sidebar-overhaul-room-terminology-incl): 2026-09-03 — COMPLETED - Sidebar overhaul: room terminology (incl. custom), Title Case settings + Team Map, renameable task threads nested under cha
-- **BF** `Grok` `Antigravity` [BF-246](https://linear.app/simple-with-us/issue/BF-246/2026-09-03-grok-completedmerged-155-51a69366-pickup-ag-usage-cap): 2026-09-03 — COMPLETED/MERGED #155 (51a69366) — Pickup — usage cap: display-aware transcript window, Safari-style thread tabs, Live Activities unread
-- **BF** `Grok` [BF-247](https://linear.app/simple-with-us/issue/BF-247/2026-09-03-grok-completed-harness-8799-banner-publisher-drain-thinking): 2026-09-03 — COMPLETED — Harness 8799 banner, Publisher drain, thinking model chip, routine thread reuse, iOS TestFlight icon (issue #174, branch
-- **BF** [BF-248](https://linear.app/simple-with-us/issue/BF-248/harness-8799-banner-publisher-drain-thinking-model-chip-routine-thread): Harness 8799 banner, Publisher drain, thinking model chip, routine thread reuse, iOS TestFlight icon
-- **BF** [BF-249](https://linear.app/simple-with-us/issue/BF-249/harness-8799-banner-publisher-drain-thinking-model-chip-routine-thread): Harness 8799 banner, Publisher drain, thinking model chip, routine thread reuse
-- **BF** `Grok` [BF-250](https://linear.app/simple-with-us/issue/BF-250/2026-09-03-grok-planned-harness-8799-banner-publisher-drain-thinking): 2026-09-03 — PLANNED - Harness 8799 banner, Publisher drain, thinking model chip, routine thread reuse, iOS TestFlight icon
-- **BF** `Grok` [BF-251](https://linear.app/simple-with-us/issue/BF-251/2026-09-03-grok-in-progress-harness-8799-banner-publisher-drain): 2026-09-03 — IN PROGRESS — Harness 8799 banner, Publisher drain, thinking model chip, routine thread reuse, iOS TestFlight icon (board 6251b088, issue
-- **BF** [BF-252](https://linear.app/simple-with-us/issue/BF-252/sticky-8799-banner-calendar-auto-and-curlpython3-c-false-positive): Sticky 8799 banner, calendar Auto, and curl|python3 -c false positive
-- **BF** [BF-253](https://linear.app/simple-with-us/issue/BF-253/thread-reassignmerge-dnd-hourly-ios-ship-without-tags): Thread reassign/merge DnD + hourly iOS ship without tags
-- **BF** [BF-254](https://linear.app/simple-with-us/issue/BF-254/thread-lanes-drag-reassignmerge-hourly-testflight-without-tags): Thread lanes, drag-reassign/merge, hourly TestFlight without tags
-- **BF** `Grok` [BF-255](https://linear.app/simple-with-us/issue/BF-255/2026-09-03-grok-planned-thread-reassignmerge-dnd-hourly-ios-ship): 2026-09-03 — PLANNED - Thread reassign/merge DnD + hourly iOS ship without tags
-- **BF** [BF-256](https://linear.app/simple-with-us/issue/BF-256/ios-chrome-three-workspace-modes-simple-fleet-projects): iOS chrome + three workspace modes (Simple / Fleet / Projects)
-- **BF** [BF-257](https://linear.app/simple-with-us/issue/BF-257/ios-chrome-three-workspace-modes): iOS chrome + three workspace modes
-- **BF** `Grok` [BF-258](https://linear.app/simple-with-us/issue/BF-258/2026-09-03-grok-inprogress-ios-chrome-three-workspace-modes-simple): 2026-09-03 — INPROGRESS - iOS chrome + three workspace modes (Simple / Fleet / Projects)
-- **BF** `Grok` [BF-259](https://linear.app/simple-with-us/issue/BF-259/2026-09-03-grok-in-progress-ios-opaque-chat-chrome-compose-menus): 2026-09-03 — IN PROGRESS — iOS opaque chat chrome, compose menus, Simple/Projects workspace modes, room crop, quota Available fix (board 4498c349, iss
-- **BF** `MiniMax` [BF-260](https://linear.app/simple-with-us/issue/BF-260/minimax-review-delete-congress-composeyml-gitignore-patch-junk-windows): review: delete congress compose.yml, gitignore patch junk, Windows path tests, require latest-mac.yml
-- **BF** `Grok` `MiniMax` [BF-261](https://linear.app/simple-with-us/issue/BF-261/2026-09-03-grok-inprogress-minimax-review-delete-congress-composeyml): 2026-09-03 — INPROGRESS — review: delete congress compose.yml, gitignore patch junk, Windows path tests, require latest-mac.yml
-- **BF** [BF-262](https://linear.app/simple-with-us/issue/BF-262/apns-killed-app-wake-desktop-10x-full-mac-release-feed): APNs killed-app wake + desktop 1.0.x + full Mac release feed
-- **BF** [BF-263](https://linear.app/simple-with-us/issue/BF-263/apns-killed-app-wake-desktop-10x-full-mac-update-feed): APNs killed-app wake, desktop 1.0.x, full Mac update feed
-- **BF** `Grok` `MiniMax` [BF-264](https://linear.app/simple-with-us/issue/BF-264/2026-09-03-grok-completed-minimax-review-delete-congress-composeyml): 2026-09-03 — COMPLETED — review: delete congress compose.yml, gitignore patch junk, Windows path tests, require latest-mac.yml
-- **BF** `Grok` `MiniMax` [BF-265](https://linear.app/simple-with-us/issue/BF-265/2026-09-03-grok-completed-minimax-review-hygiene-delete-congress): 2026-09-03 — COMPLETED — review hygiene: delete congress compose.yml, gitignore patch junk, Windows path tests, require latest-mac.yml
-- **BF** `Grok` [BF-266](https://linear.app/simple-with-us/issue/BF-266/2026-09-03-grok-completed-ios-opaque-chat-chrome-compose-menus): 2026-09-03 — COMPLETED — iOS opaque chat chrome, compose menus, Simple/Projects workspace modes, room crop, quota Available fix
-- **BF** `Grok` [BF-267](https://linear.app/simple-with-us/issue/BF-267/2026-09-03-grok-in-progress-apns-killed-app-wake-desktop-1030-aligned): 2026-09-03 — IN PROGRESS — APNs killed-app wake, desktop 1.0.30 aligned with iOS, full Mac update feed (board f7d09c8b, issue #183, branch grok/apns-v
-- **BF** [BF-268](https://linear.app/simple-with-us/issue/BF-268/botfleet-release-testflight-blocked-missing-mac-cert-apple-api): Release + TestFlight blocked: missing MAC_CERT_ APPLE_API_ RELEASES_PAT repo secrets
-- **BF** `Grok` [BF-269](https://linear.app/simple-with-us/issue/BF-269/2026-09-03-grok-completed-apns-killed-app-wake-desktop-1030-aligned): 2026-09-03 — COMPLETED — APNs killed-app wake, desktop 1.0.30 aligned with iOS
-- **BF** `Grok` [BF-270](https://linear.app/simple-with-us/issue/BF-270/2026-09-03-grok-completed-apns-killed-app-wake-desktop-1030-aligned): 2026-09-03 — COMPLETED — APNs killed-app wake, desktop 1.0.30 aligned with iOS
-- **BF** `Grok` [BF-271](https://linear.app/simple-with-us/issue/BF-271/2026-09-03-grok-planned-botfleet-release-testflight-blocked-missing): 2026-09-03 — PLANNED - BotFleet Release + TestFlight blocked: missing MACCERT APPLEAPI RELEASESPAT repo secrets
-- **BF** [BF-272](https://linear.app/simple-with-us/issue/BF-272/bot-settings-and-marketing-html-leak-nbsp-entity-as-visible-text): Bot settings and marketing HTML leak nbsp entity as visible text
-- **BF** `BotFleet` `Claude` [BF-273](https://linear.app/simple-with-us/issue/BF-273/2026-09-03-bf-director-open-owner-copy-title-case-chrome-never-display): 2026-09-03 — OPEN — Owner copy: Title Case chrome + never display &nbsp; as text (board 09e01a3c docs; — 296205dc settings). Renderer/sett
-- **BF** `BotFleet` [BF-274](https://linear.app/simple-with-us/issue/BF-274/2026-09-03-bf-director-planned-bot-settings-and-marketing-html-leak): 2026-09-03 — PLANNED - Bot settings and marketing HTML leak nbsp entity as visible text
-- **BF** `Grok Bot` [BF-275](https://linear.app/simple-with-us/issue/BF-275/botfleet-grok-bot-routineinstruction-sentence-gaps): + — routine/instruction sentence gaps
-- **BF** `BotFleet` `Grok Bot` [BF-276](https://linear.app/simple-with-us/issue/BF-276/2026-09-03-bf-director-completed-botfleet-grok-bot-routineinstruction): 2026-09-03 — COMPLETED - BotFleet + — routine/instruction sentence gaps
-- **BF** [BF-277](https://linear.app/simple-with-us/issue/BF-277/hosted-macos-latest-ios-ship-path-filter-ctdealdexst): Hosted macos-latest ios-ship path filter (CT/DealDex/ST)
-- **BF** [BF-278](https://linear.app/simple-with-us/issue/BF-278/hosted-macos-latest-ios-ship-path-filter-ctdealdexst): Hosted macos-latest ios-ship path filter (CT/DealDex/ST)
-- **BF** `Grok` [BF-279](https://linear.app/simple-with-us/issue/BF-279/2026-09-03-grok-inprogress-hosted-macos-latest-ios-ship-path-filter): 2026-09-03 — INPROGRESS - Hosted macos-latest ios-ship path filter (CT/DealDex/ST)
-- **BF** `Grok` [BF-280](https://linear.app/simple-with-us/issue/BF-280/2026-09-03-grok-in-progress-hosted-macos-latest-ios-ship-path-filter): 2026-09-03 — IN PROGRESS — Hosted macos-latest ios-ship path filter like CT/DealDex/ST (board f9a51214, branch grok/hosted-ios-ship, worktree ~/apps/b
-- **BF** [BF-281](https://linear.app/simple-with-us/issue/BF-281/poll-um-routing-caps-skip-model-types-until-reset): Poll UM routing caps; skip model types until reset
-- **BF** [BF-282](https://linear.app/simple-with-us/issue/BF-282/poll-usage-monitor-quota-windows-and-skip-model-types-until-reset): Poll Usage Monitor quota windows and skip model types until reset
-- **BF** `Grok` [BF-283](https://linear.app/simple-with-us/issue/BF-283/2026-09-03-grok-inprogress-poll-um-routing-caps-skip-model-types-until): 2026-09-03 — INPROGRESS - Poll UM routing caps; skip model types until reset
-- **BF** `DeepSeek` [BF-284](https://linear.app/simple-with-us/issue/BF-284/dsh-driver-hardening-fallback-classification-dsh-home-auth-honest): driver hardening: fallback classification, DSH_HOME auth, honest model-set
-- **BF** `DeepSeek` [BF-285](https://linear.app/simple-with-us/issue/BF-285/dsh-first-class-acp-backend-dsh-acp-model-set-resume-mcpservers-usage): first-class ACP backend: — acp, model-set, resume, mcpServers, usage
-- **BF** `Antigravity` `DeepSeek` [BF-286](https://linear.app/simple-with-us/issue/BF-286/2026-09-03-ag-inprogress-dsh-driver-hardening-fallback-classification): 2026-09-03 — INPROGRESS — driver hardening: fallback classification, DSHHOME auth, honest model-set
-- **BF** `Grok` [BF-287](https://linear.app/simple-with-us/issue/BF-287/2026-09-03-grok-completed-poll-um-routing-caps-skip-model-types-until): 2026-09-03 — COMPLETED - Poll UM routing caps; skip model types until reset. PR #187 62f10385
-- **BF** `Grok` [BF-288](https://linear.app/simple-with-us/issue/BF-288/2026-09-03-grok-in-progress-hosted-macos-latest-ios-ship-path-filter): 2026-09-03 — IN PROGRESS — Hosted macos-latest ios-ship path filter like CT/DealDex/ST (board f9a51214, issue #185, branch grok/hosted-ios-ship, workt
-- **BF** `Grok` `Antigravity` [BF-289](https://linear.app/simple-with-us/issue/BF-289/2026-09-03-grok-completed-skip-exhausted-models-settings-remaining): 2026-09-03 — COMPLETED — Skip exhausted models + Settings remaining %. PR #187 squash 62f10385. Board 087cd1b0. Issue #186. Local — usage po
-- **CT** `Grok` `BotFleet` [CT-2081](https://linear.app/simple-with-us/issue/CT-2081/2026-09-03-grok-bf-publisher-completeddeployed-2301-04116d27-drain-4): 2026-09-03 — COMPLETED/DEPLOYED #2301 (04116d27) — Drain 4 Senate paper PTRs parked on IBM/MSFT form samples (board 2d6f4302, branch gr
-- **CT** `Grok` [CT-2082](https://linear.app/simple-with-us/issue/CT-2082/2026-09-03-grok-completeddeployed-2304-297226b1-ios-manage): 2026-09-03 — COMPLETED/DEPLOYED #2304 (297226b1) — iOS Manage Subscription for website/Stripe Premium (board 589b9fe3, branch grok/ios-stripe-manage-s
-- **CT** `Grok` [CT-2083](https://linear.app/simple-with-us/issue/CT-2083/2026-09-03-grok-completeddeployed-2305-b4973ce3-retarget): 2026-09-03 — COMPLETED/DEPLOYED #2305 (b4973ce3) — Retarget AppUpdatePrompt off ios-app-versions (board ca104839, branch grok/ios-versions-home, workt
-- **CT** [CT-2084](https://linear.app/simple-with-us/issue/CT-2084/publisher-drain-4-senate-paper-ptrs-parked-on-ibmmsft-form-samples): Publisher drain: 4 Senate paper PTRs parked on IBM/MSFT form samples
-- **CT** `Grok` [CT-2085](https://linear.app/simple-with-us/issue/CT-2085/2026-09-03-grok-inprogress-publisher-drain-4-senate-paper-ptrs-parked): 2026-09-03 — INPROGRESS - Publisher drain: 4 Senate paper PTRs parked on IBM/MSFT form samples
-- **CT** [CT-2086](https://linear.app/simple-with-us/issue/CT-2086/congresstrade-testflight-spam-hosted-runner-has-no-last-ship-state-so): TestFlight spam: hosted runner has no last-ship state so twice-hourly cron uploads a new 1.0.N
-- **CT** [CT-2087](https://linear.app/simple-with-us/issue/CT-2087/stop-twice-hourly-testflight-spam-on-hosted-macos-latest): Stop twice-hourly TestFlight spam on hosted macos-latest
-- **CT** `Grok` [CT-2088](https://linear.app/simple-with-us/issue/CT-2088/2026-09-03-grok-in-progress-stop-ct-twice-hourly-testflight-spam-board): 2026-09-03 — IN PROGRESS — Stop CT twice-hourly TestFlight spam (board f9d5c319, issue #2302, branch grok/ios-ship-schedule-gate, worktree ~/apps/cong
-- **CT** `Grok` [CT-2089](https://linear.app/simple-with-us/issue/CT-2089/2026-09-03-grok-completed-stop-ct-twice-hourly-testflight-spam): 2026-09-03 — COMPLETED — Stop CT twice-hourly TestFlight spam
-- **CT** [CT-2090](https://linear.app/simple-with-us/issue/CT-2090/ios-manage-subscription-dead-ends-websitestripe-premium-on-a-sign-out): iOS Manage Subscription dead-ends website/Stripe Premium on a sign-out-and-refresh 401
-- **CT** `Grok` [CT-2091](https://linear.app/simple-with-us/issue/CT-2091/2026-09-03-grok-inprogress-ios-manage-subscription-dead-ends): 2026-09-03 — INPROGRESS - iOS Manage Subscription dead-ends website/Stripe Premium on a sign-out-and-refresh 401
-- **CL** [CL-83](https://linear.app/simple-with-us/issue/CL-83/ios-testflight-crashes-in-background-swift-6-mainactor-trap-in-bgtask): iOS TestFlight crashes in background: Swift 6 MainActor trap in BGTask handler
-- **CL** [CL-84](https://linear.app/simple-with-us/issue/CL-84/ios-testflight-crashes-in-background-swift-6-mainactor-trap-in-bgtask): iOS TestFlight crashes in background: Swift 6 MainActor trap in BGTask handler
-- **CL** `BotFleet` [CL-85](https://linear.app/simple-with-us/issue/CL-85/2026-09-03-bf-director-inprogress-ios-testflight-crashes-in-background): 2026-09-03 — INPROGRESS - iOS TestFlight crashes in background: Swift 6 MainActor trap in BGTask handler
-- **CL** `BotFleet` `Grok` [CL-86](https://linear.app/simple-with-us/issue/CL-86/2026-09-03-bf-director-grok-in-progress-ios-testflight-background): 2026-09-03 — IN PROGRESS — iOS TestFlight background crash: Swift 6 MainActor trap in BGTask handler (issue #59, board 35559745, worktre
-- **CL** `Grok` [CL-87](https://linear.app/simple-with-us/issue/CL-87/2026-09-03-grok-in-progress-retarget-appupdateprompt-off-ios-app): 2026-09-03 — IN PROGRESS — Retarget AppUpdatePrompt off ios-app-versions (board ca104839, branch grok/ios-versions-home, worktree ~/apps/contactlogo-g
-- **CL** [CL-88](https://linear.app/simple-with-us/issue/CL-88/contactlogocom-landing-headings-and-buttons-still-sentence-case): landing headings and buttons still sentence case
-- **CL** `BotFleet` [CL-89](https://linear.app/simple-with-us/issue/CL-89/2026-09-03-bf-director-open-contactlogocom-landing-headings-and): 2026-09-03 — OPEN — ContactLogo.com landing headings and buttons still sentence case (board 62acf520)
-- **CL** `BotFleet` [CL-90](https://linear.app/simple-with-us/issue/CL-90/2026-09-03-bf-director-planned-contactlogocom-landing-headings-and): 2026-09-03 — PLANNED - ContactLogo.com landing headings and buttons still sentence case
-- **DD** `Grok` `Antigravity` [DD-272](https://linear.app/simple-with-us/issue/DD-272/2026-09-03-grok-in-pr-271-pickup-ag-cap-native-apple-sign-in-via): 2026-09-03 — IN PR #271 — Pickup — cap: native Apple Sign In via
-- **DD** `Grok` `Antigravity` [DD-273](https://linear.app/simple-with-us/issue/DD-273/2026-09-03-grok-in-pr-271-pickup-ag-cap-native-apple-sign-in-via): 2026-09-03 — IN PR #271 — Pickup — cap: native Apple Sign In via ASAuthorizationAppleIDProvider (branch ag/fix-apple-native-form-post, worktree ~/app
-- **DD** `Grok` `Antigravity` [DD-274](https://linear.app/simple-with-us/issue/DD-274/2026-09-03-grok-merged-271-pickup-ag-cap-native-apple-sign-in-via): 2026-09-03 — MERGED #271 — Pickup — cap: native Apple Sign In via ASAuthorizationAppleIDProvider (branch ag/fix-apple-native-form-post, worktree ~/ap
-- **DD** [DD-275](https://linear.app/simple-with-us/issue/DD-275/dealdex-ios-ship-nativeauthswift-swift-6-main-actor-isolation-after): ios-ship NativeAuth.swift Swift 6 main-actor isolation after #271
-- **DD** `Grok` [DD-276](https://linear.app/simple-with-us/issue/DD-276/2026-09-03-grok-in-progress-ios-ship-nativeauthswift-swift-6-main): 2026-09-03 — IN PROGRESS — ios-ship NativeAuth.swift Swift 6 main-actor isolation after #271 (branch grok/ios-nativeauth-mainactor, worktree ~/apps/de
-- **DD** `Grok` `Antigravity` [DD-277](https://linear.app/simple-with-us/issue/DD-277/2026-09-03-grok-merged-271-pickup-ag-cap-native-apple-sign-in-via): 2026-09-03 — MERGED #271 — Pickup — cap: native Apple Sign In via ASAuthorizationAppleIDProvider (branch ag/fix-apple-native-form-post, worktree ~/ap
-- **DD** `Grok` [DD-278](https://linear.app/simple-with-us/issue/DD-278/2026-09-03-grok-in-progress-retarget-appupdateprompt-off-ios-app): 2026-09-03 — IN PROGRESS — Retarget AppUpdatePrompt off ios-app-versions (board ca104839, branch grok/ios-versions-home, worktree ~/apps/dealdex
-- **DD** `Grok` [DD-279](https://linear.app/simple-with-us/issue/DD-279/2026-09-03-grok-in-progress-retarget-appupdateprompt-off-ios-app): 2026-09-03 — IN PROGRESS — Retarget AppUpdatePrompt off ios-app-versions
-- **PS** [PS-70](https://linear.app/simple-with-us/issue/PS-70/confirm-personal-site-does-not-link-ios-app-versions): Confirm Personal-Site does not link ios-app-versions
-- **PS** `Grok` [PS-71](https://linear.app/simple-with-us/issue/PS-71/2026-09-03-grok-completed-personal-site-does-not-link-ios-app-versions): 2026-09-03 — COMPLETED — Personal-Site does not link ios-app-versions (board a9d57c60)
-- **PS** `Grok` [PS-72](https://linear.app/simple-with-us/issue/PS-72/2026-09-03-grok-inprogress-confirm-personal-site-does-not-link-ios-app): 2026-09-03 — INPROGRESS - Confirm Personal-Site does not link ios-app-versions
-- **ST** `Grok` [ST-3039](https://linear.app/simple-with-us/issue/ST-3039/socratictradegrok-restore-cash-flow-matched-sandp-overlay-account-vs): Restore cash-flow-matched S&P overlay (account vs same-cash SPY dollars) — IN PROGRESS 2026-09-03
-- **ST** [ST-3040](https://linear.app/simple-with-us/issue/ST-3040/restore-cash-flow-matched-sandp-overlay-account-vs-same-cash-spy): Restore cash-flow-matched S&P overlay (account vs same-cash SPY dollars)
-- **ST** `Grok` [ST-3041](https://linear.app/simple-with-us/issue/ST-3041/2026-09-03-grok-inprogress-restore-cash-flow-matched-sandp-overlay): 2026-09-03 — INPROGRESS - Restore cash-flow-matched S&P overlay (account vs same-cash SPY dollars)
-- **UM** `Grok` `Antigravity` [UM-1308](https://linear.app/simple-with-us/issue/UM-1308/2026-09-03-grok-in-progress-quota-windows-antigravity-usage-quota-json): 2026-09-03 — IN PROGRESS — Quota windows + — usage quota — json collector (board 109294fe, issue #1411, branch grok/quota-routing, worktree
-- **UM** `Grok` [UM-1309](https://linear.app/simple-with-us/issue/UM-1309/2026-09-03-grok-in-progress-retarget-appupdateprompt-off-ios-app): 2026-09-03 — IN PROGRESS — Retarget AppUpdatePrompt off ios-app-versions (board ca104839, branch grok/ios-versions-home, worktree ~/apps/usage — io
-- **UM** `Grok` `Antigravity` [UM-1310](https://linear.app/simple-with-us/issue/UM-1310/2026-09-03-grok-in-progress-antigravity-dollar70-net-seat-honest): 2026-09-03 — IN PROGRESS — $70 net seat + honest missing telemetry (branch -seat-telemetry-honesty, worktree ~/apps/usage
-- **UM** `Grok` `Antigravity` [UM-1311](https://linear.app/simple-with-us/issue/UM-1311/2026-09-03-grok-in-progress-quota-windows-antigravity-usage-quota-json): 2026-09-03 — IN PROGRESS — Quota windows + — usage quota — json collector (board 109294fe, issue #1411, branch grok/quota-routing, worktree
-- **UM** `Grok` `Codex` [UM-1312](https://linear.app/simple-with-us/issue/UM-1312/2026-09-03-grok-in-pr-1409-agents-seats-from-receipts-observed-codex): 2026-09-03 — IN PR #1409 — Agents seats from receipts + observed — Plus, window chips (branch grok/seat-plans, worktree ~/apps/usage — pla
-- **UM** `Claude` `Grok` `Codex` [UM-1313](https://linear.app/simple-with-us/issue/UM-1313/agents-dashboard-understates-claudegrokcodex-seat-plans-and-codex): Agents dashboard understates seat plans and — token history
-- **UM** `Claude` `Grok` `Codex` [UM-1314](https://linear.app/simple-with-us/issue/UM-1314/agents-dashboard-understates-claudegrokcodex-seat-plans-and-codex): Agents dashboard understates seat plans and — token history
-- **UM** `Claude` `Grok` `Codex` [UM-1315](https://linear.app/simple-with-us/issue/UM-1315/2026-09-03-grok-inprogress-agents-dashboard-understates): 2026-09-03 — INPROGRESS - Agents dashboard understates seat plans and — token history
-- **UM** `Antigravity` [UM-1316](https://linear.app/simple-with-us/issue/UM-1316/antigravity-net-seat-honest-missing-telemetry): net seat + honest missing telemetry
-- **UM** `Grok` `Antigravity` [UM-1317](https://linear.app/simple-with-us/issue/UM-1317/2026-09-03-grok-inprogress-antigravity-net-seat-honest-missing): 2026-09-03 — INPROGRESS — net seat + honest missing telemetry
-- **UM** [UM-1318](https://linear.app/simple-with-us/issue/UM-1318/quota-windows-routing-caps-api-onwatch-class-remaining-percent): Quota windows + routing-caps API (onWatch-class remaining %)
-- **UM** [UM-1319](https://linear.app/simple-with-us/issue/UM-1319/quota-windows-routing-caps-api-for-botfleet-skip-model): Quota windows + routing-caps API for BotFleet skip-model
-- **UM** `Grok` [UM-1320](https://linear.app/simple-with-us/issue/UM-1320/2026-09-03-grok-inprogress-quota-windows-routing-caps-api-onwatch): 2026-09-03 — INPROGRESS - Quota windows + routing-caps API (onWatch-class remaining %)
